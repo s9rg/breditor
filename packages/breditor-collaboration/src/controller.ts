@@ -91,7 +91,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
   this.toolbar=d.createElement("div");this.toolbar.className="breditor-shared-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("sharedToolbarLabel"));ui.applyChrome(this.toolbar);this.status=d.createElement("p");this.status.setAttribute("role","status");ui.applyChrome(this.status);
   const seen=new Set<string>();for(const control of options.toolbar??[...defaultSharedToolbarFor<P>(),...moveSharedToolbarFor<P>()]){
-   if(seen.has(control.id))throw Error("Duplicate shared toolbar control");seen.add(control.id);
+   if(seen.has(control.id))throw Error(`Duplicate shared toolbar control ${JSON.stringify(control.id)}`);seen.add(control.id);
    const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});
   }
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;

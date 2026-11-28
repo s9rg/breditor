@@ -278,14 +278,20 @@ schema fingerprint and collaboration wire unchanged.
     malformed colours, duplicates and a default outside the palette throw
     `TypeError`.
   - Without a palette, the field remains the free `#RRGGBB` input.
+  - With a palette, a current colour outside it (imported or pasted) reads as
+    a blank choice, never as a wrong palette entry. Submitting the blank
+    choice is rejected, so it cannot recolour the text.
 - **Removing part of a highlight:** select the part, then press Highlight
   (or Reset background color). Only that interval loses
   `background-color`. Undo restores the exact previous colours.
 - **HTML export:** a highlight is written as a semantic
-  `<mark style="background-color:#rrggbb">`. Text color stays a `<span>`.
+  `<mark style="background-color:#rrggbb;color:inherit">`. `color:inherit`
+  cancels the browser default `mark{color:MarkText}`, so uncoloured text keeps
+  its surrounding colour. A run that also has a text color omits it, because
+  the inner text-color `<span>` sets the colour. Text color stays a `<span>`.
 - **HTML import:** `<mark>` reads as `#ffff00`, and a parseable
   `background-color` declaration then sets the exact colour, so export and
-  re-import are lossless.
+  re-import are lossless. `color:inherit` is accepted without a loss.
 - **Disallowed colours on import:**
   - The schema admits every RGB24 value. A colour outside the import
     grammar (alpha below 1, `hsl()` and other unsupported syntax) is
@@ -325,4 +331,7 @@ schema fingerprint and collaboration wire unchanged.
   the V1 toolbar factories listed above. The structural V2, layout V3 and
   rich V4 toolbars compose those factories with the default yellow. A host
   can still filter or replace the controls.
-- **Markdown has no highlight syntax.** Markdown export is unchanged.
+- **Markdown has no highlight syntax.** Markdown export writes a paragraph
+  containing a highlight as an HTML fallback block, the same as other formats
+  without Markdown syntax. That block now contains the `<mark>` described
+  above.

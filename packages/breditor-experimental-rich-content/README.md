@@ -433,6 +433,14 @@ before mounting. An older Wasm module rejects rather than silently losing state.
 Standard controls are bound to that owner; mounting them with another owner
 rejects before changing the host. Custom owner-neutral controls remain reusable.
 
+The stock set includes a `highlight` control (one-click default highlight,
+`Mod+Shift+H`). A host toolbar that already uses the id `highlight` or the
+`Mod+Shift+H` chord must filter or rename one of them: duplicate control ids
+reject at mount and name the clashing id. An optional third argument,
+`{highlight:{color?,colors?}}`, sets the default colour and limits the
+Background color field to a palette; see
+[docs/CLEAR_INLINE_FORMATTING.md](../../docs/CLEAR_INLINE_FORMATTING.md).
+
 Rust supplies active, mixed and unavailable state. Color, size, font and Link
 fields show a blank mixed value rather than choosing one of the selected values.
 Ordinary set-format commands replace the complete property map. A mixed Link form

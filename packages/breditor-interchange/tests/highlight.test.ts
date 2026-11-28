@@ -29,12 +29,25 @@ describe("inline-highlight-mark@1 HTML interchange",()=>{
     if(!imported.ok)throw Error(imported.error);
     const exported=html.exportHtml(imported.value.structuredJson);if(!exported.ok)throw Error(exported.error);
     expect(exported.losses).toEqual([]);
-    expect(exported.value).toContain('<mark style="background-color:#ffff00">Default</mark>');
-    expect(exported.value).toContain('<mark style="background-color:#c6f6d5"><strong>green bold</strong></mark>');
+    // `color:inherit` cancels the UA mark{color:MarkText}; a run with its own text color does not need it.
+    expect(exported.value).toContain('<mark style="background-color:#ffff00;color:inherit">Default</mark>');
+    expect(exported.value).toContain('<mark style="background-color:#c6f6d5;color:inherit"><strong>green bold</strong></mark>');
     expect(exported.value).toContain('<mark style="background-color:#fed7e2"><span style="color:#123456">pink</span></mark>');
     expect(exported.value).not.toContain("<span style=\"background-color");
+    expect(exported.value.match(/color:inherit/g)).toHaveLength(2);
     const again=html.importHtml(exported.value);
     expect(again.ok&&again.losses).toEqual([]);expect(runs(again)).toEqual(runs(imported));
+  });
+  it("accepts color:inherit on a mark without loss and keeps an inner explicit text colour",()=>{
+    const result=adapter().importHtml('<p><mark style="background-color:#fed7e2;color:inherit">a</mark><mark style="color:inherit"><span style="color:#000080">b</span></mark></p>');
+    expect(result.ok&&result.losses).toEqual([]);
+    expect(summary(runs(result))).toEqual([["a",["highlight=#fed7e2"]],["b",["highlight=#ffff00","text-color"]]]);
+  });
+  it("Markdown export keeps a highlighted paragraph as an HTML fallback block with the mark",()=>{
+    const html=adapter(),imported=html.importHtml('<p>x <mark>y</mark></p>');if(!imported.ok)throw Error(imported.error);
+    const markdown=html.exportMarkdown(imported.value.structuredJson);if(!markdown.ok)throw Error(markdown.error);
+    expect(markdown.value).toContain('<mark style="background-color:#ffff00;color:inherit">y</mark>');
+    expect(markdown.losses.map(loss=>loss.code)).toEqual(["markdown-feature"]);
   });
   it("reports a colour outside the RGB24 grammar as unsupported-style and keeps only what has a meaning",()=>{
     // A translucent mark keeps the mark's default highlight; an unparseable span colour adds none.

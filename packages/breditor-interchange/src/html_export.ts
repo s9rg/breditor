@@ -25,9 +25,9 @@ export class HtmlExport {
     if(unit.kind==="mention")return `<span class="breditor-mention" data-mention-kind="${a(unit.mention.kind)}" data-mention-id="${a(unit.mention.id)}">${this.inline(unit.pieces)}</span>`;
     const n=unit.node;
     this.#visit();if(n.kind!=="text"){this.b.loss("block-structure");return t(nodeText(n));}
-    let value=t(n.text);for(const f of [...n.formats].reverse())value=this.#format(value,f);return value;
+    const colored=n.formats.some(f=>f.type==="breditor-inline/text-color");let value=t(n.text);for(const f of [...n.formats].reverse())value=this.#format(value,f,colored);return value;
   }).join("");}
-  #format(value:string,f:Literal):string {
+  #format(value:string,f:Literal,colored=false):string {
     const simple:Readonly<Record<string,string>>={"breditor/strong":"strong","breditor-inline/italic":"em","breditor-inline/underline":"u","breditor-inline/strike":"s","breditor-inline/code":"code","breditor-inline/subscript":"sub","breditor-inline/superscript":"sup"};
     const tag=simple[f.type];if(typeof tag==="string")return `<${tag}>${value}</${tag}>`;
     const p=f.properties;
@@ -46,7 +46,8 @@ export class HtmlExport {
     if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"];if(isCanonicalLanguageTagV1(tag))return `<span lang="${a(tag)}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
     // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
-    if(["breditor-inline/text-color","breditor-inline/background-color"].includes(f.type)&&typeof rgb==="number"&&Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff){const hex=rgb.toString(16).padStart(6,"0");return f.type==="breditor-inline/text-color"?`<span style="color:#${hex}">${value}</span>`:`<mark style="background-color:#${hex}">${value}</mark>`;}
+    // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.
+    if(["breditor-inline/text-color","breditor-inline/background-color"].includes(f.type)&&typeof rgb==="number"&&Number.isInteger(rgb)&&rgb>=0&&rgb<=0xffffff){const hex=rgb.toString(16).padStart(6,"0");return f.type==="breditor-inline/text-color"?`<span style="color:#${hex}">${value}</span>`:`<mark style="background-color:#${hex}${colored?"":";color:inherit"}">${value}</mark>`;}
     if(f.type==="breditor-inline/text-size"&&typeof pixels==="number"&&Number.isInteger(pixels)&&pixels>=8&&pixels<=96)return `<span style="font-size:${pixels}px">${value}</span>`;
     if(f.type==="breditor-inline/font-family"&&typeof family==="number"&&Number.isInteger(family)&&family>=1&&family<=4)return `<span style="font-family:${["","system-ui","sans-serif","serif","monospace"][family]}">${value}</span>`;
     this.b.loss("unsupported-style");return value;

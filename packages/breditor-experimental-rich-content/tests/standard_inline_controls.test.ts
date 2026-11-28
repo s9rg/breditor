@@ -69,6 +69,9 @@ describe("inline-highlight-mark@1: Highlight",()=>{
   expect(field.changes({value:"#FED7E2"})).toEqual([{kind:"set",format:background(0xfed7e2)}]);
   expect(()=>field.changes({value:"#123456"})).toThrow("Choose a configured highlight color");
   expect(spec(owner({[k.backgroundColor]:{kind:"uniform",format:background(0xfed7e2)}}),"background-color",options).read()).toEqual({kind:"uniform",values:{value:"#fed7e2"}});
+  // An off-palette current colour (imported or pasted) reads blank, and submitting blank cannot recolour.
+  const custom=spec(owner({[k.backgroundColor]:{kind:"uniform",format:background(0x123456)}}),"background-color",options);
+  expect(custom.read()).toEqual({kind:"uniform",values:{value:""}});expect(()=>custom.changes(custom.read().values!)).toThrow("Choose a configured highlight color");
   // Without a palette the field stays the free #RRGGBB input; the first palette entry is the default otherwise.
   expect(spec(o,"background-color").fields?.[0]?.type).toBe("text");
   expect(spec(o,"highlight",{highlight:{colors:[{label:"Blue",color:"#bee3f8"}]}}).changes({})).toEqual([{kind:"set",format:background(0xbee3f8)}]);
