@@ -38,18 +38,20 @@ const headingLabel=(node:Node):string=>escapeText(nodeText(node).replace(/[\t\n\
  * `imageHref` maps a binding to its package-relative path, or `undefined` (the HTML exporter
  * then keeps the alt text and reports `image-reference`).
  */
-export function renderFlow(chapters:readonly Node[][],budget:Budget,imageHref:(binding:ImportedAsset)=>string|undefined,fileName:(index:number)=>string):RenderedFlow {
+/** `bookmarks`: the source is bookmark-capable (rich V4), as for `exportHtml`. Otherwise bookmark ids are
+ * not exported and `#name` links take the original `unsafe-link` path. */
+export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:boolean,imageHref:(binding:ImportedAsset)=>string|undefined,fileName:(index:number)=>string):RenderedFlow {
   const nav:NavEntry[]=[],anchors=new Map<string,string>(),rendered:{file:string;body:string}[]=[];
   let generatedIds=0;
   chapters.forEach((nodes,index)=>{
     // One writer per content document: the per-writer node bound applies to each document.
-    const file=fileName(index),writer=new HtmlExport(budget,{},true,imageHref);
+    const file=fileName(index),writer=new HtmlExport(budget,{},bookmarks,imageHref);
     const parts=nodes.map(node=>{
       let html=writer.blocks([node]);
       if(node.kind==="element"&&node.type==="breditor/heading"){
         const level=property(node,"level") as number,bookmark=property(node,"bookmark");
         let id:string;
-        if(isBookmarkName(bookmark))id=`${bookmarkIdPrefix}${bookmark}`;
+        if(bookmarks&&isBookmarkName(bookmark))id=`${bookmarkIdPrefix}${bookmark}`;
         else{id=`heading-${++generatedIds}`;html=html.replace(/^<h([1-6])/,`<h$1 id="${id}"`);}
         const label=headingLabel(node);
         if(label)nav.push(Object.freeze({level,href:`${file}#${id}`,label}));

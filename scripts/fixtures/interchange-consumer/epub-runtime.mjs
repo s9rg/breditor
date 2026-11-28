@@ -26,4 +26,14 @@ assert.deepEqual(await exportEpubWithImages(documentJson,asynchronous),expected)
 assert.deepEqual(sync.calls,bindings);
 assert.deepEqual(asynchronous.calls,bindings);
 
-console.log(JSON.stringify({passed:true,standalone:true,matchedHostReceivers:2,archiveBytes:bytes.length}));
+// An async loader returning a host-owned, reused ArrayBuffer gives the same archive as the other
+// receivers (multi-image buffer reuse is covered by the unit tests).
+const scratch=new ArrayBuffer(pixel.length),buffered={...metadata,calls:[],async loadImage(binding){
+  this.calls.push(binding);new Uint8Array(scratch).set(pixel);return scratch;
+}};
+const fromBuffer=await exportEpubWithImages(documentJson,buffered);
+new Uint8Array(scratch).fill(0);
+assert.deepEqual(fromBuffer,expected);
+assert.deepEqual(buffered.calls,bindings);
+
+console.log(JSON.stringify({passed:true,standalone:true,matchedHostReceivers:2,arrayBufferReceiver:true,archiveBytes:bytes.length}));

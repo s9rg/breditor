@@ -53,6 +53,11 @@ export interface EpubMetadata {
 export interface EpubExportOptions extends EpubMetadata {
   /** Where content documents split; default `heading-1`. */
   readonly split?:EpubSplit;
+  /** Whether the source owner is bookmark-capable (pass the owner's `supportsBookmarks()`, as
+   * `exportHtml` reads it). When omitted, a `breditor/document` record declaring the rich V4
+   * standard schema is bookmark-capable and every other envelope is not. Without the capability,
+   * bookmark ids are not exported and `#name` links keep their text with `unsafe-link`. */
+  readonly bookmarks?:boolean;
   /** Synchronous host lookup of image bytes for one immutable native asset binding, called once per
    * distinct binding in document order. `undefined` reports `image-reference` and keeps the alt text;
    * PNG, JPEG and GIF are embedded, any other signature reports `image-format`. Throwing or returning
@@ -79,16 +84,17 @@ function modifiedDate(value:unknown):string {
   const m=typeof value==="string"?/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z$/.exec(value):null;
   if(!m)fail("invalid-source");
   const [year,month,day,hour,minute,second]=m.slice(1).map(Number) as [number,number,number,number,number,number];
-  const date=new Date(Date.UTC(year,month-1,day,hour,minute,second));
-  if(year<1||date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day||hour>23||minute>59||second>59)fail("invalid-source");
+  // Checked arithmetically: `Date.UTC` would map years 0-99 to 1900-1999.
+  const leap=year%4===0&&(year%100!==0||year%400===0),days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][month-1];
+  if(year<1||days===undefined||day<1||day>days||hour>23||minute>59||second>59)fail("invalid-source");
   return value as string;
 }
-interface Validated {readonly title:string;readonly language:string;readonly identifier:string;readonly author:string|undefined;readonly modified:string;readonly split:EpubSplit}
+interface Validated {readonly title:string;readonly language:string;readonly identifier:string;readonly author:string|undefined;readonly modified:string;readonly split:EpubSplit;readonly bookmarks:boolean|undefined}
 /** Every option is checked before any host image callback runs. */
 function validateOptions(options:unknown):Validated {
   if(options===null||typeof options!=="object")fail("invalid-source");
   const o=options as Record<string,unknown>,split=o["split"]??"heading-1";
-  if(!epubSplits.includes(split as EpubSplit)||!isCanonicalLanguageTagV1(o["language"]))fail("invalid-source");
+  if(!epubSplits.includes(split as EpubSplit)||!isCanonicalLanguageTagV1(o["language"])||o["bookmarks"]!==undefined&&typeof o["bookmarks"]!=="boolean")fail("invalid-source");
   return Object.freeze({
     title:metadataText(o["title"],epubLimits.titleChars,false),
     language:o["language"] as string,
@@ -96,18 +102,47 @@ function validateOptions(options:unknown):Validated {
     author:o["author"]===undefined?undefined:metadataText(o["author"],epubLimits.authorChars,false),
     modified:modifiedDate(o["modified"]),
     split:split as EpubSplit,
+    bookmarks:o["bookmarks"] as boolean|undefined,
   });
 }
-/** Remove XML-invalid characters from every string the writer may emit (reported as `removed-content`). */
+/** Schema of a rich V4 standard document record, the only source that carries bookmarks and `#name` links. */
+const bookmarkSchema=Object.freeze({name:"breditor-editor/standard",version:4});
+/** Bookmark capability of the source when the host does not state it: a `breditor/document` record
+ * declaring the rich V4 standard schema. Bare roots and clipboard envelopes keep the original export. */
+function sourceBookmarks(documentJson:string):boolean {
+  const record=JSON.parse(documentJson) as unknown;
+  if(record===null||typeof record!=="object"||Array.isArray(record))return false;
+  const schema=(record as Record<string,unknown>)["schema"];
+  return schema!==null&&typeof schema==="object"&&(schema as Record<string,unknown>)["name"]===bookmarkSchema.name&&(schema as Record<string,unknown>)["version"]===bookmarkSchema.version;
+}
+/** Remove XML-invalid characters from every string the writer may emit, including strings nested in
+ * structured properties (reported as `removed-content`). */
 function stripInvalidXml(root:JsonElement):number {
   let removed=0;
   const clean=(value:string):string=>value.replace(invalidXmlCharacters,()=>{removed++;return "";});
-  const record=(properties:Record<string,unknown>)=>{for(const key of Object.keys(properties)){const v=properties[key];if(typeof v==="string")properties[key]=clean(v);}};
+  const value=(v:unknown):unknown=>{
+    if(typeof v==="string")return clean(v);
+    if(Array.isArray(v)){for(let i=0;i<v.length;i++)v[i]=value(v[i]);return v;}
+    if(v!==null&&typeof v==="object"){const r=v as Record<string,unknown>;for(const key of Object.keys(r))r[key]=value(r[key]);}
+    return v;
+  };
   const walk=(node:JsonNode):void=>{
-    if(node.kind==="text"){node.text=clean(node.text);for(const f of node.formats)record(f.properties);return;}
-    record(node.properties);for(const child of node.children)walk(child);
+    if(node.kind==="text"){node.text=clean(node.text);for(const f of node.formats)value(f.properties);return;}
+    value(node.properties);for(const child of node.children)walk(child);
   };
   walk(root);return removed;
+}
+/**
+ * An owned copy of host bytes, bounded by the per-image limit. `new Uint8Array(arrayBuffer)` would
+ * be a view, so a host reusing (or resizing) one buffer could change earlier images afterwards; the
+ * bound is checked again on the copy, which no later host action can change. A detached buffer or
+ * view throws (reported by the caller as `asset-policy`).
+ */
+function copyBytes(value:Uint8Array|ArrayBuffer):Uint8Array {
+  if(value.byteLength>epubLimits.imageBytes)fail("resource-limit");
+  const copy=value instanceof ArrayBuffer?new Uint8Array(value.slice(0)):new Uint8Array(value);
+  if(copy.length>epubLimits.imageBytes)fail("resource-limit");
+  return copy;
 }
 const bindingKey=(b:EpubImageBinding)=>`${b.asset}\u0000${b.generation}`;
 
@@ -140,7 +175,7 @@ function build(documentJson:string,meta:Validated,loaded:ReadonlyMap<string,Uint
     const images=new Map<string,{href:string;data:Uint8Array;mediaType:string}>();
     let formatUses=0;
     const chapters=splitFlow(root.children as Node[],meta.split,epubLimits.chapters);
-    const flow=renderFlow(chapters,budget,binding=>{
+    const flow=renderFlow(chapters,budget,meta.bookmarks??sourceBookmarks(documentJson),binding=>{
       const key=bindingKey(binding),known=images.get(key);if(known)return known.href;
       const image=admitted.get(key);
       if(!image){if(rejected.has(key))formatUses++;return undefined;}
@@ -192,8 +227,9 @@ export function exportEpub(documentJson:string,options:EpubExportOptions):EpubRe
   if(image!==undefined)for(const binding of bindings.value){
     let value:unknown;try{value=Reflect.apply(image,options,[Object.freeze({...binding})]);}catch{return failure(new ConversionFailure("asset-policy"),frozen);}
     if(value!==undefined&&!(value instanceof Uint8Array))return failure(new ConversionFailure("asset-policy"),frozen);
-    if(value!==undefined&&(value.length>epubLimits.imageBytes||(total+=value.length)>epubLimits.totalImageBytes))return failure(new ConversionFailure("resource-limit"),frozen);
-    let copy:Uint8Array|undefined;try{copy=value===undefined?undefined:new Uint8Array(value);}catch{return failure(new ConversionFailure("asset-policy"),frozen);}
+    let copy:Uint8Array|undefined;
+    try{copy=value===undefined?undefined:copyBytes(value);}catch(error){return failure(error instanceof ConversionFailure?error:new ConversionFailure("asset-policy"),frozen);}
+    if(copy&&(total+=copy.length)>epubLimits.totalImageBytes)return failure(new ConversionFailure("resource-limit"),frozen);
     loaded.set(bindingKey(binding),copy);
   }
   return build(documentJson,meta,loaded);
@@ -212,12 +248,12 @@ export async function exportEpubWithImages(documentJson:string,options:EpubAsync
       let bytes:Uint8Array|undefined;
       try{
         if(value===undefined)bytes=undefined;
-        else if(value instanceof Uint8Array||value instanceof ArrayBuffer)bytes=new Uint8Array(value);
+        else if(value instanceof Uint8Array||value instanceof ArrayBuffer)bytes=copyBytes(value);
         else if(typeof Blob!=="undefined"&&value instanceof Blob){
           if(value.size>epubLimits.imageBytes)return failure(new ConversionFailure("resource-limit"),frozen);
           bytes=new Uint8Array(await value.arrayBuffer());
         }else return failure(new ConversionFailure("asset-policy"),frozen);
-      }catch{return failure(new ConversionFailure("asset-policy"),frozen);}
+      }catch(error){return failure(error instanceof ConversionFailure?error:new ConversionFailure("asset-policy"),frozen);}
       if(bytes&&(bytes.length>epubLimits.imageBytes||(total+=bytes.length)>epubLimits.totalImageBytes))return failure(new ConversionFailure("resource-limit"),frozen);
       loaded.set(bindingKey(binding),bytes);
     }

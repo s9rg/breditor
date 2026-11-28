@@ -16,7 +16,7 @@ const inline=(local:string,properties:Json={})=>f(local==="strong"?"breditor/str
 const p=(...children:unknown[])=>el("paragraph",{},children);
 const h=(level:number,text:string,properties:Json={})=>el("heading",{level,...properties},[t(text)]);
 const rootOf=(children:unknown[])=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children});
-const doc=(...children:unknown[])=>JSON.stringify({format:"breditor/document",formatVersion:2,root:rootOf(children)});
+const doc=(...children:unknown[])=>JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"breditor-editor/standard",version:4},root:rootOf(children)});
 const cell=(column:string,header:boolean,...children:unknown[])=>el("table-cell",{"column-id":column,header},children.length?children:[p()]);
 const pic=(asset:string,extra:Json={})=>el("image",{"image-id":asset,"asset-id":asset,"asset-generation":"g","decorative":false,"alt-text":`alt ${asset}`,...extra});
 
@@ -167,7 +167,7 @@ describe("EPUB 3 export",()=>{
     const first=ok(exportEpub(everyNode(),options)),second=ok(exportEpub(everyNode(),options));
     expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true);
     const root=JSON.parse(everyNode()).root;
-    for(const envelope of [root,{root},{document:{root}}])expect(Buffer.from(ok(exportEpub(JSON.stringify(envelope),options))).equals(Buffer.from(first))).toBe(true);
+    for(const envelope of [root,{root},{document:{root}}])expect(Buffer.from(ok(exportEpub(JSON.stringify(envelope),{...options,bookmarks:true}))).equals(Buffer.from(first))).toBe(true);
     expect(Buffer.from(ok(exportEpub(everyNode(),{...options,modified:"2026-11-28T00:00:00Z"}))).equals(Buffer.from(first))).toBe(false);
   });
   it.each([
@@ -264,6 +264,56 @@ describe("EPUB 3 export",()=>{
     expect(files.filter(file=>file.name.includes("/images/")).map(file=>file.name)).toEqual(["EPUB/images/image-1.png"]);
     expect(all(xml("EPUB/package.opf"),"item").filter(i=>i.attributes["id"]!.startsWith("image-")).map(i=>i.attributes["href"])).toEqual(["images/image-1.png"]);
     expect(codes(result)).toEqual({"block-structure":1});
+  });
+  it("copies async ArrayBuffer results even when the host reuses and resizes one buffer",async()=>{
+    ids=0;const source=doc(pic("png"),pic("jpeg"));
+    // ES2024 resizable buffer (the package lib predates its typings).
+    const Resizable=ArrayBuffer as unknown as new(length:number,options:{maxByteLength:number})=>ArrayBuffer&{resize(length:number):void};
+    const scratch=new Resizable(0,{maxByteLength:epubLimits.imageBytes+16});
+    const result=await exportEpubWithImages(source,{...meta,loadImage:({asset})=>{
+      const bytes=asset==="png"?PNG:jpeg;scratch.resize(bytes.length);new Uint8Array(scratch).set(bytes);return scratch;
+    }});
+    // Mutating and growing the shared buffer afterwards cannot reach the loaded images.
+    scratch.resize(epubLimits.imageBytes+16);new Uint8Array(scratch).fill(7);
+    expect(result.losses).toEqual([]);
+    const {part}=open(ok(result));
+    expect(part.get("EPUB/images/image-1.png")).toEqual(PNG);
+    expect(part.get("EPUB/images/image-2.jpg")).toEqual(jpeg);
+    // A buffer already past the per-image bound is refused before it is copied.
+    expect(await exportEpubWithImages(source,{...meta,loadImage:()=>scratch})).toEqual({ok:false,error:"resource-limit",losses:[]});
+  });
+  it("validates modified dates arithmetically, including years 0001-0099",()=>{
+    for(const modified of ["0001-01-01T00:00:00Z","0050-02-28T00:00:00Z","0004-02-29T12:30:59Z","2000-02-29T00:00:00Z","9999-12-31T23:59:59Z"])
+      expect(exportEpub(doc(),{...meta,modified}).ok,modified).toBe(true);
+    for(const modified of ["0000-01-01T00:00:00Z","0100-02-29T00:00:00Z","0050-02-29T00:00:00Z","1900-02-29T00:00:00Z","2026-13-01T00:00:00Z","2026-04-31T00:00:00Z","2026-01-00T00:00:00Z","2026-01-01T00:60:00Z"])
+      expect(exportEpub(doc(),{...meta,modified}),modified).toEqual({ok:false,error:"invalid-source",losses:[]});
+  });
+  it("takes the bookmark capability from the source or the host, like exportHtml",()=>{
+    ids=0;
+    const children=[h(1,"Chapter One",{bookmark:"one"}),p(t("to one",inline("link",{"breditor-inline/href":"#one","breditor-inline/new-window":false})))];
+    const v4=JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"breditor-editor/standard",version:4},root:rootOf(children)});
+    const v3=JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"breditor-editor/standard",version:3},root:rootOf(children)});
+    const capable=(source:string,extra:Partial<EpubExportOptions>={})=>{
+      const result=exportEpub(source,{...meta,split:"none",...extra}),body=open(ok(result)).xml("EPUB/chapter-1.xhtml");
+      return {ids:collectIds(body),links:all(body,"a").map(a=>a.attributes["href"]),losses:codes(result)};
+    };
+    expect(capable(v4)).toEqual({ids:["bm-one"],links:["#bm-one"],losses:{}});
+    // Pre-V4 sources and bare envelopes keep the original export: no anchors, `#name` is an unsafe link.
+    const original={ids:["heading-1"],links:[],losses:{"unsafe-link":1}};
+    expect(capable(v3)).toEqual(original);
+    expect(capable(JSON.stringify({root:rootOf(children)}))).toEqual(original);
+    expect(capable(v4,{bookmarks:false})).toEqual(original);
+    expect(capable(JSON.stringify({root:rootOf(children)}),{bookmarks:true})).toEqual({ids:["bm-one"],links:["#bm-one"],losses:{}});
+    expect(exportEpub(v4,{...meta,bookmarks:"yes" as never})).toEqual({ok:false,error:"invalid-source",losses:[]});
+  });
+  it("removes XML-invalid characters nested in structured properties instead of failing",()=>{
+    ids=0;
+    const table=el("table",{"table-id":"t","columns":[{id:"a\u0001",width:100}],merges:[],"retracted-merges":[]},[
+      el("table-row",{"row-id":"r1"},[cell("a\u0001",false,p(t("cell")))]),
+    ]);
+    const result=exportEpub(doc(table),meta),{xml}=open(ok(result));
+    expect(codes(result)).toEqual({"removed-content":2});
+    expect(text(all(xml("EPUB/chapter-1.xhtml"),"td")[0]!)).toBe("cell");
   });
   it("exports documents produced by the HTML importer from real producer markup",()=>{
     const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};}};
