@@ -36,12 +36,13 @@ export interface CrashRecoveryOptions {
  readonly windowMs?:number;
  /** A crash was detected; input is frozen. Called before any restart work. */
  readonly onCrash?:(diagnostic:CrashDiagnostic)=>void;
- /** A fresh owner from the kept checkpoint is mounted in the same host. Re-mount borrowed panels and autosave here. */
+ /** A fresh owner from the kept checkpoint is mounted in the same host. Re-mount borrowed panels and autosave
+  * here. No `onChange` is emitted for the revert to the checkpoint: re-read `view()` here. */
  readonly onRestarted?:(diagnostic:CrashRestartedDiagnostic)=>void;
  /** The error event: no restart will happen; the editor stays frozen and read-only until disposed. */
  readonly onFailed?:(diagnostic:CrashFailedDiagnostic)=>void;
 }
-/** Read-only supervisor state. `checkpointJson` is deliberately absent; use `verifiedCheckpointJson()`. */
+/** Read-only supervisor state. `checkpointJson` is deliberately absent; use `keptCheckpointJson()`. */
 export interface CrashRecoveryState {
  readonly phase:CrashRecoveryPhase;
  /** Successful restarts over this editor's lifetime. */
@@ -53,8 +54,9 @@ export interface CrashRecoveryState {
 /** Extra surface of an editor opened with `crashRecovery`. */
 export interface CrashRecoveryHost {
  recovery():CrashRecoveryState;
- /** The kept checkpoint, readable in every phase (also `failed`), so durable data is never lost. */
- verifiedCheckpointJson():string;
+ /** The kept checkpoint (startup or last successful `checkpointJson()` read), readable in every phase so
+  * durable data is never lost. It is verified (exact headless restore) only when a restart is attempted. */
+ keptCheckpointJson():string;
 }
 export class CrashRecoveryError extends Error {
  readonly code:"restarting"|"failed"|"disposed";
@@ -107,6 +109,7 @@ export interface SupervisorHooks<O extends SupervisedOwner> {
  readonly onError:((error:unknown)=>void)|undefined;
  readonly options:ResolvedOptions;
 }
+interface Slot<O> {owner:O|undefined;crashed:unknown}
 const editOutcomes=new Set<RichCommandOutcome>(["content","typing","undo","redo"]);
 const frozenAttribute="data-breditor-recovery";
 /** Owns the current owner, the kept checkpoint and the restart budget for one host. */
@@ -119,22 +122,27 @@ export class CrashSupervisor<O extends SupervisedOwner> {
  private constructor(hooks:SupervisorHooks<O>){this.#hooks=hooks;}
  /** Open, then read the startup checkpoint. A crash before that point fails the opening. */
  static async open<O extends SupervisedOwner>(hooks:SupervisorHooks<O>):Promise<CrashSupervisor<O>>{
-  const supervisor=new CrashSupervisor(hooks);
-  const owner=await hooks.open(supervisor.#callbacks(),undefined);
-  try{supervisor.#checkpoint=owner.checkpointJson();supervisor.#selection=owner.view().selection;}catch(error){try{owner.dispose();}catch{/* Report the first failure. */}throw error;}
-  supervisor.#owner=owner;supervisor.#last=owner;return supervisor;
+  const supervisor=new CrashSupervisor(hooks),slot:Slot<O>={owner:undefined,crashed:undefined};
+  const owner=await hooks.open(supervisor.#callbacks(slot),undefined);
+  try{
+   // A crash-class report while the first owner was opening rejects the opening, never a born-failed editor.
+   if(slot.crashed!==undefined)throw slot.crashed;
+   supervisor.#checkpoint=owner.checkpointJson();supervisor.#selection=owner.view().selection;
+  }catch(error){try{owner.dispose();}catch{/* Report the first failure. */}throw error;}
+  slot.owner=owner;supervisor.#owner=owner;supervisor.#last=owner;return supervisor;
  }
  get last():O{return this.#last;}
  state():CrashRecoveryState{return {phase:this.#phase,restarts:this.#restarts,editsSinceCheckpoint:this.#edits,checkpoint:this.#source};}
- verifiedCheckpointJson():string{return this.#checkpoint;}
+ keptCheckpointJson():string{return this.#checkpoint;}
  /** Run one call on the live owner; a crash-class throw starts recovery and is rethrown. */
  call<T>(work:(owner:O)=>T):T{
   const owner=this.#live();
-  try{return work(owner);}catch(error){this.#crash(error,"api");throw error;}
+  // A late failure from a replaced owner never restarts its healthy successor.
+  try{return work(owner);}catch(error){if(this.#owner===owner)this.#crash(error,"api");throw error;}
  }
  async callAsync<T>(work:(owner:O)=>Promise<T>):Promise<T>{
   const owner=this.#live();
-  try{return await work(owner);}catch(error){this.#crash(error,"api");throw error;}
+  try{return await work(owner);}catch(error){if(this.#owner===owner)this.#crash(error,"api");throw error;}
  }
  /** Successful exact read: this becomes the kept checkpoint. */
  checkpointJson():string{const json=this.call(owner=>owner.checkpointJson());this.#checkpoint=json;this.#source="exact";this.#edits=0;return json;}
@@ -151,17 +159,21 @@ export class CrashSupervisor<O extends SupervisedOwner> {
   if(this.#phase==="running"&&this.#owner)return this.#owner;
   throw new CrashRecoveryError(this.#phase==="running"?"restarting":this.#phase);
  }
- #callbacks():{onChange:(view:{readonly selection:unknown},outcome:RichCommandOutcome)=>void;onError:(error:unknown)=>void}{
+ /** Callbacks bound to the owner they are opened for; reports from any other owner never count. */
+ #callbacks(slot:Slot<O>):{onChange:(view:{readonly selection:unknown},outcome:RichCommandOutcome)=>void;onError:(error:unknown)=>void}{
   return {
    onChange:(view,outcome)=>{
-    if(this.#phase!=="running")return;
+    if(this.#phase!=="running"||slot.owner===undefined||slot.owner!==this.#owner)return;
     if(editOutcomes.has(outcome))this.#edits++;
     this.#selection=view.selection;
     this.#hooks.onChange?.(view as never,outcome);
    },
    onError:error=>{
     if(this.#quiet)return;
-    try{this.#hooks.onError?.(error);}finally{this.#crash(error,"input");}
+    try{this.#hooks.onError?.(error);}finally{
+     if(slot.owner===undefined){if(slot.crashed===undefined&&classifyCrash(error))slot.crashed=error;}
+     else if(slot.owner===this.#owner)this.#crash(error,"input");
+    }
    },
   };
  }
@@ -193,13 +205,13 @@ export class CrashSupervisor<O extends SupervisedOwner> {
   const broken=this.#owner;this.#owner=undefined;
   try{broken?.dispose();}catch{/* The DOM is released before native free; a poisoned free cannot block the restart. */}
   const abort=new AbortController();this.#abort=abort;
-  let next:O;
-  try{next=await this.#hooks.open(this.#callbacks(),{checkpointJson,signal:abort.signal});}
+  let next:O;const slot:Slot<O>={owner:undefined,crashed:undefined};
+  try{next=await this.#hooks.open(this.#callbacks(slot),{checkpointJson,signal:abort.signal});}
   catch{if(this.#phase==="restarting")this.#fail(diagnostic,"reopen");return;}
   finally{if(this.#abort===abort)this.#abort=undefined;}
   if(this.#phase!=="restarting"){try{next.dispose();}catch{/* Disposed during restart. */}return;}
-  try{this.#hooks.reapply?.(next);}catch{try{next.dispose();}catch{/* Policy could not be restored. */}this.#fail(diagnostic,"reopen");return;}
-  this.#owner=next;this.#last=next;this.#edits=0;this.#restarts++;
+  try{if(slot.crashed!==undefined)throw slot.crashed;this.#hooks.reapply?.(next);}catch{try{next.dispose();}catch{/* Policy could not be restored. */}this.#fail(diagnostic,"reopen");return;}
+  slot.owner=next;this.#owner=next;this.#last=next;this.#edits=0;this.#restarts++;
   this.#quiet=true;
   try{
    if(this.#placeholder)next.setPlaceholderLabel(this.#placeholder.label);

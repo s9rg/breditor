@@ -35,7 +35,7 @@ const editor = await openLocalEditor({
     },
     onFailed(diagnostic) {
       // The error event. The editor stays frozen; offer a reload.
-      void store.save(editor.verifiedCheckpointJson());
+      void store.save(editor.keptCheckpointJson());
     },
   },
 });
@@ -49,8 +49,11 @@ With `crashRecovery`, the openings return a `RecoverableLocalEditor` or a
   is `running`, `restarting`, `failed` or `disposed`. `editsSinceCheckpoint`
   counts the content-changing outcomes (`content`, `typing`, `undo`, `redo`)
   published since the kept checkpoint. A crash now would lose that many edits.
-- `verifiedCheckpointJson()`: the kept checkpoint. You can read it in every
-  phase, including `failed`, so the last good state is never thrown away.
+- `keptCheckpointJson()`: the kept checkpoint. You can read it in every
+  phase, including `failed`, so the last good state is never thrown away. It
+  is the last exact read; the byte-exact restore check runs only when a restart
+  is attempted, so outside a restart or a `failed` state it has not been
+  verified yet.
 
 The editor object stays the same across restarts, and every call goes to the
 current owner. `surface`, `toolbar` and `status` return the current owner's
@@ -60,6 +63,16 @@ borrowed from the old owner are closed after a restart: `search()`,
 autosave mounted on them. Mount them again in `onRestarted`. Toolbar and
 clipboard-interchange factories run again for the new owner, because they are
 per-owner factories.
+
+No `onChange` is emitted for the revert to the kept checkpoint. A host that
+mirrors the document or selection must read `editor.view()` again in
+`onRestarted`.
+
+Each owner's callbacks are bound to that owner. A late failure from a replaced
+owner, such as a pending `insertImageFiles()` that settles after the restart,
+or a stale `onError` or `onChange`, still reaches the caller or the host's
+`onError`. It never restarts the healthy successor, never counts its edits and
+never uses budget.
 
 ## What counts as a crash
 
@@ -78,6 +91,10 @@ The watchdog checks two paths:
 - The editor's own command and input path (`source: "input"`). These are the
   errors the DOM coordinator reports through `onError`. The host's `onError` is
   called first.
+
+A crash-class report while the first owner is still opening rejects the
+opening with that error. The editor is never returned already `failed`. The
+same report while a restart is reopening ends in `failure: "reopen"`.
 
 Ordinary refusals never restart the owner. Examples are stale revisions,
 read-only or restricted policy, unsupported capabilities, missing asset hosts,
@@ -113,13 +130,14 @@ and `TypeError` validation.
    that fails. If focus was inside the host when the crash happened, the new
    surface gets focus.
 7. **Resume.** The freeze attributes are removed and `onRestarted` is called.
+   No `onChange` is emitted for the revert; read `view()` again there.
 
 ### Failed state
 
 `phase` is `failed`, `onFailed` is called, and the host keeps `inert` with
 `data-breditor-recovery="failed"`. Calls throw `CrashRecoveryError` with code
 `failed`, and no further restart is attempted, even after the window passes.
-`verifiedCheckpointJson()` still returns the kept checkpoint. `dispose()`
+`keptCheckpointJson()` still returns the kept checkpoint. `dispose()`
 releases everything and does not throw for a crashed owner.
 
 ### Dispose during a restart
@@ -172,13 +190,15 @@ The watchdog catches and ignores exceptions thrown by listeners.
   that corrupted memory outside the crashed owner usually makes the verification
   restore fail or trap. That ends in the failed state, not in a loop. Resetting
   the instance fully still needs a page reload. Reload with
-  `verifiedCheckpointJson()` or the durable store.
+  `keptCheckpointJson()` or the durable store.
 - **Shared editors are not covered.** A shared owner's state is the room's state.
   Restarting it from a local checkpoint would need the relay's reconciliation
   and outbox recovery, which the shared SDK already handles on reconnect. A
   watchdog for `openSharedEditor` is follow-up work.
-- **React.** The React components do not pass `crashRecovery` through yet. Use
-  the imperative openings.
+- **React.** `BreditorEditor` and `BreditorDocumentEditor` reject
+  `crashRecovery` in `initialOptions`. The type omits it, and an untyped value
+  fails startup with a `TypeError` before any owner opens. Use the imperative
+  openings.
 - **Edits since the kept checkpoint are lost.** `editsLost` and
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
 - **Browser coverage.** The jsdom suite

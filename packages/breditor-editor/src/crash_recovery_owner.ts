@@ -15,7 +15,7 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  get toolbar():HTMLDivElement{return this.supervisor.last.toolbar;}
  get status():HTMLParagraphElement{return this.supervisor.last.status;}
  recovery():CrashRecoveryState{return this.supervisor.state();}
- verifiedCheckpointJson():string{return this.supervisor.verifiedCheckpointJson();}
+ keptCheckpointJson():string{return this.supervisor.keptCheckpointJson();}
  checkpointJson():string{return this.supervisor.checkpointJson();}
  execute(...args:Parameters<LocalEditor["execute"]>):ReturnType<LocalEditor["execute"]>{return this.supervisor.call(owner=>owner.execute(...args));}
  supportsRetainedAssetReferences():boolean{return this.supervisor.call(owner=>owner.supportsRetainedAssetReferences());}

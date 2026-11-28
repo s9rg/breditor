@@ -791,10 +791,11 @@ editor freezes its host. It then checks that the last exact checkpoint (from
 startup or any successful `checkpointJson()` read, which includes autosave
 reads) restores byte for byte, and reopens a fresh owner from it in the same
 host with its history. `recovery()` reports the phase and the edits since that
-checkpoint, and `verifiedCheckpointJson()` returns it in every phase. After
+checkpoint, and `keptCheckpointJson()` returns it in every phase. After
 `maxRestarts` restarts within `windowMs`, the editor stays frozen and read-only,
 and `onFailed` is called. Mount autosave and borrowed panels again in
-`onRestarted`. See `docs/CRASH_RECOVERY.md` in the repository.
+`onRestarted`, and read `view()` again there, because no `onChange` is emitted for the
+revert. The React components reject this option. See `docs/CRASH_RECOVERY.md` in the repository.
 
 ## React ownership
 

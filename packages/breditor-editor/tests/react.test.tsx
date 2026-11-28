@@ -47,6 +47,10 @@ describe("React Rust-owner lifecycle",()=>{
  it("late startup after unmount is disposed and never announced ready",async()=>{
   let finish!:(value:LocalEditor)=>void;const owned=editor(),ready=vi.fn();mocks.open.mockImplementation(()=>new Promise<LocalEditor>(resolve=>{finish=resolve;}));await act(async()=>root.render(<BreditorEditor onReady={ready}/>));await settle();const signal=mocks.open.mock.calls[0]![0].signal;await act(async()=>root.unmount());expect(signal.aborted).toBe(true);await act(async()=>finish(owned));expect(owned.dispose).toHaveBeenCalledTimes(1);expect(ready).not.toHaveBeenCalled();
  });
+ it("rejects crashRecovery from untyped initialOptions without opening an owner",async()=>{
+  const failed=vi.fn();await act(async()=>root.render(<BreditorEditor onError={failed} initialOptions={{crashRecovery:{}} as never}/>));await settle();
+  expect(mocks.open).not.toHaveBeenCalled();expect(failed.mock.calls[0]![0]).toBeInstanceOf(TypeError);expect(container.querySelector('[role="alert"]')).not.toBeNull();
+ });
  it("a failed startup can retry without retaining a dead owner",async()=>{
   const owned=editor(),failed=vi.fn(),ref=createRef<BreditorEditorHandle>();mocks.open.mockRejectedValueOnce(Error("load failed")).mockResolvedValueOnce(owned);await act(async()=>root.render(<BreditorEditor ref={ref} onError={failed}/>));await settle();expect(container.querySelector('[role="alert"]')).not.toBeNull();expect(failed).toHaveBeenCalledTimes(1);await act(async()=>ref.current?.retry());await settle();expect(ref.current?.getEditor()).toBe(owned);expect(container.querySelector('[role="alert"]')).toBeNull();
   await act(async()=>ref.current?.retry());expect(mocks.open).toHaveBeenCalledTimes(2);expect(owned.dispose).not.toHaveBeenCalled();

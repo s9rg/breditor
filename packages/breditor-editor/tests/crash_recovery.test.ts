@@ -141,7 +141,7 @@ it("stays frozen and read-only after the restart budget, keeping the verified ch
  expect(host.getAttribute("data-breditor-recovery")).toBe("failed");expect(host.hasAttribute("inert")).toBe(true);
  expect(host.firstChild).toBe(broken.surface);expect(broken.dispose).not.toHaveBeenCalled();
  for(const call of [()=>editor.execute({kind:"insert",text:"y"} as never),()=>editor.checkpointJson(),()=>editor.setReadOnly(false)])expect(call).toThrow(expect.objectContaining({name:"CrashRecoveryError",code:"failed"}));
- expect(editor.verifiedCheckpointJson()).toBe(saved);
+ expect(editor.keptCheckpointJson()).toBe(saved);
  // No further restart is ever attempted, even after the window passes.
  await new Promise(resolve=>setTimeout(resolve,0));now+=60_000;
  expect(mocks.doms).toHaveLength(3);expect(e.restarted).toHaveBeenCalledTimes(2);
@@ -168,7 +168,7 @@ it("never restarts when the kept checkpoint fails exact verification",async()=>{
  await vi.waitFor(()=>expect(e.failed).toHaveBeenCalledOnce());
  expect(e.failed.mock.calls[0]![0]).toMatchObject({failure:"verification",reason:"wasm-trap"});
  expect(mocks.doms).toHaveLength(1);expect(mocks.doms[0]!.dispose).not.toHaveBeenCalled();expect(host.firstChild).toBe(mocks.doms[0]!.surface);
- expect(editor.verifiedCheckpointJson()).toBe(saved);expect(e.restarted).not.toHaveBeenCalled();
+ expect(editor.keptCheckpointJson()).toBe(saved);expect(e.restarted).not.toHaveBeenCalled();
  // A verification restore that throws (for example a second trap) also fails closed.
  const t=events(),other=document.createElement("section");document.body.append(other);
  const second=await openLocalEditor({host:other,initial,crashRecovery:t.options});
@@ -200,7 +200,7 @@ it("a failed reopening ends in the failed state; dispose from onCrash stops reco
  mocks.mount.mockImplementationOnce(()=>{throw Error("mount failed");});
  mocks.armed=true;expect(()=>editor.view()).toThrow();
  await vi.waitFor(()=>expect(e.failed).toHaveBeenCalledOnce());expect(e.failed.mock.calls[0]![0].failure).toBe("reopen");
- expect(editor.verifiedCheckpointJson()).toContain("\"history\":0");editor.dispose();
+ expect(editor.keptCheckpointJson()).toContain("\"history\":0");editor.dispose();
  let disposeEditor=()=>{};const stop=await openLocalEditor({host,initial,crashRecovery:{onCrash:()=>disposeEditor(),onRestarted:e.restarted}});disposeEditor=()=>stop.dispose();
  const before=mocks.doms.length;mocks.armed=true;expect(()=>stop.view()).toThrow();await new Promise(resolve=>setTimeout(resolve,0));
  expect(stop.recovery().phase).toBe("disposed");expect(mocks.doms).toHaveLength(before);expect(e.restarted).not.toHaveBeenCalled();
@@ -228,4 +228,34 @@ it("validates crashRecovery before runtime work and keeps the plain opening unch
  }
  expect(mocks.runtime).not.toHaveBeenCalled();expect(host.childNodes).toHaveLength(0);
  const plain=await openLocalEditor({host,initial});expect("recovery" in plain).toBe(false);plain.dispose();
+});
+it("a late crash from a replaced owner never restarts or edits its healthy successor",async()=>{
+ const e=events(),editor=await openLocalEditor({host,initial,crashRecovery:e.options});
+ // An async call is pending on owner A when A crashes and B replaces it.
+ const late=deferred<void>(),rich=await import("@breditor/experimental-rich-content");
+ vi.mocked(rich.insertImageFiles).mockImplementationOnce(async()=>{await late.promise;throw Error("recursive use of an object detected which would lead to unsafe aliasing in rust");});
+ const pending=editor.insertImageFiles({} as never,[],{parent:{kind:"document"},before:null} as never);
+ const a=mocks.doms[0]!;
+ mocks.armed=true;expect(()=>editor.view()).toThrow();await vi.waitFor(()=>expect(e.restarted).toHaveBeenCalledOnce());
+ editor.execute({kind:"insert",text:"B edit"} as never);
+ // A's stale callbacks and its late async failure are ignored.
+ (a.options["onError"] as (e:unknown)=>void)(new WebAssembly.RuntimeError("unreachable"));
+ (a.options["onChange"] as (v:unknown,o:string)=>void)({selection:null},"content");
+ late.resolve();await expect(pending).rejects.toThrow("recursive use");
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(e.crash).toHaveBeenCalledOnce();expect(mocks.doms).toHaveLength(2);
+ expect(editor.recovery()).toMatchObject({phase:"running",restarts:1,editsSinceCheckpoint:1});
+ expect(JSON.parse(editor.checkpointJson()).text).toBe("B edit");
+ editor.dispose();
+});
+it("a crash-class report during the first opening rejects the opening",async()=>{
+ const e=events();
+ mocks.mount.mockImplementationOnce((target:HTMLElement,options:Parameters<typeof mount>[1])=>{const dom=mount(target,options);(options["onError"] as (e:unknown)=>void)(new WebAssembly.RuntimeError("unreachable"));return dom;});
+ await expect(openLocalEditor({host,initial,crashRecovery:e.options})).rejects.toBeInstanceOf(WebAssembly.RuntimeError);
+ expect(mocks.doms[0]!.dispose).toHaveBeenCalledOnce();expect(host.childNodes).toHaveLength(0);
+ expect(e.crash).not.toHaveBeenCalled();expect(e.failed).not.toHaveBeenCalled();
+ // A plain refusal during opening is only reported.
+ const onError=vi.fn();
+ mocks.mount.mockImplementationOnce((target:HTMLElement,options:Parameters<typeof mount>[1])=>{const dom=mount(target,options);(options["onError"] as (e:unknown)=>void)(TypeError("refused"));return dom;});
+ const editor=await openLocalEditor({host,initial,onError,crashRecovery:e.options});expect(onError).toHaveBeenCalledOnce();expect(editor.recovery().phase).toBe("running");editor.dispose();
 });
