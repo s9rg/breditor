@@ -147,7 +147,8 @@ function staticStyleNonce(nonce:unknown):string {
  * with its own `default` policy). In a browser, `nonce` defaults to `<meta property="csp-nonce">`.
  */
 export function renderStaticDocumentTrustedContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):StaticTrustedHtml|string {
- const nonce=options.nonce??publishedStyleNonce();
+ // An empty explicit nonce means "none given", like the live stylesheets: the meta carrier still applies.
+ const nonce=options.nonce!==undefined&&options.nonce!==""?options.nonce:publishedStyleNonce();
  return trustStaticRendererHtml(renderStaticDocumentContents(document,nonce===undefined?options:{...options,nonce}));
 }
 export {staticTrustedTypesPolicyName,type StaticTrustedHtml} from "./static_trusted_html.js";

@@ -33,7 +33,11 @@ export function Article({documentJson}:{documentJson:string}){
 
 `BreditorStaticDocument` is pure. It has no effects, refs or state, so `renderToString`,
 streaming SSR and React Server Components can render it. Its output is identical,
-byte for byte, to the vanilla string with the default wrapper.
+byte for byte, to the vanilla string with the default wrapper. Under a nonce-based
+`style-src`, a server render must pass the response nonce as `options.nonce`, because only the
+browser can read `<meta property="csp-nonce">`. Browsers hide `nonce` attributes, so React's
+development build may warn about a hydration mismatch here. Production hydration keeps the
+server markup.
 
 ### Input
 

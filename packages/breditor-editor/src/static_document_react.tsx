@@ -10,7 +10,13 @@ import {renderStaticDocumentTrustedContents,staticSurfaceClass,type StaticRender
 export interface BreditorStaticDocumentProps {
  /** Canonical document JSON string or parsed object (for example `editor.view().documentJson`). */
  document:unknown;
- /** Synchronous asset lookup, unknown-content policy, id hooks and limits. `fragment` is fixed by the component. */
+ /**
+  * Synchronous asset lookup, unknown-content policy, id hooks and limits. `fragment` is fixed by the component.
+  * Under a nonce-based `style-src`, server rendering must pass the response nonce as `options.nonce`: there is
+  * no `<meta property="csp-nonce">` to read on the server. In the browser the meta value is the default.
+  * Browsers hide `nonce` attributes from the DOM, so React's development build may warn about a hydration
+  * mismatch on this element's inner HTML; production hydration keeps the server markup.
+  */
  options?:Omit<StaticRenderOptions,"fragment">;
  /** Appended to the shared `breditor-rich-surface` class. */
  className?:string;

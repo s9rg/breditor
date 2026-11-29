@@ -58,6 +58,12 @@ describe("static render stylesheet nonces",()=>{
   expect(renderStaticDocument(styled,{...options,nonce:""})).not.toContain("nonce=");
   for(const nonce of ['x" onload="y',"a b","<",1 as unknown as string])expect(()=>renderStaticDocument(styled,{...options,nonce})).toThrow(TypeError);
  });
+ it("lets an explicit empty nonce fall back to the published meta carrier",async()=>{
+  vi.stubGlobal("document",{querySelector:(selector:string)=>selector==='meta[property="csp-nonce"]'?{nonce:"ZW1wdHktZmFsbHMtYmFjaw==",getAttribute:()=>""}:null});
+  const {renderStaticDocumentTrustedContents}=await load();
+  const html=renderStaticDocumentTrustedContents(styled,{codeHighlighting:true,nonce:""}) as string;
+  expect(tags(html)).toEqual(['<style data-breditor-code-highlighting="" nonce="ZW1wdHktZmFsbHMtYmFjaw==">']);
+ });
  it("defaults the trusted wrapper's nonce to the published meta carrier",async()=>{
   vi.stubGlobal("document",{querySelector:(selector:string)=>selector==='meta[property="csp-nonce"]'?{nonce:"bWV0YS1ub25jZS12YWx1ZQ==",getAttribute:()=>""}:null});
   const {renderStaticDocumentTrustedContents}=await load();

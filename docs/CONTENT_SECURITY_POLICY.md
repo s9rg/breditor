@@ -74,7 +74,9 @@ does not let other strings through. `BreditorStaticDocument` (React) uses the sa
 If the host's `trusted-types` directive leaves out the name, the browser refuses the policy
 and reports one `trusted-types` violation. The function then returns the plain string, as
 before this policy existed. A host `default` policy, if present, decides what happens to that
-string. The same fallback applies when two copies of the package are loaded in one page: the
+string. If the policy is refused and the host has no `default` policy, the `innerHTML`
+assignment (or React's `dangerouslySetInnerHTML`) then throws a `TypeError`. The same
+fallback applies when two copies of the package are loaded in one page: the
 second copy cannot create the same name unless the host adds `'allow-duplicates'`, for example
 `trusted-types breditor-static-html 'allow-duplicates'`. Load one package copy where you can.
 
@@ -83,7 +85,13 @@ and `<style data-breditor-code-highlighting>` (the `print`, `legalListNumbering`
 `codeHighlighting` options). Every static render function accepts a `nonce` option, which
 is copied onto those elements. In a browser, `renderStaticDocumentTrustedContents` defaults
 it to the `<meta property="csp-nonce">` value. During server rendering, pass the response
-nonce explicitly.
+nonce explicitly. An empty `nonce` counts as none, so the meta value still applies.
+
+`BreditorStaticDocument` takes the same value as `options.nonce`. When it is server rendered,
+pass the response nonce explicitly, because the server has no meta tag to read. Browsers hide
+`nonce` attributes from the DOM. React's development build may therefore warn about a
+hydration mismatch on the component's inner HTML. Production hydration keeps the server
+markup.
 
 ## Styles
 
