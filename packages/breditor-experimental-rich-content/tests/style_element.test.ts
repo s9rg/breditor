@@ -26,9 +26,15 @@ describe("editor stylesheets under a nonce-based Content Security Policy",()=>{
   expect(richDocumentCspNonce(document)).toBeUndefined();
   expect(createRichStyleElement(document,"",`explicit`).nonce).toBe("explicit");
  });
+ it("treats an explicit empty nonce as none, so the published carrier still applies",()=>{
+  expect(createRichStyleElement(document,"","").nonce).toBe("");
+  publish("Y2Fycmllci1hZnRlci1lbXB0eQ==");
+  expect(createRichStyleElement(document,"","").nonce).toBe("Y2Fycmllci1hZnRlci1lbXB0eQ==");
+ });
  it("reaches stylesheets created by mounted chrome",()=>{
   publish("bW91bnRlZC1jaHJvbWUtbm9uY2U=");
   vi.stubGlobal("Highlight",class{constructor(..._ranges:unknown[]){}});
+  const previous=Object.getOwnPropertyDescriptor(window,"CSS");
   Object.defineProperty(window,"CSS",{configurable:true,value:{highlights:new Map()}});
   try{
    const surface=document.createElement("div");document.body.append(surface);
@@ -36,6 +42,9 @@ describe("editor stylesheets under a nonce-based Content Security Policy",()=>{
    expect(mounted.supported).toBe(true);
    expect(document.head.querySelector("style")?.nonce).toBe("bW91bnRlZC1jaHJvbWUtbm9uY2U=");
    mounted.dispose();
-  }finally{vi.unstubAllGlobals();}
+  }finally{
+   vi.unstubAllGlobals();
+   if(previous)Object.defineProperty(window,"CSS",previous);else delete (window as {CSS?:unknown}).CSS;
+  }
  });
 });

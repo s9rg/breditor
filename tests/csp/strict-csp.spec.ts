@@ -34,7 +34,7 @@ declare global {
       assets: unknown;
       errors: string[];
       range(block: string, start: number, end?: number): unknown;
-      renderStatic(): void;
+      renderStatic(documentJson?: unknown, options?: Record<string, unknown>): void;
     };
     cspShared?: { errors: string[] };
   }
@@ -177,6 +177,27 @@ test("local editing, paste, undo, images and static render raise no violation", 
   await page.evaluate(() => window.csp!.renderStatic());
   // With Trusted Types enforced (see the control test), a plain string here would have thrown.
   await expect(page.locator("#static")).toContainText("Hello");
+  // Static stylesheets (print, legal lists, code colors) carry the nonce and apply.
+  await page.evaluate(() => {
+    const element = (type: string, properties: Record<string, unknown>, children: unknown[] = []) => ({
+      kind: "element", type: `breditor/${type}`, entityId: null,
+      properties: Object.fromEntries(Object.entries(properties).map(([key, value]) => [`breditor/${key}`, value])), children,
+    });
+    const text = (value: string) => ({ kind: "text", text: value, formats: [] });
+    window.csp!.renderStatic({
+      format: "breditor/document", formatVersion: 2, schema: { name: "breditor/csp-static", version: 1 },
+      schemaFingerprint: `sha256:${"ab".repeat(32)}`,
+      root: element("document", { "document-id": "static" }, [
+        element("code-block", { "block-id": "code", language: "ts" }, [text("const tint = 1; // note")]),
+        element("paragraph", { "block-id": "after" }, [text("Printed")]),
+      ]),
+    }, { print: true, legalListNumbering: true, codeHighlighting: true });
+  });
+  await expect(page.locator("#static")).toContainText("Printed");
+  expect(await page.locator("#static style").evaluateAll(styles => styles.map(style => style.getAttributeNames().find(name => name.startsWith("data-breditor-"))))).toEqual([
+    "data-breditor-print", "data-breditor-legal-lists", "data-breditor-code-highlighting",
+  ]);
+  await expect(page.locator('#static [data-breditor-code-token="keyword"]').first()).not.toHaveCSS("color", "rgb(0, 0, 0)");
   expect(await page.evaluate(() => window.csp!.errors)).toEqual([]);
   await expectClean(page, recorder);
 });

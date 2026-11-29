@@ -174,7 +174,9 @@ inline recipe table equals `createStandardRichInlinePresentationV1(...).recipesO
 Hosts that insert the string themselves, with `innerHTML` or a template's raw HTML binding,
 should insert only the renderer's own output, unmodified. Under
 `require-trusted-types-for 'script'`, use `renderStaticDocumentTrustedContents`. It returns
-the same markup as `TrustedHTML` from the `breditor-static-html` policy. See
+the same markup as `TrustedHTML` from the `breditor-static-html` policy. It is exported from
+both `@breditor/editor` and `@breditor/editor/static`. Under a nonce-based `style-src`, pass
+`nonce` so the emitted print, legal-list and code-color `<style>` elements apply. See
 [Content Security Policy](CONTENT_SECURITY_POLICY.md).
 
 ## Limits and what is not covered

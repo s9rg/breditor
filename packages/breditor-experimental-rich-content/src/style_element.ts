@@ -22,9 +22,12 @@ export function richDocumentCspNonce(document:Document):string|undefined{
  return value===""?undefined:value;
 }
 
-/** Creates an unattached `<style>` element whose nonce is set before its CSS text. */
+/**
+ * Creates an unattached `<style>` element whose nonce is set before its CSS text. An explicit
+ * empty nonce counts as none, so the published carrier still applies.
+ */
 export function createRichStyleElement(document:Document,css:string,nonce?:string):HTMLStyleElement{
- const style=document.createElement("style"),value=nonce??richDocumentCspNonce(document);
+ const style=document.createElement("style"),value=nonce!==undefined&&nonce!==""?nonce:richDocumentCspNonce(document);
  if(value!==undefined)style.nonce=value;
  style.textContent=css;
  return style;

@@ -2320,6 +2320,7 @@
         "escapeHtmlText",
         "renderStaticDocument",
         "renderStaticDocumentContents",
+        "renderStaticDocumentTrustedContents",
         "renderStaticDocumentWithReport",
         "resolveTableGeometry",
         "staticCodeHighlightingStyles",
@@ -2331,7 +2332,8 @@
         "staticMentionFormatV4",
         "staticRubyFormatV1",
         "staticSafeHref",
-        "staticSurfaceClass"
+        "staticSurfaceClass",
+        "staticTrustedTypesPolicyName"
       ],
       "typeOnly": [
         "StaticAssetBinding",
@@ -2341,7 +2343,8 @@
         "StaticRenderOptions",
         "StaticRenderReport",
         "StaticRenderResult",
-        "StaticTableOfContentsOptions"
+        "StaticTableOfContentsOptions",
+        "StaticTrustedHtml"
       ]
     }
   }

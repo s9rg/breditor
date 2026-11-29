@@ -60,6 +60,7 @@ string timers. Each path that handles HTML avoids a sink:
   string is the only HTML sink. It goes through one named policy:
 
 ```ts
+// Also exported from the lighter "@breditor/editor/static" entry.
 import {renderStaticDocumentTrustedContents,staticTrustedTypesPolicyName} from "@breditor/editor";
 // staticTrustedTypesPolicyName === "breditor-static-html"
 target.innerHTML = renderStaticDocumentTrustedContents(editor.view().documentJson) as string;
@@ -68,9 +69,21 @@ target.innerHTML = renderStaticDocumentTrustedContents(editor.view().documentJso
 `renderStaticDocumentTrustedContents` returns `TrustedHTML` when the browser implements Trusted
 Types, and the same string elsewhere, including during server rendering. The policy object is
 private to the module, and only renderer output reaches it. Allowlisting the name therefore
-does not let other strings through. `BreditorStaticDocument` (React) uses the same function. If the host policy
-leaves out the name, creating the policy throws a `StaticDocumentError` with code
-`trusted-types-policy`.
+does not let other strings through. `BreditorStaticDocument` (React) uses the same function.
+
+If the host's `trusted-types` directive leaves out the name, the browser refuses the policy
+and reports one `trusted-types` violation. The function then returns the plain string, as
+before this policy existed. A host `default` policy, if present, decides what happens to that
+string. The same fallback applies when two copies of the package are loaded in one page: the
+second copy cannot create the same name unless the host adds `'allow-duplicates'`, for example
+`trusted-types breditor-static-html 'allow-duplicates'`. Load one package copy where you can.
+
+Static output can contain `<style data-breditor-print>`, `<style data-breditor-legal-lists>`
+and `<style data-breditor-code-highlighting>` (the `print`, `legalListNumbering` and
+`codeHighlighting` options). Every static render function accepts a `nonce` option, which
+is copied onto those elements. In a browser, `renderStaticDocumentTrustedContents` defaults
+it to the `<meta property="csp-nonce">` value. During server rendering, pass the response
+nonce explicitly.
 
 ## Styles
 
@@ -125,7 +138,7 @@ the relaxation it applies with none.
 | Shared editing over a network relay | the relay endpoint in `connect-src`, for example `wss://relay.example` |
 | Shared editing between replicas in one page | none |
 | Text color, background color, text size, page break | `style-src-attr 'unsafe-inline'` |
-| Static render inserted in the browser | `trusted-types breditor-static-html`. Add `style-src-attr 'unsafe-inline'` when the document has colors, sizes, column widths or block layout |
+| Static render inserted in the browser | `trusted-types breditor-static-html` (plus `'allow-duplicates'` if two package copies load). Its print, legal-list and code-color stylesheets need the nonce: automatic from the meta tag, or the `nonce` option during server rendering. Add `style-src-attr 'unsafe-inline'` when the document has colors, sizes, column widths or block layout |
 | Print preview | none (its stylesheets carry the nonce) |
 | A development server (Vite dev, HMR) | not covered. Development servers inject inline scripts and websockets. Test the production build. |
 
@@ -145,7 +158,8 @@ elements.
 
 ## What the gate proves
 
-`npm run test:csp` builds the packages and the fixture pages, then runs
+`npm run test:csp` (also the `csp-test-types`, `csp-runtimes` and `csp-matrix` checks of
+`scripts/verify-release.mjs`, which the candidate qualification workflow runs) builds the packages and the fixture pages, then runs
 [`tests/csp/strict-csp.spec.ts`](../tests/csp/strict-csp.spec.ts) in Chromium, Firefox and
 WebKit. Before that, build the Rust runtimes with `node scripts/build-rich-runtime.mjs` and
 `node scripts/build-collaboration-runtime.mjs`. The fixture is a Vite production build of
@@ -158,7 +172,9 @@ errors and page errors from before the first script runs. The tests are:
   zero-violation results below are meaningful.
 - **Local editing.** Typing, HTML paste (including `<script>` and `onerror` payloads),
   keyboard undo, PNG image insertion shown through `blob:`, and static render insertion
-  through `breditor-static-html` raise zero violations. Every `<style>` element carries the
+  through `breditor-static-html` raise zero violations. That includes a static document with a
+  code block rendered with `print`, `legalListNumbering` and `codeHighlighting`, whose three
+  `<style>` elements apply. Every `<style>` element carries the
   nonce and applies.
 - **Shared editing.** Two shared replicas joined by an in-page frame relay type, converge and
   undo with zero violations.

@@ -5,8 +5,7 @@
  * value; the component only places that markup inside the shared surface wrapper.
  */
 import type {ReactElement} from "react";
-import {staticSurfaceClass,type StaticRenderOptions} from "./static_document.js";
-import {renderStaticDocumentTrustedContents} from "./static_trusted_html.js";
+import {renderStaticDocumentTrustedContents,staticSurfaceClass,type StaticRenderOptions} from "./static_document.js";
 
 export interface BreditorStaticDocumentProps {
  /** Canonical document JSON string or parsed object (for example `editor.view().documentJson`). */

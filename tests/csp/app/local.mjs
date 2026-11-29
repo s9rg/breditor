@@ -15,9 +15,10 @@ try{
   onFiles:(files,position)=>editor.insertImageFiles(assets,files,position),
  });
  const range=(block,start,end=start)=>({kind:"text",anchor:{block,offset:String(start),affinity:"after"},focus:{block,offset:String(end),affinity:"after"}});
- const renderStatic=()=>{
+ const renderStatic=(documentJson=editor.view().documentJson,options={})=>{
   // The only HTML sink on this page: renderer output through the `breditor-static-html` policy.
-  document.querySelector("#static").innerHTML=renderStaticDocumentTrustedContents(editor.view().documentJson);
+  // Emitted print, legal-list and code-color <style> elements take the published meta nonce.
+  document.querySelector("#static").innerHTML=renderStaticDocumentTrustedContents(documentJson,options);
  };
  window.csp={editor,assets,errors,range,renderStatic};
  ready.textContent="Ready";
