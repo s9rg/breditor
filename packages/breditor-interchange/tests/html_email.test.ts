@@ -151,4 +151,19 @@ describe("email HTML export",()=>{
     expect(JSON.parse(value(wrapper).structuredJson).document.root.children[0].type).toBe("breditor/table");
     expect(wrapper.losses.map(n=>n.code)).toContain("unsupported-attribute");
   });
+
+  it("treats an oversized or invalid preheader as inexact instead of failing the import",()=>{
+    const {owner,adapter,options,transfer}=staging(),source=transfer("<p>Body</p>");
+    const html=value(exportEmailHtml(owner,source,{page:{title:"T"},preset:{preheader:"Short"}}));
+    for(const replacement of ["é".repeat(257),"bold <b>child</b>"]){
+      const edited=html.replace(">Short<",`>${replacement}<`);
+      expect(edited).not.toBe(html);
+      // The wrapper stays exact; the preheader converts as an ordinary hidden element with a notice.
+      for(const result of [importHtmlPage(owner,edited,options),adapter.importHtml(edited)])
+        expect(result.losses).toEqual([{code:"removed-content",count:1,effect:"loss"}]);
+      const {email,body}=value(importHtmlPage(owner,edited,options));
+      expect(email).toEqual({width:600,background:"#f4f4f5",contentBackground:"#ffffff"});
+      expect(value(adapter.exportHtml(body.structuredJson))).toBe(value(adapter.exportHtml(source)));
+    }
+  });
 });

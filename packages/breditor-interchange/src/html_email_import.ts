@@ -64,9 +64,12 @@ function wrapper(table:HtmlElement):Wrapper|undefined {
   // The optional preheader is the wrapper's previous element sibling.
   const siblings=table.parentNode?.childNodes??[],index=siblings.indexOf(table);
   let previous:HtmlNode|undefined;for(let i=index-1;i>=0;i--){if(!blank(siblings[i]!)){previous=siblings[i];break;}}
-  const hidden=previous&&isElement(previous)&&previous.tagName==="div"&&attribute(previous,emailMarker)===emailMarkerValues.preheader&&
+  let hidden=previous&&isElement(previous)&&previous.tagName==="div"&&attribute(previous,emailMarker)===emailMarkerValues.preheader&&
     attribute(previous,"style")===emailPreheaderStyle&&previous.attrs.length===2&&previous.childNodes.every(child=>!isElement(child))?previous:undefined;
-  const preheader=hidden?emailPreheader(plainText(hidden)):undefined;
+  // An invalid or oversized preheader is not exact: it stays for ordinary conversion (a hidden element,
+  // removed with `removed-content`) and the preset carries no preheader. It never fails the import.
+  let preheader:string|undefined;
+  if(hidden){try{preheader=emailPreheader(plainText(hidden));}catch{hidden=undefined;}}
   return {cell,...(hidden?{preheader:hidden}:{}),preset:Object.freeze({width,background,contentBackground,...(preheader===undefined?{}:{preheader})})};
 }
 /**

@@ -114,8 +114,9 @@ const email = exportEmailHtml(core, clipboard.structuredJson, {
   hidden preheader that inbox previews show. `width` is 320 to 1200 CSS
   pixels and defaults to 600. `background` and `contentBackground` are
   `#rrggbb` and default to `#f4f4f5` and `#ffffff`. `preheader` is limited to
-  512 bytes of UTF-8 and is escaped. Any other field, or an out-of-range value,
-  returns `unsupported-content` before the native owner is read.
+  512 bytes of UTF-8 and is escaped. A longer preheader returns
+  `resource-limit`. Any other field, or an out-of-range value, returns
+  `unsupported-content`. Both checks run before the native owner is read.
 - The exporter writes alignment, direction, indent, line height, colors,
   sizes and font presets as the same declarations that `exportHtml` uses.
   Font presets use stacks that start with the generic family. Logical
@@ -138,7 +139,10 @@ Inside an exact content root, they remove each element's fixed decoration
 prefix and the fixed table attributes. The remaining markup converts like the
 `exportHtml` output, without notices. `importHtmlPage` replaces an exact preset
 wrapper with its content and returns `value.email` with `width`,
-`background`, `contentBackground` and optional `preheader`. Markup that does
+`background`, `contentBackground` and optional `preheader`. A preheader that
+is not exact, for example one over 512 bytes, never fails the import. It stays
+an ordinary hidden element, which reports `removed-content`, and `value.email`
+has no `preheader`. Markup that does
 not match exactly is not recognized. Examples include an edited root style, a
 reordered decoration and a changed wrapper shape. That markup converts as
 ordinary HTML and reports the usual notices. The content root and preset tables
@@ -209,7 +213,11 @@ and complete loss notices for each.
   and notices above exactly.
 - Google Docs' `<b style="font-weight:normal" id="docs-internal-guid-…">`
   wrapper bolds nothing; span `font-weight`, `font-style`, `text-decoration` and
-  `vertical-align: super|sub` become marks. A `ul`/`ol` placed directly inside a
+  `vertical-align: super|sub` become marks. Subscript and superscript are
+  exclusive: each `<sub>`/`<sup>` or `vertical-align` replaces the other script,
+  nested scripts resolve innermost-wins, and a stored run carrying both exports
+  as superscript (`style-approximation`); see `docs/RICH_INTERCHANGE.md`
+  "Subscript and superscript". A `ul`/`ol` placed directly inside a
   list (Docs, Cocoa) nests into the preceding item. A lone `<br>` between blocks is
   one empty paragraph; a trailing `Apple-interchange-newline` is dropped.
 - Spreadsheet tables keep displayed cell text, merges and column widths.
@@ -598,6 +606,13 @@ const result = await exportDocxWithImages(editor.view().documentJson, {
 if (result.ok) download(new Blob([result.value], {type: docxContentType}));
 // result.losses reports every feature Word cannot represent (for example reversed lists).
 ```
+
+Pass `contents: true` (or `{title, minLevel, maxLevel, position: "start",
+updateFields}`) to prepend a Word table of contents: a `TOC` field whose cached
+result already lists hyperlinked headings through hidden `_Toc…` bookmarks, so
+it reads correctly before Word updates fields. Labels and heading selection
+match the static HTML contents. Invalid options fail with `invalid-source`
+before the document is read; differing cached entries report `contents-entry`.
 
 See [docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md) for the
 fidelity map, loss codes, bounds, licensing and non-goals.
