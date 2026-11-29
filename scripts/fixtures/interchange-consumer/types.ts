@@ -29,6 +29,12 @@ import {exportDocx,docxContentType,type DocxResult,type DocxLossCode} from "@bre
 const docx:DocxResult<Uint8Array>=exportDocx("{}",{image:binding=>binding.asset?undefined:new Uint8Array(),pageSize:"a4"});
 const docxLoss:DocxLossCode|undefined=docx.losses[0]?.code;
 void [docx,docxLoss,docxContentType satisfies string];
+// Opt-in EPUB entry: installed subpath export and strict consumer types.
+import {exportEpub,epubContentType,type EpubResult,type EpubLossCode,type EpubSplit} from "@breditor/interchange/epub";
+const epubSplit:EpubSplit="page-break";
+const epub:EpubResult<Uint8Array>=exportEpub("{}",{title:"T",language:"en",identifier:"urn:x",modified:"2026-01-01T00:00:00Z",split:epubSplit,image:binding=>binding.asset?undefined:new Uint8Array()});
+const epubLoss:EpubLossCode|undefined=epub.losses[0]?.code;
+void [epub,epubLoss,epubContentType satisfies string];
 import {documentXmlContractV1,exportDocumentXml,exportXml,xmlContractV1} from "@breditor/interchange/xml";
 declare const owner: Parameters<NonNullable<LocalDocumentEditorOptions["clipboardInterchange"]>>[0];
 const xml=exportXml(owner,"{}");
@@ -45,3 +51,11 @@ if(page.ok)void (page.value satisfies string);
 
 const importedPage=importHtmlPage(owner,"<title>Native page</title><p>Body</p>");
 if(importedPage.ok)void (importedPage.value.metadata satisfies HtmlPageMetadata);
+
+import {emailHtmlLimits,exportEmailHtml,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "@breditor/interchange";
+const emailPreset:EmailHtmlPreset={width:600,background:"#f4f4f5",preheader:"Preview"};
+const emailOptions:EmailHtmlOptions={page:pageMetadata,preset:emailPreset};
+const email=exportEmailHtml(owner,"{}",emailOptions);
+if(email.ok)void (email.value satisfies string);
+void (emailHtmlLimits.maxWidth satisfies number);
+if(importedPage.ok&&importedPage.value.email)void (importedPage.value.email satisfies ResolvedEmailPreset);
