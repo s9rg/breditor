@@ -87,7 +87,19 @@ a **Show more items** disclosure (`toolbarShowMoreItems` in the chrome catalog)
 until the row fits. Widening restores the declared order. Without
 `ResizeObserver` the arrangement runs at mount and on window `resize`. Under
 right-to-left chrome the measurement uses the left edge. A widget that had focus
-when it moved into the menu hands focus to the overflow button.
+when it moved into the menu hands focus to the overflow button. An open
+overflow menu (with any open nested group or field form) stays open across a
+width change that leaves the same items in it; it closes when its contents
+change.
+
+## Shortcuts and hidden controls
+
+A coordinator keyboard shortcut (for example Mod+K on `link`) or a surface
+attachment that opens a panel control first *reveals* it: the layout opens every
+popup that holds the control, outermost first, without moving focus, and the
+widget then opens its form and focuses its first field. A plain (non-panel)
+control runs directly from a shortcut without opening anything. Borrowed copies
+in context menus or the menu bar never open toolbar popups.
 
 ## Keyboard (WAI-ARIA toolbar)
 
@@ -95,14 +107,15 @@ when it moved into the menu hands focus to the overflow button.
   it stays enabled, otherwise the first enabled item. Disabled items are
   skipped, as native disabled buttons are not focusable.
 - **Left/Right** (mirrored under RTL chrome) move between top-level items,
-  **Home/End** jump to the ends; Left/Right inside a text field or select keep
-  their editing meaning. A single-field control's stop is its field and Enter
-  applies it.
-- On a group or overflow button: **Down/Enter/Space** open onto the first
-  enabled item, **Up** onto the last, **Escape** closes an open popup (focus
+  **Home/End** jump to the ends. When the stop is a single-field control's
+  text field or select, Left/Right **and Home/End** keep their editing meaning
+  (Tab leaves the field); Enter applies it.
+- On a group or overflow button: **Down/Alt+Down/Enter/Space** open onto the first
+  enabled item, **Up/Alt+Up** onto the last, **Escape** closes an open popup (focus
   stays on the button) or otherwise returns focus to the editor.
 - Inside a popup: **Up/Down/Home/End** rove its items (groups nested in the
-  overflow menu open the same way), **Escape** closes that popup back to its
+  overflow menu open the same way), except on a select or number field, which
+  keeps those keys (and Alt+Down) for its value; **Escape** closes that popup back to its
   button before the widget's own Escape; inside an open field form the widget
   keeps Escape (dismiss and return to the editor) and Tab keeps its native
   order.

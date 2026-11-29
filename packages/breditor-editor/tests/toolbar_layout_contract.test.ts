@@ -12,13 +12,13 @@ const point=(block:string,offset:string)=>({block,offset,affinity:"after" as con
 const range:RichSelection={kind:"text",anchor:point("a","0"),focus:point("a","3")};
 const element=(type:string,block:string,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":block},children});
 const documentJson=JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/toolbar-layout",version:1},schemaFingerprint:"native fixture",root:element("document","root",[element("paragraph","a",[{kind:"text",text:"seed",formats:[]}])])});
-type Spec={id:string;label:string;fields?:{id:string;label:string;type:"text"}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
+type Spec={id:string;label:string;shortcut?:string;fields?:{id:string;label:string;type:"text"}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
 const specs:Spec[]=[
  {id:"undo",label:"Undo",enabled:()=>false},
  {id:"redo",label:"Redo",enabled:()=>true},
  {id:"bold",label:"Bold",enabled:s=>s?.kind==="text",pressed:state=>state.bold},
  {id:"italic",label:"Italic",enabled:s=>s?.kind==="text",pressed:state=>state.italic},
- {id:"link",label:"Link",fields:[{id:"href",label:"Link URL",type:"text"}],enabled:s=>s?.kind==="text"},
+ {id:"link",label:"Link",shortcut:"k",fields:[{id:"href",label:"Link URL",type:"text"}],enabled:s=>s?.kind==="text"},
  {id:"table",label:"Insert table",enabled:()=>true},
  {id:"bullet",label:"Bulleted list",enabled:()=>true},
 ];
@@ -28,7 +28,7 @@ function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[]} as unknown as RichView);
  const ran=(id:string)=>{calls.push(id);if(id==="bold")state.bold=!state.bold;revision++;};
  if(!host.isConnected)document.body.append(host);
- const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
+ const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
  const layout=toolbarLayout?{toolbarLayout}:{};
  if(mode==="local"){
   const core={view,execute:vi.fn((command:RichCommand&{id?:string})=>{if(command.kind==="setSelection"){selection=command.selection;revision++;return "selection";}ran(command.id!);return "content";}),dispose:vi.fn()} as unknown as RichCoreEditor;
@@ -187,6 +187,42 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    width.value=1000;window.dispatchEvent(new Event("resize"));
    expect(f.dom.toolbarLayoutState()!.overflow).toEqual([]);expect(button.closest<HTMLElement>(".breditor-toolbar-overflow")!.hidden).toBe(true);
    expect([...toolbar.querySelectorAll(":scope>.breditor-toolbar-row>*")].map(child=>child.getAttribute("role")==="separator"?"|":(child as HTMLElement).dataset["breditorToolbarGroup"]??(child as HTMLElement).dataset[`${mode==="local"?"rich":"shared"}Control`]??"more")).toEqual(["undo","redo","|","text","|","table","bullet","more"]);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: Mod+K reveals a grouped panel control, keeps one tab stop and closes on Escape`,async()=>{
+   const f=fixture(mode,{items:["redo",group]}),toolbar=f.dom.toolbar,text=groupButton(toolbar,"text"),popup=document.getElementById(text.getAttribute("aria-controls")!)!;
+   const details=popup.querySelector<HTMLDetailsElement>("details")!,field=details.querySelector("input")!;
+   f.dom.focus();expect(key(f.dom.surface,{key:"k",ctrlKey:true}).defaultPrevented).toBe(true);
+   expect([popup.hidden,text.getAttribute("aria-expanded"),details.open,f.dom.toolbarLayoutState()!.open]).toEqual([false,"true",true,"text"]);
+   expect(document.activeElement).toBe(field);expect(field.closest("[hidden]")).toBeNull();
+   // The widget's own Escape dismisses the form and returns to the editor; focus leaving closes the group.
+   key(field,{key:"Escape"});expect(document.activeElement).toBe(f.dom.surface);
+   await new Promise(resolve=>setTimeout(resolve,0));
+   expect([popup.hidden,details.open]).toEqual([true,false]);
+   // write() no longer hands the summary its own tab stop under a layout.
+   expect(tabStops(toolbar)).toEqual([action(toolbar,"redo")]);expect(popup.querySelector("summary")!.tabIndex).toBe(-1);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: Mod+K reveals a panel control inside a group in the overflow menu; resizing without changes keeps it open`,()=>{
+   const width={value:450};stubGeometry(width);
+   const f=fixture(mode,{items:["undo","redo","|",group,"|","table","bullet"],groupWhenFull:true}),toolbar=f.dom.toolbar,button=more(toolbar);
+   expect(f.dom.toolbarLayoutState()!.overflow).toEqual(["text","table","bullet"]);
+   const overflow=document.getElementById(button.getAttribute("aria-controls")!)!,text=groupButton(overflow,"text"),inner=document.getElementById(text.getAttribute("aria-controls")!)!,field=inner.querySelector("input")!;
+   f.dom.focus();key(f.dom.surface,{key:"k",metaKey:true});
+   expect([overflow.hidden,inner.hidden,button.getAttribute("aria-expanded"),text.getAttribute("aria-expanded")]).toEqual([false,false,"true","true"]);
+   expect(document.activeElement).toBe(field);expect(field.closest("[hidden]")).toBeNull();
+   // A width change that overflows the same items keeps the menu, its group and the form open.
+   width.value=460;window.dispatchEvent(new Event("resize"));
+   expect([overflow.hidden,inner.hidden,field.closest("details")!.open,document.activeElement]).toEqual([false,false,true,field]);
+   // A change in what overflows closes it.
+   width.value=1000;window.dispatchEvent(new Event("resize"));
+   expect([overflow.hidden,f.dom.toolbarLayoutState()!.overflow]).toEqual([true,[]]);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: Alt+Down opens a disclosure button; Alt elsewhere stays native`,()=>{
+   const f=fixture(mode,{items:["redo",group]}),toolbar=f.dom.toolbar,text=groupButton(toolbar,"text");
+   text.focus();expect(key(text,{key:"ArrowDown",altKey:true}).defaultPrevented).toBe(true);expect(document.activeElement).toBe(action(toolbar,"bold"));
+   key(action(toolbar,"bold"),{key:"Escape"});expect(key(text,{key:"ArrowRight",altKey:true}).defaultPrevented).toBe(false);expect(document.activeElement).toBe(text);
    expect(f.errors).toEqual([]);
   });
   it(`${mode}: layout is presentation only: same commands, shortcuts and borrowed controls as the default toolbar`,()=>{

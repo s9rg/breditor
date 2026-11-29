@@ -25,6 +25,8 @@ export interface RichToolbarLayoutView {
  update():void;
  /** Re-measures the single row and moves trailing items into or out of the overflow menu. */
  arrange():void;
+ /** Opens every popup that holds control `id` (outermost first) without moving focus; false if none needed. */
+ reveal(id:string):boolean;
  state():RichToolbarLayoutState;
 }
 /** Scoped to laid-out coordinator toolbars. */
@@ -36,11 +38,14 @@ let instances=0;
 /** @internal Builds the laid-out toolbar inside `toolbar` (the coordinator's `role="toolbar"` element). */
 export function arrangeRichToolbar<C>(o:{
  toolbar:HTMLElement;plan:RichToolbarPlan;ui:RichUiLocale;signal:AbortSignal;
- mount:(container:HTMLElement,id:string)=>RichControlView<C>;
+ /** `layout` must be handed to `mountToolbarControl` so the widget leaves roving to the layout and reveals itself. */
+ mount:(container:HTMLElement,id:string,layout:{reveal():void})=>RichControlView<C>;
  focusEditor:()=>void;
 }):RichToolbarLayoutView{
  const {toolbar,plan,ui,signal}=o,d=toolbar.ownerDocument,realm=d.defaultView,prefix=`breditor-toolbar-${++instances}`;
  const keys=new Map<HTMLElement,string>(),popups:Popup[]=[],rows:HTMLElement[]=[];
+ // Late-bound: widgets are mounted before the popup machinery below exists.
+ const revealer=(id:string)=>({reveal:()=>{reveal(id);}});
  toolbar.dataset["breditorToolbarLayout"]=plan.groupWhenFull?"group-when-full":"rows";toolbar.setAttribute("aria-orientation","horizontal");
  const measure=d.createElement("div");measure.dataset["breditorToolbarMeasure"]="";measure.setAttribute("aria-hidden","true");toolbar.append(measure);
  const disclosure=(key:string,label:string,kind:"group"|"more"):{wrapper:HTMLElement;button:HTMLButtonElement;popup:HTMLElement}=>{
@@ -54,10 +59,10 @@ export function arrangeRichToolbar<C>(o:{
   const row=d.createElement("div");row.className="breditor-toolbar-row";rows.push(row);toolbar.append(row);
   for(const item of items){
    if(item.kind==="separator"){row.append(separator());continue;}
-   if(item.kind==="control"){const view=o.mount(row,item.id),element=view.button.parentElement as HTMLElement;keys.set(element,item.id);continue;}
+   if(item.kind==="control"){const view=o.mount(row,item.id,revealer(item.id)),element=view.button.parentElement as HTMLElement;keys.set(element,item.id);continue;}
    const {wrapper,button,popup}=disclosure(item.id,item.label,"group");
    wrapper.className="breditor-toolbar-group";wrapper.dataset["breditorToolbarGroup"]=item.id;button.dataset["breditorToolbarGroupButton"]=item.id;row.append(wrapper);keys.set(wrapper,item.id);
-   const members=item.items.map(id=>{const view=o.mount(popup,id);keys.set(view.button.parentElement as HTMLElement,id);return view as RichControlView<unknown>;});
+   const members=item.items.map(id=>{const view=o.mount(popup,id,revealer(id));keys.set(view.button.parentElement as HTMLElement,id);return view as RichControlView<unknown>;});
    popups.push({key:item.id,wrapper,button,popup,members});
   }
  }
@@ -125,7 +130,7 @@ export function arrangeRichToolbar<C>(o:{
  function arrange():void{
   if(signal.aborted||!more)return;
   const row=rows[0]!,active=d.activeElement as HTMLElement|null,inside=!!active&&toolbar.contains(active);
-  if(open.has(more))close(more,"none");
+  const before=[...more.popup.children],wasOpen=[...open];
   for(const element of [...more.popup.children])row.insertBefore(element,more.wrapper);
   more.wrapper.hidden=true;
   if(overflows(row)){
@@ -134,16 +139,22 @@ export function arrangeRichToolbar<C>(o:{
    for(let last=more.wrapper.previousElementSibling;last?.classList.contains("breditor-toolbar-separator");last=more.wrapper.previousElementSibling)more.popup.insertBefore(last,more.popup.firstChild);
   }
   more.wrapper.hidden=more.popup.childElementCount===0;
+  // An open overflow menu stays open (with its nested groups and forms) unless its contents changed.
+  const after=[...more.popup.children];
+  if(wasOpen.length&&(after.length!==before.length||after.some((element,index)=>element!==before[index])))closeAll();
+  else for(const popup of wasOpen){popup.popup.hidden=false;popup.button.setAttribute("aria-expanded","true");}
   update();
   // Moving a focused widget blurs it: keep keyboard users in the toolbar.
-  if(inside&&active){if(more.popup.contains(active)){current=more.button;update();more.button.focus({preventScroll:true});}else if(d.activeElement!==active)active.focus({preventScroll:true});}
+  if(inside&&active){if(more.popup.contains(active)&&(!open.has(more)||active.closest("[hidden]"))){current=more.button;update();more.button.focus({preventScroll:true});}else if(d.activeElement!==active)active.focus({preventScroll:true});}
  }
  toolbar.addEventListener("keydown",event=>{
-  if(event.isComposing||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+  if(event.isComposing||event.defaultPrevented||event.ctrlKey||event.metaKey)return;
   const target=event.target as HTMLElement,rtl=richChromeIsRtl(toolbar),next=rtl?"ArrowLeft":"ArrowRight",previous=rtl?"ArrowRight":"ArrowLeft";
   const go=(stop:HTMLElement|undefined)=>{if(!stop)return;event.preventDefault();stop.focus({preventScroll:true});update();};
   const owner=popups.filter(popup=>open.has(popup)&&popup.popup.contains(target)).sort((a,b)=>a.popup.contains(b.popup)?1:-1)[0];
   const disclosed=popups.find(popup=>popup.button===target);
+  // Alt+Down/Up is the menu-button chord on a disclosure button; everywhere else Alt keys stay native.
+  if(event.altKey&&!(disclosed&&(event.key==="ArrowDown"||event.key==="ArrowUp")))return;
   if(disclosed&&!event.shiftKey){
    if(event.key==="ArrowDown"){event.preventDefault();openPopup(disclosed,"first");return;}
    if(event.key==="ArrowUp"){event.preventDefault();openPopup(disclosed,"last");return;}
@@ -151,6 +162,8 @@ export function arrangeRichToolbar<C>(o:{
   }
   if(event.shiftKey)return;
   if(owner){
+   // A select or number field keeps Up/Down (and Home/End) for its own value.
+   if(target.tagName==="SELECT"||target instanceof HTMLInputElement&&target.type==="number")return;
    const list=stopsIn(owner.popup).filter(enabled),index=list.indexOf(target);if(index<0)return;
    if(event.key==="ArrowDown")go(list[(index+1)%list.length]);else if(event.key==="ArrowUp")go(list[(index-1+list.length)%list.length]);
    else if(event.key==="Home")go(list[0]);else if(event.key==="End")go(list[list.length-1]);
@@ -198,7 +211,14 @@ export function arrangeRichToolbar<C>(o:{
    observer.observe(measure);signal.addEventListener("abort",()=>observer.disconnect(),{once:true});
   }else realm?.addEventListener("resize",arrange,{signal});
  }
- return {update,arrange,state(){
+ function reveal(id:string):boolean{
+  if(signal.aborted)return false;
+  const element=[...keys].find(([,key])=>key===id)?.[0];if(!element)return false;
+  const chain=popups.filter(popup=>popup.popup.contains(element)).sort((a,b)=>a.popup.contains(b.popup)?-1:1);
+  for(const popup of chain)if(!open.has(popup))openPopup(popup,"none");
+  return chain.length>0;
+ }
+ return {update,arrange,reveal,state(){
   const groups:Record<string,Readonly<{enabled:boolean;activation:RichToolbarGroupActivation}>>={};
   for(const popup of popups)if(popup!==more)groups[popup.key]=Object.freeze(activation(popup.members));
   const overflow=more?[...more.popup.children].flatMap(element=>{const key=keys.get(element as HTMLElement);return key===undefined?[]:[key];}):[];

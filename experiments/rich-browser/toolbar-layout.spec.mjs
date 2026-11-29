@@ -91,7 +91,7 @@ test("keyboard: one roving tab stop, a dropdown group and the overflow menu run 
  for(let step=0;step<40&&await page.evaluate(()=>window.layout.active())!=="popup:bullet";step+=1)await page.keyboard.press("ArrowDown");
  await page.keyboard.press("Enter");
  expect(await page.evaluate(()=>window.layout.active())).toBe("surface");await expect(more).toHaveAttribute("aria-expanded","false");
- expect(await page.evaluate(()=>window.layout.blocks()[0])).toMatch(/^bullet|list/u);
+ expect(await page.evaluate(()=>window.layout.blocks()[0])).toMatch(/^(bullet|list)/u);
  expect(await page.evaluate(()=>window.layout.depth())).toBe(before+2);
  // Undo from the editor reverses exactly one step per toolbar command.
  const modifier=process.platform==="darwin"?"Meta":"Control";
