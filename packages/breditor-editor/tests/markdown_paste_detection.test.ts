@@ -137,6 +137,8 @@ describe("detector cost",()=>{
   ["many unclosed emphasis lines at the scan cap",(" *"+"a".repeat(4090)+"\n").repeat(60)],
   ["tilde fence openers ending in a backtick",(rep("~",L-1)+"`\n").repeat(60)],
   ["unclosed relative link targets",(rep("[a](/")+"\n").repeat(60)],
+  ["unclosed parenthesized link targets",(rep("[a](/x(y)")+"\n").repeat(60)],
+  ["open parentheses in a link target",(rep("[a](/(")+"\n").repeat(60)],
  ];
  for(const [name,text] of cases)it(`stays linear for ${name}`,()=>{
   expect(text.length).toBeLessThanOrEqual(256*1024);
@@ -215,6 +217,16 @@ describe("markdown paste session",()=>{
    // Past the deadline a menu paste detects normally; the user's pending read (e.g. a permission prompt) still lands.
    resolve("slow text");await vi.runAllTimersAsync();expect(paste).toHaveBeenCalledWith("slow text");
    expect(value.mode()).toBe("detect");abort.abort();
+  }finally{vi.useRealTimers();}
+ });
+ it("lets a paste event after the deadline detect normally and cancel the outstanding read",async()=>{
+  vi.useFakeTimers();try{
+   let resolve!:(text:string)=>void;const readText=vi.fn(()=>new Promise<string>(done=>{resolve=done;}));
+   Object.defineProperty(navigator,"clipboard",{value:{readText},configurable:true});
+   const {value,abort}=session(),paste=vi.fn();
+   value.keydown(chord(),paste);await vi.advanceTimersByTimeAsync(PLAIN_DEADLINE_MS+10);expect(readText).toHaveBeenCalledTimes(1);
+   expect(value.mode()).toBe("detect");
+   resolve("late clipboard text");await vi.runAllTimersAsync();expect(paste).not.toHaveBeenCalled();abort.abort();
   }finally{vi.useRealTimers();}
  });
  it("drops a pending read when a newer chord re-arms the escape",async()=>{

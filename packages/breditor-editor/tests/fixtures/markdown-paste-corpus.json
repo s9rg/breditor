@@ -16,7 +16,9 @@
     {"id": "image-and-heading", "text": "## Screenshot\n\n![The dialog](./images/dialog.png)", "signals": ["heading", "image"]},
     {"id": "tilde-fence-and-heading", "text": "### Example\n\n~~~\nplain block\n~~~", "signals": ["fence", "heading"]},
     {"id": "crlf-line-endings", "text": "# Title\r\n\r\n* one\r\n* two\r\n", "signals": ["heading", "bullet-list"]},
-    {"id": "notes-with-formatting", "text": "Meeting notes\n\n* **Decision:** ship on Friday\n* _Owner_: Sam\n* Follow up in [issue](https://example.com/i/1)", "signals": ["bullet-list", "strong", "emphasis", "link"]}
+    {"id": "notes-with-formatting", "text": "Meeting notes\n\n* **Decision:** ship on Friday\n* _Owner_: Sam\n* Follow up in [issue](https://example.com/i/1)", "signals": ["bullet-list", "strong", "emphasis", "link"]},
+    {"id": "wikipedia-paren-link", "text": "See [Markdown](https://en.wikipedia.org/wiki/Markdown_(language)) for **details**.\nThe `md` extension is common.", "signals": ["link", "strong", "inline-code"]},
+    {"id": "msdn-paren-link", "text": "## API reference\n\nRead [the docs](https://msdn.microsoft.com/en-us/library/ms123401(v=vs.85).aspx) first.", "signals": ["heading", "link"]}
   ],
   "negative": [
     {"id": "prose", "text": "I think we should ship on Friday. The tests pass, and the docs are ready.\n\nLet me know if anything blocks you."},

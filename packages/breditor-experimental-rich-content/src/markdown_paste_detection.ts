@@ -13,7 +13,7 @@
  * - `bullet-list` / `ordered-list` 2 per run, at most two runs counted: two or more consecutive items. A
  *   lone `* note` or `1. note` line is not a list.
  * - `link` / `image` 2 once: `[text](target)` / `![alt](target)` with a scheme, `mailto:`, `/`, `./`, `../`
- *   or `#` target, and no `[` inside the text.
+ *   or `#` target, no brackets in the text or target, and only balanced, unnested `( )` in the target.
  * - `strong`, `emphasis`, `strike`, `inline-code` 1 each, at most 3 together. Delimiters must open after
  *   start, whitespace or opening punctuation and close before end, whitespace or punctuation, so
  *   `snake_case`, `a * b`, `2*3*4`, `src/**` and file globs never count.
@@ -63,9 +63,9 @@ const strong=new RegExp(`${open}(\\*\\*|__)(?=[^\\s*_])[^*_\\n]*?[^\\s*_\\\\]\\1
 const emphasis=new RegExp(`${open}([*_])(?=[^\\s*_])(?=[^*_\\n]*?\\p{L})[^*_\\n]*?(?<=[^\\s\\\\])\\1${close}`,"u");
 const strike=new RegExp(`${open}~~(?=\\S)[^~\\n]*?\\S~~${close}`);
 const inlineCode=/(?:^|[^`\\])`[^`\n]+`(?!`)/;
-// Link text and target exclude brackets (and the target parentheses), so a run of unclosed `[a](/` pieces is
-// scanned once per piece rather than to the end of the line from every `[`.
-const link=/(!?)\[[^[\]\n]+\]\((?:[a-z][a-z0-9+.-]*:\/\/|mailto:|\/|\.{1,2}\/|#)[^\s()[\]]*\)/i;
+// Link text and targets exclude brackets, and a target allows only balanced, unnested parentheses (Wikipedia and
+// MSDN URLs), so a run of unclosed `[a](/` pieces is scanned once per piece rather than to the line end from every `[`.
+const link=/(!?)\[[^[\]\n]+\]\((?:[a-z][a-z0-9+.-]*:\/\/|mailto:|\/|\.{1,2}\/|#)[^\s()[\]]*(?:\([^\s()[\]]*\)[^\s()[\]]*)*\)/i;
 const cells=(line:string):number=>line.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").length;
 interface Tally {score:number;inline:number;links:number;readonly signals:MarkdownPasteSignal[]}
 /** Classify `source`. Equal input always gives an equal, frozen result. */

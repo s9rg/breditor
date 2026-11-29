@@ -73,13 +73,15 @@ export class MarkdownPasteSession {
  /** Place the empty live region right after the status line; the coordinator calls this once it is in the DOM. */
  mount():void {if(this.#notice&&!this.#host.signal.aborted)this.#host.anchor.after(this.#notice);}
  /**
-  * Arm the one-shot escape on primary+Shift+V; any other non-modifier key disarms it.
+  * Arm the one-shot escape on primary+Shift+V. Before its clipboard fallback read starts, any other non-modifier
+  * key, releasing a modifier or blur disarms it.
   *
   * The escape stays armed for the next paste event or until `PLAIN_DEADLINE_MS`, whichever comes first. If no
   * paste event has consumed it by the next task (Chrome and Safari on macOS deliver none for the chord), the
   * session also starts an explicit `navigator.clipboard.readText()` and passes its text to `paste`. A paste
-  * event that still arrives while the escape is armed is pasted literally and cancels that read, so the text
-  * is never pasted twice. The browser may refuse the read; a refusal pastes nothing.
+  * event that arrives while the escape is armed is pasted literally; any paste event at all, even after the
+  * deadline, cancels an outstanding read, so the clipboard text is never pasted twice. The browser may refuse
+  * the read; a refusal pastes nothing.
   */
  keydown(event:KeyboardEvent,paste:(text:string)=>void):void {
   if(!this.enabled)return;
@@ -108,7 +110,7 @@ export class MarkdownPasteSession {
  #disarm():void {if(this.#reading===0)this.#literal=0;}
  /** Consume the escape for this paste event; a pending clipboard fallback for it is cancelled. */
  mode():ClipboardPlainTextMode {
-  const literal=this.#literal;if(literal)this.#consumed=literal;this.#literal=0;this.#reading=0;
+  const literal=this.#literal;this.#consumed=this.#armed;this.#literal=0;this.#reading=0;
   return !this.enabled?"default":literal?"literal":"detect";
  }
  /** After the native paste was accepted. Builds the report, shows the notice and calls the host. */

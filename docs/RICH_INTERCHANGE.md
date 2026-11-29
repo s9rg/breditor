@@ -401,7 +401,7 @@ first and their lines are masked from every other signal. Weights:
 | `fence` | 3 | at least one closed ```` ``` ```` or `~~~` fence |
 | `heading` | 2 each, 2 counted | ATX `#`..`######` + space, at the start or after a blank line, not followed by a code-like line |
 | `bullet-list` / `ordered-list` | 2 per run, 2 runs counted | 2+ consecutive items; a lone `* note` is no list |
-| `link` / `image` | 2 once | `[text](target)` with a scheme, `mailto:`, `/`, `./`, `../` or `#` target; no `[` inside the text |
+| `link` / `image` | 2 once | `[text](target)` with a scheme, `mailto:`, `/`, `./`, `../` or `#` target; no brackets in text or target, balanced unnested `( )` allowed in the target |
 | `strong`, `emphasis`, `strike`, `inline-code` | 1 each, 3 together | delimiters flanked by whitespace or punctuation |
 | `blockquote` | 1 once | `>` lines; e-mail replies quote this way |
 
@@ -454,8 +454,10 @@ nothing is pasted. The escape stays armed for the next paste event for at most
 pasted literally and the pending read's result is dropped, so the text is never
 pasted twice. Before the read starts, any other key, releasing a modifier or
 leaving the surface disarms the escape; once the window ends, a menu paste
-detects normally. A read that resolves after the window still pastes unless a
-paste event took over (a newer chord also drops it). A toolbar or borrowed control bound to
+detects normally. Any paste event, even after the window, cancels an
+outstanding read, so the text is never pasted twice; a read that resolves after
+the window with no paste event in between still pastes (a newer chord also
+drops it). A toolbar or borrowed control bound to
 `shift+v` keeps the chord. The shortcut registry lists the chord as
 `paste-plain` when enabled.
 
