@@ -24,11 +24,11 @@ function specs(state:{bold:boolean}):Spec[]{return [
  {id:"bullet",label:"Bulleted list",enabled:()=>true},
 ];}
 type Mode="local"|"shared";
-function fixture(mode:Mode,toolbarContainer?:unknown){
+function fixture(mode:Mode,toolbarContainer?:unknown,existing?:HTMLElement){
  let revision=1,selection:RichSelection|null=range;const calls:{id:string;fields:Record<string,string>}[]=[],errors:unknown[]=[],state={bold:false};
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[]} as RichView);
  const ran=(id:string,fields:Record<string,string>={})=>{calls.push({id,fields});if(id==="bold")state.bold=!state.bold;revision++;};
- const host=document.createElement("div");document.body.append(host);
+ const host=existing??document.createElement("div");if(!existing)document.body.append(host);
  const reading=(spec:Spec)=>()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed()}:{})});
  const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.fields?{fields:spec.fields}:{}),read:reading(spec)});
  const extra=toolbarContainer===undefined?{}:{toolbarContainer:toolbarContainer as HTMLElement};
@@ -91,6 +91,8 @@ describe("external toolbar container",()=>{
    expect(external.focus()).toBe(true);expect(document.activeElement).toBe(action(container,"bold"));
    // Disabled controls (and a disabled field summary) are skipped.
    f.select(null);f.dom.focus();key(surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(action(container,"bullet"));
+   // A hidden host container (an Inline layout shown on focus) does not take the chord.
+   container.hidden=true;f.dom.focus();expect(key(surface,{key:"F10",altKey:true}).defaultPrevented).toBe(false);expect(external.focus()).toBe(false);expect(document.activeElement).toBe(surface);container.hidden=false;
    external.dispose();
    f.dom.focus();expect(key(surface,{key:"F10",altKey:true}).defaultPrevented).toBe(false);expect(document.activeElement).toBe(surface);
   });
@@ -127,11 +129,10 @@ describe("external toolbar container",()=>{
    expect(()=>f.dom.mountToolbar(slot())).toThrow("already mounted");
    const before=document.createElement("p");before.textContent="host content";
    const detached=document.createElement("div");
-   // A rejected container leaves the host untouched.
+   // A rejected container (here: detached) throws with a working native owner and leaves the host untouched.
    const host=document.createElement("div");host.append(before);document.body.append(host);
-   expect(()=>mode==="local"?new RichDomEditor(host,{core:{view:()=>{throw Error("not reached");}} as never,toolbarContainer:detached}):new SharedDomEditor(host,{core:{selectionPolicy:()=>"original",view:()=>{throw Error("not reached");}} as never,toolbarContainer:detached})).toThrow();
-   expect(host.firstChild).toBe(before);
-   expect(()=>fixture(mode,detached)).toThrow("must be connected");
+   expect(()=>fixture(mode,detached,host)).toThrow("must be connected");
+   expect(host.childNodes.length).toBe(1);expect(host.firstChild).toBe(before);expect(host.hasAttribute("data-breditor-rich")||host.hasAttribute("data-breditor-shared")).toBe(false);expect(detached.childElementCount).toBe(0);
    f.dom.dispose();expect(container.childElementCount).toBe(0);
   });
   it(`${mode}: rejects invalid, editable, nested and foreign containers`,()=>{

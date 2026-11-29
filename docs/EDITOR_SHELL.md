@@ -286,7 +286,23 @@ shared, and each toolbar only drives its own editor.
 The menu bar still inserts itself into the editor root (or its own
 `container`), and the balloon-block preset hides only a toolbar that is in the
 editor root. `mountRichMultiRootEditor` already places its roots' toolbars in its
-own shared strip, so its editors reject `mountToolbar`.
+own shared strip, so its editors reject `mountToolbar`, and its per-root
+`editor` options exclude `toolbarContainer` (a value passed anyway throws).
+
+Fullscreen: `createFullscreen` makes its `target` (by default the editor root)
+the fullscreen element, so an external toolbar outside that element is not
+visible while fullscreen and Alt+F10 cannot reach it. Keep the toolbar in view by
+passing a `target` that contains both the editor root and the toolbar container
+(the container may sit anywhere outside the root, including inside that common
+ancestor), or by disposing the external mount on entry and re-mounting on exit
+(the toolbar then shows in the editor root in between).
+
+Inline (container shown on focus): the external toolbar does not show or hide
+its container. While the container is `hidden` (or otherwise not focusable,
+such as `display: none`), `focus()` returns `false` and Alt+F10 is not consumed,
+so the host should reveal the container when focus enters the editor root
+(`focusin`) and hide it on `focusout` only when focus leaves both the root and the
+container; otherwise moving from the text into the toolbar would hide it.
 
 ## Localization
 
