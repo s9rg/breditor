@@ -235,15 +235,16 @@ mod tests {
     async fn times_out_and_reaps_a_worker_that_stops_responding() -> Result<()> {
         use std::io::Write;
 
-        let dir =
-            std::env::temp_dir().join(format!("breditor-raster-worker-{}", std::process::id()));
-        fs::create_dir(&dir)?;
         struct Cleanup(PathBuf);
         impl Drop for Cleanup {
             fn drop(&mut self) {
                 let _ = fs::remove_dir_all(&self.0);
             }
         }
+
+        let dir =
+            std::env::temp_dir().join(format!("breditor-raster-worker-{}", std::process::id()));
+        fs::create_dir(&dir)?;
         let _cleanup = Cleanup(dir.clone());
         let executable = dir.join("wait-worker");
         let mut file =
