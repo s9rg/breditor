@@ -325,6 +325,12 @@ describe("EPUB 3 export",()=>{
       expect(files.some(file=>file.name==="EPUB/chapter-1.xhtml")).toBe(true);
     }
   });
+  it("writes a highlight as a well-formed XHTML mark",()=>{
+    const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};}};
+    const imported=createRichInterchange(owner).importHtml('<p>a <mark>b</mark></p>');if(!imported.ok)throw Error(imported.error);
+    const {files,xml}=open(ok(exportEpub(imported.value.structuredJson,meta)));xml("EPUB/chapter-1.xhtml");
+    expect(new TextDecoder().decode(files.find(file=>file.name==="EPUB/chapter-1.xhtml")!.data)).toContain('<mark style="background-color:#ffff00;color:inherit">b</mark>');
+  });
   it("keeps the EPUB entry free of the HTML/Markdown parser graph",()=>{
     const seen=new Set<string>(),visit=(path:string)=>{if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
       for(const m of source.matchAll(/^import\s[^;]*?from\s*"([^"]+)"/gm)){const spec=m[1]!;expect(spec.startsWith(".")).toBe(true);const dir=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";visit(new URL(spec.replace(/\.js$/,".ts"),`file:///${dir}`).pathname.slice(1));}};

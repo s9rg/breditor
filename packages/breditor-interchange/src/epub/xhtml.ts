@@ -6,7 +6,7 @@
  * `<col width>` becomes an inline width. Anything outside the allowlist is an internal error.
  */
 const voidTags=new Set(["col","hr","img","input"]);
-const tags=new Set(["a","blockquote","caption","code","col","colgroup","details","div","em","figcaption","figure","h1","h2","h3","h4","h5","h6","hr","img","input","li","ol","p","pre","rp","rt","ruby","s","span","strong","sub","summary","sup","table","tbody","td","th","tr","u","ul"]);
+const tags=new Set(["a","blockquote","caption","code","col","colgroup","details","div","em","figcaption","figure","h1","h2","h3","h4","h5","h6","hr","img","input","li","mark","ol","p","pre","rp","rt","ruby","s","span","strong","sub","summary","sup","table","tbody","td","th","tr","u","ul"]);
 const booleans=new Set(["checked","disabled","open","reversed"]);
 const tag=/<(\/?)([a-z][a-z0-9]*)([^<>]*)>/g,attribute=/\s+([a-z][a-z0-9-]*)(?:="([^"<>]*)")?/y;
 /** XML 1.0 excludes these characters even as references. */
