@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {reloadInstalledEditor} from "./reload-installed-editor.mjs";
 const ready=async(page,mode,natural,extra="")=>{await page.goto(`/general-range.html?mode=${mode}&history=${natural?"typing":"explicit"}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready");};
 const document=page=>page.evaluate(()=>window.generalRange.a.view().documentJson);
 const history=(page,redo=false)=>page.evaluate(redo=>window.generalRange.history(redo),redo);
@@ -25,9 +26,7 @@ for(const mode of ["local","shared"])for(const natural of [false,true]){
   await clean(page);
   if(mode==="shared"){
    expect(await page.evaluate(()=>window.generalRange.rejectOriginal())).toBe(true);
-   await page.reload();
-   // This reload replays the full shared journal accumulated by the editing and policy changes above.
-   await expect(page.locator("#ready")).toHaveText("Ready",{timeout:15_000});
+   await reloadInstalledEditor(page,mode);
    expect(await page.evaluate(()=>window.generalRange.a.checkpointJson())).toBe(durableAfterEdits);
    expect(await document(page)).toBe(before);
    await clean(page);
