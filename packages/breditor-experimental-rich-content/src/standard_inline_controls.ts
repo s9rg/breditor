@@ -76,7 +76,12 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
  const active=(s:RichInlineFormatState)=>s.kind==="uniform"||(s.kind==="mixed"&&s.presentEverywhere);
  const reading=(kind:string,value:(format:FormatLiteral)=>Readonly<Record<string,string>>):RichToolbarReading=>{const s=state(kind);return {kind:s.kind,values:s.kind==="uniform"?value(s.format):{}};};
  const free:readonly [string,string,string,string?][]=[["bold","Bold",k.strong,"b"],["italic","Italic",k.italic,"i"],["underline","Underline",k.underline,"u"],["strike","Strike",k.strike,"shift+x"],["code","Inline code",k.code],["subscript","Subscript",k.subscript],["superscript","Superscript",k.superscript]];
- const controls:StandardInlineControl[]=free.map(([id,label,kind,shortcut])=>({id,label,...(shortcut?{shortcut}:{}),read(){const s=state(kind);return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){if(active(state(kind)))return [remove(kind)];const opposite=kind===k.subscript?k.superscript:kind===k.superscript?k.subscript:null;return [...(opposite?removals(opposite):[]),set(literal(kind))];}}));
+ // Subscript and superscript are mutually exclusive at command level (README "Subscript and superscript"):
+ // applying one removes the other in the same intent (one Undo group; the same rule for caret
+ // pending formats). A stored conflict, or any selection where both appear, reads as mixed.
+ const oppositeScript=(kind:string)=>kind===k.subscript?k.superscript:kind===k.superscript?k.subscript:null;
+ const present=(s:RichInlineFormatState)=>s.kind==="uniform"||s.kind==="mixed";
+ const controls:StandardInlineControl[]=free.map(([id,label,kind,shortcut])=>({id,label,...(shortcut?{shortcut}:{}),read(){const s=state(kind),opposite=oppositeScript(kind);if(opposite&&present(s)&&present(state(opposite)))return {kind:"mixed",pressed:"mixed"};return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){const opposite=oppositeScript(kind),other=opposite?removals(opposite):[];if(active(state(kind))&&!other.length)return [remove(kind)];return [...other,set(literal(kind))];}}));
  // One-click highlight: a toggle over the typed background colour. Any present highlight colour counts as on,
  // so pressing it on a uniformly highlighted range removes the highlight; a partial range is "mixed" and applies.
  controls.push({id:"highlight",label:"Highlight",shortcut:"shift+h",read(){const s=state(k.backgroundColor);return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){return active(state(k.backgroundColor))?[remove(k.backgroundColor)]:[set(literal(k.backgroundColor,{[p.rgb24]:highlight.rgb}))];}});

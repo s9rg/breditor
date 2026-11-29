@@ -149,7 +149,11 @@ and complete loss notices for each.
   and notices above exactly.
 - Google Docs' `<b style="font-weight:normal" id="docs-internal-guid-…">`
   wrapper bolds nothing; span `font-weight`, `font-style`, `text-decoration` and
-  `vertical-align: super|sub` become marks. A `ul`/`ol` placed directly inside a
+  `vertical-align: super|sub` become marks. Subscript and superscript are
+  exclusive: each `<sub>`/`<sup>` or `vertical-align` replaces the other script,
+  nested scripts resolve innermost-wins, and a stored run carrying both exports
+  as superscript (`style-approximation`); see `docs/RICH_INTERCHANGE.md`
+  "Subscript and superscript". A `ul`/`ol` placed directly inside a
   list (Docs, Cocoa) nests into the preceding item. A lone `<br>` between blocks is
   one empty paragraph; a trailing `Apple-interchange-newline` is dropped.
 - Spreadsheet tables keep displayed cell text, merges and column widths.
@@ -539,8 +543,40 @@ if (result.ok) download(new Blob([result.value], {type: docxContentType}));
 // result.losses reports every feature Word cannot represent (for example reversed lists).
 ```
 
+Pass `contents: true` (or `{title, minLevel, maxLevel, position: "start",
+updateFields}`) to prepend a Word table of contents: a `TOC` field whose cached
+result already lists hyperlinked headings through hidden `_Toc…` bookmarks, so
+it reads correctly before Word updates fields. Labels and heading selection
+match the static HTML contents. Invalid options fail with `invalid-source`
+before the document is read; differing cached entries report `contents-entry`.
+
 See [docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md) for the
 fidelity map, loss codes, bounds, licensing and non-goals.
+
+## EPUB 3 export (`@breditor/interchange/epub`)
+
+A second separate entry point writes the same native document as a
+deterministic EPUB 3 publication. The content documents use the semantic HTML
+export above, serialized as XHTML. A table of contents is built from the
+headings, and the content is split at heading 1 and/or page breaks. Metadata
+(title, language, identifier, optional author and the `modified` timestamp)
+comes from the caller and is validated first; the writer never reads a clock.
+Images come from the host by native asset binding, as for DOCX.
+
+```ts
+import {exportEpubWithImages,epubContentType} from "@breditor/interchange/epub";
+
+const result = await exportEpubWithImages(editor.view().documentJson, {
+  title: "Quarterly report", language: "en-US", identifier: "urn:uuid:…",
+  modified: "2026-11-27T12:00:00Z", split: "heading-1",
+  loadImage: binding => assetStore.blob(binding.asset),
+});
+if (result.ok) download(new Blob([result.value], {type: epubContentType}));
+// result.losses reports every feature the publication cannot represent.
+```
+
+EPUBCheck has not been run against the output yet; see
+[docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md#epub-3-export).
 
 ### Prepare a portable Base64 HTML import
 
