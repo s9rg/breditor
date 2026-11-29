@@ -124,7 +124,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
   const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??defaultToolbarFor<P>());this.#ui=ui;
   const admitted=options.toolbar??defaultToolbarFor<P>(),seen=new Set<string>();
-  for(const control of admitted){if(seen.has(control.id))throw Error("Duplicate rich toolbar control identity");seen.add(control.id);}
+  for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);}
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
@@ -554,7 +554,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(markdown){this.#typeMarkdown(markdown,event.data!);return;}
    const type=event.inputType;
    if(type!=="insertText"&&!type.startsWith("delete"))this.#boundary();
-   const action=({formatBold:"bold",formatItalic:"italic",formatUnderline:"underline",formatStrikeThrough:"strike",formatSubscript:"subscript",formatSuperscript:"superscript"} as Record<string,string>)[type],control=this.#controls.find(item=>item.control.id===action);if(control){control.view.activate();return;}
+   const action=({formatBold:"bold",formatItalic:"italic",formatUnderline:"underline",formatStrikeThrough:"strike",formatSubscript:"subscript",formatSuperscript:"superscript",formatRemove:"clear-inline"} as Record<string,string>)[type],control=this.#controls.find(item=>item.control.id===action);if(control){control.view.activate();return;}
    if(this.#selectionFormat(action))return;
    if(type==="historyUndo"||type==="historyRedo"){this.execute({kind:type==="historyUndo"?"undo":"redo"});return;}
    if(type==="formatBold"){const command=bold(this.#context());if(command)this.execute(command);return;}

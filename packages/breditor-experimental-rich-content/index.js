@@ -69,7 +69,7 @@ export {prepareRichRasterUrl,RichRasterUrlError} from "./dist/browser/index.js";
 export {prepareRichRasterRendition} from "./dist/browser/index.js";
 export {createRichInlinePresentation} from "./dist/browser/index.js";
 export {createStandardRichInlinePresentationV1,standardInlineKindsV1,standardInlinePropertiesV1,standardInlineStylesV1} from "./dist/browser/index.js";
-export {createStandardRichToolbarV1} from "./dist/browser/index.js";
+export {createStandardRichToolbarV1,standardDefaultHighlightColor} from "./dist/browser/index.js";
 export {createStructuralRichToolbarV2} from "./dist/browser/index.js";
 export {createLayoutRichToolbarV3} from "./dist/browser/index.js";
 export {createRichToolbarV4,listNumberingControl,selectedOrderedList} from "./dist/browser/index.js";
