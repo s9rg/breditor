@@ -25,6 +25,7 @@ export {RichLocalSessionStore} from "./persistence/local_session_store.js";
 export {RichDocumentSessionStore,type RichDocumentSessionStoreOptions} from "./persistence/document_session_store.js";
 export {createRichInlinePresentation,type RichInlinePresentation,type RichInlineSchema} from "./inline_presentation.js";
 export {createStandardRichInlinePresentationV1,standardInlineKindsV1,standardInlinePropertiesV1,standardInlineStylesV1} from "./standard_inline_v1.js";
+export {standardDefaultHighlightColor,type StandardInlineControlOptions,type StandardHighlightOptions,type StandardHighlightColor} from "./standard_inline_controls.js";
 export {createStandardRichToolbarV1} from "./standard_toolbar.js";
 export {createSelectionRichToolbarV1} from "./selection_toolbar.js";
 export {createStructuralRichToolbarV2} from "./structural_controls_v2.js";
@@ -64,12 +65,14 @@ export type {RichMenuBar,RichMenuBarMenu,RichMenuBarOptions,RichMenuBarState,Ric
 export {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBalloonBlockLayout,richMenuBarDefaults,richFloatingMenuDefaults,richEditorShellStyles} from "./editor_shell.js";
 export {richActiveShortcuts,richCoordinatorShortcuts,richControlShortcutChord,formatRichShortcut,detectRichShortcutPlatform,richShortcutGroups,type RichShortcutEntry,type RichShortcutChord,type RichShortcutGroup,type RichShortcutPlatform,type RichCoordinatorShortcutFacts} from "./shortcut_registry.js";
 export {richShellUiStringsEn,type RichShellUiStrings} from "./ui_locale_shell.js";
+export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar,type RichExternalToolbarState} from "./external_toolbar.js";
 export {mountRichSourceView,type RichSourceView,type RichSourceViewOptions,type RichSourceViewState} from "./source_view.js";
 export {mountRichAiTools,type RichAiTools,type RichAiToolsOptions,type RichAiToolsState,type RichAiReview,type RichAiPhase,type RichRewriteScope,type RichRewriteRequest,type RichRewriteOutput,type RichRewriteProvider,type RichRewriteProviderRequest} from "./ai_rewrite.js";
 export {mountRichLanguageCheck,type RichLanguageCheck,type RichLanguageCheckOptions,type RichLanguageCheckState,type RichLanguageCheckRequest,type RichLanguageIssue,type RichLanguageIssueKind,type RichLanguageIssueView,type RichLanguagePhase,type RichLanguageProvider,type RichLanguageProviderRequest} from "./language_check.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS,type RichAiToolsHost,type RichAiHostState,type RichAiViewRead,type RichAiEditorPort,type RichAiScope,type RichAiSegment,type RichAiTransfer} from "./ai_tools_host.js";
 export {richAiUiStringsEn,type RichAiUiStrings} from "./ui_locale_ai.js";
 export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInvisibleKinds,richInvisibleGlyphs,richFocusedBlockAttribute,richEditingAidsStyles,RICH_EDITING_AIDS_MAX_MARKERS,type RichEditingAids,type RichEditingAidsHost,type RichEditingAidsOptions,type RichEditingAidsState,type RichInvisibleKind,type RichEditingAidsControls,type RichEditingAidsControlsOptions} from "./editing_aids.js";
+export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL,type RichMinimapOptions,type RichMinimapBlockKind} from "./editing_aids_minimap.js";
 export {richEditingAidsUiStringsEn,type RichEditingAidsUiStrings} from "./ui_locale_editing_aids.js";
 export {RICH_DOCUMENT_SOURCE_MAX_BYTES,type RichDocumentSourceHost,type RichDocumentSourceHostState,type RichDocumentSourceRead,type RichDocumentSourcePreview} from "./source_view_types.js";
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl,type RichUiOptions,type RichUiLocale,type RichUiStrings,type RichUiStringKey,type RichUiControlStrings,type RichUiFieldStrings,type RichUiSlashItemStrings,type RichUiDirection,type RichStandardSlashItemId} from "./ui_locale.js";
@@ -82,4 +85,4 @@ export {isPastePlainChord,type RichMarkdownPasteOption,type RichMarkdownPasteEve
 export {richPasteUiStringsEn,type RichPasteUiStrings} from "./ui_locale_paste.js";
 export {createRichAgentTools,richAgentToolsHost,richAgentCommands,richAgentToolDefinitions,richAgentFormats,richAgentFormatTypes,admitAgentArguments,RichAgentError,RichAgentArgumentError,RICH_AGENT_MAX_TEXT,RICH_AGENT_MAX_BLOCKS,RICH_AGENT_MAX_EDITS,type RichAgentTools,type RichAgentToolsHost,type RichAgentToolsOptions,type RichAgentToolsState,type RichAgentToolResult,type RichAgentToolDefinition,type RichAgentToolName,type RichAgentJsonSchema,type RichAgentFormat,type RichAgentEditTool,type RichAgentStep,type RichAgentPlan,type RichAgentMode,type RichAgentPhase,type RichAgentReview,type RichAgentReviewItem,type RichAgentDiffPart,type RichAgentErrorCode,type RichAgentEditorPort} from "./ai_agent_tools.js";
 export {mountRichAgentReview,richAgentMcpAdapter,type RichAgentReviewOptions,type RichAgentReviewPanel,type RichAgentMcpAdapter,type RichAgentMcpTool,type RichAgentMcpCallResult} from "./ai_agent_review.js";
-export {mountRichMultiRootEditor,restoreRichRootSet,type RichRootSetPort,type RichRootSetState,type RichRootMetaInput,type RichRootCheckpointPart,type RichMultiRootDefinition,type RichMultiRootEditor,type RichMultiRootEditorOptions} from "./multi_root.js";
+export {mountRichMultiRootEditor,restoreRichRootSet,type RichRootSetPort,type RichRootSetState,type RichRootMetaInput,type RichRootCheckpointPart,type RichRootSetStep,type RichRootChangeOptions,type RichMultiRootDefinition,type RichMultiRootEditor,type RichMultiRootEditorOptions} from "./multi_root.js";

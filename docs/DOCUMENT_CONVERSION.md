@@ -1,7 +1,9 @@
-# Document conversion (DOCX export)
+# Document conversion (DOCX and EPUB export)
 
 Status: opt-in, **export only**. `@breditor/interchange/docx` converts a native
-rich document into a Word (`.docx`) package in the page or in Node. It adds no
+rich document into a Word (`.docx`) package in the page or in Node, and
+`@breditor/interchange/epub` converts it into an EPUB 3 publication (see
+[EPUB 3 export](#epub-3-export)). It adds no
 document format, command, history family, saved setting or Rust capability, and
 nothing loads unless a host imports the entry point.
 
@@ -78,6 +80,71 @@ The rich demo (`experiments/rich-browser`, **Export Word (.docx)**) uses
 `exportDocxWithImages` with its canvas data URLs and local asset store, and
 downloads through a `Blob` URL. No document data or bytes leave the page.
 
+### Table of contents (opt-in)
+
+`contents` prepends a real Word table of contents. It is off by default, and
+omitting it (or passing `false`) keeps the previous output byte for byte.
+
+```ts
+exportDocx(documentJson, {
+  contents: {
+    title: "Contents",      // default "Table of contents"; 1–256 characters, no controls
+    minLevel: 1,            // default 1
+    maxLevel: 3,            // default 6 (the same headings as the static HTML contents)
+    position: "start",      // the only placement: before the first body block
+    updateFields: false,    // default; see the trade-off below
+  },
+});
+// `contents: true` uses every default.
+```
+
+The option is validated before the document is read or any image is loaded.
+A malformed value (an unknown key, a level outside 1–6, `minLevel > maxLevel`,
+another `position`, a blank or over-long title, a non-Boolean `updateFields`)
+fails with `invalid-source`.
+
+Output:
+
+- A `TOC Heading` title paragraph (outline level 9, so Word never lists it),
+  then one `TOC \o "min-max" \h \z \u` complex field. Its cached result is
+  already filled with one `toc N` paragraph per listed heading, each a
+  `w:hyperlink w:anchor` to that heading, so the list reads and navigates
+  correctly in Word, LibreOffice and other consumers *before* fields update.
+  The field end sits in its own trailing paragraph, as Word writes it.
+- Every listed heading gets a hidden `_Toc` + 8-hex-digit bookmark derived
+  from its block identity (FNV-1a), not from its label or position, so names
+  stay stable across edits. Native bookmark names must start with a letter,
+  so `_Toc…` names never clash with user bookmarks; a heading with a user
+  bookmark carries both (user bookmark outside), and internal links keep
+  targeting the user bookmark.
+- Heading selection and labels follow the static HTML contents: every heading
+  in document order, including headings inside lists, quotes, flattened
+  sections and table cells (Word's `TOC` field lists those too); one entry
+  per heading block identity; at most 512 entries; labels are the heading's
+  direct text with leading/trailing whitespace trimmed, bounded to 512
+  UTF-16 units (`…` marks a cut), tabs and breaks shown as spaces, and
+  "Untitled heading" for an empty label. A document without listed headings
+  gets no title and no field, like the HTML navigation.
+- `toc 1`–`toc 6` use Word's built-in style names, so Word's own TOC
+  formatting applies after an update. Entries use the heading's level
+  (`toc 3` for a heading 3 even without a preceding heading 2), matching what
+  Word regenerates rather than the HTML list's nesting.
+
+The cached result has **no page numbers**: pagination is Word's. They appear
+when the field is updated (F9, or *Update Table*). `updateFields: true` writes
+`w:updateFields` in `settings.xml`, which makes Word offer to update fields when
+the file opens, adding page numbers. The trade-off: Word then shows a prompt
+("This document contains fields that may refer to other files…") on every open
+until the user saves; the prompt is suppressed in Protected View, and
+LibreOffice, Google Docs and most viewers ignore the setting and show the
+cached list. Leave it off for files that are read more than edited.
+
+`contents-entry` reports each cached entry that differs from what Word would
+regenerate: an empty heading's placeholder label, a truncated label, a
+repeated block identity listed once, or a heading past the 512-entry bound
+(left out of the cached list). A heading with an invalid level is a plain
+paragraph (`unsupported-attribute`) and is not listed by either.
+
 ### Bounds
 
 | Bound | Value | Relation to interchange |
@@ -102,7 +169,7 @@ and pagination are Word's.
 | Heading 1–6 | `w:p` with built-in `Heading1`…`Heading6` (outline levels 0–5) | invalid level → `unsupported-attribute`, paragraph |
 | Bold, italic, underline, strike | `w:b`/`w:bCs`, `w:i`/`w:iCs`, `w:u single`, `w:strike` | — |
 | Inline code | `Courier New` run font | — |
-| Subscript / superscript | `w:vertAlign` | — |
+| Subscript / superscript | `w:vertAlign` | a run storing both → `superscript`, `style-approximation` |
 | Text / background colour | `w:color`, `w:shd` fill | invalid value → `unsupported-style` |
 | Text size (px) | `w:sz` half-points (px × 1.5) | invalid value → `unsupported-style` |
 | Font family (system-ui / sans-serif / serif / monospace) | `Segoe UI` / `Arial` / `Times New Roman` / `Courier New` | — (generic → concrete font, documented approximation) |
@@ -127,6 +194,7 @@ and pagination are Word's.
 | Image caption | `Caption`-style paragraph after the image | — |
 | Collapsible section (V4 details) | flattened: summary as bold `BreditorSectionSummary` paragraph, body as flow | `block-structure` (open/closed state lost) |
 | Mention (V4) | plain `@label` text | `mention-entity` (entity kind/id lost) |
+| Table of contents (opt-in `contents`) | `TOC Heading` title + `TOC` field with a pre-filled, hyperlinked cached result; `_Toc…` bookmarks on listed headings; optional `w:updateFields` | `contents-entry` |
 | Unknown block element (future schema) | its inline text as a paragraph, or its children as flow | `unsupported-element` |
 | Unknown inline format | text kept | `unsupported-style` |
 | Element in inline content | its text | `block-structure` |
@@ -134,11 +202,13 @@ and pagination are Word's.
 Loss codes reuse the interchange vocabulary (`unsupported-element`,
 `unsupported-attribute`, `unsupported-style`, `style-approximation`,
 `unsafe-link`, `image-reference`, `block-structure`, `table-geometry`,
-`list-numbering`, `removed-content`) and add two DOCX-specific codes:
+`list-numbering`, `removed-content`) and add three DOCX-specific codes:
 
 - `image-format` — host bytes were supplied but are not PNG, JPEG or GIF
   (identified by signature, never by declared MIME type).
 - `mention-entity` — a mention entity became plain text.
+- `contents-entry` — an opt-in table of contents entry's cached text or
+  presence differs from what Word regenerates (see above).
 
 Losses are aggregated `{code, count, effect:"loss"}` records sorted by code; no
 source text, URL or asset identifier is echoed.
@@ -155,6 +225,14 @@ source text, URL or asset identifier is echoed.
   every bound, malformed input, XML escaping and the parser-free module graph,
   and exports documents produced by the HTML importer from Word, Google Docs and
   Excel markup.
+- `packages/breditor-interchange/tests/docx_contents.test.ts` unzips contents
+  exports and asserts the title, field characters and instruction, entry
+  styles and labels, unique `_Toc` bookmarks wrapping exactly the listed
+  headings, coexistence with user bookmarks and internal links, level
+  filtering, `updateFields` placement in `settings.xml`, table-cell headings,
+  determinism and label-independent bookmark names, the entry/label bounds
+  and loss counts, unchanged output without the option, and option
+  validation before the document or images are read.
 - `experiments/rich-browser/docx-export.spec.mjs` exports the live Wasm-owned
   demo document in Chromium, Firefox and WebKit, validates the downloaded
   package structure, parses every part with the engine's own `DOMParser`,
@@ -175,7 +253,121 @@ source text, URL or asset identifier is echoed.
 - **No PDF or ODT.** Hosts can convert the DOCX with a self-hosted tool.
 - **No tracked changes, comments or suggestions export.** Shared review state
   is not part of the document JSON this adapter reads.
-- **No layout engine.** No pagination, headers/footers, fields, footnotes,
-  page numbers or section breaks beyond one default section.
+- **No layout engine.** No pagination, headers/footers, footnotes, page
+  numbers or section breaks beyond one default section. The only field is the
+  opt-in contents `TOC` field, whose cached result carries no page numbers.
 - **No compression.** STORE only (see above); a deterministic deflater could be
   added later without changing the API.
+
+## EPUB 3 export
+
+`@breditor/interchange/epub` (`dist/epub.js`) is a second opt-in entry point of
+the same package. It writes a reflowable EPUB 3.3 publication from the same
+document envelopes the DOCX exporter accepts. Its content documents come from
+the **existing semantic HTML export** (`HtmlExport`, the code behind
+`exportHtml`), so EPUB and HTML export have the same element mapping and loss
+codes. The library-owned HTML is then serialized as XHTML. Like the DOCX entry,
+it imports none of the HTML/Markdown parser graph (`parse5`, `markdown-it`,
+`css-tree`); a unit test pins its module graph and the installed-consumer check
+bundles it and asserts the same.
+
+### Decisions
+
+| Question | Decision |
+| --- | --- |
+| Adapter | In-repo writer, no new dependency. It reuses the DOCX entry's STORE-only ZIP writer (`src/docx/zip.ts`), raster signature sniffing (`src/docx/image.ts`) and document-envelope validation (`src/docx/convert.ts`) without changing them. |
+| Container (OCF) | `mimetype` (`application/epub+zip`) is the first entry, stored, with no extra field. Next come `META-INF/container.xml` and `EPUB/package.opf`, then `EPUB/nav.xhtml`, `EPUB/style.css`, `EPUB/chapter-N.xhtml` and `EPUB/images/image-N.{png,jpg,gif}`, always in that order. Every entry is STORE with the fixed 1980-01-01 timestamp; OCF permits stored entries. |
+| Metadata | Caller-supplied and validated before any image callback runs. `title` (1–1,024 characters), `language` (canonical BCP 47), `identifier` (1–256 characters, no edge whitespace) and `modified` (`YYYY-MM-DDThh:mm:ssZ`, a real proleptic Gregorian date from year 0001, checked arithmetically) are required; `author` (`dc:creator`, 1–1,024 characters) is optional. Text must not be blank or contain control characters or lone surrogates. The writer never reads a clock. The host keeps `identifier` stable across exports of the same publication. |
+| Content documents | `split` decides where a new XHTML document starts. `heading-1` (the default) starts one before every top-level heading 1. `page-break` starts one at every top-level `breditor/page-break`, and the break itself is consumed. `heading-1-and-page-break` does both, and `none` writes one document. Empty documents are skipped, so content before the first heading becomes its own front-matter document. A document with no content still gets one empty content document. A page break that does not split stays a CSS `break-after:page` block. |
+| XHTML | The HTML exporter output is rewritten through a closed tag/attribute allowlist. Void elements self-close, and boolean attributes get their XML form (`checked="checked"`, `reversed="reversed"`, `open="open"`, `disabled="disabled"`). The obsolete `<col width>` becomes `style="width:Npx"`. Each document is `<html xmlns=… lang xml:lang>`, with the bundled stylesheet linked. Anything outside the allowlist is an internal error, not output. |
+| Navigation | `nav.xhtml` holds an `epub:type="toc"` `<nav>` built from **top-level** headings (levels 1–6). A deeper heading nests under the nearest shallower one. With the bookmark capability, a bookmarked heading keeps its `bm-<name>` id. Other headings get `heading-N` ids in document order. Headings with no text are left out. With no headings at all, the table of contents has one entry for the first content document, labelled with the title. Headings inside lists, quotes, tables or sections stay in the content but are not listed. |
+| Internal links | Bookmarks follow the source capability, as `exportHtml` follows `supportsBookmarks()`: the host passes `bookmarks` (for example the owner's `supportsBookmarks()`), and when it is omitted only a `breditor/document` record declaring the `breditor-editor/standard` version 4 schema is bookmark-capable. Without the capability no bookmark ids are exported and `#name` links keep their text with `unsafe-link` (the original HTML export). With it, bookmark anchors (`id="bm-<name>"`) are indexed across content documents and `#bm-<name>` links are rewritten to `chapter-N.xhtml#bm-<name>` when the anchor is in another document. A link to an anchor in no document keeps its text and reports `unsafe-link`. |
+| Images | Bytes come only from the host (`image` sync callback or `exportEpubWithImages` with an async `loadImage`), once per distinct `(asset-id, asset-generation)` binding in document order. Every result, including an `ArrayBuffer`, is copied before the next lookup and the size bounds are checked on the copy, so a host may reuse or resize one buffer. The type is decided by signature (PNG, JPEG, GIF), never by a declared MIME type. Admitted images are named `images/image-N.ext` in first-use order and shared by every use. Missing bytes report `image-reference` and other formats report `image-format`; both keep the alt text. |
+| Determinism | Identical document JSON, options and image bytes give identical bytes: fixed entry order, timestamps, file names, ids and manifest order. Unit tests compare two runs and four input envelopes byte for byte. |
+| Stylesheet | A small bundled CSS file (`style.css`, library-authored, no external resources or fonts) sets readable defaults for quotes, code, tables, figures and images (`max-width:100%`). |
+
+### API
+
+```ts
+import {exportEpubWithImages,epubContentType} from "@breditor/interchange/epub";
+
+const result = await exportEpubWithImages(editor.view().documentJson, {
+  title: "Quarterly report",
+  language: "en-US",
+  identifier: "urn:uuid:4f0c…",          // host-owned, stable per publication
+  author: "Finance team",                 // optional
+  modified: "2026-11-27T12:00:00Z",       // caller-supplied, never read from a clock
+  split: "heading-1",                     // or "page-break", "heading-1-and-page-break", "none"
+  bookmarks: core.supportsBookmarks(),   // optional; defaults from the source record schema
+  loadImage: binding => assetStore.blob(binding.asset),
+});
+if (result.ok) download(new Blob([result.value], {type: epubContentType}));
+```
+
+`exportEpub(documentJson, {…, image})` is the synchronous form and
+`epubImageBindings(documentJson)` lists the distinct bindings in order.
+Results are `{ok:true, value, losses}` or `{ok:false, error, losses}`, and
+`error` is `invalid-source`, `resource-limit` or `asset-policy` (as for
+DOCX). `epubContractV1` versions this mapping, and `epubLimits` exposes the
+bounds. The image callbacks receive the options object as `this`.
+
+### Bounds
+
+| Bound | Value |
+| --- | --- |
+| Document JSON / visited nodes / depth | same as DOCX (8 Mi UTF-16 units / 65,536 / 48) |
+| Native nodes per content document | 16,384 (the HTML exporter's `outputNodes` bound) |
+| Content documents | 1,024 |
+| Distinct images, bytes per image, all images | 256, 10 MiB, 64 MiB |
+| Generated XHTML | 32 Mi UTF-16 units |
+| Title / author / identifier | 1,024 / 1,024 / 256 characters |
+
+### Losses
+
+The losses are the HTML exporter's interchange codes (for example
+`unsupported-element`, `unsupported-style`, `unsafe-link`, `image-reference`,
+`block-structure`). They are aggregated with three EPUB-specific sources:
+`image-format` (host bytes are not PNG, JPEG or GIF), `unsafe-link` for a
+dangling internal link, and `removed-content` for each XML-invalid control
+character removed from text, alt text or properties (nested values included). Mentions keep their
+entity as `data-mention-*` attributes, and collapsible sections stay native
+`<details>`, so neither is reported as a loss. Whether a reading system shows
+`<details>` as collapsible is up to that reader.
+
+### Validation
+
+- `packages/breditor-interchange/tests/epub.test.ts` unzips every export with
+  the test-only reader (central/local header and CRC-32 cross-checks). It
+  checks the exact entry order, that `mimetype` comes first and is stored with
+  no extra field (raw local-header bytes), the fixed timestamps, and that every
+  XML/OPF/XHTML part is well-formed under the strict parser. It also checks
+  that manifest and archive match exactly, the spine order, metadata values,
+  nested navigation and that every nav and internal-link target exists. Other
+  checks cover every split mode, XHTML forms, image naming and sharing, the
+  exact loss report, byte-for-byte determinism across runs and envelopes,
+  option validation before any host image call, bounds, malformed input,
+  host-value failures, buffer copying, the Word/Google Docs/Excel importer
+  fixtures and the parser-free module graph. `BREDITOR_EPUB_DUMP=/path/out.epub`
+  writes the fixture for inspection. `xmllint --noout` also found every part
+  of that dump well-formed.
+- `scripts/check-interchange-package.mjs` bundles the installed
+  `@breditor/interchange/epub` entry (no parser modules) and runs
+  `epub-runtime.mjs`. That check exports a retained native V4 checkpoint with a
+  real PNG through installed archives only, with both sync and async host
+  receivers.
+- **Not run:** [EPUBCheck](https://github.com/w3c/epubcheck) (the W3C
+  conformance checker) was not available in the development environment and
+  was not downloaded, so conformance has **not** been verified with it. No
+  reading system (Apple Books, Thorium, Calibre, Kobo, Kindle conversion) has
+  been tried yet. Running EPUBCheck on the `BREDITOR_EPUB_DUMP` output is the
+  next fidelity check.
+
+### Non-goals (this slice)
+
+- No EPUB import, fixed-layout EPUB, EPUB 2 NCX fallback, cover image,
+  landmarks or page-list navigation, embedded fonts, media overlays, scripting
+  or accessibility metadata (`schema:accessMode` and related properties).
+  A host that needs accessibility metadata cannot add it yet.
+- No compression (STORE only, as for DOCX).
+- No WebP or SVG images. They are EPUB core media types, but this slice admits
+  only the raster signatures the DOCX writer already sniffs.

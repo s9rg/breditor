@@ -85,6 +85,70 @@ directives such as base and refresh, and other unsupported head content
 are dropped with a conversion notice. Page import uses the same inert
 parser and explicit host image lookup as fragment import.
 
+### Email HTML with inline styles
+
+Call `exportEmailHtml(core, clipboardJson, options?)` for markup that mail
+clients can render without a stylesheet. It converts the same admitted
+content and reports the same notices as `exportHtml`. Every presentation is an
+inline `style` attribute, and the output has no `<style>`, `<link>`, script or
+event handler. Class names never carry presentation. Only two classes appear,
+as re-import hints: `language-*` on code blocks and `breditor-mention` on
+mentions.
+
+```ts
+import {exportEmailHtml} from "@breditor/interchange";
+
+const email = exportEmailHtml(core, clipboard.structuredJson, {
+  exportImage: binding => hostImageUrls.get(binding.asset),
+  page: {title: "November update", language: "en"},
+  preset: {width: 600, background: "#f4f4f5", preheader: "This month's highlights"},
+});
+```
+
+- Without `page`, the result is one content root fragment,
+  `<div data-breditor-email="content" style="…">`. With `page`, the
+  result is a complete page that uses the same head contract as
+  `exportHtmlPage`.
+- `preset` requires `page`. It adds the responsive viewport tag, a full-width
+  background table and a centered fixed-width content table. It can also add a
+  hidden preheader that inbox previews show. `width` is 320 to 1200 CSS
+  pixels and defaults to 600. `background` and `contentBackground` are
+  `#rrggbb` and default to `#f4f4f5` and `#ffffff`. `preheader` is limited to
+  512 bytes of UTF-8 and is escaped. A longer preheader returns
+  `resource-limit`. Any other field, or an out-of-range value, returns
+  `unsupported-content`. Both checks run before the native owner is read.
+- The exporter writes alignment, direction, indent, line height, colors,
+  sizes and font presets as the same declarations that `exportHtml` uses.
+  Font presets use stacks that start with the generic family. Logical
+  `start`/`end` alignment is written after a physical `left`/`right` fallback.
+  Headings, paragraphs, quotes, code, rules, lists, task lists, figures,
+  captions, sections and data tables each get one fixed decoration: margins,
+  borders, cell padding, a monospace code panel or muted caption color.
+  Data tables keep `border="1" cellpadding="6" cellspacing="0"`, their
+  column widths and merged cells. Ordered lists repeat an admitted marker
+  style as `list-style-type`. Images keep `width`/`height` attributes and
+  scale down with `max-width:100%`. A link keeps an authored text color in
+  place of the default link color.
+- Clients differ in what they support. Task checkboxes are form controls that
+  some clients remove, and some clients ignore `<details>`, logical indent
+  and `white-space:pre-wrap`. The semantic markup is still kept, so the
+  content re-imports exactly.
+
+`importHtml` and `importHtmlPage` recognize this library's email output.
+Inside an exact content root, they remove each element's fixed decoration
+prefix and the fixed table attributes. The remaining markup converts like the
+`exportHtml` output, without notices. `importHtmlPage` replaces an exact preset
+wrapper with its content and returns `value.email` with `width`,
+`background`, `contentBackground` and optional `preheader`. A preheader that
+is not exact, for example one over 512 bytes, never fails the import. It stays
+an ordinary hidden element, which reports `removed-content`, and `value.email`
+has no `preheader`. Markup that does
+not match exactly is not recognized. Examples include an edited root style, a
+reordered decoration and a changed wrapper shape. That markup converts as
+ordinary HTML and reports the usual notices. The content root and preset tables
+add up to nine element levels. Those levels count toward the import depth
+limit, so content nested close to that limit may need the fragment form.
+
 ### Portable HTML with host-owned raster bytes
 
 In a browser, `@breditor/interchange/portable-html` can embed raster images
@@ -149,7 +213,11 @@ and complete loss notices for each.
   and notices above exactly.
 - Google Docs' `<b style="font-weight:normal" id="docs-internal-guid-…">`
   wrapper bolds nothing; span `font-weight`, `font-style`, `text-decoration` and
-  `vertical-align: super|sub` become marks. A `ul`/`ol` placed directly inside a
+  `vertical-align: super|sub` become marks. Subscript and superscript are
+  exclusive: each `<sub>`/`<sup>` or `vertical-align` replaces the other script,
+  nested scripts resolve innermost-wins, and a stored run carrying both exports
+  as superscript (`style-approximation`); see `docs/RICH_INTERCHANGE.md`
+  "Subscript and superscript". A `ul`/`ol` placed directly inside a
   list (Docs, Cocoa) nests into the preceding item. A lone `<br>` between blocks is
   one empty paragraph; a trailing `Apple-interchange-newline` is dropped.
 - Spreadsheet tables keep displayed cell text, merges and column widths.
@@ -552,8 +620,40 @@ if (result.ok) download(new Blob([result.value], {type: docxContentType}));
 // result.losses reports every feature Word cannot represent (for example reversed lists).
 ```
 
+Pass `contents: true` (or `{title, minLevel, maxLevel, position: "start",
+updateFields}`) to prepend a Word table of contents: a `TOC` field whose cached
+result already lists hyperlinked headings through hidden `_Toc…` bookmarks, so
+it reads correctly before Word updates fields. Labels and heading selection
+match the static HTML contents. Invalid options fail with `invalid-source`
+before the document is read; differing cached entries report `contents-entry`.
+
 See [docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md) for the
 fidelity map, loss codes, bounds, licensing and non-goals.
+
+## EPUB 3 export (`@breditor/interchange/epub`)
+
+A second separate entry point writes the same native document as a
+deterministic EPUB 3 publication. The content documents use the semantic HTML
+export above, serialized as XHTML. A table of contents is built from the
+headings, and the content is split at heading 1 and/or page breaks. Metadata
+(title, language, identifier, optional author and the `modified` timestamp)
+comes from the caller and is validated first; the writer never reads a clock.
+Images come from the host by native asset binding, as for DOCX.
+
+```ts
+import {exportEpubWithImages,epubContentType} from "@breditor/interchange/epub";
+
+const result = await exportEpubWithImages(editor.view().documentJson, {
+  title: "Quarterly report", language: "en-US", identifier: "urn:uuid:…",
+  modified: "2026-11-27T12:00:00Z", split: "heading-1",
+  loadImage: binding => assetStore.blob(binding.asset),
+});
+if (result.ok) download(new Blob([result.value], {type: epubContentType}));
+// result.losses reports every feature the publication cannot represent.
+```
+
+EPUBCheck has not been run against the output yet; see
+[docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md#epub-3-export).
 
 ### Prepare a portable Base64 HTML import
 
