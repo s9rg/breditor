@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
-import {resolveRichTextDrop,richTextDropEffect,richTextDropRuns} from "../../breditor-experimental-rich-content/src/text_drag.js";
+import {mountRichTextDragPort,resolveRichTextDrop,richTextDropEffect,richTextDropRuns,type RichTextDragPort} from "../../breditor-experimental-rich-content/src/text_drag.js";
 import {model} from "../../breditor-experimental-rich-content/src/model.js";
 import type {RichCoreEditor,RichView,RichSelection,RichCommand} from "../../breditor-experimental-rich-content/src/core.js";
 import {mountSharedEditor} from "../../breditor-collaboration/src/controller.js";
@@ -121,7 +121,7 @@ describe("local native inline drag",()=>{
   try{
    drag(e.dom.surface,"dragstart",data);
    const inside=drag(e.dom.surface,"dragover",data,{x:1});
-   expect(inside.defaultPrevented).toBe(false);expect(data.dropEffect).toBe("none");expect(e.cursor.dataset["state"]).toBe("invalid");expect(e.cursor.dataset["dropRejected"]).toBe("inside_source");
+   expect(inside.defaultPrevented).toBe(true);expect(data.dropEffect).toBe("none");expect(e.cursor.dataset["state"]).toBe("invalid");expect(e.cursor.dataset["dropRejected"]).toBe("inside_source");
    const blocked=drag(e.dom.surface,"drop",data,{x:1});expect(blocked.defaultPrevented).toBe(true);expect(e.commands).toEqual([]);
    drag(e.dom.surface,"dragstart",data);drag(e.dom.surface,"drop",data,{x:3});expect(e.commands).toEqual([]); // own edge: unchanged
    drag(e.dom.surface,"dragstart",data);drag(e.dom.surface,"dragover",data,{x:2,ctrlKey:true});expect(data.dropEffect).toBe("copy");
@@ -141,13 +141,29 @@ describe("local native inline drag",()=>{
    drag(e.dom.surface,"drop",files,{x:0});expect(e.files).toHaveBeenCalledTimes(1);expect(e.files.mock.calls[0]![0]).toEqual([file]);
   }finally{e.dom.dispose();}
  });
+ it("tags its own drags so a lost dragend never turns a foreign drop into a move",()=>{
+  const e=local(),own=new Transfer();
+  try{
+   drag(e.dom.surface,"dragstart",own);
+   const mark=own.types.find(type=>type.startsWith("application/x-breditor-drag-"));expect(mark).toMatch(/^application\/x-breditor-drag-[0-9a-f]{16}$/);
+   // No dragend: the source node was detached mid-drag. A later foreign drop is still a paste.
+   const foreign=new Transfer();foreign.setData("text/plain","new");
+   drag(e.dom.surface,"dragover",foreign,{x:0});expect(e.cursor.dataset["state"]).toBe("valid");expect(foreign.dropEffect).toBe("copy");
+   drag(e.dom.surface,"drop",foreign,{x:0});
+   expect(e.commands.map(c=>c.command)).toEqual([{kind:"setSelection",selection:range("q",1,1)},{kind:"insertPlainText",text:"new"}]);
+   // Another editor's tag is foreign too.
+   const other=new Transfer();other.setData("text/plain","z");other.setData("application/x-breditor-drag-0000000000000000","1");
+   drag(e.dom.surface,"drop",other,{x:0});
+   expect(e.commands.map(c=>c.command.kind)).not.toContain("dropText");
+  }finally{e.dom.dispose();}
+ });
  it("allows only copying out of a read-only editor and refuses drops into it",()=>{
   const e=local({readOnly:true}),data=new Transfer();
   try{
    drag(e.dom.surface,"dragstart",data);expect(data.effectAllowed).toBe("copy");
-   const over=drag(e.dom.surface,"dragover",data,{x:0});expect(over.defaultPrevented).toBe(false);expect(e.cursor.dataset["dropRejected"]).toBe("read_only");
+   const over=drag(e.dom.surface,"dragover",data,{x:0});expect(over.defaultPrevented).toBe(true);expect(data.dropEffect).toBe("none");expect(e.cursor.dataset["dropRejected"]).toBe("read_only");
    drag(e.dom.surface,"drop",data,{x:0});
-   const foreign=new Transfer();foreign.setData("text/plain","x");expect(drag(e.dom.surface,"dragover",foreign,{x:0}).defaultPrevented).toBe(false);drag(e.dom.surface,"drop",foreign,{x:0});
+   const foreign=new Transfer();foreign.setData("text/plain","x");expect(drag(e.dom.surface,"dragover",foreign,{x:0}).defaultPrevented).toBe(true);expect(foreign.dropEffect).toBe("none");drag(e.dom.surface,"drop",foreign,{x:0});
    expect(e.commands).toEqual([]);
   }finally{e.dom.dispose();}
  });
@@ -176,5 +192,36 @@ describe("shared native inline drag",()=>{
    ],selectionUpdate:{kind:"set",value:range("p",4,6)}}}]);
    expect(errors).toEqual([]);
   }finally{dom.dispose();core.dispose();}
+ });
+});
+
+describe("mentions and disposal",()=>{
+ const mention={type:"breditor/mention",properties:{"breditor/mention-id":"u-1","breditor/mention-kind":"user","breditor/mention-label":"Ann"}};
+ /** m: "x" + mention "@Ann" + "y"; q: "xyz". */
+ const mentions=():N=>{const root=el("document","root",[el("paragraph","m",[t("x"),t("@Ann",[mention]),t("y")]),el("paragraph","q",[t("xyz")])]);root.properties={"breditor/document-id":"room"};return root;};
+ it("snaps sources outward and targets to the nearest mention edge, locally and in the shared lowering",()=>{
+  const m=model(view(mentions(),1,null));
+  expect(resolveRichTextDrop(m,range("m",3,6),point("q",1),"move")).toEqual({kind:"drop",drop:{source:range("m",1,6),target:point("q",1),effect:"move"}});
+  expect(resolveRichTextDrop(m,range("m",3,0),point("q",1),"move")).toMatchObject({kind:"drop",drop:{source:range("m",5,0)}});
+  expect(resolveRichTextDrop(m,range("q",0,1),point("m",2),"copy")).toMatchObject({kind:"drop",drop:{target:point("m",1)}});
+  expect(resolveRichTextDrop(m,range("q",0,1),point("m",4),"copy")).toMatchObject({kind:"drop",drop:{target:point("m",5)}});
+  expect(sharedTextDrop(m,{source:range("m",2,6),target:point("q",3),effect:"move"})).toEqual({commands:[
+   {kind:"replace_text_range",data:{anchor:point("m",1),focus:point("m",6),runs:[]}},
+   {kind:"replace_text_range",data:{anchor:point("q",3),focus:point("q",3),runs:[{text:"@Ann",formats:[mention]},{text:"y",formats:[]}]}},
+  ],selectionUpdate:{kind:"set",value:range("q",3,8)}});
+  expect(sharedTextDrop(m,{source:range("q",0,1),target:point("m",3),effect:"copy"}).commands[0]).toEqual({kind:"replace_text_range",data:{anchor:point("m",5),focus:point("m",5),runs:[{text:"x",formats:[]}]}});
+  expect(()=>sharedTextDrop(m,{source:range("m",0,6),target:point("m",3),effect:"move"})).toThrow(RangeError);
+ });
+ it("dispose removes the drop cursor layer and every listener",()=>{
+  const surface=document.createElement("div"),anchor=document.createElement("p"),abort=new AbortController();surface.innerHTML='<p data-rich-text="q">xyz</p>';document.body.append(surface,anchor);
+  caretAt(surface,[["q",1]]);
+  const port:RichTextDragPort={surface,anchor,signal:abort.signal,model:()=>model(view(tree(),1,range("p",2,4))),state:()=>({busy:false,composing:false}),copy:()=>true,closeTypingGroup:vi.fn(),drop:vi.fn(),paste:vi.fn(),files:vi.fn()};
+  const mounted=mountRichTextDragPort(port);expect(document.querySelector(".breditor-text-drop-cursor")).toBe(mounted.cursor);
+  mounted.dispose();expect(document.querySelector(".breditor-text-drop-cursor")).toBeNull();
+  const data=new Transfer();data.setData("text/plain","a");
+  expect(drag(surface,"dragstart",data).defaultPrevented).toBe(false);expect(data.types.some(type=>type.startsWith("application/x-breditor-drag-"))).toBe(false);
+  expect(drag(surface,"dragover",data,{x:0}).defaultPrevented).toBe(false);
+  drag(surface,"drop",data,{x:0});expect(port.paste).not.toHaveBeenCalled();
+  abort.abort();
  });
 });

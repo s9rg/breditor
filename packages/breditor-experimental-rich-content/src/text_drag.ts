@@ -36,14 +36,44 @@ export function richTextDropRuns(model:RichPresentationModel,source:RichTextDrop
  }
  return runs;
 }
+/** UTF-16 [start,end) of every whole V4 mention unit (`@` + label) in one text block, as Rust admits them. */
+export function richMentionUnits(node:ElementNode):readonly (readonly [number,number])[]{
+ const units:[number,number][]=[];let offset=0,stretch:{key:string;start:number;width:number}|null=null;
+ const close=(end:number):void=>{if(stretch&&stretch.width>0&&(end-stretch.start)%stretch.width===0)for(let at=stretch.start;at<end;at+=stretch.width)units.push([at,at+stretch.width]);stretch=null;};
+ for(const child of node.children){
+  if(child.kind!=="text")continue;
+  const mention=child.formats.find(format=>format.type==="breditor/mention"),key=mention?JSON.stringify(mention):"";
+  if(!stretch||stretch.key!==key){close(offset);if(mention)stretch={key,start:offset,width:1+String(mention.properties["breditor/mention-label"]??"").length};}
+  offset+=child.text.length;
+ }
+ close(offset);return units;
+}
+const snapOffset=(units:readonly (readonly [number,number])[],at:number,snap:"down"|"up"|"nearest"):number=>{
+ const unit=units.find(([start,end])=>start<at&&at<end);if(!unit)return at;
+ return snap==="down"?unit[0]:snap==="up"?unit[1]:at-unit[0]<unit[1]-at?unit[0]:unit[1];
+};
+/** Snap a single-block source range outward so it covers whole mentions; direction is kept. */
+export function snapRichTextDropSource(model:RichPresentationModel,source:RichTextDropSource):RichTextDropSource{
+ const node=model.nodes.get(source.anchor.block);if(!node||source.anchor.block!==source.focus.block)return source;
+ const units=richMentionUnits(node);if(!units.length)return source;
+ const a=Number(source.anchor.offset),f=Number(source.focus.offset),forward=a<=f;
+ return {kind:"text",anchor:{...source.anchor,offset:String(snapOffset(units,a,forward?"down":"up"))},focus:{...source.focus,offset:String(snapOffset(units,f,forward?"up":"down"))}};
+}
+/** Snap a drop caret out of a mention to its nearest edge. */
+export function snapRichTextDropTarget(model:RichPresentationModel,target:RichPoint):RichPoint{
+ const node=model.nodes.get(target.block);if(!node)return target;
+ return {block:target.block,offset:String(snapOffset(richMentionUnits(node),Number(target.offset),"nearest")),affinity:"after"};
+}
 /**
  * Plan one same-editor drop of `source` at the caret `target`. Rust stays the final authority
  * (grammar, mentions, restricted regions); this mirrors its rules so the drop cursor can say
  * valid/invalid while dragging.
  */
-export function resolveRichTextDrop(model:RichPresentationModel,source:RichSelection|RichDocumentSelection|null,target:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
+export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSelection|RichDocumentSelection|null,point:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
  if(model.view.readOnly===true)return {kind:"rejected",reason:"read_only"};
- if(source?.kind!=="text"||source.anchor.block!==source.focus.block||source.anchor.offset===source.focus.offset)return {kind:"rejected",reason:"source"};
+ if(selection?.kind!=="text"||selection.anchor.block!==selection.focus.block||selection.anchor.offset===selection.focus.offset)return {kind:"rejected",reason:"source"};
+ // Mentions are atomic: the source covers whole mentions and the target rests beside one, as in Rust.
+ const source=snapRichTextDropSource(model,selection),target=snapRichTextDropTarget(model,point);
  const from=model.nodes.get(source.anchor.block),into=model.nodes.get(target.block);
  if(!from||!isText(from))return {kind:"rejected",reason:"source"};
  if(!into||!isText(into))return {kind:"rejected",reason:"not_editable"};
@@ -126,19 +156,25 @@ export interface RichTextDrag {readonly cursor:HTMLDivElement;dispose():void}
 
 /** Mount native inline drag-and-drop on an owner through its port. Both rich DOM editors call it. */
 export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
- const surface=port.surface,d=surface.ownerDocument,signal=port.signal;
+ const surface=port.surface,d=surface.ownerDocument;
  const layer=d.createElement("div");layer.className="breditor-text-drag";
  const style=d.createElement("style");style.textContent=richTextDragStyles;
  const cursor=d.createElement("div");cursor.className="breditor-text-drop-cursor";cursor.hidden=true;cursor.setAttribute("aria-hidden","true");cursor.setAttribute("inert","");
  layer.append(style,cursor);port.anchor.before(layer);
- // Present only between this surface's own dragstart and dragend: that is what makes a drop "internal".
- let dragging=false;
+ // A drag is "internal" only when its DataTransfer carries this mount's private type. A flag would
+ // stick when the source node is detached mid-drag and its dragend never reaches the document.
+ const mark=`application/x-breditor-drag-${Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,"0")).join("")}`;
+ const abort=new AbortController(),signal=abort.signal;
+ if(port.signal.aborted)abort.abort();else port.signal.addEventListener("abort",()=>abort.abort(),{once:true,signal});
  const hide=():void=>{cursor.hidden=true;delete cursor.dataset["state"];delete cursor.dataset["dropRejected"];};
  const show=(located:Located,rejected:RichTextDropRejection|null):void=>{
   cursor.hidden=false;cursor.style.left=`${located.rect.left}px`;cursor.style.top=`${located.rect.top}px`;cursor.style.height=`${located.rect.height}px`;
   cursor.dataset["state"]=rejected?"invalid":"valid";if(rejected)cursor.dataset["dropRejected"]=rejected;else delete cursor.dataset["dropRejected"];
  };
- const files=(event:DragEvent):boolean=>!dragging&&!!event.dataTransfer?.types.includes("Files");
+ const internal=(data:DataTransfer):boolean=>[...data.types].includes(mark);
+ const files=(data:DataTransfer):boolean=>!internal(data)&&[...data.types].includes("Files");
+ /** Claim the event with dropEffect "none" so the browser shows its no-drop cursor. */
+ const refuse=(event:DragEvent,data:DataTransfer):void=>{event.preventDefault();data.dropEffect="none";};
  const plan=(event:DragEvent,located:Located|null):RichTextDropResolution=>{
   if(!located)return {kind:"rejected",reason:"not_editable"};
   const model=port.model();return resolveRichTextDrop(model,model.view.selection,located.point,richTextDropEffect(event));
@@ -149,22 +185,22 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   // Only a selection drags: images are not draggable, and a drag with nothing to copy (a link under
   // a collapsed caret, say) is refused rather than left to edit the surface natively.
   // The browser's own serialization of the selected DOM is replaced by exactly the Copy flavors.
-  try{data.clearData();if(!port.copy(data)){event.preventDefault();return;}}catch{event.preventDefault();return;}
-  data.effectAllowed=port.model().view.readOnly===true?"copy":"copyMove";dragging=true;
+  try{data.clearData();if(!port.copy(data)){event.preventDefault();return;}data.setData(mark,"1");}catch{event.preventDefault();return;}
+  data.effectAllowed=port.model().view.readOnly===true?"copy":"copyMove";
  },{signal});
  surface.addEventListener("dragover",event=>{
   const data=event.dataTransfer;if(!data)return;
-  if(files(event)){event.preventDefault();return;}
+  if(files(data)){event.preventDefault();return;}
   const located=richTextDropPoint(surface,event.clientX,event.clientY);
-  if(dragging){
+  if(internal(data)){
    const resolution=plan(event,located);
    if(located)show(located,resolution.kind==="rejected"?resolution.reason:null);else hide();
    if(resolution.kind==="drop"){event.preventDefault();data.dropEffect=resolution.drop.effect;}
    else if(resolution.kind==="unchanged"){event.preventDefault();data.dropEffect="move";}
-   else data.dropEffect="none";
+   else refuse(event,data);
    return;
   }
-  if(!located||port.model().view.readOnly===true||port.state().composing){hide();data.dropEffect="none";return;}
+  if(!located||port.model().view.readOnly===true||port.state().composing){hide();refuse(event,data);return;}
   show(located,null);event.preventDefault();data.dropEffect="copy";
  },{signal});
  surface.addEventListener("dragleave",event=>{const next=event.relatedTarget as Node|null;if(!next||!surface.contains(next))hide();},{signal});
@@ -172,21 +208,19 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
   hide();const data=event.dataTransfer;if(!data)return;
   // The browser never edits the surface itself; every outcome below goes through the owner.
   event.preventDefault();
-  if(files(event)){if(data.files.length)port.files([...data.files]);return;}
+  if(files(data)){if(data.files.length)port.files([...data.files]);return;}
   const state=port.state();if(state.busy||state.composing)return;
-  if(dragging){
-   dragging=false;
-   const located=richTextDropPoint(surface,event.clientX,event.clientY);if(!located)return;
+  const located=richTextDropPoint(surface,event.clientX,event.clientY);if(!located)return;
+  if(internal(data)){
    // Close an open typing group first, then plan against that fresh publication and its revision.
    port.closeTypingGroup();
    const resolution=plan(event,located);
    if(resolution.kind==="drop")port.drop(resolution.drop,port.model().view.revision);
    return;
   }
-  const located=richTextDropPoint(surface,event.clientX,event.clientY);
-  if(located&&port.model().view.readOnly!==true)port.paste(data,located.point);
+  if(port.model().view.readOnly!==true)port.paste(data,located.point);
  },{signal});
- d.addEventListener("dragend",()=>{dragging=false;hide();},{signal,capture:true});
+ d.addEventListener("dragend",()=>hide(),{signal,capture:true});
  signal.addEventListener("abort",()=>layer.remove(),{once:true});
- return {cursor,dispose(){layer.remove();}};
+ return {cursor,dispose(){abort.abort();}};
 }

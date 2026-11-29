@@ -32,12 +32,21 @@ targets.
 The cursor has `data-state="valid" | "invalid"` and, over a refused target,
 `data-drop-rejected="<reason>"`. Theme it with `--breditor-drop-color` and
 `--breditor-drop-invalid-color` (shared with the block drag handle). Over a refused target
-the browser shows its no-drop cursor (`dropEffect="none"`).
+the editor claims the event and sets `dropEffect="none"`, so the browser shows its no-drop
+cursor and no drop is delivered.
 
 ## Drops inside the same editor
 
-A drag that started in this editor and drops in this editor is planned by
-`resolveRichTextDrop(model, selection, target, effect)`:
+A drag is recognised as this editor's own by a private DataTransfer type
+(`application/x-breditor-drag-<nonce>`, one nonce per mounted editor) written at
+`dragstart` and checked on every `dragover` and `drop`. No "dragging" flag is kept, so a
+drag whose source node is re-rendered mid-drag, and whose `dragend` therefore never
+reaches the document, cannot make a later foreign drop look internal.
+
+Such a drop is planned by `resolveRichTextDrop(model, selection, target, effect)`. Mentions
+are atomic here too: source endpoints inside a mention expand outward and a target inside
+one moves to its nearest edge (`snapRichTextDropSource`, `snapRichTextDropTarget`),
+exactly as the Rust selection admission snaps them.
 
 | Result | Meaning |
 | --- | --- |
@@ -82,7 +91,9 @@ the planned revision:
  ], selectionUpdate: {kind: "set", value: <the dropped range>}}
 ```
 
-The target offset is mapped through the deletion exactly as the local command maps it.
+`sharedTextDrop` applies the same mention snapping to its source and target, refuses a
+target inside the source, and maps the target offset through the deletion exactly as the
+local command maps it.
 Rust stages the commands in order and adopts the group only if every part is admitted. It
 is one writer-local Undo step. A concurrent remote edit either arrives before the drop
 (and the source selection and model are mapped through it) or after it (and the existing

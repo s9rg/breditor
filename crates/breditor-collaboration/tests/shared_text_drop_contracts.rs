@@ -5,7 +5,7 @@
 use breditor_collaboration::{
     anchor::Affinity,
     rich_replica::{
-        Command, PendingFormatsUpdate, RichReplica, SelectionUpdate,
+        Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedRichProfile,
         actions::{InsertBlocks, InsertText, RangeTextRun, ReplaceTextRange},
         selection::{Selection, TextPoint},
     },
@@ -136,5 +136,65 @@ fn a_stale_drop_batch_publishes_nothing() -> TestResult {
     let checkpoint = a.checkpoint()?;
     assert!(a.apply_guarded(&observed, moved(), selected(), PendingFormatsUpdate::Map).is_err());
     assert_eq!(a.checkpoint()?, checkpoint);
+    Ok(())
+}
+
+fn mention() -> Value {
+    json!({"type":"breditor/mention","properties":{"breditor/mention-id":"u-1","breditor/mention-kind":"user","breditor/mention-label":"Ann"}})
+}
+/// V4 peers: `people` = "Hi " + mention "@Ann" + " and", `tail` = "Tail".
+fn mention_peers() -> Result<(RichReplica, RichReplica), Box<dyn std::error::Error>> {
+    let profile = SharedRichProfile::from_standard_configuration_json_v4(
+        &json!({"format":"breditor/shared-rich-profile","formatVersion":4,"schema":{"name":"example/shared-v4-drop","version":1},"extensions":[]}).to_string(),
+    )?;
+    let paragraph = |id: &str, runs: Value| json!({"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":id},"children":runs});
+    let root = json!({"kind":"element","type":"breditor/document","entityId":null,"properties":{"breditor/document-id":"room"},"children":[
+        paragraph("people", json!([{"kind":"text","text":"Hi ","formats":[]},{"kind":"text","text":"@Ann","formats":[mention()]},{"kind":"text","text":" and","formats":[]}])),
+        paragraph("tail", json!([{"kind":"text","text":"Tail","formats":[]}])),
+    ]});
+    let source = json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/shared-v4-drop","version":1},"schemaFingerprint":profile.schema().fingerprint().to_string(),"root":root}).to_string();
+    let a = profile.create(&source, "101".into())?;
+    let b = profile.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    Ok((a, b))
+}
+fn block_runs(a: &RichReplica, index: usize) -> Result<Value, Box<dyn std::error::Error>> {
+    let value: Value = serde_json::from_str(a.document_json())?;
+    Ok(value["root"]["children"][index]["children"].clone())
+}
+
+#[test]
+fn a_drop_batch_moves_a_whole_mention_and_a_split_mention_is_refused() -> TestResult {
+    let (mut a, mut b) = mention_peers()?;
+    let before = a.document_json().to_owned();
+    // A source endpoint inside the mention (4 = after "@") is never sent: `sharedTextDrop` snaps
+    // it outward first. Rust refuses the unsnapped split and publishes nothing.
+    let observed = a.observe()?;
+    let split = vec![replace("people", 4, 7, vec![]), replace("tail", 4, 4, vec![])];
+    assert!(
+        a.apply_guarded(&observed, split, SelectionUpdate::Map, PendingFormatsUpdate::Map).is_err()
+    );
+    assert_eq!(a.document_json(), before);
+    // The snapped batch moves people[3,7) to the end of `tail` with the mention's identity.
+    let moved = vec![
+        replace("people", 3, 7, vec![]),
+        replace("tail", 4, 4, vec![RangeTextRun { text: "@Ann".into(), formats: vec![mention()] }]),
+    ];
+    let selection = SelectionUpdate::Set(Some(Selection::TextRange {
+        anchor: point("tail", 4),
+        focus: point("tail", 8),
+    }));
+    let undo = a.undo_count();
+    let observed = a.observe()?;
+    assert!(a.apply_guarded(&observed, moved, selection, PendingFormatsUpdate::Map)?);
+    assert_eq!(block_runs(&a, 0)?, json!([{"kind":"text","text":"Hi  and","formats":[]}]));
+    assert_eq!(
+        block_runs(&a, 1)?,
+        json!([{"kind":"text","text":"Tail","formats":[]},{"kind":"text","text":"@Ann","formats":[mention()]}])
+    );
+    assert_eq!(a.undo_count(), undo + 1);
+    b.receive_frame(&a.update_frame()?)?;
+    assert_eq!(a.document_json(), b.document_json());
+    a.undo()?;
+    assert_eq!(a.document_json(), before);
     Ok(())
 }

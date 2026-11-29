@@ -368,8 +368,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #copy(event:ClipboardEvent,cut:boolean):void{
   if(!event.clipboardData)return;if(this.#composition||this.#busy){event.preventDefault();return;}if(this.#model.view.rangeEditing==="general-v1")event.preventDefault();this.#boundary();
   this.#attempt(()=>{this.#sync();const revision=this.#model.view.revision;let formats:readonly RichInterchangeFormatReport[]=[],operation:RichClipboardInterchangeReport["operation"]|undefined;this.#perform(c=>{
-   const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return;
-   event.preventDefault();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(event.clipboardData!,content.plainText,content.richJson,extra,whole);formats=extra?.formats??[];
+   const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",written=this.#transfer(event.clipboardData!,c,()=>event.preventDefault());if(!written)return;formats=written;
    if(cut&&c.model.view.readOnly!==true){const selection=c.model.view.selection;if(whole)this.#replaceDocumentInput(c,"",false);else if(general&&selection?.kind==="text")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else removeSelection(c);operation="cut";}else operation="copy";
   },false,revision,false,display=>{if(operation)this.#clipboardComplete(operation,revision,formats,undefined,display);});});
  }
@@ -382,10 +381,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const foreign=this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign){this.#files(files);return;}
   this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid));
  }
- /** Write the exact Copy flavors of the current selection for a native drag; null when it has none. */
- #transfer(data:DataTransfer):readonly RichInterchangeFormatReport[]|null{
-  const c=this.#context(),whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return null;
-  const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(data,content.plainText,content.richJson,extra,whole);return extra?.formats??[];
+ /** Write the exact Copy flavors of the current selection (Copy, Cut and native drags); null when it has none. */
+ #transfer(data:DataTransfer,c:ActionContext<P>=this.#context(),claim:()=>void=()=>{}):readonly RichInterchangeFormatReport[]|null{
+  const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return null;
+  claim();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(data,content.plainText,content.richJson,extra,whole);return extra?.formats??[];
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
   this.#sync();const revision=this.#model.view.revision,input=read(this.#model.view.selection?.kind==="grid"),fragment=input.fragment,plain=input.plain;if(!fragment&&!plain)return;
