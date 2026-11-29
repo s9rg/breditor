@@ -44,7 +44,7 @@ export interface RichMultiRootEditorOptions {
  /** Controls per root, built against the routed owner passed in (they are shown in one shared slot). */
  readonly toolbar?:(core:AnyCore)=>readonly ToolbarControl<any>[];
  /** Further per-root DOM editor options (input rules, inline presentation, ui, ...). */
- readonly editor?:(root:{readonly id:string})=>Omit<RichEditorOptions<any>,"core"|"toolbar"|"label"|"onChange">;
+ readonly editor?:(root:{readonly id:string})=>Omit<RichEditorOptions<any>,"core"|"toolbar"|"label"|"onChange"|"toolbarContainer">;
  readonly onChange?:(change:{readonly root:string;readonly outcome:RichCommandOutcome;readonly state:RichRootSetState})=>void;
  readonly onError?:(error:unknown)=>void;
 }
@@ -116,7 +116,7 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   const element=document.createElement("section");element.dataset["breditorRoot"]=definition.id;
   const host=document.createElement("div");element.append(host);
   const core=routed(definition.id,definition.core);
-  const extra=options.editor?.({id:definition.id})??{};
+  const extra=options.editor?.({id:definition.id})??{};if((extra as {toolbarContainer?:unknown}).toolbarContainer!==undefined)throw Error("Multi-root editors share one toolbar slot; toolbarContainer is not supported");
   const common={...extra,core,label:definition.label,toolbar:options.toolbar?.(core),onChange:(_view:unknown,outcome:RichCommandOutcome)=>{try{options.onChange?.({root:definition.id,outcome,state:set.state()});}catch(error){report(error);}}};
   const editor=(definition.core.selectionPolicy?.()==="document-v1"?mountDocumentRichEditor(host,{...common,selectionEditing:"document-v1"} as never):mountRichEditor(host,common as never)) as RichDomEditor<any>;
   editor.toolbar.remove();toolbar.append(editor.toolbar);

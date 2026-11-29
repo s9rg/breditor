@@ -4,7 +4,7 @@ import type {RichCommand,RichDocumentView,RichCommandOutcome,RichClipboardTextPr
 import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-content";
 /** Immutable document-family configuration per sessionKey; callbacks and readOnly remain live. */
 export interface BreditorDocumentEditorProps {
- initialOptions:Omit<LocalDocumentEditorOptions,"host"|"signal"|"onChange"|"onError">;
+ initialOptions:Omit<LocalDocumentEditorOptions,"host"|"signal"|"onChange"|"onError"|"crashRecovery">;
  sessionKey?:string;className?:string;readOnly?:boolean;
  onReady?:(editor:LocalDocumentEditor)=>void;
  onChange?:(view:RichDocumentView,outcome:RichCommandOutcome)=>void;
@@ -33,6 +33,7 @@ export const BreditorDocumentEditor=forwardRef<BreditorDocumentEditorHandle,Bred
   if(!host)return;const abort=new AbortController(),initial=configuration.current;let owned:LocalDocumentEditor|undefined;setPhase("starting");
   const report=(error:unknown)=>{try{callbacks.current.onError?.(error);}catch{/* Reporting cannot rewind a publication. */}};
   const opening=lane.current.then(async()=>{if(abort.signal.aborted)return;try{
+   if(initial!==undefined&&Object.hasOwn(initial,"crashRecovery"))throw new TypeError("crashRecovery is not supported by the React component; use the imperative opening");
    const policy=callbacks.current.readOnly,editor=await openLocalDocumentEditor({...initial,...(policy!==undefined?{readOnly:policy}:{}),host,signal:abort.signal,onChange:(view,outcome)=>callbacks.current.onChange?.(view,outcome),onPasteLoss:loss=>(callbacks.current.onPasteLoss??initial.onPasteLoss)?.(loss),onInterchange:value=>(callbacks.current.onInterchange??initial.onInterchange)?.(value),onError:report});
    if(abort.signal.aborted){editor.dispose();return;}try{if(callbacks.current.readOnly!==undefined)editor.setReadOnly(callbacks.current.readOnly);}catch(error){editor.dispose();throw error;}
    owned=editor;current.current=editor;setPhase("ready");try{callbacks.current.onReady?.(editor);}catch(error){report(error);}
