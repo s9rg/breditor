@@ -23,6 +23,92 @@ For the reviewed RC, record the exact tag target, clean-install results,
 archive hashes, and final gate decision together. Obtain separate approval for
 publication and deployment.
 
+## November 28 parity round
+
+**Status: not release ready.** Sixteen feature PRs (s9rg/breditor #369–#384)
+and one test fix (#385) merged on November 28. The
+[capability audit](v1-readiness.json) was re-checked against main at `f3bf981`
+and now records 12 implemented slices, 45 partial and 0 missing groups (from
+11 / 46 / 0), with 4 of 12 qualification gates passed and 8 open.
+
+### What landed
+
+- **basic-inline-formatting** (#382): one-click Highlight toggle, host palette,
+  native Remove Format, `<mark>` export; the catalog clear-formatting and
+  highlight cases are mapped to tests.
+- **subscript-superscript** (#381): the two scripts are exclusive in commands,
+  stored conflicts read as mixed, and HTML/Markdown/DOCX/XML interchange is
+  defined and tested.
+- **formatting-productivity** (#370): opt-in named styles and highlight presets
+  through native `changeSelectionFormats`, one Undo step, local and shared.
+  **Now implemented.**
+- **mentions-slash** (#369): host-declared trigger feeds (for example `#` for
+  tags) and a sanitized mention presentation hook; the stored `@label` grammar
+  is unchanged.
+- **toolbar-and-context-ui** (#373): declarative toolbar layout with row breaks,
+  dropdown groups and group-when-full overflow.
+- **editing-aids** (#374): opt-in inert content minimap.
+- **security-and-crash-recovery** (#371, #383): strict CSP and Trusted Types,
+  documented and tested in three engines; opt-in crash-restart watchdog for
+  local editors.
+- **html-source-and-email** (#372): inline-style email HTML export with an
+  optional layout preset and exact re-import.
+- **markdown** (#375): opt-in automatic Markdown detection on text/plain paste,
+  with a literal-paste escape and Undo to plain text.
+- **multiple-roots** (#376): undoable root add, remove, move and attribute
+  steps in the global history, and a v2 root-set checkpoint.
+- **table-of-contents** (#377): opt-in Word TOC field in DOCX export.
+- **document-conversion** (#378): deterministic EPUB 3 exporter.
+- **editor-shell-and-help** (#379): standard toolbar mounted in a host
+  container (decoupled layout).
+- **framework-integrations** (#380): vanilla, Custom Element and Vue 3 examples
+  and a documented adapter lifecycle contract.
+- **drag-and-drop** (#384): native inline text drag with a drop cursor, as one
+  Undo step in local and shared editors.
+
+`formatting-productivity` moved to implemented because its acceptance text is
+now met: every tool runs through existing typed format commands in one Undo
+step, local and shared. Every other row stays partial.
+
+### Follow-ups the reviews recorded
+
+- Named presets: a mixed value kind can read as mixed for coincidental author
+  formatting; the docs should say so.
+- Scripts: the Rust combined script state has no consumer and can differ from
+  the controls' read; interchange cases are not from the producer corpus.
+- Mentions: scope the static mention stylesheet to its fragment.
+- CSP: add the remaining runtime-freshness inputs; crash restart has no browser
+  fault-injection spec and no shared watchdog.
+- Email: right-to-left alignment fallback, and depth-limit re-import.
+- Minimap: scale by width for long documents, and end stale drags.
+- Markdown paste: balanced-parenthesis link targets; let every paste cancel an
+  outstanding fallback read.
+- DOCX contents and EPUB: not opened in Word, LibreOffice, EPUBCheck or a
+  reading system.
+- Shared-browser specs are still missing for the toolbar layout, external
+  toolbar and inline drag; several new shared cases ran in Chromium only.
+- Framework examples: the example checks are opt-in and not in CI.
+
+### Open gates
+
+Unchanged from November 27. Nothing merged today passes a gate.
+
+- **release-ci:** `verify-release` now runs the strict CSP checks
+  (`csp-test-types`, `csp-runtimes`, `csp-build`, `csp-matrix`), but no hosted
+  run covers every stage for one exact candidate.
+- **compatibility**, **browser-reliability**, **accessibility-input-mobile**,
+  **performance-and-size**, **public-relay-hardening**, **storage-lifecycle**
+  and **final-rc** are as described in the November 27 review below.
+
+The dependency review stays passed. The Vue example adds `vue@3.5.43` as an
+example-only dev dependency outside the shipped archives.
+
+### Known test failure
+
+Four `packages/breditor-editor/tests/shared_retirement.test.ts` cases fail with
+`db.transaction is not a function` (a fake IndexedDB issue). They were confirmed
+to fail on main independently of this round.
+
 ## November 27 status review
 
 **Status: not release ready.** The [capability audit](v1-readiness.json) was
