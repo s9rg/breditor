@@ -162,8 +162,8 @@ export function arrangeRichToolbar<C>(o:{
   }
   if(event.shiftKey)return;
   if(owner){
-   // A select or number field keeps Up/Down (and Home/End) for its own value.
-   if(target.tagName==="SELECT"||target instanceof HTMLInputElement&&target.type==="number")return;
+   // Fields keep Up/Down/Home/End: a select or number field for its value, a text field for its caret.
+   if(target.tagName==="SELECT"||target.tagName==="INPUT"||target.tagName==="TEXTAREA")return;
    const list=stopsIn(owner.popup).filter(enabled),index=list.indexOf(target);if(index<0)return;
    if(event.key==="ArrowDown")go(list[(index+1)%list.length]);else if(event.key==="ArrowUp")go(list[(index-1+list.length)%list.length]);
    else if(event.key==="Home")go(list[0]);else if(event.key==="End")go(list[list.length-1]);

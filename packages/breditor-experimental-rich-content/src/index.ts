@@ -66,12 +66,14 @@ export {richActiveShortcuts,richCoordinatorShortcuts,richControlShortcutChord,fo
 export {richShellUiStringsEn,type RichShellUiStrings} from "./ui_locale_shell.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS,type RichToolbarLayout,type RichToolbarLayoutEntry,type RichToolbarGroup,type RichToolbarSeparator,type RichToolbarRowBreak} from "./toolbar_layout.js";
 export {richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarGroupActivation} from "./toolbar_layout_view.js";
+export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar,type RichExternalToolbarState} from "./external_toolbar.js";
 export {mountRichSourceView,type RichSourceView,type RichSourceViewOptions,type RichSourceViewState} from "./source_view.js";
 export {mountRichAiTools,type RichAiTools,type RichAiToolsOptions,type RichAiToolsState,type RichAiReview,type RichAiPhase,type RichRewriteScope,type RichRewriteRequest,type RichRewriteOutput,type RichRewriteProvider,type RichRewriteProviderRequest} from "./ai_rewrite.js";
 export {mountRichLanguageCheck,type RichLanguageCheck,type RichLanguageCheckOptions,type RichLanguageCheckState,type RichLanguageCheckRequest,type RichLanguageIssue,type RichLanguageIssueKind,type RichLanguageIssueView,type RichLanguagePhase,type RichLanguageProvider,type RichLanguageProviderRequest} from "./language_check.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS,type RichAiToolsHost,type RichAiHostState,type RichAiViewRead,type RichAiEditorPort,type RichAiScope,type RichAiSegment,type RichAiTransfer} from "./ai_tools_host.js";
 export {richAiUiStringsEn,type RichAiUiStrings} from "./ui_locale_ai.js";
 export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInvisibleKinds,richInvisibleGlyphs,richFocusedBlockAttribute,richEditingAidsStyles,RICH_EDITING_AIDS_MAX_MARKERS,type RichEditingAids,type RichEditingAidsHost,type RichEditingAidsOptions,type RichEditingAidsState,type RichInvisibleKind,type RichEditingAidsControls,type RichEditingAidsControlsOptions} from "./editing_aids.js";
+export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL,type RichMinimapOptions,type RichMinimapBlockKind} from "./editing_aids_minimap.js";
 export {richEditingAidsUiStringsEn,type RichEditingAidsUiStrings} from "./ui_locale_editing_aids.js";
 export {RICH_DOCUMENT_SOURCE_MAX_BYTES,type RichDocumentSourceHost,type RichDocumentSourceHostState,type RichDocumentSourceRead,type RichDocumentSourcePreview} from "./source_view_types.js";
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl,type RichUiOptions,type RichUiLocale,type RichUiStrings,type RichUiStringKey,type RichUiControlStrings,type RichUiFieldStrings,type RichUiSlashItemStrings,type RichUiDirection,type RichStandardSlashItemId} from "./ui_locale.js";

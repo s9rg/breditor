@@ -12,8 +12,8 @@ const point=(block:string,offset:string)=>({block,offset,affinity:"after" as con
 const range:RichSelection={kind:"text",anchor:point("a","0"),focus:point("a","3")};
 const element=(type:string,block:string,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":block},children});
 const documentJson=JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/toolbar-layout",version:1},schemaFingerprint:"native fixture",root:element("document","root",[element("paragraph","a",[{kind:"text",text:"seed",formats:[]}])])});
-type Spec={id:string;label:string;shortcut?:string;fields?:{id:string;label:string;type:"text"}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
-const specs:Spec[]=[
+type Spec={id:string;label:string;shortcut?:string;type?:"text"|"number";fields?:{id:string;label:string;type:"text"|"select";options?:{value:string;label:string}[]}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
+const baseSpecs:Spec[]=[
  {id:"undo",label:"Undo",enabled:()=>false},
  {id:"redo",label:"Redo",enabled:()=>true},
  {id:"bold",label:"Bold",enabled:s=>s?.kind==="text",pressed:state=>state.bold},
@@ -23,13 +23,14 @@ const specs:Spec[]=[
  {id:"bullet",label:"Bulleted list",enabled:()=>true},
 ];
 const group={kind:"group" as const,id:"text",label:"Text style",items:["bold","italic","link"]};
-function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined,host=document.createElement("div")){
+function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined,host=document.createElement("div"),extra:{specs?:Spec[];toolbarContainer?:HTMLElement}={}){
+ const specs=extra.specs??baseSpecs;
  let revision=1,selection:RichSelection|null=range;const calls:string[]=[],errors:unknown[]=[],state={bold:false,italic:false as boolean|"mixed"};
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[]} as unknown as RichView);
  const ran=(id:string)=>{calls.push(id);if(id==="bold")state.bold=!state.bold;revision++;};
  if(!host.isConnected)document.body.append(host);
- const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
- const layout=toolbarLayout?{toolbarLayout}:{};
+ const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.type?{type:spec.type}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
+ const layout={...(toolbarLayout?{toolbarLayout}:{}),...(extra.toolbarContainer?{toolbarContainer:extra.toolbarContainer}:{})};
  if(mode==="local"){
   const core={view,execute:vi.fn((command:RichCommand&{id?:string})=>{if(command.kind==="setSelection"){selection=command.selection;revision++;return "selection";}ran(command.id!);return "content";}),dispose:vi.fn()} as unknown as RichCoreEditor;
   const toolbar=specs.map(spec=>({...shape(spec),enabled:c=>spec.enabled(c.model.view.selection),command:()=>({kind:"layoutTest",id:spec.id}) as unknown as RichCommand}) satisfies ToolbarControl);
@@ -63,7 +64,7 @@ function stubGeometry(width:{value:number}):void{
 afterEach(()=>{document.getSelection()?.removeAllRanges();document.body.replaceChildren();vi.restoreAllMocks();});
 
 describe("toolbar layout validation",()=>{
- const admitted=specs.map(spec=>spec.id);
+ const admitted=baseSpecs.map(spec=>spec.id);
  it("accepts shorthands and typed entries, and appends unlisted admitted controls",()=>{
   const plan=planRichToolbarLayout({items:["undo","redo","|",group,"-","table"]},admitted);
   expect(plan.groupWhenFull).toBe(false);
@@ -223,6 +224,49 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    const f=fixture(mode,{items:["redo",group]}),toolbar=f.dom.toolbar,text=groupButton(toolbar,"text");
    text.focus();expect(key(text,{key:"ArrowDown",altKey:true}).defaultPrevented).toBe(true);expect(document.activeElement).toBe(action(toolbar,"bold"));
    key(action(toolbar,"bold"),{key:"Escape"});expect(key(text,{key:"ArrowRight",altKey:true}).defaultPrevented).toBe(false);expect(document.activeElement).toBe(text);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: an external container: Alt+F10 reaches the layout's stop when every control is grouped`,()=>{
+   const container=document.createElement("aside");document.body.append(container);
+   const edit={kind:"group" as const,id:"edit",label:"Edit",items:["undo","redo","table","bullet"]};
+   const f=fixture(mode,{items:[group,edit]},undefined,{toolbarContainer:container}),toolbar=f.dom.toolbar;
+   expect(container.contains(toolbar)).toBe(true);expect(toolbar.querySelectorAll(":scope>.breditor-toolbar-row>[data-rich-control],:scope>.breditor-toolbar-row>[data-shared-control]")).toHaveLength(0);
+   f.dom.focus();expect(key(f.dom.surface,{key:"F10",altKey:true}).defaultPrevented).toBe(true);
+   expect(document.activeElement).toBe(groupButton(toolbar,"text"));
+   // The roving stop moves; Alt+F10 follows it. With the first group disabled it lands on the next one.
+   key(groupButton(toolbar,"text"),{key:"ArrowRight"});f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(groupButton(toolbar,"edit"));
+   f.select(null);f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(groupButton(toolbar,"edit"));
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: mounting and disposing an external toolbar re-splits the overflow without a resize event`,()=>{
+   const width={value:1000};stubGeometry(width);
+   const f=fixture(mode,{items:["undo","redo","|",group,"|","table","bullet"],groupWhenFull:true});
+   expect(f.dom.toolbarLayoutState()!.overflow).toEqual([]);
+   const container=document.createElement("aside");document.body.append(container);width.value=450;
+   const external=f.dom.mountToolbar(container);expect(f.dom.toolbarLayoutState()!.overflow).toEqual(["text","table","bullet"]);
+   width.value=1000;external.dispose();expect(f.dom.toolbarLayoutState()!.overflow).toEqual([]);
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: inside a popup, text, number and select fields keep Up/Down/Home/End`,()=>{
+   const specs:Spec[]=[...baseSpecs,
+    {id:"alt",label:"Alt text",type:"text",enabled:()=>true},
+    {id:"width",label:"Width",type:"number",enabled:()=>true},
+    {id:"style",label:"Style",fields:[{id:"kind",label:"Kind",type:"select",options:[{value:"a",label:"A"},{value:"b",label:"B"}]}],enabled:()=>true}];
+   const fields={kind:"group" as const,id:"fields",label:"Fields",items:["table","alt","width","style"]};
+   const f=fixture(mode,{items:["redo",fields]},undefined,{specs}),toolbar=f.dom.toolbar,button=groupButton(toolbar,"fields"),popup=document.getElementById(button.getAttribute("aria-controls")!)!;
+   button.focus();key(button,{key:"ArrowDown"});expect(document.activeElement).toBe(action(popup,"table"));
+   // The single-field controls' stops are their fields: roving reaches them, then the field keeps its keys.
+   key(action(popup,"table"),{key:"ArrowDown"});const text=popup.querySelector<HTMLInputElement>("input[type=text]")!;expect(document.activeElement).toBe(text);
+   for(const name of ["ArrowDown","ArrowUp","Home","End"])expect(key(text,{key:name}).defaultPrevented).toBe(false);
+   expect(document.activeElement).toBe(text);
+   const number=popup.querySelector<HTMLInputElement>("input[type=number]")!;number.focus();
+   for(const name of ["ArrowDown","ArrowUp","Home","End"])expect(key(number,{key:name}).defaultPrevented).toBe(false);
+   expect(document.activeElement).toBe(number);
+   const details=popup.querySelector<HTMLDetailsElement>("details")!;details.open=true;const select=details.querySelector("select")!;select.focus();
+   for(const init of [{key:"ArrowDown"},{key:"ArrowUp"},{key:"ArrowDown",altKey:true}])expect(key(select,init).defaultPrevented).toBe(false);
+   expect([document.activeElement,popup.hidden]).toEqual([select,false]);
+   // Buttons in the same popup still rove.
+   action(popup,"table").focus();expect(key(action(popup,"table"),{key:"End"}).defaultPrevented).toBe(true);expect(document.activeElement).toBe(details.querySelector("summary"));
    expect(f.errors).toEqual([]);
   });
   it(`${mode}: layout is presentation only: same commands, shortcuts and borrowed controls as the default toolbar`,()=>{

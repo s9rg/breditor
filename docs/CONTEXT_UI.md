@@ -111,6 +111,14 @@ action groups and an opt-in "Show more items" overflow with the coordinator's
 same admitted widgets, so every presentation above keeps the same state,
 command path, Undo step and focus return.
 
+The standard toolbar can also be mounted into a host container outside the
+editor root (decoupled layout: `toolbarContainer`, `mountToolbar(container)`,
+`BreditorToolbarSlot`; see
+[EDITOR_SHELL.md](EDITOR_SHELL.md#external-toolbar-container-decoupled-layout)).
+That moves the coordinator's own toolbar element, so the contextual UI keeps
+borrowing the same widgets. While the selection toolbar is visible it keeps
+Alt+F10; otherwise Alt+F10 reaches the external toolbar.
+
 ## Teardown
 
 `dispose()` aborts every borrowed widget (removing it from the coordinator's

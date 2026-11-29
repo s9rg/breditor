@@ -101,6 +101,14 @@ widget then opens its form and focuses its first field. A plain (non-panel)
 control runs directly from a shortcut without opening anything. Borrowed copies
 in context menus or the menu bar never open toolbar popups.
 
+## External toolbar container
+
+A laid-out toolbar can be mounted outside the editor root (`toolbarContainer`,
+`mountToolbar(container)`; [EDITOR_SHELL.md](EDITOR_SHELL.md)). Mounting and
+disposing the external toolbar re-split the overflow immediately for the new
+width, and Alt+F10 focuses the layout's current roving stop, which may be a
+group or "Show more items" button.
+
 ## Keyboard (WAI-ARIA toolbar)
 
 - One roving tab stop across all rows: the item the user last focused while
@@ -114,8 +122,8 @@ in context menus or the menu bar never open toolbar popups.
   enabled item, **Up/Alt+Up** onto the last, **Escape** closes an open popup (focus
   stays on the button) or otherwise returns focus to the editor.
 - Inside a popup: **Up/Down/Home/End** rove its items (groups nested in the
-  overflow menu open the same way), except on a select or number field, which
-  keeps those keys (and Alt+Down) for its value; **Escape** closes that popup back to its
+  overflow menu open the same way), except on a field: a select or number field
+  keeps those keys (and Alt+Down) for its value and a text field for its caret; **Escape** closes that popup back to its
   button before the widget's own Escape; inside an open field form the widget
   keeps Escape (dismiss and return to the editor) and Tab keeps its native
   order.

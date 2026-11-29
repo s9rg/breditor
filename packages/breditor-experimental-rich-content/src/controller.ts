@@ -39,6 +39,7 @@ import {borrowContextControl,contextSelectionKind,type BorrowedControl} from "./
 import type {RichContextControlView,RichContextUiHostState} from "./context_ui_types.js";
 import {createDocumentSourceHost} from "./source_view_host.js";
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
+import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
@@ -68,6 +69,11 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  /** Delivered only after retained Copy or accepted native Cut/Paste, including queued work. */
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
  onFiles?:(files:readonly File[],position:FlowPosition)=>void|Promise<void>;
+ /**
+  * Opt-in decoupled layout: the standard toolbar is mounted into this host element instead of the editor root
+  * (see `mountToolbar`). Validated before the root changes; docs/EDITOR_SHELL.md.
+  */
+ toolbarContainer?:HTMLElement;
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
 }
@@ -99,6 +105,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
+ #external:RichExternalToolbar|undefined;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
   const policy=options.selectionEditing??"original";
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
@@ -119,6 +126,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const admitted=options.toolbar??defaultToolbarFor<P>(),seen=new Set<string>();
   for(const control of admitted){if(seen.has(control.id))throw Error("Duplicate rich toolbar control identity");seen.add(control.id);}
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
+  if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
@@ -160,7 +168,22 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});
   document.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal:this.#abort.signal});
   this.#placeholder?.activate();
+  if(options.toolbarContainer!==undefined)this.mountToolbar(options.toolbarContainer);
  }
+ /**
+  * Decoupled layout: move this editor's standard toolbar (the same admitted widgets) into a host container outside
+  * the editor root. Alt+F10 in the editor focuses it and Escape returns to the text. One external mount at a time;
+  * its `dispose()` (or editor disposal) puts the toolbar back. See docs/EDITOR_SHELL.md.
+  */
+ mountToolbar(container:HTMLElement):RichExternalToolbar{
+  this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();}});
+  const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
+  // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
+  this.#external=mounted;this.#layout?.arrange();return mounted;
+ }
+ /** The current external toolbar mount (including one made by the `toolbarContainer` option), or null. */
+ externalToolbar():RichExternalToolbar|null{return this.#external??null;}
  #live():void {if(this.#disposed)throw Error("The rich DOM editor is disposed");}
  #allocate=(kind:string):string=>`${this.#namespace}:${kind}:${this.#counter++}`;
  #read():RichModel<P>{return presentationModel<P>(this.#options.core.view(),this.#selectionPolicy);}
