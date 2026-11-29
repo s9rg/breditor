@@ -124,7 +124,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=document.createElement("style");style.textContent=styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"");root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
+  const style=document.createElement("style");style.textContent=styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"");root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();
   const seen=new Set<string>();
   for(const control of options.toolbar??defaultToolbarFor<P>()){
    if(seen.has(control.id))throw Error("Duplicate rich toolbar control identity");seen.add(control.id);
@@ -138,7 +138,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("beforeinput",event=>this.#input(event as InputEvent),{signal:this.#abort.signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#reconcile();},{signal:this.#abort.signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal});
-  if(this.#markdownPaste.enabled)this.surface.addEventListener("keyup",event=>{const revision=this.#model.view.revision;this.#markdownPaste.keyup(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});},{signal:this.#abort.signal});
+  if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal:this.#abort.signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal:this.#abort.signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal:this.#abort.signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
@@ -432,7 +432,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  }
  #key(event:KeyboardEvent):void {
   // A toolbar control that claims Shift+V keeps it; otherwise the chord arms the one-shot plain-text escape.
-  if(!this.#controls.some(item=>item.control.shortcut==="shift+v"))this.#markdownPaste.keydown(event);
+  if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#model.view.revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});}
   if(this.#composition||event.isComposing)return;
   const mod=event.metaKey||event.ctrlKey;
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
@@ -590,7 +590,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#model.view.readOnly===true){event.preventDefault();return;}
   if(this.#composition||!event.clipboardData){if(this.#interchange)event.preventDefault();return;}event.preventDefault();
   this.#boundary();
-  this.#attempt(()=>{const data=event.clipboardData!,foreign=mode!=="literal"&&this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];if(files.length&&!foreign){this.#files(files);return;}
+  this.#attempt(()=>{const data=event.clipboardData!,foreign=mode!=="literal"&&this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];
+   // The literal escape pastes text whenever text/plain exists; only a text-free clipboard may carry files.
+   if(files.length&&!foreign&&!(mode==="literal"&&data.types.includes("text/plain"))){this.#files(files);return;}
    this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid,mode));
   });
  }

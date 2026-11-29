@@ -16,13 +16,21 @@ test.beforeEach(async({page})=>{
  await page.evaluate(async()=>{
   const api=await import("/rich.js"),{createRichInterchange}=await import("/interchange.js");
   const bootstrap=JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/markdown-paste",version:4},extensions:[]});
-  const paragraph=(id,text)=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":id},children:text?[{kind:"text",text,formats:[]}]:[]});
+  const element=(type,id,children=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children});
+  const paragraph=(id,text)=>element("paragraph",id,text?[{kind:"text",text,formats:[]}]:[]);
+  // "targets": a code block and a captioned image after the intro paragraph.
+  const seeds={plain:()=>[paragraph("p","Intro")],targets:()=>{
+   const image=element("image","image",[paragraph("caption","Cap")]);Object.assign(image.properties,{"breditor/image-id":"img","breditor/asset-id":"asset","breditor/asset-generation":"gen","breditor/decorative":false,"breditor/alt-text":"Diagram"});
+   // Canonical key order, as the document format requires for property maps.
+   const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+   return canonical([paragraph("p","Intro"),element("code-block","code",[{kind:"text",text:"plain\ncode",formats:[]}]),image]);
+  }};
   const profile=api.compileStandardRichProfileV4(window.rich.wasm,bootstrap),presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson()),binding=profile.descriptor();
   const host=document.createElement("main"),errors=[],events=[];document.body.append(host);
   let core,editor;
-  const mount=(options={})=>{
+  const mount=(options={},seed="plain")=>{
    editor?.dispose();host.replaceChildren();events.length=0;errors.length=0;
-   core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[paragraph("p","Intro")]}}));
+   core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:seeds[seed]()}}));
    editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,clipboardInterchange:createRichInterchange(core),markdownPaste:"detect",markdownPasteNotice:true,onMarkdownPaste:event=>events.push(event),onError:error=>errors.push(String(error)),...options});
    editor.focus();editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:"5",affinity:"after"},focus:{block:"p",offset:"5",affinity:"after"}}});
    window.mp.core=core;window.mp.editor=editor;
@@ -100,5 +108,36 @@ test("dispatched text/plain paste: detection, negatives, escape and opt-out",asy
  await page.evaluate(()=>window.mp.mount({markdownPaste:"literal"}));
  await page.evaluate(m=>window.mp.dispatchPaste({"text/plain":m}),MARKDOWN);
  expect(await top(page)).toEqual(literalTop);
+ expect(await page.evaluate(()=>window.mp.errors)).toEqual([]);
+});
+
+test("dispatched text/plain paste over a selection, into code and a caption, and Undo inside the callback",async({page})=>{
+ const select=(block,from,to=from)=>page.evaluate(([block,from,to])=>window.mp.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(from),affinity:"after"},focus:{block,offset:String(to),affinity:"after"}}}),[block,from,to]);
+ const undo=()=>page.evaluate(()=>window.mp.editor.execute({kind:"undo"}));
+ const count=()=>page.evaluate(()=>window.mp.events.length);
+ await page.evaluate(()=>window.mp.mount({},"targets"));
+ // The status live region exists, empty, from mount.
+ const notice=page.locator(".breditor-markdown-paste-notice");
+ await expect(notice).toHaveCount(1);await expect(notice).toHaveAttribute("role","status");await expect(notice).toHaveText("");
+ const before=await top(page);
+ // A paste over a text selection replaces it with the converted blocks as one Undo step.
+ await select("p",0,5);await page.evaluate(m=>window.mp.dispatchPaste({"text/plain":m}),MARKDOWN);
+ await expectConverted(page);expect(JSON.stringify(await top(page))).not.toContain("Intro");expect(await count()).toBe(1);
+ await undo();expect(await top(page)).toEqual(before);
+ // Inside a code block the copied text is pasted literally, never converted.
+ await select("code",5);await page.evaluate(m=>window.mp.dispatchPaste({"text/plain":m}),MARKDOWN);
+ expect(JSON.stringify(await top(page))).toContain(JSON.stringify(`plain${MARKDOWN}\ncode`).slice(1,-1));expect(await count()).toBe(1);
+ await undo();expect(await top(page)).toEqual(before);
+ // In a caption the native projection would flatten the conversion, so the original text is pasted instead.
+ await select("caption",1);await page.evaluate(m=>window.mp.dispatchPaste({"text/plain":m}),MARKDOWN);
+ const caption=JSON.stringify(await top(page));
+ expect(caption).not.toContain('"heading"');expect(await count()).toBe(1);
+ expect(JSON.parse(caption).at(-1)).toEqual({type:"image",children:[{type:"paragraph",children:[`C${MARKDOWN}ap`]}]});
+ expect(await page.evaluate(()=>window.mp.errors)).toEqual([]);
+ // undoToPlainText() called from inside onMarkdownPaste is refused; the same event works once the callback returned.
+ await page.evaluate(()=>{window.mp.inside=[];window.mp.mount({onMarkdownPaste:event=>{window.mp.events.push(event);window.mp.inside.push(event.undoToPlainText());}});});
+ await page.evaluate(m=>window.mp.dispatchPaste({"text/plain":m}),MARKDOWN);
+ expect(await page.evaluate(()=>window.mp.inside)).toEqual([false]);await expectConverted(page);
+ expect(await page.evaluate(()=>window.mp.events[0].undoToPlainText())).toBe(true);expect(await top(page)).toEqual(literalTop);
  expect(await page.evaluate(()=>window.mp.errors)).toEqual([]);
 });

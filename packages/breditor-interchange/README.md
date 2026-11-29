@@ -450,7 +450,8 @@ with `markdownPaste: "detect"` (it requires this adapter). The editor runs the
 deterministic `markdown-paste-detect-v1` scorer and, when it accepts the text,
 imports it through `importMarkdown` and one native paste, so it is one Undo
 step. Prose, single lines, paths, code snippets, e-mails and `*` footnotes stay
-literal; an adapter rejection also stays literal. Ctrl/Cmd+Shift+V pastes the
+literal; an adapter rejection, a thrown error or an invalid result from
+`importMarkdown` also stays literal. Ctrl/Cmd+Shift+V pastes the
 clipboard literally once. `markdownPasteNotice: true` shows an "Undo to plain
 text" notice, and `onMarkdownPaste` receives a content-free report with an
 `undoToPlainText()` function for a host affordance. See

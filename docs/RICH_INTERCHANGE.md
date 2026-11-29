@@ -363,13 +363,15 @@ first and their lines are masked from every other signal. Weights:
 | `fence` | 3 | at least one closed ```` ``` ```` or `~~~` fence |
 | `heading` | 2 each, 2 counted | ATX `#`..`######` + space, at the start or after a blank line, not followed by a code-like line |
 | `bullet-list` / `ordered-list` | 2 per run, 2 runs counted | 2+ consecutive items; a lone `* note` is no list |
-| `link` / `image` | 2 once | `[text](target)` with a scheme, `mailto:`, `/`, `./`, `../` or `#` target |
+| `link` / `image` | 2 once | `[text](target)` with a scheme, `mailto:`, `/`, `./`, `../` or `#` target; no `[` inside the text |
 | `strong`, `emphasis`, `strike`, `inline-code` | 1 each, 3 together | delimiters flanked by whitespace or punctuation |
 | `blockquote` | 1 once | `>` lines; e-mail replies quote this way |
 
 The paste converts when the score is at least 4 **and** at least two distinct
-kinds are present, or the only kind is `table` or `task-list`. Inline syntax
-alone (at most 3) never converts. Vetoes keep the text literal: fewer than two
+kinds are present, or the only kind is `table` or `task-list`. Inline
+formatting alone (strong, emphasis, strike and inline code, at most 3) never
+converts; a link or image (2) plus two other inline kinds reaches the threshold
+without any block syntax. Vetoes keep the text literal: fewer than two
 non-blank lines, more than 256 KiB, a unified diff, or a code-like body (two or
 more lines that are at least a fifth of the non-blank lines outside fences and
 look like source: statement keywords, trailing `;`/`{`/`}`, `=>`/`::`/`->`, a
@@ -381,21 +383,36 @@ numbered lists, e-mail replies and signatures, shell/Python/JavaScript/Rust
 snippets, YAML, unified diffs, psql/MySQL tables, CSV, hashtags, unclosed
 fences and log output. A changed rule is a new detector version.
 
+Cost. The detector runs synchronously inside the paste handler, so it is
+bounded: every line is cut to its first 4096 UTF-16 units before any test, and
+no pattern has two adjacent quantifiers that can match the same characters (the
+table delimiter row is tested trimmed, the emphasis letter requirement is a
+lookahead, and link text excludes `[`). The unit tests time adversarial
+256 KiB inputs (long whitespace runs in a delimiter row, unclosed emphasis and
+bracket runs).
+
 Conversion. A detected paste goes through the host's `importMarkdown` (the
 version-one dialect, its losses reported through `onInterchange` exactly like a
 `text/markdown` paste) and then one guarded native paste, so it is one Undo
 step and native schema validation still decides admission. If the adapter
-rejects the import, the paste stays literal (the user never asked for
-Markdown); a native refusal is reported like any other refused paste.
+rejects the import, throws, or returns a missing or invalid result, the paste
+stays literal (the user never asked for Markdown); a native refusal is reported
+like any other refused paste.
 
 Plain-text escape. With the option on, Ctrl+Shift+V (Command+Shift+V on Apple
 platforms) arms a one-shot literal paste that reads only text/plain, ignoring
-the private, HTML and Markdown flavors too. Where the browser delivers a paste
-event for the chord (Chrome/Edge/Firefox on Windows and Linux) that event is
-used; where it does not (Chrome and Safari on macOS) the coordinator reads
-`navigator.clipboard.readText()` on key release, which the browser may refuse,
-in which case nothing is pasted. A toolbar control bound to `shift+v` keeps the
-chord. The shortcut registry lists the chord as `paste-plain` when enabled.
+the private, HTML and Markdown flavors too, and never routes clipboard files
+when text/plain is present. The chord matches `key` "v" or the physical
+`KeyV` code, so it also works on non-Latin layouts. Where the browser delivers
+a paste event for the chord (Chrome/Edge/Firefox on Windows and Linux) that
+event consumes the escape. Where it does not (Chrome and Safari on macOS), a
+task queued from the key press finds the escape unconsumed, disarms it and
+reads `navigator.clipboard.readText()`, which the browser may refuse, in which
+case nothing is pasted. The escape never outlives that task; any other key,
+releasing a modifier or leaving the surface also disarms it, so a later menu
+paste always detects normally. A toolbar or borrowed control bound to
+`shift+v` keeps the chord. The shortcut registry lists the chord as
+`paste-plain` when enabled.
 
 Undo to plain text. After an accepted conversion the coordinator calls
 `onMarkdownPaste` once (after `onInterchange`) with a frozen
@@ -403,12 +420,13 @@ Undo to plain text. After an accepted conversion the coordinator calls
 published `revision`, `score`, `signals`; no content) and an
 `undoToPlainText()` function. It performs one native Undo of the conversion and
 then one literal paste at the restored selection, returning `true`; it returns
-`false` and changes nothing once used, after any later publication (local,
-remote or policy), or while busy, composing, read-only or disposed. With
-`markdownPasteNotice: true` the coordinator shows a `role="status"` notice
-after its status line with a localized "Undo to plain text" button (catalog
-keys `markdownPasteNotice`, `markdownPasteUndo`, `shortcutPastePlain`); any
-later publication hides it. In shared editors a remote publication therefore
+`false` and changes nothing once used, when called inside `onMarkdownPaste`
+itself, after any later publication (local, remote or policy), or while busy,
+composing, read-only or disposed. With `markdownPasteNotice: true` the
+coordinator creates an empty `role="status"` live region after its status line
+at mount and fills it after a conversion with a localized message and an "Undo
+to plain text" button (catalog keys `markdownPasteNotice`, `markdownPasteUndo`,
+`shortcutPastePlain`); any later publication empties it again. In shared editors a remote publication therefore
 retires the offer; ordinary Undo remains the user's own native history.
 
 Evidence. `packages/breditor-editor/tests/markdown_paste_detection.test.ts`

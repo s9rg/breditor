@@ -23,8 +23,9 @@ export interface RichMarkdownPasteEvent {
  readonly report:RichMarkdownPasteReport;
  /**
   * Replace the conversion with the literal clipboard text: one native Undo of the paste, then one literal paste
-  * at the restored selection. Returns false, changing nothing, once used, after any later publication (local,
-  * remote or policy), while the editor is busy, composing, read-only or disposed.
+  * at the restored selection. Returns false, changing nothing, once used, inside `onMarkdownPaste` itself,
+  * after any later publication (local, remote or policy), while the editor is busy, composing, read-only or
+  * disposed.
   */
  undoToPlainText():boolean;
 }
@@ -36,9 +37,12 @@ export function requireMarkdownPaste(option:RichMarkdownPasteOption|undefined,in
  if(!interchange)throw Error("markdownPaste detect requires the explicit clipboardInterchange port");
  return true;
 }
-/** Ctrl+Shift+V, or Command+Shift+V on Apple platforms. Alt/Option chords are left to the browser. */
-export function isPastePlainChord(event:Pick<KeyboardEvent,"key"|"ctrlKey"|"metaKey"|"shiftKey"|"altKey">):boolean {
- return (event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&event.key.toLowerCase()==="v";
+/**
+ * Ctrl+Shift+V, or Command+Shift+V on Apple platforms. Alt/Option chords are left to the browser. The physical
+ * `KeyV` code also matches, so the chord works on layouts whose `key` for that key is not "v".
+ */
+export function isPastePlainChord(event:Pick<KeyboardEvent,"key"|"code"|"ctrlKey"|"metaKey"|"shiftKey"|"altKey">):boolean {
+ return (event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&(event.key.toLowerCase()==="v"||event.code==="KeyV");
 }
 export interface MarkdownPasteHost {
  readonly ui:RichUiLocale;
@@ -49,50 +53,67 @@ export interface MarkdownPasteHost {
  readonly report:(error:unknown)=>void;
  readonly signal:AbortSignal;
 }
+const MODIFIERS=new Set(["Shift","Control","Meta","OS"]);
 /** @internal One coordinator's paste mode, escape flag and notice. */
 export class MarkdownPasteSession {
  readonly enabled:boolean;
- #host:MarkdownPasteHost;#literal=false;#notice:HTMLDivElement|undefined;#shown:string|undefined;
- constructor(enabled:boolean,host:MarkdownPasteHost){this.enabled=enabled;this.#host=host;}
- /** Arm the one-shot escape on primary+Shift+V; any other key disarms it. */
- keydown(event:KeyboardEvent):void {if(this.enabled)this.#literal=isPastePlainChord(event);}
- /**
-  * Browsers that deliver no paste event for the chord (Chrome and Safari on macOS) fall back to an explicit
-  * `navigator.clipboard.readText()`, which the browser may refuse; a refusal pastes nothing.
-  */
- keyup(event:KeyboardEvent,paste:(text:string)=>void):void {
-  if(!this.#literal||event.key.toLowerCase()!=="v")return;this.#literal=false;
-  const clipboard=this.#host.anchor.ownerDocument.defaultView?.navigator.clipboard;
-  if(typeof clipboard?.readText!=="function")return;
-  void clipboard.readText().then(text=>{if(!this.#host.signal.aborted&&text)paste(text);},()=>{/* Refused clipboard read: nothing was pasted. */});
+ #host:MarkdownPasteHost;#literal=0;#armed=0;#notice:HTMLDivElement|undefined;#shown:string|undefined;
+ constructor(enabled:boolean,host:MarkdownPasteHost){
+  this.enabled=enabled;this.#host=host;
+  // The live region exists, empty, from mount, so assistive technology tracks it before the first notice.
+  if(enabled&&host.notice&&!host.signal.aborted){
+   const notice=host.anchor.ownerDocument.createElement("div");notice.className="breditor-markdown-paste-notice";notice.setAttribute("role","status");host.ui.applyChrome(notice);
+   this.#notice=notice;host.signal.addEventListener("abort",()=>notice.remove(),{once:true});
+  }
  }
+ /** Place the empty live region right after the status line; the coordinator calls this once it is in the DOM. */
+ mount():void {if(this.#notice&&!this.#host.signal.aborted)this.#host.anchor.after(this.#notice);}
+ /**
+  * Arm the one-shot escape on primary+Shift+V; any other non-modifier key disarms it. If no paste event has
+  * consumed the escape by the next task (Chrome and Safari on macOS deliver none for the chord), the session
+  * disarms and falls back to an explicit `navigator.clipboard.readText()`, passing the text to `paste`. The
+  * browser may refuse that read; a refusal pastes nothing.
+  */
+ keydown(event:KeyboardEvent,paste:(text:string)=>void):void {
+  if(!this.enabled)return;
+  if(!isPastePlainChord(event)){if(!MODIFIERS.has(event.key))this.#literal=0;return;}
+  const token=++this.#armed,view=this.#host.anchor.ownerDocument.defaultView;this.#literal=token;
+  if(!view)return;
+  view.setTimeout(()=>{
+   if(this.#literal!==token||this.#host.signal.aborted)return;this.#literal=0;
+   const clipboard=view.navigator.clipboard;if(typeof clipboard?.readText!=="function")return;
+   void clipboard.readText().then(text=>{if(!this.#host.signal.aborted&&text)paste(text);},()=>{/* Refused clipboard read: nothing was pasted. */});
+  },0);
+ }
+ /** Releasing a modifier disarms a pending escape. */
+ keyup(event:KeyboardEvent):void {if(MODIFIERS.has(event.key))this.#literal=0;}
+ /** Leaving the surface disarms a pending escape. */
+ blur():void {this.#literal=0;}
  /** Consume the escape for this paste event. */
- mode():ClipboardPlainTextMode {const literal=this.#literal;this.#literal=false;return !this.enabled?"default":literal?"literal":"detect";}
+ mode():ClipboardPlainTextMode {const literal=this.#literal!==0;this.#literal=0;return !this.enabled?"default":literal?"literal":"detect";}
  /** After the native paste was accepted. Builds the report, shows the notice and calls the host. */
  accepted(input:ClipboardInput,sourceRevision:string,revision:string,display:boolean,undo:(revision:string,plain:string)=>boolean):void {
   const detected=input.markdownPaste;if(!detected||this.#host.signal.aborted)return;
   const report:RichMarkdownPasteReport=Object.freeze({format:"breditor/markdown-paste-report",formatVersion:1,detector:detected.detection.detector,sourceRevision,revision,score:detected.detection.score,signals:detected.detection.signals});
-  let used=false;
+  let used=false,notifying=true;
+  // Refused while the host's own callback runs: the paste is still completing and its publication is not final.
   const event:RichMarkdownPasteEvent=Object.freeze({report,undoToPlainText:()=>{
-   if(used)return false;const applied=undo(revision,detected.plain);if(applied){used=true;this.#hide();}return applied;
+   if(used||notifying)return false;const applied=undo(revision,detected.plain);if(applied){used=true;this.#hide();}return applied;
   }});
   if(display&&this.#host.notice)this.#show(revision,event);
-  try{this.#host.onEvent?.(event);}catch(error){this.#host.report(error);}
+  try{this.#host.onEvent?.(event);}catch(error){this.#host.report(error);}finally{notifying=false;}
  }
  /** Any later publication retires the visible notice; its Undo would be stale. */
  sync(revision:string):void {if(this.#shown!==undefined&&this.#shown!==revision)this.#hide();}
  #show(revision:string,event:RichMarkdownPasteEvent):void {
-  const ui=this.#host.ui,document=this.#host.anchor.ownerDocument;
-  if(!this.#notice){
-   const notice=document.createElement("div");notice.className="breditor-markdown-paste-notice";notice.setAttribute("role","status");notice.hidden=true;ui.applyChrome(notice);
-   const text=document.createElement("span"),button=document.createElement("button");button.type="button";
-   notice.append(text," ",button);this.#host.anchor.after(notice);this.#notice=notice;
-   this.#host.signal.addEventListener("abort",()=>notice.remove(),{once:true});
-  }
-  const notice=this.#notice,text=notice.firstChild!,button=notice.querySelector("button")!;
-  text.textContent=ui.text("markdownPasteNotice");button.textContent=ui.text("markdownPasteUndo");
+  const notice=this.#notice;if(!notice)return;
+  const ui=this.#host.ui,document=notice.ownerDocument,text=document.createElement("span"),button=document.createElement("button");
+  button.type="button";text.textContent=ui.text("markdownPasteNotice");button.textContent=ui.text("markdownPasteUndo");
   button.onclick=()=>{if(!event.undoToPlainText())this.#hide();};
-  notice.hidden=false;this.#shown=revision;
+  notice.replaceChildren(text," ",button);this.#shown=revision;
  }
- #hide():void {if(this.#notice){this.#notice.hidden=true;const button=this.#notice.querySelector("button");if(button)button.onclick=null;}this.#shown=undefined;}
+ #hide():void {
+  if(this.#notice){const button=this.#notice.querySelector("button");if(button)button.onclick=null;this.#notice.replaceChildren();}
+  this.#shown=undefined;
+ }
 }

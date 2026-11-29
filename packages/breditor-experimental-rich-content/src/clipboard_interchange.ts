@@ -88,8 +88,11 @@ export function readClipboardInput(data:DataTransfer,adapter:RichClipboardInterc
 }
 function detectedInput(plain:string,adapter:RichClipboardInterchange):ClipboardInput|undefined {
  const detection=detectMarkdownPaste(plain);if(!detection.markdown)return undefined;
- const imported=adapter.importMarkdown(plain,{kind:"auto"});if(imported?.ok===false)return undefined;
- return{...convertInput(plain,"markdown",adapter,false,imported),markdownPaste:Object.freeze({plain,detection})};
+ // The user never asked for Markdown: a rejected, throwing, missing or invalid import stays literal text.
+ try{
+  const imported=adapter.importMarkdown(plain,{kind:"auto"});if(!imported||imported.ok!==true)return undefined;
+  return{...convertInput(plain,"markdown",adapter,false,imported),markdownPaste:Object.freeze({plain,detection})};
+ }catch{return undefined;}
 }
 /** Prepare both outputs before touching the system clipboard or considering a Cut. */
 export function exportClipboard(clipboardJson:string,adapter:RichClipboardInterchange|undefined):ClipboardExport|undefined {

@@ -99,14 +99,14 @@ export async function probeBrowserInterchange(localDirectory,sharedDirectory){
     assert.deepEqual(reports.map(r=>[r.sourceRevision,r.formats[0].kind]),[[pasteRevision,"markdown"]]);
     assert.equal(events.length,1);const event=events[0];
     assert.deepEqual({...event.report,signals:[...event.report.signals]},{format:"breditor/markdown-paste-report",formatVersion:1,detector:"markdown-paste-detect-v1",sourceRevision:pasteRevision,revision:owner.view().revision,score:4,signals:["heading","bullet-list"]});
-    assert.equal(notice()?.hidden,false);
+    assert.ok(notice()?.querySelector("button"));
     // One Undo removes the whole conversion.
-    undo();assert.equal(owner.documentJson(),before);assert.equal(notice()?.hidden,true);assert.equal(event.undoToPlainText(),false);
+    undo();assert.equal(owner.documentJson(),before);assert.equal(notice()?.childNodes.length,0);assert.equal(event.undoToPlainText(),false);
     if(shared)owner.redo();else dom.execute({kind:"redo"});
     // The stale event above stays refused; a fresh conversion offers its own exact "Undo to plain text".
     dom.selectDocument();clipboard(window,dom.surface,"paste",{"text/plain":markdownText});const fresh=events.at(-1);assert.notEqual(fresh,event);
     notice().querySelector("button").click();
-    assert.deepEqual(errors,[]);assert.ok(types().every(t=>t==="breditor/paragraph"));assert.equal(literal(),markdownText);assert.equal(fresh.undoToPlainText(),false);assert.equal(notice().hidden,true);
+    assert.deepEqual(errors,[]);assert.ok(types().every(t=>t==="breditor/paragraph"));assert.equal(literal(),markdownText);assert.equal(fresh.undoToPlainText(),false);assert.equal(notice().childNodes.length,0);
     // Ordinary prose stays literal and reports nothing.
     const eventCount=events.length;dom.selectDocument();clipboard(window,dom.surface,"paste",{"text/plain":"Just a sentence.\nAnd another one."});assert.equal(literal(),"Just a sentence.\nAnd another one.");assert.equal(events.length,eventCount);
     // Ctrl+Shift+V is a one-shot plain-text escape that also skips HTML; the next paste detects again.

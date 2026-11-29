@@ -13,7 +13,7 @@
  * - `bullet-list` / `ordered-list` 2 per run, at most two runs counted: two or more consecutive items. A
  *   lone `* note` or `1. note` line is not a list.
  * - `link` / `image` 2 once: `[text](target)` / `![alt](target)` with a scheme, `mailto:`, `/`, `./`, `../`
- *   or `#` target.
+ *   or `#` target, and no `[` inside the text.
  * - `strong`, `emphasis`, `strike`, `inline-code` 1 each, at most 3 together. Delimiters must open after
  *   start, whitespace or opening punctuation and close before end, whitespace or punctuation, so
  *   `snake_case`, `a * b`, `2*3*4`, `src/**` and file globs never count.
@@ -23,6 +23,10 @@
  * is `table` or `task-list` (both unambiguous). Vetoes keep the text literal: fewer than two non-blank lines,
  * more than 256 KiB of input, a unified diff, or a code-like body (two or more code-like lines that are at
  * least a fifth of the non-blank lines outside fences; inline code spans are ignored for this test).
+ *
+ * Cost: every line is cut to its first 4096 UTF-16 units before any test, and every pattern below is linear
+ * in the line (no two adjacent quantifiers can match the same characters), so a 256 KiB paste is one bounded
+ * pass inside the paste handler.
  */
 export const markdownPasteDetectorV1="markdown-paste-detect-v1";
 export type MarkdownPasteSignal="heading"|"fence"|"bullet-list"|"ordered-list"|"task-list"|"blockquote"|"table"|"strong"|"emphasis"|"strike"|"inline-code"|"link"|"image";
@@ -43,24 +47,28 @@ const bullet=/^ {0,9}[-+*][ \t]+\S/;
 const ordered=/^ {0,9}\d{1,9}[.)][ \t]+\S/;
 const task=/^ {0,9}[-+*][ \t]+\[[ xX]\][ \t]+\S/;
 const quote=/^ {0,3}>/;
-const delimiterRow=/^ {0,3}\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/;
+// Tested on the trimmed line. Every space run is followed by a pipe or the end, so the match is unambiguous.
+const delimiterRow=/^\|?[ \t]*:?-{3,}:?(?:[ \t]*\|[ \t]*:?-{3,}:?)*[ \t]*\|?$/;
+const isDelimiterRow=(line:string):boolean=>/^ {0,3}\S/.test(line)&&delimiterRow.test(line.trim());
 const diff=/^(diff --git |@@ -\d|\+\+\+ |--- a\/|index [0-9a-f]{7,}\.\.)/;
 const codeLike=/(^\s*(import|export|from|def|class|function|const|let|var|return|if|elif|else|for|while|public|private|package|using|#include|#!)\b)|([;{}]\s*$)|(^\s*\$ )|(=>|::|->)|(^\s*[a-z_][\w.-]*:\s*$)/;
 const isCode=(line:string):boolean=>codeLike.test(line.replace(/`[^`\n]*`/g,""));
 // Inline delimiters: an opener after start/space/opening punctuation, a closer before end/space/punctuation.
 const open="(?:^|[\\s(\\[{\"'])",close="(?=$|[\\s)\\]}\"'.,:;!?])";
 const strong=new RegExp(`${open}(\\*\\*|__)(?=[^\\s*_])[^*_\\n]*?[^\\s*_\\\\]\\1${close}`);
-const emphasis=new RegExp(`${open}([*_])(?=[^\\s*_])[^*_\\n]*?\\p{L}[^*_\\n]*?(?<=[^\\s\\\\])\\1${close}`,"u");
+// The letter requirement is a lookahead: two lazy runs around `\p{L}` would be quadratic with no closer.
+const emphasis=new RegExp(`${open}([*_])(?=[^\\s*_])(?=[^*_\\n]*?\\p{L})[^*_\\n]*?(?<=[^\\s\\\\])\\1${close}`,"u");
 const strike=new RegExp(`${open}~~(?=\\S)[^~\\n]*?\\S~~${close}`);
 const inlineCode=/(?:^|[^`\\])`[^`\n]+`(?!`)/;
-const link=/(!?)\[[^\]\n]+\]\((?:[a-z][a-z0-9+.-]*:\/\/|mailto:|\/|\.{1,2}\/|#)[^\s)]*\)/i;
+// Link text excludes `[`, so a run of unclosed brackets is scanned once rather than once per bracket.
+const link=/(!?)\[[^[\]\n]+\]\((?:[a-z][a-z0-9+.-]*:\/\/|mailto:|\/|\.{1,2}\/|#)[^\s)]*\)/i;
 const cells=(line:string):number=>line.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").length;
 interface Tally {score:number;inline:number;links:number;readonly signals:MarkdownPasteSignal[]}
 /** Classify `source`. Equal input always gives an equal, frozen result. */
 export function detectMarkdownPaste(source:string):MarkdownPasteDetection {
  if(typeof source!=="string")throw new TypeError("Expected paste text");
  if(source.length>MAX_SOURCE)return result(0,[],"too-large");
- const lines=source.split(/\r\n|[\r\n]/);
+ const lines=source.split(/\r\n|[\r\n]/).map(line=>line.length>LINE_SCAN?line.slice(0,LINE_SCAN):line);
  if(lines.filter(line=>line.trim()).length<2)return result(0,[],"single-line");
  if(lines.some(line=>diff.test(line)))return result(0,[],"diff");
  // Closed fences first; their lines are masked from every other signal. An unclosed fence is no signal.
@@ -83,7 +91,7 @@ export function detectMarkdownPaste(source:string):MarkdownPasteDetection {
    if(headings++<2){tally.score+=2;tally.signals.push("heading");}
    inlineSignals(line,tally);continue;
   }
-  if(line.includes("|")&&next!==undefined&&next.includes("|")&&delimiterRow.test(next)&&cells(line)>=2&&cells(line)===cells(next)){
+  if(line.includes("|")&&next!==undefined&&next.includes("|")&&isDelimiterRow(next)&&cells(line)>=2&&cells(line)===cells(next)){
    tally.score+=4;tally.signals.push("table");i++;
    while(i+1<visible.length&&visible[i+1]?.includes("|"))inlineSignals(visible[++i]!,tally);
    continue;
@@ -111,9 +119,9 @@ function result(score:number,signals:readonly MarkdownPasteSignal[],veto?:Markdo
 }
 /** One line's inline signals. Links and images count once in total; the other kinds share a cap of three. */
 function inlineSignals(line:string,tally:Tally):void {
- const text=line.length>LINE_SCAN?line.slice(0,LINE_SCAN):line,linked=link.exec(text);
+ const linked=link.exec(line);
  if(linked){if(!tally.links)tally.signals.push(linked[1]?"image":"link");tally.links++;}
- const plain=linked?text.replace(link," "):text;
+ const plain=linked?line.replace(link," "):line;
  for(const [pattern,signal] of [[strong,"strong"],[emphasis,"emphasis"],[strike,"strike"],[inlineCode,"inline-code"]] as const)
   if(tally.inline<INLINE_CAP&&!tally.signals.includes(signal)&&pattern.test(plain)){tally.signals.push(signal);tally.inline++;}
 }

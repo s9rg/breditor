@@ -104,7 +104,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});
   }
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();
+  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
@@ -112,7 +112,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.addEventListener("beforeinput",event=>this.#input(event as InputEvent),{signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#refresh(false,true);},{signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
-  if(this.#markdownPaste.enabled)this.surface.addEventListener("keyup",event=>{const revision=this.#model.view.revision;this.#markdownPaste.keyup(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});},{signal});
+  if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal});
@@ -283,7 +283,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(control.read().kind!=="unavailable"){const changes=selectionFormatChanges(control.changes({}));if(changes.length)this.#perform(c=>{c.core.changeSelectionFormats(changes,c.revision);});}
   return true;
  }
- #key(event:KeyboardEvent):void{if(!this.#controls.some(item=>item.control.shortcut==="shift+v"))this.#markdownPaste.keydown(event);if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ #key(event:KeyboardEvent):void{if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
@@ -376,7 +376,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  }
  #paste(event:ClipboardEvent):void{const mode=this.#markdownPaste.mode();if(this.#model.view.readOnly===true){event.preventDefault();return;}if(!event.clipboardData)return;event.preventDefault();if(this.#composition||this.#busy)return;
   this.#boundary();
-  this.#attempt(()=>{const transfer=event.clipboardData!,foreign=mode!=="literal"&&this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign){this.#files(files);return;}
+  this.#attempt(()=>{const transfer=event.clipboardData!,foreign=mode!=="literal"&&this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign&&!(mode==="literal"&&transfer.types.includes("text/plain"))){this.#files(files);return;}
    this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid,mode));
   });
  }
