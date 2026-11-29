@@ -2,14 +2,12 @@
 // Highlight is the RGB24 `breditor-inline/background-color` format. Export writes a semantic `<mark>` that
 // carries the exact colour; import reads `<mark>` as the default yellow and lets the style override it.
 import {describe,it,expect} from "vitest";
-import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
+import {createRichInterchange,exportEmailHtml,type InterchangeOwner} from "../src/index.js";
 /** Parser-unit staging stub, as in interchange.test.ts; native admission is exercised by the browser specs. */
-function adapter(){
-  const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,
+const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,
     admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
     validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:JSON.parse(source).kind??"flow",structuredJson:source,plainText:""};}};
-  return createRichInterchange(owner);
-}
+function adapter(){return createRichInterchange(owner);}
 type Run={text:string;formats:{type:string;properties:Record<string,unknown>}[]};
 function runs(result:ReturnType<ReturnType<typeof adapter>["importHtml"]>):Run[]{
   if(!result.ok)throw Error(result.error);
@@ -48,6 +46,20 @@ describe("inline-highlight-mark@1 HTML interchange",()=>{
     const markdown=html.exportMarkdown(imported.value.structuredJson);if(!markdown.ok)throw Error(markdown.error);
     expect(markdown.value).toContain('<mark style="background-color:#ffff00;color:inherit">y</mark>');
     expect(markdown.losses.map(loss=>loss.code)).toEqual(["markdown-feature"]);
+  });
+  it("email export keeps highlight as an inline-styled mark that re-imports exactly",()=>{
+    // Email adds no decoration prefix to <mark>: its style is already inline and semantic, so the email
+    // importer's prefix removal leaves it untouched. A highlighted link keeps the email link colour inside.
+    const html=adapter(),imported=html.importHtml('<p><mark>plain</mark> <mark style="background-color:#c6f6d5"><a href="https://a.test/">link</a></mark> <mark><span style="color:#000080">navy</span></mark></p>');
+    if(!imported.ok)throw Error(imported.error);
+    const email=exportEmailHtml(owner,imported.value.structuredJson);if(!email.ok)throw Error(email.error);
+    expect(email.losses).toEqual([]);
+    expect(email.value).toContain('<mark style="background-color:#ffff00;color:inherit">plain</mark>');
+    expect(email.value).toMatch(/<mark style="background-color:#c6f6d5;color:inherit"><a href="https:\/\/a\.test\/" style="color:#0969da;text-decoration:underline">link<\/a><\/mark>/);
+    expect(email.value).toContain('<mark style="background-color:#ffff00"><span style="color:#000080">navy</span></mark>');
+    expect(email.value).not.toMatch(/<style|class=/);
+    const again=html.importHtml(email.value);
+    expect(again.ok&&again.losses).toEqual([]);expect(runs(again)).toEqual(runs(imported));
   });
   it("reports a colour outside the RGB24 grammar as unsupported-style and keeps only what has a meaning",()=>{
     // A translucent mark keeps the mark's default highlight; an unparseable span colour adds none.

@@ -289,6 +289,10 @@ schema fingerprint and collaboration wire unchanged.
   cancels the browser default `mark{color:MarkText}`, so uncoloured text keeps
   its surrounding colour. A run that also has a text color omits it, because
   the inner text-color `<span>` sets the colour. Text color stays a `<span>`.
+  Email export (`exportEmailHtml`) writes the same `<mark>`: its style is
+  already inline and semantic, so it gets no email decoration prefix and the
+  email importer reads it back exactly. A highlighted link keeps the email link
+  colour on the inner `<a>`. EPUB XHTML admits `<mark>` unchanged.
 - **HTML import:** `<mark>` reads as `#ffff00`, and a parseable
   `background-color` declaration then sets the exact colour, so export and
   re-import are lossless. `color:inherit` is accepted without a loss.
