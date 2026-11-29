@@ -20,8 +20,18 @@ for(const mode of ["local","shared"])for(const natural of [false,true]){
    // This deliberately injected fixture qualifies routing, never native OS clipboard delivery.
    Object.defineProperty(event,"clipboardData",{value:transfer});if(event.clipboardData.getData("text/plain")!=="Pasted🙂")throw Error("Synthetic paste fixture lost its payload");window.generalRange.a.surface.dispatchEvent(event);
   });await expect(page.locator('#a [data-rich-text="p-1-2"]')).toHaveText("aPasted🙂");await history(page);expect(await document(page)).toBe(before);
-  await page.evaluate(()=>window.generalRange.a.setReadOnly(true));await nativeRange(page,backward);await page.keyboard.type("blocked");expect(await document(page)).toBe(before);await page.evaluate(()=>window.generalRange.a.setReadOnly(false));await page.evaluate(()=>window.generalRange.save());await clean(page);
-  if(mode==="shared"){expect(await page.evaluate(()=>window.generalRange.rejectOriginal())).toBe(true);await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await document(page)).toBe(before);await clean(page);}
+  await page.evaluate(()=>window.generalRange.a.setReadOnly(true));await nativeRange(page,backward);await page.keyboard.type("blocked");expect(await document(page)).toBe(before);await page.evaluate(()=>window.generalRange.a.setReadOnly(false));
+  const durableAfterEdits=await page.evaluate(()=>window.generalRange.save());
+  await clean(page);
+  if(mode==="shared"){
+   expect(await page.evaluate(()=>window.generalRange.rejectOriginal())).toBe(true);
+   await page.reload();
+   // This reload replays the full shared journal accumulated by the editing and policy changes above.
+   await expect(page.locator("#ready")).toHaveText("Ready",{timeout:15_000});
+   expect(await page.evaluate(()=>window.generalRange.a.checkpointJson())).toBe(durableAfterEdits);
+   expect(await document(page)).toBe(before);
+   await clean(page);
+  }
  });
  test(`${mode} ${natural?"natural":"explicit"} partially selected caption and table survive native input`,async({page})=>{
   await ready(page,mode,natural);const before=await document(page);await nativeRange(page,false,true);await page.keyboard.type("Q");const after=await document(page);expect(after).not.toBe(before);await expect(page.locator('#a [data-rich-image="img"]')).toHaveCount(1);await expect(page.locator('#a [data-rich-text="caption"]')).toContainText("xQ");await expect(page.locator('#a [data-rich-table="t"]')).toHaveCount(1);const saved=await page.evaluate(()=>window.generalRange.save());await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>window.generalRange.a.checkpointJson())).toBe(saved);await history(page);expect(await document(page)).toBe(before);await history(page,true);expect(await document(page)).toBe(after);await clean(page);
