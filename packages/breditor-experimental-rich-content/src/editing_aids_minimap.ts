@@ -147,7 +147,7 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
   if(!active)return;
   drag=undefined;
   root.removeAttribute("data-dragging");
-  if(root.hasPointerCapture(active.pointer))root.releasePointerCapture(active.pointer);
+  if(root.hasPointerCapture?.(active.pointer))root.releasePointerCapture?.(active.pointer);
  };
  root.addEventListener("mousedown",event=>event.preventDefault(),{signal});
  root.addEventListener("pointerdown",event=>{
