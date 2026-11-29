@@ -5,7 +5,7 @@ export {readNative,readTarget,restoreNative,restoreDocumentNative,nativeSelectsD
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
 export {mountToolbarControl,toolbarControlStyles} from "./dist/browser/toolbar_control_view.js";
-export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral} from "./dist/browser/standard_inline_controls.js";
+export {standardInlineControls,standardSelectionInlineControls,selectionFormatChanges,pendingStandardFormats,standardRemovalLiteral,standardDefaultHighlightColor} from "./dist/browser/standard_inline_controls.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export {nearestStructuralV2,replaceableFlowV2,structuralIntervalV2} from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
@@ -43,8 +43,10 @@ export {richPrintStyles,resolveRichPrintLayout,richPrintPageSizes,richPrintOrien
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,groupMentionRuns,mentionChipAttributes,createMentionChip} from "./dist/browser/mention.js";
 // Editor shell registry: coordinators describe the chords their own keydown routing owns.
 export {richCoordinatorShortcuts} from "./dist/browser/shortcut_registry.js";
+// Decoupled toolbar: coordinators move their own standard toolbar into a validated host container.
+export {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles} from "./dist/browser/external_toolbar.js";
 export * from "./dist/browser/formatting_productivity.js";
 export * from "./dist/browser/special_characters.js";
 export {richRubyExtensionName,richRubyFormat,richRubyAnnotationProperty,richRubyAnnotationMaxBytes,richRubyClass,richRubyStyles,richRubyBootstrapExtensionV1,richRubySharedExtensionV1,withRichRubyBootstrapV1,withRichRubySharedConfigurationV1,isRichRubyAnnotation,isRichRubyDeclaration,rubyAnnotationOf,rubyFormat,groupRubyRuns,createRubyElement,rubyGroupAt,rubyControls,rubyCommand,rubyToolbarControls} from "./dist/browser/ruby.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
-export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
+export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";

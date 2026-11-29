@@ -118,6 +118,7 @@ export function groupMentionRuns<R extends MentionRun>(runs:readonly R[],rebuild
  }
  return items;
 }
+const richMentionDisplayAttributeName="data-mention-display";
 const chipAttributeName=/^(?:class|title|data-mention-(?:kind|id|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
 /** The only attribute names a chip can carry; emitters check every name again before output. */
 export function isRichMentionChipAttributeName(name:unknown):name is string{return typeof name==="string"&&chipAttributeName.test(name);}
@@ -133,11 +134,17 @@ export function mentionChipAttributes(mention:RichMention):readonly {name:string
 export function createMentionChip(document:Document,mention:RichMention,children:readonly Node[],presentation?:import("./mention_presentation.js").RichMentionChipPresentation):HTMLElement{
  const chip=document.createElement("span");
  // Every name is checked again at emission (`isRichMentionChipAttributeName`); otherwise the default chip.
- const attributes=presentation&&presentation.attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name))?presentation:undefined;
- for(const {name,value} of attributes?.attributes??mentionChipAttributes(mention))chip.setAttribute(name,value);
+ let chosen=presentation&&presentation.attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name))?presentation:undefined;
+ // A linked unit (Rust admits a link over a whole mention, so an `<a>` is among the pieces) keeps its
+ // stored text visible: its focusable link never sits inside the aria-hidden span below.
+ if(chosen?.display!==undefined&&children.some(node=>node.nodeName==="A"||(node as Element).querySelector?.("a")))
+  chosen={attributes:chosen.attributes.filter(attribute=>attribute.name!==richMentionDisplayAttributeName),display:undefined};
+ for(const {name,value} of chosen?.attributes??mentionChipAttributes(mention))chip.setAttribute(name,value);
  chip.setAttribute("contenteditable","false");
- // Screen readers read the display text (`::before`); the stored pieces are hidden from them only.
- if(attributes?.display!==undefined){const text=document.createElement("span");text.setAttribute("data-mention-text","");text.setAttribute("aria-hidden","true");text.append(...children);chip.append(text);}
+ // Screen readers read the display text from `::before` (`richMentionDisplayStyles`, which every live
+ // editor injects with this option; a host calling `render` directly must include it), so the stored
+ // pieces are hidden from them only.
+ if(chosen?.display!==undefined){const text=document.createElement("span");text.setAttribute("data-mention-text","");text.setAttribute("aria-hidden","true");text.append(...children);chip.append(text);}
  else chip.append(...children);
  return chip;
 }

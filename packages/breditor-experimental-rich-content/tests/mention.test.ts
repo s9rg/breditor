@@ -330,13 +330,29 @@ describe("mention presentation hook",()=>{
   const surface=document.createElement("div");render(surface,presentationModel(view(runs),"original"),{inlinePresentation:createStandardRichInlinePresentationV1(catalog),mentionPresentation:decorate});
   for(const chip of surface.querySelectorAll(".breditor-mention"))chip.removeAttribute("contenteditable");
   const fragment=renderStaticDocument(documentJson(runs),{fragment:true,mentionPresentation:decorate});
-  const host=document.createElement("div");host.innerHTML=fragment;expect(host.querySelector("p")!.innerHTML).toBe(surface.querySelector("p")!.innerHTML);
+  // The full document carries the stylesheet, so it hides the stored pieces from screen readers like the live chip.
+  const host=document.createElement("div");host.innerHTML=renderStaticDocument(documentJson(runs),{mentionPresentation:decorate});expect(host.querySelector("p")!.innerHTML).toBe(surface.querySelector("p")!.innerHTML);
   expect(host.querySelector(".breditor-mention")!.outerHTML).toBe('<span class="breditor-mention tag-chip" data-mention-kind="tag" data-mention-id="t-1" data-mention-display="#bug" title="Tag bug" data-mention-host-tone="blue"><span data-mention-text="" aria-hidden="true">@b<strong data-rich-format="breditor/strong">ug</strong></span></span>');
   expect(fragment).not.toContain("<style");
+  // A fragment has no stylesheet (no `::before` name), so its stored pieces stay readable.
+  const bare=document.createElement("div");bare.innerHTML=fragment;
+  expect(bare.querySelector("[data-mention-text]")!.hasAttribute("aria-hidden")).toBe(false);expect(bare.querySelector(".breditor-mention")!.getAttribute("data-mention-display")).toBe("#bug");
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${richMentionDisplayStyles}</style>`);
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:()=>({title:"x"})})).not.toContain("data-breditor-mentions");
   // Without a hook the output is byte-for-byte the original chip.
   expect(renderStaticDocument(documentJson(runs),{fragment:true})).toBe(renderStaticDocument(documentJson(runs),{fragment:true,mentionPresentation:()=>undefined}));
   expect(()=>renderStaticDocument(documentJson(runs),{mentionPresentation:1 as never})).toThrow("mentionPresentation");
+ });
+ it("keeps a linked mention's stored text visible so no focusable link is aria-hidden",()=>{
+  const link:FormatLiteral={type:"breditor-inline/link",properties:{"breditor-inline/href":"https://example.com/t","breditor-inline/new-window":false}};
+  const runs=[run("@bug",[tagged,link])];
+  const surface=document.createElement("div");render(surface,presentationModel(view(runs),"original"),{inlinePresentation:createStandardRichInlinePresentationV1(catalog),mentionPresentation:decorate});
+  const chip=surface.querySelector<HTMLElement>(".breditor-mention")!;
+  expect(chip.querySelector("a")).not.toBeNull();expect(chip.hasAttribute("data-mention-display")).toBe(false);
+  expect(chip.querySelector("[aria-hidden]")).toBeNull();expect(chip.title).toBe("Tag bug");expect(chip.className).toBe("breditor-mention tag-chip");
+  const host=document.createElement("div");host.innerHTML=renderStaticDocument(documentJson(runs),{mentionPresentation:decorate});
+  const fixed=host.querySelector(".breditor-mention")!;
+  expect(fixed.querySelector("a")).not.toBeNull();expect(fixed.hasAttribute("data-mention-display")).toBe(false);expect(fixed.querySelector("[aria-hidden]")).toBeNull();
+  expect(host.innerHTML).not.toContain("data-breditor-mentions");
  });
 });

@@ -19,7 +19,7 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
@@ -138,7 +138,7 @@ export function renderStaticDocumentContents(document:unknown,options:Omit<Stati
 }
 
 function renderContents(document:unknown,options:StaticRenderOptions,includeStyles:boolean):StaticRenderResult {
- const renderer=new Renderer(options);
+ const renderer=new Renderer(options,includeStyles);
  const root=renderer.admit(document);
  renderer.legal(root);
  const body=renderer.render(root);
@@ -371,8 +371,10 @@ class Renderer {
  get hasCodeColors():boolean{return this.#hasCodeColors;}
  readonly #mentionPresentation:RichMentionRenderer|undefined;
  #hasMentionDisplay=false;
+ readonly #mentionStyles:boolean;
  get hasMentionDisplay():boolean{return this.#hasMentionDisplay;}
- constructor(options:StaticRenderOptions){
+ constructor(options:StaticRenderOptions,styles=true){
+  this.#mentionStyles=styles;
   if(typeof options!=="object"||options===null||Array.isArray(options))throw new TypeError("Static render options must be an object");
   if(options.unknown!==undefined&&options.unknown!=="error"&&options.unknown!=="skip")throw new TypeError("unknown must be \"error\" or \"skip\"");
   if(options.resolveAsset!==undefined&&typeof options.resolveAsset!=="function")throw new TypeError("resolveAsset must be a function");
@@ -648,10 +650,16 @@ class Renderer {
    let chip=richMentionChipPresentation(item.mention,this.#mentionPresentation);
    // Attribute names are checked again at emission; anything else falls back to the default chip.
    if(!chip.attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name)))chip=richMentionChipPresentation(item.mention);
-   const open=chip.attributes.map(({name,value})=>` ${name}="${escapeHtmlAttribute(value)}"`).join(""),pieces=item.pieces.map(piece=>this.#inline(piece)).join("");
+   const pieces=item.pieces.map(piece=>this.#inline(piece)).join("");
+   // A linked unit (Rust admits a link over a whole mention) keeps its stored text visible, so its
+   // focusable `<a>` is never inside the aria-hidden span.
+   if(/<a[\s>]/.test(pieces))chip=richMentionChipWithoutDisplay(chip);
+   const open=chip.attributes.map(({name,value})=>` ${name}="${escapeHtmlAttribute(value)}"`).join("");
    if(chip.display===undefined)return `<span${open}>${pieces}</span>`;
    this.#hasMentionDisplay=true;
-   return `<span${open}><span ${richMentionTextAttribute}="" aria-hidden="true">${pieces}</span></span>`;
+   // The stored pieces are hidden from screen readers only when the output carries the stylesheet
+   // whose `::before` names the chip; a fragment (no stylesheet) keeps them readable.
+   return `<span${open}><span ${richMentionTextAttribute}=""${this.#mentionStyles?' aria-hidden="true"':""}>${pieces}</span></span>`;
   }).join("");
   // Opt-in ruby extension: group equal annotations; mentions are grouped within each segment.
   if(!runs.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(items);

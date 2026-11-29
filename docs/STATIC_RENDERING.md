@@ -99,7 +99,7 @@ repairs a document.
 | `blockIds` | `true` | Emit `data-rich-block`, `data-rich-text`, `data-rich-task`, `data-task-check` and `data-rich-cell` hooks. |
 | `limits` | 16 MiB / depth 128 / 250 000 nodes | `maxInputBytes`, `maxDepth` and `maxNodes`. Each is clamped to a hard maximum (64 MiB, 512, 2 000 000). |
 | `legalListNumbering` | `false` | Legal multi-level markers (`1.`, `1.2.`, `1.2.3.`) on nested ordered lists, identical to the live option: `data-rich-legal` on lists, `data-rich-legal-marker` on items, and (unless `fragment`) a `<style data-breditor-legal-lists>` with `richLegalListStyles`. Presentation only; see [LIST_STRUCTURE.md](LIST_STRUCTURE.md). |
-| `mentionPresentation` | none | V4 mention chip hook, the same function and sanitizer as the live option: `(mention) => {text?, title?, classes?, data?}`. Adds class tokens, `title` and `data-mention-host-*` after `data-mention-id`; display `text` adds `data-mention-display` and wraps the stored `@label` pieces in `<span data-mention-text>`, and (unless `fragment`) the output then starts with a `<style data-breditor-mentions>` holding `richMentionDisplayStyles`. The chip text stays the stored `@label`; a hook that throws or returns an invalid value leaves that chip unchanged. See RICH_LANGUAGE_V4.md "Presentation hook". |
+| `mentionPresentation` | none | V4 mention chip hook, the same function and sanitizer as the live option: `(mention) => {text?, title?, classes?, data?}`. Adds class tokens, `title` and `data-mention-host-*` after `data-mention-id`; display `text` adds `data-mention-display` and wraps the stored `@label` pieces in `<span data-mention-text>`, and (unless `fragment`) the output then starts with a `<style data-breditor-mentions>` holding `richMentionDisplayStyles` and the stored span carries `aria-hidden="true"` (a fragment has neither, so its stored `@label` stays readable). A mention that also carries a link never takes display text. The chip text stays the stored `@label`; a hook that throws or returns an invalid value leaves that chip unchanged. See RICH_LANGUAGE_V4.md "Presentation hook". |
 
 `renderStaticDocumentWithReport` also returns a report with:
 
@@ -225,9 +225,12 @@ const host=ref<HTMLElement>();const editor=shallowRef<LocalEditor>();const ready
 const preview=renderStaticDocument(props.documentJson,{fragment:true}); // runs during SSR too
 const controller=new AbortController();
 onMounted(async()=>{
- editor.value=await openLocalEditor({host:host.value!,signal:controller.signal,initial:{kind:"document",documentJson:props.documentJson},
-  onChange:view=>emit("change",view.documentJson)});
- ready.value=true;
+ try{
+  const opened=await openLocalEditor({host:host.value!,signal:controller.signal,initial:{kind:"document",documentJson:props.documentJson},
+   onChange:view=>emit("change",view.documentJson)});
+  if(controller.signal.aborted){opened.dispose();return;} // Unmounted while the owner was being created.
+  editor.value=opened;ready.value=true;
+ }catch(error){if(!controller.signal.aborted)throw error;} // Cancellation is not an error.
 });
 onBeforeUnmount(()=>{controller.abort();editor.value?.dispose();});
 </script>
@@ -252,7 +255,8 @@ Keep the editor host free of Vue children.
  onMount(()=>{
   const controller=new AbortController();let editor:LocalEditor|undefined;
   openLocalEditor({host,signal:controller.signal,initial:{kind:"document",documentJson},onChange:view=>onchange?.(view.documentJson)})
-   .then(value=>{editor=value;ready=true;},error=>{if(!controller.signal.aborted)throw error;});
+   .then(value=>{if(controller.signal.aborted){value.dispose();return;}editor=value;ready=true;},
+    error=>{if(!controller.signal.aborted)throw error;});
   return()=>{controller.abort();editor?.dispose();};
  });
 </script>
@@ -275,9 +279,13 @@ export class BreditorComponent implements AfterViewInit,OnDestroy {
  ngOnInit(){this.preview=this.sanitizer.bypassSecurityTrustHtml(renderStaticDocument(this.documentJson,{fragment:true}));}
  async ngAfterViewInit(){
   if(!isPlatformBrowser(this.platform))return;
-  this.#editor=await this.zone.runOutsideAngular(()=>openLocalEditor({host:this.host.nativeElement,signal:this.#controller.signal,
-   initial:{kind:"document",documentJson:this.documentJson},onChange:view=>this.zone.run(()=>this.change.emit(view.documentJson))}));
-  this.ready=true;
+  const signal=this.#controller.signal;
+  try{
+   const editor=await this.zone.runOutsideAngular(()=>openLocalEditor({host:this.host.nativeElement,signal,
+    initial:{kind:"document",documentJson:this.documentJson},onChange:view=>this.zone.run(()=>this.change.emit(view.documentJson))}));
+   if(signal.aborted){editor.dispose();return;} // Destroyed while the owner was being created.
+   this.#editor=editor;this.ready=true;
+  }catch(error){if(!signal.aborted)throw error;}
  }
  ngOnDestroy(){this.#controller.abort();this.#editor?.dispose();}
 }
@@ -291,10 +299,18 @@ re-enters the zone only to emit.
 ### Checklist for any adapter
 
 - Start the editor on the client only, once per host element, with an abort signal.
-  Dispose it on unmount.
+  Dispose it on unmount. After the opening resolves, dispose the owner instead of keeping
+  it if the signal was aborted meanwhile, and ignore the rejection your own abort causes.
+- If the adapter can reopen on the same host element (a Custom Element reconnect, a
+  retry), start the next opening only after the previous one has settled.
 - Do not let the framework manage the host element's children or attributes.
 - Treat options as initial values. Change live policy through editor methods.
 - Emit changes outward and never round-trip them into `initial`.
 - Render the SSR or no-JS fallback with `renderStaticDocument` in a separate element, and
   remove it once the editor is ready.
 - Include the editor CSS if the static output should look the same as the live editor.
+
+The full lifecycle contract (open, readiness, cancellation, idempotent disposal, error
+surfacing) is in the editor package README under "Lifecycle contract for adapters".
+Runnable, tested examples live in `examples/vanilla`, `examples/web-component` (a
+`<breditor-editor>` Custom Element) and `examples/vue`.

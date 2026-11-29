@@ -8,13 +8,14 @@ export {BreditorWritingTools,type BreditorWritingToolsProps,type BreditorWriting
 export {BreditorFullscreenControls,type BreditorFullscreenControlsProps,type BreditorFullscreenControlsHandle} from "./fullscreen_react.js";
 export {BreditorSlashCommands,type BreditorSlashCommandsProps,type BreditorSlashCommandsHandle} from "./slash_commands_react.js";
 export {BreditorStaticDocument,type BreditorStaticDocumentProps} from "./static_document_react.js";
+export {BreditorToolbarSlot,type BreditorToolbarSlotProps,type BreditorToolbarSlotHandle} from "./context_ui_react.js";
 export {BreditorMenuBar,BreditorShortcutHelp,BreditorFloatingMenu,type BreditorMenuBarProps,type BreditorMenuBarHandle,type BreditorShortcutHelpProps,type BreditorShortcutHelpHandle,type BreditorFloatingMenuProps,type BreditorFloatingMenuHandle} from "./context_ui_react.js";
 export {BreditorSelectionToolbar,BreditorContextMenu,type BreditorSelectionToolbarProps,type BreditorSelectionToolbarHandle,type BreditorContextMenuProps,type BreditorContextMenuHandle} from "./context_ui_react.js";
 export {BreditorSourceView,type BreditorSourceViewProps,type BreditorSourceViewHandle} from "./source_view_react.js";
 export {BreditorAiTools,BreditorLanguageCheck,type BreditorAiToolsProps,type BreditorAiToolsHandle,type BreditorLanguageCheckProps,type BreditorLanguageCheckHandle} from "./ai_tools_react.js";
 /** Initial configuration is applied once per sessionKey, like an uncontrolled input's defaultValue. */
 export interface BreditorEditorProps {
- initialOptions?:Omit<LocalEditorOptions,"host"|"signal"|"onChange"|"onError">;
+ initialOptions?:Omit<LocalEditorOptions,"host"|"signal"|"onChange"|"onError"|"crashRecovery">;
  sessionKey?:string;className?:string;
  /** Live policy updates do not recreate the native owner or reset its history. */
  readOnly?:boolean;
@@ -48,6 +49,7 @@ export const BreditorEditor=forwardRef<BreditorEditorHandle,BreditorEditorProps>
   const opening=lane.current.then(async()=>{
    if(abort.signal.aborted)return;
    try{
+    if(initial!==undefined&&Object.hasOwn(initial,"crashRecovery"))throw new TypeError("crashRecovery is not supported by the React component; use the imperative opening");
     const policy=callbacks.current.readOnly;
     const editor=await openLocalEditor({...initial,...(policy!==undefined?{readOnly:policy}:{}),host,signal:abort.signal,onChange:(view,outcome)=>callbacks.current.onChange?.(view,outcome),onPasteLoss:loss=>(callbacks.current.onPasteLoss??initial?.onPasteLoss)?.(loss),onInterchange:value=>(callbacks.current.onInterchange??initial?.onInterchange)?.(value),onError:report});
     if(abort.signal.aborted){editor.dispose();return;}

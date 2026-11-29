@@ -90,6 +90,18 @@ function admit(value:unknown):Admitted|undefined{
  return Object.freeze({text:text as string|undefined,title:title as string|undefined,classes:Object.freeze(tokens),data:Object.freeze(entries.map(entry=>Object.freeze(entry) as readonly [string,string]))});
 }
 /**
+ * The same presentation without display text: the stored `@label` stays visible and readable.
+ *
+ * Used when a mention unit also carries a link. Rust admits an inline link over a whole mention
+ * (snapping keeps it whole), and the link renders as an `<a>` inside the stored pieces. Display text
+ * would put that focusable link inside the `aria-hidden` stored-text span, so a linked chip keeps its
+ * other decorations (title, classes, host data) but never swaps its visible text.
+ */
+export function richMentionChipWithoutDisplay(presentation:RichMentionChipPresentation):RichMentionChipPresentation{
+ if(presentation.display===undefined)return presentation;
+ return Object.freeze({attributes:Object.freeze(presentation.attributes.filter(attribute=>attribute.name!==richMentionDisplayAttribute)),display:undefined});
+}
+/**
  * The chip presentation of one mention: the default attributes (`class`, `data-mention-kind`,
  * `data-mention-id`), then the sanitized host additions in a fixed order. Without a hook, or when
  * the hook throws or returns an invalid value, this is exactly the default chip.
