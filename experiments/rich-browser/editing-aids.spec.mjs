@@ -225,8 +225,10 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  await page.setViewportSize({width:1000,height:300});
  await mountMinimap(page);
  await page.locator('[data-rich-text="p"]').click();
- const selection=()=>page.evaluate(()=>JSON.stringify(window.core.view().selection));
- const before={selection:await selection(),doc:await page.evaluate(()=>window.core.documentJson()),undo:await page.evaluate(()=>window.core.view().undoDepth)};
+ // Chromium can deliver selectionchange after the click has returned.
+ await expect.poll(()=>page.evaluate(()=>window.core.view().selection?.focus?.block)).toBe("p");
+ const snapshot=()=>page.evaluate(()=>({selection:window.core.view().selection,doc:window.core.documentJson(),undo:window.core.view().undoDepth}));
+ const before=await snapshot();
  await page.evaluate(()=>window.scrollTo(0,0));await settle(page);
  const view=()=>page.evaluate(()=>{const indicator=document.querySelector(".breditor-minimap-viewport"),surface=window.editor.surface.getBoundingClientRect();
   return {top:Number(indicator.dataset.viewTop),bottom:Number(indicator.dataset.viewBottom),expectedTop:Math.min(Math.max(0,-surface.top),surface.height),expectedBottom:Math.min(Math.max(0,innerHeight-surface.top),surface.height),surfaceTop:surface.top+scrollY,scrollY,box:indicator.getBoundingClientRect().toJSON(),map:document.querySelector("[data-breditor-minimap]").getBoundingClientRect().toJSON()};});
@@ -246,7 +248,7 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  v=await view();expect(v.scrollY).toBeLessThan(clicked.scrollY);expect(v.top).toBe(0);
  // Focus, selection, document and history are untouched by minimap use.
  expect(await page.evaluate(()=>window.editor.surface.contains(document.activeElement)||document.activeElement===window.editor.surface)).toBe(true);
- expect({selection:await selection(),doc:await page.evaluate(()=>window.core.documentJson()),undo:await page.evaluate(()=>window.core.view().undoDepth)}).toEqual(before);
+ expect(await snapshot()).toEqual(before);
  // Local edits rebuild the overview: a new paragraph adds a box.
  const boxes=()=>page.locator("[data-breditor-minimap] .breditor-minimap-block").count();
  const count=await boxes();
