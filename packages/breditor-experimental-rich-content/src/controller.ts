@@ -16,12 +16,15 @@ import {standardInlineStylesV1} from "./standard_inline_v1.js";
 import {richRubyStyles} from "./ruby.js";
 import {richInlinePresentationHasRuby} from "./inline_presentation.js";
 import {mountToolbarControl,toolbarControlStyles,type RichControlView} from "./toolbar_control_view.js";
+import {planRichToolbarLayout,type RichToolbarLayout} from "./toolbar_layout.js";
+import {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
+import {mountRichTextDragPort} from "./text_drag.js";
 import {encodeBlockLayoutPatch} from "./block_layout_serialization.js";
 import {encodeListNumberingPatch} from "./list_numbering_serialization.js";
 import type {RichClipboardTextProjection} from "./core.js";
@@ -52,6 +55,8 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  /** Literal input committed, but native shortcut conversion was refused; never retry input. */
  onInputRuleRefused?:()=>void;
  toolbar?:readonly ToolbarControl<P>[];
+ /** Opt-in rows, separators, dropdown groups and "group when full" overflow for the admitted `toolbar` (docs/TOOLBAR_LAYOUT.md). */
+ toolbarLayout?:RichToolbarLayout;
  label?:string;
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
  ui?:RichUiOptions;
@@ -101,6 +106,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
  readonly #placeholder:RichPlaceholderPresentation|undefined;
+ #layout:RichToolbarLayoutView|undefined;
  #external:RichExternalToolbar|undefined;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
   const policy=options.selectionEditing??"original";
@@ -119,20 +125,25 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#model.view.historyGrouping==="typing-v1"&&(options.core.supportsTypingHistory?.()!==true||!options.core.closeTypingGroup))throw Error("Use matching native natural typing history");
   for(const control of options.toolbar??defaultToolbarFor<P>())if(control.owner!==undefined&&control.owner!==options.core)throw Error("Toolbar control belongs to a different Rust owner");
   const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??defaultToolbarFor<P>());this.#ui=ui;
+  const admitted=options.toolbar??defaultToolbarFor<P>(),seen=new Set<string>();
+  for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);}
+  const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  const style=document.createElement("style");style.textContent=styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.mentionPresentation?richMentionDisplayStyles:"");root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
-  const seen=new Set<string>();
-  for(const control of options.toolbar??defaultToolbarFor<P>()){
-   if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);
+  const style=document.createElement("style");style.textContent=styles+standardInlineStylesV1+toolbarControlStyles+structuralBlockStylesV2+(options.scrollableTables?richTableScrollStyles:"")+richPageBreakStyles+richBookmarkStyles+richLegalListStyles+(this.#document?documentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.mentionPresentation?richMentionDisplayStyles:"")+(layout?richToolbarLayoutStyles:"");root.dataset["breditorRich"]="";root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);
+  if(layout){
+   const byId=new Map(admitted.map(control=>[control.id,control] as const));
+   this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
+   const order=[...seen];this.#controls.sort((a,b)=>order.indexOf(a.control.id)-order.indexOf(b.control.id));
+  }else for(const control of admitted){
    const view=this.#mountControl(this.toolbar,control,this.#abort.signal);
    this.#controls.push({control,view});
   }
   this.#bookmarks=options.core.supportsBookmarks?.()===true;
-  render(this.surface,this.#model,this.#renderOptions());this.#refreshControls();
+  render(this.surface,this.#model,this.#renderOptions());this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("richStatusReadOnly",{revision:this.#model.view.revision});
   this.surface.addEventListener("beforeinput",event=>this.#input(event as InputEvent),{signal:this.#abort.signal});
@@ -153,8 +164,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("copy",event=>this.#copy(event,false),{signal:this.#abort.signal});
   this.surface.addEventListener("cut",event=>this.#copy(event,true),{signal:this.#abort.signal});
   this.surface.addEventListener("paste",event=>this.#paste(event),{signal:this.#abort.signal});
-  this.surface.addEventListener("dragover",event=>{if(event.dataTransfer?.types.includes("Files"))event.preventDefault();},{signal:this.#abort.signal});
-  this.surface.addEventListener("drop",event=>{if(event.dataTransfer?.files.length){event.preventDefault();this.#files([...event.dataTransfer.files]);}},{signal:this.#abort.signal});
+  // Native inline drag-and-drop; file drops keep the file path, foreign drops use the paste path.
+  mountRichTextDragPort({surface:this.surface,anchor:this.status,signal:this.#abort.signal,
+   model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
+   copy:data=>{this.#sync();return this.#transfer(data)!==null;},
+   closeTypingGroup:()=>this.#boundary(),
+   drop:(drop,revision)=>this.#attempt(()=>{this.execute({kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
+   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});this.#pasteTransfer(data);});},
+   files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});
   document.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal:this.#abort.signal});
@@ -168,9 +185,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   */
  mountToolbar(container:HTMLElement):RichExternalToolbar{
   this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
-  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;}});
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},...(this.#layout?{layoutStop:()=>this.#layout?.stop()}:{})});
   const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
-  this.#external=mounted;return mounted;
+  // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
+  this.#external=mounted;this.#layout?.arrange();return mounted;
  }
  /** The current external toolbar mount (including one made by the `toolbarContainer` option), or null. */
  externalToolbar():RichExternalToolbar|null{return this.#external??null;}
@@ -181,8 +199,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #context():ActionContext<P>{return {core:this.#options.core,model:this.#model,allocate:this.#allocate,stamp:()=>({replica:"1",counter:String(this.#counter++),lamport:this.#model.view.revision})};}
  #attempt(work:()=>void):void {try{work();}catch(error){this.#report(error);this.#reconcile();}}
  #report(error:unknown):void {this.status.textContent=this.#ui.describe(error,this.#ui.text("richOperationFailed"));try{this.#options.onError?.(error);}catch{/* A host callback cannot rewind committed content. */}}
- #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal):RichControlView<ActionContext<P>>{
-  return mountToolbarControl(container,control,{prefix:"rich",ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{const command=control.command(this.#context(),value,fields);if(command)this.execute(command);}});
+ #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):RichControlView<ActionContext<P>>{
+  return mountToolbarControl(container,control,{prefix:"rich",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{const command=control.command(this.#context(),value,fields);if(command)this.execute(command);}});
  }
  /** Context UI port: the same admitted control, widget, gating and command path, in another presentation. */
  contextUiState():RichContextUiHostState{const view=this.#model.view,selection=contextSelectionKind(view.selection);return Object.freeze({revision:view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition,readOnly:view.readOnly===true,selection,emptyParagraph:selection==="caret"&&emptyParagraph(this.#model.nodes.get((view.selection as Extract<RichSelection,{kind:"text"}>).focus.block))});}
@@ -201,7 +219,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  }
  #refreshControls(only?:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void {
   const context=this.#context(),stamp=JSON.stringify(this.#options.core.view());for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
+  this.#layout?.update();
  }
+ /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
+ toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();render(this.surface,this.#model,this.#renderOptions());restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
  #sync():void {
   if(this.#composition||this.#busy||this.#logicalSelection)return;
@@ -587,22 +608,31 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(this.#interchange&&this.#busy){event.preventDefault();return;}
   if(this.#general)event.preventDefault();
   this.#boundary();
-  this.#attempt(()=>{this.#sync();const model=this.#model,revision=model.view.revision,whole=model.view.selection?.kind==="document",core=this.#options.core;if(this.#general&&(core.supportsGeneralCopy?.()!==true||typeof core.generalClipboard!=="function"))throw Error("Use matching native general clipboard copy");const transfer=whole?this.#document!.copyDocument():this.#general?core.generalClipboard!():core.clipboard();if(!transfer)return;
-   event.preventDefault();const extra=exportClipboard(transfer.structuredJson,this.#interchange);
-   writeClipboard(event.clipboardData!,transfer.plainText,transfer.structuredJson,extra,whole);
+  this.#attempt(()=>{this.#sync();const model=this.#model,revision=model.view.revision,whole=model.view.selection?.kind==="document",formats=this.#transfer(event.clipboardData!,()=>event.preventDefault());if(!formats)return;
    if(cut&&model.view.readOnly!==true){const selection=model.view.selection,context={...this.#context(),model},command:RichCommand|DocumentIntent|null=whole?{kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:""}:this.#general&&selection?.kind==="text"?{kind:"replaceGeneralRangePlainText",data:{selection,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
-    if(command){this.#executeIntent(command,true,revision,display=>this.#clipboardComplete("cut",revision,extra?.formats??[],undefined,display));return;}
+    if(command){this.#executeIntent(command,true,revision,display=>this.#clipboardComplete("cut",revision,formats,undefined,display));return;}
    }
-   this.#clipboardComplete("copy",revision,extra?.formats??[]);
+   this.#clipboardComplete("copy",revision,formats);
   });
+ }
+ /** Write the exact Copy flavors of the current selection; null when it has nothing to copy. */
+ #transfer(data:DataTransfer,claim:()=>void=()=>{}):readonly RichInterchangeFormatReport[]|null {
+  const whole=this.#model.view.selection?.kind==="document",core=this.#options.core;
+  if(this.#general&&(core.supportsGeneralCopy?.()!==true||typeof core.generalClipboard!=="function"))throw Error("Use matching native general clipboard copy");
+  const transfer=whole?this.#document!.copyDocument():this.#general?core.generalClipboard!():core.clipboard();if(!transfer)return null;
+  claim();const extra=exportClipboard(transfer.structuredJson,this.#interchange);
+  writeClipboard(data,transfer.plainText,transfer.structuredJson,extra,whole);return extra?.formats??[];
  }
  #paste(event:ClipboardEvent):void {
   if(this.#model.view.readOnly===true){event.preventDefault();return;}
   if(this.#composition||!event.clipboardData){if(this.#interchange)event.preventDefault();return;}event.preventDefault();
   this.#boundary();
-  this.#attempt(()=>{const data=event.clipboardData!,foreign=this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];if(files.length&&!foreign){this.#files(files);return;}
-   this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid));
-  });
+  this.#attempt(()=>this.#pasteTransfer(event.clipboardData!));
+ }
+ /** The ordinary paste path for clipboard data and drops from outside this editor. */
+ #pasteTransfer(data:DataTransfer):void {
+  const foreign=this.#interchange&&data.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...data.files];if(files.length&&!foreign){this.#files(files);return;}
+  this.#pasteInput(grid=>readClipboardInput(data,this.#interchange,grid));
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
   this.#sync();const model=this.#model,revision=model.view.revision,selection=model.view.selection,context={...this.#context(),model},input=read(selection?.kind==="grid"),clipboard=input.fragment;

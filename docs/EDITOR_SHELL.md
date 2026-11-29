@@ -308,7 +308,8 @@ container; otherwise moving from the text into the toolbar would hide it.
 
 All chrome strings are in the UI catalog block `ui_locale_shell.ts`
 (`richShellUiStringsEn`): menu labels, `menuBarLabel`, `floatingMenuLabel`,
-the dialog strings, group names, built-in shortcut names and modifier names
+`toolbarShowMoreItems` (the toolbar layout's overflow button,
+[TOOLBAR_LAYOUT.md](TOOLBAR_LAYOUT.md)), the dialog strings, group names, built-in shortcut names and modifier names
 (`keyControl`, `keyCommand`, `keyAlt`, `keyOption`, `keyShift`). Control labels
 come from the catalog's `controls` entries. Chrome elements take the catalog's
 `dir`/`lang`.

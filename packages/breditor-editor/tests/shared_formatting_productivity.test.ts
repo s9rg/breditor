@@ -36,4 +36,37 @@ describe("shared formatting-productivity controls",()=>{
   expect(owner.changeSelectionFormats).toHaveBeenCalledWith([{kind:"set",formatsJson:JSON.stringify([{type:k.strong,properties:{}}])}],"7");
   expect(()=>byId("case-title").run(context({},range))).toThrow("different Rust owner");
  });
+ it("apply and remove named presets as one native selection-format change",()=>{
+  const owner=core(),controls=createSharedFormattingProductivityToolbar(owner as never,presentation,{namedPresets:{styles:[{id:"big-red",label:"Big red",marks:["bold"],textColor:"#FF0000",textSize:24}],highlights:[{id:"marker-yellow",label:"Yellow marker",backgroundColor:"#FDFD77"}]}});
+  expect(controls.map(c=>c.id).slice(-2)).toEqual(["named-styles","highlight-presets"]);
+  const styles=controls.find(c=>c.id==="named-styles")!,highlights=controls.find(c=>c.id==="highlight-presets")!;
+  expect(styles.fields?.[0]?.options?.map(o=>o.value)).toEqual(["big-red","remove"]);
+  // Only uniform bold: the author's own bold is not a partial big-red, so it reads unset and Remove is a no-op.
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  // Partial bold with no red or 24px anywhere is still the author's own bold: unset, Remove a no-op.
+  owner.states[k.strong]={kind:"mixed",presentEverywhere:false};
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  // The author's own blue on part of the selection, nothing else: also unset with a no-op Remove.
+  delete owner.states[k.strong];owner.states[k.textColor]={kind:"mixed",presentEverywhere:false};
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  delete owner.states[k.textColor];
+  owner.states[k.strong]={kind:"uniform",format:{type:k.strong,properties:{}}};
+  // Bold is already uniform: only the missing color and size are set, in one dispatch.
+  styles.run(context(owner,range),undefined,{preset:"big-red"});
+  expect(owner.changeSelectionFormats).toHaveBeenCalledTimes(1);
+  expect(owner.changeSelectionFormats).toHaveBeenLastCalledWith([
+   {kind:"set",formatsJson:JSON.stringify([{type:k.textColor,properties:{"breditor-inline/rgb24":0xFF0000}}])},
+   {kind:"set",formatsJson:JSON.stringify([{type:k.textSize,properties:{"breditor-inline/pixels":24}}])}],"7");
+  owner.states[k.backgroundColor]={kind:"uniform",format:{type:k.backgroundColor,properties:{"breditor-inline/rgb24":0xFDFD77}}};
+  expect(highlights.read!(context(owner,range))).toEqual({kind:"uniform",values:{preset:"marker-yellow"}});
+  highlights.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).toHaveBeenLastCalledWith([{kind:"remove",formatsJson:JSON.stringify([{type:k.backgroundColor,properties:{"breditor-inline/rgb24":0}}])}],"7");
+  expect(owner.changeSelectionFormats).toHaveBeenCalledTimes(2);
+ });
 });
