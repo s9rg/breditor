@@ -1,5 +1,4 @@
-import {isStructuralRichLanguage} from "@breditor/experimental-rich-content/rendering";
-import {richMentionDisplayStyles} from "@breditor/experimental-rich-content/rendering";
+import {isStructuralRichLanguage,richMentionDisplayStyles} from "@breditor/experimental-rich-content/rendering";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {bold,boundaryDelete,caret,cellBlock,enter,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";

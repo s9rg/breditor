@@ -19,7 +19,7 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
-import {requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
@@ -645,11 +645,13 @@ class Renderer {
   catch{return this.#fail("grammar","Mention text must be whole copies of @ plus its label",node.path);}
   const mentions=(list:ReturnType<typeof groupMentionRuns<Text>>)=>list.map(item=>{
    if(item.kind==="run")return this.#inline(item.run);
-   const chip=richMentionChipPresentation(item.mention,this.#mentionPresentation);
+   let chip=richMentionChipPresentation(item.mention,this.#mentionPresentation);
+   // Attribute names are checked again at emission; anything else falls back to the default chip.
+   if(!chip.attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name)))chip=richMentionChipPresentation(item.mention);
    const open=chip.attributes.map(({name,value})=>` ${name}="${escapeHtmlAttribute(value)}"`).join(""),pieces=item.pieces.map(piece=>this.#inline(piece)).join("");
    if(chip.display===undefined)return `<span${open}>${pieces}</span>`;
    this.#hasMentionDisplay=true;
-   return `<span${open}><span ${richMentionTextAttribute}="">${pieces}</span></span>`;
+   return `<span${open}><span ${richMentionTextAttribute}="" aria-hidden="true">${pieces}</span></span>`;
   }).join("");
   // Opt-in ruby extension: group equal annotations; mentions are grouped within each segment.
   if(!runs.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(items);

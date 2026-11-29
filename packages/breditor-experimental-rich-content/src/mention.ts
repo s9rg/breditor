@@ -10,6 +10,7 @@
  * card), never by rewriting the chip text. No mention renders a link in V4.
  */
 import type {FormatLiteral} from "./core.js";
+import {isRichMentionChipAttributeName} from "./mention_presentation.js";
 
 export const richMentionFormat="breditor/mention";
 export const richMentionKindProperty="breditor/mention-kind";
@@ -129,9 +130,12 @@ export function mentionChipAttributes(mention:RichMention):readonly {name:string
  */
 export function createMentionChip(document:Document,mention:RichMention,children:readonly Node[],presentation?:import("./mention_presentation.js").RichMentionChipPresentation):HTMLElement{
  const chip=document.createElement("span");
- for(const {name,value} of presentation?.attributes??mentionChipAttributes(mention))chip.setAttribute(name,value);
+ // Every name is checked again at emission (`isRichMentionChipAttributeName`); otherwise the default chip.
+ const attributes=presentation&&presentation.attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name))?presentation:undefined;
+ for(const {name,value} of attributes?.attributes??mentionChipAttributes(mention))chip.setAttribute(name,value);
  chip.setAttribute("contenteditable","false");
- if(presentation?.display!==undefined){const text=document.createElement("span");text.setAttribute("data-mention-text","");text.append(...children);chip.append(text);}
+ // Screen readers read the display text (`::before`); the stored pieces are hidden from them only.
+ if(attributes?.display!==undefined){const text=document.createElement("span");text.setAttribute("data-mention-text","");text.setAttribute("aria-hidden","true");text.append(...children);chip.append(text);}
  else chip.append(...children);
  return chip;
 }

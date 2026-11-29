@@ -34,34 +34,61 @@ export interface RichMentionChipPresentation {readonly attributes:readonly {read
 
 export const richMentionDisplayAttribute="data-mention-display";
 export const richMentionTextAttribute="data-mention-text";
-/** Shows the display text of decorated chips and hides their stored pieces (layout only). */
-export const richMentionDisplayStyles=`.${richMentionClass}[${richMentionDisplayAttribute}]::before{content:attr(${richMentionDisplayAttribute})}.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}]{font-size:0;letter-spacing:0}`;
+/**
+ * Shows the display text of decorated chips and collapses their stored pieces to zero font size
+ * (also overriding inline absolute sizes inside them), so the stored text stays laid out.
+ */
+export const richMentionDisplayStyles=`.${richMentionClass}[${richMentionDisplayAttribute}]::before{content:attr(${richMentionDisplayAttribute})}.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}],.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}] *{font-size:0!important;letter-spacing:0!important}`;
 
 const classToken=/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/,dataKey=/^[a-z][a-z0-9-]{0,31}$/;
+const attributeName=/^(?:class|title|data-mention-(?:kind|id|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
 const forbidden=/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 const encoder=new TextEncoder();
 const plainValue=(value:unknown):value is string=>typeof value==="string"&&!forbidden.test(value)&&encoder.encode(value).length<=256&&[...value].every(scalar=>scalar.length===2||scalar.charCodeAt(0)<0xd800||scalar.charCodeAt(0)>0xdfff);
-const plain=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
-
+/** The only attribute names a chip can carry; emitters check every name again before output. */
+export function isRichMentionChipAttributeName(name:unknown):name is string{return typeof name==="string"&&attributeName.test(name);}
+/**
+ * Read the own data properties of a plain object exactly once. Accessors, symbols and exotic
+ * prototypes are refused, so a getter or Proxy cannot answer differently later.
+ */
+function snapshot(value:unknown,keys:readonly string[]|undefined):Map<string,unknown>|undefined{
+ if(!value||typeof value!=="object"||Array.isArray(value))return undefined;
+ const prototype=Object.getPrototypeOf(value);if(prototype!==Object.prototype&&prototype!==null)return undefined;
+ const out=new Map<string,unknown>();
+ for(const key of Reflect.ownKeys(value)){
+  if(typeof key!=="string"||keys&&!keys.includes(key))return undefined;
+  const descriptor=Object.getOwnPropertyDescriptor(value,key);
+  if(!descriptor||!("value" in descriptor))return undefined;
+  out.set(key,descriptor.value);
+ }
+ return out;
+}
 /** Admit the optional hook option itself (a function or undefined). */
 export function requireRichMentionRenderer(value:unknown):RichMentionRenderer|undefined{
  if(value!==undefined&&typeof value!=="function")throw new TypeError("mentionPresentation must be a function");
  return value as RichMentionRenderer|undefined;
 }
-/** Strictly admit one hook result, or `undefined` when it is outside the contract. */
-function admit(value:unknown):RichMentionPresentation|undefined{
- if(!plain(value))return undefined;
- for(const key of Object.keys(value))if(!["text","title","classes","data"].includes(key))return undefined;
- const {text,title,classes,data}=value;
+interface Admitted {readonly text:string|undefined;readonly title:string|undefined;readonly classes:readonly string[];readonly data:readonly (readonly [string,string])[]}
+/** Strictly admit one hook result into a fresh frozen copy of checked primitives, or `undefined`. */
+function admit(value:unknown):Admitted|undefined{
+ const fields=snapshot(value,["text","title","classes","data"]);if(!fields)return undefined;
+ const text=fields.get("text"),title=fields.get("title"),classes=fields.get("classes"),data=fields.get("data");
  if(text!==undefined&&!isRichMentionLabel(text))return undefined;
  if(title!==undefined&&!isRichMentionLabel(title))return undefined;
- if(classes!==undefined&&(!Array.isArray(classes)||classes.length>8||!classes.every(token=>typeof token==="string"&&classToken.test(token))))return undefined;
- if(data!==undefined){
-  if(!plain(data))return undefined;
-  const entries=Object.entries(data);
-  if(entries.length>8||!entries.every(([key,entry])=>dataKey.test(key)&&plainValue(entry)))return undefined;
+ let tokens:string[]=[];
+ if(classes!==undefined){
+  if(!Array.isArray(classes))return undefined;
+  const length=classes.length;if(typeof length!=="number"||length>8)return undefined;
+  tokens=Array.from({length},(_,index)=>classes[index] as unknown) as string[];
+  if(!tokens.every(token=>typeof token==="string"&&classToken.test(token)))return undefined;
  }
- return value as RichMentionPresentation;
+ let entries:[string,string][]=[];
+ if(data!==undefined){
+  const map=snapshot(data,undefined);if(!map||map.size>8)return undefined;
+  entries=[...map].map(([key,entry])=>[key,entry as string]);
+  if(!entries.every(([key,entry])=>dataKey.test(key)&&plainValue(entry)))return undefined;
+ }
+ return Object.freeze({text:text as string|undefined,title:title as string|undefined,classes:Object.freeze(tokens),data:Object.freeze(entries.map(entry=>Object.freeze(entry) as readonly [string,string]))});
 }
 /**
  * The chip presentation of one mention: the default attributes (`class`, `data-mention-kind`,
@@ -70,13 +97,14 @@ function admit(value:unknown):RichMentionPresentation|undefined{
  */
 export function richMentionChipPresentation(mention:RichMention,renderer?:RichMentionRenderer):RichMentionChipPresentation{
  const base=mentionChipAttributes(mention);
- let custom:RichMentionPresentation|undefined;
+ let custom:Admitted|undefined;
  if(renderer){try{custom=admit(renderer(Object.freeze({kind:mention.kind,id:mention.id,label:mention.label})));}catch{custom=undefined;}}
  if(!custom)return Object.freeze({attributes:base,display:undefined});
- const extra=[...new Set(custom.classes??[])].filter(token=>token!==richMentionClass);
+ const extra=[...new Set(custom.classes)].filter(token=>token!==richMentionClass);
  const attributes=base.map(attribute=>attribute.name==="class"&&extra.length?{name:"class",value:[attribute.value,...extra].join(" ")}:attribute);
  if(custom.text!==undefined)attributes.push({name:richMentionDisplayAttribute,value:custom.text});
  if(custom.title!==undefined)attributes.push({name:"title",value:custom.title});
- for(const [key,value] of Object.entries(custom.data??{}).sort(([a],[b])=>a<b?-1:a>b?1:0))attributes.push({name:`data-mention-host-${key}`,value});
+ for(const [key,value] of [...custom.data].sort(([a],[b])=>a<b?-1:a>b?1:0))attributes.push({name:`data-mention-host-${key}`,value});
+ if(!attributes.every(attribute=>isRichMentionChipAttributeName(attribute.name)))return Object.freeze({attributes:base,display:undefined});
  return Object.freeze({attributes:Object.freeze(attributes.map(attribute=>Object.freeze({...attribute}))),display:custom.text});
 }

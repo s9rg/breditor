@@ -928,8 +928,11 @@ mountMentions(editor, {feeds: [
   exactly one grapheme (an astral or ZWJ emoji sequence or a combining sequence
   counts as one; at most 32 UTF-16 units), contains no white space, control,
   separator, surrogate, private-use or format character (ZWJ inside a sequence is
-  allowed), is unique among the feeds and is never the slash-command trigger
-  `/`. A static list must already fit the feed's kinds. One feed set per editing
+  allowed only between two pictographs, combining marks only after a base), is
+  unique among the feeds and is never the slash-command trigger `/`. A
+  multi-scalar trigger (emoji or combining sequence) opens its menu only when the
+  whole sequence arrives in one `insertText` input; a dead-key or IME composition
+  cancels instead, as for every trigger. A static list must already fit the feed's kinds. One feed set per editing
   surface (`This editing surface already has mentions`).
 - **Routing.** Each feed runs its own typed-trigger session, so it has its own
   menu root (`data-breditor-mention data-mention-trigger="#"`), its own provider
@@ -964,7 +967,9 @@ is an optional render option of the local and shared DOM editors (and the SDK
 editors, which forward render options) and of `renderStaticDocument`. It is
 called per chip with a frozen copy of the stored `{kind, id, label}` and is
 sanitized (`richMentionChipPresentation`): `text` and `title` follow the label
-grammar (1–256 UTF-8 bytes, no controls, bidi controls or edge white space),
+grammar (1–256 UTF-8 bytes, no controls, bidi controls or edge white space; the
+hook result is copied once into frozen primitives, accessors and exotic objects
+are refused, and every attribute name is checked again when emitted),
 `classes` are at most 8 tokens `[A-Za-z_][A-Za-z0-9_-]{0,63}`, and `data` is at
 most 8 keys `[a-z][a-z0-9-]{0,31}` emitted as `data-mention-host-<key>`. Any other
 field, a hook that throws or a value out of domain leaves that chip at its
@@ -977,7 +982,7 @@ non-editable island, Backspace deleting it whole, search, copy and interchange
 are unchanged). Display `text` adds `data-mention-display="…"` and wraps the
 stored pieces in one `<span data-mention-text>`; `richMentionDisplayStyles`
 (injected by the live editors and by the static wrapper when used) collapses that
-span to zero font size (still laid out, so every engine steps the caret over the chip as one unit) and shows the display text with `::before`. Without the stylesheet (for
+span to zero font size (also over inline absolute sizes inside it; still laid out, so every engine steps the caret over the chip as one unit) and shows the display text with `::before`. The stored pieces carry `aria-hidden="true"`, so screen readers announce only the display text (generated `::before` content is part of the accessible name in current Chromium, Firefox and Safari; not verified with real screen readers). Without the stylesheet (for
 example in a static fragment) the stored `@label` shows.
 
 ### Rendering

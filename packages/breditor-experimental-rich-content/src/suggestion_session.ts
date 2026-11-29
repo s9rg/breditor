@@ -48,12 +48,20 @@ export interface RichSuggestionOptions<I,E> {
 }
 /** One open session's validated trigger and caret, read from the newest Rust view. */
 export interface RichSuggestionCheck {readonly view:RichEditorView<RichSelectionPolicy>;readonly model:RichPresentationModel;readonly caret:number;readonly affinity:"before"|"after";readonly query:string}
+/** Shared state of several sessions over one surface (mention feeds): session ids and the surface ARIA owner. */
+export interface RichSuggestionCoordination {
+ nextSession():number;
+ /** Open: take the surface combobox attributes for `owner`'s listbox. Close: restore them only if `owner` still holds them. */
+ aria(open:boolean,owner:object,list:string):void;
+}
 /** What a concrete menu (slash, mention) plugs into the shared session. */
 export interface RichSuggestionSpec<I extends {readonly id:string;readonly label:string;readonly description?:string},E> {
  /** One trigger grapheme (one or more UTF-16 units) typed at a block start or after whitespace. */
  readonly trigger:string;
  /** Extra dataset entries on the menu root (for example the mention feed's trigger). */
  readonly rootData?:Readonly<Record<string,string>>;
+ /** Optional coordination with sibling sessions on the same surface. */
+ readonly coordination?:RichSuggestionCoordination;
  /** Dataset keys: menu root, status line, option index and option identity. */
  readonly attributes:{readonly root:string;readonly status:string;readonly index:string;readonly item:string};
  /** DOM id prefix of the listbox and its options. */
@@ -174,7 +182,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   if(!node||!isProse(node)||model.parents.get(id(node))?.type==="breditor/image")return;
   const mark=this.#spec.trigger,value=text(node),caret=Number(selection.focus.offset),start=caret-mark.length;
   if(!Number.isSafeInteger(caret)||start<0||value.slice(start,caret)!==mark||start>0&&!space.test(value[start-1]!))return;
-  const session:Session<I>={id:++this.#counter,trigger:Object.freeze({block:id(node),start,prefix:value.slice(0,start)}),query:"",items:[],active:0,loading:false,error:null,generation:0,abort:undefined};
+  const session:Session<I>={id:this.#spec.coordination?this.#spec.coordination.nextSession():++this.#counter,trigger:Object.freeze({block:id(node),start,prefix:value.slice(0,start)}),query:"",items:[],active:0,loading:false,error:null,generation:0,abort:undefined};
   this.#session=session;this.#lastCancel=null;this.#setAria(true);
   const check=this.#check(session.trigger);if(!check.ok){this.cancel(check.reason);return;}
   this.#request(session,check);
@@ -246,6 +254,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   try{this.#options.onCancel?.(reason);}catch(error){this.#report(error);}
  }
  #setAria(open:boolean):void{
+  if(this.#spec.coordination){this.#spec.coordination.aria(open,this,this.#list.id);return;}
   const surface=this.#host.surface,names=["aria-autocomplete","aria-controls","aria-expanded","aria-activedescendant"];
   if(open){for(const name of names)if(!this.#aria.has(name))this.#aria.set(name,surface.getAttribute(name));surface.setAttribute("aria-autocomplete","list");surface.setAttribute("aria-controls",this.#list.id);surface.setAttribute("aria-expanded","true");return;}
   for(const [name,value] of this.#aria)if(value===null)surface.removeAttribute(name);else surface.setAttribute(name,value);this.#aria.clear();

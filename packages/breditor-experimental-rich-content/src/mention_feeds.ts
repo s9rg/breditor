@@ -14,7 +14,7 @@
  * label in one Undo step. A provider may only offer the kinds its feed declares.
  */
 import {isRichMentionId,isRichMentionKind,isRichMentionLabel,richMentionKinds,type RichMention,type RichMentionKind} from "./mention.js";
-import {RichSuggestionSession,type RichSuggestionCancelReason,type RichSuggestionContext,type RichSuggestionHost,type RichSuggestionOptions,type RichSuggestionProviderRequest,type RichSuggestionRun,type RichSuggestionSpec,type RichSuggestionState} from "./suggestion_session.js";
+import {RichSuggestionSession,type RichSuggestionCancelReason,type RichSuggestionContext,type RichSuggestionHost,type RichSuggestionOptions,type RichSuggestionProviderRequest,type RichSuggestionRun,type RichSuggestionSpec,type RichSuggestionState,type RichSuggestionCoordination} from "./suggestion_session.js";
 
 /** One host entity offered by a menu. `label` (without `@`) is stored as the mention's snapshot. */
 export interface RichMentionSuggestion {
@@ -26,7 +26,11 @@ export interface RichMentionSuggestion {
 export type RichMentionProvider=readonly RichMentionSuggestion[]|((query:string,request:RichSuggestionProviderRequest)=>readonly RichMentionSuggestion[]|Promise<readonly RichMentionSuggestion[]>);
 /** One host-declared trigger and its own suggestion source. */
 export interface RichMentionFeed {
- /** Exactly one grapheme, typed at a block start or after white space. Not `/`, not white space. */
+ /**
+  * Exactly one grapheme, typed at a block start or after white space. Not `/`, not white space.
+  * A multi-scalar trigger (emoji or combining sequence) opens the menu only when the whole
+  * sequence arrives in one `insertText` input; a dead-key or IME composition cancels instead.
+  */
  readonly trigger:string;
  /** Closed kinds this feed may insert (non-empty, unique). Suggestions of another kind are refused. */
  readonly kinds:readonly RichMentionKind[];
@@ -41,6 +45,9 @@ export const richDefaultMentionTrigger="@";
 const maxFeeds=8;
 // White space, controls, surrogates, private use and separators. ZWJ (U+200D) is admitted inside emoji sequences only.
 const refusedScalar=/[\p{White_Space}\p{Cc}\p{Cs}\p{Co}\p{Z}]|(?!\u200D)\p{Cf}/u;
+// ZWJ and combining marks only inside real sequences: never first, and a ZWJ joins two pictographs
+// (the left one may end in a variation selector or skin-tone modifier).
+const brokenSequence=/^[\p{M}\u200D]|\u200D(?!\p{Extended_Pictographic})|(?<![\p{Extended_Pictographic}\p{M}\u{1F3FB}-\u{1F3FF}])\u200D/u;
 function graphemeCount(value:string):number{
  const Segmenter=(Intl as unknown as {Segmenter?:new(locale?:string,options?:{granularity:"grapheme"})=>{segment(input:string):Iterable<unknown>}}).Segmenter;
  if(Segmenter){let count=0;for(const _ of new Segmenter(undefined,{granularity:"grapheme"}).segment(value))count++;return count;}
@@ -48,7 +55,7 @@ function graphemeCount(value:string):number{
 }
 /** Admit one trigger: exactly one grapheme (at most 32 UTF-16 units) without white space or controls. */
 export function requireRichMentionTrigger(value:unknown):string{
- if(typeof value!=="string"||!value||value.length>32||refusedScalar.test(value)||graphemeCount(value)!==1)throw new TypeError("A mention trigger is exactly one grapheme without white space or control characters");
+ if(typeof value!=="string"||!value||value.length>32||refusedScalar.test(value)||brokenSequence.test(value)||graphemeCount(value)!==1)throw new TypeError("A mention trigger is exactly one grapheme without white space or control characters");
  if(value===richSlashCommandTrigger)throw new TypeError("A mention trigger cannot be the slash-command trigger /");
  return value;
 }
@@ -110,10 +117,10 @@ export interface RichMentionOption {readonly id:string;readonly label:string;rea
  * The typed-trigger spec of one feed. `execute` publishes the chosen entity (local `insertMention`
  * or shared `insert_mention`); everything else (menu strings, admission, ranking) is common.
  */
-export function richMentionFeedSpec<E>(feed:RichMentionFeed,execute:(item:RichMentionOption,run:RichSuggestionRun)=>E):RichSuggestionSpec<RichMentionOption,E>{
+export function richMentionFeedSpec<E>(feed:RichMentionFeed,execute:(item:RichMentionOption,run:RichSuggestionRun)=>E,coordination?:RichSuggestionCoordination):RichSuggestionSpec<RichMentionOption,E>{
  const kinds=new Set<string>(feed.kinds);
  return Object.freeze({
-  trigger:feed.trigger,rootData:Object.freeze({mentionTrigger:feed.trigger}),
+  trigger:feed.trigger,rootData:Object.freeze({mentionTrigger:feed.trigger}),...(coordination?{coordination}:{}),
   attributes:Object.freeze({root:"breditorMention",status:"mentionStatus",index:"mentionIndex",item:"mentionItem"}),idPrefix:"breditor-mention",
   // Duplicate mounting is refused per surface by the feed set (`RichMentionMenus`), not per feed.
   surfaces:new WeakSet<HTMLElement>(),
@@ -147,6 +154,22 @@ export class RichMentionMenus<E> {
  constructor(host:RichSuggestionHost,options:Omit<RichSuggestionOptions<RichMentionOption,E>,"items">,feeds:readonly RichMentionFeed[],execute:(item:RichMentionOption,run:RichSuggestionRun)=>E){
   if(registry.has(host.surface))throw Error(mentionMessages.duplicate);
   const sessions:{feed:RichMentionFeed;session:RichSuggestionSession<RichMentionOption,E>}[]=[];
+  // One session-id sequence and one owner of the surface combobox ARIA for every feed: a feed that
+  // closes after another feed opened never restores attributes over the open one.
+  const surface=host.surface,names=["aria-autocomplete","aria-controls","aria-expanded","aria-activedescendant"],saved=new Map<string,string|null>();
+  let counter=0,owner:object|undefined;
+  const coordination:RichSuggestionCoordination=Object.freeze({
+   nextSession:()=>++counter,
+   aria(open:boolean,who:object,list:string):void{
+    if(open){
+     if(owner===undefined)for(const name of names)saved.set(name,surface.getAttribute(name));
+     owner=who;surface.removeAttribute("aria-activedescendant");surface.setAttribute("aria-autocomplete","list");surface.setAttribute("aria-controls",list);surface.setAttribute("aria-expanded","true");return;
+    }
+    if(owner!==who)return;
+    for(const [name,value] of saved)if(value===null)surface.removeAttribute(name);else surface.setAttribute(name,value);
+    saved.clear();owner=undefined;
+   },
+  });
   try{
    feeds.forEach((feed,index)=>{
     const onCancel=(reason:RichSuggestionCancelReason):void=>{this.#last=index;options.onCancel?.(reason);};
@@ -154,7 +177,7 @@ export class RichMentionMenus<E> {
     const label=feed.label??options.label;
     // Providers see and return plain suggestions; the session admits them into menu options.
     const own={...options,items:feed.items as unknown as RichSuggestionOptions<RichMentionOption,E>["items"],onCancel,onOpen,...(label!==undefined?{label}:{})};
-    sessions.push({feed,session:new RichSuggestionSession<RichMentionOption,E>(host,own,richMentionFeedSpec(feed,execute))});
+    sessions.push({feed,session:new RichSuggestionSession<RichMentionOption,E>(host,own,richMentionFeedSpec(feed,execute,coordination))});
    });
   }catch(error){for(const {session} of sessions)session.dispose();throw error;}
   this.#sessions=Object.freeze(sessions);this.#surface=host.surface;registry.add(host.surface);

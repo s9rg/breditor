@@ -103,7 +103,9 @@ test("host-declared # feed inserts a tag through one guarded insert_mention; pee
  for(const pane of ["#a","#b"]){
   const chip=page.locator(`${pane} span.breditor-mention[data-mention-id="t-build"]`);
   await expect(chip).toHaveAttribute("data-mention-display","#build");await expect(chip).toHaveAttribute("title","Tag build");
-  expect(await chip.evaluate(element=>[getComputedStyle(element,"::before").content,element.textContent])).toEqual(['"#build"',"@build"]);
+  // Firefox reports the declared `attr(...)` value for the computed `::before` content.
+  const [before,text]=await chip.evaluate(element=>[getComputedStyle(element,"::before").content,element.textContent]);
+  expect(['"#build"',"attr(data-mention-display)"]).toContain(before);expect(text).toBe("@build");
  }
  const undone=await page.evaluate(async()=>{const t=window.v4;t.a.undo();await t.synchronize();return t.runs(t.b,"tail");});
  expect(undone).toEqual([["Tail #bu",null,null]]);

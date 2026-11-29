@@ -9,7 +9,7 @@ import {createRichSlashCommands} from "../src/slash_command_items.js";
 import {mountRichSlashCommands} from "../src/slash_command_session.js";
 import {encodeMentionIntent,groupMentionRuns,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,requireRichMention} from "../src/mention.js";
 import {filterRichMentionSuggestions,mountRichMentions,requireRichMentionFeeds,requireRichMentionSuggestions,requireRichMentionTrigger,type RichMentionOptions,type RichMentionSuggestion} from "../src/mention_session.js";
-import {requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,type RichMentionRenderer} from "../src/mention_presentation.js";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,type RichMentionRenderer} from "../src/mention_presentation.js";
 import {createStandardRichInlinePresentationV1} from "../src/standard_inline_v1.js";
 import type {FormatLiteral,RichCommand,RichCoreEditor,RichSelection,RichView,RichWasmModule} from "../src/core.js";
 import {compileStandardRichProfileV4} from "../index.js";
@@ -207,7 +207,7 @@ describe("host-declared mention trigger feeds",()=>{
   expect(requireRichMentionTrigger("#")).toBe("#");expect(requireRichMentionTrigger("+")).toBe("+");
   // Multi-unit graphemes are one trigger: an astral symbol, a ZWJ emoji sequence and a combining sequence.
   for(const trigger of ["🏷","🏷️","👩‍💻","é"])expect(requireRichMentionTrigger(trigger)).toBe(trigger);
-  for(const bad of ["","##","ab"," "," ","　","\t","\n","​"," ","\u0007","\ud800",1,null])expect(()=>requireRichMentionTrigger(bad),String(bad)).toThrow(TypeError);
+  for(const bad of ["\u0301","\u200d","\u200d👩","👩\u200d","a\u200d","","##","ab"," "," ","　","\t","\n","​"," ","\u0007","\ud800",1,null])expect(()=>requireRichMentionTrigger(bad),String(bad)).toThrow(TypeError);
   expect(()=>requireRichMentionTrigger("/")).toThrow("slash-command trigger");
   expect(()=>requireRichMentionFeeds({feeds:[feed("#"),feed("#",{kinds:["user"]})]})).toThrow("Duplicate mention trigger #");
   expect(()=>requireRichMentionFeeds({items:tags,feeds:[feed("#")]})).toThrow("either");
@@ -260,6 +260,19 @@ describe("host-declared mention trigger feeds",()=>{
   expect(t.mentions.state().items).toEqual([]);
   key(t.dom,"Escape");expect(requests.at(-1)!.signal.aborted).toBe(true);
  });
+ it("shares session ids and the surface ARIA owner across feeds",()=>{
+  const t=setup("",{items:undefined,feeds:[{trigger:"@",kinds:["user","page"],items:users},{trigger:"#",kinds:["tag"],items:tags}]});
+  t.dom.surface.setAttribute("aria-expanded","false");
+  const [at,hash]=[...document.querySelectorAll<HTMLElement>("[data-breditor-mention] [role=listbox]")];
+  type(t.dom,"#");const first=t.mentions.state().session;expect(t.dom.surface.getAttribute("aria-controls")).toBe(hash!.id);
+  // One input that ends the # query and types @: the @ feed opens before the # feed closes, and the
+  // closing # feed must not restore the surface attributes over the open @ menu.
+  t.dom.surface.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertText",data:" @",bubbles:true,cancelable:true}));
+  expect(t.mentions.state()).toMatchObject({open:true,feed:"@"});expect(t.mentions.state().session).toBeGreaterThan(first!);
+  expect(t.dom.surface.getAttribute("aria-controls")).toBe(at!.id);expect(t.dom.surface.getAttribute("aria-expanded")).toBe("true");
+  key(t.dom,"Escape");
+  expect(t.dom.surface.hasAttribute("aria-controls")).toBe(false);expect(t.dom.surface.getAttribute("aria-expanded")).toBe("false");
+ });
  it("allows one feed set per surface and releases it on dispose",()=>{
   const t=setup();
   expect(()=>mountRichMentions(t.dom,{feeds:[{trigger:"#",kinds:["tag"],items:tags}]})).toThrow("already has mentions");
@@ -281,6 +294,22 @@ describe("mention presentation hook",()=>{
   for(const bad of [{text:""},{text:" x"},{text:"a\nb"},{title:"<‮>"},{classes:["a b"]},{classes:["\"x"]},{classes:Array(9).fill("a")},{data:{"on-click":"x","Bad":"y"}},{data:{style:"a\u0000"}},{href:"https://x"},{style:"color:red"},"text",[],Object.create({text:"x"})])
    expect(richMentionChipPresentation(m,()=>bad as never),JSON.stringify(bad)).toEqual({attributes:base,display:undefined});
   expect(richMentionChipPresentation(m,()=>{throw Error("host bug");})).toEqual({attributes:base,display:undefined});
+  // Accessors and Proxies cannot answer one value to the check and another to the emitter.
+  const evil="x onload=alert(1) y";
+  let reads=0;const getter={get text(){return reads++?evil:"#bug";}};
+  expect(richMentionChipPresentation(m,()=>getter)).toEqual({attributes:base,display:undefined});
+  let flips=0;
+  const flipping=new Proxy({text:"#bug",classes:["ok"],data:{tone:"blue"}},{getOwnPropertyDescriptor(target,key){const d=Reflect.getOwnPropertyDescriptor(target,key)!;return flips++>2?{...d,value:evil}:d;},get(){return evil;}});
+  const proxied=richMentionChipPresentation(m,()=>flipping as never);
+  expect(proxied.display).toBe("#bug");expect(JSON.stringify(proxied)).not.toContain("onload");
+  const keys=new Proxy({tone:"blue"},{ownKeys(){return [evil];},getOwnPropertyDescriptor(){return {value:"v",writable:true,enumerable:true,configurable:true};}});
+  expect(richMentionChipPresentation(m,()=>({data:keys}) as never)).toEqual({attributes:base,display:undefined});
+  let length=0;const classes=new Proxy(["ok"],{get(target,key){if(key==="length")return length++?99:1;return key==="0"&&length>1?evil:Reflect.get(target,key);}});
+  const copied=richMentionChipPresentation(m,()=>({classes}) as never);
+  expect(copied.attributes[0]).toEqual({name:"class",value:"breditor-mention ok"});
+  expect(renderStaticDocument(documentJson([run("@bug",[tagged])]),{fragment:true,mentionPresentation:()=>flipping as never})).not.toContain("onload");
+  expect(isRichMentionChipAttributeName("data-mention-host-tone")).toBe(true);
+  for(const name of [evil,"onclick","style","data-mention-host-","data-x"])expect(isRichMentionChipAttributeName(name)).toBe(false);
   expect(()=>requireRichMentionRenderer("x")).toThrow(TypeError);
  });
  it("decorates live chips without changing their text, offsets or caret placement",()=>{
@@ -302,7 +331,7 @@ describe("mention presentation hook",()=>{
   for(const chip of surface.querySelectorAll(".breditor-mention"))chip.removeAttribute("contenteditable");
   const fragment=renderStaticDocument(documentJson(runs),{fragment:true,mentionPresentation:decorate});
   const host=document.createElement("div");host.innerHTML=fragment;expect(host.querySelector("p")!.innerHTML).toBe(surface.querySelector("p")!.innerHTML);
-  expect(host.querySelector(".breditor-mention")!.outerHTML).toBe('<span class="breditor-mention tag-chip" data-mention-kind="tag" data-mention-id="t-1" data-mention-display="#bug" title="Tag bug" data-mention-host-tone="blue"><span data-mention-text="">@b<strong data-rich-format="breditor/strong">ug</strong></span></span>');
+  expect(host.querySelector(".breditor-mention")!.outerHTML).toBe('<span class="breditor-mention tag-chip" data-mention-kind="tag" data-mention-id="t-1" data-mention-display="#bug" title="Tag bug" data-mention-host-tone="blue"><span data-mention-text="" aria-hidden="true">@b<strong data-rich-format="breditor/strong">ug</strong></span></span>');
   expect(fragment).not.toContain("<style");
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${richMentionDisplayStyles}</style>`);
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:()=>({title:"x"})})).not.toContain("data-breditor-mentions");
