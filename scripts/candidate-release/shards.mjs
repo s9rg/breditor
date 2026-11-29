@@ -1,6 +1,7 @@
 /** Qualification ranges and their build dependencies from the full candidate plan. */
 import {nativeColdCaseIds} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds} from "../reconciled-packet-recovery-plan.mjs";
+import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
 const activationHostedBuilds = ["native-suggestion-room-host", "native-handover-activation-host-build"];
 const jointHandoverBuilds = [...activationHostedBuilds, "joint-handover-cohort-host"];
 const localMetadataBuilds = ["native-suggestion-room-host"];
@@ -12,6 +13,11 @@ const roomInventoryBuilds = ["native-room-participant-inventory"];
 const serverInventoryBuilds = ["native-server-generation-inventory"];
 const segmentedHistoryBuilds = ["segmented-relay-native-host", "segmented-retained-native-host"];
 const editorBuilds = ["editor-build"];
+const scriptContractBuilds = [
+ ...editorBuilds, ...segmentedHistoryBuilds, ...roomInventoryBuilds, ...serverInventoryBuilds, ...completeHistoryBuilds,
+ ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
+ "functional-native-fixtures", "sdk-native-publication-fixture",
+];
 const completeHistoryPairs = [
  "complete-history-provider",
  "room-record-cut",
@@ -129,11 +135,12 @@ const boundaries = [
  ["installed-room-recovery-v2", "installed-room-operational-recovery-v2", roomInventoryBuilds],
  ["installed-archives-and-portable-relay", "portable-relay-legacy-handover"],
  ["installed-distribution", "installed-assets-comments-versions", ["installed-rich-interchange", "functional-native-fixtures"]],
- ["typescript-contracts", "readiness-inventory", [
-  ...editorBuilds, ...segmentedHistoryBuilds, ...roomInventoryBuilds, ...serverInventoryBuilds, ...completeHistoryBuilds,
-  ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
-  "functional-native-fixtures",
- ]],
+ ["typescript-contracts", "typescript-diagnostics-tests", editorBuilds],
+ ["script-contract-native-fixtures", "sdk-native-publication-fixture"],
+ ...candidateScriptContractGroups.map(({id},index)=>[
+  id, index===candidateScriptContractGroups.length-1?"readiness-inventory":id,
+  id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:scriptContractBuilds,
+ ]),
 ];
 const sdkPrerequisites = [
  "default-typescript-build",

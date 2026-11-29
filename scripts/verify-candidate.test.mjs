@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {basename,dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
 import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
@@ -600,26 +601,54 @@ test("dry run is cwd-independent and explicitly cannot imply V1 readiness",()=>{
  for(const args of [["--skip-tests"],["--functional","--functional"],["--help","--functional"]]){const bad=spawnSync(process.execPath,[script,...args],{encoding:"utf8"});assert.equal(bad.status,2);assert.equal(bad.stdout,"");}
  const help=spawnSync(process.execPath,[script,"--help"],{encoding:"utf8"});assert.equal(help.status,0);assert.match(help.stdout,/not V1 readiness/);
 });
-test("the full workspace script suite follows the Native producer stages",()=>{
+test("bounded jobs execute every workspace script test after its required producers",()=>{
  const full=candidateReleasePlan();
- for(const {checks} of [full,candidateReleasePlan({profile:"functional"}),candidateShardPlan(full,"typescript-contracts")]){
+ const profiles=[full,candidateReleasePlan({profile:"functional"})];
+ const testFiles=readdirSync(join(repository,"scripts")).filter(name=>name.endsWith(".test.mjs"))
+  .map(name=>"scripts/"+name).sort();
+ const scriptStageIds=new Set(candidateScriptContractGroups.map(group=>group.id));
+ for(const {checks} of profiles){
   const index=id=>checks.findIndex(check=>check.id===id);
-  const suite=checks[index("typescript-tests-and-script-contracts")];
+  assert.deepEqual(checks[index("typescript-workspace-tests")].args,["run","test","--workspaces","--if-present"]);
+  assert.deepEqual(checks[index("typescript-diagnostics-tests")].args,["run","test:diagnostics"]);
+  const scriptStages=checks.filter(check=>scriptStageIds.has(check.id));
+  assert.equal(scriptStages.length,scriptStageIds.size);
+  assert.deepEqual(scriptStages.flatMap(check=>check.args.slice(2)).sort(),testFiles);
+  for(const suite of scriptStages){
+   assert.deepEqual(suite.args.slice(0,2),["--test","--test-concurrency=2"]);
+   assert.ok(suite.args.length>=3&&suite.args.length<=26,suite.id);
+   assert.equal(suite.requiresSharedRuntime,true,suite.id);
+   assert.ok(index("typescript-diagnostics-tests")<index(suite.id));
+   assert.ok(index(suite.id)<index("readiness-inventory"));
+  }
+ }
+ assert.deepEqual(candidateShardPlan(full,"typescript-contracts").shard.stages,[
+  "typescript-workspace-tests","typescript-diagnostics-tests",
+ ]);
+ for(const {id} of candidateScriptContractGroups){
+  const {checks,shard}=candidateShardPlan(full,id);
+  const index=stageId=>checks.findIndex(check=>check.id===stageId);
+  const suite=checks[index(id)];
+  if(id!=="script-contracts-record-cut-snapshot"){
+   for(const producer of ["paired-shared-runtime","editor-build","native-room-participant-inventory",
+    "native-complete-image-cohort","selected-delivery-native-host","server-packet-inspection-native-host",
+    "functional-native-fixtures","sdk-native-publication-fixture"]){
+    assert.ok(index(producer)>=0&&index(producer)<index(id),producer);
+   }
+   assert.equal(checks[index("sdk-native-publication-fixture")].args[0],"scripts/build-sdk-native-publication.mjs");
+   assert.equal(shard.stages.filter(stageId=>scriptStageIds.has(stageId)).length,1);
+   continue;
+  }
   const snapshot=checks[index("record-cut-snapshot-fixture")];
-  assert.deepEqual(suite.args,["test"]);
-  assert.equal(suite.requiresSharedRuntime,true);
   assert.equal(snapshot.requiresSharedRuntime,true);
   assert.equal(index(snapshot.id)+1,index(suite.id));
+  assert.ok(index("native-complete-image-cohort")>=0&&index("native-complete-image-cohort")<index(snapshot.id));
   const fixtureDirectory=snapshot.args[1];
   assert.equal(suite.env.BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE,join(repository,fixtureDirectory));
+  assert.deepEqual(suite.args.slice(2),["scripts/record-cut-snapshot.test.mjs"]);
   assert.deepEqual(snapshot.artifacts,["cut.archive","selection.json"].map(file=>({
    path:fixtureDirectory+"/"+file,fresh:true,
   })));
-  for(const id of ["paired-shared-runtime","editor-build","native-room-participant-inventory",
-   "native-complete-image-cohort","selected-delivery-native-host","server-packet-inspection-native-host","functional-native-fixtures"]){
-   assert.ok(index(id)>=0&&index(id)<index(suite.id),id);
-  }
-  assert.ok(index(suite.id)<index("readiness-inventory"));
  }
 });
 test("candidate commands that pin normal shared Wasm receive the current paired build receipt",()=>{

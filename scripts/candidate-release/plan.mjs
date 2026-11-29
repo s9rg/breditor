@@ -17,6 +17,8 @@ import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection
 import {metadataReconciliationHostReceipt} from "./metadata-reconciliation-hosts.mjs";
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
+import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
+import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
 export const deferredFunctionalGates=Object.freeze([
  "default-package-release-matrix","installed-editor-browser-matrix","shared-browser-matrix",
@@ -876,12 +878,15 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("installed-text-review-and-readers","check-suggestion-text-rebase-installed.mjs",[executable("suggestions_functional"),executable("suggestion_revisions_functional")]),
   script("installed-formatting-review-and-readers","check-suggestion-format-rebase-installed.mjs",[executable("suggestions_functional"),executable("suggestion_revisions_functional")]),
   script("installed-assets-comments-versions","check-review-assets-installed.mjs",[executable("review_assets_functional")]),
-  // The workspace script tests consume source-bound Native executables and fixture reports.
+  stage("typescript-workspace-tests",npm,["run","test","--workspaces","--if-present"]),
+  stage("typescript-diagnostics-tests",npm,["run","test:diagnostics"]),
+  script("sdk-native-publication-fixture","build-sdk-native-publication.mjs",["--release"],[{path:nativePublicationBuildReport,fresh:true}],2100000),
   withSharedRuntime(script("record-cut-snapshot-fixture","prepare-record-cut-snapshot.mjs",[recordCutSnapshotDirectory],
    ["cut.archive","selection.json"].map(file=>({path:recordCutSnapshotDirectory+"/"+file,fresh:true})))),
-  withSharedRuntime(stage("typescript-tests-and-script-contracts",npm,["test"],{
-   BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory),
-  },[],10800000)),
+  // Script tests use the source-bound Native fixtures and paired compilation.
+  ...candidateScriptContractGroups.map(({id,files})=>withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],
+   id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{},
+   [],14400000))),
   script("readiness-inventory","check-v1-readiness.mjs",["--json"]),
  ];
  if(profile!=="functional")checks.push(

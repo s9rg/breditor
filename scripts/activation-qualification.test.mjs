@@ -24,6 +24,13 @@ import {candidateCoverage} from "./check-candidate-coverage.mjs";
 import {verifyHostedActivationArtifact} from "./check-hosted-activation-artifact.mjs";
 
 const handoverHost = "target/handover-activation-native/release/examples/native_handover_activation_sdk_functional";
+function isolateFixtureRuntimeReceipt(t) {
+ const inherited = process.env[sharedRuntimeReceiptVariable];
+ delete process.env[sharedRuntimeReceiptVariable];
+ t.after(() => {
+  if (inherited !== undefined) process.env[sharedRuntimeReceiptVariable] = inherited;
+ });
+}
 const handoverReport = "target/handover-native-activation-native-build.json";
 const wasm = "target/promoted-shared-web/breditor_shared_bg.wasm";
 const hostInputs = [
@@ -160,6 +167,7 @@ test("both candidate profiles place the Native receipt build before metadata con
 });
 
 test("metadata fixtures refuse a stale Native receipt, a replaced binary and a partial receipt pair", t => {
+ isolateFixtureRuntimeReceipt(t);
  const {root, directory} = fixture(t);
  const source = sourceEvidence(root);
  const native = verifyNativeSuggestionBuild(root, source);
@@ -182,6 +190,7 @@ test("metadata fixtures refuse a stale Native receipt, a replaced binary and a p
 });
 
 test("an independent fixture uses only the copied receipt pinned by its launcher", t => {
+ isolateFixtureRuntimeReceipt(t);
  const {root, directory} = fixture(t);
  const consumer = join(directory, "consumer");
  mkdirSync(consumer);

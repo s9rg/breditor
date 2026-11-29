@@ -358,7 +358,7 @@ test("a setup failure still has a retained commit and runner outcome report",()=
   copyFileSync(new URL("./summarize-candidate-run.mjs",import.meta.url),join(cwd,"scripts/summarize-candidate-run.mjs"));
   const summary=join(cwd,"summary.md");
   const result=spawnSync("bash",["-ec",row.run],{
-   cwd,encoding:"utf8",env:{...process.env,GITHUB_SHA:sha,CANDIDATE_PROFILE:"full",RUNNER_OS:"Linux",RUNNER_ARCH:"X64",
+   cwd,encoding:"utf8",env:{...process.env,GITHUB_SHA:sha,CANDIDATE_PROFILE:"full",CANDIDATE_SHARD:"none",RUNNER_OS:"Linux",RUNNER_ARCH:"X64",
     GITHUB_STEP_SUMMARY:summary,GITHUB_REPOSITORY:"s9rg/breditor",GITHUB_EVENT_NAME:"workflow_dispatch",
     GITHUB_WORKFLOW_REF:"s9rg/breditor/.github/workflows/candidate-qualification.yml@refs/heads/main",
     GITHUB_RUN_ID:"1234",GITHUB_RUN_ATTEMPT:"2",

@@ -215,9 +215,12 @@ bounded summary of failing TAP test numbers and known source locations.
 List shard names with `node scripts/verify-candidate.mjs --help`. For a GitHub
 Actions dispatch, select `full` and enter the name in the `shard` field.
 Run it locally with `node scripts/verify-candidate.mjs --shard <name>` and
-add `--dry-run` to inspect its checks. The `typescript-contracts` shard
-captures a seven-family record cut from its own native fixtures before running
-the workspace tests. Use `none` to run the complete plan in one job.
+add `--dry-run` to inspect its checks. The `typescript-contracts` shard runs
+the workspace and diagnostics tests. The `script-contracts-*` shards cover
+every script test file in groups of up to 24, with separate jobs for the
+long-running joint recovery checks. The record-cut snapshot shard captures a
+seven-family record cut before running its script tests. Use `none` to run
+the complete plan in one job.
 
 In the exact clean candidate checkout, run
 `node scripts/check-candidate-coverage.mjs <result.json>...` over downloaded
