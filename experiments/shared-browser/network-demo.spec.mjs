@@ -103,6 +103,8 @@ test("independent offline writers keep exact journals across a relay and page re
    mounted.select({kind:"text",anchor:point,focus:point});
   },{key,block});
   await writer.keyboard.insertText(text);
+  await expect.poll(()=>writer.evaluate(
+   key=>window.breditorNetworkDemo.peers[key].session.core.documentJson(),key)).toContain(text);
  }
  await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xy🙂");
  await expect(bob.locator('#b [data-rich-text="p"]')).toHaveText("a🙂b");
