@@ -33,7 +33,11 @@ export function Article({documentJson}:{documentJson:string}){
 
 `BreditorStaticDocument` is pure. It has no effects, refs or state, so `renderToString`,
 streaming SSR and React Server Components can render it. Its output is identical,
-byte for byte, to the vanilla string with the default wrapper.
+byte for byte, to the vanilla string with the default wrapper. Under a nonce-based
+`style-src`, a server render must pass the response nonce as `options.nonce`, because only the
+browser can read `<meta property="csp-nonce">`. Browsers hide `nonce` attributes, so React's
+development build may warn about a hydration mismatch here. Production hydration keeps the
+server markup.
 
 ### Input
 
@@ -173,7 +177,12 @@ inline recipe table equals `createStandardRichInlinePresentationV1(...).recipesO
   explicit opt-in and is always reported. Nothing is passed through raw.
 
 Hosts that insert the string themselves, with `innerHTML` or a template's raw HTML binding,
-should insert only the renderer's own output, unmodified.
+should insert only the renderer's own output, unmodified. Under
+`require-trusted-types-for 'script'`, use `renderStaticDocumentTrustedContents`. It returns
+the same markup as `TrustedHTML` from the `breditor-static-html` policy. It is exported from
+both `@breditor/editor` and `@breditor/editor/static`. Under a nonce-based `style-src`, pass
+`nonce` so the emitted print, legal-list and code-color `<style>` elements apply. See
+[Content Security Policy](CONTENT_SECURITY_POLICY.md).
 
 ## Limits and what is not covered
 

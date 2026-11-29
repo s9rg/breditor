@@ -14,6 +14,7 @@
  * `@breditor/experimental-rich-content/rendering` (re-exported from the browser presentation module), the same canonicalizer the live editor uses. Style
  * attributes appear only as values computed from bounded integers.
  */
+import {publishedStyleNonce,trustStaticRendererHtml,type StaticTrustedHtml} from "./static_trusted_html.js";
 import {
  compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,isCanonicalLanguageTagV1,isImageLinkHrefV1,imageLinkRenderAttributesV1,
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
@@ -84,6 +85,11 @@ export interface StaticRenderOptions {
  /** Color syntax in labeled code blocks using the bounded live editor language set. */
  codeHighlighting?:boolean;
  /**
+  * Content Security Policy nonce copied onto each emitted `<style>` (print, legal lists, code colors, mentions),
+  * so a nonce-based `style-src` admits them. Base64/base64url characters only. Omitted: no attribute.
+  */
+ nonce?:string;
+ /**
   * Optional V4 mention chip decoration, the same hook and sanitizer as the live
   * `mentionPresentation` option (display text, title, class tokens, `data-mention-host-*`). The chip
   * text stays the stored `@label`; display text adds `data-mention-display` and wraps the stored
@@ -137,16 +143,37 @@ export function renderStaticDocumentContents(document:unknown,options:Omit<Stati
  return renderContents(document,options,true).html;
 }
 
+/** The ` nonce="…"` attribute text, or "" when no nonce is configured. */
+function staticStyleNonce(nonce:unknown):string {
+ if(nonce===undefined||nonce==="")return "";
+ if(typeof nonce!=="string"||!/^[A-Za-z0-9+/_-]{1,256}={0,2}$/.test(nonce))throw new TypeError("nonce must be a base64 or base64url string");
+ return ` nonce="${nonce}"`;
+}
+
+/**
+ * Renders the inner static markup (as `renderStaticDocumentContents`) and returns it as `TrustedHTML`
+ * from the `breditor-static-html` policy when the realm enforces Trusted Types, otherwise as the same
+ * string (server rendering, older engines, or a host policy that refuses the name and handles strings
+ * with its own `default` policy). In a browser, `nonce` defaults to `<meta property="csp-nonce">`.
+ */
+export function renderStaticDocumentTrustedContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):StaticTrustedHtml|string {
+ // An empty explicit nonce means "none given", like the live stylesheets: the meta carrier still applies.
+ const nonce=options.nonce!==undefined&&options.nonce!==""?options.nonce:publishedStyleNonce();
+ return trustStaticRendererHtml(renderStaticDocumentContents(document,nonce===undefined?options:{...options,nonce}));
+}
+export {staticTrustedTypesPolicyName,type StaticTrustedHtml} from "./static_trusted_html.js";
+
 function renderContents(document:unknown,options:StaticRenderOptions,includeStyles:boolean):StaticRenderResult {
  const renderer=new Renderer(options,includeStyles);
  const root=renderer.admit(document);
  renderer.legal(root);
  const body=renderer.render(root);
+ const nonce=staticStyleNonce(options.nonce);
  const style=includeStyles?[
-  renderer.print?`<style data-breditor-print="">${richPrintStyles(renderer.print)}</style>`:"",
-  options.legalListNumbering===true?`<style data-breditor-legal-lists="">${richLegalListStyles}</style>`:"",
-  renderer.hasCodeColors?`<style data-breditor-code-highlighting="">${staticCodeHighlightingStyles}</style>`:"",
-  renderer.hasMentionDisplay?`<style data-breditor-mentions="">${richMentionDisplayStyles}</style>`:"",
+  renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
+  options.legalListNumbering===true?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
+  renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
+  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${richMentionDisplayStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }

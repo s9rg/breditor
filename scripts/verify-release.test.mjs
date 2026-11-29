@@ -21,7 +21,8 @@ test("the plan covers each release boundary in a safe build order", () => {
     "gate-tests", "rust-format", "rust-lint", "rust-tests", "rust-docs",
     "wasm-target-tests", "package-consumers", "typescript-tests", "diagnostics-tests", "typescript-types",
     "browser-test-types", "demo-test-types", "wasm-abi",
-    "demo-production", "production-size", "browser-matrix", "demo-matrix", "diff-whitespace",
+    "demo-production", "production-size", "browser-matrix", "demo-matrix",
+    "csp-test-types", "csp-runtimes", "csp-build", "csp-matrix", "diff-whitespace",
   ]);
   assert.equal(checks.find(check => check.id === "demo-matrix").env.BREDITOR_RELEASE_DEMO_PREVIEW, "1");
   for (const id of ["rust-lint", "rust-tests", "rust-docs"]) {
@@ -48,7 +49,7 @@ test("all successful stages run sequentially from the repository without a shell
     assert.equal(command, check.command);
     assert.equal(options.cwd, repository);
     assert.equal(options.shell, false);
-    if (["browser-matrix", "demo-matrix"].includes(check.id)) {
+    if (["browser-matrix", "demo-matrix", "csp-matrix"].includes(check.id)) {
       const listing = args.includes("--list");
       assert.deepEqual(args, [...check.args, ...(listing ? ["--list", "--reporter=json"] : ["--reporter=line,json"])]);
       const project = "chromium";
@@ -65,7 +66,7 @@ test("all successful stages run sequentially from the repository without a shell
     return { status: 0 };
   }, (message) => reports.push(message)), 0);
   assert.equal(calls, checks.length);
-  assert.match(reports.at(-1), /all 18 gates passed/);
+  assert.match(reports.at(-1), /all 22 gates passed/);
   assert.match(reports.at(-1), /for default packages/);
   assert.match(reports.at(-1), /opt-in nested lists, physical input and nested budget acceptance are not qualified/);
 });

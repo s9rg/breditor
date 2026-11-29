@@ -4,6 +4,7 @@
 // guarded native change (local `dropText`, shared `replace_text_range` batch) at the planned
 // revision. The browser never mutates the editable DOM: every drop over the surface is prevented.
 // Drops from elsewhere go through the host's ordinary paste path; files keep the file path.
+import {createRichStyleElement} from "./style_element.js";
 import {isText,type ElementNode,type RichPresentationModel} from "./model.js";
 import {readTarget} from "./selection.js";
 import type {FormatLiteral,RichDocumentSelection,RichPoint,RichSelection} from "./core.js";
@@ -158,7 +159,7 @@ export interface RichTextDrag {readonly cursor:HTMLDivElement;dispose():void}
 export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  const surface=port.surface,d=surface.ownerDocument;
  const layer=d.createElement("div");layer.className="breditor-text-drag";
- const style=d.createElement("style");style.textContent=richTextDragStyles;
+ const style=createRichStyleElement(d,richTextDragStyles);
  const cursor=d.createElement("div");cursor.className="breditor-text-drop-cursor";cursor.hidden=true;cursor.setAttribute("aria-hidden","true");cursor.setAttribute("inert","");
  layer.append(style,cursor);port.anchor.before(layer);
  // A drag is "internal" only when its DataTransfer carries this mount's private type. A flag would
