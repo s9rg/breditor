@@ -1,5 +1,8 @@
 import {test,expect} from "@playwright/test";
 import {reloadInstalledEditor} from "./reload-installed-editor.mjs";
+import {retainRichStartupFailures} from "./rich-startup-diagnostics.mjs";
+
+retainRichStartupFailures(test);
 const ready=async(page,mode,natural,extra="")=>{await page.goto(`/general-range.html?mode=${mode}&history=${natural?"typing":"explicit"}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready");};
 const document=page=>page.evaluate(()=>window.generalRange.a.view().documentJson);
 const history=(page,redo=false)=>page.evaluate(redo=>window.generalRange.history(redo),redo);

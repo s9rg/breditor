@@ -1,5 +1,8 @@
 import {test,expect} from "@playwright/test";
 import {reloadInstalledEditor} from "./reload-installed-editor.mjs";
+import {retainRichStartupFailures} from "./rich-startup-diagnostics.mjs";
+
+retainRichStartupFailures(test);
 const ready=async(page,mode)=>{await page.goto(`/layout-visual.html?mode=${mode}&structural&history=typing`);await expect(page.locator("#ready")).toHaveText("Ready");};
 const doc=page=>page.evaluate(()=>window.layoutVisual.a.view().documentJson);
 const select=(page,block,offset=0)=>page.evaluate(({block,offset})=>{const t=window.layoutVisual;t.select(t.range(block,offset));},{block,offset});
