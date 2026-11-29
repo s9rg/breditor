@@ -142,26 +142,48 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
   geometry.scroller.scrollTop=geometry.scroller.scrollTop+delta;paintIndicator(measure());
  };
  const contentY=(event:MouseEvent):number=>(event.clientY-content.getBoundingClientRect().top)/scale;
+ const stopDrag=():void=>{
+  const active=drag;
+  if(!active)return;
+  drag=undefined;
+  root.removeAttribute("data-dragging");
+  if(root.hasPointerCapture(active.pointer))root.releasePointerCapture(active.pointer);
+ };
  root.addEventListener("mousedown",event=>event.preventDefault(),{signal});
  root.addEventListener("pointerdown",event=>{
   // Keep focus and the selection in the editor: the minimap only scrolls.
-  event.preventDefault();if(closed||!scale||!built||event.button!==0)return;
+  event.preventDefault();if(closed||drag||!scale||!built||event.button!==0)return;
   const geometry=measure(),y=contentY(event),inside=y>=geometry.viewTop&&y<=geometry.viewTop+geometry.viewHeight;
   drag={pointer:event.pointerId,offset:inside?y-geometry.viewTop:Math.min(geometry.viewHeight,geometry.contentHeight)/2};
   try{root.setPointerCapture?.(event.pointerId);}catch{/* Synthetic or already released pointer. */}
   root.toggleAttribute("data-dragging",true);if(!inside)scrollTo(y-drag.offset);
  },{signal});
  root.addEventListener("pointermove",event=>{if(!drag||event.pointerId!==drag.pointer||!scale)return;event.preventDefault();scrollTo(contentY(event)-drag.offset);},{signal});
- const end=(event:PointerEvent):void=>{if(!drag||event.pointerId!==drag.pointer)return;drag=undefined;root.removeAttribute("data-dragging");try{root.releasePointerCapture?.(event.pointerId);}catch{/* Already released. */}};
- root.addEventListener("pointerup",end,{signal});root.addEventListener("pointercancel",end,{signal});
+ const end=(event:PointerEvent):void=>{if(event.pointerId===drag?.pointer)stopDrag();};
+ root.addEventListener("pointerup",end,{signal});
+ root.addEventListener("pointercancel",end,{signal});
+ root.addEventListener("lostpointercapture",end,{signal});
  const resize=realm.ResizeObserver?new realm.ResizeObserver(()=>refresh()):undefined;resize?.observe(root);
  signal.addEventListener("abort",()=>controller.dispose(),{once:true});
  const controller:RichMinimapController={
   element:root,get visible(){return visible;},
-  setVisible(on){if(closed||visible===on)return;visible=on;root.hidden=!on;if(on){lastBuild=-Infinity;refresh();}else{content.replaceChildren();scale=0;built=undefined;}},
+  setVisible(on){
+   if(closed||visible===on)return;
+   visible=on;
+   root.hidden=!on;
+   if(on){
+    lastBuild=-Infinity;
+    refresh();
+   }else{
+    stopDrag();
+    content.replaceChildren();
+    scale=0;
+    built=undefined;
+   }
+  },
   refresh,track,
   dispose(){
-   if(closed)return;closed=true;resize?.disconnect();
+   if(closed)return;closed=true;stopDrag();resize?.disconnect();
    if(buildFrame!==undefined)window.cancelAnimationFrame(buildFrame);if(trackFrame!==undefined)window.cancelAnimationFrame(trackFrame);if(buildTimer!==undefined)window.clearTimeout(buildTimer);
    buildFrame=trackFrame=buildTimer=undefined;root.remove();
   },

@@ -264,3 +264,38 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  await expect(page.locator("[data-breditor-minimap]")).toHaveCount(0);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });
+
+for(const reason of ["pointer capture is lost","the minimap is hidden"]){
+ test(`a minimap drag ends when ${reason}`,async({page})=>{
+  await page.setViewportSize({width:1000,height:300});
+  await mountMinimap(page);
+  const minimap=page.locator("[data-breditor-minimap]");
+  const indicator=minimap.locator(".breditor-minimap-viewport");
+  const viewport=()=>indicator.evaluate(element=>element.dataset.viewTop);
+  const dragMarker="data-dragging";
+  await expect(indicator).toBeVisible();
+  await page.evaluate(()=>window.scrollTo(0,window.editor.surface.offsetTop+100));
+  await expect.poll(async()=>Number(await viewport())).toBeGreaterThan(0);
+  await minimap.evaluate(element=>{
+   element.addEventListener("pointerdown",event=>{window.minimapPointer=event.pointerId;},{once:true});
+  });
+  const marker=await indicator.boundingBox(),map=await minimap.boundingBox();
+  const x=marker.x+marker.width/2,y=marker.y+marker.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await expect(minimap).toHaveAttribute(dragMarker,"");
+  await page.mouse.move(x+1,y);
+  const before=await viewport();
+  expect(await minimap.evaluate(element=>element.hasPointerCapture(window.minimapPointer))).toBe(true);
+  if(reason==="pointer capture is lost"){
+   await minimap.evaluate(element=>element.releasePointerCapture(window.minimapPointer));
+  }else{
+   await page.evaluate(()=>{window.aids.setMinimap(false);window.aids.setMinimap(true);});
+   await expect(indicator).toBeVisible();
+  }
+  await page.mouse.move(x,map.y+2);
+  await expect(minimap).not.toHaveAttribute(dragMarker,"");
+  expect(await viewport()).toBe(before);
+  await page.mouse.up();
+ });
+}
