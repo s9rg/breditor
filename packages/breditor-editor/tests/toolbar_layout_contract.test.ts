@@ -2,6 +2,8 @@ import {afterEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
 import {planRichToolbarLayout,type RichToolbarLayout} from "../../breditor-experimental-rich-content/src/toolbar_layout.js";
 import type {ToolbarControl} from "../../breditor-experimental-rich-content/src/actions.js";
+import type {RichControlPanelPort} from "../../breditor-experimental-rich-content/src/toolbar_control_view.js";
+import {createSpecialCharacterCatalog,mountSpecialCharacterPicker} from "../../breditor-experimental-rich-content/src/special_characters.js";
 import type {RichCoreEditor,RichView,RichSelection,RichCommand} from "../../breditor-experimental-rich-content/src/core.js";
 import {SharedDomEditor} from "../../breditor-collaboration/src/controller.js";
 import {SharedRichEditor} from "../../breditor-collaboration/src/core.js";
@@ -12,7 +14,7 @@ const point=(block:string,offset:string)=>({block,offset,affinity:"after" as con
 const range:RichSelection={kind:"text",anchor:point("a","0"),focus:point("a","3")};
 const element=(type:string,block:string,children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":block},children});
 const documentJson=JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/toolbar-layout",version:1},schemaFingerprint:"native fixture",root:element("document","root",[element("paragraph","a",[{kind:"text",text:"seed",formats:[]}])])});
-type Spec={id:string;label:string;shortcut?:string;type?:"text"|"number";fields?:{id:string;label:string;type:"text"|"select";options?:{value:string;label:string}[]}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
+type Spec={id:string;label:string;shortcut?:string;panel?:(body:HTMLElement,port:RichControlPanelPort)=>void;type?:"text"|"number";fields?:{id:string;label:string;type:"text"|"select";options?:{value:string;label:string}[]}[];enabled:(selection:RichSelection|null)=>boolean;pressed?:(state:{bold:boolean;italic:boolean|"mixed"})=>boolean|"mixed"};
 const baseSpecs:Spec[]=[
  {id:"undo",label:"Undo",enabled:()=>false},
  {id:"redo",label:"Redo",enabled:()=>true},
@@ -29,7 +31,7 @@ function fixture(mode:"local"|"shared",toolbarLayout:RichToolbarLayout|undefined
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[]} as unknown as RichView);
  const ran=(id:string)=>{calls.push(id);if(id==="bold")state.bold=!state.bold;revision++;};
  if(!host.isConnected)document.body.append(host);
- const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.type?{type:spec.type}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
+ const shape=(spec:Spec)=>({id:spec.id,label:spec.label,...(spec.shortcut?{shortcut:spec.shortcut}:{}),...(spec.type?{type:spec.type}:{}),...(spec.panel?{panel:spec.panel}:{}),...(spec.fields?{fields:spec.fields}:{}),read:()=>({kind:"unset" as const,...(spec.pressed?{pressed:spec.pressed(state)}:{})})});
  const layout={...(toolbarLayout?{toolbarLayout}:{}),...(extra.toolbarContainer?{toolbarContainer:extra.toolbarContainer}:{})};
  if(mode==="local"){
   const core={view,execute:vi.fn((command:RichCommand&{id?:string})=>{if(command.kind==="setSelection"){selection=command.selection;revision++;return "selection";}ran(command.id!);return "content";}),dispose:vi.fn()} as unknown as RichCoreEditor;
@@ -233,9 +235,33 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    expect(container.contains(toolbar)).toBe(true);expect(toolbar.querySelectorAll(":scope>.breditor-toolbar-row>[data-rich-control],:scope>.breditor-toolbar-row>[data-shared-control]")).toHaveLength(0);
    f.dom.focus();expect(key(f.dom.surface,{key:"F10",altKey:true}).defaultPrevented).toBe(true);
    expect(document.activeElement).toBe(groupButton(toolbar,"text"));
-   // The roving stop moves; Alt+F10 follows it. With the first group disabled it lands on the next one.
+   // The roving stop moves and Alt+F10 follows it.
    key(groupButton(toolbar,"text"),{key:"ArrowRight"});f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(groupButton(toolbar,"edit"));
-   f.select(null);f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(groupButton(toolbar,"edit"));
+   key(groupButton(toolbar,"edit"),{key:"ArrowLeft"});expect(document.activeElement).toBe(groupButton(toolbar,"text"));
+   // Disabling the group that holds the stop (aria-disabled, every member off) skips to the next enabled item.
+   f.dom.focus();f.select(null);expect(groupButton(toolbar,"text").getAttribute("aria-disabled")).toBe("true");
+   key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(groupButton(toolbar,"edit"));
+   expect(f.errors).toEqual([]);
+  });
+  it(`${mode}: an external container: Alt+F10 skips a disabled single-field stop and never enters a panel`,()=>{
+   const container=document.createElement("aside");document.body.append(container);
+   const specs:Spec[]=[
+    {id:"chars",label:"Special characters",panel:(body,port)=>mountSpecialCharacterPicker(body,port,createSpecialCharacterCatalog()),enabled:()=>true},
+    {id:"alt",label:"Alt text",type:"text",enabled:s=>s?.kind==="text"},
+    {id:"table",label:"Insert table",enabled:()=>true}];
+   const f=fixture(mode,{items:["chars","alt","table"]},undefined,{specs,toolbarContainer:container}),toolbar=f.dom.toolbar;
+   const summary=toolbar.querySelector<HTMLElement>("summary")!,cell=toolbar.querySelector<HTMLElement>("[role=gridcell]")!,field=toolbar.querySelector<HTMLInputElement>("input[type=text]")!;
+   // The picker's first grid cell carries tabindex=0 inside its closed panel; it must never be the entry point.
+   expect(cell.tabIndex).toBe(0);
+   f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(summary);
+   key(summary,{key:"ArrowRight"});expect(document.activeElement).toBe(field);
+   f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(field);
+   // The panel open does not change the entry point either.
+   (summary.parentElement as HTMLDetailsElement).open=true;f.dom.focus();key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(field);
+   (summary.parentElement as HTMLDetailsElement).open=false;
+   // A disabled field (input.disabled) holding the stop is skipped: back to the first enabled item.
+   f.dom.focus();f.select(null);expect(field.disabled).toBe(true);
+   key(f.dom.surface,{key:"F10",altKey:true});expect(document.activeElement).toBe(summary);
    expect(f.errors).toEqual([]);
   });
   it(`${mode}: mounting and disposing an external toolbar re-splits the overflow without a resize event`,()=>{

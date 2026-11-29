@@ -177,7 +177,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   */
  mountToolbar(container:HTMLElement):RichExternalToolbar{
   this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
-  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();}});
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},...(this.#layout?{layoutStop:()=>this.#layout?.stop()}:{})});
   const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
   // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
   this.#external=mounted;this.#layout?.arrange();return mounted;

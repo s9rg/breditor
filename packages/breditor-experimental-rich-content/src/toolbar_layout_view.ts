@@ -27,6 +27,8 @@ export interface RichToolbarLayoutView {
  arrange():void;
  /** Opens every popup that holds control `id` (outermost first) without moving focus; false if none needed. */
  reveal(id:string):boolean;
+ /** The current top-level roving stop (a control's own stop, or a group / "Show more items" button), if any is enabled. */
+ stop():HTMLElement|undefined;
  state():RichToolbarLayoutState;
 }
 /** Scoped to laid-out coordinator toolbars. */
@@ -105,6 +107,8 @@ export function arrangeRichToolbar<C>(o:{
   const states=members.map(view=>view.state());
   return {enabled:states.some(state=>state.enabled),activation:states.some(state=>state.pressed===true)?"active":states.some(state=>state.pressed==="mixed")?"mixed":states.some(state=>state.pressed===false)?"inactive":"stateless"};
  };
+ // The last item the user focused keeps the stop while enabled; otherwise the first enabled item has it.
+ function currentStop(live=topStops().filter(enabled)):HTMLElement|undefined{return current&&live.includes(current)?current:live[0];}
  function update():void{
   if(signal.aborted)return;
   for(const popup of popups){
@@ -116,8 +120,7 @@ export function arrangeRichToolbar<C>(o:{
   for(const element of toolbar.querySelectorAll<HTMLElement>(".breditor-toolbar-separator"))element.setAttribute("aria-orientation",element.parentElement?.classList.contains("breditor-toolbar-popup")?"horizontal":"vertical");
   const stops=topStops(),live=stops.filter(enabled);
   const focused=d.activeElement as HTMLElement|null;if(focused&&live.includes(focused))current=focused;
-  // The last item the user focused keeps the stop while enabled; otherwise the first enabled item has it.
-  const stop=current&&live.includes(current)?current:live[0];
+  const stop=currentStop(live);
   for(const candidate of stops)candidate.tabIndex=candidate===stop?0:-1;
   for(const popup of popups)for(const stop of stopsIn(popup.popup))stop.tabIndex=-1;
   // A single-field control's stop is its field (Enter applies); its Apply button is not a second tab stop.
@@ -218,7 +221,7 @@ export function arrangeRichToolbar<C>(o:{
   for(const popup of chain)if(!open.has(popup))openPopup(popup,"none");
   return chain.length>0;
  }
- return {update,arrange,reveal,state(){
+ return {update,arrange,reveal,stop:()=>signal.aborted?undefined:currentStop(),state(){
   const groups:Record<string,Readonly<{enabled:boolean;activation:RichToolbarGroupActivation}>>={};
   for(const popup of popups)if(popup!==more)groups[popup.key]=Object.freeze(activation(popup.members));
   const overflow=more?[...more.popup.children].flatMap(element=>{const key=keys.get(element as HTMLElement);return key===undefined?[]:[key];}):[];
