@@ -717,7 +717,8 @@ class Renderer {
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
-    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="Task completed" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
+    const lead=node.children[0],label=lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join("").trim():"";
+    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label||"Task completed")}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;

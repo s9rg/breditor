@@ -1,6 +1,6 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
-import {cellKey,id,property,sourceCell,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
+import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
 import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHasRuby,type RichInlinePresentation} from "./inline_presentation.js";
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
@@ -12,7 +12,18 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
-export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}[data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}[data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}[data-breditor-rich] [data-task-list]{list-style:none;padding-left:12px}[data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;margin:8px 0}[data-breditor-rich] input[data-task-check]{width:18px;height:18px;margin:4px 0}[data-breditor-rich] [data-task-body]>:first-child{margin-top:0}[data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}[data-breditor-rich] details[data-rich-details]{border:1px solid #c9d8d2;border-radius:6px;margin:12px 0;padding:4px 12px}[data-breditor-rich] summary[data-rich-text]{font-weight:600;cursor:text;padding:4px 0}[data-breditor-rich] details[data-rich-details][open]>summary[data-rich-text]{border-bottom:1px solid #e3ece8;margin-bottom:4px}`;
+export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
+[data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
+[data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}
+[data-breditor-rich] [data-task-list]{list-style:none;padding-left:12px}
+[data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:var(--breditor-task-control-size,24px) minmax(0,1fr);gap:8px;margin:8px 0}
+[data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,24px);block-size:var(--breditor-task-control-size,24px);margin:4px 0}
+[data-breditor-rich] [data-task-body]>:first-child{margin-top:0}
+@media (pointer:coarse){[data-breditor-rich] [data-rich-task]{--breditor-task-control-size:44px}}
+[data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
+[data-breditor-rich] details[data-rich-details]{border:1px solid #c9d8d2;border-radius:6px;margin:12px 0;padding:4px 12px}
+[data-breditor-rich] summary[data-rich-text]{font-weight:600;cursor:text;padding:4px 0}
+[data-breditor-rich] details[data-rich-details][open]>summary[data-rich-text]{border-bottom:1px solid #e3ece8;margin-bottom:4px}`;
 export const richTableScrollStyles=`[data-rich-table-scroll]{max-inline-size:100%;contain:inline-size;overflow-x:auto}[data-rich-table-scroll-controls]{display:flex;justify-content:end;gap:4px}[data-rich-table-scroll-controls][hidden]{display:none}[data-rich-table-scroll-controls] button[aria-disabled=true]{opacity:.48;cursor:default}[data-rich-table-scroll-controls] button:focus-visible{outline:2px solid Highlight;outline-offset:2px}@media (pointer:coarse){[data-rich-table-scroll-controls] button{min-inline-size:44px;min-block-size:44px}}@media print{[data-rich-table-scroll]{contain:none;overflow:visible}[data-rich-table-scroll-controls]{display:none}}`;
 export interface AssetBinding {image:string;asset:string;generation:string}
 export interface RenderOptions {
@@ -172,7 +183,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
   if(node.type==="breditor/task-item"){
    const item=document.createElement("li");item.dataset["richBlock"]=id(node);item.dataset["richTask"]=id(node);
-   const check=document.createElement("input");check.type="checkbox";check.contentEditable="false";check.checked=property(node,"checked")===true;check.dataset["taskCheck"]=id(node);check.setAttribute("aria-label","Task completed");item.append(check);
+   const lead=node.children[0],label=lead?.kind==="element"?text(lead).trim():"";
+   const check=document.createElement("input");check.type="checkbox";check.contentEditable="false";check.checked=property(node,"checked")===true;check.dataset["taskCheck"]=id(node);
+   check.setAttribute("aria-label",label||"Task completed");item.append(check);
    const body=document.createElement("div");body.dataset["taskBody"]="";for(const child of node.children)body.append(flow(child));item.append(body);return item;
   }
   if(node.type==="breditor/details"){
