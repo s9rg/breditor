@@ -41,6 +41,10 @@ describe("shared formatting-productivity controls",()=>{
   expect(controls.map(c=>c.id).slice(-2)).toEqual(["named-styles","highlight-presets"]);
   const styles=controls.find(c=>c.id==="named-styles")!,highlights=controls.find(c=>c.id==="highlight-presets")!;
   expect(styles.fields?.[0]?.options?.map(o=>o.value)).toEqual(["big-red","remove"]);
+  // Only uniform bold: the author's own bold is not a partial big-red, so it reads unset and Remove is a no-op.
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
   // Bold is already uniform: only the missing color and size are set, in one dispatch.
   styles.run(context(owner,range),undefined,{preset:"big-red"});
   expect(owner.changeSelectionFormats).toHaveBeenCalledTimes(1);

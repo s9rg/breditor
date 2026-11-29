@@ -215,8 +215,13 @@ field and option labels (including `remove`) are localized through
 **State** is derived from Rust: each preset kind is read with the native
 `selectionFormatState` (covering a range, node and grid selection, or the
 caret's effective formats). A preset is *active* when every format it sets is
-uniform with exactly its value; *mixed* when one of its formats covers only part
-of the selection or a kind it sets has mixed values; otherwise inactive. The
+uniform with exactly its value; *mixed* when a kind it sets is natively mixed
+over the selection (a flag such as bold covers only part of it, or a value kind
+such as text color has more than one value or is partly unset); otherwise
+*inactive*. Fully carrying only some of a preset's formats while its other kinds
+are absent or carry other values is inactive, not mixed: text that is only bold
+under a bold + red + 24px preset reads inactive, and Remove leaves that bold
+alone. The
 dropdown reads `uniform` with the first active preset selected, `mixed` (with
 the mixed hint) when no preset is active but one is mixed, otherwise `unset`;
 `unavailable` (disabled) when no kind can be formatted there. Read-only owners
@@ -231,16 +236,25 @@ and a preset of the same kind replaces the value (one highlight replaces
 another). At a caret it sets the pending typing formats. Nothing is published
 when the selection already matches. Ineligible content inside a range (for
 example a non-text node) is handled by native selection coverage exactly like
-the standard format controls; a selection with no formattable text is
-unavailable and stays unchanged.
+the standard format controls: a range across an image formats the text around
+it and the caption text, never the image node itself. A selection with no
+formattable text (for example a node selection on an image without a caption)
+reads `unavailable`, disables both dropdowns and leaves the content unchanged.
 
 **Remove** (the remove choice) removes, for every preset of that group that is
 active or mixed, each kind it sets whose state matches the preset's value or is
 mixed — again as one `changeSelectionFormats` request and one Undo step. A kind
-uniformly carrying a different value (the author's own red text) is kept;
-because the native read reports only that a kind is mixed, not which values it
-holds, a mixed kind is removed as a whole. Nothing is published when no preset
-is present.
+uniformly carrying a different value (the author's own red text) is kept, and
+inactive presets contribute nothing, so Remove publishes nothing when no preset
+is active or mixed.
+
+> **Mixed value kinds are removed as a whole.** The native read reports only
+> that a value kind is mixed, not which values it holds. When a preset is
+> present (active or mixed) and one of its value kinds is mixed, Remove clears
+> that kind across the whole selection, including other values of the same kind
+> (for example the author's own blue text next to a red preset). Likewise a
+> partly present flag of a mixed preset is removed. Narrow the selection, or use
+> the individual standard controls, to keep such formats.
 
 **Interchange.** The result is ordinary typed formats, so it exports, reopens,
 replays from a checkpoint and merges exactly like formats applied with the
@@ -258,5 +272,7 @@ individual standard controls; reopening a document never needs the registry.
   (including the named-preset registry, state derivation, apply/remove intents
   and the local adapter) and `packages/breditor-editor/tests/shared_formatting_productivity.test.ts`.
 - Browser: `experiments/rich-browser/formatting-productivity.spec.mjs`,
-  `experiments/rich-browser/named-formatting-presets.spec.mjs` and
+  `experiments/rich-browser/named-formatting-presets.spec.mjs` (including
+  partial-preset text that reads inactive and a range and node selection over
+  an image) and
   `experiments/shared-browser/formatting-productivity.spec.mjs`.

@@ -214,6 +214,14 @@ describe("named formatting presets",()=>{
   // A different uniform value is not this preset.
   owner.states={[k.textColor]:{kind:"uniform",format:{type:k.textColor,properties:{[rgb]:1}}}};
   expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("inactive");
+  // Only bold, uniformly: one preset format fully matches and the others are absent. That is the author's
+  // own bold, not a partial preset, so the preset is inactive and Remove is a no-op.
+  owner.states={[k.strong]:{kind:"uniform",format:strong}};
+  expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("inactive");
+  expect(byId(owner,"named-styles").read()).toEqual({kind:"unset",values:{}});
+  expect(byId(owner,"named-styles").intent({preset:"remove"},range,false)).toBeNull();
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:true}};
+  expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("inactive");
   owner.states={[k.backgroundColor]:{kind:"mixed",presentEverywhere:true}};
   expect(byId(owner,"highlight-presets").read().kind).toBe("mixed");
   const unavailable=reader(Object.fromEntries(Object.values(k).map(kind=>[kind,{kind:"unavailable"}])));
@@ -244,5 +252,22 @@ describe("named formatting presets",()=>{
   const local=createFormattingProductivityToolbar(owner,presentation,{namedPresets}).find(c=>c.id==="highlight-presets")!;
   expect(local.fields?.[0]?.id).toBe("preset");
   expect(local.command({core:owner,model:{view:{selection:range,readOnly:false}},allocate:()=>"x"} as never,undefined,{preset:"marker-yellow"})).toEqual({kind:"changeSelectionFormats",data:{changes:[{kind:"set",formatsJson:JSON.stringify([yellow])}]}});
+ });
+ it("reads each distinct kind once per refresh and never reuses a stale reading",()=>{
+  const owner=reader({}),calls:string[]=[],base=owner.selectionFormatState!;
+  owner.selectionFormatState=(kind:string)=>{calls.push(kind);return base(kind);};
+  const highlights=byId(owner,"highlight-presets");
+  // enabled then read, as the controller refreshes: six presets over two kinds read each kind once.
+  expect(highlights.enabled(range,false)).toBe(true);
+  expect(highlights.read()).toEqual({kind:"unset",values:{}});
+  expect(calls).toEqual([k.backgroundColor,k.textColor]);
+  // The handoff is one-shot: a later read sees the new native state.
+  owner.states={[k.backgroundColor]:{kind:"uniform",format:yellow}};
+  expect(highlights.read()).toEqual({kind:"uniform",values:{preset:"marker-yellow"}});
+  expect(calls).toEqual([k.backgroundColor,k.textColor,k.backgroundColor,k.textColor]);
+  // An intent takes its own fresh snapshot.
+  highlights.enabled(range,false);owner.states={};calls.length=0;
+  expect(highlights.intent({preset:"remove"},range,false)).toBeNull();
+  expect(calls).toEqual([k.backgroundColor,k.textColor]);
  });
 });

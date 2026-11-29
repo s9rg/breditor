@@ -128,18 +128,18 @@ function sameFormat(a:FormatLiteral,b:FormatLiteral):boolean{
 function matches(state:RichInlineFormatState,format:FormatLiteral):boolean{
  return state.kind==="uniform"&&sameFormat(state.format,format)||state.kind==="mixed"&&state.presentEverywhere&&Object.keys(format.properties).length===0;
 }
-/** Part of the selection may carry this format: a partial flag or mixed values of the kind. */
-function partial(state:RichInlineFormatState,format:FormatLiteral):boolean{return matches(state,format)||state.kind==="mixed";}
 /**
  * Derive a preset's state from native per-kind reads: `active` when every format of the preset is uniform
- * with the preset's exact value across the selection (or the caret's effective formats), `mixed` when some
- * format is present on part of the selection or a kind it sets has mixed values, otherwise `inactive`.
+ * with the preset's exact value across the selection (or the caret's effective formats); `mixed` when a kind
+ * it sets is only partly present or has mixed values (native `mixed`); otherwise `inactive`. A selection that
+ * fully carries only some of the preset's formats while the others are absent (text that is only bold under
+ * a bold+red+24px preset) is `inactive`: those formats are the author's own, not a partial preset.
  */
 export function namedFormatPresetState(read:RichNamedPresetStateReader,preset:RichNamedFormatPreset):RichNamedPresetState{
  const states=preset.formats.map(format=>read(format.type));
  if(states.some(state=>state.kind==="unavailable"))return "unavailable";
  if(preset.formats.every((format,index)=>matches(states[index]!,format)))return "active";
- return preset.formats.some((format,index)=>partial(states[index]!,format))?"mixed":"inactive";
+ return preset.formats.some((format,index)=>states[index]!.kind==="mixed"&&!matches(states[index]!,format))?"mixed":"inactive";
 }
 /**
  * Apply: set every preset format the selection does not already carry exactly, removing the opposite
@@ -158,14 +158,17 @@ export function namedFormatPresetApplyChanges(read:RichNamedPresetStateReader,pr
 }
 /**
  * Remove: for every given preset that is active or mixed, remove each kind it sets whose state matches the
- * preset's value or is mixed. A kind uniformly carrying a different value (the author's own red text) is
- * kept. Empty when no preset is present.
+ * preset's value or is natively mixed. A kind uniformly carrying a different value (the author's own red
+ * text) is kept, and an inactive preset contributes nothing (Remove is a no-op over text that is only bold).
+ * Because the native read reports only that a value kind is mixed, not which values it holds, a mixed value
+ * kind of a present preset is removed as a whole, including other values of that kind in the selection.
+ * Empty when no preset is present.
  */
 export function namedFormatPresetRemoveChanges(read:RichNamedPresetStateReader,presets:readonly RichNamedFormatPreset[]):readonly StandardInlineChange[]{
  const kinds=new Set<string>();
  for(const preset of presets){
   const state=namedFormatPresetState(read,preset);if(state!=="active"&&state!=="mixed")continue;
-  for(const format of preset.formats)if(partial(read(format.type),format))kinds.add(format.type);
+  for(const format of preset.formats){const current=read(format.type);if(matches(current,format)||current.kind==="mixed")kinds.add(format.type);}
  }
  return [...kinds].sort().map(kind=>({kind:"remove",format:kind}));
 }

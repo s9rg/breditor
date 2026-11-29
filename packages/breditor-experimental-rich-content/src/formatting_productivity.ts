@@ -9,14 +9,14 @@
  * owner and `@breditor/collaboration` adapts the same specs to a shared owner. See
  * docs/FORMATTING_PRODUCTIVITY.md.
  */
-import type {FormatLiteral,RichSelection,RichSelectionFormatChange,RichSelectionFormatStateRead,RichSelectionPolicy} from "./core.js";
+import type {FormatLiteral,RichInlineFormatState,RichSelection,RichSelectionFormatChange,RichSelectionFormatStateRead,RichSelectionPolicy} from "./core.js";
 import type {ActionContext,ToolbarControl} from "./actions.js";
 import type {RichCommand} from "./commands.js";
 import {requireRichInlinePresentation,type RichInlinePresentation} from "./inline_presentation.js";
 import {standardInlineKindsV1} from "./standard_inline_v1.js";
 import {selectionFormatChanges,type StandardInlineChange} from "./standard_inline_controls.js";
 import type {RichControlAttachPort,RichControlPanelPort,RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
-import {createNamedFormatPresetRegistry,namedFormatPresetApplyChanges,namedFormatPresetRemoveChanges,namedFormatPresetState,RICH_NAMED_PRESET_REMOVE,type RichNamedFormatPreset,type RichNamedFormatPresetOptions} from "./named_format_presets.js";
+import {createNamedFormatPresetRegistry,namedFormatPresetApplyChanges,namedFormatPresetRemoveChanges,namedFormatPresetState,RICH_NAMED_PRESET_REMOVE,type RichNamedFormatPreset,type RichNamedFormatPresetOptions,type RichNamedPresetStateReader} from "./named_format_presets.js";
 import {createSpecialCharacterCatalog,mountSpecialCharacterPicker,type RichSpecialCharacterCatalog,type RichSpecialCharacterOptions} from "./special_characters.js";
 
 export type RichCaseChangeMode="upper"|"lower"|"title"|"cycle";
@@ -214,20 +214,29 @@ function painterSpec(core:RichProductivityReader,presentation:RichInlinePresenta
  * shows the first active preset (uniform), `mixed` when a preset is partly present, otherwise unset.
  */
 function presetSpec(core:RichProductivityReader,id:string,label:string,removeLabel:string,presets:readonly RichNamedFormatPreset[]):RichProductivityControlSpec{
- const read=(kind:string)=>core.selectionFormatState!(kind).state;
+ // Each distinct kind is read from Rust at most once per toolbar refresh: one Map serves every preset, and the
+ // reading computed by `enabled` is handed to the `read` the controller calls right after it (one-shot, so a
+ // later read never sees stale state). `intent` always takes its own fresh snapshot.
+ const snapshot=():RichNamedPresetStateReader=>{
+  const map=new Map<string,RichInlineFormatState>();
+  return kind=>{let state=map.get(kind);if(!state){state=core.selectionFormatState!(kind).state;map.set(kind,state);}return state;};
+ };
  const fields:readonly RichToolbarField[]=Object.freeze([Object.freeze({id:"preset",label,type:"select" as const,options:Object.freeze([...presets.map(preset=>Object.freeze({value:preset.id,label:preset.label})),Object.freeze({value:RICH_NAMED_PRESET_REMOVE,label:removeLabel})])})]);
- const reading=():RichToolbarReading=>{
-  const states=presets.map(preset=>namedFormatPresetState(read,preset));
+ const compute=():RichToolbarReading=>{
+  const read=snapshot(),states=presets.map(preset=>namedFormatPresetState(read,preset));
   if(states.every(state=>state==="unavailable"))return {kind:"unavailable",values:{}};
   const active=states.indexOf("active");
   if(active>=0)return {kind:"uniform",values:{preset:presets[active]!.id}};
   return {kind:states.includes("mixed")?"mixed":"unset",values:{}};
  };
+ let handoff:RichToolbarReading|undefined;
+ const reading=():RichToolbarReading=>{const value=handoff??compute();handoff=undefined;return value;};
  return {id,label,fields,mixedHint:"Part of the selection has one of these presets. Choose one to apply it to the whole selection, or remove it.",
   read:reading,
-  enabled:(selection,readOnly)=>!readOnly&&selection!==null&&selection.kind!=="document"&&reading().kind!=="unavailable",
+  enabled(selection,readOnly){handoff=undefined;if(readOnly||selection===null||selection.kind==="document")return false;handoff=compute();return handoff.kind!=="unavailable";},
   intent(values,selection,readOnly){
    if(readOnly||selection===null||selection.kind==="document")return null;
+   handoff=undefined;const read=snapshot();
    const choice=values["preset"]??"";
    if(!choice)throw new TypeError("Choose a named preset");
    let list:readonly StandardInlineChange[];
