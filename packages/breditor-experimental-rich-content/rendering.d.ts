@@ -32,6 +32,7 @@ export {prepareRichPlaceholder,validatePlaceholderOption,RichPlaceholderPresenta
 export * from "./dist/browser/input_rule_intent.js";
 export {mountRichBlockDragPort,richBlockDragStyles,type RichBlockDrag,type RichBlockDragOptions,type RichBlockDragPort} from "./dist/browser/block_drag.js";
 export * from "./dist/browser/block_move.js";
+export {mountRichTextDragPort,resolveRichTextDrop,richTextDropRuns,richMentionUnits,snapRichTextDropSource,snapRichTextDropTarget,richTextDropPoint,richTextDropEffect,richTextDragStyles,type RichTextDrag,type RichTextDragPort,type RichTextDrop,type RichTextDropEffect,type RichTextDropRejection,type RichTextDropResolution,type RichTextDropSource,type RichTextRun} from "./dist/browser/text_drag.js";
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty,type RichImageLinkRead} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
@@ -47,3 +48,5 @@ export * from "./dist/browser/formatting_productivity.js";
 export * from "./dist/browser/special_characters.js";
 export {richRubyExtensionName,richRubyFormat,richRubyAnnotationProperty,richRubyAnnotationMaxBytes,richRubyClass,richRubyStyles,richRubyBootstrapExtensionV1,richRubySharedExtensionV1,withRichRubyBootstrapV1,withRichRubySharedConfigurationV1,isRichRubyAnnotation,isRichRubyDeclaration,rubyAnnotationOf,rubyFormat,groupRubyRuns,createRubyElement,rubyGroupAt,rubyControls,rubyCommand,rubyToolbarControls,type RubyRun,type RubySegment,type RubyIntent,type RubyControl} from "./dist/browser/ruby.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
+export * from "./dist/browser/toolbar_layout.js";
+export {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView,type RichToolbarGroupActivation} from "./dist/browser/toolbar_layout_view.js";

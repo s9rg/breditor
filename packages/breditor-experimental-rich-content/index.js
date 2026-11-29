@@ -22,6 +22,7 @@ export {mountRichImageResize,richImageResizeCommit,clampRichImageDimension,scale
 export {createRichSlashCommands,filterRichSlashItems,standardRichSlashPicks} from "./dist/browser/slash_command_items.js";
 export {mountRichBlockDrag,mountRichBlockDragPort,richBlockDragStyles} from "./dist/browser/block_drag.js";
 export {resolveRichBlockMove,resolveRichBlockStep,richBlockDropTargets,richHandleBlock,richSelectionBlock,isMovableBlock} from "./dist/browser/block_move.js";
+export {mountRichTextDragPort,resolveRichTextDrop,richTextDropRuns,richMentionUnits,snapRichTextDropSource,snapRichTextDropTarget,richTextDropPoint,richTextDropEffect,richTextDragStyles} from "./dist/browser/text_drag.js";
 export {mountRichSlashCommands} from "./dist/browser/slash_command_session.js";
 export {RichSuggestionSession} from "./dist/browser/suggestion_session.js";
 export {mountRichMentions,requireRichMentionSuggestions,filterRichMentionSuggestions} from "./dist/browser/mention_session.js";
@@ -33,6 +34,8 @@ export {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBa
 export {richActiveShortcuts,richCoordinatorShortcuts,richControlShortcutChord,formatRichShortcut,detectRichShortcutPlatform,richShortcutGroups} from "./dist/browser/shortcut_registry.js";
 export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles} from "./dist/browser/external_toolbar.js";
 export {richShellUiStringsEn} from "./dist/browser/ui_locale_shell.js";
+export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
+export {richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
 export {mountRichSourceView} from "./dist/browser/source_view.js";
 export {mountRichAiTools} from "./dist/browser/ai_rewrite.js";
 export {mountRichLanguageCheck} from "./dist/browser/language_check.js";
@@ -82,7 +85,7 @@ export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBr
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4} from "./dist/browser/index.js";
 export {createFlowNavigationControls} from "./dist/browser/index.js";
-export {createFormattingProductivityToolbar,formattingProductivityControls,encodeCaseChangeIntent,createSpecialCharacterCatalog,filterSpecialCharacters,specialCharacterCode,mountSpecialCharacterPicker,richSpecialCharacterCategories,richSpecialCharacterStyles,RICH_SPECIAL_CHARACTER_MAX_CATEGORIES,RICH_SPECIAL_CHARACTER_MAX_CHARACTERS,richProductivityUiStringsEn} from "./dist/browser/index.js";
+export {createFormattingProductivityToolbar,formattingProductivityControls,encodeCaseChangeIntent,createSpecialCharacterCatalog,filterSpecialCharacters,specialCharacterCode,mountSpecialCharacterPicker,richSpecialCharacterCategories,richSpecialCharacterStyles,RICH_SPECIAL_CHARACTER_MAX_CATEGORIES,RICH_SPECIAL_CHARACTER_MAX_CHARACTERS,richProductivityUiStringsEn,createNamedFormatPresetRegistry,namedFormatPresetState,namedFormatPresetApplyChanges,namedFormatPresetRemoveChanges,richDefaultHighlightPresets,RICH_NAMED_PRESET_MAX_PER_GROUP,RICH_NAMED_PRESET_REMOVE} from "./dist/browser/index.js";
 export {createSelectionRichToolbarV1} from "./dist/browser/index.js";
 export {RichDocumentSessionStore} from "./dist/browser/index.js";
 
