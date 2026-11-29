@@ -384,12 +384,15 @@ snippets, YAML, unified diffs, psql/MySQL tables, CSV, hashtags, unclosed
 fences and log output. A changed rule is a new detector version.
 
 Cost. The detector runs synchronously inside the paste handler, so it is
-bounded: every line is cut to its first 4096 UTF-16 units before any test, and
-no pattern has two adjacent quantifiers that can match the same characters (the
-table delimiter row is tested trimmed, the emphasis letter requirement is a
-lookahead, and link text excludes `[`). The unit tests time adversarial
-256 KiB inputs (long whitespace runs in a delimiter row, unclosed emphasis and
-bracket runs).
+bounded: every line is cut to its first 4096 UTF-16 units before any test. The
+patterns found to backtrack quadratically were rewritten: the table delimiter
+row is tested trimmed with an unambiguous pattern, the emphasis letter
+requirement is a lookahead, a fence marker run must end where the run ends, and
+link text and targets exclude brackets. This is verified by measurement, not
+proven: the unit tests' "detector cost" block runs a 43-input review harness
+plus targeted cases (~256 KiB each, lines at the scan cap built from every
+delimiter and marker) through `detectMarkdownPaste`, and each must finish in
+under 250 ms.
 
 Conversion. A detected paste goes through the host's `importMarkdown` (the
 version-one dialect, its losses reported through `onInterchange` exactly like a
@@ -406,11 +409,15 @@ when text/plain is present. The chord matches `key` "v" or the physical
 `KeyV` code, so it also works on non-Latin layouts. Where the browser delivers
 a paste event for the chord (Chrome/Edge/Firefox on Windows and Linux) that
 event consumes the escape. Where it does not (Chrome and Safari on macOS), a
-task queued from the key press finds the escape unconsumed, disarms it and
-reads `navigator.clipboard.readText()`, which the browser may refuse, in which
-case nothing is pasted. The escape never outlives that task; any other key,
-releasing a modifier or leaving the surface also disarms it, so a later menu
-paste always detects normally. A toolbar or borrowed control bound to
+task queued from the key press finds the escape unconsumed and starts
+`navigator.clipboard.readText()`, which the browser may refuse, in which case
+nothing is pasted. The escape stays armed for the next paste event for at most
+500 ms after the chord: a paste event that still arrives in that window is
+pasted literally and the pending read's result is dropped, so the text is never
+pasted twice. Before the read starts, any other key, releasing a modifier or
+leaving the surface disarms the escape; once the window ends, a menu paste
+detects normally. A read that resolves after the window still pastes unless a
+paste event took over (a newer chord also drops it). A toolbar or borrowed control bound to
 `shift+v` keeps the chord. The shortcut registry lists the chord as
 `paste-plain` when enabled.
 

@@ -54,10 +54,14 @@ export interface MarkdownPasteHost {
  readonly signal:AbortSignal;
 }
 const MODIFIERS=new Set(["Shift","Control","Meta","OS"]);
+/** How long the plain-text escape waits for a paste event after the chord. */
+export const PLAIN_DEADLINE_MS=500;
 /** @internal One coordinator's paste mode, escape flag and notice. */
 export class MarkdownPasteSession {
  readonly enabled:boolean;
- #host:MarkdownPasteHost;#literal=0;#armed=0;#notice:HTMLDivElement|undefined;#shown:string|undefined;
+ // #literal: the armed escape's token; #reading: the token whose readText is in flight; #consumed: the newest
+ // token a paste event used.
+ #host:MarkdownPasteHost;#literal=0;#armed=0;#reading=0;#consumed=0;#notice:HTMLDivElement|undefined;#shown:string|undefined;
  constructor(enabled:boolean,host:MarkdownPasteHost){
   this.enabled=enabled;this.#host=host;
   // The live region exists, empty, from mount, so assistive technology tracks it before the first notice.
@@ -69,28 +73,44 @@ export class MarkdownPasteSession {
  /** Place the empty live region right after the status line; the coordinator calls this once it is in the DOM. */
  mount():void {if(this.#notice&&!this.#host.signal.aborted)this.#host.anchor.after(this.#notice);}
  /**
-  * Arm the one-shot escape on primary+Shift+V; any other non-modifier key disarms it. If no paste event has
-  * consumed the escape by the next task (Chrome and Safari on macOS deliver none for the chord), the session
-  * disarms and falls back to an explicit `navigator.clipboard.readText()`, passing the text to `paste`. The
-  * browser may refuse that read; a refusal pastes nothing.
+  * Arm the one-shot escape on primary+Shift+V; any other non-modifier key disarms it.
+  *
+  * The escape stays armed for the next paste event or until `PLAIN_DEADLINE_MS`, whichever comes first. If no
+  * paste event has consumed it by the next task (Chrome and Safari on macOS deliver none for the chord), the
+  * session also starts an explicit `navigator.clipboard.readText()` and passes its text to `paste`. A paste
+  * event that still arrives while the escape is armed is pasted literally and cancels that read, so the text
+  * is never pasted twice. The browser may refuse the read; a refusal pastes nothing.
   */
  keydown(event:KeyboardEvent,paste:(text:string)=>void):void {
   if(!this.enabled)return;
-  if(!isPastePlainChord(event)){if(!MODIFIERS.has(event.key))this.#literal=0;return;}
-  const token=++this.#armed,view=this.#host.anchor.ownerDocument.defaultView;this.#literal=token;
+  if(!isPastePlainChord(event)){if(!MODIFIERS.has(event.key))this.#disarm();return;}
+  const token=++this.#armed,view=this.#host.anchor.ownerDocument.defaultView;this.#literal=token;this.#reading=0;
   if(!view)return;
+  view.setTimeout(()=>{if(this.#literal===token){this.#literal=0;this.#reading=0;}},PLAIN_DEADLINE_MS);
   view.setTimeout(()=>{
-   if(this.#literal!==token||this.#host.signal.aborted)return;this.#literal=0;
+   if(this.#literal!==token||this.#host.signal.aborted)return;
    const clipboard=view.navigator.clipboard;if(typeof clipboard?.readText!=="function")return;
-   void clipboard.readText().then(text=>{if(!this.#host.signal.aborted&&text)paste(text);},()=>{/* Refused clipboard read: nothing was pasted. */});
+   this.#reading=token;
+   void clipboard.readText().then(text=>{
+    // A paste event (or a newer chord) took over this escape: its result is dropped.
+    if(this.#consumed>=token||this.#armed!==token||this.#host.signal.aborted)return;
+    if(this.#literal===token)this.#literal=0;if(this.#reading===token)this.#reading=0;
+    if(text)paste(text);
+   },()=>{if(this.#reading===token)this.#reading=0;/* Refused clipboard read: nothing was pasted. */});
   },0);
  }
- /** Releasing a modifier disarms a pending escape. */
- keyup(event:KeyboardEvent):void {if(MODIFIERS.has(event.key))this.#literal=0;}
- /** Leaving the surface disarms a pending escape. */
- blur():void {this.#literal=0;}
- /** Consume the escape for this paste event. */
- mode():ClipboardPlainTextMode {const literal=this.#literal!==0;this.#literal=0;return !this.enabled?"default":literal?"literal":"detect";}
+ /** Releasing a modifier disarms an escape whose clipboard fallback has not started. */
+ keyup(event:KeyboardEvent):void {if(MODIFIERS.has(event.key))this.#disarm();}
+ /** Leaving the surface disarms an escape whose clipboard fallback has not started. */
+ blur():void {this.#disarm();}
+ // Once the fallback read is in flight the escape stays armed until the deadline, so a late paste event
+ // cancels the read instead of being converted and then pasted a second time.
+ #disarm():void {if(this.#reading===0)this.#literal=0;}
+ /** Consume the escape for this paste event; a pending clipboard fallback for it is cancelled. */
+ mode():ClipboardPlainTextMode {
+  const literal=this.#literal;if(literal)this.#consumed=literal;this.#literal=0;this.#reading=0;
+  return !this.enabled?"default":literal?"literal":"detect";
+ }
  /** After the native paste was accepted. Builds the report, shows the notice and calls the host. */
  accepted(input:ClipboardInput,sourceRevision:string,revision:string,display:boolean,undo:(revision:string,plain:string)=>boolean):void {
   const detected=input.markdownPaste;if(!detected||this.#host.signal.aborted)return;

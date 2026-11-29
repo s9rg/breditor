@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {detectMarkdownPaste,markdownPasteDetectorV1} from "../../breditor-experimental-rich-content/src/markdown_paste_detection.js";
 import {readClipboardInput,RICH_CLIPBOARD_MIME,type RichClipboardInterchange} from "../../breditor-experimental-rich-content/src/clipboard_interchange.js";
-import {requireMarkdownPaste,isPastePlainChord,MarkdownPasteSession,type RichMarkdownPasteEvent} from "../../breditor-experimental-rich-content/src/markdown_paste.js";
+import {requireMarkdownPaste,isPastePlainChord,MarkdownPasteSession,PLAIN_DEADLINE_MS,type RichMarkdownPasteEvent} from "../../breditor-experimental-rich-content/src/markdown_paste.js";
 import {defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import corpusJson from "./fixtures/markdown-paste-corpus.json";
 
@@ -99,8 +99,31 @@ describe("opt-in text/plain routing",()=>{
 });
 
 describe("detector cost",()=>{
- // Each input is near the 256 KiB cap; a backtracking pattern takes seconds to minutes here.
- const N=250_000,budget=500;
+ // Each input is near the 256 KiB cap; a backtracking pattern takes seconds to minutes here. The time is the
+ // best of three runs so a busy machine or a GC pause does not fail a linear case.
+ const N=250_000,budget=250,M=256*1024-16,L=4096;
+ const rep=(unit:string,n=L)=>unit.repeat(Math.ceil(n/unit.length)).slice(0,n);
+ const lines=(line:string,first="# h\n\n")=>{let s=first;while(s.length+line.length+1<M)s+=line+"\n";return s;};
+ const pairs=(head:string,row:string)=>{let s="";while(s.length<M-2*L)s+=head+"\n"+row+"\n";return s;};
+ // The review harness (43 inputs): lines at the 4096-unit scan cap built from each delimiter and marker.
+ const harness:Record<string,string>={
+  spaces:"a\n"+" ".repeat(M-4)+"b",spaceLines:lines(rep(" ",L-1)+"x"),tabs:lines(rep("\t",L-1)+"x"),
+  brackets:lines(rep("[")),bracketsParen:lines(rep("[a](/")),bracketsParenScheme:lines(rep("[a](http://")),linkNoClose:lines(rep("[a](/x")),bracketText:lines(rep("[a]")),
+  stars:lines(rep("*")),starSpace:lines(rep(" *")),starWord:lines(rep(" *a")),starWordSp:lines(rep(" *a ")),dstar:lines(rep(" **a")),
+  unders:lines(rep("_")),underWord:lines(rep(" _a")),tildes:lines(rep("~")),tildeWord:lines(rep(" ~~a")),
+  tildeFenceTick:lines(rep("~",L-1)+"`"),backtickFence:lines(rep("`",L-1)+"x`"),backticks:lines(rep("`")),backtickA:lines(rep("`a")),backtickA2:lines(rep("a`")),
+  pipes:lines(rep("|")),pipesPair:pairs(rep("|"),rep("|---")+"x"),pipesDash:pairs("a|b","|"+rep("-",L-3)+"|x"),pipesSpaces:pairs("a|b",rep("| ---  ")+"x"),
+  dashes:lines(rep("-")),dashColon:pairs("a|b",rep("|:---:")+"x"),quotes:lines(rep(">")),hashes:lines(rep("#")),
+  semis:lines(rep("; ")),colons:lines(rep("a:")),colonSp:lines(rep(": ")),arrows:lines(rep("=")),bullets:lines("- "+rep(" ",L-3)+"x"),
+  shortLines:"x\n".repeat(M/2),crs:"a\r".repeat(M/2),starsNoNL:"a\n"+rep(" *a",M-4),mixed:lines(rep(" *a _b ~~c `d [e](/f ")),
+  emphLetterLate:lines(" *"+rep("1",L-3)+"a"),emphMany:lines(rep(" *1")),strongLate:lines(rep(" **1")),underBackslash:lines(rep(" *a\\")),
+ };
+ it("runs the whole review harness",()=>{expect(Object.keys(harness)).toHaveLength(43);});
+ for(const [name,text] of Object.entries(harness))it(`stays under ${budget} ms for harness input ${name}`,()=>{
+  expect(text.length).toBeLessThanOrEqual(256*1024);
+  let best=Infinity;for(let run=0;run<3&&best>=budget;run++){const start=performance.now();detectMarkdownPaste(text);best=Math.min(best,performance.now()-start);}
+  expect(best,`${best.toFixed(1)} ms`).toBeLessThan(budget);
+ });
  const cases:[string,string][]=[
   ["delimiter row with a long space run","a | b\n---"+" ".repeat(N)+"x|"],
   ["delimiter row with long pipe-space runs","a | b\n"+"--- | ".repeat(N/6)+"x"],
@@ -112,11 +135,14 @@ describe("detector cost",()=>{
   ["trailing semicolon spaces","x\n"+";".repeat(10)+" ".repeat(N)+"x"],
   ["many lines at the scan cap",("a | b\n---"+" ".repeat(4000)+"x|\n").repeat(60)],
   ["many unclosed emphasis lines at the scan cap",(" *"+"a".repeat(4090)+"\n").repeat(60)],
+  ["tilde fence openers ending in a backtick",(rep("~",L-1)+"`\n").repeat(60)],
+  ["unclosed relative link targets",(rep("[a](/")+"\n").repeat(60)],
  ];
  for(const [name,text] of cases)it(`stays linear for ${name}`,()=>{
   expect(text.length).toBeLessThanOrEqual(256*1024);
-  const start=performance.now();const result=detectMarkdownPaste(text);const elapsed=performance.now()-start;
-  expect(result.markdown).toBe(false);expect(elapsed,`${elapsed.toFixed(1)} ms`).toBeLessThan(budget);
+  let best=Infinity,result=detectMarkdownPaste("");
+  for(let run=0;run<3&&best>=budget;run++){const start=performance.now();result=detectMarkdownPaste(text);best=Math.min(best,performance.now()-start);}
+  expect(result.markdown).toBe(false);expect(best,`${best.toFixed(1)} ms`).toBeLessThan(budget);
  });
  it("still recognizes a table whose delimiter row has trailing spaces",()=>{
   expect(detectMarkdownPaste("| a | b |\n| --- | :---: |   \n| 1 | 2 |").signals).toContain("table");
@@ -163,6 +189,42 @@ describe("markdown paste session",()=>{
    const readText=clipboard(),{value,abort}=session(),paste=vi.fn();
    value.keydown(chord(),paste);expect(value.mode()).toBe("literal");
    await vi.runAllTimersAsync();expect(readText).not.toHaveBeenCalled();expect(paste).not.toHaveBeenCalled();expect(value.mode()).toBe("detect");abort.abort();
+  }finally{vi.useRealTimers();}
+ });
+ it("pastes a paste event that arrives after the fallback started literally once, dropping the read",async()=>{
+  vi.useFakeTimers();try{
+   let resolve!:(text:string)=>void;const readText=vi.fn(()=>new Promise<string>(done=>{resolve=done;}));
+   Object.defineProperty(navigator,"clipboard",{value:{readText},configurable:true});
+   const {value,abort}=session(),paste=vi.fn();
+   value.keydown(chord(),paste);await vi.advanceTimersByTimeAsync(1);expect(readText).toHaveBeenCalledTimes(1);
+   // Releasing Cmd/Ctrl while the read is in flight keeps the escape armed for a late paste event.
+   value.keyup(new KeyboardEvent("keyup",{key:"Meta"}));
+   await vi.advanceTimersByTimeAsync(100);expect(value.mode()).toBe("literal");
+   resolve("late clipboard text");await vi.runAllTimersAsync();
+   expect(paste).not.toHaveBeenCalled();expect(value.mode()).toBe("detect");abort.abort();
+  }finally{vi.useRealTimers();}
+ });
+ it("disarms at the deadline but still applies a slow, unconsumed clipboard read",async()=>{
+  vi.useFakeTimers();try{
+   let resolve!:(text:string)=>void;const readText=vi.fn(()=>new Promise<string>(done=>{resolve=done;}));
+   Object.defineProperty(navigator,"clipboard",{value:{readText},configurable:true});
+   const {value,abort}=session(),paste=vi.fn();
+   value.keydown(chord(),paste);await vi.advanceTimersByTimeAsync(PLAIN_DEADLINE_MS-1);
+   value.keyup(new KeyboardEvent("keyup",{key:"Meta"}));expect(paste).not.toHaveBeenCalled();
+   await vi.advanceTimersByTimeAsync(2);
+   // Past the deadline a menu paste detects normally; the user's pending read (e.g. a permission prompt) still lands.
+   resolve("slow text");await vi.runAllTimersAsync();expect(paste).toHaveBeenCalledWith("slow text");
+   expect(value.mode()).toBe("detect");abort.abort();
+  }finally{vi.useRealTimers();}
+ });
+ it("drops a pending read when a newer chord re-arms the escape",async()=>{
+  vi.useFakeTimers();try{
+   const resolvers:((text:string)=>void)[]=[];const readText=vi.fn(()=>new Promise<string>(done=>{resolvers.push(done);}));
+   Object.defineProperty(navigator,"clipboard",{value:{readText},configurable:true});
+   const {value,abort}=session(),paste=vi.fn();
+   value.keydown(chord(),paste);await vi.advanceTimersByTimeAsync(1);value.keydown(chord(),paste);await vi.advanceTimersByTimeAsync(1);
+   resolvers[0]!("first");resolvers[1]!("second");await vi.runAllTimersAsync();
+   expect(paste.mock.calls).toEqual([["second"]]);abort.abort();
   }finally{vi.useRealTimers();}
  });
  it("disarms on another key, a released modifier or blur, and matches KeyV on other layouts",async()=>{
