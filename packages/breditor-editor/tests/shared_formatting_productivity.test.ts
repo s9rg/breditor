@@ -50,6 +50,12 @@ describe("shared formatting-productivity controls",()=>{
   expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
   styles.run(context(owner,range),undefined,{preset:"remove"});
   expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  // The author's own blue on part of the selection, nothing else: also unset with a no-op Remove.
+  delete owner.states[k.strong];owner.states[k.textColor]={kind:"mixed",presentEverywhere:false};
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  delete owner.states[k.textColor];
   owner.states[k.strong]={kind:"uniform",format:{type:k.strong,properties:{}}};
   // Bold is already uniform: only the missing color and size are set, in one dispatch.
   styles.run(context(owner,range),undefined,{preset:"big-red"});

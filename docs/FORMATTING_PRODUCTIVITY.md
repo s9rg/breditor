@@ -215,16 +215,14 @@ field and option labels (including `remove`) are localized through
 **State** is derived from Rust: each preset kind is read with the native
 `selectionFormatState` (covering a range, node and grid selection, or the
 caret's effective formats). A preset is *active* when every format it sets is
-uniform with exactly its value; *mixed* when a kind it sets is natively mixed
-over the selection (a flag such as bold covers only part of it, or a value kind
-such as text color has more than one value or is partly unset); otherwise
-*inactive*. Mixed also needs evidence of the preset: a single-format preset is
-evidenced by its own partial coverage, but a multi-format preset needs some
-format other than its partly present flags to be present (a uniform match or a
-mixed value kind). Fully or partly carrying only a preset's flags while its
-other kinds are absent is inactive, not mixed: under a bold + red + 24px preset,
-text that is only bold, or "**Bold** plain words" with no red or 24px anywhere,
-reads inactive, and Remove leaves that bold alone. The
+uniform with exactly its value; *mixed* when it is not active but every kind it
+sets is present somewhere in the selection: a flag (bold, italic, ...) when it is
+uniform or natively mixed, a value kind (color, size, font) when it matches the
+preset uniformly or is natively mixed. A uniform different value, or unset, means
+that kind is absent, and a preset with an absent kind is *inactive*. Under a
+bold + red + 24px preset, text that is only bold, "**Bold** plain words", the
+author's own blue on part of the selection, or uniform red with partial bold but
+no 24px all read inactive, and Remove leaves them alone. The
 dropdown reads `uniform` with the first active preset selected, `mixed` (with
 the mixed hint) when no preset is active but one is mixed, otherwise `unset`;
 `unavailable` (disabled) when no kind can be formatted there. Read-only owners
@@ -255,11 +253,9 @@ is active or mixed.
 > that a value kind is mixed, not which values it holds. When a preset is
 > present (active or mixed) and one of its value kinds is mixed, Remove clears
 > that kind across the whole selection, including other values of the same kind
-> (for example the author's own blue text next to a red preset). A partly
-> present flag (such as bold on part of the selection) is removed only when the
-> preset is evidenced: for a single-format preset by that flag itself, for a
-> multi-format preset only when another of its formats is present (a uniform
-> match or a mixed value kind). Narrow the selection, or use the individual
+> (for example the author's own blue text next to a red preset), and a partly
+> present flag of a mixed preset is removed across the selection as well. Narrow
+> the selection, or use the individual
 > standard controls, to keep such formats.
 
 **Interchange.** The result is ordinary typed formats, so it exports, reopens,

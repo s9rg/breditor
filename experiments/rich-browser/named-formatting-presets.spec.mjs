@@ -14,6 +14,7 @@ test.beforeEach(async({page})=>{
   const image={kind:"element",type:"breditor/image",entityId:null,properties:{"breditor/alt-text":"Chart","breditor/asset-generation":"g1","breditor/asset-id":"asset","breditor/block-id":"fig","breditor/decorative":false,"breditor/height":80,"breditor/image-id":"img","breditor/width":120},children:[block("cap",[run("Caption")])]};
   const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[
    block("p",[run("Bold",[strong]),run(" plain words")]),image,block("q",[run("the lord of the rings")]),
+   block("b",[run("Blue",[{type:"breditor-inline/text-color",properties:{"breditor-inline/rgb24":0x0000FF}}]),run(" plain words")]),
    {...image,properties:{...image.properties,"breditor/block-id":"bare","breditor/image-id":"bare-img"},children:[]}]};
   const pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
   const profile=api.compileStandardRichProfileV4(window.rich.wasm,bootstrap),binding=profile.descriptor();
@@ -111,6 +112,13 @@ test("text that only carries part of a preset reads inactive and Remove leaves i
  // partial bold is the author's own: big-red still reads inactive and Remove is a no-op.
  await page.evaluate(()=>window.t.at("p",0,"p",16));
  expect(await page.evaluate(()=>window.t.core.selectionFormatState("breditor/strong").state)).toEqual({kind:"mixed",presentEverywhere:false});
+ await expect(styles).toHaveAttribute("data-state","unset");
+ await choose(page,"named-styles","remove");
+ expect(await page.evaluate(()=>({doc:window.t.core.documentJson(),depth:window.t.core.view().undoDepth}))).toEqual(before);
+ // "Blue plain words": the author's own blue on part of the selection makes text color natively mixed, but
+ // there is no bold or 24px anywhere, so big-red is absent: unset, and Remove keeps the blue.
+ await page.evaluate(()=>window.t.at("b",0,"b",16));
+ expect(await page.evaluate(()=>window.t.core.selectionFormatState("breditor-inline/text-color").state)).toEqual({kind:"mixed",presentEverywhere:false});
  await expect(styles).toHaveAttribute("data-state","unset");
  await choose(page,"named-styles","remove");
  expect(await page.evaluate(()=>({doc:window.t.core.documentJson(),depth:window.t.core.view().undoDepth}))).toEqual(before);
