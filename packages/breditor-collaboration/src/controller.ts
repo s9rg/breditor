@@ -27,6 +27,8 @@ import {prepareRichPlaceholder,RichPlaceholderPresentation,richPlaceholderStyles
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "@breditor/experimental-rich-content/rendering";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "@breditor/experimental-rich-content/rendering";
 import {mountSharedV4BlockFieldDom,sharedV4RenderOptions} from "./v4_block_fields_dom.js";
+import {mountRichTextDragPort} from "@breditor/experimental-rich-content/rendering";
+import {sharedTextDrop} from "./text_drop.js";
 export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> extends RenderOptions {
  core:SharedRichEditor<P>;toolbar?:readonly SharedToolbarControl<P>[];label?:string;image?:{asset:string;alt:string};
  /** Opt-in chrome catalog and chrome `dir`/`lang`. Never changes the editing surface or content direction. */
@@ -118,7 +120,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.addEventListener("click",event=>this.#taskCheck(event),{signal});
   mountSharedV4BlockFieldDom(this.surface,options.core,()=>this.#model,signal);
   this.surface.addEventListener("copy",event=>this.#copy(event,false),{signal});this.surface.addEventListener("cut",event=>this.#copy(event,true),{signal});this.surface.addEventListener("paste",event=>this.#paste(event),{signal});
-  this.surface.addEventListener("dragover",event=>{if(event.dataTransfer?.types.includes("Files"))event.preventDefault();},{signal});this.surface.addEventListener("drop",event=>{if(event.dataTransfer?.files.length){event.preventDefault();this.#files([...event.dataTransfer.files]);}},{signal});
+  // Native inline drag-and-drop; file drops keep the file path, foreign drops use the paste path.
+  mountRichTextDragPort({surface:this.surface,anchor:this.status,signal,
+   model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
+   copy:data=>{this.#sync();return this.#transfer(data)!==null;},
+   closeTypingGroup:()=>this.#boundary(),
+   drop:(drop,revision)=>this.#attempt(()=>{const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),
+   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.#perform(c=>{c.core.select({kind:"text",anchor:target,focus:target},c.revision);},true);this.#pasteTransfer(data);});},
+   files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal});this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal});
   d.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal});
   this.#placeholder?.activate();
@@ -381,16 +390,23 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #copy(event:ClipboardEvent,cut:boolean):void{
   if(!event.clipboardData)return;if(this.#composition||this.#busy){event.preventDefault();return;}if(this.#model.view.rangeEditing==="general-v1")event.preventDefault();this.#boundary();
   this.#attempt(()=>{this.#sync();const revision=this.#model.view.revision;let formats:readonly RichInterchangeFormatReport[]=[],operation:RichClipboardInterchangeReport["operation"]|undefined;this.#perform(c=>{
-   const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return;
-   event.preventDefault();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(event.clipboardData!,content.plainText,content.richJson,extra,whole);formats=extra?.formats??[];
+   const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",written=this.#transfer(event.clipboardData!,c,()=>event.preventDefault());if(!written)return;formats=written;
    if(cut&&c.model.view.readOnly!==true){const selection=c.model.view.selection;if(whole)this.#replaceDocumentInput(c,"",false);else if(general&&selection?.kind==="text")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else removeSelection(c);operation="cut";}else operation="copy";
   },false,revision,false,display=>{if(operation)this.#clipboardComplete(operation,revision,formats,undefined,display);});});
  }
  #paste(event:ClipboardEvent):void{if(this.#model.view.readOnly===true){event.preventDefault();return;}if(!event.clipboardData)return;event.preventDefault();if(this.#composition||this.#busy)return;
   this.#boundary();
-  this.#attempt(()=>{const transfer=event.clipboardData!,foreign=this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign){this.#files(files);return;}
-   this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid));
-  });
+  this.#attempt(()=>this.#pasteTransfer(event.clipboardData!));
+ }
+ /** The ordinary paste path for clipboard data and drops from outside this editor. */
+ #pasteTransfer(transfer:DataTransfer):void{
+  const foreign=this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign){this.#files(files);return;}
+  this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid));
+ }
+ /** Write the exact Copy flavors of the current selection (Copy, Cut and native drags); null when it has none. */
+ #transfer(data:DataTransfer,c:ActionContext<P>=this.#context(),claim:()=>void=()=>{}):readonly RichInterchangeFormatReport[]|null{
+  const whole=c.model.view.selection?.kind==="document",general=c.model.view.rangeEditing==="general-v1",content=whole?this.#documentOwner().copyDocument():general?c.core.copyGeneral():c.core.copy();if(!content)return null;
+  claim();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(data,content.plainText,content.richJson,extra,whole);return extra?.formats??[];
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
   this.#sync();const revision=this.#model.view.revision,input=read(this.#model.view.selection?.kind==="grid"),fragment=input.fragment,plain=input.plain;if(!fragment&&!plain)return;
