@@ -42,7 +42,7 @@ export interface MarkdownPasteDetection {
  readonly signals:readonly MarkdownPasteSignal[];
  readonly veto?:MarkdownPasteVeto;
 }
-const MAX_SOURCE=256*1024,THRESHOLD=4,INLINE_CAP=3,LINE_SCAN=4096;
+const MAX_SOURCE=256*1024,THRESHOLD=4,INLINE_CAP=3,LINE_SCAN=4096,nonBlank=/\S/;
 // The marker run must end where the run ends, so `[^`]*` cannot re-split a long `~` run on each retry.
 const fenceOpen=/^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^`]*$/;
 const heading=/^ {0,3}#{1,6}[ \t]+[^\s#]/;
@@ -73,7 +73,8 @@ export function detectMarkdownPaste(source:string):MarkdownPasteDetection {
  if(typeof source!=="string")throw new TypeError("Expected paste text");
  if(source.length>MAX_SOURCE)return result(0,[],"too-large");
  const lines=source.split(/\r\n|[\r\n]/).map(line=>line.length>LINE_SCAN?line.slice(0,LINE_SCAN):line);
- if(lines.filter(line=>line.trim()).length<2)return result(0,[],"single-line");
+ let filled=0;for(const line of lines)if(nonBlank.test(line)&&++filled>=2)break;
+ if(filled<2)return result(0,[],"single-line");
  if(lines.some(line=>diff.test(line)))return result(0,[],"diff");
  // Closed fences first; their lines are masked from every other signal. An unclosed fence is no signal.
  const visible:(string|undefined)[]=[...lines];let fences=0;
@@ -84,8 +85,8 @@ export function detectMarkdownPaste(source:string):MarkdownPasteDetection {
   if(end>=lines.length)break;
   for(let k=i;k<=end;k++)visible[k]=undefined;fences++;i=end;
  }
- const scanned=visible.filter((line):line is string=>line!==undefined&&!!line.trim()),code=scanned.filter(isCode).length;
- if(code>=2&&code*5>=scanned.length)return result(0,[],"code");
+ let scanned=0,code=0;for(const line of visible)if(line!==undefined&&nonBlank.test(line)){scanned++;if(isCode(line))code++;}
+ if(code>=2&&code*5>=scanned)return result(0,[],"code");
  const tally:Tally={score:0,inline:0,links:0,signals:[]};let headings=0,lists=0,quoted=false;
  if(fences){tally.score+=3;tally.signals.push("fence");}
  for(let i=0;i<visible.length;i++){
