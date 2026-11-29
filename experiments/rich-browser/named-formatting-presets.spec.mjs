@@ -107,6 +107,13 @@ test("text that only carries part of a preset reads inactive and Remove leaves i
  await choose(page,"named-styles","remove");
  expect(await page.evaluate(()=>({doc:window.t.core.documentJson(),depth:window.t.core.view().undoDepth}))).toEqual(before);
  expect(await page.evaluate(()=>window.t.runs("p"))).toEqual([run("Bold",[strong]),run(" plain words")]);
+ // "Bold plain words": strong is natively mixed (partly present), but no red or 24px anywhere, so the
+ // partial bold is the author's own: big-red still reads inactive and Remove is a no-op.
+ await page.evaluate(()=>window.t.at("p",0,"p",16));
+ expect(await page.evaluate(()=>window.t.core.selectionFormatState("breditor/strong").state)).toEqual({kind:"mixed",presentEverywhere:false});
+ await expect(styles).toHaveAttribute("data-state","unset");
+ await choose(page,"named-styles","remove");
+ expect(await page.evaluate(()=>({doc:window.t.core.documentJson(),depth:window.t.core.view().undoDepth}))).toEqual(before);
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 

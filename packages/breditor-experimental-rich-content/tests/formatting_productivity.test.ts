@@ -208,9 +208,28 @@ describe("named formatting presets",()=>{
   expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("active");
   expect(byId(owner,"named-styles").read()).toEqual({kind:"uniform",values:{preset:"big-red"}});
   expect(byId(owner,"highlight-presets").read()).toEqual({kind:"unset",values:{}});
-  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false}};
+  // Partial bold with uniform red: red evidences big-red, so it is mixed and Remove clears bold and red.
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false},[k.textColor]:{kind:"uniform",format:red}};
   expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("mixed");
   expect(byId(owner,"named-styles").read().kind).toBe("mixed");
+  expect(byId(owner,"named-styles").intent({preset:"remove"},range,false)).toEqual({kind:"changeFormats",changes:[{kind:"remove",formatsJson:JSON.stringify([{type:k.textColor,properties:{[rgb]:0}}])},{kind:"remove",formatsJson:JSON.stringify([strong])}]});
+  // A mixed value kind is evidence too.
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false},[k.textSize]:{kind:"mixed",presentEverywhere:false}};
+  expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("mixed");
+  // Partial bold alone ("**Bold** plain words", no red or 24px anywhere) is the author's own bold:
+  // big-red is inactive and Remove is a no-op. A single-format preset still reads mixed on partial coverage.
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false}};
+  expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("inactive");
+  expect(byId(owner,"named-styles").read()).toEqual({kind:"unset",values:{}});
+  expect(byId(owner,"named-styles").intent({preset:"remove"},range,false)).toBeNull();
+  const boldOnly=createNamedFormatPresetRegistry({styles:[{id:"b",label:"B",marks:["bold"]}]}).styles[0]!;
+  expect(namedFormatPresetState(read,boldOnly)).toBe("mixed");
+  // Two partial flags of a flags-only preset are not evidence of each other.
+  const boldItalic=createNamedFormatPresetRegistry({styles:[{id:"bi",label:"BI",marks:["bold","italic"]}]}).styles[0]!;
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false},[k.italic]:{kind:"mixed",presentEverywhere:false}};
+  expect(namedFormatPresetState(read,boldItalic)).toBe("inactive");
+  owner.states={[k.strong]:{kind:"mixed",presentEverywhere:false},[k.italic]:{kind:"uniform",format:{type:k.italic,properties:{}}}};
+  expect(namedFormatPresetState(read,boldItalic)).toBe("mixed");
   // A different uniform value is not this preset.
   owner.states={[k.textColor]:{kind:"uniform",format:{type:k.textColor,properties:{[rgb]:1}}}};
   expect(namedFormatPresetState(read,registry.styles[0]!)).toBe("inactive");

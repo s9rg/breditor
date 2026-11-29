@@ -131,15 +131,25 @@ function matches(state:RichInlineFormatState,format:FormatLiteral):boolean{
 /**
  * Derive a preset's state from native per-kind reads: `active` when every format of the preset is uniform
  * with the preset's exact value across the selection (or the caret's effective formats); `mixed` when a kind
- * it sets is only partly present or has mixed values (native `mixed`); otherwise `inactive`. A selection that
- * fully carries only some of the preset's formats while the others are absent (text that is only bold under
- * a bold+red+24px preset) is `inactive`: those formats are the author's own, not a partial preset.
+ * it sets is natively mixed (only partly present, or several values) and the selection shows evidence of the
+ * preset; otherwise `inactive`.
+ *
+ * Evidence: a single-format preset is evidenced by its own partly present format. A multi-format preset
+ * needs some format other than its partly present flags to be present (a uniform match or a mixed value
+ * kind); a partly present flag alone is the author's own formatting. So under a bold+red+24px preset, text
+ * that is only bold, or only partly bold ("**Bold** plain words") with no red or 24px anywhere, is
+ * `inactive`, and Remove leaves that bold alone.
  */
 export function namedFormatPresetState(read:RichNamedPresetStateReader,preset:RichNamedFormatPreset):RichNamedPresetState{
  const states=preset.formats.map(format=>read(format.type));
  if(states.some(state=>state.kind==="unavailable"))return "unavailable";
  if(preset.formats.every((format,index)=>matches(states[index]!,format)))return "active";
- return preset.formats.some((format,index)=>states[index]!.kind==="mixed"&&!matches(states[index]!,format))?"mixed":"inactive";
+ const partial=preset.formats.map((format,index)=>states[index]!.kind==="mixed"&&!matches(states[index]!,format));
+ if(!partial.includes(true))return "inactive";
+ if(preset.formats.length===1)return "mixed";
+ const flag=(format:FormatLiteral)=>Object.keys(format.properties).length===0;
+ const evidenced=preset.formats.some((format,index)=>!(partial[index]&&flag(format))&&(matches(states[index]!,format)||states[index]!.kind==="mixed"));
+ return evidenced?"mixed":"inactive";
 }
 /**
  * Apply: set every preset format the selection does not already carry exactly, removing the opposite

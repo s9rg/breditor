@@ -229,6 +229,9 @@ function presetSpec(core:RichProductivityReader,id:string,label:string,removeLab
   if(active>=0)return {kind:"uniform",values:{preset:presets[active]!.id}};
   return {kind:states.includes("mixed")?"mixed":"unset",values:{}};
  };
+ // Call contract: the controller refreshes a control by calling `enabled(context)` and then, synchronously
+ // and with no edit in between, `read(context)`. `enabled` stores its reading here and the next `read`
+ // consumes it once; any other `read` (or one after `intent`) recomputes from fresh native reads.
  let handoff:RichToolbarReading|undefined;
  const reading=():RichToolbarReading=>{const value=handoff??compute();handoff=undefined;return value;};
  return {id,label,fields,mixedHint:"Part of the selection has one of these presets. Choose one to apply it to the whole selection, or remove it.",

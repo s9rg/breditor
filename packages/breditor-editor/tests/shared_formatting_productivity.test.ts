@@ -45,6 +45,12 @@ describe("shared formatting-productivity controls",()=>{
   expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
   styles.run(context(owner,range),undefined,{preset:"remove"});
   expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  // Partial bold with no red or 24px anywhere is still the author's own bold: unset, Remove a no-op.
+  owner.states[k.strong]={kind:"mixed",presentEverywhere:false};
+  expect(styles.read!(context(owner,range))).toEqual({kind:"unset",values:{}});
+  styles.run(context(owner,range),undefined,{preset:"remove"});
+  expect(owner.changeSelectionFormats).not.toHaveBeenCalled();
+  owner.states[k.strong]={kind:"uniform",format:{type:k.strong,properties:{}}};
   // Bold is already uniform: only the missing color and size are set, in one dispatch.
   styles.run(context(owner,range),undefined,{preset:"big-red"});
   expect(owner.changeSelectionFormats).toHaveBeenCalledTimes(1);
