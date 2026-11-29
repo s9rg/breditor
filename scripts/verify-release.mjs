@@ -46,6 +46,13 @@ export function releaseChecks(environment = process.env) {
     check("demo-matrix", node, [join(repository, "node_modules/@playwright/test/cli.js"), "test", "-c", "playwright.demo.config.ts"], {
       BREDITOR_RELEASE_DEMO_PREVIEW: "1",
     }),
+    // Strict Content Security Policy gate (docs/CONTENT_SECURITY_POLICY.md): reuse the paired
+    // rich/shared runtimes when fresh, build the production fixture, then run the header-enforced
+    // matrix in all three engines as a validated browser check (a skipped or empty run fails).
+    check("csp-test-types", npm, ["run", "typecheck:csp"]),
+    check("csp-runtimes", node, ["scripts/ensure-csp-runtimes.mjs"]),
+    check("csp-build", npm, ["run", "build:csp"]),
+    check("csp-matrix", node, [join(repository, "node_modules/@playwright/test/cli.js"), "test", "-c", "playwright.csp.config.ts"]),
     check("diff-whitespace", "git", ["diff", "--check"]),
   ]);
 }

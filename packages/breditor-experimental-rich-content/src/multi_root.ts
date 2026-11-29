@@ -9,6 +9,7 @@
  * global Undo steps too: Undo of a removal re-mounts the same retained root owner at
  * the same position. One shared toolbar slot shows the active root's controls only.
  */
+import {createRichStyleElement} from "./style_element.js";
 import {mountRichEditor,mountDocumentRichEditor,RichDomEditor,type RichEditorOptions} from "./controller.js";
 import type {ToolbarControl} from "./actions.js";
 import type {RichCommand} from "./commands.js";
@@ -119,7 +120,7 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
  // Owners of detached roots that Undo/Redo can still re-attach; unmounted but alive.
  const retained=new Map<string,AnyCore>();
  let disposed=false;
- const style=document.createElement("style");style.textContent=styles;
+ const style=createRichStyleElement(document,styles);
  const toolbar=document.createElement("div");toolbar.className="breditor-rich-multi-root-toolbar";toolbar.dataset["breditorRich"]="";
  const area=document.createElement("div");area.className="breditor-rich-roots";
  container.dataset["breditorMultiRoot"]="";container.replaceChildren(style,toolbar,area);
