@@ -148,11 +148,12 @@ fn undoable_structure_steps_route_through_the_coordinator_and_checkpoint_v2() ->
     let mut set = BreditorRichRootSet::new();
     assert_eq!(set.root_history_version(), "1");
     let sidebar = editor(&profile)?;
-    // The first root is composed outside history.
-    assert_eq!(
-        code(&set.add_root_undoable(r#"{"id":"x"}"#, &sidebar, None, None)),
-        "breditor_rich.root_last"
-    );
+    // On an empty set the first root is composed outside history.
+    let mut first = BreditorRichRootSet::new();
+    let lone = editor(&profile)?;
+    let value: Value =
+        serde_json::from_str(&read(first.add_root_undoable(r#"{"id":"x"}"#, &lone, None, None))?)?;
+    assert_eq!((value["undoDepth"].clone(), value["active"].clone()), (json!(0), json!("x")));
     read(set.add_root(r#"{"id":"header"}"#, &header, None))?;
     read(set.add_root(r#"{"id":"content"}"#, &content, None))?;
     run(&mut content, &json!({"kind":"insertPlainText","text":"B"}));

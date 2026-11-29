@@ -28,7 +28,7 @@ test("removing a root is one Undo step that restores the same root, position and
  await mount(page);
  await surface(page,"Content").click();await page.keyboard.press("End");await page.keyboard.type("B");
  await expect.poll(()=>page.evaluate(()=>window.multi.text("content"))).toBe("BodyB");
- const removed=await page.evaluate(()=>JSON.parse(window.multi.editor.removeRoot("content").documentJson).root.children[0].children[0].text);
+ const removed=await page.evaluate(()=>JSON.parse(window.multi.editor.removeRoot("content",{undoable:true}).documentJson).root.children[0].children[0].text);
  expect(removed).toBe("BodyB");
  expect(await sections(page)).toEqual(["header","sidebar"]);
  // The removed root had focus: focus and the shared toolbar follow its neighbour.
@@ -56,13 +56,13 @@ test("removing a root is one Undo step that restores the same root, position and
 
 test("adding, moving and attribute steps undo and redo in global order with content edits",async({page})=>{
  await mount(page);
- await page.evaluate(()=>{const {editor,profile,document}=window.multi;editor.addRoot({id:"notes",label:"Notes",core:profile.createEditor(document("notes","Memo"))},1);});
+ await page.evaluate(()=>{const {editor,profile,document}=window.multi;editor.addRoot({id:"notes",label:"Notes",core:profile.createEditor(document("notes","Memo"))},1,{undoable:true});});
  expect(await sections(page)).toEqual(["header","notes","content","sidebar"]);
  await surface(page,"Notes").click();await page.keyboard.press("End");await page.keyboard.type("!");
  await expect.poll(()=>page.evaluate(()=>window.multi.text("notes"))).toBe("Memo!");
  await page.evaluate(()=>{window.multi.editor.moveRoot("sidebar",0);window.multi.editor.setAttribute("header","order","1");});
  expect(await sections(page)).toEqual(["sidebar","header","notes","content"]);
- const stale=await page.evaluate(()=>{try{window.multi.editor.removeRoot("notes",{revision:"0"});return "";}catch(error){return error.code;}});
+ const stale=await page.evaluate(()=>{try{window.multi.editor.removeRoot("notes",{undoable:true,revision:"0"});return "";}catch(error){return error.code;}});
  expect(stale).toBe("breditor_rich.root_set_stale");
  const steps=[];
  for(let index=0;index<4;index++){steps.push((await state(page)).undoStep);await page.evaluate(()=>window.multi.editor.undo());}
@@ -77,7 +77,7 @@ test("adding, moving and attribute steps undo and redo in global order with cont
  // A new edit clears the redo branch; the root set still holds exactly the attached roots.
  await page.keyboard.type("?");
  await expect.poll(()=>page.evaluate(()=>window.multi.editor.state().redoDepth)).toBe(0);
- const last=await page.evaluate(()=>{try{["header","content","sidebar"].forEach(id=>window.multi.editor.removeRoot(id));window.multi.editor.removeRoot("notes");return "";}catch(error){return error.code;}});
+ const last=await page.evaluate(()=>{try{["header","content","sidebar"].forEach(id=>window.multi.editor.removeRoot(id,{undoable:true}));window.multi.editor.removeRoot("notes",{undoable:true});return "";}catch(error){return error.code;}});
  expect(last).toBe("breditor_rich.root_last");
 });
 
@@ -85,7 +85,7 @@ test("a removed root and the structure history survive a page reload",async({pag
  await mount(page);
  await surface(page,"Content").click();await page.keyboard.press("End");await page.keyboard.type("B");
  await expect.poll(()=>page.evaluate(()=>window.multi.text("content"))).toBe("BodyB");
- const envelope=await page.evaluate(()=>{window.multi.editor.setAttribute("sidebar","order","3");window.multi.editor.removeRoot("content");return window.multi.editor.checkpointJson();});
+ const envelope=await page.evaluate(()=>{window.multi.editor.setAttribute("sidebar","order","3");window.multi.editor.removeRoot("content",{undoable:true});return window.multi.editor.checkpointJson();});
  expect(JSON.parse(envelope)).toMatchObject({formatVersion:2,detached:[{id:"content"}]});
  await page.reload();
  await ready(page);

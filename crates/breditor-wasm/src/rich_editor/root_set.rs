@@ -187,7 +187,8 @@ impl BreditorRichRootSet {
             Ok(self.state())
         })())
     }
-    /// Add a root as one global Undo step (it becomes active). Undo detaches it; keep its editor.
+    /// Add a root as one global Undo step (the active root is unchanged; on an empty set it is
+    /// composed outside history). Undo detaches it; keep its editor until released.
     #[must_use]
     #[wasm_bindgen(js_name=addRootUndoable)]
     pub fn add_root_undoable(
@@ -209,7 +210,7 @@ impl BreditorRichRootSet {
             Ok(self.state())
         })())
     }
-    /// Detach a root outside history; its editor is no longer bound and the host may dispose it.
+    /// Detach a root outside history (the last root too); its editor is no longer bound and the host may dispose it.
     #[must_use]
     #[wasm_bindgen(js_name=removeRoot)]
     pub fn remove_root(&mut self, id: &str) -> BreditorStringResult {

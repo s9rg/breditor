@@ -38,13 +38,14 @@ impl RichRootSet {
 
     /// Add a root with empty history at `index` (default last) as one global Undo step.
     ///
-    /// The new root becomes active. Undo detaches it and retains its owner; Redo
-    /// re-attaches the same owner at the same position.
+    /// The active root does not change (Redo of the step activates it). Undo
+    /// detaches it and retains its owner; Redo re-attaches the same owner at the
+    /// same position. On an empty set there is nothing to undo back to, so the first
+    /// root is composed outside history exactly like [`Self::add_root`].
     ///
     /// # Errors
-    /// Rejects an empty set (the first root is composed with [`Self::add_root`]), ids
-    /// that are attached or retained by an undoable removal, too many roots, an
-    /// out-of-range index or a root with history.
+    /// Rejects taken ids (attached, or retained by an undoable removal), too many
+    /// roots, an out-of-range index or a root with history.
     pub fn add_root_undoable(
         &mut self,
         meta: RichRootMeta,
@@ -52,13 +53,12 @@ impl RichRootSet {
         index: Option<usize>,
     ) -> Result<(), RichRootSetError> {
         if self.roots.is_empty() {
-            return Err(RichRootSetError::LastRoot);
+            return self.add_root(meta, session, index);
         }
-        let index = self.admit(&meta, session, index, true)?;
+        let index = self.admit(&meta, session, index)?;
         self.clear_redo();
         let id = meta.id().clone();
         self.roots.insert(index, Root { meta, seen: Some(session.history_probe()) });
-        self.active = Some(id.clone());
         self.record(RichRootStructureStep::Add { id, index });
         Ok(())
     }
@@ -89,6 +89,8 @@ impl RichRootSet {
 
     /// Move a root to set-order position `to` as one global Undo step; returns whether it moved.
     ///
+    /// The active root does not change; Undo/Redo of the step activates the moved root.
+    ///
     /// # Errors
     /// Rejects unknown roots and an out-of-range position.
     pub fn move_root(&mut self, id: &RichRootId, to: usize) -> Result<bool, RichRootSetError> {
@@ -102,12 +104,13 @@ impl RichRootSet {
         self.clear_redo();
         let root = self.roots.remove(from);
         self.roots.insert(to, root);
-        self.active = Some(id.clone());
         self.record(RichRootStructureStep::Move { id: id.clone(), from, to });
         Ok(true)
     }
 
     /// Replace one root's host attributes as one global Undo step; returns whether they changed.
+    ///
+    /// The active root does not change; Undo/Redo of the step activates that root.
     ///
     /// # Errors
     /// Rejects unknown roots or unbounded attributes.
@@ -127,7 +130,6 @@ impl RichRootSet {
         self.clear_redo();
         // `clear_redo` only touches detached roots, so `index` still names `id`.
         self.roots[index].meta = meta;
-        self.active = Some(id.clone());
         self.record(RichRootStructureStep::Attributes { id: id.clone(), before, after });
         Ok(true)
     }
@@ -209,7 +211,8 @@ impl RichRootSet {
     }
     fn reattach_at(&mut self, index: usize, id: &RichRootId) -> Result<(), RichRootSetError> {
         let position = self.detached.iter().position(|root| root.meta.id() == id);
-        let (Some(position), true) = (position, index <= self.roots.len()) else {
+        let fits = index <= self.roots.len() && self.roots.len() < RICH_ROOTS_MAX;
+        let (Some(position), true) = (position, fits) else {
             return Err(RichRootSetError::HistoryMismatch);
         };
         let root = self.detached.remove(position);

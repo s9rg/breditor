@@ -9,8 +9,9 @@ use breditor_core::{
     rich_content::{
         BlockId, RichDocument, RichLocalSession, RichSelectionKind, RichTextPoint,
         root_set::{
-            RICH_ROOT_STRUCTURE_STEPS_MAX, RichMultiRootSession, RichRootId, RichRootJournalEntry,
-            RichRootMeta, RichRootSet, RichRootSetCheckpoint, RichRootSetError,
+            RICH_ROOT_STRUCTURE_STEPS_MAX, RICH_ROOTS_MAX, RichMultiRootSession, RichRootId,
+            RichRootJournalEntry, RichRootMeta, RichRootSet, RichRootSetCheckpoint,
+            RichRootSetError,
         },
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
@@ -393,7 +394,8 @@ fn undoable_addition_detaches_on_undo_and_is_released_when_redo_is_cleared() -> 
     let mut owner = owner_in(&context, &["a", "b"], 100)?;
     owner.add_root_undoable(RichRootMeta::bare(id("c")?), session(&context, "c", 100)?, Some(1))?;
     assert_eq!(order(&owner), ["a", "c", "b"]);
-    assert_eq!(owner.set().active(), Some(&id("c")?));
+    // A host-initiated addition does not move the active root (or focus).
+    assert_eq!(owner.set().active(), Some(&id("a")?));
     type_in(&mut owner, "c", "!")?;
     assert_eq!(journal(&owner), ["add:c", "c"]);
     assert_eq!(owner.undo()?, Some(id("c")?));
@@ -421,7 +423,14 @@ fn undoable_addition_detaches_on_undo_and_is_released_when_redo_is_cleared() -> 
 fn root_moves_and_attribute_changes_are_global_undo_steps() -> TestResult {
     let mut owner = owner(&["a", "b", "c"], 100)?;
     type_in(&mut owner, "a", "1")?;
+    owner.focus(&id("c")?)?;
     assert!(owner.move_root(&id("a")?, 2)?);
+    assert!(owner.set_attribute(&id("a")?, "pinned", "yes")?);
+    // Host-initiated steps on an unfocused root leave the active root alone.
+    assert_eq!(owner.set().active(), Some(&id("c")?));
+    owner.undo()?;
+    // Undo of a step activates the root it changed.
+    assert_eq!(owner.set().active(), Some(&id("a")?));
     assert!(!owner.move_root(&id("a")?, 2)?);
     assert_eq!(order(&owner), ["b", "c", "a"]);
     assert!(owner.set_attribute(&id("b")?, "order", "1")?);
@@ -461,20 +470,23 @@ fn root_moves_and_attribute_changes_are_global_undo_steps() -> TestResult {
 #[test]
 fn structure_steps_refuse_with_typed_errors_and_change_nothing() -> TestResult {
     let context = context()?;
+    // On an empty set the first root is composed outside history (nothing to undo back to).
     let mut empty = RichMultiRootSession::new(context.clone());
-    assert!(matches!(
-        empty.add_root_undoable(RichRootMeta::bare(id("a")?), session(&context, "a", 100)?, None),
-        Err(RichRootSetError::LastRoot)
-    ));
+    empty.add_root_undoable(RichRootMeta::bare(id("a")?), session(&context, "a", 100)?, None)?;
+    assert!(empty.set().journal().is_empty());
+    assert_eq!(empty.set().active(), Some(&id("a")?));
     let mut owner = owner_in(&context, &["a", "b"], 100)?;
     owner.remove_root_undoable(&id("b")?)?;
     assert!(matches!(owner.remove_root_undoable(&id("a")?), Err(RichRootSetError::LastRoot)));
-    assert!(matches!(owner.remove_root(&id("a")?), Err(RichRootSetError::LastRoot)));
     assert!(matches!(owner.remove_root_undoable(&id("b")?), Err(RichRootSetError::UnknownRoot)));
     assert!(matches!(owner.remove_root_undoable(&id("zz")?), Err(RichRootSetError::UnknownRoot)));
-    // A removed root's id stays reserved while Undo can bring it back.
+    // A removed root's id stays reserved on both paths while Undo can bring it back.
     assert!(matches!(
         owner.add_root_undoable(RichRootMeta::bare(id("b")?), session(&context, "b2", 100)?, None),
+        Err(RichRootSetError::DuplicateRoot)
+    ));
+    assert!(matches!(
+        owner.add_root(RichRootMeta::bare(id("b")?), session(&context, "b3", 100)?, None),
         Err(RichRootSetError::DuplicateRoot)
     ));
     assert!(matches!(
@@ -584,5 +596,73 @@ fn version_2_checkpoint_persists_structure_steps_and_detached_roots() -> TestRes
     })?);
     // Untouched, it decodes.
     assert!(!tamper(&|_| {})?);
+    Ok(())
+}
+
+#[test]
+fn removal_outside_history_keeps_the_previous_behaviour() -> TestResult {
+    let context = context()?;
+    let mut owner = owner_in(&context, &["a"], 100)?;
+    type_in(&mut owner, "a", "1")?;
+    // The last root can still be removed outside history; its id is free again.
+    let (_, session_a) = owner.remove_root(&id("a")?)?;
+    assert_eq!(session_a.undo_depth(), 1);
+    assert_eq!(owner.set().roots().count(), 0);
+    assert_eq!(owner.set().active(), None);
+    owner.add_root(RichRootMeta::bare(id("a")?), session(&context, "a2", 100)?, None)?;
+    assert_eq!(order(&owner), ["a"]);
+    Ok(())
+}
+
+#[test]
+fn retained_detached_roots_are_bounded_oldest_first() -> TestResult {
+    let context = context()?;
+    let mut owner = owner_in(&context, &["keep"], 100)?;
+    for index in 0..70 {
+        let name = format!("r{index}");
+        owner.add_root_undoable(
+            RichRootMeta::bare(id(&name)?),
+            session(&context, &name, 100)?,
+            None,
+        )?;
+        owner.remove_root_undoable(&id(&name)?)?;
+    }
+    assert_eq!(owner.set().detached().count(), RICH_ROOTS_MAX);
+    // The oldest removals left history and released their roots.
+    for index in 0..6 {
+        assert!(owner.detached_root(&id(&format!("r{index}"))?).is_none(), "r{index}");
+    }
+    assert!(owner.detached_root(&id("r6")?).is_some());
+    assert_eq!(order(&owner), ["keep"]);
+    // Every retained removal still undoes exactly.
+    assert_eq!(owner.undo()?, Some(id("r69")?));
+    assert_eq!(order(&owner), ["keep", "r69"]);
+    Ok(())
+}
+
+#[test]
+fn a_crafted_checkpoint_cannot_undo_past_the_root_limit() -> TestResult {
+    let context = context()?;
+    let names: Vec<String> = (0..RICH_ROOTS_MAX).map(|index| format!("r{index}")).collect();
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut owner = owner_in(&context, &refs, 100)?;
+    owner.remove_root_undoable(&id("r63")?)?;
+    owner.add_root_undoable(
+        RichRootMeta::bare(id("extra")?),
+        session(&context, "extra", 100)?,
+        None,
+    )?;
+    assert_eq!(owner.set().roots().count(), RICH_ROOTS_MAX);
+    let encoded = owner.checkpoint()?;
+    // At the limit and legitimately produced: decodes.
+    RichRootSetCheckpoint::decode(&encoded)?;
+    // Drop the addition: Undo of the removal would now attach a 65th root.
+    let mut value: serde_json::Value = serde_json::from_str(&encoded)?;
+    value["journal"].as_array_mut().ok_or("journal")?.pop();
+    value["cursor"] = json!(1);
+    assert!(matches!(
+        RichRootSetCheckpoint::decode(&value.to_string()),
+        Err(RichRootSetError::CheckpointRejected)
+    ));
     Ok(())
 }

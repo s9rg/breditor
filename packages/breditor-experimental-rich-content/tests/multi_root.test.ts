@@ -42,21 +42,21 @@ function fakeSet(fakes:Map<RichCoreEditor,Fake>):RichRootSetPort&{calls:string[]
   else if(step.step==="move"){const [root]=roots.splice(forward?step.from!:step.to!,1);roots.splice(forward?step.to!:step.from!,0,root!);active=step.root;}
   else{roots[index(step.root)]!.attributes={...(forward?step.after:step.before)};active=step.root;}
  };
- const setAttributes=(id:string,attributes:Readonly<Record<string,string>>)=>{const root=roots[index(id)]!,before=root.attributes;if(JSON.stringify(before)===JSON.stringify(attributes))return state();clear();root.attributes={...attributes};active=id;return record({step:"attributes",root:id,before,after:{...attributes}});};
+ const setAttributes=(id:string,attributes:Readonly<Record<string,string>>)=>{const root=roots[index(id)]!,before=root.attributes;if(JSON.stringify(before)===JSON.stringify(attributes))return state();clear();root.attributes={...attributes};return record({step:"attributes",root:id,before,after:{...attributes}});};
  return {calls,state,
   addRoot(meta,core,at,options){
    if(roots.some(root=>root.id===meta.id)||detached.has(meta.id))throw Error("breditor_rich.root_duplicate");
    const fake=fakes.get(core as RichCoreEditor)!,position=at??roots.length;seen.set(meta.id,{commits:fake.commits(),undos:fake.undos()});
    const root={id:meta.id,label:meta.label??null,attributes:{...meta.attributes}};
-   if(options?.undoable){clear();roots.splice(position,0,root);active=meta.id;return record({step:"add",root:meta.id,index:position});}
+   if(options?.undoable){clear();roots.splice(position,0,root);return record({step:"add",root:meta.id,index:position});}
    roots.splice(position,0,root);active??=meta.id;revision++;return state();
   },
   removeRoot(id,options){
-   const at=index(id);if(roots.length===1)throw Error("breditor_rich.root_last");
-   if(options?.undoable){clear();detach(at);return record({step:"remove",root:id,index:at});}
+   const at=index(id);
+   if(options?.undoable){if(roots.length===1)throw Error("breditor_rich.root_last");clear();detach(at);return record({step:"remove",root:id,index:at});}
    roots.splice(at,1);const before=journal.slice(0,cursor).filter(entry=>entry===id).length;journal=journal.filter(entry=>entry!==id);cursor-=before;if(active===id)active=roots[0]?.id??null;revision++;return state();
   },
-  moveRoot(id,to){const from=index(id);if(from===to)return state();clear();const [root]=roots.splice(from,1);roots.splice(to,0,root!);active=id;return record({step:"move",root:id,from,to});},
+  moveRoot(id,to){const from=index(id);if(from===to)return state();clear();const [root]=roots.splice(from,1);roots.splice(to,0,root!);return record({step:"move",root:id,from,to});},
   setAttributes,
   setAttribute(id,key,value){return setAttributes(id,{...roots[index(id)]!.attributes,[key]:value});},
   removeAttribute(id,key){const next={...roots[index(id)]!.attributes};delete next[key];return setAttributes(id,next);},
@@ -128,17 +128,17 @@ describe("multi-root DOM editor",()=>{
   expect(fakes[0]!.text()).toBe("xA");
   expect(changes).toEqual(["header:content","content:content","content:undo","header:undo","header:redo"]);
  });
- it("adds, reads and removes roots outside history when asked and checkpoints every root",()=>{
+ it("adds, reads and removes roots outside history and checkpoints every root",()=>{
   const {editor,container,map,fakes}=setup(),focused=trackFocus();
   const extra=fakeCore("sidebar");map.set(extra.core,extra);
-  editor.addRoot({id:"sidebar",label:"Sidebar",core:extra.core},0,{undoable:false});
+  editor.addRoot({id:"sidebar",label:"Sidebar",core:extra.core},0);
   expect(sections(container)).toEqual(["sidebar","header","content"]);
   expect(()=>editor.addRoot({id:"sidebar",core:fakeCore("dup").core})).toThrow();
-  editor.removeRoot("sidebar",{undoable:false});
+  editor.removeRoot("sidebar");
   expect(extra.core.dispose).toHaveBeenCalledTimes(1);
   editor.root("header")!.execute({kind:"insertPlainText",text:"A"} as RichCommand);
   expect(JSON.parse(editor.getData("header")).root.children[0].children[0].text).toBe("xA");
-  const removed=editor.removeRoot("header",{undoable:false});
+  const removed=editor.removeRoot("header");
   expect(removed.checkpointJson).toBe("checkpoint:header:xA");
   expect(fakes[0]!.core.dispose).toHaveBeenCalledTimes(1);
   expect(editor.state().undoDepth).toBe(0);
@@ -153,7 +153,7 @@ describe("multi-root DOM editor",()=>{
   const {editor,container,fakes,set,structure}=setup();
   editor.root("header")!.execute({kind:"insertPlainText",text:"A"} as RichCommand);
   const focused=trackFocus();
-  const removed=editor.removeRoot("header");
+  const removed=editor.removeRoot("header",{undoable:true});
   expect(removed.documentJson).toContain("xA");
   expect(sections(container)).toEqual(["content"]);
   expect(fakes[0]!.core.dispose).not.toHaveBeenCalled();
@@ -192,9 +192,10 @@ describe("multi-root DOM editor",()=>{
  it("undoes an added root, then releases its owner once a new edit clears Redo",async()=>{
   const {editor,container,map,fakes}=setup(),focused=trackFocus();
   const extra=fakeCore("sidebar");map.set(extra.core,extra);
-  editor.addRoot({id:"sidebar",label:"Sidebar",core:extra.core},1);
+  editor.addRoot({id:"sidebar",label:"Sidebar",core:extra.core},1,{undoable:true});
   expect(sections(container)).toEqual(["header","sidebar","content"]);
-  expect(editor.activeRoot()).toBe("sidebar");
+  // A host-initiated addition does not move the active root.
+  expect(editor.activeRoot()).toBe("header");
   expect(editor.state().undoStep).toBe("add");
   expect(editor.undo()).toBe("undo");
   expect(sections(container)).toEqual(["header","content"]);
@@ -211,8 +212,17 @@ describe("multi-root DOM editor",()=>{
  });
  it("moves roots and changes attributes as global Undo steps",()=>{
   const {editor,container}=setup();
+  editor.root("content")!.surface.dispatchEvent(new FocusEvent("focusin",{bubbles:true}));
+  const focused=trackFocus();
   editor.moveRoot("header",1);
   expect(sections(container)).toEqual(["content","header"]);
+  editor.setAttribute("header","pinned","yes");
+  // Host-initiated steps on an unfocused root neither change the active root nor take focus.
+  expect(editor.activeRoot()).toBe("content");
+  expect(focused).toEqual([]);
+  editor.undo();
+  expect(editor.activeRoot()).toBe("header");
+  expect(focused.at(-1)).toBe(editor.root("header")!.surface);
   editor.setAttribute("content","order","1");
   editor.setAttributes("content",{order:"1",section:"body"});
   editor.removeAttribute("content","order");

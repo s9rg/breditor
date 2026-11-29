@@ -30,7 +30,7 @@ byte-identical (nothing new is reachable without `createRichRootSet`).
 | Schema | All roots share one compiled profile (CKEditor: one configuration). The native owner refuses a root from another schema proof. |
 | Selection | Exactly one **active root**. Each root keeps its own native selection; only the active root receives focus-routed commands and the shared toolbar. A **cross-root selection is not expressible**: every command addresses one root's document, so a range can never start in one root and end in another. This matches CKEditor (a model selection lives in one root) and keeps every existing selection/coverage/clipboard contract exact. Moving focus to another surface switches the active root; Copy in one root and Paste in another is ordinary clipboard interchange. |
 | History | ONE global Undo/Redo order across roots (below). Each Undo unit belongs to exactly one root. |
-| Add / remove root | **Undoable structure steps** in the one global order (below), like CKEditor's `addRoot`/`detachRoot` with `isUndoable`. An added root must start with empty history. Undo of a removal re-attaches the **same** retained owner — same id, position, document and history. A set always keeps at least one root: the first root is composed outside history, and removing the last root is refused. Hosts can still add or remove a root outside history (`{undoable:false}`, the previous behaviour), which is a barrier for positional steps (below). |
+| Add / remove root | Outside history by default (the previous behaviour: removal returns the final document/checkpoint and disposes the root, and may remove the last root). With `{undoable:true}` (CKEditor's `isUndoable`) each is an **undoable structure step** in the one global order (below): Undo of a removal re-attaches the **same** retained owner — same id, position, document and history. An added root must start with empty history. An undoable removal of the last root is refused (`root_last`); an undoable addition to an empty set is composed outside history, since there is nothing to undo back to. A change outside history is a barrier for positional steps (below). |
 | Persistence | One versioned set checkpoint (below) holding every attached and retained detached root's unchanged session checkpoint plus the journal; restore replays every structure step and re-verifies every count. |
 | Interchange | Per root: every existing HTML/Markdown/DOCX/clipboard path takes one root's document. There is no combined export in this version; a host concatenates per-root exports in set order if it needs one. |
 | Read-only / restricted editing | Per root, through each root owner's existing policy. |
@@ -78,6 +78,10 @@ positions:
 
 - Doing a step is a new edit: it clears the global redo branch. A step that
   changes nothing (same attributes, same position) records nothing.
+- **Active root and focus.** Doing a step never changes the active root or moves
+  focus (a host may add, move or retag an unfocused root), except that removing
+  the active root activates its neighbour. Undo/Redo of a step activates the
+  root it changed (when still attached), and the DOM editor focuses it.
 - `undoStep`/`redoStep` name the next global step (`root` or a step kind) and
   `undoTarget`/`redoTarget` the root it belongs to. The host runs a `root` step in
   that root (as before) and a structure step with `undoStructure`/`redoStructure`.
@@ -88,11 +92,17 @@ positions:
   keeps its owner, metadata, history probe and journal units while a `remove`
   step before the cursor or an `add` step after it can bring it back
   (`state.detached` lists them). It accepts no commands and cannot take focus.
-  Its id stays reserved while Undo can restore it (`root_duplicate`). When no
+  **Id rule (both paths):** an id is taken while it is attached or held by a
+  `remove` step before the cursor; adding it then — undoable or not — is refused
+  (`root_duplicate`). A root detached only by an undone `add` does not hold its
+  id: a new addition clears that redo branch (undoable) or drops it at the
+  barrier (outside history), releasing it first. When no
   step can restore it any more — the redo branch holding its `add` was cleared,
   or its `remove` left history — it is **released**: its entries leave the
   journal and the host disposes its owner.
-- **Bounded.** At most 256 structure steps and 64 retained detached roots; the
+- **Bounded.** At most 64 attached roots — Undo/Redo and checkpoint replay refuse
+  a step that would attach a 65th — 256 structure steps and 64 retained detached
+  roots; the
   oldest structure step leaves history first (releasing a root only it retained).
   Every newer step keeps exact positions because it was recorded after it.
 - **Barrier.** A root added or removed outside history shifts positions that
@@ -143,7 +153,8 @@ Undo/Redo depths (Undo is enabled in every toolbar while any root has a unit),
 and Undo/Redo (toolbar or keyboard) is routed to the root owning the global unit.
 The returned editor offers `getData(id)`, `undo()`, `redo()`,
 `addRoot(definition, index?, {undoable?, revision?})`,
-`removeRoot(id, {undoable?, revision?})` (both undoable by default),
+`removeRoot(id, {undoable?, revision?})` (both outside history unless
+`undoable: true`),
 `moveRoot`, `setAttributes`, `setAttribute`, `removeAttribute`,
 `checkpointJson()` and `dispose()`.
 
@@ -151,8 +162,9 @@ Structure steps keep the DOM in step with the native set. An undoable removal
 unmounts the root's surface and toolbar but keeps its owner; Undo (toolbar,
 keyboard or `undo()`, from any root) re-mounts that owner at its position with
 its label, makes it active and focuses it, so the shared toolbar follows. Undoing
-an addition unmounts the added root the same way and Redo re-mounts it. When the
-removed root had focus, focus moves to the new active root. Owners the set
+an addition unmounts the added root the same way and Redo re-mounts it. When a
+removed root (undoable or not) had focus, focus moves to the new active root;
+other host-initiated changes keep the user's focus where it is. Owners the set
 releases are disposed; `dispose()` disposes retained ones too. `onRootsChange`
 reports every membership, order or attribute change.
 

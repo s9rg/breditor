@@ -220,14 +220,15 @@ impl RichRootSet {
     /// removed roots only they retained are released.
     ///
     /// # Errors
-    /// Rejects duplicate ids, too many roots, an out-of-range index or a root with history.
+    /// Rejects taken ids (attached, or detached but still restorable by Undo), too
+    /// many roots, an out-of-range index or a root with history.
     pub fn add_root(
         &mut self,
         meta: RichRootMeta,
         session: &RichLocalSession,
         index: Option<usize>,
     ) -> Result<(), RichRootSetError> {
-        let index = self.admit(&meta, session, index, false)?;
+        let index = self.admit(&meta, session, index)?;
         self.barrier();
         if self.active.is_none() {
             self.active = Some(meta.id().clone());
@@ -241,10 +242,9 @@ impl RichRootSet {
         meta: &RichRootMeta,
         session: &RichLocalSession,
         index: Option<usize>,
-        undoable: bool,
     ) -> Result<usize, RichRootSetError> {
-        let duplicate = if undoable { self.held(meta.id()) } else { self.index(meta.id()).is_ok() };
-        if duplicate {
+        // One rule for both paths: an id is taken while attached or restorable by Undo.
+        if self.held(meta.id()) {
             return Err(RichRootSetError::DuplicateRoot);
         }
         if self.roots.len() >= RICH_ROOTS_MAX {
@@ -262,14 +262,12 @@ impl RichRootSet {
     /// Detach a root outside history and drop all its entries from the global order.
     ///
     /// A barrier like [`Self::add_root`]; the root's owner is no longer retained.
+    /// Unlike the undoable removal it may remove the last root (the set is then empty).
     ///
     /// # Errors
-    /// Rejects unknown roots and the last root.
+    /// Rejects unknown roots.
     pub fn remove_root(&mut self, id: &RichRootId) -> Result<RichRootMeta, RichRootSetError> {
         let index = self.index(id)?;
-        if self.roots.len() == 1 {
-            return Err(RichRootSetError::LastRoot);
-        }
         let root = self.roots.remove(index);
         self.drop_entries(|entry| entry.root() == id);
         self.barrier();

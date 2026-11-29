@@ -81,12 +81,13 @@ export interface RichMultiRootEditor {
  getData(id:string):string;
  undo():RichCommandOutcome|"queued";
  redo():RichCommandOutcome|"queued";
- /** Add a root (default: one global Undo step; `{undoable:false}` composes it outside history). */
+ /** Add a root outside history (as before); `{undoable:true}` makes it one global Undo step. */
  addRoot(definition:RichMultiRootDefinition,index?:number,options?:RichRootChangeOptions):RichDomEditor<any>;
  /**
-  * Detach a root and return its final document and checkpoint. By default this is one
-  * global Undo step: the surface unmounts, the owner is retained, and Undo re-mounts it
-  * with the same id, position, document and history. `{undoable:false}` disposes it.
+  * Detach a root and return its final document and checkpoint. By default this is outside
+  * history and disposes the root (as before; the last root may be removed). With
+  * `{undoable:true}` it is one global Undo step: the surface unmounts, the owner is
+  * retained, and Undo re-mounts it with the same id, position, document and history.
   */
  removeRoot(id:string,options?:RichRootChangeOptions):{readonly documentJson:string;readonly checkpointJson:string};
  /** Move a root to `index` in set order (one global Undo step). */
@@ -171,9 +172,10 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
  };
  const focusActive=():void=>{const active=set.state().active;if(active!==null)mounted.get(active)?.editor.surface.focus();};
  // Mount/unmount/reorder surfaces to match the native set (after any structure change).
- const sync=(focus:boolean):void=>{
+ // `focused` is captured before any unmount so focus can follow when its root goes away.
+ const sync=(focus:boolean,focused:Element|null=document.activeElement):void=>{
   const state=set.state(),attached=new Set(state.roots.map(root=>root.id));
-  const hadFocus=container.contains(document.activeElement);
+  const hadFocus=focused!==null&&container.contains(focused);
   for(const entry of [...mounted.values()])if(!attached.has(entry.id))unmount(entry,true);
   for(const root of state.roots){
    const core=retained.get(root.id);
@@ -182,7 +184,9 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   const order=state.roots.map(root=>mounted.get(root.id)?.element).filter((element):element is HTMLElement=>element!==undefined);
   if(order.some((element,index)=>area.children[index]!==element))for(const element of order)area.append(element);
   refresh();
-  if(focus||hadFocus)focusActive();
+  // Undo/Redo shows its root; otherwise keep the user's focus unless its root was unmounted.
+  if(focus)focusActive();
+  else if(hadFocus&&focused!==null){if(!focused.isConnected)focusActive();else if(document.activeElement!==focused)(focused as HTMLElement).focus();}
   try{options.onRootsChange?.(state);}catch(error){report(error);}
  };
  for(const definition of options.roots){
@@ -213,16 +217,16 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   undo:()=>history("undo"),
   redo:()=>history("redo"),
   addRoot(definition,index,change){
-   live();const undoable=change?.undoable??true;
+   live();const undoable=change?.undoable??false;
    set.addRoot(metaOf(definition),definition.core,index,{undoable,...(change?.revision!==undefined?{revision:change.revision}:{})});
    const entry=mount(definition,index);sync(false);return entry.editor;
   },
   removeRoot(id,change){
-   live();const entry=require(id),undoable=change?.undoable??true;
+   live();const entry=require(id),undoable=change?.undoable??false,focused=document.activeElement;
    const data={documentJson:entry.core.documentJson(),checkpointJson:entry.core.checkpointJson()};
    set.removeRoot(id,{undoable,...(change?.revision!==undefined?{revision:change.revision}:{})});
    if(!undoable)unmount(entry,false);
-   sync(false);return data;
+   sync(false,focused);return data;
   },
   moveRoot(id,index,change){live();set.moveRoot(id,index,change?.revision);sync(false);return set.state();},
   setAttributes(id,attributes,change){live();return changed(set.setAttributes(id,attributes,change?.revision));},
