@@ -35,6 +35,7 @@ export function releaseChecks(environment = process.env) {
     check("package-consumers", npm, ["run", "smoke:packages"]),
     check("typescript-tests", npm, ["run", "test", "--workspaces", "--if-present"]),
     check("diagnostics-tests", npm, ["run", "test:diagnostics"]),
+    check("rich-browser-build", node, ["node_modules/typescript/bin/tsc", "-p", "packages/breditor-experimental-rich-content/tsconfig.json"]),
     check("typescript-types", npm, ["run", "typecheck"]),
     check("browser-test-types", npm, ["run", "typecheck:browser"]),
     check("demo-test-types", npm, ["run", "typecheck:demo"]),
