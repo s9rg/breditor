@@ -81,8 +81,6 @@ step, local and shared. Every other row stays partial.
   fault-injection spec and no shared watchdog.
 - Email: right-to-left alignment fallback, and depth-limit re-import.
 - Minimap: scale by width for long documents, and end stale drags.
-- Markdown paste: balanced-parenthesis link targets; let every paste cancel an
-  outstanding fallback read.
 - DOCX contents and EPUB: not opened in Word, LibreOffice, EPUBCheck or a
   reading system.
 - Shared-browser specs are still missing for the toolbar layout, external
