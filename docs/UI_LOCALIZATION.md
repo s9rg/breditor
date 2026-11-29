@@ -292,3 +292,12 @@ Toolbar labels (`special-characters`, `case-upper`, `case-lower`, `case-title`,
 `preset` field and its `remove` option are localized through `controls` (for
 example `fields:{preset:{options:{remove:"Formatvorlage entfernen"}}}`), and the
 host supplies preset labels already localized.
+
+## Automatic Markdown paste
+
+Opt-in `markdownPaste: "detect"`
+([Automatic Markdown paste](RICH_INTERCHANGE.md#automatic-markdown-paste)) adds a
+separate string block (`ui_locale_paste.ts`): the post-paste notice
+`markdownPasteNotice`, its button `markdownPasteUndo` and the shortcut-help label
+`shortcutPastePlain`. Their English defaults are new keys; existing keys and
+defaults are unchanged.

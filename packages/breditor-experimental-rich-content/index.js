@@ -45,6 +45,9 @@ export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInv
 export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL} from "./dist/browser/editing_aids_minimap.js";
 export {mountRichCodeHighlighting} from "./dist/browser/code_highlighting.js";
 export {richEditingAidsUiStringsEn} from "./dist/browser/ui_locale_editing_aids.js";
+export {detectMarkdownPaste,markdownPasteDetectorV1} from "./dist/browser/markdown_paste_detection.js";
+export {isPastePlainChord} from "./dist/browser/markdown_paste.js";
+export {richPasteUiStringsEn} from "./dist/browser/ui_locale_paste.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS} from "./dist/browser/ai_tools_host.js";
 export {createRichAgentTools,richAgentToolsHost,richAgentCommands,richAgentToolDefinitions,richAgentFormats,richAgentFormatTypes,admitAgentArguments,RichAgentError,RichAgentArgumentError,RICH_AGENT_MAX_TEXT,RICH_AGENT_MAX_BLOCKS,RICH_AGENT_MAX_EDITS} from "./dist/browser/ai_agent_tools.js";
 export {mountRichAgentReview,richAgentMcpAdapter} from "./dist/browser/ai_agent_review.js";

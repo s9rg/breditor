@@ -17,6 +17,7 @@ import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/
 import {richRubyStyles,richInlinePresentationHasRuby} from "@breditor/experimental-rich-content/rendering";
 import {blockLayoutShortcut} from "@breditor/experimental-rich-content/rendering";
 import {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,clipboardProjectionText,type ClipboardInput,type RichTextPasteIntent,type RichClipboardInterchange,type RichClipboardInterchangeReport,type RichInterchangeFormatReport} from "@breditor/experimental-rich-content/rendering";
+import {requireMarkdownPaste,MarkdownPasteSession,type RichMarkdownPasteEvent,type RichMarkdownPasteOption} from "@breditor/experimental-rich-content/rendering";
 import {RichSearchEvents,type RichSearchHostState,type RichSearchCompletion} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchQuery,RichSearchReplacement} from "@breditor/experimental-rich-content";
 import type {SharedSearchResults} from "./search_results.js";
@@ -53,6 +54,12 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  clipboardInterchange?:RichClipboardInterchange;
  /** Delivered only after retained Copy or accepted native Cut/Paste. */
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
+ /** Immutable. `detect` converts a text/plain-only paste that `markdown-paste-detect-v1` accepts; needs `clipboardInterchange`. */
+ markdownPaste?:RichMarkdownPasteOption;
+ /** Show the built-in "Undo to plain text" notice after an automatic conversion. */
+ markdownPasteNotice?:boolean;
+ /** Delivered once per accepted automatic conversion, after `onInterchange`. */
+ onMarkdownPaste?:(event:RichMarkdownPasteEvent)=>void;
  onFiles?:(files:readonly File[],position:{parent:string|null;before:string|null},revision:string)=>void|Promise<void>;
  /** Document-aware asset replacement retains this guard and submits one native rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
@@ -85,7 +92,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #prefix=`shared:${crypto.randomUUID()}`;#counter=0n;#controls:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}>();
  readonly #selectionPolicy:P;readonly #document:SharedRichEditor<"document-v1">|undefined;
- readonly #interchange:RichClipboardInterchange|undefined;
+ readonly #interchange:RichClipboardInterchange|undefined;readonly #markdownPaste:MarkdownPasteSession;
  readonly #inputRules:boolean;readonly #inputRuleIds:readonly RichInputRuleId[]|null;readonly #typography:RichTypographyOptions|null;
  constructor(root:HTMLElement,options:SharedDomOptions<P>&(P extends "document-v1"?SharedDocumentDomOptions:unknown)){
   const policy=options.selectionEditing??"original";
@@ -93,6 +100,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if((options.core.selectionPolicy?.()??"original")!==policy)throw Error("The original shared DOM owner does not admit document-selection facades without an explicit matching policy");
   this.#selectionPolicy=policy as P;this.#document=policy==="document-v1"?requireSharedDocumentBrowserCore(options.core):undefined;
   this.#interchange=requireClipboardInterchange(options.clipboardInterchange,options.core);
+  const markdownPaste=requireMarkdownPaste(options.markdownPaste,this.#interchange,options.markdownPasteNotice);
   this.#inputRuleIds=requireInputRules(options.inputRules,options.core);this.#typography=inputRuleTypography(options.inputRules);this.#inputRules=this.#inputRuleIds!==null;
   const placeholder=prepareRichPlaceholder(options.placeholder,options.core);
   this.#root=root;this.#options=options;this.#model=this.#read();this.#logical=this.#isLogical();
@@ -107,13 +115,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const d=root.ownerDocument,style=createRichStyleElement(d,styles+standardInlineStylesV1+toolbarControlStyles+(structuralBlockStylesV2+richPageBreakStyles+richLegalListStyles).replaceAll("[data-breditor-rich]","[data-breditor-shared]")+(options.scrollableTables?richTableScrollStyles:"")+(this.#document?sharedDocumentSelectionStyles:"")+(placeholder?richPlaceholderStyles:"")+(options.inlinePresentation&&richInlinePresentationHasRuby(options.inlinePresentation)?richRubyStyles:"")+(options.mentionPresentation?richMentionDisplayStyles:"")+(layout?richToolbarLayoutStyles:""));root.dataset["breditorShared"]="";
   this.surface=d.createElement("div");this.surface.contentEditable="true";this.surface.className="breditor-shared-surface";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("sharedEditorLabel"));
   this.toolbar=d.createElement("div");this.toolbar.className="breditor-shared-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("sharedToolbarLabel"));ui.applyChrome(this.toolbar);this.status=d.createElement("p");this.status.setAttribute("role","status");ui.applyChrome(this.status);
+  this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
   if(layout){
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
    const order=[...seen];this.#controls.sort((a,b)=>order.indexOf(a.control.id)-order.indexOf(b.control.id));
   }else for(const control of admitted){const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});}
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
-  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
+  root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
@@ -121,6 +130,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.addEventListener("beforeinput",event=>this.#input(event as InputEvent),{signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#refresh(false,true);},{signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
+  if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal});
@@ -173,7 +183,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  /** Editor shell port: the chords this coordinator's keydown routing owns, from the same controls and capabilities. */
  contextShortcuts():readonly RichShortcutEntry[]{
   const core=this.#options.core,structural=isStructuralRichLanguage(core.richLanguageVersion());
-  return richCoordinatorShortcuts({ui:this.#ui,controls:this.#controls.map(entry=>entry.control),structural,selectionFormatting:core.supportsSelectionFormatting()&&!!this.#options.inlinePresentation,flowNavigation:core.supportsFlowNavigation(),blockLayout:core.supportsBlockLayout()});
+  return richCoordinatorShortcuts({ui:this.#ui,controls:this.#controls.map(entry=>entry.control),structural,selectionFormatting:core.supportsSelectionFormatting()&&!!this.#options.inlinePresentation,flowNavigation:core.supportsFlowNavigation(),blockLayout:core.supportsBlockLayout(),pastePlain:this.#markdownPaste.enabled});
  }
  subscribeContextUi(listener:()=>void):()=>void{this.#live();return this.#writingEvents.subscribe(listener);}
  /** The validated chrome catalog; opt-in tools read their strings and chrome direction from it. */
@@ -194,7 +204,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #refresh(focus:boolean,force=false):void{
   if(this.#disposed||this.#composition)return;this.#refreshing=true;try{const previous=this.#model.view.documentJson,policy=this.#model.view.readOnlyRevision,active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
-  this.#model=this.#read();this.#logical=this.#isLogical();
+  this.#model=this.#read();this.#logical=this.#isLogical();this.#markdownPaste.sync(this.#model.view.revision);
   if(force||previous!==this.#model.view.documentJson||policy!==this.#model.view.readOnlyRevision)render(this.surface,this.#model,sharedV4RenderOptions(this.#options.core,this.#options));else paintSelection(this.surface,this.#model);
   if(focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}this.#refreshControls();
   this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"sharedStatusReadOnlyLive":"sharedStatus",{revision:this.#model.view.revision,undo:this.#model.view.undoDepth,pending:this.#options.core.pendingRemote().frames});
@@ -315,7 +325,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(control.read().kind!=="unavailable"){const changes=selectionFormatChanges(control.changes({}));if(changes.length)this.#perform(c=>{c.core.changeSelectionFormats(changes,c.revision);});}
   return true;
  }
- #key(event:KeyboardEvent):void{if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ #key(event:KeyboardEvent):void{if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
@@ -405,14 +415,16 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(cut&&c.model.view.readOnly!==true){const selection=c.model.view.selection;if(whole)this.#replaceDocumentInput(c,"",false);else if(general&&selection?.kind==="text")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else removeSelection(c);operation="cut";}else operation="copy";
   },false,revision,false,display=>{if(operation)this.#clipboardComplete(operation,revision,formats,undefined,display);});});
  }
- #paste(event:ClipboardEvent):void{if(this.#model.view.readOnly===true){event.preventDefault();return;}if(!event.clipboardData)return;event.preventDefault();if(this.#composition||this.#busy)return;
+ #paste(event:ClipboardEvent):void{const mode=this.#markdownPaste.mode();if(this.#model.view.readOnly===true){event.preventDefault();return;}if(!event.clipboardData)return;event.preventDefault();if(this.#composition||this.#busy)return;
   this.#boundary();
-  this.#attempt(()=>this.#pasteTransfer(event.clipboardData!));
+  this.#attempt(()=>this.#pasteTransfer(event.clipboardData!,mode));
  }
  /** The ordinary paste path for clipboard data and drops from outside this editor. */
- #pasteTransfer(transfer:DataTransfer):void{
-  const foreign=this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];if(files.length&&!foreign){this.#files(files);return;}
-  this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid));
+ #pasteTransfer(transfer:DataTransfer,mode:Parameters<typeof readClipboardInput>[3]="default"):void{
+  const foreign=mode!=="literal"&&this.#interchange&&transfer.types.some(t=>["application/x-breditor-rich+json","text/html","text/markdown"].includes(t)),files=[...transfer.files];
+  // The literal escape pastes text whenever text/plain exists; only a text-free clipboard may carry files.
+  if(files.length&&!foreign&&!(mode==="literal"&&transfer.types.includes("text/plain"))){this.#files(files);return;}
+  this.#pasteInput(grid=>readClipboardInput(transfer,this.#interchange,grid,mode));
  }
  /** Write the exact Copy flavors of the current selection (Copy, Cut and native drags); null when it has none. */
  #transfer(data:DataTransfer,c:ActionContext<P>=this.#context(),claim:()=>void=()=>{}):readonly RichInterchangeFormatReport[]|null{
@@ -420,7 +432,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   claim();const extra=exportClipboard(content.richJson,this.#interchange);writeClipboard(data,content.plainText,content.richJson,extra,whole);return extra?.formats??[];
  }
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
-  this.#sync();const revision=this.#model.view.revision,input=read(this.#model.view.selection?.kind==="grid"),fragment=input.fragment,plain=input.plain;if(!fragment&&!plain)return;
+  this.#sync();const revision=this.#model.view.revision,selection=this.#model.view.selection;let input=read(selection?.kind==="grid");
+  // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
+  if(input.markdownPaste&&selection?.kind==="text"&&(this.#model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy()&&this.#options.core.projectClipboardText(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
+  const detected=input,fragment=input.fragment,plain=input.plain;if(!fragment&&!plain)return;
   let projection:RichClipboardTextProjection|undefined;
   this.#perform(c=>{
    const s=c.model.view.selection,general=c.model.view.rangeEditing==="general-v1";
@@ -435,7 +450,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     else if(general)c.core.pasteGeneralFlowClipboard(s,fragment,c.allocate("right"),prefix,c.revision);else c.core.pasteAtText(fragment,c.allocate("right"),prefix,c.revision);
    }
    else c.core.paste(fragment,{kind:"flow",...positionAfter(c)},prefix,c.revision);
-  },true,revision,false,display=>this.#clipboardComplete("paste",revision,input.formats,projection,display));
+  },true,revision,false,display=>{this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#options.core.view().revision,display,(after,text)=>this.#undoMarkdownPaste(after,text));});
+ }
+ /** One native Undo of the accepted conversion, then one literal paste at the restored selection. */
+ #undoMarkdownPaste(revision:string,plain:string):boolean{
+  if(this.#disposed||this.#busy||this.#composition||this.#model.view.readOnly===true||this.#options.core.view().revision!==revision)return false;
+  let undone=false;this.#perform(c=>{undone=c.core.undo(c.revision);},true,revision);
+  if(undone)this.pasteText(plain,"literal");return undone;
  }
  #clipboardComplete(operation:RichClipboardInterchangeReport["operation"],revision:string,formats:readonly RichInterchangeFormatReport[],destination?:RichClipboardTextProjection,display=true):void {
   if(this.#disposed)return;
