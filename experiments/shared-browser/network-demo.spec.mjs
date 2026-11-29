@@ -303,12 +303,18 @@ test("the first-party pilot opens independent participants and verifies an offli
  await expect(recovered.locator('[contenteditable="true"],button,form,img[src]')).toHaveCount(0);
  expect(await page.evaluate(()=>window.breditorNetworkDemo.peers.a.session.core.checkpointJson())).toBe(checkpoint);
 
- await restore.setInputFiles({name:"noncanonical.json",mimeType:"application/json",buffer:Buffer.from(checkpoint+"\n","utf8")});
- await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
- await expect(recovered).toBeHidden();
- await restore.setInputFiles({name:"invalid.json",mimeType:"application/json",buffer:Buffer.from([0xff,0x00])});
- await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
- await expect(recovered).toBeHidden();
+ const verifiedPreview=await recovered.innerHTML();
+ for(const rejected of [
+  {name:"noncanonical.json",mimeType:"application/json",buffer:Buffer.from(checkpoint+"\n","utf8")},
+  {name:"invalid.json",mimeType:"application/json",buffer:Buffer.from([0xff,0x00])},
+ ]){
+  await restore.setInputFiles(rejected);
+  await expect(restore).toBeEnabled();
+  await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
+  await expect(page.locator("#pilot-verification")).toContainText(`The last verified preview has SHA-256 ${expectedHash}.`);
+  await expect(recovered).toBeVisible();
+  expect(await recovered.innerHTML()).toBe(verifiedPreview);
+ }
 
  await page.unroute(externalHttp,blockRecoveryRequest);
  expect(recoveryRequests).toEqual([]);
