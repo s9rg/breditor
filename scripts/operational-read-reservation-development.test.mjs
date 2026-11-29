@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RecoveryLease} from '../packages/breditor-collaboration/dist/participant_recovery/lease.js';
-import {reserveIndependentLocalRead} from '../packages/breditor-collaboration/dist/independent_local_operation/participant.js';
 import {fixture} from './delivery-operation-cohort.test.mjs';
-import {reserveDeliveryOperationRead} from '../packages/breditor-collaboration/dist/delivery_operation_cohort/read.js';
 import './fixtures/operation-read/kernel-laws.mjs';
+const {reserveIndependentLocalRead}=await import('../packages/breditor-collaboration/dist/independent_local_operation/participant.js');
+const {reserveDeliveryOperationRead}=await import('../packages/breditor-collaboration/dist/delivery_operation_cohort/read.js');
 
 test('a genuine local read keeps parent and upload leases, bytes and native work unchanged',async()=>{
  const f=await fixture();const row=f.rows.find(row=>row.family==='independent-local');let read;

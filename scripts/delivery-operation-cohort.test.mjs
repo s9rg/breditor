@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {SharedIndependentDeliverySession as Session} from '../packages/breditor-collaboration/dist/independent_delivery/session.js';
 import * as rich from '@breditor/experimental-rich-content';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {environment} from './fixtures/room-participant-inventory/environment.mjs';
 import {insertCleanupText} from './fixtures/owned-core-cleanup/session.mjs';
 import {pixel,secondAsset} from './fixtures/review-assets/pixels.mjs';
@@ -41,7 +42,7 @@ const {captureLocalOperationBackup:capture}=await import('../packages/breditor-c
 const {reserveLocalOperationCohort:reserveLocal}=await import('../packages/breditor-collaboration/dist/local_operation_cohort/cohort.js');
 const {prepareOperationalCohort}=await import('../packages/breditor-collaboration/dist/operation_cohort/cohort.js');
 const {handoffDeliveryOperationParticipants:handoffFive}=await import('../packages/breditor-collaboration/dist/delivery_operation_cohort/cohort.js');
-const bytes=async file=>Buffer.from(await file.arrayBuffer()),runtime=new URL('../target/promoted-shared-web/',import.meta.url).pathname,seed=JSON.parse(readFileSync(new URL('../crates/breditor-core/tests/fixtures/rich-local-root.json',import.meta.url)));
+const bytes=async file=>Buffer.from(await file.arrayBuffer()),runtime=fileURLToPath(new URL('../target/promoted-shared-web/',import.meta.url)),seed=JSON.parse(readFileSync(new URL('../crates/breditor-core/tests/fixtures/rich-local-root.json',import.meta.url)));
 let host,sequence=0,networkCalls=0;
 before(async()=>{host=await localParticipantUnitHost({api,rich,Participant:Legacy,runtime,fixture:new URL('../crates/breditor-core/tests/fixtures/rich-local-root.json',import.meta.url)});});
 after(()=>{opened.clear();host?.free();assert.equal(networkCalls,0);});
