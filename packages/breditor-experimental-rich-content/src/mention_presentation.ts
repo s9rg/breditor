@@ -14,7 +14,7 @@
  * - The hook sees a frozen copy of the stored `{kind, id, label}`. A hook that throws or returns
  *   anything outside the contract is ignored for that chip (fail closed to the default chip).
  */
-import {isRichMentionLabel,mentionChipAttributes,richMentionClass,type RichMention} from "./mention.js";
+import {isRichMentionChipAttributeName,isRichMentionLabel,mentionChipAttributes,richMentionClass,type RichMention} from "./mention.js";
 
 /** What a host may add to one mention chip. Every field is optional. */
 export interface RichMentionPresentation {
@@ -41,12 +41,11 @@ export const richMentionTextAttribute="data-mention-text";
 export const richMentionDisplayStyles=`.${richMentionClass}[${richMentionDisplayAttribute}]::before{content:attr(${richMentionDisplayAttribute})}.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}],.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}] *{font-size:0!important;letter-spacing:0!important}`;
 
 const classToken=/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/,dataKey=/^[a-z][a-z0-9-]{0,31}$/;
-const attributeName=/^(?:class|title|data-mention-(?:kind|id|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
 const forbidden=/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 const encoder=new TextEncoder();
 const plainValue=(value:unknown):value is string=>typeof value==="string"&&!forbidden.test(value)&&encoder.encode(value).length<=256&&[...value].every(scalar=>scalar.length===2||scalar.charCodeAt(0)<0xd800||scalar.charCodeAt(0)>0xdfff);
-/** The only attribute names a chip can carry; emitters check every name again before output. */
-export function isRichMentionChipAttributeName(name:unknown):name is string{return typeof name==="string"&&attributeName.test(name);}
+// Defined beside the chip (no import cycle with mention.ts); re-exported for emitters.
+export {isRichMentionChipAttributeName};
 /**
  * Read the own data properties of a plain object exactly once. Accessors, symbols and exotic
  * prototypes are refused, so a getter or Proxy cannot answer differently later.

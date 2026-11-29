@@ -10,7 +10,6 @@
  * card), never by rewriting the chip text. No mention renders a link in V4.
  */
 import type {FormatLiteral} from "./core.js";
-import {isRichMentionChipAttributeName} from "./mention_presentation.js";
 
 export const richMentionFormat="breditor/mention";
 export const richMentionKindProperty="breditor/mention-kind";
@@ -119,6 +118,9 @@ export function groupMentionRuns<R extends MentionRun>(runs:readonly R[],rebuild
  }
  return items;
 }
+const chipAttributeName=/^(?:class|title|data-mention-(?:kind|id|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
+/** The only attribute names a chip can carry; emitters check every name again before output. */
+export function isRichMentionChipAttributeName(name:unknown):name is string{return typeof name==="string"&&chipAttributeName.test(name);}
 /** Chip attributes shared by live and static output (live adds `contenteditable="false"`). */
 export function mentionChipAttributes(mention:RichMention):readonly {name:string;value:string}[]{
  return [{name:"class",value:richMentionClass},{name:"data-mention-kind",value:mention.kind},{name:"data-mention-id",value:mention.id}];
