@@ -11,6 +11,7 @@ const setup=async(page,mode="overflow")=>{await page.goto("/");await expect(page
  const {fixture}=await import("/standard-inline-fixture.mjs");
  const {BreditorToolbar,toolbarCommandDispatchResult}=await import("/presentation/toolbar.js");
  const {createToolbarManifest}=await import("/presentation/toolbar_manifest.js");
+ const {withToolbarLayout}=await import("/presentation/toolbar_layout_view.js");
  const shared=fixture(window.sharedTools),k=shared.kinds;
  const style=document.createElement("style");
  style.textContent="#bt{display:block;margin:0;padding:0;box-sizing:border-box}#bt button{width:60px;height:28px;margin:0;padding:0;border:0;box-sizing:border-box;font:11px sans-serif;overflow:hidden;white-space:nowrap}[data-breditor-toolbar-overflow]{background:#fff}";
@@ -18,12 +19,12 @@ const setup=async(page,mode="overflow")=>{await page.goto("/");await expect(page
  const host=document.createElement("section");host.id="bt";host.style.width="1000px";document.body.prepend(host);
  const formats={bold:k.strong,italic:k.italic,underline:k.underline,strike:k.strike,code:k.code,superscript:k.superscript,subscript:k.subscript};
  const control=(id,label,group)=>({kind:"button",stateId:`example/control-${id}`,label,activation:"stateless",group,command:id==="undo"||id==="redo"?{kind:"history",operation:id}:{kind:"intent",intentId:`example/format-${id}`}});
- const manifest=createToolbarManifest({label:"Shared formatting",controls:[
+ const manifest=withToolbarLayout(createToolbarManifest({label:"Shared formatting",controls:[
   control("undo","Undo","history"),control("redo","Redo","history"),
   control("bold","Bold","text"),control("italic","Italic","text"),control("underline","Underline","text"),
   control("strike","Strikethrough","extra"),control("code","Code","extra"),
-  control("superscript","Superscript","position"),control("subscript","Subscript","position")],
-  layout:{mode,overflowLabel:"More",groups:[{id:"history",label:"History",priority:9},{id:"text",label:"Text style",priority:5},{id:"extra",label:"More styles",priority:1},{id:"position",label:"Position",priority:3,rowBreakBefore:true}]}});
+  control("superscript","Superscript","position"),control("subscript","Subscript","position")]}),
+  {mode,overflowLabel:"More",groups:[{id:"history",label:"History",priority:9},{id:"text",label:"Text style",priority:5},{id:"extra",label:"More styles",priority:1},{id:"position",label:"Position",priority:3,rowBreakBefore:true}]});
  // Action state comes from the shared writer: Undo/Redo follow its real history, so they enable and disable live.
  const listeners=new Set();
  const entries=()=>{const view=shared.a.view();return manifest.controls.map(c=>({id:c.stateId,activation:"stateless",

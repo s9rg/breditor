@@ -204,7 +204,7 @@ export interface ToolbarLayoutDeclaration {
 export interface ToolbarManifest {
   readonly label: string;
   readonly controls: readonly ToolbarControlDeclaration[];
-  /** Optional grouped layout; absent keeps the flat single-run toolbar. */
+  /** Optional grouped layout added by `withToolbarLayout`; absent keeps the flat toolbar. */
   readonly layout?: ToolbarLayoutDeclaration;
 }
 
@@ -353,133 +353,15 @@ export function createToolbarManifest(value: unknown): ToolbarManifest {
     );
   }
 
-  const rawLayout = optionalOwnDataProperty(
-    manifest,
-    "layout",
-    "toolbar layout",
-  );
-  const layout =
-    rawLayout === undefined
-      ? undefined
-      : snapshotToolbarLayout(rawLayout, safeControls);
+  if (optionalOwnDataProperty(manifest, "layout", "toolbar layout") !== undefined) {
+    throw new TypeError("toolbar layout is added with withToolbarLayout");
+  }
   const safeManifest: ToolbarManifest = Object.freeze({
     label,
     controls: Object.freeze(safeControls),
-    ...(layout === undefined ? {} : { layout }),
   });
   OWNED_MANIFESTS.add(safeManifest);
   return safeManifest;
-}
-
-const LAYOUT_GROUP_ID = /^[a-z][a-z0-9-]{0,63}$/u;
-
-function snapshotToolbarLayout(
-  value: unknown,
-  controls: readonly ToolbarControlDeclaration[],
-): ToolbarLayoutDeclaration {
-  const layout = snapshotRecord(value, "toolbar layout");
-  const mode = requiredOwnDataProperty(layout, "mode", "toolbar layout mode");
-  const overflowLabel =
-    optionalOwnDataProperty(
-      layout,
-      "overflowLabel",
-      "toolbar layout overflow label",
-    ) ?? "More";
-  const groups = requiredOwnDataProperty(
-    layout,
-    "groups",
-    "toolbar layout groups",
-  );
-  if (mode !== "overflow" && mode !== "wrap") {
-    throw new TypeError("toolbar layout mode is invalid");
-  }
-  if (!validLabel(overflowLabel)) {
-    throw new TypeError("toolbar layout overflow label is invalid");
-  }
-  if (!arrayIsArray(groups)) {
-    throw new TypeError("toolbar layout groups must be an array");
-  }
-  const groupCount = requiredOwnDataProperty(
-    groups,
-    "length",
-    "toolbar layout group count",
-  );
-  if (
-    typeof groupCount !== "number" ||
-    !numberIsSafeInteger(groupCount) ||
-    groupCount < 1 ||
-    groupCount > MAX_TOOLBAR_LAYOUT_GROUPS
-  ) {
-    throw new RangeError("toolbar layout group count is outside its fixed bounds");
-  }
-  const safeGroups: ToolbarLayoutGroupDeclaration[] = [];
-  const seen = new Set<string>();
-  for (let index = 0; index < groupCount; index += 1) {
-    const group = snapshotRecord(
-      requiredOwnDataProperty(groups, String(index), `toolbar layout group ${index}`),
-      "toolbar layout group",
-    );
-    const id = requiredOwnDataProperty(group, "id", "toolbar layout group id");
-    const label = requiredOwnDataProperty(
-      group,
-      "label",
-      "toolbar layout group label",
-    );
-    const priority =
-      optionalOwnDataProperty(group, "priority", "toolbar layout priority") ??
-      0;
-    const rowBreakBefore =
-      optionalOwnDataProperty(
-        group,
-        "rowBreakBefore",
-        "toolbar layout row break",
-      ) ?? false;
-    if (typeof id !== "string" || !LAYOUT_GROUP_ID.test(id) || seen.has(id)) {
-      throw new TypeError("toolbar layout group id is invalid or duplicated");
-    }
-    if (!validLabel(label)) {
-      throw new TypeError("toolbar layout group label is invalid");
-    }
-    if (
-      typeof priority !== "number" ||
-      !numberIsSafeInteger(priority) ||
-      priority < 0 ||
-      priority > MAX_TOOLBAR_LAYOUT_PRIORITY
-    ) {
-      throw new RangeError("toolbar layout priority is outside its fixed bounds");
-    }
-    if (typeof rowBreakBefore !== "boolean") {
-      throw new TypeError("toolbar layout row break is invalid");
-    }
-    if (rowBreakBefore && index === 0) {
-      throw new TypeError("toolbar layout cannot start with a row break");
-    }
-    seen.add(id);
-    safeGroups.push(Object.freeze({ id, label, priority, rowBreakBefore }));
-  }
-  // Every control belongs to one declared group, groups are contiguous runs,
-  // and the runs appear in declared group order. DOM order therefore always
-  // equals manifest control order, and no declared group is empty.
-  let groupIndex = -1;
-  for (const control of controls) {
-    const current = safeGroups[groupIndex];
-    if (current !== undefined && control.group === current.id) continue;
-    const next = safeGroups[groupIndex + 1];
-    if (next === undefined || control.group !== next.id) {
-      throw new TypeError(
-        "toolbar layout requires every control in a declared group, in declared group order",
-      );
-    }
-    groupIndex += 1;
-  }
-  if (groupIndex !== safeGroups.length - 1) {
-    throw new TypeError("toolbar layout group is empty");
-  }
-  return Object.freeze({
-    mode,
-    overflowLabel,
-    groups: Object.freeze(safeGroups),
-  });
 }
 
 function snapshotInlineFormatForm(
@@ -780,6 +662,22 @@ function snapshotInlineFormatFormField(
   });
 }
 
+const LAYOUT_FACTORIES = new WeakMap<object, unknown>();
+
+/** Registers a laid-out manifest and its layout runtime. @internal */
+export function adoptLaidOutToolbarManifest(
+  manifest: ToolbarManifest,
+  factory: unknown,
+): void {
+  OWNED_MANIFESTS.add(manifest);
+  LAYOUT_FACTORIES.set(manifest, factory);
+}
+
+/** The layout runtime registered for a manifest, if any. @internal */
+export function toolbarLayoutFactory(manifest: ToolbarManifest): unknown {
+  return LAYOUT_FACTORIES.get(manifest);
+}
+
 /** Returns whether a value is a manifest produced by this module. */
 export function isOwnedToolbarManifest(
   value: unknown,
@@ -962,7 +860,8 @@ function ownPropertyDescriptor(
   }
 }
 
-function validLabel(value: unknown): value is string {
+/** @internal Shared toolbar label rule. */
+export function validLabel(value: unknown): value is string {
   return (
     typeof value === "string" &&
     measureBoundedUnicodeText(

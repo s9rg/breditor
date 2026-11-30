@@ -110,6 +110,10 @@ export {
   type ToolbarManifest,
 } from "./toolbar_manifest.js";
 export {
+  withToolbarLayout,
+  type ToolbarLayoutState,
+} from "./toolbar_layout_view.js";
+export {
   TOOLBAR_INLINE_FORMAT_FORM_REMOVE_INPUT_JSON,
   createToolbarInlineFormatFormRemoveInputJson,
   createToolbarInlineFormatFormSetInputJson,

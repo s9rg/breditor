@@ -73,7 +73,8 @@
         "createToolbarInlineFormatFormRemoveInputJson",
         "createToolbarInlineFormatFormSetInputJson",
         "createToolbarManifest",
-        "openBreditorBrowserEditor"
+        "openBreditorBrowserEditor",
+        "withToolbarLayout"
       ],
       "typeOnly": [
         "ActionStateStoreError",
@@ -145,6 +146,7 @@
         "ToolbarInlineFormatFormValues",
         "ToolbarLayoutDeclaration",
         "ToolbarLayoutGroupDeclaration",
+        "ToolbarLayoutState",
         "ToolbarManifest"
       ]
     },
@@ -347,7 +349,8 @@
         "toolbarCommandDispatchResult",
         "toolbarCommandRequest",
         "translateBeforeInput",
-        "translateKeyDown"
+        "translateKeyDown",
+        "withToolbarLayout"
       ],
       "typeOnly": [
         "ActionStateStoreError",
@@ -582,6 +585,7 @@
         "ToolbarJsonIntentCommand",
         "ToolbarLayoutDeclaration",
         "ToolbarLayoutGroupDeclaration",
+        "ToolbarLayoutState",
         "ToolbarManifest",
         "ToolbarOverflowArrangement",
         "ToolbarOverflowGroupInput",

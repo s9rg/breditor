@@ -384,11 +384,16 @@ See [`TEXT_SIZE_PRESETS.md`](TEXT_SIZE_PRESETS.md).
 
 ## Manifest layout: groups, row breaks and overflow
 
-A manifest may add an optional, presentation-only `layout`. Without it the
-toolbar keeps its flat single run of buttons, exactly as above.
+`withToolbarLayout(manifest, layout)` returns a copy of a manifest with an
+optional, presentation-only `layout`. Without it the toolbar keeps its flat
+single run of buttons, exactly as above. Layout is a separate call (and
+`createToolbarManifest` rejects a `layout` field) so that the layout runtime is
+reached only from `withToolbarLayout`: an application that never calls it does
+not bundle that code, which keeps the reference application within its gzip
+budget ([SIZE_BUDGETS.md](SIZE_BUDGETS.md)).
 
 ```ts
-createToolbarManifest({
+withToolbarLayout(createToolbarManifest({
   label: "Editor controls",
   controls: [
     {kind: "button", stateId: "breditor/control-undo", label: "Undo", group: "history", ...},
@@ -396,19 +401,18 @@ createToolbarManifest({
     {kind: "button", stateId: "breditor/control-bold", label: "Bold", group: "text", ...},
     {kind: "inlineFormatForm", stateId: "example/link-control", label: "Link", group: "insert", ...},
   ],
-  layout: {
-    mode: "overflow",          // or "wrap"
-    overflowLabel: "More",     // optional; localize it here
-    groups: [
-      {id: "history", label: "History", priority: 9},
-      {id: "text", label: "Text style", priority: 5},
-      {id: "insert", label: "Insert", priority: 1, rowBreakBefore: true},
-    ],
-  },
+}), {
+  mode: "overflow",          // or "wrap"
+  overflowLabel: "More",     // optional; localize it here
+  groups: [
+    {id: "history", label: "History", priority: 9},
+    {id: "text", label: "Text style", priority: 5},
+    {id: "insert", label: "Insert", priority: 1, rowBreakBefore: true},
+  ],
 });
 ```
 
-Validation (all at manifest creation, `TypeError`/`RangeError`): `mode` is
+Validation (all in `withToolbarLayout`, `TypeError`/`RangeError`): `mode` is
 `"overflow"` or `"wrap"`; 1 through `MAX_TOOLBAR_LAYOUT_GROUPS` (32) groups;
 ids match `^[a-z][a-z0-9-]{0,63}$` and are unique; labels follow the control
 label rules; `priority` is an integer 0 through `MAX_TOOLBAR_LAYOUT_PRIORITY`
@@ -417,7 +421,8 @@ on the first group. Every control must name a declared group in its existing
 `group` field, each group's controls must be one contiguous run, the runs must
 follow the declared group order, and no group may be empty. DOM order and
 roving order therefore always equal manifest control order. Undeclared layout
-fields are dropped, as elsewhere in the manifest.
+fields are dropped, as elsewhere in the manifest. A manifest that already has
+a layout is rejected.
 
 DOM: the toolbar root holds one `[data-breditor-toolbar-row]` per declared row,
 each holding `role="group"` containers (`aria-label` = group label,

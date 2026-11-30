@@ -6,7 +6,8 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
-- Add an optional manifest **`layout`** to the framework-neutral
+- Add an optional manifest **`layout`** (`withToolbarLayout(manifest, layout)`)
+  to the framework-neutral
   `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a
   priority, groups can start a new row, and `mode: "overflow"` moves the
   lowest-priority groups into a keyboard-accessible **More** disclosure when a
@@ -14,9 +15,13 @@ its durable formats and Wasm transport.
   `computeToolbarOverflow` exported from `@breditor/browser/advanced`), while
   `mode: "wrap"` wraps at group boundaries. Roving focus keeps one tab stop
   across rows and the overflow boundary and mirrors Left/Right under RTL.
-  Manifests without `layout` render exactly as before. New exports:
-  `MAX_TOOLBAR_LAYOUT_GROUPS`, `MAX_TOOLBAR_LAYOUT_PRIORITY`,
-  `ToolbarLayoutDeclaration`, `ToolbarLayoutGroupDeclaration`. See
+  Manifests without `layout` render exactly as before, and applications that
+  never call `withToolbarLayout` do not bundle the layout runtime (the reference
+  application stays within its gzip budget). `createToolbarManifest` now rejects
+  a `layout` field instead of silently dropping it. New exports:
+  `withToolbarLayout`, `MAX_TOOLBAR_LAYOUT_GROUPS`,
+  `MAX_TOOLBAR_LAYOUT_PRIORITY`, `ToolbarLayoutDeclaration`,
+  `ToolbarLayoutGroupDeclaration`, `ToolbarLayoutState`. See
   [docs/TOOLBAR.md](docs/TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
 
 - Add opt-in **footnotes** as a first-party typed inline extension

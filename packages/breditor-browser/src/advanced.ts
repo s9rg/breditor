@@ -274,6 +274,10 @@ export {
   type ToolbarManifest,
 } from "./toolbar_manifest.js";
 export {
+  withToolbarLayout,
+  type ToolbarLayoutState,
+} from "./toolbar_layout_view.js";
+export {
   computeToolbarOverflow,
   type ToolbarOverflowArrangement,
   type ToolbarOverflowGroupInput,

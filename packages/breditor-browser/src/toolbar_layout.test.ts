@@ -8,6 +8,7 @@ import {
   type ToolbarCommandInvocation,
 } from "./toolbar.js";
 import { computeToolbarOverflow } from "./toolbar_layout.js";
+import { withToolbarLayout } from "./toolbar_layout_view.js";
 import {
   MAX_TOOLBAR_LAYOUT_GROUPS,
   MAX_TOOLBAR_LAYOUT_PRIORITY,
@@ -160,7 +161,10 @@ function layoutManifest(
     button(CLEAR, "Clear", "clear"),
   ],
 ) {
-  return createToolbarManifest({ label: "Editor controls", controls, layout });
+  return withToolbarLayout(
+    createToolbarManifest({ label: "Editor controls", controls }),
+    layout,
+  );
 }
 
 const GROUPS = [
@@ -197,6 +201,18 @@ describe("toolbar manifest layout", () => {
         controls: [button(BOLD, "Bold", "free form group")],
       }).layout,
     ).toBeUndefined();
+    // Layout is opt-in through withToolbarLayout, so plain manifests never
+    // pull the layout runtime into an application bundle.
+    expect(() =>
+      createToolbarManifest({
+        label: "x",
+        controls: [button(BOLD, "Bold", "g")],
+        layout: { mode: "wrap", groups: [{ id: "g", label: "G" }] },
+      }),
+    ).toThrow(/withToolbarLayout/u);
+    expect(() =>
+      withToolbarLayout(manifest, { mode: "wrap", groups: GROUPS }),
+    ).toThrow(/already/u);
   });
 
   it("rejects malformed layouts", () => {
@@ -602,15 +618,15 @@ describe("BreditorToolbar manifest layout", () => {
           closeLabel: "Close",
         },
       ],
-      layout: {
-        mode: "overflow",
-        groups: [
-          { id: "history", label: "History", priority: 1 },
-          { id: "insert", label: "Insert", priority: 0 },
-        ],
-      },
     });
-    const toolbar = new BreditorToolbar(host, manifest, new Store([]), {
+    const laidOut = withToolbarLayout(manifest, {
+      mode: "overflow",
+      groups: [
+        { id: "history", label: "History", priority: 1 },
+        { id: "insert", label: "Insert", priority: 0 },
+      ],
+    });
+    const toolbar = new BreditorToolbar(host, laidOut, new Store([]), {
       dispatch: () => toolbarCommandDispatchResult("completed"),
     });
     const launcher = toolbar.element.querySelector<HTMLButtonElement>(
