@@ -13,8 +13,8 @@ use breditor_collaboration::{
     },
 };
 use breditor_core::rich_content::{
-    RichSearchEquivalence, RichSearchError, RichSearchMode, RichSearchQuery,
-    RichSearchReplacement, RichSearchReplacementMode,
+    RichSearchEquivalence, RichSearchError, RichSearchMode, RichSearchQuery, RichSearchReplacement,
+    RichSearchReplacementMode,
 };
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;

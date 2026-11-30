@@ -389,7 +389,7 @@ fn ruby_base_text_is_replaced_and_inherits_its_ruby_format() -> Result {
     let root = document(vec![fixture::element(
         "paragraph",
         "p",
-        vec![run("漢字", &[ruby.clone()]), run(" text", &[])],
+        vec![run("漢字", std::slice::from_ref(&ruby)), run(" text", &[])],
     )]);
     let mut a = owner(&c, &root)?;
     // The annotation is a property, never a search domain.
