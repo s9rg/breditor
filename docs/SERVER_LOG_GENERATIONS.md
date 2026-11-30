@@ -929,6 +929,24 @@ under a fresh epoch after all original live directories are moved away.
 Both runs verify document and comment Undo/Redo across a cold restart and
 read the original raster bytes. Client storage in this test is controlled.
 
+## Remove unreferenced rasters from a new recovery selection
+
+`RelaySegmentRoomBackupFiles::write_raster_retirement` derives a smaller
+raster archive from an independently selected backup. Hold the original
+native cut or open an unchanged restore of that cut. Supply the complete
+client upload and external pin set and the exact originals selected for
+removal. The current provider must resolve any opaque native references.
+The check includes retained causal history and packets, so an image absent
+from the visible document can still be required. A referenced original
+or protected client raster causes the whole request to refuse.
+
+The returned selection changes the raster identity while preserving the
+native cut and its ancestry. Retain and approve that selection, then use
+the ordinary whole-room restore to materialize a smaller store. Earlier
+selections can still open their original archives. Keep the distinct
+deployment fence and client recovery approval used for any serving
+handoff.
+
 ## Transfer a serving linked room
 
 Use `router_with_server_backups_and_deployment_lease` for the live source.

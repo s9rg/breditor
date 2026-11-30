@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 mod backup;
+#[cfg(feature = "server")]
+pub(crate) use backup::write_raster_archive_without;
 pub(crate) use backup::{AssetBackupStream, admit_asset_file};
 #[cfg(feature = "server")]
 mod pending_upload;
