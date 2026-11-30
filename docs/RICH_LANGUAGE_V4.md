@@ -893,10 +893,15 @@ session:
   trigger and query from admitted Rust views (the query ends at white space or a
   second `@`, or after `maxQueryLength`);
 - takes a static suggestion list (filtered locally) or a host provider
-  `(query, {signal, revision, session})`; superseded requests are aborted through
-  the `AbortSignal` and stale results are discarded;
+  `(query, {signal, revision, session, token})`; superseded requests are aborted
+  through the `AbortSignal`, only the newest monotonic `token` is ever shown
+  (a slow request resolving after a newer one is dropped), and results are
+  re-checked against the newest Rust view before display (see
+  [SLASH_COMMANDS.md](SLASH_COMMANDS.md#async-item-providers));
 - renders an accessible listbox outside the surface (`aria-controls`,
   `aria-expanded`, `aria-activedescendant`, live status) and never takes focus;
+  ArrowUp/ArrowDown wrap, Home/End pick the first/last option, Enter/Tab accept
+  and Escape closes keeping the typed text;
 - on choose runs exactly one `insertMention` replacing the typed trigger.
 
 Suggestions are `{kind, id, label, description?}`; `(kind, id)` must be unique
@@ -921,7 +926,7 @@ mountMentions(editor, {feeds: [
 
 - **Feed** `{trigger, kinds, items, label?}`: `kinds` is a non-empty, duplicate-free
   subset of the closed kinds `user`, `page`, `tag`; `items` is that feed's own
-  static list or cancellable provider `(query, {signal, revision, session})`;
+  static list or cancellable provider `(query, {signal, revision, session, token})`;
   `label` names its listbox (default the `label` option or catalog `mentionLabel`).
 - **Mount-time validation** (`requireRichMentionFeeds`, `requireRichMentionTrigger`,
   `TypeError` before any listener or menu exists): 1–8 feeds; each trigger is

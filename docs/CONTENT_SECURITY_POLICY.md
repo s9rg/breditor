@@ -42,6 +42,33 @@ The policy does not need `'unsafe-inline'`, `'unsafe-eval'`, `'unsafe-hashes'`, 
 `'strict-dynamic'` loader. If your server cannot send a nonce, see
 [Hosts without a nonce](#hosts-without-a-nonce).
 
+## The editing policy: no Trusted Types policy at all
+
+A page that types, formats, pastes and exports, but never inserts static render output, needs no
+Trusted Types policy. The editor creates `breditor-static-html` lazily, on the first
+`renderStaticDocumentTrustedContents` call, and never at import or mount. Such a page can allow
+none. The gate's editing sample ([`tests/csp/app/strict.html`](../tests/csp/app/strict.html)) is
+served with exactly this header:
+
+```http
+Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'nonce-{NONCE}'; connect-src 'self'; img-src 'self' data: blob:; require-trusted-types-for 'script'; trusted-types 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+It differs from the hardening target `style-src 'self'` in one place: `style-src` carries the
+per-response nonce. The editor's chrome stylesheets are `<style>` elements built at run time, and
+some contain per-mount values, so `'self'` alone cannot admit them. A nonce admits only elements
+that copy the published value. It adds no `'unsafe-inline'`, no hash list and no script
+allowance. The gate also serves the literal target (`style-src 'self'`, no nonce) and records
+the result. Wasm, scripts, typing and editing still work. The only refusals are the editor's
+own `<style>` elements (`style-src-elem`), so the editor runs unstyled. A host that cannot mint a nonce
+has the choices in [Hosts without a nonce](#hosts-without-a-nonce).
+
+`img-src data:` comes from the target. The editor does not need it: it shows images only
+through `blob:`, and the strict policy above leaves `data:` out. Drop it unless your
+`resolveAsset` returns `data:` URLs. Add `style-src-attr 'unsafe-inline'` for colors and sizes,
+as described in [Inline `style` attributes](#inline-style-attributes-the-one-documented-relaxation).
+Inserting static render output needs `trusted-types breditor-static-html` instead of `'none'`.
+
 ## Trusted Types
 
 The packages contain no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`,
@@ -184,8 +211,10 @@ than every input that can change them: `rust-toolchain.toml`, the root `Cargo.to
 lockfile, the crate sources (including untracked files Git does not ignore, such as a new
 `.rs` module), and the build script with every local script it imports or runs. Otherwise it
 rebuilds through the same build scripts. The fixture is a Vite production build of
-the package roots, with no inline code. It is served with the exact header above and a
-fresh nonce for every response. Each test records `securitypolicyviolation` events, console
+the package roots, with no inline code. The loopback server ([`tests/csp/serve.mjs`](../tests/csp/serve.mjs))
+sends each policy as an HTTP `Content-Security-Policy` header, never as a meta tag. The editing
+sample gets the editing policy and the other pages get the strict policy, each with a fresh
+nonce for every response. Each test asserts the received header byte for byte. Each test records `securitypolicyviolation` events, console
 errors and page errors from before the first script runs. The tests are:
 
 - **Control.** A stylesheet without a nonce is refused. Where Trusted Types exist, a raw
@@ -197,6 +226,21 @@ errors and page errors from before the first script runs. The tests are:
   code block rendered with `print`, `legalListNumbering` and `codeHighlighting`, whose three
   `<style>` elements apply. Every `<style>` element carries the
   nonce and applies.
+- **Editing policy control.** On the editing sample, the server adds one inline `<script>` to
+  the markup without changing the header. The script does not run and is reported as
+  `script-src-elem` with blocked URI `inline`. A nonce-less `<style>`, a raw `innerHTML` string
+  and `trustedTypes.createPolicy("breditor-static-html")` are each refused and reported, the
+  last one because of `trusted-types 'none'`. The recorded violations match exactly.
+- **Editing under `trusted-types 'none'`.** The sample types text, makes it bold and italic
+  from the toolbar, and pastes hostile HTML. The paste carries `<script>`,
+  `onerror`/`onload`/`onclick` handlers, `javascript:` links and `formaction`, an `<iframe>`,
+  `<svg>`, `<form>`, and a `<style>` with a remote `@import` and `url()`. None of these
+  reaches the surface or runs. The test then selects all and exports through
+  the editor's copy path (HTML and Markdown). It saves the HTML as a `blob:` download and
+  checks that it contains the formatting and none of the payload. All of this raises zero
+  violations, console errors and page errors.
+- **Literal target.** Without the style nonce, editing still works, and the only violations
+  are the editor's `<style>` elements (`style-src-elem`).
 - **Shared editing.** Two shared replicas joined by an in-page frame relay type, converge and
   undo with zero violations.
 - **Style attributes.** Under the strict policy, text color yields only `style-src-attr`
@@ -204,7 +248,7 @@ errors and page errors from before the first script runs. The tests are:
 
 Browser coverage: the gate requires Chromium to enforce Trusted Types. With the locked
 Playwright 1.62.1 browsers, the control test also found Trusted Types enforced in Firefox
-and WebKit, so all 15 cases ran with both CSP and Trusted Types. An older engine without
+and WebKit, so all 24 cases ran with both CSP and Trusted Types. An older engine without
 Trusted Types ignores those two directives, and the gate then checks only the CSP part. The
 control test annotates which case applied. This is evidence from the bundled engines, not
 native Safari or released Firefox channels.

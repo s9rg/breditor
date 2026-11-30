@@ -187,10 +187,10 @@ describe(": emoji autocomplete",()=>{
   type(t.dom," :tad:");expect(t.emoji.state()).toMatchObject({open:false,lastCancel:"query-ended"});
  });
  it("discards stale async provider results and admits only catalog emoji",async()=>{
-  const pending:{query:string;signal:AbortSignal;resolve:(value:readonly string[])=>void}[]=[];
-  const t=setup("",{suggestion:{items:(query,request)=>new Promise(resolve=>{pending.push({query,signal:request.signal,resolve});})}});
+  const pending:{query:string;token:number;signal:AbortSignal;resolve:(value:readonly string[])=>void}[]=[];
+  const t=setup("",{suggestion:{items:(query,request)=>new Promise(resolve=>{pending.push({query,token:request.token,signal:request.signal,resolve});})}});
   type(t.dom,":ro");expect(pending.map(entry=>entry.query)).toEqual(["ro"]);type(t.dom,"c");
-  expect(pending[0]!.signal.aborted).toBe(true);expect(t.emoji.state().loading).toBe(true);expect(()=>key(t.dom,"Enter")).not.toThrow();
+  expect(pending[0]!.signal.aborted).toBe(true);expect(pending[1]!.token).toBeGreaterThan(pending[0]!.token);expect(t.emoji.state()).toMatchObject({loading:true,items:[]});expect(()=>key(t.dom,"Enter")).not.toThrow();
   pending[0]!.resolve(["😀"]);pending[1]!.resolve(["🚀","🪨"]);await Promise.resolve();await Promise.resolve();
   expect(t.onError).toHaveBeenCalledWith(expect.objectContaining({message:expect.stringMatching(/only return emoji of the catalog/)}));expect(t.emoji.state().items).toEqual([]);
   type(t.dom,"k");pending[2]!.resolve(["🚀"]);await Promise.resolve();await Promise.resolve();
