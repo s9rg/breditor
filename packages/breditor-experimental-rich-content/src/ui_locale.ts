@@ -35,6 +35,8 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
+ /** Status line for a native refusal code without a `refusals` entry, used only by catalogs that supply `refusals`. */
+ readonly refusalUnknown:string;
  readonly sharedEditorLabel:string;readonly sharedToolbarLabel:string;
  readonly sharedStatusReadOnly:string;readonly sharedStatus:string;readonly sharedStatusReadOnlyLive:string;
  readonly inputRuleRefused:string;readonly pasteLoss:string;
@@ -71,6 +73,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  richStatusReadOnly:"Read-only · revision {revision}",richStatusEditable:"Editable · revision {revision}",
  richStatusOutcome:"{outcome} · revision {revision}",richStatusReadOnlyOutcome:"Read-only · {outcome} · revision {revision}",
  richOperationFailed:"Rich editor operation failed",
+ refusalUnknown:"The editor refused this request ({code}).",
  sharedEditorLabel:"Shared rich text editor",sharedToolbarLabel:"Shared rich text controls",
  sharedStatusReadOnly:"Read-only · shared revision {revision}",
  sharedStatus:"Shared revision {revision} · {undo} undo · {pending} pending remote",
@@ -127,7 +130,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
 });
 /** Placeholders each template may use. Anything else in braces is rejected. */
 const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
- richStatusReadOnly:["revision"],richStatusEditable:["revision"],richStatusOutcome:["outcome","revision"],richStatusReadOnlyOutcome:["outcome","revision"],
+ richStatusReadOnly:["revision"],richStatusEditable:["revision"],refusalUnknown:["code"],richStatusOutcome:["outcome","revision"],richStatusReadOnlyOutcome:["outcome","revision"],
  sharedStatusReadOnly:["revision"],sharedStatus:["revision","undo","pending"],sharedStatusReadOnlyLive:["revision","undo","pending"],
  pasteLoss:["target","losses"],controlApply:["label"],controlPanel:["label"],slashCount:["count"],mentionCount:["count"],slashUnavailable:["label"],slashInapplicable:["label"],
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
@@ -185,6 +188,8 @@ export interface RichUiOptions {
  /**
   * End-user messages for stable refusal codes (`breditor_rich.read_only`, relay codes such as `permission_denied`)
   * when a status line would otherwise show the developer `Error.message`. Keys are lowercase dotted codes.
+  * Supplying this map (even empty) also opts in to the `refusalUnknown` fallback: a native code
+  * (`breditor_rich.*`, `breditor_wasm.*`) without an entry is shown through that template with the code visible.
   */
  readonly refusals?:Readonly<Record<string,string>>;
  /**
@@ -209,7 +214,8 @@ export interface RichUiLocale {
  checkControls(controls:readonly Presentation[]):void;
  /**
   * End-user text for a failure shown in a status line: a catalog-keyed panel refusal, else a `refusals` entry for
-  * the error's stable `code` (or a message that is itself a code), else the error's English developer message,
+  * the error's stable `code` (or a message that is itself a code), else, when the catalog supplies `refusals`, the
+  * `refusalUnknown` template for a native code without an entry, else the error's English developer message,
   * else `otherwise` for non-Error values. Never changes the thrown error.
   */
  describe(error:unknown,otherwise:string):string;
@@ -265,6 +271,8 @@ class Locale implements RichUiLocale {
  readonly lang:string|null;readonly direction:RichUiDirection|null;readonly strings:Readonly<RichUiStrings>;
  readonly #controls:Readonly<Record<string,RichUiControlStrings>>;readonly #slash:Readonly<Record<string,RichUiSlashItemStrings>>;
  readonly #notices:Readonly<Record<string,string>>;readonly #refusals:Readonly<Record<string,string>>;
+ /** Whether the catalog supplied `refusals`, which opts in to the `refusalUnknown` fallback for native codes. */
+ readonly #refusalFallback:boolean;
  readonly #specialCategories:Readonly<Record<string,string>>;readonly #specialCharacters:Readonly<Record<string,string>>;
  constructor(options:RichUiOptions|undefined){
   const value=options===undefined?{}:record(options,"UI options");only(value,["lang","direction","strings","controls","slashItems","notices","refusals","specialCharacters"],"UI option");
@@ -279,6 +287,7 @@ class Locale implements RichUiLocale {
   this.#controls=Object.freeze(Object.fromEntries(Object.entries(controls).map(([id,entry])=>[id,freezeControl(id,entry)])));
   this.#slash=Object.freeze(Object.fromEntries(Object.entries(slash).map(([id,entry])=>[id,freezeSlash(id,entry)])));
   [this.#notices,this.#refusals]=codeMaps(value);
+  this.#refusalFallback=value["refusals"]!==undefined;
   [this.#specialCategories,this.#specialCharacters]=specialCharacterMaps(value["specialCharacters"]);
   Object.freeze(this);
  }
@@ -299,6 +308,9 @@ class Locale implements RichUiLocale {
    let code:unknown;try{code=(error as {code?:unknown}).code;}catch{/* A released native error has no readable code. */}
    if(typeof code==="string"&&Object.prototype.hasOwnProperty.call(this.#refusals,code))return this.#refusals[code]!;
    if(error instanceof Error&&Object.prototype.hasOwnProperty.call(this.#refusals,error.message))return this.#refusals[error.message]!;
+   // Unknown native code: keep the code visible instead of the payload-free English boundary message.
+   const native=typeof code==="string"&&nativeRefusalCode.test(code)?code:error instanceof Error&&nativeRefusalCode.test(error.message)?error.message:undefined;
+   if(this.#refusalFallback&&native!==undefined)return this.text("refusalUnknown",{code:native});
   }
   return error instanceof Error?error.message:otherwise;
  }
@@ -331,6 +343,8 @@ function specialCharacterMaps(value:unknown):[Readonly<Record<string,string>>,Re
 }
 // ---- Panel refusals and notice/refusal code maps (see ui_locale_panels.ts) ----
 const codePattern=/^[a-z][a-z0-9_-]{0,63}(?:\.[a-z0-9_-]{1,63}){0,3}$/;
+/** Stable refusal codes minted by the Rust/Wasm boundary and its JavaScript wrapper. */
+const nativeRefusalCode=/^breditor_(?:rich|wasm)\.[a-z0-9_]{1,63}$/;
 function codeMaps(value:Readonly<Record<string,unknown>>):[Readonly<Record<string,string>>,Readonly<Record<string,string>>]{
  const notices=value["notices"]===undefined?{}:record(value["notices"],"UI notices"),refusals=value["refusals"]===undefined?{}:record(value["refusals"],"UI refusals");
  only(notices,richUiNoticeCodes,"UI notice");

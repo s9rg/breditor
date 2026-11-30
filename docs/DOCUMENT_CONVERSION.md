@@ -237,6 +237,21 @@ source text, URL or asset identifier is echoed.
   determinism and label-independent bookmark names, the entry/label bounds
   and loss counts, unchanged output without the option, and option
   validation before the document or images are read.
+- `packages/breditor-interchange/tests/docx_contents_xml.test.ts` re-checks the
+  contents field with a conforming, namespace-aware XML parser (jsdom's
+  `DOMParser`) instead of the test-only subset parser, for every `maxLevel`
+  from 1 to 6. Every `.xml`/`.rels` part must be well-formed. Field characters
+  must appear in document order as exactly begin, instruction, separate, end,
+  each alone in its run. The single `w:instrText` must be exactly
+  ` TOC \o "1-N" \h \z \u ` with `xml:space="preserve"` and one text node.
+  Headings and the title contain quotes, backslashes, field switches, `<`,
+  `&`, `]]>` and markup-like text, and none of it may leak into the
+  instruction. Each cached entry must hold one `_Toc` hyperlink with the
+  escaped label, and each entry style must exist. The field is deliberately
+  not wrapped in a `w:sdt` `docPartObj` content control. Word adds one when it
+  inserts a TOC from its gallery, but the field alone is a complete TOC that
+  Word, LibreOffice and other consumers update, so the test asserts that there
+  is none.
 - `experiments/rich-browser/docx-export.spec.mjs` exports the live Wasm-owned
   demo document in Chromium, Firefox and WebKit, validates the downloaded
   package structure, parses every part with the engine's own `DOMParser`,

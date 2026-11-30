@@ -16,7 +16,7 @@ export interface RichUiPanelStrings {
  readonly searchErrorClosed:string;readonly searchErrorBusy:string;readonly searchErrorReplace:string;readonly searchStartFailed:string;
  // Writing tools (counts and outline).
  readonly writingLabel:string;readonly writingOutlineLabel:string;
- readonly writingCountWords:string;readonly writingCountGraphemes:string;readonly writingCountScalars:string;readonly writingCountUtf16:string;readonly writingCountUtf8:string;readonly writingCountBlocks:string;
+ readonly writingCountWords:string;readonly writingCountGraphemes:string;readonly writingCountScalars:string;readonly writingCountUtf16:string;readonly writingCountUtf8:string;readonly writingCountBlocks:string;readonly writingCountParagraphs:string;
  readonly writingHeading:string;readonly writingHeadingTruncated:string;readonly writingHeadingOverBudget:string;readonly writingHeadingEmpty:string;
  readonly writingPages:string;readonly writingNoHeadings:string;readonly writingPrevious:string;readonly writingNext:string;readonly writingRefresh:string;
  readonly writingCountsUnavailable:string;readonly writingComposing:string;readonly writingPending:string;readonly writingUpdating:string;readonly writingAccepted:string;
@@ -90,7 +90,7 @@ export const richUiPanelStringsEn:Readonly<RichUiPanelStrings>=Object.freeze({
  searchErrorClosed:"Search controls are closed",searchErrorBusy:"Search actions wait for the current editor operation or composition",searchErrorReplace:"Replacement requires an editable search-enabled owner",
  searchStartFailed:"Search controls could not start: {error}",
  writingLabel:"Writing tools",writingOutlineLabel:"Heading outline",
- writingCountWords:"Word segments",writingCountGraphemes:"Characters (graphemes)",writingCountScalars:"Unicode scalars",writingCountUtf16:"UTF-16 units",writingCountUtf8:"UTF-8 bytes",writingCountBlocks:"Text blocks",
+ writingCountWords:"Word segments",writingCountGraphemes:"Characters (graphemes)",writingCountScalars:"Unicode scalars",writingCountUtf16:"UTF-16 units",writingCountUtf8:"UTF-8 bytes",writingCountBlocks:"Text blocks",writingCountParagraphs:"Paragraphs",
  writingHeading:"H{level} {label}",writingHeadingTruncated:"H{level} {label} …",writingHeadingOverBudget:"H{level} (label exceeds display budget) …",writingHeadingEmpty:"H{level} (empty heading)",
  writingPages:"Headings {start}–{end} of {total}",writingNoHeadings:"No headings",writingPrevious:"Previous headings",writingNext:"Next headings",writingRefresh:"Refresh",
  writingCountsUnavailable:"Counts unavailable: {error}",writingComposing:"Finish composing to update writing tools",writingPending:"Navigating to the displayed heading",
@@ -216,5 +216,7 @@ export const richUiPanelParameters:Readonly<Partial<Record<keyof RichUiPanelStri
  * caption/code paste projection losses. Unlisted codes (from a newer adapter) display as their code.
  */
 export const richUiNoticeCodes=Object.freeze(["html-repaired","removed-content","unsupported-element","unsupported-attribute","unsupported-style","style-approximation","unsafe-link",
- "image-reference","image-alt","image-size","block-structure","table-geometry","table-width","table-cell-style","list-numbering","markdown-feature","inline-formatting","block-properties","embedded-content"] as const);
+ "image-reference","image-alt","image-size","block-structure","table-geometry","table-width","table-cell-style","list-numbering","markdown-feature","inline-formatting","block-properties","embedded-content",
+ "resource-limit-attributes","resource-limit-attribute-bytes","resource-limit-style-attributes","resource-limit-style-attribute-bytes","resource-limit-style-elements",
+ "resource-limit-stylesheet-bytes","resource-limit-css-rules","resource-limit-css-declarations","resource-limit-url-bytes"] as const);
 export type RichUiNoticeCode=typeof richUiNoticeCodes[number];

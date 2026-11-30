@@ -431,12 +431,30 @@ silently removes one. Commands treat them as mutually exclusive (next section).
   requested script exclusively, normalizing a stored conflict.
 - **Caret.** The same intent replaces pending formats (`pendingStandardFormats`),
   so typing after switching carries exactly one script and creates no history.
-- **State.** A selection or caret where both scripts appear (any stored conflict,
-  or one script everywhere while the other appears somewhere) reads `mixed` on
-  both controls. Native hosts can read the exact combined value with
-  `inspect_standard_script_v1` (`Baseline`, `Subscript`, `Superscript`,
-  `Mixed { conflicting }`), which reports a run carrying both as
-  `Mixed { conflicting: true }`.
+- **State.** Both controls read one combined Rust value,
+  `inspect_standard_script_v1` (`Baseline`, `Subscript`, `Superscript`, or
+  `Mixed { conflicting, subscript, superscript }`), instead of combining the
+  two per-kind reads. `Mixed` says whether any selected character carries each
+  script and whether one carries both (`conflicting`, a stored conflict or a
+  pending set with both literals). Each control maps it as follows: its own
+  script exactly → pressed; present somewhere → `mixed`; absent → unpressed. So
+  a selection partly subscript, partly superscript and partly neither reads
+  `mixed` on both controls, while one partly subscript and partly plain reads
+  `mixed` on Subscript and unpressed on Superscript. A collapsed caret reads its
+  effective formats, pending override included. The read has selection-format
+  applicability (text, nodes and grids, code unavailable); the original
+  `standardInlineControls` family still reports `unavailable` wherever its own
+  read does.
+- **Wasm read.** Local frozen observations expose `standardScriptStateJson()`
+  and the owner `supportsStandardScriptState()`/`standardScriptState()`; shared
+  owners expose guarded `standard_script_state_json` and the same SDK methods
+  (an owner bound to the document-selection family reads that selection). The
+  payload is `breditor/standard-script-state` version 1:
+  `{format, formatVersion, schema: {name, version, fingerprint}, state}` with
+  `state.kind` `unavailable`, `baseline`, `subscript`, `superscript`, or
+  `mixed` plus the three booleans. A profile without the standard preset
+  rejects. An older module without the read keeps the previous two-read path,
+  which gives the same control states.
 - **Stored conflicts.** The stored grammar is unchanged: an older document or
   foreign producer may still store both literals on one run, and it loads
   unchanged. Rendering is deterministic by recipe order: `<sub>` outside, `<sup>`

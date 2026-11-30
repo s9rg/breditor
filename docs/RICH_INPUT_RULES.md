@@ -284,7 +284,8 @@ characters stay plain text after the link.
 default; nothing is fetched to discover a scheme). A missing path serializes as
 `/`, exactly as a WHATWG URL parser does. That is the only repair. The target
 must then be admitted unchanged by the native canonical `safeLinkV1` subset —
-the same Rust check that admits image links (`is_canonical_href`): absolute
+the one shared link URL policy ([`LINK_URL_POLICY.md`](LINK_URL_POLICY.md)), the
+new-input Rust check (`safe_link_href::is_new_canonical_href`, image-link admission plus real punycode): absolute
 HTTP(S), no credentials, ASCII only, lowercase host, no default port, no dot
 segments, only complete percent escapes, no quotes, angle brackets, backslashes
 or whitespace, and at most 2,048 UTF-8 bytes. Every admitted value is its own
@@ -443,6 +444,92 @@ its data is an opt-in host catalog that never enters the Rust core or the Wasm
 binary. Paste, composition, remote edits and programmatic commands never
 trigger it. See [EMOJI.md](EMOJI.md).
 
+## Rule matrix: composition, remote edits and Undo
+
+Every rule above follows one policy. A table-driven matrix tests it over every
+rule, so a new rule cannot skip the matrix.
+
+**What triggers.** Only local input can trigger a rule. That input is one
+plain `beforeinput insertText` scalar typed by the local user outside IME
+composition. Enter also counts for `markdown-v1` code exit and `autolink-v1`.
+Recognition then reads the text before the caret, which ends with that
+just-typed trigger. The earlier text can come from anywhere: typing,
+composition, paste or a peer. For example, if a composed `#` is followed by a
+plainly typed space, the paragraph becomes a heading. The space is local input.
+
+**Composition (compositionstart through the commit).** Nothing triggers while
+a composition is open. Keys during composition (`isComposing`) never reach the
+exclusive call, and the emoji rule disarms on `compositionstart`. The committed
+text is published as one ordinary text replacement on the literal path:
+`replaceTextRange` locally, or a guarded `replace` on a shared owner. A trigger
+scalar that came from composition never converts, at commit or later.
+Recognition only runs for a trigger that was just typed, and a later
+non-trigger key never reads back into committed text. So `# `, `**b**`,
+`(c)` or `:smile:` committed by an IME stays literal, even when the user then
+types another letter. A key typed after `compositionend` but before the
+commit is published becomes part of that commit, so it also stays literal.
+
+**Remote edits.** Rules run only inside the local exclusive typing call.
+`RichReplica` never runs recognition on received frames. When a peer types
+`# ` literally, it arrives as literal text. When the peer's own rule converted
+it, the conversion arrives as ordinary edits. Either way the receiver has no
+Undo step for it, and the receiver's next plain key does not convert it. If the
+receiver then types a trigger of its own after that text, that trigger is
+local input and is evaluated as usual. The emoji shortcode rule arms only on
+the local `beforeinput ":"`, so a peer's `:smile:` stays literal.
+
+**Undo.** A conversion is its own native history group, separate from the
+literal input. **One Undo restores exactly the literal typed text**, including
+the trigger, with the caret after it. Redo reapplies the conversion. Shared
+Undo is writer-local: a peer cannot undo another writer's conversion.
+**Backspace right after a conversion is ordinary editing, not ProseMirror's
+`undoInputRule`.** It deletes the character before the caret, such as the bold
+`b`, `©` or the emoji, or applies the ordinary block Backspace rule. It never
+puts the markers back. Undo is the only way back to the literal text.
+
+**The matrix.**
+
+- Native rules:
+  `crates/breditor-core/tests/support/input_rule_matrix.rs` has one typed
+  sample per kind. It has an exhaustive `RichInputRuleKind` match, so a new
+  kind fails to compile until it has a label. Coverage is checked against every
+  `RichTypographyRule::all()` entry, so a new typography rule fails until it
+  has a sample.
+- Local owner: `rich_input_rule_matrix.rs` checks the following for each
+  sample, with plain and natural typing history:
+  - The literal path (composition commit and remote text) never converts.
+  - The planner does match that literal source.
+  - The next neutral key stays literal.
+  - The exclusive call converts.
+  - One Undo equals the literal document and caret.
+  - Redo reapplies the conversion.
+- Two causal writers: `breditor-collaboration` `input_rule_matrix_contracts.rs`
+  checks that:
+  - A peer's literal marker arrives literal, cannot be undone by the receiver
+    and is not converted by the receiver's next key.
+  - A peer's own conversion arrives as edits the receiver cannot undo.
+  - One local Undo restores the literal for both writers.
+- Browser, with real IME composition through Chromium CDP
+  (`Input.imeSetComposition` + `Input.insertText`):
+  - `experiments/rich-browser/input-rules-ime.spec.mjs` (local) and
+    `experiments/shared-browser/input-rules-ime.spec.mjs` (two writers) cover
+    `markdown-v1`, `autolink-v1`, every `typography-v1` rule (including
+    `misc`) and `emoji-shortcode-v1`. The cases are in
+    `experiments/rich-browser/input-rule-matrix.mjs`.
+  - Each spec checks its table against the browser registries:
+    `TYPOGRAPHY_RULE_GROUPS`, the rule ids and `richEmojiShortcodeRuleId`.
+  - Each case composes the whole marker, then composes only the trigger after a
+    typed prefix, and expects the literal text and no retroactive conversion.
+  - The shared spec also checks that a peer's literal text or IME composition
+    never converts at the receiver.
+  - Typed keys convert, and one Undo (Ctrl/Cmd+Z) equals the literal reference.
+  - Backspace after a conversion is checked as ordinary editing.
+
+Limits: the IME is Chromium's CDP emulation, not an OS input method. WebKit and
+Firefox are not part of this matrix, and Enter (code exit) has no composed
+form. The specs need `packages/breditor-editor/dist/emoji_data.js` (a `tsc`
+build of `@breditor/editor`).
+
 ## Planning and admission
 
 `plan_rich_markdown_input_rule(context, document, selection, trigger, namespace)`
@@ -531,7 +618,8 @@ Existing-list task conversion, backward adjacent-list joining and conventional
 code Enter are implemented (see above) with native, causal, Wasm and real-key
 browser tests; the deliberately literal cases listed there remain literal. Final input, browser,
 performance, storage, compatibility and release qualification remain part of the
-V1 goal. Synthetic composition and DOM tests do not qualify an OS input method,
+V1 goal. Synthetic composition, Chromium CDP IME emulation (the rule matrix
+above) and DOM tests do not qualify an OS input method,
 native clipboard, screen reader or the historical intermittent WebKit fault.
 
 ### Pinned local checkpoint recovery

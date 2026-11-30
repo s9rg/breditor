@@ -75,7 +75,7 @@ describe("candidate rich V4 image link intent and controls",()=>{
   expect(link!.read(unlinked)).toEqual({kind:"unset",values:{href:"",target:"same"}});
   expect(link!.intent(unlinked,{href:" HTTPS://Example.com ",target:"same"})).toEqual({image:"img",href:"https://example.com/"});
   expect(link!.intent(unlinked,{href:"https://example.com/",target:"new"})).toEqual({image:"img",href:"https://example.com/",newWindow:true});
-  expect(()=>link!.intent(unlinked,{href:"javascript:alert(1)"})).toThrow("absolute HTTP(S) URL");
+  expect(()=>link!.intent(unlinked,{href:"javascript:alert(1)"})).toThrow("absolute http:// or https:// URL");
   expect(()=>link!.intent(unlinked,{href:""})).toThrow("Remove image link");
   expect(link!.read(current)).toEqual({kind:"uniform",values:{href:"https://example.com/a",target:"new"}});
   expect(link!.intent(current,{href:"https://example.com/a",target:"new"})).toBeNull();

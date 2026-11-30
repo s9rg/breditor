@@ -1,9 +1,10 @@
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
+import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
-import {isCanonicalLanguageTagV1} from "./language_tag.js";
-import {isImageLinkHrefV1} from "./image_link_href.js";
+import {languageTagDirectionV1} from "./language_tag.js";
+import {isEmittableImageLinkHrefV1,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -30,6 +31,8 @@ export class HtmlExport {
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
+  /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
+  #listDepth=0;
   /** Paragraph nesting inside list items, cells and captions: email uses the compact paragraph. */
   #compact=0;
   /** ` style="…"` with the email decoration first; the ordinary output when not email. */
@@ -38,7 +41,7 @@ export class HtmlExport {
     return semantic.length?` style="${semantic.join(";")}"`:"";
   }
   #compactly(work:()=>string):string{this.#compact++;try{return work();}finally{this.#compact--;}}
-  #visit():void{if(++this.#visited>limits.outputNodes)fail("resource-limit");}
+  #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
   inline(nodes:readonly Node[]):string{
@@ -87,10 +90,11 @@ export class HtmlExport {
       if(href!==source)this.b.loss("style-approximation");
       return `<a href="${a(href)}"${p["breditor-inline/new-window"]===true?' target="_blank" rel="noopener noreferrer"':""}${linkStyle}>${value}</a>`;
     }
-    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute.
+    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute plus its derived `dir`
+    // (docs/RICH_LANGUAGE_V4.md, "Inline direction"); import re-derives `dir`, so V4 HTML round trips exactly.
     // A ruby literal reaching here is outside the annotation policy: the base is kept, the annotation dropped.
     if(f.type===rubyFormat){this.b.loss("removed-content");return value;}
-    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"];if(isCanonicalLanguageTagV1(tag))return `<span lang="${a(tag)}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
+    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],dir=languageTagDirectionV1(tag);if(dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
     // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
     // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.
@@ -122,9 +126,9 @@ export class HtmlExport {
     return `${this.#style(tag,style,variant)}${dirAttribute}`;
   }
   blocks(nodes:readonly Node[],depth=0):string {
-    if(depth>limits.depth)fail("resource-limit");return nodes.map(node=>{
+    if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
-      const body=()=>this.blocks(node.children,depth+1);
+      const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;}};
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
@@ -139,7 +143,8 @@ export class HtmlExport {
         case "breditor/horizontal-rule":return `<hr${this.#style("hr")}>`;
         // V4 page break: an empty block forcing a page after it (modern and legacy CSS spellings).
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
-        case "breditor/bullet-list":return `<ul${this.#style("ul")}>${body()}</ul>`;
+        // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
+        case "breditor/bullet-list":{const marker=explicitBulletMarker(this.#listDepth);return `<ul${this.#style("ul",marker!==undefined?[`list-style-type:${marker}`]:[])}>${body()}</ul>`;}
         case "breditor/ordered-list":{
           const start=property(node,"start"),style=property(node,"list-style"),reversed=property(node,"list-reversed");
           if(typeof start!=="number"||!Number.isSafeInteger(start)||start<1)fail("native-admission");
@@ -166,7 +171,7 @@ export class HtmlExport {
   }
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";
-    const link=imageLink(node);
+    const link=imageLink(node,this.b);
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
@@ -210,11 +215,14 @@ export function cellAlignment(cells:readonly Element[]):string|undefined {
   walk(cells.flatMap(cell=>cell.children));
   return uniform&&typeof value==="number"?cellAlignments[value]:undefined;
 }
-/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption). */
-export function imageLink(node:Element):{href:string;newWindow:boolean;open:string}|undefined {
+/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption).
+ * A stored target admitted only by the frozen document subset (e.g. an `xn--` label that is not real
+ * punycode) renders inert, so it is exported without the link and reported as `unsafe-link`. */
+export function imageLink(node:Element,b?:Budget):{href:string;newWindow:boolean;open:string}|undefined {
   const href=property(node,"image-href"),newWindow=property(node,"image-link-new-window");
   if(href===undefined&&newWindow===undefined)return undefined;
   if(!isImageLinkHrefV1(href)||newWindow!==undefined&&newWindow!==true||property(node,"decorative")!==false)fail("native-admission");
+  if(!isEmittableImageLinkHrefV1(href)){b?.loss("unsafe-link");return undefined;}
   return {href,newWindow:newWindow===true,open:`<a href="${a(href)}"${newWindow===true?' target="_blank" rel="noopener noreferrer"':""}>`};
 }
 export function imageBinding(node:Element):ImportedAsset {
@@ -228,12 +236,12 @@ export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions
   direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
   const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction),result=writer.blocks(nodes)+writer.notesSection();
-  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
   const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
