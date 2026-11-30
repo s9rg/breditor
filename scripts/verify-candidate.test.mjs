@@ -1058,7 +1058,13 @@ test("the candidate retains the exact installed editor, interchange and mixed wo
   assert.deepEqual(checks.find(check=>check.id==="installed-everyday-mixed-workflows")?.artifacts,
    [{path:"target/editor-mixed-workflows.json",fresh:true,retain:true}]);
  }
- assert.deepEqual(candidateReleasePlan().checks.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,editorReport);
+ for(const profile of ["full","editor-browser-matrix"]){
+  const stages=candidateReleasePlan({profile}).checks;
+  assert.deepEqual(stages.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
+   [...editorReport,{path:"target/installed-editor-browser-report.json",fresh:true,retain:true}]);
+ }
+ assert.deepEqual(candidateReleasePlan({installedEditorBrowserEvidence:false}).checks
+  .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,editorReport);
 });
 
 test("candidate runner prints the stage ID and a single-line evidence failure",async()=>{

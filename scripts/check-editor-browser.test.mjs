@@ -7,6 +7,62 @@ import {dirname,join} from "node:path";
 import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
+import {
+ installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserPath,installedEditorBrowserStage,
+ installedEditorReceiptPath,validateInstalledEditorBrowserBatch,verifyInstalledEditorBrowserStage,
+} from "./candidate-release/installed-editor-browser-report.mjs";
+import {relayNoticePaths} from "./build-relay-notices.mjs";
+
+const browserProjects=["chromium","firefox","webkit"];
+const browserReport=(file,projects,titles)=>({
+ errors:[],stats:{expected:projects.length*titles.length,skipped:0,unexpected:0,flaky:0},
+ suites:[{file,title:file,specs:titles.flatMap((title,index)=>projects.map(project=>({file,title,
+  id:`${project}-${index}`,line:index+1,column:1,tests:[{projectName:project,projectId:project,status:"expected",
+   expectedStatus:"passed",results:[{status:"passed"}]}],
+ })))}],
+});
+
+test("installed results must match discovery and pass once in every browser",()=>{
+ const file="example.spec.mjs";
+ const discovery=browserReport(file,browserProjects,["edited","reopened"]);
+ assert.equal(validateInstalledEditorBrowserBatch([file],discovery,discovery),6);
+ assert.throws(()=>validateInstalledEditorBrowserBatch([file],discovery,browserReport(file,browserProjects,["edited"])),/discovered case inventory/);
+ const incomplete=browserReport(file,["chromium","webkit"],["edited","reopened"]);
+ assert.throws(()=>validateInstalledEditorBrowserBatch([file],incomplete,incomplete),/wrong project set/);
+ assert.throws(()=>validateInstalledEditorBrowserBatch([file,"omitted.spec.mjs"],discovery,discovery),/omitted a planned spec file/);
+ const retried=structuredClone(discovery);
+ retried.suites[0].specs[0].tests[0].results.unshift({status:"failed"});
+ assert.throws(()=>validateInstalledEditorBrowserBatch([file],discovery,retried),/Missing passing shared browser result/);
+});
+
+test("retained installed browser coverage requires the planned batches and exact relay and install receipts",()=>{
+ const fixture=mkdtempSync(join(tmpdir(),"breditor-editor-browser-coverage-"));
+ try{
+  const root=join(fixture,"source"),results=join(fixture,"run");
+  const write=(path,bytes)=>{mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);};
+  write(join(root,"scripts/candidate-release/installed-editor-browser-report.mjs"),"");
+  for(const file of ["example.spec.mjs","shared-structural-network.spec.mjs"])write(join(root,"experiments/editor-browser",file),"");
+  const retain=(stage,path,value)=>{
+   const retainedPath=`artifacts/${stage}/${path}`,bytes=Buffer.from(JSON.stringify(value));
+   write(join(results,retainedPath),bytes);
+   return {path,retainedPath,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const relayId="relay-native-dependency-notices",relaySha256="d".repeat(64);
+  const relay=retain(relayId,relayNoticePaths[0],{nativeBuild:{executableSha256:relaySha256}});
+  const install=retain(installedEditorBrowserStage,installedEditorReceiptPath,{consumer:"fresh"});
+  const batches=installedEditorBrowserBatches(root).map(files=>{
+   const report=browserReport(files[0],browserProjects,["reopened"]);
+   return {files,discovery:report,report};
+  });
+  const evidence={format:installedEditorBrowserFormat,formatVersion:1,relaySha256,installationSha256:install.sha256,batches};
+  const review=value=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
+   artifacts:[install,retain(installedEditorBrowserStage,installedEditorBrowserPath,value)]},[{id:relayId,status:"passed",artifacts:[relay]}]);
+  review(evidence);
+  assert.throws(()=>review({...evidence,installationSha256:"0".repeat(64)}),/another editor installation/);
+  assert.throws(()=>review({...evidence,relaySha256:"0".repeat(64)}),/differs from the inventoried build/);
+  assert.throws(()=>review({...evidence,batches:batches.slice(0,1)}),/batches differ from the candidate/);
+ }finally{rmSync(fixture,{recursive:true,force:true});}
+});
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{
  const previous=process.env.BREDITOR_EDITOR_PORT;
  try{

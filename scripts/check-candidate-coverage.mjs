@@ -12,6 +12,7 @@ import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.m
 import {verifyDirectStageEvidence} from "./candidate-release/direct-stage-evidence.mjs";
 import {usesRichBrowserDiscovery,verifyRichBrowserStage} from "./candidate-release/rich-browser-report.mjs";
 import {usesDefaultReleaseBrowserEvidence,verifyDefaultReleaseBrowserStage} from "./candidate-release/default-release-browser-evidence.mjs";
+import {usesInstalledEditorBrowserEvidence,verifyInstalledEditorBrowserStage} from "./candidate-release/installed-editor-browser-report.mjs";
 import {verifyApplicationNetworkStage} from "./candidate-release/application-network-report.mjs";
 import {installedInputStage,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {
@@ -42,7 +43,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
  const source=sourceEvidence(root);
  assert.ok(source.commit&&!source.dirty,"Check out one clean candidate before reviewing its evidence");
  const options={environment:{},richBrowserDiscovery:usesRichBrowserDiscovery(root),
-  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root)};
+  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root),installedEditorBrowserEvidence:usesInstalledEditorBrowserEvidence(root)};
  const full=candidateReleasePlan(options),covered=new Set(),evidence=[];
  for(const input of manifests){
   const path=resolve(input),directory=dirname(path);
@@ -83,6 +84,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    }
    verifyRichBrowserStage(root,directory,stage);
    verifyDefaultReleaseBrowserStage(root,directory,stage);
+   verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index));
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
    if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
    if(check.id==="paired-shared-runtime")sharedRuntimeSha256=verifyRuntimeProducer(directory,stage,source);

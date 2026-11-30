@@ -11,6 +11,7 @@ import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.m
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
+import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath} from "./candidate-release/installed-editor-browser-report.mjs";
 import {installedGenerationPlaywrightReport,readInstalledGenerationMeasurement} from "./record-installed-generation-memory.mjs";
 import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
@@ -205,6 +206,30 @@ test("failure evidence preserves only exact bounded reports from the selected br
   for(const report of proof.reports)assert.deepEqual(
    readFileSync(join(root,"target/v1-candidate-runs",report.retainedPath)),readFileSync(join(root,report.path)));
   assert.deepEqual(JSON.parse(readFileSync(join(root,"target/v1-candidate-runs/browser-failure-reports.json"),"utf8")),proof);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("failed installed editor qualification retains discovery and available execution only for its batch",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-editor-browser-reports-"));
+ try{
+  seedBrowserFailure(root,"editor-browser-matrix","installed-editor-browser-matrix");
+  const marker=join(root,"scripts/candidate-release/installed-editor-browser-report.mjs");
+  mkdirSync(dirname(marker),{recursive:true});
+  writeFileSync(marker,"");
+  const diagnostics=[installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
+  for(const path of diagnostics){
+   mkdirSync(dirname(join(root,path)),{recursive:true});
+   writeFileSync(join(root,path),"{}\n");
+   browserStageTime(join(root,path));
+  }
+  const proof=retainCandidateBrowserReports(root);
+  assert.equal(proof.stage,"installed-editor-browser-matrix");
+  assert.deepEqual(proof.reports.map(report=>report.path),diagnostics);
+  browserStageTime(join(root,installedEditorBrowserResultPath),browserStageStarted-1000);
+  rmSync(join(root,"target/v1-candidate-runs/artifacts"),{recursive:true});
+  const discoveryOnly=retainCandidateBrowserReports(root);
+  assert.deepEqual(discoveryOnly.reports.map(report=>report.path),[installedEditorBrowserDiscoveryPath]);
+  assert.deepEqual(discoveryOnly.omitted,[{path:installedEditorBrowserResultPath,reason:"outside-browser-stage-window"}]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 

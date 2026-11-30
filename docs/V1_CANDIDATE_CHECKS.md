@@ -53,10 +53,13 @@ stage log, which the workflow retains with the final evidence.
 The run artifact retains completed runtime size reports and the dependency
 inventories and notice files from the paired Wasm packages and native relay.
 Reviewers can compare the exact files and their recorded hashes across builds.
-When the installed browser matrix passes, the run also retains that stage's
-archive digests alongside its browser test log.
-The matrix uses the release relay from the native dependency stage and verifies
-its executable hash before starting the browser checks.
+The installed editor matrix retains Playwright discovery and execution for every
+batch, the installed archive receipt, and the hash of the release relay from
+the native dependency stage. The candidate checks that every discovered case
+passes exactly once in each engine. Coverage review repeats the comparison and
+checks the recorded installation and relay against their producer receipts.
+On a failed matrix the workflow keeps the latest batch's bounded discovery and
+available execution report.
 
 ## Independent release matrices
 
