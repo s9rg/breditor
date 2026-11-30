@@ -1,6 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
 import {attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {declarations,initialStyle,styleFor,type StyleState} from "./html_style.js";
+import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
@@ -190,6 +190,8 @@ export class HtmlConversion {
   }
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
+    // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
+    if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;

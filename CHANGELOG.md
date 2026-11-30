@@ -24,6 +24,42 @@ its durable formats and Wasm transport.
   changes. See
   [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
 
+- Rich **find and replace** gains opt-in Unicode-aware literal matching
+  (`RichSearchEquivalence::Canonical`, query JSON `"unicode":"canonical"`, search
+  panel `initialQuery.unicode`): canonical (NFD) equivalence, full Unicode case
+  folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
+  always cover whole grapheme clusters. The default stays exact. A documented
+  hidden/non-editable content policy is now enforced: footnote anchors are found
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
+  [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
+- **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
+  only horizontal alignment can be stored: it is the existing `block-align` on a
+  cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
+  field or Control/Command+Shift+L/E/R/J aligns every selected cell (merged source
+  bodies included) in one Undo step, locally and in shared rooms. V4 cells admit no
+  other field, so vertical alignment and a cell fill need a V5. The V5 design
+  (closed fields and a named, dark-mode-aware palette) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#cell-alignment-and-fill). Interchange
+  changes:
+  - HTML import reports cell `vertical-align`/`valign` other than `top` and cell,
+    row or table `background-color`/`bgcolor` with a new `table-cell-style` notice.
+    A CSS fill is still approximated as a text highlight and now reports
+    `table-cell-style` instead of `style-approximation`. A legacy `bgcolor` is
+    still dropped, now reported as `table-cell-style` instead of
+    `unsupported-attribute`. `vertical-align:super`
+    or `sub` on a cell no longer turns the whole cell into superscript or subscript
+    text, and `vertical-align:top`/`valign="top"` is no longer reported, because
+    Breditor lays cells out top-aligned.
+  - HTML export repeats a cell's uniform center, justify, left or right alignment
+    as `text-align` on the `<td>`/`<th>`.
+  - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
+  - The editor's notice catalog and its five locales gain the new code.
 - Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
   The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
   mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
@@ -90,6 +126,7 @@ its durable formats and Wasm transport.
   **nothing to insert** (every element hidden or removed, such as
   `<style>body{display:none}</style>`) or **exceeded an import size limit**,
   instead of reporting every failure as "conversion was rejected".
+
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower
