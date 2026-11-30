@@ -32,6 +32,10 @@ const scriptContractFixtures = [
   "scripts/native-process-recovery-failed-boot.test.mjs",
   "scripts/native-process-recovery-coordinated.test.mjs",
  ]],
+ ["reconciled-packet-native-host", [
+  "scripts/reconciled-packet-current-compat.test.mjs",
+  "scripts/reconciled-packet-recovery-native.test.mjs",
+ ]],
 ];
 const completeHistoryPairs = [
  "complete-history-provider",
