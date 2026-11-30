@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Inline `dir` on rich V4 language runs.** Live and static rendering and HTML
+  export now write `dir` next to `lang` on `breditor/text-language` spans,
+  derived from the tag (`languageTagDirectionV1` in
+  `@breditor/browser/presentation`): a right-to-left script, a region-settled
+  or right-to-left language gives `rtl`; a left-to-right script or language
+  gives `ltr`; `und`, unknown tags and languages written in scripts of both
+  directions give `auto`. Each tagged run is therefore a bidi isolate. The
+  frozen V4 grammar and fingerprints are unchanged. V4 HTML import re-derives
+  `dir`, reports only an explicit `dir` on a language element that is opposite
+  to the derived one, and reads `dir` values case-insensitively.
+  See [docs/RICH_LANGUAGE_V4.md](docs/RICH_LANGUAGE_V4.md#inline-direction).
+
+- **Translated native refusals.** The shipped `de`, `fr`, `es`, `uk` and `ar`
+  catalogs map every native refusal code (`breditor_rich.*`, `breditor_wasm.*`
+  from Rust/Wasm and the rich-content wrapper) in `refusals`. A catalog that supplies `refusals` shows a
+  native code without an entry through the new `refusalUnknown` template, so the
+  code stays visible. The shipped-locale contract reads the code list from the
+  Rust and wrapper sources. Output with no catalog is unchanged. See
+  [docs/UI_LOCALIZATION.md](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
 - Add an opt-in **Markdown contents section**:
   `exportMarkdown(json, {contents: true | {title, minLevel, maxLevel, position}})`
   in `@breditor/interchange`. It prepends a title paragraph and a nested list of
