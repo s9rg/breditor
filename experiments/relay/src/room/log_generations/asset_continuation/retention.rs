@@ -11,6 +11,10 @@ impl ContinuedAssetStore {
         self
     }
 
+    pub(crate) const fn records_admissions(&self) -> bool {
+        self.active.records_admissions()
+    }
+
     pub(crate) fn with_active_retention<T>(
         &mut self,
         sweep: impl FnOnce(&mut AssetStore, &dyn Fn(&str) -> bool) -> Result<T>,

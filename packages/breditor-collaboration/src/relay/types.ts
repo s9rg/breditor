@@ -1,3 +1,4 @@
+import type {SharedRelayAssets} from "./assets.js";
 import type {SharedProfileDescriptor} from "../profile.js";
 import type {SharedPresence} from "../presence.js";
 import type {SharedSelectionPolicy} from "../types.js";
@@ -45,6 +46,9 @@ export interface SharedRelayOptions<P extends SharedSelectionPolicy="original"> 
  /** Coalesced availability hint, not an edit or durable document acknowledgement. Refresh only
   * currently rendered asset bindings; reconnect invokes this too, so missed hints are harmless. */
  onAssetsChanged?:()=>void;
+ /** Recover missing images from this local cache before publishing an edit to a compatible relay.
+  * Requires persistLocal so the exact edit survives a failed upload or disconnect. */
+ assetRecovery?:SharedRelayAssets;
  /** Opt-in ephemeral registry for this same core. The sync adapter does not dispose it. */
  presence?:SharedPresence<P>;
  /** Explicit optional lane on this SAME author socket. Requires atomic-v2, native proposal

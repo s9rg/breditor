@@ -20,6 +20,8 @@ pub(super) enum Request {
     },
     Submit {
         group: String,
+        #[serde(default, rename = "assetPublicationV1")]
+        asset_publication_v1: bool,
     },
     Sync,
     Presence {

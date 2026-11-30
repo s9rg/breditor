@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {createRelay} from "../shared-browser/relay-fixture.mjs";
 let relay,bootstrap,other;
+const expiredRasterTest="restores an offline image after relay retention with one exact re-upload";
 const socketSource=readFileSync(new URL("../shared-browser/socket-fixture.mjs",import.meta.url),"utf8");
 async function route(page){await page.route("**/relay-bootstrap.json",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(bootstrap)}));}
 async function ready(page){await expect(page.locator("#ready")).toHaveText("Ready");await expect.poll(()=>page.evaluate(()=>Object.values(window.sharedV2Network.peers).every(p=>p.sync.state().status==="ready"))).toBe(true);}
@@ -27,9 +28,9 @@ async function typeHistoryUnits(page,text,delay=0){
  expect(gap).toBeGreaterThanOrEqual(0n);
  return gap<=750n?1:2;
 }
-test.beforeEach(async({page})=>{
+test.beforeEach(async({page},testInfo)=>{
  await page.goto("/shared-structural.html");await expect(page.locator("#ready")).toHaveText("Ready");
- const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));relay=await createRelay(input);
+ const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));relay=await createRelay({...input,assetRetention:testInfo.title===expiredRasterTest});
  await page.addScriptTag({type:"module",content:socketSource});await page.waitForFunction(()=>window.relaySocketFixture);
  await page.evaluate(async({url,tokens})=>{const admin=await window.relaySocketFixture.connect(url,"owner",tokens.owner);try{for(const principal of ["alice","bob"]){const r=await admin.request({kind:"grant",principal,role:"editor"});if(r.kind!=="granted")throw Error("Provisioning failed");}}finally{await admin.close();}},{url:relay.url,tokens:relay.tokens});
  bootstrap={url:relay.url,tokens:{alice:relay.tokens.alice,bob:relay.tokens.bob}};await route(page);
@@ -221,6 +222,55 @@ test("V2 network independent contexts exchange task completion code text assets 
  await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();await expect(peer.locator('#b [data-rich-text="code"]')).toHaveText("Peer code\nlet x = 1;\n\t🙂");await expect.poll(()=>peer.locator('#b [data-rich-task="task-a"] figure img').evaluate(i=>i.naturalWidth)).toBe(1);
  expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.cache.list().then(rows=>rows.map(r=>({status:r.status,attempts:r.attempts}))))).toEqual([{status:"uploaded",attempts:0}]);
  await page.evaluate(()=>window.sharedV2Network.close());await peer.evaluate(()=>window.sharedV2Network.close());await page.reload();await peer.reload();await ready(page);await ready(peer);await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.recovered)).toBe(true);expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.session.recovered)).toBe(true);
+});
+
+async function offlineRasterArchiveDigest(page){
+ return page.evaluate(async()=>{
+  const backup=await window.sharedV2Network.peers.a.cache.exportBackup();
+  const digest=await crypto.subtle.digest("SHA-256",await backup.arrayBuffer());
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+ });
+}
+
+test(expiredRasterTest,async({page,request})=>{
+ await page.goto("/shared-structural-network.html");
+ await ready(page);
+ const saved=await page.evaluate(async()=>{
+  const t=window.sharedV2Network,p=t.peers.a;
+  const canvas=document.createElement("canvas");
+  canvas.width=2;
+  canvas.height=1;
+  canvas.getContext("2d").fillRect(0,0,2,1);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  const file=new File([blob],"offline-raster.png",{type:"image/png"});
+  const {asset}=await p.cache.ingest(file);
+  await t.uploaded("a");
+  p.sync.disconnect();
+  await t.files("a",[file]);
+  await p.session.flush();
+  return {asset,metadata:JSON.stringify(await p.cache.get(asset)),through:p.sync.state().localThrough};
+ });
+ expect(JSON.parse(saved.metadata)).toMatchObject({status:"uploaded",attempts:1});
+ const archive=await offlineRasterArchiveDigest(page);
+ await expect(page.locator('#b [data-rich-task="task-a"] figure')).toHaveCount(0);
+ const address=new URL(relay.url);
+ const assetUrl=`http://${address.host}/assets/${encodeURIComponent(saved.asset)}`;
+ const headers={Origin:new URL(page.url()).origin,Authorization:`Bearer ${relay.tokens.alice}`,"X-Breditor-Principal":"alice"};
+ expect((await request.get(assetUrl,{headers})).status()).toBe(200);
+ await relay.restartWithoutExpiredRaster(saved.asset);
+ expect((await request.get(assetUrl,{headers})).status()).toBe(404);
+ const uploads=[];
+ page.on("request",sent=>{if(sent.method()==="PUT"&&sent.url()===assetUrl)uploads.push(sent.url());});
+ await page.reload();
+ await ready(page);
+ await expect.poll(()=>page.locator('#b [data-rich-task="task-a"] figure img').evaluate(i=>i.naturalWidth)).toBe(2);
+ expect(uploads).toHaveLength(1);
+ expect(await page.evaluate(async asset=>{
+  const {peers,errors}=window.sharedV2Network,{a}=peers;
+  return {recovered:a.session.recovered,through:a.sync.state().serverThrough,metadata:JSON.stringify(await a.cache.get(asset)),errors};
+ },saved.asset)).toEqual({recovered:true,through:saved.through,metadata:saved.metadata,errors:[]});
+ expect(await offlineRasterArchiveDigest(page)).toBe(archive);
+ expect((await request.get(assetUrl,{headers})).status()).toBe(200);
 });
 
 test("V2 network image ingestion retains its intent while a real peer publication waits in the bounded queue",async({page})=>{

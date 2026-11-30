@@ -1,6 +1,7 @@
 //! Account-authenticated socket lifecycle and native transaction dispatch.
 use super::{
     Host,
+    continued_assets::HttpRasterStore,
     wire::{self, Envelope, Request},
 };
 use crate::{Admission, Error, Lease, Result, ReviewLease, Room};
@@ -89,6 +90,7 @@ struct ConnectionState {
     presence: PresenceMode,
     versions: bool,
     suggestions: SuggestionMode,
+    asset_publication_v1: bool,
 }
 impl ConnectionState {
     fn validate(&self, room: &Room, principal: &str) -> Result<()> {
@@ -222,25 +224,70 @@ async fn dispatch(
             host.notify();
             Ok(json!({"kind":"resumed","lease":next}))
         }
-        Request::Submit { group } => submit(host, principal, state, group).await,
+        Request::Submit { group, asset_publication_v1 } => {
+            submit(host, principal, state, group, asset_publication_v1).await
+        }
         _ => Err(Error::Contract("unsupported request")),
     }
 }
+enum SubmitRefusal {
+    Relay(Error),
+    MissingAssets(Value),
+}
+impl From<Error> for SubmitRefusal {
+    fn from(error: Error) -> Self {
+        Self::Relay(error)
+    }
+}
+
 async fn submit(
     host: &Host,
     principal: String,
     state: &ConnectionState,
     group: String,
+    asset_publication_v1: bool,
 ) -> Result<Value> {
     if state.observer {
         return Err(Error::Lease);
     }
+    if asset_publication_v1 && !state.asset_publication_v1 {
+        return Err(Error::Contract("asset publication was not advertised"));
+    }
     let current = state.lease.clone().ok_or(Error::Lease)?;
-    let outcome = host.transaction(move |room| room.admit(&principal, &current, &group)).await?;
-    if matches!(&outcome,Admission::Durable(ack) if !ack.duplicate) {
+    let store = HttpRasterStore::of(host);
+    let (published, response) = host
+        .transaction(move |room| {
+            let outcome = room.admit_checked(&principal, &current, &group, |prepared| {
+                let Some(store) = store else {
+                    return Ok(());
+                };
+                let assets = store.missing_publication_assets(prepared)?;
+                if assets.is_empty() {
+                    return Ok(());
+                }
+                if !asset_publication_v1 {
+                    return Err(Error::Contract("publication requires raster bytes").into());
+                }
+                let receipt = prepared.receipt();
+                Err(SubmitRefusal::MissingAssets(json!({
+                    "kind":"assetsRequired","assets":assets,"writer":receipt.writer,
+                    "from":receipt.from,"through":receipt.through,"groupDigest":receipt.group_digest
+                })))
+            });
+            match outcome {
+                Ok(admission) => Ok((
+                    matches!(&admission, Admission::Durable(ack) if !ack.duplicate),
+                    serde_json::to_value(admission)?,
+                )),
+                Err(SubmitRefusal::MissingAssets(response)) => Ok((false, response)),
+                Err(SubmitRefusal::Relay(error)) => Err(error),
+            }
+        })
+        .await?;
+    if published {
         host.notify();
     }
-    Ok(serde_json::to_value(outcome)?)
+    Ok(response)
 }
 
 async fn grant(
@@ -290,6 +337,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
     };
     let supported =
         capabilities.into_iter().filter(|c| c != "assets" || assets_enabled).collect::<Vec<_>>();
+    let store = assets_enabled.then(|| HttpRasterStore::of(host)).flatten();
     let authentication = host.authentication.authenticate(&principal, &token);
     let accepted = match authentication {
         Ok(()) => {
@@ -299,27 +347,30 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
                 if supported.iter().any(|c|c=="writerTransportV2") != (room.writer_transport_version()==2) {return Err(Error::Contract("explicit writer transport negotiation required"));}
                 if presence==PresenceMode::DocumentV1&&room.writer_transport_version()!=2 {return Err(Error::Contract("document presence requires transport V2"));}
                 let mut response=json!({"kind":"authenticated","frame":frame,"descriptor":room.descriptor(&p)?,"capabilities":supported});
+                let asset_publication_v1 = store.as_ref().map(HttpRasterStore::records_admissions).transpose()?.unwrap_or(false);
+                if asset_publication_v1 { response["assetPublicationV1"] = json!(true); }
                 if review_enabled { response["reviewDescriptor"]=serde_json::to_value(room.review_descriptor(&p)?)?; }
                 if review_lineage {response["reviewRole"]=serde_json::to_value(room.review_permissions(&p)?)?;}
                 if versions {response["documentVersionsDescriptor"]=serde_json::to_value(room.document_versions_descriptor(&p)?)?;response["documentVersionsCanPublish"]=serde_json::to_value(room.document_versions_can_publish(&p)?)?;}
                 if suggestions.enabled() {response["documentSuggestionsDescriptor"]=serde_json::to_value(room.document_suggestions_descriptor(&p)?)?;response["documentSuggestionsPermissions"]=serde_json::to_value(room.suggestion_permissions(&p)?)?;}
                 if suggestions.revisions() {response["documentSuggestionRevisionsDescriptor"]=serde_json::to_value(room.document_suggestion_revisions_descriptor(&p)?)?;}
-                Ok(response)
+                Ok((response, asset_publication_v1))
             }).await
         }
         Err(e) => Err(e),
     };
-    match accepted {
-        Ok(value) => {
+    let asset_publication_v1 = match accepted {
+        Ok((value, asset_publication_v1)) => {
             if !send(socket, Some(&envelope.id), value).await {
                 return None;
             }
+            asset_publication_v1
         }
         Err(error) => {
             send(socket, Some(&envelope.id), wire::error(&error)).await;
             return None;
         }
-    }
+    };
     Some((
         principal,
         assets_enabled,
@@ -332,6 +383,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
             presence,
             versions,
             suggestions,
+            asset_publication_v1,
         },
     ))
 }

@@ -156,6 +156,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  /** Additive capability: older matching owners may omit the separate presence channel. */
  presence_frame?(observation:unknown):string;resolve_presence?(frame:string):string;
  writer_groups?(observation:unknown,after:string):string;writer_clock?(writer:string):string;
+ authored_group_asset_ids?(observation:unknown,from:string,through:string):string;
  writer_transport_v2_version?():string;writer_groups_v2?(observation:unknown,after:string):string;writer_clock_v2?(writer:string):string;
  /** Additive pure arbitrary-author prefix capability; existing head/group reads remain useful. */
  writer_prefix_read_version?():string;writer_clock_at?(writer:string,through:string):string;writer_clock_at_v2?(writer:string,through:string):string;

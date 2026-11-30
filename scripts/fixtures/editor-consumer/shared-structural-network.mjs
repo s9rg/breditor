@@ -13,7 +13,7 @@ for(const principal of principals){
  let sync,presence,session;
  session=await openSharedEditor({...history,host,richLanguage,database:`shared-v${richLanguage}-network-journal-${principal}${natural?"-typing":""}`,room:"room",writer:identity.writer,initial:registration?{kind:"frame",frame:registration.frame}:{kind:"resume"},resolveAsset:b=>assets.resolve(b.asset),onFiles:(files,position,revision)=>insertSharedImageFiles(session.core,cache,files,position,revision),onError:error=>errors.push(String(error)),onClosing:()=>{sync?.dispose();presence?.dispose();assets.dispose();cache.close();}});
  presence=new SharedPresence(session.core,{onError:error=>errors.push(error.code??String(error))});
- sync=new SharedRelaySync(session.core,{identity,getToken:()=>bootstrap.tokens[principal],autoConnect:false,persistLocal:()=>session.flush(),reconnectMinimumMs:50,reconnectMaximumMs:200,onError:error=>errors.push(error.code),onAssetsChanged:()=>session.refreshAssets(),presence});
+ sync=new SharedRelaySync(session.core,{identity,getToken:()=>bootstrap.tokens[principal],autoConnect:false,assetRecovery:assets,persistLocal:()=>session.flush(),reconnectMinimumMs:50,reconnectMaximumMs:200,onError:error=>errors.push(error.code),onAssetsChanged:()=>session.refreshAssets(),presence});
  peers[key]={session,sync,assets,cache,identity,presence};
  await sync.connect();await sync.flush();
 }

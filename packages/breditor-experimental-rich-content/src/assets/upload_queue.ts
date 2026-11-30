@@ -1,8 +1,8 @@
 import {assetInfo, type AssetRecord, type AssetUploader} from "./types.js";
 import {readAsset, updateAsset} from "./database.js";
 
-function invokeProvider(uploader: AssetUploader, record: AssetRecord, signal: AbortSignal): Promise<string> {
-  return new Promise((resolve, reject) => {
+export async function uploadAssetBytes(uploader: AssetUploader, record: AssetRecord, signal: AbortSignal): Promise<string> {
+  const receipt = await new Promise<string>((resolve, reject) => {
     const cancellation = () => new DOMException("Asset upload was cancelled", "AbortError");
     const aborted = (): void => reject(cancellation());
     if (signal.aborted) { aborted(); return; }
@@ -14,6 +14,9 @@ function invokeProvider(uploader: AssetUploader, record: AssetRecord, signal: Ab
     })
       .then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
   });
+  signal.throwIfAborted();
+  if (typeof receipt !== "string" || receipt.length === 0 || receipt.length > 4096) throw Error("Invalid asset upload receipt");
+  return receipt;
 }
 
 /** Completion changes asset-host state only; no image/node/history publication. */
@@ -24,9 +27,8 @@ export async function uploadAsset(db: IDBDatabase, asset: string, uploader: Asse
     ? {...record, attempts: record.attempts + 1} : undefined);
   if (started.status !== "pending" || started.epoch !== original.epoch) return started;
   try {
-    const storageRef = await invokeProvider(uploader, started, signal);
+    const storageRef = await uploadAssetBytes(uploader, started, signal);
     if (signal.aborted) return undefined;
-    if (typeof storageRef !== "string" || storageRef.length === 0 || storageRef.length > 4096) throw Error("Invalid asset upload receipt");
     return updateAsset(db, asset, record => record.status === "pending" && record.epoch === started.epoch
       ? {...record, status: "uploaded", storageRef, failure: null} : undefined);
   } catch {

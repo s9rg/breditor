@@ -7,7 +7,11 @@ use crate::{
 #[cfg(unix)]
 use crate::{
     RelaySegmentBaseFile,
-    server::{RoomDeploymentAuthority, router_with_log_generation_backups_and_asset_retention},
+    server::{
+        RoomDeploymentAuthority,
+        deployment_fence::{TestNetwork, TestSocket},
+        router_with_log_generation_backups_and_asset_retention,
+    },
 };
 use breditor_collab_feasibility::rich_replica::{
     Command, RichReplica, SharedRichProfile, VersionAssetReference,
@@ -114,10 +118,14 @@ fn flush(room: &mut Room, client: &RichReplica, lease: &Lease) -> TestResult {
 }
 
 /// Distinct valid PNG bytes per size.
-fn raster(width: u32) -> TestResult<stored::PreparedAsset> {
+fn raster_bytes(width: u32) -> TestResult<Vec<u8>> {
     let mut encoded = Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(width, 1).write_to(&mut encoded, image::ImageFormat::Png)?;
-    let bytes = encoded.into_inner();
+    Ok(encoded.into_inner())
+}
+
+fn raster(width: u32) -> TestResult<stored::PreparedAsset> {
+    let bytes = raster_bytes(width)?;
     Ok(stored::prepare_asset(&stored::asset_id(&bytes), "image/png", bytes)?)
 }
 
@@ -501,5 +509,84 @@ async fn live_sweeps_never_remove_concurrently_uploaded_or_reuploaded_rasters() 
     assert_eq!(expected_removed.len(), 4);
     assert!(expected_removed.iter().all(|asset| !present(&directory.assets(), asset)));
     assert_eq!(store.count(), referenced.len() + uploaded.len());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn expired_offline_raster_prevents_publication_until_exact_reupload() -> TestResult {
+    let directory = Directory::new()?;
+    let (profile, mut room) = room(&directory, false)?;
+    let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
+    let base = put(&mut store, 1)?;
+    let provider = Arc::new(Mapped(BTreeMap::from([("asset".into(), base)])));
+    let registration = room.register("owner")?;
+    let mut offline = profile.join_frame(
+        "room".into(),
+        registration.lease.writer.clone(),
+        &room.catchup("owner")?,
+    )?;
+    let (token, hash) = Authentication::issue_token()?;
+    let authentication = Authentication::from_json(
+        &json!({"format":"breditor/relay-auth","formatVersion":1,
+            "origins":["http://127.0.0.1:4187"],"accounts":[{"principal":"owner","tokenHash":hash}]})
+        .to_string(),
+    )?;
+    let (router, handle, _) = router_with_asset_retention(room, authentication, store, None)?;
+    let network = TestNetwork::start(router).await?;
+
+    let bytes = raster_bytes(8)?;
+    let asset = stored::asset_id(&bytes);
+    let path = format!("/assets/{asset}");
+    assert_eq!(network.http("PUT", &path, &token, &bytes).await?.0, 200);
+    offline.apply(vec![image(&asset, "offline-replacement")])?;
+    let authored: Value =
+        serde_json::from_str(&offline.writer_groups_v2_guarded(&offline.observe()?, "0")?)?;
+    let group = authored["groups"][0].as_str().ok_or("offline group")?;
+    let exact: Value = serde_json::from_str(group)?;
+
+    let deleted = handle.sweep(provider.clone(), policy(true), SystemTime::now() + 2 * DAY).await?;
+    assert_eq!(deleted.deleted.as_slice(), std::slice::from_ref(&asset));
+    assert_eq!(network.http("GET", &path, &token, &[]).await?.0, 404);
+    let mut writer = TestSocket::connect(network.address).await?;
+    let authenticated = writer
+        .request(json!({
+            "kind":"authenticate","principal":"owner","token":token,
+            "capabilities":["assets","writerTransportV2"]
+        }))
+        .await?;
+    assert_eq!(authenticated["assetPublicationV1"], true);
+    assert_eq!(writer.request(json!({
+        "kind":"resume","writer":registration.lease.writer,"credential":registration.credential
+    })).await?["kind"], "resumed");
+    let before = fs::read(directory.log())?;
+    let initial = writer.request(json!({"kind":"sync"})).await?;
+    assert_eq!(
+        writer.request(json!({"kind":"submit","group":group})).await?["code"],
+        "invalid_request"
+    );
+    let submit = json!({"kind":"submit","group":group,"assetPublicationV1":true});
+    assert_eq!(
+        writer.request(submit.clone()).await?,
+        json!({
+            "kind":"assetsRequired","assets":[asset],"writer":exact["writer"],
+            "from":exact["from"],"through":exact["through"],"groupDigest":exact["groupDigest"]
+        })
+    );
+    assert_eq!(fs::read(directory.log())?, before);
+    assert_eq!(writer.request(json!({"kind":"sync"})).await?, initial);
+    assert_eq!(network.http("PUT", &path, &token, &bytes).await?.0, 200);
+    let accepted = writer.request(submit.clone()).await?;
+    assert_eq!(accepted["kind"], "durable");
+    assert_eq!(accepted["receipt"]["groupDigest"], exact["groupDigest"]);
+    let retry = writer.request(submit).await?;
+    assert_eq!(retry["sequence"], accepted["sequence"]);
+    assert_eq!(retry["duplicate"], true);
+    let recovered = handle.sweep(provider, policy(true), SystemTime::now() + 2 * DAY).await?;
+    assert!(recovered.deleted.is_empty());
+    let stored = network.http("GET", &path, &token, &[]).await?;
+    assert_eq!(stored, (200, bytes));
+    drop(writer);
+    network.stop().await?;
     Ok(())
 }

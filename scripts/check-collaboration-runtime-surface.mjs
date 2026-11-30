@@ -84,7 +84,7 @@ export function admitApplicationSurface(module,binary,declarations){
  for(const name of ["general_copy_version","copy_general_clipboard"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general Copy capability ${name}`);
  for(const name of ["general_flow_paste_version","paste_general_flow_clipboard"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general flow paste capability ${name}`);
  for(const name of ["general_paragraph_version","insert_general_paragraph"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general paragraph capability ${name}`);
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native writer transport V2 capability ${name}`);
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native writer transport V2 capability ${name}`);
  for(const name of ["clipboard_text_policy_version","project_clipboard_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native clipboard text policy capability ${name}`);
  for(const name of clipboardInterchangeMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native clipboard interchange capability ${name}`);
  for(const name of reviewMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded native review capability ${name}`);

@@ -1,13 +1,15 @@
 //! Staged authenticated-origin admission; persistence/lease policy belongs to the reference relay.
 use super::{
-    super::{RichReplica, SharedObservation},
+    super::{RichReplica, SharedObservation, retained_asset_references::read_causal_asset_span},
     WriterDependency,
     frame::{self, GroupKind},
     version::Version,
 };
 use crate::Error;
+use breditor_core::rich_content::RichAssetReference;
 use loro::{ContainerID, ContainerType, IdSpan};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 mod checkpoint_reviewed_history;
 mod checkpoint_segmented_history;
 
@@ -60,6 +62,20 @@ impl PreparedWriterGroup {
     #[must_use]
     pub const fn receipt(&self) -> &WriterReceipt {
         &self.receipt
+    }
+    /// Image bindings written in this exact author's newly admitted group.
+    ///
+    /// Includes losing or invisible contributions from the group and excludes bindings
+    /// carried only by its dependencies or earlier groups.
+    /// # Errors
+    /// Invalid or discontinuous causal metadata or existing read budgets reject.
+    pub fn introduced_asset_references(&self) -> Result<Vec<RichAssetReference>, Error> {
+        let writer = self.receipt.writer.parse().map_err(|_| Error::Offset)?;
+        let from = self.receipt.from.parse().map_err(|_| Error::Offset)?;
+        let through = self.receipt.through.parse().map_err(|_| Error::Offset)?;
+        let mut references = BTreeSet::new();
+        read_causal_asset_span(&self.candidate.doc, writer, from, through, &mut references)?;
+        Ok(references.into_iter().collect())
     }
     /// Exact candidate journal to append/checkpoint durably before publication.
     /// # Errors

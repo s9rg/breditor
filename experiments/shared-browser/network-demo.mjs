@@ -153,7 +153,7 @@ export async function openNetworkDemo(bootstrap,chosen,{
   };
   peer.mounted=mountSharedEditor(document.querySelector(`#${key}`),{core:peer.session.core,label:`Network ${principal}`,scrollableTables:pilot,image:{asset:"asset",alt:"Shared diagram"},resolveAsset:binding=>binding.asset==="asset"||binding.asset==="alternate-asset"?placeholder:peer.assets.resolve(binding.asset),onFiles:insert,onError,onChange:()=>update(peer)});
   peer.overlay=new SharedPresenceOverlay({editor:peer.mounted,presence:peer.presence});
-  peer.sync=new SharedRelaySync(peer.session.core,{identity,getToken,persistLocal:()=>peer.session.flush(),presence:peer.presence,autoConnect:false,onAssetsChanged:()=>{if(!peer.closing)peer.mounted.refreshAssets();},onState:()=>update(peer),onError});
+  peer.sync=new SharedRelaySync(peer.session.core,{identity,getToken,persistLocal:()=>peer.session.flush(),presence:peer.presence,autoConnect:false,assetRecovery:peer.assets,onAssetsChanged:()=>{if(!peer.closing)peer.mounted.refreshAssets();},onState:()=>update(peer),onError});
   document.querySelector(`#connect-${key}`).addEventListener("click",async event=>{
    if(peer.closing)return;
    const button=event.currentTarget;

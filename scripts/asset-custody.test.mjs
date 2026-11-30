@@ -31,6 +31,35 @@ for(const selected of [true,false])test('Cancel still fences late provider compl
  try{flushing=uploading.flush(async()=>{entered();await gate;return'late-receipt';});await started;await assert.rejects(owner.acquireRecoveryCustody(),error=>error.code==='asset_custody_busy');await owner.cancel(pixelAsset);assert.equal((await owner.get(pixelAsset)).status,'cancelled');release();await flushing;assert.equal((await owner.get(pixelAsset)).status,'cancelled');custody=await owner.acquireRecoveryCustody();custody.check();}
  finally{release();await flushing;await custody?.close();owner.close();other.close();}
 });
+test('selected publication preserves a prior receipt and respects explicit cancellation',async()=>{
+ const {owner,other}=await two();
+ const abort=new AbortController();
+ let entered,release,calls=0;
+ const started=new Promise(resolve=>{entered=resolve;}),settle=new Promise(resolve=>{release=resolve;});
+ try{
+  await owner.flush(async()=>"original");
+  const prior=await other.get(pixelAsset);
+  const upload=async(_info,payload)=>{
+   calls++;
+   assert.deepEqual(await bytes(payload),Buffer.from(pixel));
+   entered();
+   return settle;
+  };
+  assert.equal(await owner.uploadForPublication(secondAsset,upload,abort.signal),false);
+  assert.equal(calls,0);
+  const recovering=owner.uploadForPublication(pixelAsset,upload,abort.signal);
+  const cancelled=assert.rejects(recovering,{name:"AbortError"});
+  await started;
+  await assert.rejects(other.acquireRecoveryCustody(),error=>error.code==="asset_custody_busy");
+  abort.abort();
+  await cancelled;
+  release("late receipt");
+  assert.deepEqual(await owner.get(pixelAsset),prior);
+  assert.equal(await other.uploadForPublication(pixelAsset,async()=>"different receipt",new AbortController().signal),true);
+  assert.deepEqual(await other.get(pixelAsset),prior);
+ }finally{abort.abort();release?.("late receipt");owner.close();other.close();}
+});
+
 test('foreign empty-destination restore does not cross custody or manufacture imported payloads',async()=>{
  const source=await RichAssetStore.open('source'),owner=await RichAssetStore.open('empty');let custody,restored;
  try{await source.ingest(blob(pixel));const original=await source.exportBackup();custody=await owner.acquireRecoveryCustody();await assert.rejects(RichAssetStore.restoreBackup('empty',original,{uploadState:'preserve'}));assert.deepEqual(await owner.list(),[]);await custody.close();restored=await RichAssetStore.restoreBackup('empty',original,{uploadState:'preserve'});assert.equal((await owner.list()).length,1);}

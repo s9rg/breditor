@@ -8,9 +8,7 @@ controls:
   references.
 
 Both are off unless a `breditor/relay-operations` configuration names them.
-Retention also stays in report-only mode unless the configuration selects
-`delete`. Nothing here changes a durability journal, a backup format or a wire
-contract.
+The sweep stays in report-only mode unless the configuration selects `delete`.
 
 ## What the relay writes today
 
@@ -264,17 +262,34 @@ retention-enabled host is the only remover. As with `serve`, opening the room
 recovers an incomplete log tail, and opening the store removes recognized
 uncommitted stages.
 
-### Not covered
+### Publishing offline image edits after the grace period
 
-- **Client offline stores.** A client that keeps an uploaded but unpublished
-  image reference for longer than the grace period can find its bytes removed.
-  This is why retention is off by default and the default grace is 30 days.
-  Whether clients re-upload from their local asset store before they publish is
-  not yet qualified.
-- **Handover after capture.** A backup taken before a sweep stays complete,
-  because it holds its own bytes. A later `seal_for_handover` that expects the
-  pre-sweep cut refuses as a changed cut and must be re-captured. The
-  generation retention router and backup handle use the same serving lease.
+A retention-enabled host checks the content-addressed image bindings written
+in each new WebSocket author group before appending it. Unpublished bytes can
+expire while a client is offline. The host checks under the same room lock as
+the sweep and leaves the group's history and receipt unchanged if bytes are
+missing. Earlier history and dependencies are outside this per-group read.
+
+Pass `assetRecovery: assets` to `SharedRelaySync`, using the same
+`SharedRelayAssets` instance that borrows your `RichAssetStore`, and supply
+`persistLocal`. The host advertises `assetPublicationV1` after authenticating
+with the existing `assets` capability. The client verifies that each requested
+hash belongs to the exact local group, uploads from its durable cache, and
+retries the same group once. The prior local upload receipt remains intact.
+When local bytes are missing, cancelled, or failed, the pending edit stays in
+the local journal for a later connection. A client using the original submit
+request can upload the required bytes before retrying.
+
+This admission check covers WebSocket author groups. Opaque host asset IDs,
+metadata packet publication, and document API injection still use their own
+asset availability policies.
+
+### Handover after capture
+
+A backup taken before a sweep stays complete because it holds its own bytes.
+A later `seal_for_handover` that expects the pre-sweep cut refuses as a changed
+cut and must be captured again. The generation retention router and backup
+handle use the same serving lease.
 
 ## Evidence
 
@@ -293,7 +308,12 @@ uncommitted stages.
   - a duplicate re-upload refreshes the admission time only when retention
     records it;
   - live sweeps racing concurrent uploads and duplicate re-uploads never
-    remove an acknowledged or referenced raster.
+    remove an acknowledged or referenced raster;
+  - after an actual sweep expires an upload, the live HTTP and WebSocket
+    test verifies that only an exact re-upload lets the blocked group commit.
+- `experiments/editor-browser/shared-structural-network.spec.mjs` reopens an
+  installed SDK browser's saved edit against the corresponding on-disk
+  expiry condition and checks one re-upload and rendering on a second peer.
 - `experiments/relay/src/server/operations_configuration.rs`: defaults and
   bounds.
 - `experiments/relay/tests/serve_cli.rs`: the built binary. It checks:

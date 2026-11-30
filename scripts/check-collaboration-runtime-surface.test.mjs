@@ -60,7 +60,7 @@ function fixture(){
  for(const name of ["general_copy_version","copy_general_clipboard"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_flow_paste_version","paste_general_flow_clipboard"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_paragraph_version","insert_general_paragraph"])module.SharedEditorOwner.prototype[name]=()=>{};
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"])module.SharedEditorOwner.prototype[name]=()=>{};
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["clipboard_text_policy_version","project_clipboard_text"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["observe","dispatch","set_selection","set_pending_formats","insert_plain_text","insert_hard_break","replace_plain_text","undo_observed","redo_observed","checkpoint","receive_frame","update_frame","inline_format_state_json","caret_formats_json","patch_inline_format_properties","read_only_version","set_read_only","writer_groups","writer_clock","presence_frame","resolve_presence"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["from_configuration_json","from_standard_configuration_json_v1","from_configuration_json_v2","from_standard_configuration_json_v2","from_configuration_json_v3","from_standard_configuration_json_v3","from_configuration_json_v4","from_standard_configuration_json_v4"])module.SharedRichProfile[name]=()=>{};
@@ -156,7 +156,7 @@ test("document scope requires complete guarded authoring, separate observations 
  for(const name of documentProfileMethods){const f=fixture();delete f.module.SharedRichProfile.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing document-selection recovery capability/);}
 });
 test("writer transport V2 needs its exact paired native reads",()=>{
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native writer transport V2/);}
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native writer transport V2/);}
 });
 test("arbitrary-author prefix reads require the complete separate pure native capability",()=>{
  for(const name of writerPrefixReadMethods){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native arbitrary-author prefix capability/);}
