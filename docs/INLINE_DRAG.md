@@ -123,7 +123,10 @@ and Android) and assistive-technology drag were not tested.
 - Moving multi-block selections, node or grid selections, or whole documents by drag
   inside the editor. They can be dragged out as a copy. Use the block drag handle
   ([BLOCK_DRAG.md](BLOCK_DRAG.md), [SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md)) to move
-  whole blocks.
+  whole blocks. The handle moves a selected range of sibling blocks as one Undo step, and
+  it supports touch and pen with a long press.
+- Touch-initiated inline text drag. It is left to the platform and is not tested. Touch
+  block moves use the block drag handle.
 - Moving between two editors. The target treats it as a foreign drop (paste), and the
   source keeps its content.
 - Auto-scrolling while dragging is left to the browser.

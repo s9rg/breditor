@@ -19,7 +19,8 @@ no reserved shortcut.
 
 - Every accepted pointer drop or keyboard move sends exactly one
   `{commands: [{kind: "move_block", data: {block, parent, before}}]}` dispatch through
-  `SharedDomEditor.execute`. The moved block keeps its block ID. Nothing is copied,
+  `SharedDomEditor.execute`. A selected range of sibling blocks sends one dispatch with one
+  `move_block` per block instead (see [Multi-block moves](#multi-block-moves)). The moved block keeps its block ID. Nothing is copied,
   deleted or re-inserted, and the DOM is never edited directly.
 - The dispatch is guarded by the revision of the publication the move was planned
   from. A stale plan gets `stale_observation` and nothing is published.
@@ -78,7 +79,10 @@ under `sibling-v1` it resolves to "before/after the blockquote".
   `data-drop-rejected="<reason>"` over a refused target. You can theme it with
   `--breditor-drop-color` and `--breditor-drop-invalid-color`.
 - **Pointer.** Press the handle and move the pointer. Release to drop. Escape or
-  `pointercancel` cancels the drag.
+  `pointercancel` cancels the drag. While the pointer is within 48 px of the top or bottom
+  edge of the editor's scroll container (the nearest scrollable ancestor, or the page), the
+  container scrolls and the drop target follows. `autoScroll: false` turns this off.
+- **Touch and pen.** See [Touch and pen](#touch-and-pen).
 - **Keyboard on the focused handle.** The handle comes after the surface in tab order.
   - Enter or Space picks the block up (`aria-pressed="true"`).
   - The arrow keys and Home/End cycle through every admitted destination in document
@@ -98,12 +102,82 @@ under `sibling-v1` it resolves to "before/after the blockquote".
 - **Announcements.** Results are announced through a polite `role="status"` live
   region inside the layer.
 
+## Multi-block moves
+
+When a text selection spans several blocks, the handle carries the contiguous sibling
+range the selection stands for (`richSelectionBlocks` / `sharedSelectionBlocks`):
+
+- The range is the children of the lowest common container that hold the anchor and the
+  focus, plus every sibling between them, in document order. A selection from paragraph
+  `a` into the second item of list `L` carries `a`, `b` and `L`. A selection across
+  three list items' lead lines carries the three items.
+- An item's lead line stands for the item, as with the caret, so a selection from an item's
+  lead line into its nested list carries the item. Table rows and cells stand for their
+  table.
+- The handle shows the range (`aria-label` "Move 2 blocks") when the hovered or focused
+  block, or one of its ancestors, is in it. Otherwise it carries just that block. Keyboard
+  pick-up and Alt+Shift+Arrow, on the handle or in the surface, use the same range.
+
+`resolveRichBlockRangeMove(model, blocks, target, policy)` (shared:
+`resolveSharedBlockRangeMove`) applies every rule of the one-block planner to the range as a
+whole: `cyclic` when the anchor is inside any moved block, `cross_container` under
+`sibling-v1`, `grammar` when the destination refuses any block, `empties_source`,
+`item_lead`, and `not_movable` when the blocks are not existing, contiguous, in-order
+siblings. A drop onto any block of the range is `unchanged`. More than 64 blocks (the
+native group and batch ceiling) is `rejected: too_many`. A one-block range resolves exactly
+like `resolveRichBlockMove`.
+
+The result is one retained-ID move per block, all with the same `parent` and `before`.
+Rust admits each step on its own, so the planner orders the steps so that every
+intermediate tree is legal too. Forward order keeps the destination item's lead line.
+Reverse order (the last block first, then each block before the one after it) keeps the
+source item's lead line.
+
+The shared editor sends the range as one guarded batch at the planned revision:
+`{commands: [{kind: "move_block", …}, {kind: "move_block", …}]}`. Rust stages the whole
+batch and adopts it only if every command succeeds. It is one publication and one Undo
+step. No new replicated command was added, and the shared format is unchanged. A batch is
+already the shared grammar's unit of one atomic change. The local editor sends one native
+`commandGroup` of `moveBlock` steps instead (see [BLOCK_DRAG.md](BLOCK_DRAG.md)).
+
+`onMove` and `onReject` add `blocks` for a range of two or more. `activeBlocks()`,
+`moveBlocks(blocks, target)` and `stepBlocks(blocks, direction)` are the programmatic
+equivalents.
+
+## Touch and pen
+
+The handle uses Pointer Events for every pointer type. It never uses HTML5 drag events
+(`draggable` stays false, and `dragstart` on the handle is prevented).
+
+- **Long press on the handle only.** A touch or pen press on the handle starts a drag
+  after `longPressMs` (default 400 ms). Lifting first is a tap. Moving more than 10 px
+  first abandons the press. Touches on text are never intercepted. They only move the
+  handle to the touched block (passively), so scrolling, the caret, text selection and
+  the platform selection handles keep working.
+- **Touch target.** After a touch or pen press, or on a coarse pointer
+  (`@media (pointer: coarse)`), the handle is 44 × 44 CSS px. The handle keeps
+  `touch-action: none`, so a press that starts on it never pans the page. Its long-press
+  context menu and callout are suppressed.
+- **Pointer capture.** The drag captures the pointer on the handle and releases it at the
+  end. The same semantic drop resolver, drop cursor and edge auto-scroll as the mouse are
+  used.
+- **Cancellation.** Nothing is published when the drag ends through `pointercancel`,
+  `lostpointercapture`, Escape, an orientation change, a page or container scroll that
+  the edge auto-scroll did not cause, or the editor becoming read-only (from its
+  publication notification or the next pointer move). A scroll during the long press also
+  abandons the press.
+- **Same mutation.** A touch drop sends exactly the same single retained-ID move (or range
+  group) as a mouse drop, with one Undo step. `onMove` adds `pointerType: "touch"` or
+  `"pen"`.
+
 ## Not covered
 
 - Native drag-and-drop of blocks between editors, and from or to outside the editor.
   File drop keeps its existing `onFiles` path.
-- Moving several selected blocks at once.
-- Auto-scrolling while dragging near the viewport edge.
+- Moving a non-contiguous selection, or a range that is not siblings in one container,
+  other than through its lowest common container as described above.
+- Touch drag was exercised with Chromium's CDP touch input and jsdom pointer events. It
+  was not tested on iOS Safari, Android Chrome or with a real stylus.
 
 Native drag-and-drop of selected inline text (one guarded `replace_text_range` batch, a
 general drop cursor, and foreign drops through the paste path) is always on and documented
