@@ -476,11 +476,15 @@ query     = *(pchar / "/" / "?") except "'"
 fragment  = *(pchar / "/" / "?")
 ```
 
-IPv6 hosts, raw `"<>`^{}|` and similar characters (which a browser keeps or
-escapes differently) are outside the subset and rejected rather than repaired.
-Internationalized hosts use their `xn--` spelling, and each `xn--` label must be
-valid punycode for a real non-ASCII label (checked natively as well as by the
-browser canonicalizer). A Unicode host is rejected, not converted.
+IPv6 hosts and raw `"<>`^{}|` characters are outside the subset. Native
+admission rejects them rather than repairing them. At input boundaries the
+canonicalizer percent-encodes `|`, `^`, `[`, `]`, backticks and braces after the
+authority, and an IPv6 host is still rejected. Internationalized hosts use their
+`xn--` spelling; a Unicode host is rejected, not converted. Document admission of
+a stored target is frozen and does not check punycode. New input (the
+canonicalizer, typed autolink) additionally requires each `xn--` label to be
+real punycode. A stored target that fails only that check loads but renders
+without a link (see [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md#two-admission-levels)).
 
 Every input boundary canonicalizes with the shared `safeLinkV1` module
 (`packages/breditor-browser/src/safe_link_href.ts`), which requires the subset:

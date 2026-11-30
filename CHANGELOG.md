@@ -14,18 +14,21 @@ its durable formats and Wasm transport.
   rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
   autolink. A shared case table runs against every one of those paths. It
   covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
-  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Behavior changes,
-  all tightenings:
-  - Inline links now render, paste and export only targets whose canonical form
-    is in the native subset. IPv6 hosts and raw `|`, `^` or `[]` render as inert
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Stored V4 document
+  admission and shared replay are unchanged. Behavior changes for new input,
+  rendering and export:
+  - Inline links canonicalize into the native subset. Raw `|`, `^`, `[`, `]`,
+    backticks and braces after the host are percent-encoded, so a link such as
+    `?var-x=a|b` still works as `?var-x=a%7Cb`. IPv6 hosts render as inert
     anchors and are dropped on export.
   - The link editor stores the canonical target (`HTTPS://Example.COM` →
-    `https://example.com/`).
-  - `xn--` labels must be valid punycode for a real non-ASCII label, natively
-    too.
-  - Markdown import no longer percent-encodes destinations or converts Unicode
-    hosts to punycode before the policy sees them. Unicode hosts are rejected
-    everywhere.
+    `https://example.com/`), and its error message names what it rejects.
+  - New `xn--` labels must be valid punycode for a real non-ASCII label.
+    Stored ones that are not still load, but render as inert links and are
+    dropped on export with an `unsafe-link` notice.
+  - Markdown import no longer converts Unicode hosts to punycode, so Unicode
+    hosts are rejected everywhere. CommonMark percent-encoding of destinations
+    is kept.
 
   See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
 

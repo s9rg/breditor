@@ -285,7 +285,7 @@ default; nothing is fetched to discover a scheme). A missing path serializes as
 `/`, exactly as a WHATWG URL parser does. That is the only repair. The target
 must then be admitted unchanged by the native canonical `safeLinkV1` subset —
 the one shared link URL policy ([`LINK_URL_POLICY.md`](LINK_URL_POLICY.md)), the
-same Rust check that admits image links (`safe_link_href::is_canonical_href`): absolute
+new-input Rust check (`safe_link_href::is_new_canonical_href`, image-link admission plus real punycode): absolute
 HTTP(S), no credentials, ASCII only, lowercase host, no default port, no dot
 segments, only complete percent escapes, no quotes, angle brackets, backslashes
 or whitespace, and at most 2,048 UTF-8 bytes. Every admitted value is its own
