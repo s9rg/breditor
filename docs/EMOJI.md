@@ -107,9 +107,10 @@ view and the caret lands after the whole sequence.
 The menu reuses the typed-trigger session of slash commands and mentions
 ([SLASH_COMMANDS.md](SLASH_COMMANDS.md)): an accessible listbox outside the
 editing surface that never takes focus (`aria-controls`, `aria-expanded`,
-`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Enter or Tab to
+`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Home/End, Enter or Tab to
 choose, Escape to dismiss, a polite status line, catalog `dir`/`lang`, and
-AbortSignal-cancelled providers whose stale results are discarded.
+AbortSignal-cancelled providers with monotonic request tokens whose stale results
+are discarded.
 
 - `:` opens a session only at a block start or after white space, in a
   paragraph or heading: never mid-word (`12:30`), never in a code block, never

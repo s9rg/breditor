@@ -56,6 +56,7 @@
     "build:examples:frameworks": "npm run build --workspace @breditor/browser && node scripts/build-rich-runtime.mjs && tsc -p packages/breditor-experimental-rich-content/tsconfig.json && tsc -p packages/breditor-editor/tsconfig.json && npm run build:example --workspace @breditor/example-vanilla --workspace @breditor/example-web-component --workspace @breditor/example-vue",
     "typecheck:examples:frameworks": "npm run typecheck:example --workspace @breditor/example-vanilla --workspace @breditor/example-web-component --workspace @breditor/example-vue && tsc -p tests/framework-examples/tsconfig.json",
     "test:examples:frameworks": "npm run build:examples:frameworks && playwright test -c playwright.framework-examples.config.ts",
+    "test:examples:frameworks:installed": "node scripts/check-framework-examples-installed.mjs",
     "demo:clipboard": "npm run build && vite --config vite.browser.config.ts --host 127.0.0.1 --port 4185 --strictPort",
     "check:wasm-package": "npm run check --workspace @breditor/wasm",
     "check:size": "npm run build && node scripts/check-size-budgets.mjs",
