@@ -211,6 +211,32 @@ describe("DOCX import nested tables",()=>{
   });
 });
 
+describe("DOCX import table caption placement",()=>{
+  const styles='<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>';
+  const tbl=(text:string)=>`<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc>${para(run(text))}</w:tc></w:tr></w:tbl>`;
+  const cap=(text:string)=>para(run(text),'<w:pStyle w:val="Caption"/>');
+  // Each root block as [type, caption text or own text]; a table's caption is its trailing paragraph.
+  const outline=(root:any)=>root.children.map((b:any)=>{
+    const last=b.children.at(-1);
+    return b.type==="breditor/table"?["table",texts(b.children[0]).join(""),last.type==="breditor/paragraph"?texts(last).join(""):null]:[b.type.slice(9),texts(b).join("")];
+  });
+  const load=async(body:string,capable=true)=>importDocx(stagingOwner(capable).owner,docx({body,styles}));
+  it("keeps a Caption paragraph below a table as the V4 table caption (Breditor lays it out below), silently",async()=>{
+    const result=await load(tbl("A")+cap("Below")+para(run("After")));
+    expect(outline(rootOf(result))).toEqual([["table","A","Below"],["paragraph","After"]]);
+    expect(result.losses).toEqual([]);
+  });
+  it("keeps the caption-above convention and gives a caption between two tables to the next one",async()=>{
+    expect(outline(rootOf(await load(cap("Above")+tbl("A"))))).toEqual([["table","A","Above"]]);
+    expect(outline(rootOf(await load(tbl("A")+cap("Between")+tbl("B"))))).toEqual([["table","A",null],["table","B","Between"]]);
+    // A table holds one caption: a second Caption paragraph below it stays flow.
+    expect(outline(rootOf(await load(cap("Above")+tbl("A")+cap("Second"))))).toEqual([["table","A","Above"],["paragraph","Second"]]);
+  });
+  it("keeps the original flow paragraph for owners without table captions",async()=>{
+    expect(outline(rootOf(await load(tbl("A")+cap("Below"),false)))).toEqual([["table","A",null],["paragraph","Below"]]);
+  });
+});
+
 describe("DOCX import refusals and bounds",()=>{
   const fail=async(source:Uint8Array,error:string,owner=stagingOwner())=>{const result=await importDocx(owner.owner,source);expect(result).toMatchObject({ok:false,error});expect(owner.calls).toBe(0);};
   it("refuses non-DOCX input and DTDs before native admission",async()=>{
