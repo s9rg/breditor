@@ -45,18 +45,27 @@ regex queries, local and shared owners, Replace One and Replace All.
 | Atomic blocks (images, horizontal rules, page breaks) | Only their caption text domains | Captions only | Cannot exist: domains never span blocks |
 | Image alt text, link targets, ruby annotations, footnote note bodies, mention ids/labels, other properties | No | No | Not text; never reported |
 | Mentions (`breditor/mention`) | No | No | Never reported, so neither Replace One nor Replace All can reach it |
-| Footnote anchors (`breditor-footnote/footnote` runs) | Yes (visible text) | No | Reported; Replace One fails with `RichSearchError::Protected`; Replace All skips it and counts it in `RichSearchReplacePlan::protected_matches` |
+| Footnote anchors (`breditor-footnote/footnote` runs) | Yes (visible text) | No | Reported; Replace One fails with `RichSearchError::Protected` (Wasm code `breditor_rich.search_protected`); Replace All skips it and counts it in `RichSearchReplacePlan::protected_matches` |
+| A zero-width hit whose insertion would inherit a mention or footnote format (at an entity's start, or at the end of text after one) | Yes | No | Protected exactly like a footnote anchor |
 | Collapsed section bodies (`breditor/details` without `details-open`) | Yes | Yes | Ordinary text; collapse is presentation state |
 | Hidden tables | No | No | Never reported |
 | Ruby base text | Yes | Yes | Ordinary text; the replacement inherits the ruby format of its first matched scalar |
 | Text outside restricted-editing regions | Yes | No | The whole replacement is refused (`Restricted`); nothing partial is installed |
 
-A zero-width match touches a footnote anchor only strictly inside it. Inserted
-replacement text never inherits a mention or footnote format, so an insertion
-next to an entity can neither extend it nor violate mention immutability; the same
-rule is applied when shared replay re-derives formats from recorded semantic
-replacements. Matches inside a collapsed body do not open the section; a host
-that selects such a match decides whether to reveal it.
+A zero-width match touches a footnote anchor only strictly inside it. Replacement
+formats are always derived by the unmodified inheritance rule and never stripped:
+instead, a hit that would inherit an entity format is protected, so an insertion
+can neither extend an entity nor violate mention immutability. Recorded semantic
+replacements (shared-search replay and Change Case, which reuse the same checked
+constructor) therefore keep every original format, including footnotes, and stored
+`search_v1` entries replay exactly as recorded. Matches inside a collapsed body do
+not open the section; a host that selects such a match decides whether to reveal
+it.
+
+The search panel shows the localized `search_protected` refusal for Replace One
+in a local owner; a shared owner reports the native `RichSearchError::Protected`
+message. Replace All reports no per-hit notice: skipped hits are found again
+by the refreshed search and are counted only by the native plan.
 
 Reading order follows the rendered semantic tree, not identity sorting. Tables
 visit visible masters in row-major order and each master's ordered source cells.
@@ -110,8 +119,11 @@ literal matching:
 Canonical equivalence is literal-only: a regex query with it is refused with
 `RichSearchError::Equivalence` rather than silently matched by code point. Older
 runtimes reject the unknown JSON field. Folding uses the Rust standard library's
-case mappings; normalization uses exact-pinned `unicode-normalization` 0.1.26,
-which is compiled only with the opt-in rich-content feature. The produced keys
+case mappings; normalization uses exact-pinned `unicode-normalization` 0.1.26
+(with `tinyvec`). Both are compiled only with the opt-in rich-content feature, so
+the default package graph is unchanged, but they ship in the experimental
+rich-content and shared-editing Wasm runtimes, whose third-party notices are
+generated from the build. The rich runtimes have no size budget. The produced keys
 are charged against the 64 MiB engine budget.
 
 The case flag supplies the default regex syntax policy. Explicit regex inline

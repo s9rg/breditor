@@ -76,7 +76,7 @@ impl RichSearchReplacePlan {
                 let inserted = if replacement.text.is_empty() {
                     TextFragment::empty()
                 } else {
-                    TextRun::try_new(&replacement.text, domain.formats(start)?)
+                    TextRun::try_new(&replacement.text, domain.formats(start))
                         .map(TextFragment::from)
                         .map_err(|_| RichSearchError::ReplacementLimit)?
                 };

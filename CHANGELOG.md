@@ -12,10 +12,14 @@ its durable formats and Wasm transport.
   folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
   always cover whole grapheme clusters. The default stays exact. A documented
   hidden/non-editable content policy is now enforced: footnote anchors are found
-  but never replaced (Replace One refuses, Replace All skips and counts them), and
-  replacement text never inherits a mention or footnote format. Replace All stays
-  one Undo step locally and in shared editors. See
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
   [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower

@@ -11,12 +11,14 @@ use breditor_core::{
     identity::QualifiedName,
     position::{Affinity, TextOffset},
     rich_content::{
-        BlockId, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_V1, RichDocument,
-        RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichRestrictedPolicy,
-        RichSearchEquivalence, RichSearchError, RichSearchMode, RichSearchQuery,
-        RichSearchReplacement, RichSearchReplacementMode, RichSearchResults, RichSelectionKind,
-        RichTextPoint, find_rich_text, footnote_extension_v1, plan_rich_search_replace_all,
-        plan_rich_search_replace_one, standard_inline_extension_v1,
+        BlockId, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_V1,
+        RICH_RUBY_ANNOTATION_V1, RICH_RUBY_FORMAT_V1, RichCaseChange, RichCaseRequest,
+        RichDocument, RichLocalOutcome, RichLocalSession, RichLocalSessionError,
+        RichRestrictedPolicy, RichSearchEquivalence, RichSearchError, RichSearchMode,
+        RichSearchQuery, RichSearchReplacement, RichSearchReplacementMode, RichSearchResults,
+        RichSelectionKind, RichTextPoint, find_rich_text, footnote_extension_v1,
+        plan_rich_search_replace_all, plan_rich_search_replace_one, ruby_extension_v1,
+        standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -28,7 +30,7 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn context() -> Result<EditorContext> {
     let id = SchemaId::new(QualifiedName::try_new("example/layout")?, SchemaVersion::try_new(1)?);
     let extensions = ExtensionSet::try_new(
-        vec![standard_inline_extension_v1(), footnote_extension_v1()],
+        vec![standard_inline_extension_v1(), footnote_extension_v1(), ruby_extension_v1()],
         ExtensionLimits::default(),
     )?;
     Ok(EditorContext::new(
@@ -314,22 +316,94 @@ fn replacement_never_changes_a_footnote_anchor_or_mention() -> Result {
     assert_eq!(runs[4]["text"], " memo");
     assert_eq!(runs[4]["formats"], json!([]));
     assert_eq!(a.undo_depth(), 1);
-    // Mentions keep their text, and an insertion beside one never inherits it.
+    // A zero-width hit that would inherit an entity format (at the start of the mention
+    // at 5 or of the anchor at 19) is protected too; formats are never stripped.
     let found = find_rich_text(
         a.state().document(),
         &RichSearchQuery::try_new("(?:)", RichSearchMode::Regex, true, false)?,
     )?;
-    let at_mention = found
-        .matches()
-        .iter()
-        .position(|m| m.block().as_str() == "p" && m.start().get() == 5)
-        .ok_or("zero-width hit before the mention")?;
-    let plan = plan_rich_search_replace_one(&found, at_mention, &literal("+")?)?;
-    assert_eq!(plan.edits()[0].inserted().iter().next().ok_or("run")?.formats().len(), 0);
-    a.replace_search_one(&a.snapshot(), &found, at_mention, &literal("+")?)?;
+    let at = |offset: u64| -> Result<usize> {
+        Ok(found
+            .matches()
+            .iter()
+            .position(|m| m.block().as_str() == "p" && m.start().get() == offset)
+            .ok_or("zero-width hit")?)
+    };
+    for offset in [5, 19] {
+        assert_eq!(
+            plan_rich_search_replace_one(&found, at(offset)?, &literal("+")?).err(),
+            Some(RichSearchError::Protected),
+            "{offset}"
+        );
+    }
+    assert!(plan_rich_search_replace_one(&found, at(4)?, &literal("+")?).is_ok());
+    let plan = plan_rich_search_replace_all(&found, &literal("+")?)?;
+    assert!(plan.protected_matches() >= 2);
+    assert!(
+        plan.edits()
+            .iter()
+            .all(|edit| edit.block().as_str() != "p" || ![5, 19].contains(&edit.start().get()))
+    );
+    for edit in plan.edits() {
+        assert!(edit.inserted().iter().all(|run| run.formats().iter().all(|format| {
+            format.kind().as_str() != RICH_FOOTNOTE_FORMAT_V1
+                && format.kind().as_str() != "breditor/mention"
+        })));
+    }
+    a.replace_search_all(&a.snapshot(), &found, &literal("+")?)?;
     let runs = encode(&c, a.state().document())?["children"][0]["children"].clone();
-    assert_eq!(runs[0]["text"], "Cafe +");
     assert_eq!(runs[1]["text"], "@Cafe");
+    assert_eq!(runs[3]["text"], "e");
+    assert_eq!(runs[3]["formats"][0]["type"], RICH_FOOTNOTE_FORMAT_V1);
+    assert_eq!(a.undo_depth(), 2);
+    Ok(())
+}
+
+#[test]
+fn change_case_keeps_footnote_anchors_and_their_notes() -> Result {
+    let c = context()?;
+    let root = document(vec![fixture::element(
+        "paragraph",
+        "p",
+        vec![run("not", &[]), run("e", &[note("n1")]), run(" x", &[])],
+    )]);
+    let mut a = RichLocalSession::try_new(
+        c.clone(),
+        admit(&c, &root)?,
+        Some(RichSelectionKind::TextRange { anchor: point("p", 0)?, focus: point("p", 6)? }),
+        HistoryCapacity::default(),
+    )?;
+    a.change_selection_case(&a.snapshot(), &RichCaseRequest::new(RichCaseChange::Upper))?;
+    assert_eq!(
+        encode(&c, a.state().document())?["children"][0]["children"],
+        json!([run("NOT", &[]), run("E", &[note("n1")]), run(" X", &[])])
+    );
+    assert_eq!(a.undo_depth(), 1);
+    Ok(())
+}
+
+#[test]
+fn ruby_base_text_is_replaced_and_inherits_its_ruby_format() -> Result {
+    let c = context()?;
+    let ruby = json!({"type":RICH_RUBY_FORMAT_V1,"properties":{RICH_RUBY_ANNOTATION_V1:"かんじ"}});
+    let root = document(vec![fixture::element(
+        "paragraph",
+        "p",
+        vec![run("漢字", &[ruby.clone()]), run(" text", &[])],
+    )]);
+    let mut a = owner(&c, &root)?;
+    // The annotation is a property, never a search domain.
+    assert!(
+        find_rich_text(a.state().document(), &canonical("かんじ", true)?)?.matches().is_empty()
+    );
+    let found = find_rich_text(a.state().document(), &canonical("漢", true)?)?;
+    assert_eq!(found.matches().len(), 1);
+    a.replace_search_all(&a.snapshot(), &found, &literal("感")?)?;
+    assert_eq!(
+        encode(&c, a.state().document())?["children"][0]["children"],
+        json!([run("感字", &[ruby]), run(" text", &[])])
+    );
+    assert_eq!(a.undo_depth(), 1);
     Ok(())
 }
 

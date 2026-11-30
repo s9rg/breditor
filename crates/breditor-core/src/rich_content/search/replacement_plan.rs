@@ -82,7 +82,8 @@ impl RichSearchReplacePlan {
     pub const fn selected_matches(&self) -> usize {
         self.selected_matches
     }
-    /// Hits Replace All skipped because they touch a footnote anchor; never edited.
+    /// Hits Replace All skipped because they touch a footnote anchor or would inherit
+    /// an entity format; never edited.
     #[must_use]
     pub const fn protected_matches(&self) -> usize {
         self.protected_matches
@@ -140,22 +141,23 @@ impl Domain {
         }
         Ok(Self { text, ends })
     }
-    /// Inherited insertion formats; entity formats (mention, footnote) are never inherited.
-    pub(super) fn formats(&self, byte: usize) -> Result<FormatSet, RichSearchError> {
+    /// Formats of the run containing `byte` (the following run at a boundary).
+    ///
+    /// Shared by recorded semantic replacements (shared-search replay and case change),
+    /// which must keep every original format, including footnotes.
+    pub(super) fn formats(&self, byte: usize) -> FormatSet {
         let index = self.ends.partition_point(|(end, _)| *end <= byte);
-        protected::inheritable(
-            self.ends
-                .get(index)
-                .or_else(|| self.ends.last())
-                .map_or_else(FormatSet::default, |(_, formats)| formats.clone()),
-        )
+        self.ends
+            .get(index)
+            .or_else(|| self.ends.last())
+            .map_or_else(FormatSet::default, |(_, formats)| formats.clone())
     }
 }
 
 /// One loaded domain and its footnote-anchor byte ranges.
 type CachedDomain<'a> = (&'a BlockId, Domain, Vec<(usize, usize)>);
 
-/// What a plan does with a selected hit that touches a footnote anchor.
+/// What a plan does with a protected hit (footnote anchor or entity inheritance).
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum ProtectedHits {
     /// Replace One: refuse the whole plan with [`RichSearchError::Protected`].
@@ -191,7 +193,9 @@ pub(super) fn build(
         let (_, domain, anchors) = cached.as_ref().ok_or(RichSearchError::Invariant)?;
         let span =
             found.captures.first().and_then(Clone::clone).ok_or(RichSearchError::Invariant)?;
-        if protected::touches(anchors, span.start, span.end) {
+        if protected::touches(anchors, span.start, span.end)
+            || protected::inherits_entity(&domain.formats(span.start))
+        {
             if policy == ProtectedHits::Refuse {
                 return Err(RichSearchError::Protected);
             }
@@ -213,7 +217,7 @@ pub(super) fn build(
         let inserted = if text.is_empty() {
             TextFragment::empty()
         } else {
-            TextRun::try_new(text, domain.formats(bytes.start)?)
+            TextRun::try_new(text, domain.formats(bytes.start))
                 .map(TextFragment::from)
                 .map_err(|_| RichSearchError::ReplacementLimit)?
         };

@@ -16,8 +16,9 @@
 //!    [`RichSearchError::StaleSource`]; replay never reruns the query.
 //! 7. **Failures.** Payload-free [`RichSearchError`] values; no prefix is installed.
 //! 8. **Laws.** Hits touching a mention are never results; hits touching a footnote
-//!    anchor are skipped and counted in [`RichSearchReplacePlan::protected_matches`];
-//!    inserted text never inherits an entity format. For example, replacing canonical
+//!    anchor, or whose insertion would inherit a mention or footnote format, are
+//!    skipped and counted in [`RichSearchReplacePlan::protected_matches`]; formats
+//!    are never stripped. For example, replacing canonical
 //!    `cafe` + U+0301 in `Café cafe\u{301}` with `tea` yields `tea tea` and one Undo
 //!    step restores both spellings exactly.
 use super::{RichSearchError, RichSearchReplacePlan, RichSearchReplacement, RichSearchResults};

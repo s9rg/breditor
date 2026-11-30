@@ -6,8 +6,10 @@
 //!   searched, but replacement never changes them: Replace One refuses such a match
 //!   with [`RichSearchError::Protected`] and Replace All skips it, because replacing
 //!   or splitting an anchor would delete or duplicate its note.
-//! - Replacement text never inherits a mention or footnote format, so an insertion
-//!   beside an entity cannot extend it.
+//! - A hit whose replacement would inherit a mention or footnote format (a zero-width
+//!   hit at an entity's start, or at the end of text after one) is protected the same
+//!   way, so an insertion can never extend an entity. Formats are never stripped:
+//!   recorded semantic replacements (shared replay, Change Case) keep every format.
 use super::RichSearchError;
 use crate::{
     document::{FormatSet, NodeRef},
@@ -48,15 +50,12 @@ pub(super) fn touches(ranges: &[(usize, usize)], start: usize, end: usize) -> bo
     })
 }
 
-/// Inherited replacement formats without entity formats.
-pub(super) fn inheritable(formats: FormatSet) -> Result<FormatSet, RichSearchError> {
-    if !formats.iter().any(|format| is_entity(format.kind().as_str())) {
-        return Ok(formats);
-    }
-    FormatSet::try_from_formats(
-        formats.iter().filter(|format| !is_entity(format.kind().as_str())).cloned().collect(),
-    )
-    .map_err(|_| RichSearchError::Invariant)
+/// Whether replacement text would inherit an entity format (a zero-width hit at the
+/// start of a mention or anchor, or at the end of text after one). Such a hit is
+/// protected rather than given stripped formats, so new plans, recorded replay and
+/// case change all derive formats by the same unmodified rule.
+pub(super) fn inherits_entity(formats: &FormatSet) -> bool {
+    formats.iter().any(|format| is_entity(format.kind().as_str()))
 }
 
 fn is_entity(kind: &str) -> bool {

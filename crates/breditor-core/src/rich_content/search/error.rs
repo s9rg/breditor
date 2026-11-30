@@ -48,7 +48,7 @@ pub enum RichSearchError {
     /// Canonical Unicode equivalence was requested for a regex query.
     #[error("rich search canonical equivalence requires a literal query")]
     Equivalence,
-    /// The selected match touches non-replaceable inline content (a footnote anchor).
+    /// The selected match touches a footnote anchor or would extend a mention/footnote.
     #[error("rich search match touches content that replacement never changes")]
     Protected,
     /// A contradiction of the admitted AST, table geometry or UTF-8 invariants.
