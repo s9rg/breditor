@@ -205,6 +205,11 @@ are not task commands. Each accepted operation is one local history group and
 retains exact future Undo/Redo after checkpoint recovery. These are local V2
 contracts, not shared conflict rules or native input/accessibility qualification.
 
+Pasted checklists from GitHub, Notion and Google Docs arrive as task lists with
+their checked state and nesting through the HTML interchange adapter, which also
+writes `- [ ]`/`- [x]` Markdown and checkbox HTML back out; see
+[Task items from GitHub, Notion and Google Docs](RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
+
 ## Hard breaks in the existing language
 
 Local `RichLocalSession::insert_hard_break` and shared

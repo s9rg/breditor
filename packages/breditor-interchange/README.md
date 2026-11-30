@@ -256,6 +256,22 @@ and complete loss notices for each.
   is a transparent wrapper.
 - `file:` image sources (Office/LibreOffice temporary clip files) are reported as
   `image-reference` without being offered to `resolveImage`; alt text stays.
+- Checklists become native task items with their checked state, nesting and
+  inline formatting (all owners): GitHub `li.task-list-item` checkbox inputs,
+  Notion `ul.to-do-list` blocks (adjacent ones join; `div.indented` children
+  nest) and rendered `notion-to_do-block` page DOM, Google Docs
+  `li[role=checkbox][aria-checked]` items with checkbox images, and leading
+  `☐`/`☑`/`☒` glyphs in items whose `list-style-type` is `none`. A glyph in an
+  item with a visible marker and a checkbox anywhere but an item's start stay
+  ordinary content. Docs/Notion checked-state strike-through is dropped when it
+  covers the whole leading paragraph. Notion dates, reminders and people in a
+  task keep their text and report `task-metadata`; GitHub issue and mention
+  links stay links without notices. `tests/fixtures/task-lists/` holds the
+  reconstructed fixtures. Full rules: [Task items from GitHub, Notion and Google
+  Docs](../../docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
+- Markdown export writes task items as `- [ ]` / `- [x]`. A task item whose
+  leading paragraph or heading needs HTML is written as `- <p …><input
+  type="checkbox" disabled checked>…</p>`, which re-imports as the same task.
 
 Syntax that carries no content reports nothing: namespace declarations
 (`xmlns`, `xmlns:*`), `xml:lang`, structural `role` (`presentation`, `none`,
