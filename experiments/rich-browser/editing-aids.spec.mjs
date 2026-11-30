@@ -117,7 +117,10 @@ async function session(page){
  await page.evaluate(()=>window.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:"0",affinity:"after"},focus:{block:"p",offset:"0",affinity:"after"}}}));
  const trace=[];const step=async(action,value)=>{if(action==="press")await page.keyboard.press(value);else await page.keyboard.type(value);trace.push(await stable(page));};
  for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowRight","End","ArrowLeft","ArrowDown","ArrowUp","Home","Shift+ArrowRight","Shift+ArrowRight"])await step("press",key);
- await step("type","XY ");await step("press","ArrowRight");await step("type"," z");
+ await step("type","XY ");await step("press","ArrowRight");
+ // Firefox sends the nonbreaking space through composition. Settle it before the next key
+ // so the history comparison receives the same input sequence with and without the overlay.
+ await step("type","\u00a0");await step("type","z");
  await step("press","Enter");await step("type","new words");await step("press","Backspace");await step("press","Shift+Enter");await step("type","q");
  await page.locator('[data-rich-text="qp"]').click({position:{x:4,y:4}});trace.push(await stable(page));
  await step("press","End");await step("type"," more");await step("press","ArrowDown");await step("press","ArrowDown");

@@ -881,6 +881,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("typescript-workspace-tests",npm,["run","test","--workspaces","--if-present"]),
   stage("typescript-diagnostics-tests",npm,["run","test:diagnostics"]),
   script("sdk-native-publication-fixture","build-sdk-native-publication.mjs",["--release"],[{path:nativePublicationBuildReport,fresh:true}],2100000),
+  script("native-joint-process-fixture","build-native-joint-process.mjs",[],[{path:"target/native-joint-process-native-build.json",fresh:true}],2100000),
   withSharedRuntime(script("record-cut-snapshot-fixture","prepare-record-cut-snapshot.mjs",[recordCutSnapshotDirectory],
    ["cut.archive","selection.json"].map(file=>({path:recordCutSnapshotDirectory+"/"+file,fresh:true})))),
   // Script tests use the source-bound Native fixtures and paired compilation.

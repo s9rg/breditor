@@ -625,6 +625,17 @@ test("bounded jobs execute every workspace script test after its required produc
  assert.deepEqual(candidateShardPlan(full,"typescript-contracts").shard.stages,[
   "typescript-workspace-tests","typescript-diagnostics-tests",
  ]);
+ const jointProcessFiles=["joint-reassociation-complete-native.test.mjs","joint-reassociation-repeated-native.test.mjs",
+  "joint-reassociation-pending-repeated-native.test.mjs","native-joint-process-recovery.test.mjs","native-joint-process-refusal.test.mjs"];
+ for(const file of jointProcessFiles){
+  const group=candidateScriptContractGroups.find(({files})=>files.includes("scripts/"+file));
+  assert.ok(group,file);
+  const {checks}=candidateShardPlan(full,group.id);
+  const producer=checks.findIndex(check=>check.id==="native-joint-process-fixture");
+  assert.ok(producer>=0&&producer<checks.findIndex(check=>check.id===group.id),file);
+  assert.deepEqual(checks[producer].args,["scripts/build-native-joint-process.mjs"]);
+  assert.deepEqual(checks[producer].artifacts,[{path:"target/native-joint-process-native-build.json",fresh:true}]);
+ }
  for(const {id} of candidateScriptContractGroups){
   const {checks,shard}=candidateShardPlan(full,id);
   const index=stageId=>checks.findIndex(check=>check.id===stageId);

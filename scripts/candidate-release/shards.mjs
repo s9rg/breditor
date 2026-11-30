@@ -18,6 +18,13 @@ const scriptContractBuilds = [
  ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
  "functional-native-fixtures", "sdk-native-publication-fixture",
 ];
+const jointProcessContractFiles = new Set([
+ "scripts/joint-reassociation-complete-native.test.mjs",
+ "scripts/joint-reassociation-repeated-native.test.mjs",
+ "scripts/joint-reassociation-pending-repeated-native.test.mjs",
+ "scripts/native-joint-process-recovery.test.mjs",
+ "scripts/native-joint-process-refusal.test.mjs",
+]);
 const completeHistoryPairs = [
  "complete-history-provider",
  "room-record-cut",
@@ -136,10 +143,12 @@ const boundaries = [
  ["installed-archives-and-portable-relay", "portable-relay-legacy-handover"],
  ["installed-distribution", "installed-assets-comments-versions", ["installed-rich-interchange", "functional-native-fixtures"]],
  ["typescript-contracts", "typescript-diagnostics-tests", editorBuilds],
- ["script-contract-native-fixtures", "sdk-native-publication-fixture"],
- ...candidateScriptContractGroups.map(({id},index)=>[
+ ["script-contract-native-fixtures", "native-joint-process-fixture"],
+ ...candidateScriptContractGroups.map(({id,files},index)=>[
   id, index===candidateScriptContractGroups.length-1?"readiness-inventory":id,
-  id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:scriptContractBuilds,
+  id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:[
+   ...scriptContractBuilds, ...(files.some(file=>jointProcessContractFiles.has(file))?["native-joint-process-fixture"]:[]),
+  ],
  ]),
 ];
 const sdkPrerequisites = [

@@ -6,6 +6,8 @@ const isolated = {
  "script-contracts-joint-activation": "joint-activation-complete-native.test.mjs",
  "script-contracts-joint-handover": "joint-handover-activation-complete-native.test.mjs",
  "script-contracts-joint-reassociation": "joint-reassociation-complete-native.test.mjs",
+ "script-contracts-joint-reassociation-repeated": "joint-reassociation-repeated-native.test.mjs",
+ "script-contracts-joint-reassociation-pending-repeated": "joint-reassociation-pending-repeated-native.test.mjs",
  "script-contracts-cold-joint-activation": "cold-joint-activation-complete-native.test.mjs",
  "script-contracts-cold-joint-handover": "cold-joint-handover-activation-complete-native.test.mjs",
  "script-contracts-sealed-joint-recovery": "sealed-joint-process-recovery-complete-native.test.mjs",
