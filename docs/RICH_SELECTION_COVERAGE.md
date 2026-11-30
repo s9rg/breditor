@@ -119,9 +119,11 @@ AST order; a rendered merged cell can display its retained source bodies in a
 different order. The browser's existing cross-cell drag still becomes a Grid
 selection. [Native general range replacement](RICH_GENERAL_RANGES.md) now uses
 coverage to preserve partial structures under one local action; its shared and
-browser integration remains unfinished. General visual-order ranges,
-document-wide Select All mutations and gap/drop positions remain separate
-contracts. Whole-document coverage alone implements none of those mutations.
+browser integration remains unfinished. General visual-order ranges and
+gap/drop positions remain separate contracts. Whole-document coverage alone
+implements no mutation; the [Select All contract](SELECT_ALL.md) defines the
+expected delete, replace and format results for whole-document scope and for
+full keyboard ranges in both directions.
 
 ## Verification
 
