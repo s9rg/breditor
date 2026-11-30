@@ -1,11 +1,18 @@
 /** Stable shared editor objects over a shared crash supervisor: every call reaches the current writer. */
 import type {SharedEditorSession} from "./shared_session.js";
+import type {SharedRelaySync} from "@breditor/collaboration";
 import type {SharedDocumentEditorSession} from "./shared_document_session.js";
 import type {SharedCrashRecoveryHost,SharedCrashRecoveryState,SharedCrashSupervisor,SharedSupervisedOwner} from "./shared_crash_recovery.js";
 /** Live host policy carried into a reopened writer's options. */
 export interface SharedRecoveryPolicy {readOnly:boolean|undefined}
-export interface RecoverableSharedEditorSession extends SharedEditorSession,SharedCrashRecoveryHost {}
-export interface RecoverableSharedDocumentEditorSession extends SharedDocumentEditorSession,SharedCrashRecoveryHost {}
+export interface RecoverableSharedEditorSession extends SharedEditorSession,SharedCrashRecoveryHost {
+ /** The current writer's watchdog-owned relay (`crashRecovery.relay`), or null without one. */
+ relay():SharedRelaySync|null;
+}
+export interface RecoverableSharedDocumentEditorSession extends SharedDocumentEditorSession,SharedCrashRecoveryHost {
+ /** The current writer's watchdog-owned document relay (`crashRecovery.relay`), or null without one. */
+ relay():SharedRelaySync<"document-v1">|null;
+}
 type Common=SharedEditorSession|SharedDocumentEditorSession;
 abstract class RecoverableShared<O extends Common> implements SharedCrashRecoveryHost {
  protected readonly supervisor:SharedCrashSupervisor<O&SharedSupervisedOwner>;protected readonly policy:SharedRecoveryPolicy;
@@ -19,6 +26,9 @@ abstract class RecoverableShared<O extends Common> implements SharedCrashRecover
  /** The current writer's core. After a restart it is a new core: attach relay/presence adapters again in `onRestarted`. */
  get core():O["core"]{return this.supervisor.last.core;}
  recovery():SharedCrashRecoveryState{return this.supervisor.state();}
+ /** The current writer's watchdog-owned relay (`crashRecovery.relay`), or null. It is replaced after a restart
+  * and disposed when a writer crashes or the editor closes; read it again rather than keeping it. */
+ relay():never{return (this.supervisor.attached??null) as never;}
  historyPolicy():"explicit"|"typing-v1"{return this.supervisor.call(owner=>owner.historyPolicy!());}
  searchHistoryPolicy():"search-v1"|null{return this.supervisor.call(owner=>owner.searchHistoryPolicy!());}
  execute(...args:Parameters<SharedEditorSession["execute"]>):void{this.supervisor.call(owner=>owner.execute(...args));}

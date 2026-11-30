@@ -208,12 +208,10 @@ The watchdog catches and ignores exceptions thrown by listeners.
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
   Shared editors lose only edits that never reached the durable journal; see
   [What a shared restart cannot recover](#what-a-shared-restart-cannot-recover).
-- **Shared adapters are host-owned.** The shared watchdog stops borrowed relay,
-  presence and asset adapters only through the host's `onClosing`, and cannot
-  attach them to the new core. A host that does not re-attach its relay in
-  `onRestarted` keeps editing locally into the journal, and nothing reaches the
-  room until a relay is attached. A deterministic trap on a remote frame recurs
-  on every reconnect. The budget ends that in the failed state.
+- **Only the relay is watchdog-owned.** Presence and asset adapters, and the
+  relay on the advanced path, are host-owned: stop them in `onClosing` and
+  attach them again in `onRestarted`. A deterministic trap on a remote frame
+  recurs on every reconnect; the budget ends that in the failed state.
 
 ## Shared editors
 
@@ -223,6 +221,51 @@ same `crashRecovery` option. They then return a `RecoverableSharedEditorSession`
 or a `RecoverableSharedDocumentEditorSession`. A shared writer's state is the
 room's state, so the shared watchdog never restarts from a local snapshot.
 
+### Recommended: a watchdog-owned relay
+
+Pass `crashRecovery.relay`, a factory that returns the relay options for a
+core. The watchdog builds the relay (`SharedRelaySync`, or
+`createSharedDocumentRelaySync` for the document family) right after opening and
+again for every restarted writer's new core, always with its own
+`persistLocal: () => editor.flush()`. It disposes the relay synchronously when a
+crash is detected, before `onClosing` and before the crashed writer is retired,
+and when the editor closes. `editor.relay()` returns the current relay, or
+`null` while restarting, after a failure or after closing; read it again after
+`onRestarted` instead of keeping it.
+
+```ts
+import {openSharedEditor} from '@breditor/editor/collaboration';
+
+const editor = await openSharedEditor({
+  host, database, room, writer,
+  crashRecovery: {
+    relay: core => ({identity, getToken, onState: showSyncState}),
+    onCrash(diagnostic) { report(diagnostic); },
+    onRestarted(diagnostic) { editor.relay()?.subscribe(refreshPresence); },
+    onFailed(diagnostic) { offerReload(diagnostic); },
+  },
+});
+```
+
+The factory's options must not set `persistLocal`; the watchdog refuses them
+with a `TypeError`, and the type forbids it. The watchdog's `persistLocal`
+makes the relay submit only groups already in the durable journal, so the room
+never holds groups from this writer that a restarted writer lacks. A factory
+that throws or returns invalid options fails the opening (its writer is
+retired and its journal kept) or, after a restart, ends in `failure: "reopen"`.
+
+A shared `crashRecovery` must have `relay` or `onRestarted`. Without either,
+the opening throws a `TypeError` before any runtime work, and the types make
+omitting both a compile error. A restart that nobody reconnects would silently
+turn a collaborative editor into a local-only one: the user keeps typing into
+the journal and nothing reaches the room.
+
+### Advanced: host-owned adapters
+
+Without `relay`, the host stops its own relay, presence and asset adapters in
+`onClosing` (also called for a crashed writer) and attaches them to the new
+`editor.core` in `onRestarted`, which is then required:
+
 ```ts
 import {openSharedEditor,SharedRelaySync} from '@breditor/editor/collaboration';
 
@@ -230,20 +273,23 @@ let relay: SharedRelaySync;
 const attach = () => {
   relay = new SharedRelaySync(editor.core, {
     identity, getToken,
-    persistLocal: () => editor.flush(), // send only journaled groups
+    persistLocal: () => editor.flush(), // required: send only journaled groups
   });
 };
 const editor = await openSharedEditor({
   host, database, room, writer,
-  onClosing() { relay.dispose(); },     // also called for a crashed writer
+  onClosing() { relay.dispose(); },
   crashRecovery: {
-    onCrash(diagnostic) { report(diagnostic); },
-    onRestarted(diagnostic) { attach(); }, // a new core: attach again
-    onFailed(diagnostic) { offerReload(diagnostic); },
+    onRestarted() { attach(); }, // a new core: attach again
   },
 });
 attach();
 ```
+
+Always pass `persistLocal: () => editor.flush()` on this path. Without it the
+relay can submit groups the journal does not hold yet; after a crash the
+restarted writer lacks them and the relay refuses to continue (for example
+with `history_fork`) instead of syncing.
 
 ### Shared restart sequence
 
@@ -253,9 +299,10 @@ attach();
    invariant (`SharedEditorError` code `owner_abi`). The `input` path also
    covers remote admission and the session's own journal saves, because the
    shared SDK reports those through `onError`.
-2. **Retire the crashed writer without reading it.** The host's `onClosing` is
-   called with the editor object, so borrowed relay, presence and asset
-   adapters stop first. The core is retired, so queued remote frames are
+2. **Retire the crashed writer without reading it.** The watchdog-owned relay
+   was already disposed when the crash was detected. The host's `onClosing` is
+   called with the editor object, so host-owned relay, presence and asset
+   adapters stop next. The core is retired, so queued remote frames are
    refused. The journal writes it already captured are allowed to settle. Then
    its writer lease is released without deleting the journal
    (`discardAndClose()` of the crashed session). That call releases the lease
@@ -277,17 +324,18 @@ attach();
    durable writer either, `close()` and `discardAndClose()` retry that closure.
 5. **Resume.** The freeze is removed, focus comes back if it was inside the
    host, and `onRestarted` is called. `editor.core`, `surface`, `toolbar` and
-   `status` are new. Attach the relay to `editor.core` again there. Its
-   reconnect reads the room's acknowledged end for this writer and submits only
+   `status` are new. The watchdog-owned relay is rebuilt for the new
+   `editor.core` before `onRestarted`; on the advanced path, attach your relay
+   there. Its reconnect reads the room's acknowledged end for this writer and submits only
    the journal's later groups, so every unacknowledged local edit that reached
    the journal is delivered once. A group whose receipt was lost at the crash
    is answered as a duplicate, not admitted twice.
 
 The relay's own checks stop a restored journal that disagrees with the room
 (`history_fork`, `server_rollback`). They refuse to publish; they never
-overwrite either side. Use `persistLocal: () => editor.flush()`: the relay then
-submits only groups that are already in the durable journal, so the room never
-holds groups from this writer that the restarted writer lacks.
+overwrite either side. The watchdog-owned relay always uses
+`persistLocal: () => editor.flush()`, so it submits only groups that are already
+in the durable journal.
 
 ### What a shared restart cannot recover
 

@@ -8,6 +8,7 @@
  * watchdog's (`crash_watch.ts`). See docs/CRASH_RECOVERY.md. */
 import {CrashRecoveryError,HostFreeze,RestartBudget,checkCrashRecoveryOptions,classifyCrash,crashErrorName,emitCrashEvent as emit,focusInside,type CrashReason,type ResolvedCrashRecoveryOptions} from "./crash_watch.js";
 import type {CrashRecoveryPhase} from "./crash_recovery.js";
+import type {SharedRichEditor,SharedRelayOptions,SharedDocumentRelayOptions} from "@breditor/collaboration";
 
 /** Why the shared watchdog stopped restarting and stays in the read-only failed state. */
 export type SharedCrashFailure="budget"|"reopen";
@@ -33,21 +34,44 @@ export interface SharedCrashSettledDiagnostic extends SharedCrashDiagnostic {
 }
 export interface SharedCrashRestartedDiagnostic extends SharedCrashSettledDiagnostic {readonly restarts:number}
 export interface SharedCrashFailedDiagnostic extends SharedCrashSettledDiagnostic {readonly failure:SharedCrashFailure}
-export interface SharedCrashRecoveryOptions {
+/** Relay options the watchdog-owned relay is built from. `persistLocal` is the watchdog's own
+ * (`() => editor.flush()`): the relay then submits only groups already in the durable journal. */
+export type SharedWatchdogRelayOptions<O>=Omit<O,"persistLocal">&{readonly persistLocal?:never};
+/** Called for the opened writer's core and again for every restarted writer's new core. */
+export type SharedRelayFactory=(core:SharedRichEditor)=>SharedWatchdogRelayOptions<SharedRelayOptions>;
+export type SharedDocumentRelayFactory=(core:SharedRichEditor<"document-v1">)=>SharedWatchdogRelayOptions<SharedDocumentRelayOptions>;
+interface SharedCrashRecoveryBase {
  /** Restarts allowed per `windowMs` (integer 0..100, default 3). 0 fails on the first crash. */
  readonly maxRestarts?:number;
  /** Budget window in milliseconds (integer 1..86400000, default 60000). */
  readonly windowMs?:number;
- /** A crash was detected; input is frozen. Called before the crashed writer is retired. */
+ /** A crash was detected; input is frozen. The watchdog-owned relay is already disposed. */
  readonly onCrash?:(diagnostic:SharedCrashDiagnostic)=>void;
- /** A fresh writer reopened from the durable journal is mounted in the same host. `editor.core` is a new core:
-  * attach the relay, presence and asset adapters to it again here (they were stopped in `onClosing`). The
-  * relay's reconnect sends the journal's unacknowledged groups. No `onChange` is emitted for the revert. */
- readonly onRestarted?:(diagnostic:SharedCrashRestartedDiagnostic)=>void;
  /** The error event: no restart will happen. The editor stays frozen and read-only until closed; its writer
   * lease is already released and its durable journal is kept, so a reload resumes it. */
  readonly onFailed?:(diagnostic:SharedCrashFailedDiagnostic)=>void;
 }
+type RestartedListener=(diagnostic:SharedCrashRestartedDiagnostic)=>void;
+/**
+ * A shared watchdog must keep the restarted writer connected: pass `relay` (recommended) so the watchdog owns
+ * the relay, or `onRestarted` to re-attach your own relay to the new `editor.core`. Omitting both is refused,
+ * because a restart nobody reconnects silently turns a collaborative editor into a local-only one.
+ */
+export type SharedCrashRecoveryOptions<F=SharedRelayFactory>=SharedCrashRecoveryBase&(
+ |{
+   /** Recommended. Relay options for a core; the watchdog builds the relay with its own `persistLocal`
+    * (`() => editor.flush()`) on open and after each restart, and disposes it before retiring a crashed writer. */
+   readonly relay:F;
+   /** A fresh writer reopened from the durable journal is mounted, and its watchdog-owned relay is attached. */
+   readonly onRestarted?:RestartedListener;
+  }
+ |{
+   readonly relay?:undefined;
+   /** Advanced: a fresh writer reopened from the durable journal is mounted in the same host. `editor.core` is a
+    * new core: attach your relay, presence and asset adapters to it here (stop them in `onClosing`), with
+    * `persistLocal: () => editor.flush()`. No `onChange` is emitted for the revert. */
+   readonly onRestarted:RestartedListener;
+  });
 export interface SharedCrashRecoveryState {
  readonly phase:CrashRecoveryPhase;
  /** Successful restarts over this editor's lifetime. */
@@ -57,8 +81,20 @@ export interface SharedCrashRecoveryState {
 }
 /** Extra surface of a shared editor opened with `crashRecovery`. */
 export interface SharedCrashRecoveryHost {recovery():SharedCrashRecoveryState}
-export type ResolvedSharedCrashOptions=ResolvedCrashRecoveryOptions<SharedCrashDiagnostic,SharedCrashRestartedDiagnostic,SharedCrashFailedDiagnostic>;
-export function checkSharedCrashRecoveryOptions(value:unknown):ResolvedSharedCrashOptions{return checkCrashRecoveryOptions(value);}
+export type ResolvedSharedCrashOptions=ResolvedCrashRecoveryOptions<SharedCrashDiagnostic,SharedCrashRestartedDiagnostic,SharedCrashFailedDiagnostic>&{relay:((core:never)=>unknown)|undefined};
+export function checkSharedCrashRecoveryOptions(value:unknown):ResolvedSharedCrashOptions{
+ const resolved=checkCrashRecoveryOptions<SharedCrashDiagnostic,SharedCrashRestartedDiagnostic,SharedCrashFailedDiagnostic>(value,["relay"]);
+ const relay=(value as {relay?:unknown}).relay;
+ if(relay!==undefined&&typeof relay!=="function")throw new TypeError("crashRecovery.relay must be a relay options factory");
+ if(relay===undefined&&resolved.onRestarted===undefined)throw new TypeError("Shared crashRecovery requires relay (recommended) or onRestarted to reconnect the restarted writer");
+ return {...resolved,relay:relay as ResolvedSharedCrashOptions["relay"]};
+}
+/** Relay options returned by the host factory: an object without its own `persistLocal`. */
+export function checkWatchdogRelayOptions(value:unknown):Record<string,unknown>{
+ if(typeof value!=="object"||value===null||Array.isArray(value))throw new TypeError("crashRecovery.relay must return relay options");
+ if(Object.hasOwn(value,"persistLocal"))throw new TypeError("crashRecovery.relay options cannot set persistLocal; the watchdog supplies () => editor.flush()");
+ return value as Record<string,unknown>;
+}
 /** The local classes plus the shared core's own native-result invariant (`owner_abi`). Typed refusals
  * (stale, read-only, permission), storage failures and relay/network errors never classify. */
 export function classifySharedCrash(error:unknown):CrashReason|undefined{
@@ -87,6 +123,8 @@ export interface SharedSupervisorHooks<O extends SharedSupervisedOwner> {
  releaseDom(owner:O):void;
  /** Live policy the reopen cannot carry in its options; a throw fails the restart. */
  reapply?(owner:O):void;
+ /** Attach the watchdog-owned relay to an opened owner; a throw fails that opening. */
+ attach?(owner:O):{dispose():void};
  readonly onError:((error:unknown)=>void)|undefined;
  readonly onSaveState:((state:never)=>void)|undefined;
 }
@@ -118,17 +156,20 @@ export class SharedCrashSupervisor<O extends SharedSupervisedOwner> {
  #phase:CrashRecoveryPhase="running";#restarts=0;#budget:RestartBudget;#frozen:HostFreeze;#ledger=new DurableLedger();
  #abort:AbortController|undefined;#task:Promise<void>|undefined;#closeTarget:O|undefined;
  #orphan:Orphan|undefined;
- #placeholder:{label:string|null}|undefined;
+ #placeholder:{label:string|null}|undefined;#attached:{dispose():void}|undefined;
  private constructor(hooks:SharedSupervisorHooks<O>){this.#hooks=hooks;this.#budget=new RestartBudget(hooks.options);this.#frozen=new HostFreeze(hooks.host);}
  /** A crash-class report while the first owner is opening rejects the opening; its writer is retired first. */
  static async open<O extends SharedSupervisedOwner>(hooks:SharedSupervisorHooks<O>):Promise<SharedCrashSupervisor<O>>{
   const supervisor=new SharedCrashSupervisor(hooks),slot:Slot<O>={owner:undefined,crashed:undefined};
   const owner=await hooks.open(supervisor.#callbacks(slot),undefined);
-  try{if(slot.crashed!==undefined)throw slot.crashed;supervisor.#ledger.track(owner);}
+  try{if(slot.crashed!==undefined)throw slot.crashed;supervisor.#ledger.track(owner);supervisor.#attached=hooks.attach?.(owner);}
   catch(error){supervisor.#ledger.untrack();await hooks.retire(owner,false);throw error;}
   slot.owner=owner;supervisor.#owner=owner;supervisor.#last=owner;return supervisor;
  }
  get last():O{return this.#last;}
+ /** The watchdog-owned relay of the current writer, if any. */
+ get attached():unknown{return this.#attached;}
+ #detach():void{const attached=this.#attached;this.#attached=undefined;try{attached?.dispose();}catch{/* Networking stops; disposal cannot block retirement. */}}
  state():SharedCrashRecoveryState{
   if(this.#phase==="running"&&this.#owner)try{this.#ledger.confirm(this.#owner.state());}catch{/* JS-only read. */}
   return {phase:this.#phase,restarts:this.#restarts,unconfirmedEdits:this.#ledger.edits()};
@@ -151,7 +192,7 @@ export class SharedCrashSupervisor<O extends SharedSupervisedOwner> {
  discardAndClose():Promise<void>{return this.#finish(true);}
  async #finish(discard:boolean):Promise<void>{
   if(this.#phase==="running"&&this.#owner){
-   const owner=this.#owner;this.#phase="disposed";this.#owner=undefined;this.#closeTarget=owner;this.#ledger.untrack();
+   const owner=this.#owner;this.#phase="disposed";this.#owner=undefined;this.#closeTarget=owner;this.#ledger.untrack();this.#detach();
   }else if(this.#phase!=="disposed"){
    this.#phase="disposed";this.#abort?.abort();this.#thaw();
    await this.#task;this.#task=undefined;
@@ -183,6 +224,8 @@ export class SharedCrashSupervisor<O extends SharedSupervisedOwner> {
   if(this.#phase!=="running")return;
   const reason=classifySharedCrash(error);if(!reason)return;
   const broken=this.#owner!;this.#phase="restarting";this.#owner=undefined;this.#freeze();
+  // Stop the watchdog-owned relay at once: nothing may read or deliver from the crashed writer.
+  this.#detach();
   try{this.#ledger.confirm(broken.state());}catch{/* JS-only read. */}
   const now=Date.now(),focused=focusInside(this.#hooks.host);
   const diagnostic:SharedCrashDiagnostic={format:"breditor/shared-crash-diagnostic",formatVersion:1,reason,errorName:crashErrorName(error),source,restartsInWindow:this.#budget.used(now),unconfirmedEdits:this.#ledger.edits()};
@@ -220,8 +263,9 @@ export class SharedCrashSupervisor<O extends SharedSupervisedOwner> {
    this.#hooks.reapply?.(next);
    if(this.#placeholder)next.setPlaceholderLabel(this.#placeholder.label);
    this.#ledger.track(next);
+   this.#attached=this.#hooks.attach?.(next);
   }catch{
-   this.#ledger.untrack();
+   this.#ledger.untrack();this.#detach();
    // The reopened writer is healthy unless it crashed too; retire it the same careful way either way.
    await this.#hooks.retire(next,false);
    if(this.#phase==="restarting")this.#fail(settled,"reopen");return;

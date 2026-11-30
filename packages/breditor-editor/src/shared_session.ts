@@ -21,7 +21,8 @@ import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js"
 import {insertSharedImageFromUrl,sharedImageUrlControl} from "@breditor/collaboration";
 import {RichImageUrlError,type RichImageUrlRequest,type RichCheckedImageUrlPolicy,type RichImageUrlAssetStore} from "@breditor/experimental-rich-content";
 export {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
-import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,type SharedCrashRecoveryOptions} from "./shared_crash_recovery.js";
+import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,checkWatchdogRelayOptions,type SharedCrashRecoveryOptions} from "./shared_crash_recovery.js";
+import {SharedRelaySync,type SharedRelayOptions} from "@breditor/collaboration";
 import {RecoverableSharedSessionOwner,type RecoverableSharedEditorSession,type SharedRecoveryPolicy} from "./shared_crash_recovery_owner.js";
 
 /** A durable journal, if present, always takes precedence over this first-opening seed. */
@@ -226,6 +227,11 @@ async function openRecoverableSharedEditor(options:SharedEditorSessionOptions|Sh
   } as unknown as SharedEditorSessionOptions,search) as Promise<SharedEditorSessionOwner>,
   retire:(owner,keepDom)=>retireCrashedSharedEditor(owner,keepDom),
   releaseDom:owner=>releaseCrashedSharedEditorDom(owner),
+  ...(recovery.relay?{attach:(owner:SharedEditorSessionOwner)=>{
+   const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:SharedEditorSessionOwner["core"])=>unknown)(owner.core));
+   // Submit only journaled groups, so the room never holds groups a restarted writer lacks.
+   return new SharedRelaySync(owner.core,{...relayOptions,persistLocal:()=>facade?facade.flush():owner.flush()} as SharedRelayOptions);
+  }}:{}),
  });
  facade=new RecoverableSharedSessionOwner(supervisor as never,policy);return facade;
 }

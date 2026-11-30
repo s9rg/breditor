@@ -14,13 +14,16 @@ import {validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/r
 import type {SharedInitial,SharedSearchInitial,SharedEditorSessionOptions} from "./shared_session.js";
 import {SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery} from "./shared_document_open_error.js";
 export {SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery} from "./shared_document_open_error.js";
-import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,type SharedCrashRecoveryOptions} from "./shared_crash_recovery.js";
+import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,checkWatchdogRelayOptions,type SharedCrashRecoveryOptions,type SharedDocumentRelayFactory} from "./shared_crash_recovery.js";
+import {createSharedDocumentRelaySync,type SharedDocumentRelayOptions} from "@breditor/collaboration";
 import {RecoverableSharedDocumentSessionOwner,type RecoverableSharedDocumentEditorSession,type SharedRecoveryPolicy} from "./shared_crash_recovery_owner.js";
 
 export type SharedDocumentInitial=Extract<SharedInitial,{kind:"resume"|"empty"|"document"|"frame"}>
  |{kind:"documentCheckpoint";checkpointJson:string}
  |{kind:"documentTypingCheckpoint";checkpointJson:string};
-export interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<SharedEditorSessionOptions,"host"|"database"|"room"|"writer"|"configuration"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"onSaveState"|"crashRecovery"> {
+export interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<SharedEditorSessionOptions,"host"|"database"|"room"|"writer"|"configuration"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"onSaveState"> {
+ /** Opt-in crash watchdog (docs/CRASH_RECOVERY.md#shared-editors); `relay` returns document relay options. */
+ crashRecovery?:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>;
  initial?:SharedDocumentInitial;rangeEditing?:"general-v1";
  coreOptions?:Omit<SharedEditorOptions<"document-v1">,"selectionEditing"|"onError"|"searchHistory">;
  onClosing?:(editor:SharedDocumentEditorSession)=>void;
@@ -117,14 +120,14 @@ class DocumentSessionOwner implements SharedDocumentEditorSession {
  async discardAndClose():Promise<void>{this.#retireUi();await this.#session.discardAndClose();this.#phase="closed";}
 }
 /** Separate explicit durable family; a stored journal takes precedence over the first-opening seed. */
-export function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions}):Promise<RecoverableSharedDocumentEditorSession>;
+export function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>}):Promise<RecoverableSharedDocumentEditorSession>;
 export function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions):Promise<SharedDocumentEditorSession>;
 export async function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions):Promise<SharedDocumentEditorSession>{
  if(options.crashRecovery!==undefined)return openRecoverableDocumentEditor(options,false);
  return openDocumentEditorFamily(options,false);
 }
 /** Explicit search checkpoint/storage selection, retaining the same typed document UI and writer closure. */
-export function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions}):Promise<RecoverableSharedDocumentEditorSession>;
+export function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>}):Promise<RecoverableSharedDocumentEditorSession>;
 export function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions):Promise<SharedDocumentEditorSession>;
 export async function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions):Promise<SharedDocumentEditorSession>{
  if(options.history===undefined||options.richLanguage===undefined)throw new TypeError("Search startup requires explicit language and history policies");
@@ -145,6 +148,10 @@ async function openRecoverableDocumentEditor(options:SharedDocumentEditorSession
   } as unknown as SharedDocumentEditorSessionOptions,search) as Promise<DocumentSessionOwner>,
   retire:(owner,keepDom)=>retireCrashedDocumentEditor(owner,keepDom),
   releaseDom:owner=>releaseCrashedDocumentEditorDom(owner),
+  ...(recovery.relay?{attach:(owner:DocumentSessionOwner)=>{
+   const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:DocumentSessionOwner["core"])=>unknown)(owner.core));
+   return createSharedDocumentRelaySync(owner.core,{...relayOptions,persistLocal:()=>facade?facade.flush():owner.flush()} as SharedDocumentRelayOptions);
+  }}:{}),
  });
  facade=new RecoverableSharedDocumentSessionOwner(supervisor as never,policy);return facade;
 }

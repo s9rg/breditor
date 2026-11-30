@@ -10,9 +10,9 @@ export class CrashRecoveryError extends Error {
 /** Validated budget and listeners. Listener payload types belong to the watchdog that uses them. */
 export interface ResolvedCrashRecoveryOptions<C,R,F> {maxRestarts:number;windowMs:number;onCrash:((diagnostic:C)=>void)|undefined;onRestarted:((diagnostic:R)=>void)|undefined;onFailed:((diagnostic:F)=>void)|undefined}
 /** Strict validation before any runtime work. */
-export function checkCrashRecoveryOptions<C,R,F>(value:unknown):ResolvedCrashRecoveryOptions<C,R,F>{
+export function checkCrashRecoveryOptions<C,R,F>(value:unknown,extraKeys:readonly string[]=[]):ResolvedCrashRecoveryOptions<C,R,F>{
  if(typeof value!=="object"||value===null||Array.isArray(value))throw new TypeError("crashRecovery must be an options object");
- const options=value as Record<string,unknown>,known=new Set(["maxRestarts","windowMs","onCrash","onRestarted","onFailed"]);
+ const options=value as Record<string,unknown>,known=new Set(["maxRestarts","windowMs","onCrash","onRestarted","onFailed",...extraKeys]);
  for(const key of Object.keys(options))if(!known.has(key))throw new TypeError(`Unknown crashRecovery option ${key}`);
  const maxRestarts=options["maxRestarts"]??3,windowMs=options["windowMs"]??60_000;
  if(!Number.isInteger(maxRestarts)||(maxRestarts as number)<0||(maxRestarts as number)>100)throw new TypeError("crashRecovery.maxRestarts must be an integer from 0 to 100");

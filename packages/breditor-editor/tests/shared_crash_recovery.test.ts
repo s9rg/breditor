@@ -15,7 +15,9 @@ const world=vi.hoisted(()=>({
  gate:undefined as undefined|{promise:Promise<void>},failWrites:0,
  sessions:[] as FakeSessionShape[],doms:[] as FakeDomShape[],runtime:undefined as undefined|(()=>Promise<unknown>),
  mountError:undefined as unknown,
+ relays:[] as WatchdogRelayShape[],trace:[] as string[],
 }));
+interface WatchdogRelayShape {core:FakeCoreShape;options:Record<string,unknown>;disposed:boolean;sync():Promise<void>;dispose():void}
 interface FakeSessionShape {core:FakeCoreShape;closed:boolean}
 interface FakeCoreShape {ops:Op[];poisoned:boolean;retired:boolean;writer:string;type(text:string):void;ownOpsAfter(counter:number):Op[]}
 interface FakeDomShape {surface:HTMLDivElement;core:FakeCoreShape;options:Record<string,unknown>;input(text:string):void;dispose:ReturnType<typeof vi.fn>}
@@ -32,7 +34,7 @@ class FakeCore implements FakeCoreShape {
  subscribe(listener:Listener):()=>void{this.#listeners.add(listener);return()=>this.#listeners.delete(listener);}
  searchHistoryPolicy(){return null;}
  setReadOnly=vi.fn();
- retire():void{this.retired=true;}
+ retire():void{this.retired=true;world.trace.push("core retired");}
  type(text:string):void{
   this.#guard();if(this.retired)throw new SharedEditorError("retired");
   const counter=this.ops.filter(op=>op.writer===this.writer).length+1;this.ops.push({writer:this.writer,counter,text});this.#revision++;
@@ -91,6 +93,17 @@ class FakeSession implements FakeSessionShape {
   return freeFailure?this.#released.then(()=>{throw freeFailure.error;}):this.#released;
  }
 }
+class WatchdogRelay implements WatchdogRelayShape {
+ disposed=false;
+ constructor(readonly core:FakeCoreShape,readonly options:Record<string,unknown>){world.relays.push(this);}
+ /** Reconnect reconciliation: persistLocal, read the room's acknowledged end, submit later journal groups. */
+ async sync():Promise<void>{
+  if(this.disposed)return;await (this.options["persistLocal"] as ()=>Promise<void>)();if(this.disposed)return;
+  const server=this.options["server"] as {through(writer:string):number;submit(op:Op):void};
+  for(const op of this.core.ownOpsAfter(server.through(this.core.writer)))server.submit(op);
+ }
+ dispose():void{this.disposed=true;world.trace.push("relay disposed");}
+}
 function mount(host:HTMLElement,options:Record<string,unknown>&{core:FakeCore}):unknown{
  const surface=document.createElement("div");surface.tabIndex=0;host.dataset["breditorShared"]="";host.replaceChildren(surface);
  const core=options.core,report=(error:unknown)=>(options["onError"] as ((e:unknown)=>void)|undefined)?.(error);
@@ -113,7 +126,9 @@ vi.mock("@breditor/collaboration",()=>{
   SharedPersistentSession:{open:(o:SessionOptions)=>FakeSession.open(o),openDocument:(o:SessionOptions)=>FakeSession.open(o),openSearch:(o:SessionOptions)=>FakeSession.open(o)},
   mountSharedEditor:mount,mountSharedDocumentEditor:mount,createStandardSharedToolbarV1:()=>[],createStructuralSharedToolbarV2:()=>[],createLayoutSharedToolbarV3:()=>[],createRichSharedToolbarV4:()=>[],
   supportsSharedGeneralRanges:()=>true,supportsSharedDocumentSelection:()=>true,supportsSharedSearchHistory:()=>true,restoreSharedTypingEditor:()=>raw,restoreSharedGeneralEditor:()=>raw,restoreSharedDocumentEditor:()=>raw,restoreSharedSearchEditor:()=>raw,
-  sharedAiToolsHost:()=>({}),sharedAgentToolsHost:()=>({}),sharedImageUrlControl:()=>undefined,insertSharedImageFromUrl:vi.fn()};
+  sharedAiToolsHost:()=>({}),sharedAgentToolsHost:()=>({}),sharedImageUrlControl:()=>undefined,insertSharedImageFromUrl:vi.fn(),
+  // The watchdog-owned relay: the SharedRelaySync writer-transport model over the reference room in `options.server`.
+  SharedRelaySync:function(core:FakeCoreShape,options:Record<string,unknown>){return new WatchdogRelay(core,options);},createSharedDocumentRelaySync:(core:FakeCoreShape,options:Record<string,unknown>)=>new WatchdogRelay(core,options)};
 });
 vi.mock("@breditor/experimental-rich-content",()=>({createStandardRichInlinePresentationV1:()=>({}),RichImageUrlError:class extends Error {}}));
 import {openSharedEditor} from "../src/shared_session.js";
@@ -154,7 +169,7 @@ const journal=()=>(JSON.parse(world.journals.get("store|room|101")??"[]") as Op[
 let host:HTMLElement;
 const base=()=>({host,database:"store",room:"room",writer:"101"});
 beforeEach(()=>{
- world.journals.clear();world.leases.clear();world.armed=false;world.gate=undefined;world.failWrites=0;world.sessions=[];world.doms=[];world.runtime=undefined;world.mountError=undefined;
+ world.journals.clear();world.leases.clear();world.armed=false;world.gate=undefined;world.failWrites=0;world.sessions=[];world.doms=[];world.runtime=undefined;world.mountError=undefined;world.relays=[];world.trace=[];
  document.body.replaceChildren();host=document.createElement("main");document.body.append(host);
 });
 /** Open a watchdog editor with a host-owned reference relay that is stopped in onClosing and re-attached in onRestarted. */
@@ -325,7 +340,7 @@ describe("shared crash watchdog",()=>{
  });
  it("rejects the opening when the first owner reports a crash while mounting, releasing its writer",async()=>{
   world.mountError=new WebAssembly.RuntimeError("unreachable");
-  await expect(openSharedEditor({...base(),crashRecovery:{}})).rejects.toBeInstanceOf(WebAssembly.RuntimeError);
+  await expect(openSharedEditor({...base(),crashRecovery:{onRestarted(){}}})).rejects.toBeInstanceOf(WebAssembly.RuntimeError);
   expect(world.leases.size).toBe(0);expect(host.childNodes).toHaveLength(0);expect(host.hasAttribute("data-breditor-shared")).toBe(false);
  });
  it("reapplies live read-only policy and the placeholder label to the reopened writer",async()=>{
@@ -336,9 +351,72 @@ describe("shared crash watchdog",()=>{
   await t.editor.close();
  });
  it("validates crashRecovery strictly before any runtime or host work",async()=>{
-  for(const value of [null,[],{maxRestarts:-1},{maxRestarts:1.5},{windowMs:0},{onCrash:"no"},{unknown:true}])
-   await expect(openSharedEditor({...base(),crashRecovery:value as never})).rejects.toBeInstanceOf(TypeError);
+  const onRestarted=()=>{};
+  for(const [value,message] of [[null,"options object"],[[],"options object"],[{onRestarted,maxRestarts:-1},"maxRestarts"],[{onRestarted,maxRestarts:1.5},"maxRestarts"],[{onRestarted,windowMs:0},"windowMs"],[{onRestarted,onCrash:"no"},"onCrash"],[{onRestarted,unknown:true},"Unknown"],
+   // Neither a watchdog-owned relay nor a re-attachment listener: a restart would silently go local-only.
+   [{},"requires relay \\(recommended\\) or onRestarted"],[{maxRestarts:2,onCrash(){}},"requires relay"],[{relay:"relay"},"relay options factory"],[{relay:{identity:{}}},"relay options factory"]] as const)
+   await expect(openSharedEditor({...base(),crashRecovery:value as never})).rejects.toThrow(new RegExp(message));
   expect(world.sessions).toHaveLength(0);expect(host.hasAttribute("data-breditor-shared")).toBe(false);
+ });
+ it("refuses relay options that carry their own persistLocal, rolling back the opened writer",async()=>{
+  for(const relay of [()=>({server:{},persistLocal:async()=>{}}),()=>({server:{},persistLocal:undefined}),()=>null,()=>"options"]){
+   const before=world.sessions.length;
+   await expect(openSharedEditor({...base(),crashRecovery:{relay} as never})).rejects.toBeInstanceOf(TypeError);
+   expect(world.sessions).toHaveLength(before+1);expect(world.sessions.at(-1)!.closed).toBe(true);
+   expect(world.leases.size).toBe(0);expect(host.childNodes).toHaveLength(0);expect(host.hasAttribute("data-breditor-shared")).toBe(false);expect(world.relays).toHaveLength(0);
+  }
+  // The journal created by the refused openings is kept, never deleted.
+  expect(world.journals.has("store|room|101")).toBe(true);
+ });
+ it("owns the relay: built on open and after each restart with persistLocal, disposed before the crashed writer retires",async()=>{
+  const server=new ReferenceRelayServer(),e=events(),onClosing=vi.fn(()=>world.trace.push("host onClosing"));
+  const relay=vi.fn((core:unknown)=>({server,identity:{writer:"101"},core}));
+  const editor=await openSharedEditor({...base(),onClosing,crashRecovery:{relay:relay as never,onCrash:e.crash,onRestarted:e.restarted}});
+  expect(relay).toHaveBeenCalledOnce();expect(relay.mock.calls[0]![0]).toBe(editor.core);
+  const first=world.relays[0]!;expect(editor.relay()).toBe(first);expect(first.core).toBe(editor.core);
+  expect(first.options).toMatchObject({server,identity:{writer:"101"}});expect(typeof first.options["persistLocal"]).toBe("function");
+  const dom=world.doms[0]!;dom.input("a");dom.input("b");await settle();await first.sync();
+  expect(server.log.map(op=>op.text)).toEqual(["a","b"]);
+  // c and d are journaled; e is staged; none reached the room when the writer traps.
+  dom.input("c");dom.input("d");await settle();
+  const gate=deferred();world.gate=gate;dom.input("e");
+  // persistLocal is the watchdog's editor.flush(): a send waits for e's journal write.
+  let sent=false;const sending=first.sync().then(()=>{sent=true;});await settle();expect(sent).toBe(false);
+  world.armed=true;dom.input("f");
+  // Disposed synchronously at the crash, before onClosing and the crashed writer's retirement.
+  expect(first.disposed).toBe(true);expect(editor.relay()).toBeNull();
+  world.gate=undefined;gate.resolve();await sending.catch(()=>{});await settle();
+  expect(world.trace.slice(0,3)).toEqual(["relay disposed","host onClosing","core retired"]);
+  expect(server.log.map(op=>op.text)).toEqual(["a","b"]);
+  expect(e.restarted.mock.calls[0]![0]).toMatchObject({restarts:1,editsLost:0,unconfirmedEdits:1});
+  // The factory runs again for the new core; the new relay replays c, d, e exactly once.
+  expect(relay).toHaveBeenCalledTimes(2);expect(relay.mock.calls[1]![0]).toBe(editor.core);expect(relay.mock.calls[1]![0]).not.toBe(relay.mock.calls[0]![0]);
+  const second=world.relays[1]!;expect(editor.relay()).toBe(second);expect(second.core).toBe(editor.core);expect(second.disposed).toBe(false);
+  await second.sync();
+  expect(server.log.map(op=>op.text)).toEqual(["a","b","c","d","e"]);
+  expect(server.submissions.map(entry=>entry.text)).toEqual(["a","b","c","d","e"]);expect(server.submissions.some(entry=>entry.duplicate)).toBe(false);
+  world.doms[1]!.input("g");await settle();await second.sync();expect(server.log.map(op=>op.text)).toEqual(["a","b","c","d","e","g"]);
+  await editor.close();expect(second.disposed).toBe(true);expect(world.trace.at(-3)).toBe("relay disposed");expect(world.leases.size).toBe(0);
+ });
+ it("disposes the watchdog relay and never rebuilds it when the budget is used up or the editor closes during a restart",async()=>{
+  const server=new ReferenceRelayServer(),relay=vi.fn(()=>({server})),failed=vi.fn();
+  const editor=await openSharedEditor({...base(),crashRecovery:{relay,maxRestarts:0,onFailed:failed}});
+  world.armed=true;world.doms[0]!.input("x");await settle();
+  expect(failed).toHaveBeenCalledOnce();expect(relay).toHaveBeenCalledOnce();expect(world.relays[0]!.disposed).toBe(true);expect(editor.relay()).toBeNull();
+  await editor.close();
+  world.sessions=[];world.relays=[];
+  const other=await openSharedEditor({...base(),crashRecovery:{relay:()=>({server})}});
+  const gate=deferred();world.gate=gate;world.doms.at(-1)!.input("y");world.armed=true;world.doms.at(-1)!.input("z");
+  const closing=other.close();world.gate=undefined;gate.resolve();await closing;await settle();
+  expect(world.relays).toHaveLength(1);expect(world.relays[0]!.disposed).toBe(true);expect(world.leases.size).toBe(0);
+ });
+ it("a document editor builds its watchdog relay through the document relay factory",async()=>{
+  const server=new ReferenceRelayServer(),relay=vi.fn(()=>({server,selectionEditing:"document-v1"}));
+  const editor=await openSharedDocumentEditor({...base(),selectionEditing:"document-v1",crashRecovery:{relay:relay as never}});
+  world.doms[0]!.input("a");await settle();world.armed=true;world.doms[0]!.input("x");await settle();
+  expect(relay).toHaveBeenCalledTimes(2);expect(world.relays[0]!.disposed).toBe(true);expect(editor.relay()).toBe(world.relays[1]);
+  await world.relays[1]!.sync();expect(server.log.map(op=>op.text)).toEqual(["a"]);
+  await editor.close();
  });
  it("covers the shared document editor through the document durable opening",async()=>{
   const e=events();const editor=await openSharedDocumentEditor({...base(),selectionEditing:"document-v1",crashRecovery:e.options});

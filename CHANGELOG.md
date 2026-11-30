@@ -8,7 +8,11 @@ its durable formats and Wasm transport.
 
 - Add an opt-in **crash watchdog for shared editors** (`crashRecovery` on
   `openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor` and
-  `openSharedDocumentSearchEditor`). A crashed native writer is retired without
+  `openSharedDocumentSearchEditor`). The recommended `crashRecovery.relay`
+  factory lets the watchdog own the relay: it is rebuilt with
+  `persistLocal: () => editor.flush()` on open and after each restart, and
+  disposed before a crashed writer retires. A shared `crashRecovery` without
+  `relay` or `onRestarted` is refused. A crashed native writer is retired without
   reading it. Its staged journal writes settle and its lease is released
   without deleting the journal. The editor then reopens in the same host from
   the durable journal (`resume`), so the relay's reconnect delivers
