@@ -77,6 +77,7 @@ impl Generations {
     fn guard_inner(&self, active: &File, bytes: u64) -> Result<()> {
         self.directory.guard()?;
         self.directory.absent(super::segment::SUCCESSOR)?;
+        self.directory.absent(super::segment::COMPACTION)?;
         if let Some(segment) = &self.segment {
             segment.check()?;
         }

@@ -129,6 +129,7 @@ impl Log {
         segment: Option<SegmentCustody>,
     ) -> Result<(Self, Recovery)> {
         directory.absent(segment::SUCCESSOR)?;
+        directory.absent(segment::COMPACTION)?;
         let head = held_file::open(&directory.path.join(".head.json"))?;
         let head_bytes = held_file::read(&head, format::MAX_CONTROL)?;
         let selected: Head = format::decode(&head_bytes)?;

@@ -2,9 +2,16 @@
 use super::RelaySegmentBaseFile;
 use crate::{
     Error, Recovery, Result, Room, ServerSealedWalPruning,
-    log::{Log, generations::GenerationFileWitness},
+    log::{
+        Log,
+        generations::{GenerationDirectoryWitness, GenerationFileWitness},
+    },
 };
 use std::{cell::Cell, fs::File, path::Path, sync::Arc};
+
+#[cfg(all(test, unix))]
+#[path = "compaction_tests.rs"]
+mod compaction_tests;
 
 impl Room {
     /// Move the native append owner to a new, absent directory with a fresh physical WAL budget.
@@ -24,8 +31,20 @@ impl Room {
         base: Arc<RelaySegmentBaseFile>,
         active_generation: &str,
     ) -> Result<Self> {
+        let observed = self.verify_live_segment_base(principal, &base)?;
+        let (target, manifest) = self.log.prepare_segment(path, &base, active_generation)?;
+        let custody = self.log.commit_segment(&target, manifest, base)?;
+        let (log, recovery) = Log::open_segment_directory(target, custody)?;
+        Self::replay_relay_segment(log, recovery, observed, false).map(|(room, _)| room)
+    }
+
+    fn verify_live_segment_base(
+        &mut self,
+        principal: &str,
+        base: &RelaySegmentBaseFile,
+    ) -> Result<crate::room::materialized_checkpoint::Checkpoint> {
         self.recovery_inventory_owner(principal)?;
-        self.log.check_segment_parent(&base)?;
+        self.log.check_segment_parent(base)?;
         let selected = &base.identity.predecessor;
         let head = self.log.generation_descriptor()?;
         let records = head
@@ -59,10 +78,77 @@ impl Room {
         if digest.finish().0 != base.identity.checkpoint.sha256 {
             return Err(Error::Contract("relay segment checkpoint differs from live room"));
         }
-        let (target, manifest) = self.log.prepare_segment(path, &base, active_generation)?;
-        let custody = self.log.commit_segment(&target, manifest, base)?;
-        let (log, recovery) = Log::open_segment_directory(target, custody)?;
-        Self::replay_relay_segment(log, recovery, observed, false).map(|(room, _)| room)
+        Ok(observed)
+    }
+
+    /// Select a checkpoint-backed WAL root inside this room's existing directory and reclaim
+    /// its previous WALs. The selected checkpoint must cover the complete active WAL as well
+    /// as every sealed file. Keep an independent recovery copy and retain the base identity and
+    /// new generation ID for cold reopen. Existing live writer leases are preserved.
+    ///
+    /// # Errors
+    /// Refuses a non-owner, stale or unverified checkpoint, pending rotation, reused generation
+    /// ID or uncertain storage. After an interruption use [`Self::open_compacted_relay_wals`].
+    pub fn compact_relay_wals(
+        &mut self,
+        principal: &str,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: &Path,
+        active_generation: &str,
+    ) -> Result<ServerSealedWalPruning> {
+        let state = self.verify_live_segment_base(principal, &base)?;
+        state.restore(
+            Log::checkpoint_validation_log(checkpoint, &base)?,
+            &base.identity.checkpoint,
+        )?;
+        self.log.compact_relay_wals(
+            base,
+            checkpoint,
+            active_generation,
+            #[cfg(test)]
+            None,
+        )
+    }
+
+    /// Reopen the same directory from the independently selected compacted checkpoint.
+    /// Completes an interrupted compaction before replaying any later WAL history.
+    ///
+    /// # Errors
+    /// Refuses a competing owner, changed checkpoint or storage, a wrong compaction selection
+    /// and corrupt replay. Cold-open connections require fresh writer leases.
+    pub fn open_compacted_relay_wals(
+        path: &Path,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: &Path,
+        active_generation: &str,
+    ) -> Result<(Self, Recovery)> {
+        Self::open_compacted_relay_wals_at(path, None, base, checkpoint, active_generation)
+    }
+
+    pub(in crate::room) fn open_compacted_relay_wals_at(
+        path: &Path,
+        expected_owner: Option<&GenerationDirectoryWitness>,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: &Path,
+        active_generation: &str,
+    ) -> Result<(Self, Recovery)> {
+        let state = base.checkpoint_state()?;
+        let (log, recovery) = Log::open_compacted_relay_wals(
+            path,
+            expected_owner,
+            base,
+            checkpoint,
+            active_generation,
+            |base| {
+                base.checkpoint_state()?.restore(
+                    Log::checkpoint_validation_log(checkpoint, base)?,
+                    &base.identity.checkpoint,
+                )?;
+                Ok(())
+            },
+        )?;
+        // Coordinated reopen preserves a torn tail for its separate recovery procedure.
+        Self::replay_relay_segment(log, recovery, state, expected_owner.is_none())
     }
 
     /// Remove sealed WALs from the immediate predecessor of this local writable successor.
@@ -83,12 +169,6 @@ impl Room {
     ) -> Result<ServerSealedWalPruning> {
         self.recovery_inventory_owner(principal)?;
         let base = self.log.segment_base().ok_or(Error::NeedsRecovery)?;
-        if base.archive.is_some()
-            || base.retirement.is_some()
-            || !base.checkpoint_encoding()?.has_physical_closure()
-        {
-            return Err(Error::Contract("WAL pruning requires a standalone compacted checkpoint"));
-        }
         let parent = checkpoint
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
@@ -98,8 +178,7 @@ impl Room {
             parent.join(checkpoint.file_name().ok_or(Error::Contract("checkpoint file name"))?);
         let file = File::open(&path)?;
         let witness = GenerationFileWitness::of(&file)?;
-        let input = &base.stored_checkpoint()?.input.input;
-        let guard = || input.check_named(&witness, &path);
+        let guard = || base.check_named_compaction_checkpoint(&witness, &path);
         guard()?;
         file.sync_all()?;
         File::open(parent)?.sync_all()?;
@@ -163,5 +242,21 @@ impl Room {
         room.log.check_generation_replay()?;
         room.abandon_suggestion_revision_preparation();
         Ok(room)
+    }
+}
+
+impl RelaySegmentBaseFile {
+    pub(crate) fn check_named_compaction_checkpoint(
+        &self,
+        witness: &GenerationFileWitness,
+        path: &Path,
+    ) -> Result<()> {
+        if self.archive.is_some()
+            || self.retirement.is_some()
+            || !self.checkpoint_encoding()?.has_physical_closure()
+        {
+            return Err(Error::Contract("WAL pruning requires a standalone compacted checkpoint"));
+        }
+        self.stored_checkpoint()?.input.input.check_named(witness, path)
     }
 }

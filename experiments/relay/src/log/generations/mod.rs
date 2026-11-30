@@ -48,6 +48,8 @@ mod rotation_recovery_stages;
 mod segment;
 pub(crate) use segment::SegmentArchiveOrigin;
 pub use segment::ServerSealedWalPruning;
+#[cfg(test)]
+pub(crate) use segment::WalCompactionInterruption;
 mod state;
 mod stream_capture;
 mod verify;

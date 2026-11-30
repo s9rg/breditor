@@ -26,7 +26,7 @@ impl SelectedFile<'_> {
         }
     }
 
-    fn compare(self, mut file: &File, prefix: bool) -> Result<bool> {
+    pub(super) fn compare(self, mut file: &File, prefix: bool) -> Result<bool> {
         let length = file.metadata()?.len();
         if length < self.len() || !prefix && length != self.len() {
             return Ok(false);

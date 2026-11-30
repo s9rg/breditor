@@ -255,6 +255,14 @@ impl RelaySegmentBaseFile {
         self.parent.as_deref()
     }
 
+    pub(in crate::room) fn has_predecessor(&self, selected: &Self) -> bool {
+        self.lineage().skip(1).any(|part| part.binding == selected.binding)
+    }
+
+    pub(in crate::room) fn open_replacement_checkpoint(&self, file: File) -> Result<Self> {
+        Self::open_compacted_checkpoint(file, &self.identity, self.parent.clone())
+    }
+
     pub(crate) fn contains_section(&self, name: &str) -> bool {
         self.lineage().any(|base| base.sections.contains_key(name))
     }
@@ -267,7 +275,7 @@ impl RelaySegmentBaseFile {
         self.binding
     }
 
-    pub(super) fn selections(&self) -> std::collections::BTreeMap<&str, SelectedFile<'_>> {
+    pub(crate) fn selections(&self) -> std::collections::BTreeMap<&str, SelectedFile<'_>> {
         self.sections
             .iter()
             .map(|(name, entry)| {

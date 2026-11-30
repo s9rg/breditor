@@ -96,7 +96,11 @@ impl Log {
         base: Arc<RelaySegmentBaseFile>,
         manifest: [u8; 32],
     ) -> Result<(Self, crate::Recovery)> {
-        let selection = SegmentSelection::Restored { directory: directory.witness()?, manifest };
+        let selection = SegmentSelection::Restored {
+            directory: directory.witness()?,
+            manifest,
+            checkpoint: None,
+        };
         Self::open_segment_directory(directory, SegmentCustody { selection, base })
     }
 

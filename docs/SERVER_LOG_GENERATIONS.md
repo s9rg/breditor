@@ -677,6 +677,34 @@ last active WAL, the successor directory, the checkpoint and any selected
 earlier inputs. Cold recovery reads the selected checkpoint and the writable
 suffix. This maintenance applies to local directory handoffs.
 
+### Compact WALs in the active directory
+
+An authenticated owner can use `ServerBackupHandle::compact_relay_wals` on the
+current serving epoch. Capture a portable backup with compactable history and
+retain its exact selection independently. Keep an independent recovery copy.
+Open the standalone native checkpoint through
+`RelaySegmentRoomBackupFiles::open_compacted_native_checkpoint` and provide the
+named checkpoint and a fresh WAL ID to the maintenance call. The checkpoint
+must match the current room cut, including the entire previously active WAL.
+
+Maintenance holds the room lock while it verifies and compacts the cut.
+The relay verifies that the checkpoint can restore native state before it
+commits the new WAL root in the same directory. It syncs the new selection
+before deleting the old WAL files. The absolute log position, authenticated
+serving epoch and live writer leases carry through the operation. Compaction
+can run when every physical WAL slot is occupied. The new root starts with a
+fresh physical WAL budget.
+
+After a process exit, use `RelaySegmentRoomBackupFiles::reopen_compacted_wals`
+on the original completed restore with the retained checkpoint and the WAL ID
+selected during compaction. Resume the approved target through the
+coordinated restart, which advances the serving epoch. The reopen completes
+an interrupted compaction and verifies the original raster and client
+ownership. A native-only owner can use
+`Room::open_compacted_relay_wals`. Use compactable history for later portable
+captures so the backup carries the verified checkpoint instead of requiring
+the deleted WALs.
+
 A fresh-host restore can use those portable pieces with the exact raster
 archive and an independently retained whole-room identity. Legacy archive
 readers refuse a linked suffix as a complete backup.

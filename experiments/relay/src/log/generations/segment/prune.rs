@@ -97,35 +97,44 @@ impl Log {
             }
             Ok(())
         };
-        guard()?;
-        let mut plan = Vec::new();
-        for (item, _) in manifest.closed_files() {
-            let name = format::wal_name(&item.generation);
-            Removal::collect(&mut plan, source.path.join(&name), item)?;
-            if let Some(archive) = &archive {
-                Removal::collect(&mut plan, archive.path.join(&name), item)?;
-            }
-        }
-
-        let result: Result<ServerSealedWalPruning> = (|| {
-            let mut report = ServerSealedWalPruning::default();
-            for entry in plan {
-                report.files += entry.paths.len();
-                report.stored_bytes += entry.wal.physical_bytes;
-                entry.remove(&guard)?;
-            }
-            Ok(report)
-        })();
-        // Sync even after a partial removal. A retry can recognize already absent files.
-        let archive_synced = archive.as_ref().map_or(Ok(()), ArchiveDirectory::sync);
-        let source_synced = source.sync();
-        let report = result?;
-        archive_synced?;
-        source_synced?;
-        guard()?;
+        let report = prune_closed(&source, archive.as_ref(), &manifest, &guard)?;
         self.ready()?;
         Ok(report)
     }
+}
+
+pub(super) fn prune_closed(
+    source: &Directory,
+    archive: Option<&ArchiveDirectory>,
+    manifest: &Manifest,
+    guard: &impl Fn() -> Result<()>,
+) -> Result<ServerSealedWalPruning> {
+    guard()?;
+    let mut plan = Vec::new();
+    for (item, _) in manifest.closed_files() {
+        let name = format::wal_name(&item.generation);
+        Removal::collect(&mut plan, source.path.join(&name), item)?;
+        if let Some(archive) = archive {
+            Removal::collect(&mut plan, archive.path.join(&name), item)?;
+        }
+    }
+    let result: Result<ServerSealedWalPruning> = (|| {
+        let mut report = ServerSealedWalPruning::default();
+        for entry in plan {
+            report.files += entry.paths.len();
+            report.stored_bytes += entry.wal.physical_bytes;
+            entry.remove(guard)?;
+        }
+        Ok(report)
+    })();
+    // Sync even after a partial removal. A retry can recognize already absent files.
+    let archive_synced = archive.map_or(Ok(()), ArchiveDirectory::sync);
+    let source_synced = source.sync();
+    let report = result?;
+    archive_synced?;
+    source_synced?;
+    guard()?;
+    Ok(report)
 }
 
 struct SelectedHead {

@@ -1,4 +1,5 @@
 //! A separately selected, checkpoint-backed writable WAL segment.
+mod compaction;
 mod prune;
 mod restore;
 use super::{
@@ -10,6 +11,10 @@ use super::{
     state::Generations,
 };
 use crate::{Error, RelaySegmentBaseFile, Result, log::Log};
+pub(super) use compaction::COMPACTION;
+use compaction::NamedCheckpoint;
+#[cfg(test)]
+pub(crate) use compaction::WalCompactionInterruption;
 pub use prune::ServerSealedWalPruning;
 use restore::{initial_segment, write_segment_root};
 use serde::{Deserialize, Serialize};
@@ -77,8 +82,15 @@ impl Handoff {
 }
 
 enum SegmentSelection {
-    Handoff { ancestry: Vec<Handoff>, marker: Handoff },
-    Restored { directory: DirectoryWitness, manifest: [u8; 32] },
+    Handoff {
+        ancestry: Vec<Handoff>,
+        marker: Handoff,
+    },
+    Restored {
+        directory: DirectoryWitness,
+        manifest: [u8; 32],
+        checkpoint: Option<NamedCheckpoint>,
+    },
 }
 
 pub(crate) struct SegmentCustody {
@@ -88,11 +100,17 @@ pub(crate) struct SegmentCustody {
 
 impl SegmentCustody {
     pub(super) fn check(&self) -> Result<()> {
-        if let SegmentSelection::Handoff { ancestry, marker } = &self.selection {
-            for ancestor in ancestry {
-                ancestor.check()?;
+        match &self.selection {
+            SegmentSelection::Handoff { ancestry, marker } => {
+                for ancestor in ancestry {
+                    ancestor.check()?;
+                }
+                marker.check()?;
             }
-            marker.check()?;
+            SegmentSelection::Restored { checkpoint: Some(checkpoint), .. } => {
+                checkpoint.check(&self.base)?;
+            }
+            SegmentSelection::Restored { checkpoint: None, .. } => {}
         }
         self.base.check()
     }
@@ -108,7 +126,7 @@ impl SegmentCustody {
             SegmentSelection::Handoff { marker, .. } => {
                 (&marker.selection.target, marker.selection.manifest)
             }
-            SegmentSelection::Restored { directory, manifest } => (directory, *manifest),
+            SegmentSelection::Restored { directory, manifest, .. } => (directory, *manifest),
         };
         directory.guard_witness(target)?;
         if manifest != hash {

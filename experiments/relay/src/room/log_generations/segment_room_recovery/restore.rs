@@ -9,7 +9,7 @@ use super::{
     discussion_sources::check_sources,
 };
 use crate::{
-    Error, Result, Room, RoomRecoveryPolicy,
+    Error, RelaySegmentBaseFile, Result, Room, RoomRecoveryPolicy,
     assets::{AssetBackupIdentity, AssetStore},
     log::{
         Log,
@@ -22,7 +22,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path, sync::Arc};
 
 const COMPLETE: &str = ".segment-room-complete.json";
 
@@ -350,6 +350,63 @@ impl RelaySegmentRoomBackupFiles {
         path: &Path,
         policy: RoomRecoveryPolicy,
     ) -> Result<RecoveredRelaySegmentRoom> {
+        self.reopen_with_native(path, policy, |path, owner, active| {
+            let state = self.native.checkpoint_state()?;
+            let (log, recovery) =
+                Log::open_restored_segment_at(path, owner, self.native.clone(), active)?;
+            Ok(Room::replay_relay_segment(log, recovery, state, false)?.0)
+        })
+    }
+
+    /// Open the standalone native checkpoint of this backup with its verified predecessor chain.
+    /// Keep the original whole-room backup independently before compacting a serving relay.
+    ///
+    /// # Errors
+    /// Refuses unexpected checkpoint bytes or a backup without compactable native history.
+    pub fn open_compacted_native_checkpoint(
+        &self,
+        checkpoint: fs::File,
+    ) -> Result<RelaySegmentBaseFile> {
+        self.check()?;
+        self.native.open_replacement_checkpoint(checkpoint)
+    }
+
+    /// Reopen a completed restore whose native WALs were compacted during a serving epoch.
+    /// Supply the independently retained compacted checkpoint and new WAL ID. The original
+    /// room, raster and client ownership selection still applies to this restore.
+    ///
+    /// # Errors
+    /// Refuses a different predecessor lineage, changed restore custody, changed checkpoint,
+    /// and incomplete active WAL work.
+    pub fn reopen_compacted_wals(
+        &self,
+        path: &Path,
+        policy: RoomRecoveryPolicy,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: &Path,
+        active_generation: &str,
+    ) -> Result<RecoveredRelaySegmentRoom> {
+        if !base.has_predecessor(&self.native) {
+            return Err(Error::Contract("compaction does not retain the selected restore"));
+        }
+        self.reopen_with_native(path, policy, |path, owner, _| {
+            Ok(Room::open_compacted_relay_wals_at(
+                path,
+                Some(owner),
+                base,
+                checkpoint,
+                active_generation,
+            )?
+            .0)
+        })
+    }
+
+    fn reopen_with_native(
+        &self,
+        path: &Path,
+        policy: RoomRecoveryPolicy,
+        open: impl FnOnce(&Path, &GenerationDirectoryWitness, &str) -> Result<Room>,
+    ) -> Result<RecoveredRelaySegmentRoom> {
         let RoomRecoveryPolicy::HostReacquired = policy;
         self.check()?;
         let directory = GenerationDirectory::open(path)?;
@@ -421,14 +478,7 @@ impl RelaySegmentRoomBackupFiles {
             }
             client_journals::check_alternatives(selected.pins(), alternatives.pins())?;
         }
-        let state = self.native.checkpoint_state()?;
-        let (log, recovery) = Log::open_restored_segment_at(
-            &directory.path.join("native"),
-            &completed.native,
-            self.native.clone(),
-            &completed.active,
-        )?;
-        let (room, _) = Room::replay_relay_segment(log, recovery, state, false)?;
+        let room = open(&directory.path.join("native"), &completed.native, &completed.active)?;
         check_sources(
             &room.recovered_discussion_source_digests(),
             [&journals, &alternatives].into_iter().flatten().flat_map(RetainedJournals::pins),
