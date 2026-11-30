@@ -23,7 +23,7 @@ import {fenceOpeningDatabase} from "./opening_database.js";
 import {generationRecoveryBootstrap,inheritGenerationRecoveryBootstrap,type GenerationRecoveryBootstrap} from './generation_recovery_bootstrap.js';
 import {readExactHistoryRows} from '../independent_history/exact_destination.js';
 import {generationStoreNames,openSegmentedDatabase,readGenerationPair,readSegmentedCut,writeSegmentedCut} from "./segmented_database.js";
-import {canonicalSegmentedIdentity,checkSegmentedCapture,makeGenerationCut,previewSegmentedHead,readContinuedHead,readSegmentedHead} from "./segmented_head.js";
+import {canonicalSegmentedIdentity,checkSegmentedCapture,createGenerationCutBuilder,readContinuedHead,readSegmentedHead} from "./segmented_head.js";
 import {openContinuedHistory,readContinuedBackup,checkContinuedPredecessor,type SharedContinuedHistoryOptions,type SharedContinueHistoryOptions,type SharedRestoreContinuedHistoryOptions} from "./continue_document_history.js";
 import {segmentedCompanion,withSegmentedCompanion,type SegmentedSessionCompanion} from "./segmented_driver.js";
 import {checkSegmentedCheckpoint,object} from "./segmented_checkpoint.js";
@@ -60,7 +60,8 @@ export interface SharedSegmentedRecovery {readonly format:"breditor/shared-gener
 export type SharedContinuedHistoryRecovery=Omit<SharedSegmentedRecovery,"formatVersion">&{readonly formatVersion:2};
 export type SharedSegmentedRecoveryOptions<P extends SharedSelectionPolicy=SharedSelectionPolicy>=Omit<SharedSegmentedSessionOptions<P>,"create"|"initialGenerations"|"initialReviewCheckpoint">&{recovery:SharedSegmentedRecovery;writerRecovery:"host-reacquired"};
 interface Capture {checkpoint:string;review:SegmentedReview|null;versions:string[];documentRevision:string;reviewRevision:string|null;companion:string|null}
-interface Attempt {capture:Capture;cut:SegmentedCut|undefined}
+interface PendingCapture {capture:Capture;complete:()=>Promise<SegmentedCut>}
+interface Attempt extends PendingCapture {cut:SegmentedCut|undefined}
 const same=(a:Capture|undefined,b:Capture)=>!!a&&a.checkpoint===b.checkpoint&&a.review?.checkpoint===b.review?.checkpoint&&JSON.stringify(a.versions)===JSON.stringify(b.versions)&&a.companion===b.companion;
 
 /** Both leases precede cold native replay. Only complete superseded captures are coalesced. */
@@ -86,15 +87,17 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  readonly #identity:SegmentedSessionIdentity;readonly #options:Pick<SharedSegmentedSessionOptions<P>,"review"|"onError"|"onState">;
  readonly #companion:SegmentedSessionCompanion|undefined;
  readonly #formatVersion:1|2;
+ readonly #generationCuts:ReturnType<typeof createGenerationCutBuilder>;
  readonly #continuedPredecessor:string|undefined;
  #recoveryBootstrap:GenerationRecoveryBootstrap|undefined;
- #versions=new Map<string,string>();#sourceStamp:object=Object.freeze({});#off:(()=>void)[]=[];#pending:Capture|undefined;#attempt:Attempt|undefined;#running:Promise<void>|undefined;
+ #versions=new Map<string,string>();#sourceStamp:object=Object.freeze({});#off:(()=>void)[]=[];#pending:PendingCapture|undefined;#attempt:Attempt|undefined;#running:Promise<void>|undefined;
  #savedHead:string|null;#saved:Capture|undefined;#closedSaved:{documentRevision:string|null;reviewRevision:string|null}|undefined;#failure:unknown;#closed=false;#retiring=false;#storageChanged=false;#closing:Promise<void>|undefined;#released:Promise<void>|undefined;
  #recordReadEpoch:object=Object.freeze({});readonly #recordReaders=new Set<object>();
  readonly #releasePendingWork:()=>void;
  private constructor(key:object,db:IDBDatabase,lease:SharedWriterLease,reviewLease:ReviewWriterLease|undefined,core:SharedRichEditor<P>,options:Pick<SharedSegmentedSessionOptions<P>,"review"|"onError"|"onState">,identity:SegmentedSessionIdentity,head:string|null,versions:readonly string[],recovered=head!==null,companion?:SegmentedSessionCompanion,continued?:{checkpoint:string;predecessor:string;priorRecovery:SharedSegmentedRecovery;profile:SharedContinuedHistoryOptions<P>["profile"]},bootstrap?:GenerationRecoveryBootstrap){
   if(key!==constructionKey)throw new SharedEditorError('managed_source_construction','Use the actual generation session open or recovery factory');
   this.#formatVersion=continued?2:1;
+  this.#generationCuts=createGenerationCutBuilder(identity,this.#formatVersion);
   this.#recoveryBootstrap=bootstrap;
   this.#continuedPredecessor=continued?.predecessor;
   this.#companion=companion;companion?.admit(core as unknown as SharedRichEditor<SharedSelectionPolicy>);
@@ -213,7 +216,7 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
    const data={
     format:'breditor/persistent-generation-record-read',
     scope:'atomic-generation-committed-attempt-pending-live',
-    attempt:attempt?{capture:attempt.capture,cut:attempt.cut??null}:null,pending:pending??null,live,
+    attempt:attempt?{capture:attempt.capture,cut:attempt.cut??null}:null,pending:pending?.capture??null,live,
    } as const;
    const metadata=stored.formatVersion===2
     ?{format:data.format,formatVersion:2 as const,scope:data.scope,committed:stored.committed!,
@@ -312,7 +315,12 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  #notify():void{try{this.#options.onState?.(this.state());}catch(error){this.#report(error);}}
  #failed(error:unknown):void{this.#failure=error;this.#report(error);this.#notify();}
  #capture():Capture{const core=this.#boundCore(),review=this.#options.review,snapshot=review?core.reviewSnapshot():null,capture={checkpoint:core.checkpointJson(),review:review?{actor:review.actor,principal:review.principal,checkpoint:core.reviewCheckpoint()}:null,versions:[...this.#versions.values()],documentRevision:core.view().revision,reviewRevision:snapshot?.reviewRevision??null,companion:this.#companion?.capture()??null};this.#boundCore();return capture;}
- #checkCapture(capture:Capture):void{checkSegmentedCapture(capture.checkpoint,this.#identity,capture.review,capture.versions,this.#formatVersion);if(this.#companion)this.#companion.wrap(JSON.parse(previewSegmentedHead(capture.checkpoint,this.#identity,capture.review,capture.versions)),capture.companion!);}
+ #prepareCapture(capture:Capture):PendingCapture{
+  const {preview,complete}=this.#generationCuts.prepare(capture.checkpoint,capture.review,capture.versions);
+  if(this.#companion)this.#companion.wrap(JSON.parse(preview),capture.companion!);
+  return {capture,complete};
+ }
+ #checkCapture(capture:Capture):void{this.#prepareCapture(capture);}
  state():SharedSegmentedSaveState{return{status:this.#closed?"closed":this.#failure?"failed":this.#pending||this.#attempt||this.#running?"pending":"saved",documentRevision:this.#closedSaved?.documentRevision??this.#saved?.documentRevision??null,reviewRevision:this.#closedSaved?.reviewRevision??this.#saved?.reviewRevision??null,error:this.#failure?String(this.#failure):null};}
  /** Exact native files remain exportable after write/version-change failures; no role is exported. */
  #recovery():SharedSegmentedRecovery{this.#live();const c=this.#capture();return Object.freeze({format:"breditor/shared-generation-recovery",formatVersion:1,checkpoint:c.checkpoint,reviewCheckpoint:c.review?.checkpoint??null,versions:Object.freeze([...c.versions])});}
@@ -341,14 +349,14 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
    return readContinuedBackup(this.#db,[this.#identity.room,this.#identity.writer],head!,predecessor!,check);
   });
  }
- save():void{this.#live();if(this.#storageChanged)throw generationVersionChange();this.#recordReadEpoch=Object.freeze({});const capture=this.#capture();this.#checkCapture(capture);if(same(this.#saved,capture)&&!this.#attempt&&!this.#pending&&!this.#running&&!this.#failure)return;this.#pending=capture;this.#failure=undefined;this.#notify();this.#start();}
+ save():void{this.#live();if(this.#storageChanged)throw generationVersionChange();this.#recordReadEpoch=Object.freeze({});const pending=this.#prepareCapture(this.#capture());if(same(this.#saved,pending.capture)&&!this.#attempt&&!this.#pending&&!this.#running&&!this.#failure)return;this.#pending=pending;this.#failure=undefined;this.#notify();this.#start();}
  #start():void{if(this.#running||this.#closed||this.#storageChanged||this.#failure||!this.#attempt&&!this.#pending)return;this.#running=this.#drain().catch(error=>{if(!this.#closed&&!this.#storageChanged)this.#failed(error);}).finally(()=>{this.#running=undefined;if(!this.#failure)this.#start();});}
  async #drain():Promise<void>{while(!this.#closed&&!this.#storageChanged&&(this.#attempt||this.#pending)){
   this.#documentLease.assertLive();this.#reviewLease?.assertLive();
-  if(!this.#attempt){const capture=this.#pending!;this.#pending=undefined;if(same(this.#saved,capture))continue;this.#attempt={capture,cut:undefined};}
+  if(!this.#attempt){const pending=this.#pending!;this.#pending=undefined;if(same(this.#saved,pending.capture))continue;this.#attempt={...pending,cut:undefined};}
   const attempt=this.#attempt;
   if(!attempt.cut){
-   const cut=await makeGenerationCut(attempt.capture.checkpoint,this.#identity,attempt.capture.review,attempt.capture.versions,this.#formatVersion);
+   const cut=await attempt.complete();
    // Hashing can outlive a discarded owner or the IndexedDB connection that started the save.
    if(this.#closed||this.#storageChanged)return;
    attempt.cut=this.#companion?{head:this.#companion.wrap(JSON.parse(cut.head),attempt.capture.companion!),files:cut.files}:cut;
@@ -377,7 +385,7 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  #close():Promise<void>{if(this.#closed)return this.#released??Promise.resolve();if(this.#closing)return this.#closing;this.#retiring=true;retireOwnedCore(this.#ownedCore);this.#closing=Promise.resolve().then(async()=>{if(this.#closed){await this.#released;return;}this.save();await this.flush();await this.discardAndClose();}).finally(()=>{this.#closing=undefined;});return this.#closing;}
  /** Explicitly abandon unsaved memory; never delete an immutable file or committed head. */
  discardAndClose():Promise<void>{try{return this.#discardAndClose();}catch(error){return Promise.reject(error);}}
- #discardAndClose():Promise<void>{if(this.#closed)return this.#released??Promise.resolve();this.#closedSaved={documentRevision:this.#saved?.documentRevision??null,reviewRevision:this.#saved?.reviewRevision??null};this.#closed=true;this.#releasePendingWork();retireOwnedCore(this.#ownedCore);for(const off of this.#off)off();this.#off=[];disposeOwnedCore(this.#ownedCore);this.#pending=undefined;this.#saved=undefined;this.#versions.clear();this.#db.close();this.#released=(this.#running??Promise.resolve()).then(async()=>{this.#attempt=undefined;this.#savedHead=null;try{await this.#reviewLease?.close();}finally{await this.#documentLease.close();}});this.#notify();return this.#released;}
+ #discardAndClose():Promise<void>{if(this.#closed)return this.#released??Promise.resolve();this.#closedSaved={documentRevision:this.#saved?.documentRevision??null,reviewRevision:this.#saved?.reviewRevision??null};this.#closed=true;this.#releasePendingWork();retireOwnedCore(this.#ownedCore);for(const off of this.#off)off();this.#off=[];disposeOwnedCore(this.#ownedCore);this.#pending=undefined;this.#saved=undefined;this.#generationCuts.clear();this.#versions.clear();this.#db.close();this.#released=(this.#running??Promise.resolve()).then(async()=>{this.#attempt=undefined;this.#savedHead=null;try{await this.#reviewLease?.close();}finally{await this.#documentLease.close();}});this.#notify();return this.#released;}
 }
 /** Private actual-source discovery. One transaction reads the complete committed
  * head and referenced files. Reading never flushes, acknowledges or edits. */

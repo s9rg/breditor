@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {IDBFactory,IDBDatabase,IDBObjectStore} from 'fake-indexeddb';
 import {SharedSegmentedPersistentSession,SharedRichEditor} from '../packages/breditor-collaboration/dist/index.js';
 import {openSegmentedDatabase,readSegmentedCut} from '../packages/breditor-collaboration/dist/persistence/segmented_database.js';
-import {makeGenerationCut} from '../packages/breditor-collaboration/dist/persistence/segmented_head.js';
+import {createGenerationCutBuilder,makeGenerationCut} from '../packages/breditor-collaboration/dist/persistence/segmented_head.js';
 import {openSessionDatabase,writeCheckpoint,readCheckpoint} from '../packages/breditor-collaboration/dist/persistence/session_database.js';
 const key=['room','101'],host={held:new Set(),request(name,_options,work){return Promise.resolve().then(async()=>{if(host.held.has(name))return work(null);host.held.add(name);try{return await work({name});}finally{host.held.delete(name);}});}};
 const globals=new Map(['indexedDB','navigator'].map(n=>[n,Object.getOwnPropertyDescriptor(globalThis,n)]));
@@ -120,12 +120,47 @@ test('V1 and continued V2 hash only persisted immutable files and still check ac
    assert.deepEqual(await makeGenerationCut(checkpoint,identity,null,[],version),{head,files});
    assert.equal(digested.length,files.length,'Only files retained in the head should be hashed');
    assert.deepEqual(digested,files.map(file=>file.json));
+   const builder=createGenerationCutBuilder(identity,version);
+   digested.length=0;
+   assert.deepEqual(await builder.prepare(checkpoint,null,[]).complete(),{head,files});
+   assert.deepEqual(digested,files.map(file=>file.json));
+   digested.length=0;
+   assert.deepEqual(await builder.prepare(checkpoint,null,[]).complete(),{head,files});
+   assert.deepEqual(digested,[],'An unchanged live prefix should reuse its checksums');
+   const changed=[...archive.sealed];
+   changed[changed.length-1]+=' ';
+   const tampered=JSON.stringify({...archive,sealed:changed});
+   await assert.rejects(builder.prepare(tampered,null,[]).complete(),{code:'segmented_checkpoint'});
+   assert.deepEqual(digested,[changed.at(-1)],'Changed bytes at the same generation must be hashed and checked');
    for(const [field,value] of [['parentGeneration','wrong-parent'],['parentSha256','0'.repeat(64)]]){
     const active=JSON.stringify({...JSON.parse(archive.active),[field]:value});
     await assert.rejects(makeGenerationCut(JSON.stringify({...archive,active}),identity,null,[],version),error=>error.code==='segmented_checkpoint');
    }
   }
  }finally{SubtleCrypto.prototype.digest=digest;raw.free();}
+});
+
+test('live saves reuse an unchanged immutable prefix and hash a newly sealed file',async t=>{
+ const h=await setup(t,{paired:false}),digest=SubtleCrypto.prototype.digest;
+ const digested=[],decoder=new TextDecoder();
+ SubtleCrypto.prototype.digest=function(algorithm,input){
+  digested.push(decoder.decode(input));
+  return digest.call(this,algorithm,input);
+ };
+ try{
+  insert(h.session.core,'first ');
+  await h.session.flush();
+  assert.deepEqual(digested,[]);
+  await h.session.sealGeneration('two');
+  assert.deepEqual(digested,JSON.parse(h.session.core.checkpointJson()).sealed);
+  digested.length=0;
+  insert(h.session.core,'second ');
+  await h.session.flush();
+  assert.deepEqual(digested,[]);
+  const saved=await readSegmentedCut(h.db,key);
+  assert.equal(saved.checkpoint,h.session.core.checkpointJson());
+  assert.deepEqual(digested,saved.files.map(file=>file.json),'Cold reads must hash the full prefix');
+ }finally{SubtleCrypto.prototype.digest=digest;}
 });
 
 test('aborted save and close retain exact durable pair, readable offline work and both leases',async t=>{
