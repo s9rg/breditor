@@ -119,6 +119,14 @@ separate on reimport. Import reports fence info beyond the language word
 (`unsupported-attribute`), raw comments/declarations (`removed-content`) and
 ordered starts below 1, which become 1 (`list-numbering`). Single-tilde
 strikethrough and bare URL/`www.` autolink literals remain literal text.
+Raw HTML follows the GFM tagfilter: the `<` of `<title>`, `<textarea>`,
+`<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`, `<script>` and
+`<plaintext>` tags is read as `&lt;`, so those tags import as literal text and an
+unclosed one can no longer swallow the Markdown blocks after it. CommonMark's raw
+`<script>`, `<style>` and `<textarea>` HTML blocks, which end at their own close
+tag, are left to the HTML rules (content dropped with a notice). The
+[GFM conformance harness](GFM_CONFORMANCE.md) checks every GFM spec example
+against this dialect, with a checked-in list of known divergences.
 
 GFM autolink literals are a separate opt-in, `importMarkdown(source, {autolinks:
 true})` (named by `interchangeContractV1.markdownAutolinks`). The version-one

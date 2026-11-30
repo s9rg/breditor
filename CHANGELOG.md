@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Markdown import applies the **GFM tagfilter** to raw HTML: `<title>`,
+  `<textarea>`, `<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`,
+  `<script>` and `<plaintext>` tags import as literal text. Before, an unclosed
+  one in a paragraph silently dropped every later block, or turned later markup
+  into literal `</p> <p>` text. CommonMark's raw `<script>`/`<style>`/`<textarea>`
+  blocks keep their behavior. A new **GFM conformance harness** checks all 672
+  GFM spec examples (vendored, CC-BY-SA 4.0) for Markdown import and Markdown
+  round trip against a checked-in exclusion list, failing on any regression or
+  stale exclusion: 665/672 import and 661/661 round trip now (664/672 import before). See
+  [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own
