@@ -39,6 +39,7 @@ mod search;
 mod select_document;
 mod selection;
 mod selection_formatting;
+mod standard_inline_value_policy;
 mod trigger_composite;
 mod view;
 mod writing_tools;
@@ -49,6 +50,9 @@ pub use observation::BreditorRichObservation;
 pub use profile::BreditorRichProfile;
 pub use result::{BreditorRichCommandResult, BreditorRichEditorResult, BreditorRichProfileResult};
 pub use root_set::BreditorRichRootSet;
+pub use standard_inline_value_policy::{
+    rich_standard_inline_value_admission_json, rich_standard_inline_value_policy_json,
+};
 
 /// Separate rich browser boundary revision; default Wasm ABI 5 is not reinterpreted.
 pub const BREDITOR_RICH_ABI_VERSION: u32 = 1;
