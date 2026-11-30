@@ -1,0 +1,19 @@
+{
+  "spec": "GFM 0.29-gfm (cmark-gfm 0.29.0.gfm.13)",
+  "reasons": {
+    "www-https": "Opt-in autolink literals follow the editor's typed autolink-v1 rule, which deliberately targets https://www. for a www. literal (docs/RICH_INTERCHANGE.md); the spec's reference HTML uses http://www.. Link text and extent match.",
+    "autolink-v1-grammar": "The literal grammar is a line-for-line mirror of the typed autolink-v1 rule (Rust rich_autolink_candidate is authoritative), so Markdown and typing link the same text: a candidate is a whitespace-delimited run. GFM instead ends a literal at '<' (627) and excludes an entity-like '&name;' suffix (626); autolink-v1 rejects the whole run or keeps '&name' and strips only ';'. Also targets https://www..",
+    "no-tagfilter": "Markdown import does not apply the GFM tagfilter, so an unclosed raw <style>/<title> in a paragraph swallows later blocks and <xmp> leaks markup as text."
+  },
+  "import": {
+    "621": "www-https",
+    "622": "www-https",
+    "623": "www-https",
+    "624": "www-https",
+    "625": "www-https",
+    "626": "autolink-v1-grammar",
+    "627": "autolink-v1-grammar",
+    "652": "no-tagfilter"
+  },
+  "roundTrip": {}
+}
