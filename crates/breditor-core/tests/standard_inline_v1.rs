@@ -526,3 +526,98 @@ fn combined_script_state_encodes_one_closed_versioned_read() -> Result {
     assert!(encode_standard_script_state_v1(&plain, &S::Baseline).is_err());
     Ok(())
 }
+
+/// The combined read never disagrees with the two independent per-kind reads it replaces.
+#[test]
+fn combined_script_read_agrees_with_per_kind_reads_over_a_selection_matrix() -> Result {
+    use StandardInlineFormatV1 as F;
+    use StandardScriptStateV1 as S;
+    // Presence of `kind` per the combined value; `None` when the read is unavailable.
+    let present = |state: S, kind: F| match state {
+        S::Unavailable => None,
+        S::Baseline => Some(false),
+        S::Subscript => Some(kind == F::Subscript),
+        S::Superscript => Some(kind == F::Superscript),
+        S::Mixed { subscript, superscript, .. } => {
+            Some(if kind == F::Subscript { subscript } else { superscript })
+        }
+    };
+    let exact = |state: S, kind: F| {
+        state == if kind == F::Subscript { S::Subscript } else { S::Superscript }
+    };
+    let orders: [&[(&str, &[F])]; 3] = [
+        &[
+            ("ab", &[F::Subscript]),
+            ("cd", &[F::Superscript]),
+            ("ef", &[F::Subscript, F::Superscript]),
+            ("gh", &[]),
+        ],
+        &[
+            ("ab", &[]),
+            ("cd", &[F::Subscript]),
+            ("ef", &[F::Subscript, F::Superscript]),
+            ("gh", &[F::Superscript]),
+        ],
+        &[
+            ("ab", &[F::Subscript, F::Superscript]),
+            ("cd", &[F::Subscript]),
+            ("ef", &[]),
+            ("gh", &[F::Subscript, F::Superscript]),
+        ],
+    ];
+    let mut checked = 0;
+    for runs in orders {
+        for anchor in 0..=8 {
+            for focus in 0..=8 {
+                let (context, owner) = script_owner_with(runs, (anchor, focus))?;
+                let state = owner.state();
+                let combined = script_state(&context, &owner)?;
+                let mut uniform = Vec::new();
+                for kind in [F::Subscript, F::Superscript] {
+                    let single = inspect_selection_format(
+                        &context,
+                        state.document(),
+                        state.selection(),
+                        state.pending_formats(),
+                        &kind.kind(),
+                    )?;
+                    let at = format!("{anchor}..{focus} {kind:?}: {combined:?} vs {single:?}");
+                    let expected = match &single {
+                        RichInlineFormatState::Unavailable => None,
+                        RichInlineFormatState::Unset => Some(false),
+                        RichInlineFormatState::Uniform(_) => Some(true),
+                        RichInlineFormatState::Mixed { .. } => {
+                            assert!(matches!(combined, S::Mixed { .. }), "{at}");
+                            Some(true)
+                        }
+                    };
+                    assert_eq!(present(combined, kind), expected, "{at}");
+                    if exact(combined, kind) {
+                        assert!(matches!(single, RichInlineFormatState::Uniform(_)), "{at}");
+                    }
+                    uniform.push(matches!(single, RichInlineFormatState::Uniform(_)));
+                }
+                // Both kinds present everywhere is only possible through a stored conflict.
+                if uniform == [true, true] {
+                    assert_eq!(
+                        combined,
+                        S::Mixed { conflicting: true, subscript: true, superscript: true }
+                    );
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 3 * 81);
+    // No selection: both reads are unavailable.
+    let (context, owner) = script_owner((0, 2))?;
+    let document = owner.state().document();
+    assert_eq!(inspect_standard_script_v1(&context, document, None, None)?, S::Unavailable);
+    for kind in [F::Subscript, F::Superscript] {
+        assert!(matches!(
+            inspect_selection_format(&context, document, None, None, &kind.kind())?,
+            RichInlineFormatState::Unavailable
+        ));
+    }
+    Ok(())
+}

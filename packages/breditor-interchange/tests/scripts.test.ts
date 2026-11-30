@@ -37,13 +37,21 @@ describe("subscript/superscript HTML import",()=>{
       '<span class="raise">e</span>·<span class="lower">f</span>·<sup style="vertical-align:sub">g</sup>·<sub class="raise">h</sub>·'+
       '<sup><span style="vertical-align:baseline">i</span></sup>·<sup style="vertical-align:initial">j</sup>·<sub style="vertical-align:unset">k</sub></p>');
     expect(scripts(result)).toEqual(["a=sub","b=sup","c=sup","d=sub","e=sup","f=sub","g=sub","h=sup","i=","j=","k="]);
-    if(!result.ok)throw Error(result.error);expect(result.losses).toEqual([]);
+    // Only `i` is lossy: its baseline reset sits inside a `<sup>`, and browsers still draw it raised.
+    if(!result.ok)throw Error(result.error);expect(codes(result)).toEqual({"style-approximation":1});
   });
   it("resolves nested scripts innermost-wins and restores the parent on inherit",()=>{
     const result=staging().importHtml('<p><sup>A<sub>b</sub>C</sup>·<sub>D<sup>e</sup>F</sub>·'+
       '<sup><span style="vertical-align:sub">g</span></sup>·<span style="vertical-align:super"><sub>h</sub><span style="vertical-align:inherit">i</span></span>·'+
       '<sub><span style="vertical-align:inherit">j</span></sub></p>');
     expect(scripts(result)).toEqual(["A=sup","b=sub","C=sup","D=sub","e=sup","F=sub","g=sub","h=sub","i=sup","j=sub"]);
+    // Shifts accumulate in browsers, so b, e, g and h (contradicting their ancestor) are approximations; inherit is exact.
+    if(!result.ok)throw Error(result.error);expect(codes(result)).toEqual({"style-approximation":4});
+  });
+  it("keeps same-script nesting and an outer-level reset exact",()=>{
+    const result=staging().importHtml('<p><sup><sup>a</sup></sup>·<sub><span style="vertical-align:sub">b</span></sub>·<span style="vertical-align:baseline">c</span></p>');
+    expect(scripts(result)).toEqual(["a=sup","b=sub","c="]);
+    if(!result.ok)throw Error(result.error);expect(result.losses).toEqual([]);
   });
   it("reports unsupported vertical-align values without inventing a script",()=>{
     const result=staging().importHtml('<p><span style="vertical-align:top">x</span><sup style="vertical-align:middle">y</sup></p>');
@@ -102,7 +110,9 @@ describe("subscript/superscript round trips",()=>{
       '<span class="lower">i</span>·<span style="vertical-align:sub"><span style="vertical-align:super">k</span></span>·'+
       '<span style="vertical-align:super"><span style="vertical-align:baseline">b</span></span></p>');
     if(!first.ok)throw Error(first.error);
-    expect(first.losses).toEqual([]);
+    // k (super inside sub) and b (baseline inside super) are drawn with accumulated shifts by browsers:
+    // the single-script runs are approximations, reported as such, not exact mappings.
+    expect(codes(first)).toEqual({"style-approximation":2});
     // Each run carries exactly one script literal, never both.
     expect(scripts(first)).toEqual(["x=","2=sub","n=sup","m=sup","i=sub","k=sup","b="]);
     expect(runs(first).every(r=>r.formats.filter(f=>f.type===SUB||f.type===SUP).length<=1)).toBe(true);

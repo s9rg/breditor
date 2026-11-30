@@ -186,5 +186,9 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     }
   }
   if(decorationLoss)b.loss("unsupported-style");
+  // Browsers add a nested element's shift to its ancestor's, so a reset or contradictory script inside
+  // a raised/lowered run still draws offset; the single-script run approximates it.
+  const shift=(f:Map<string,Literal>)=>f.has("breditor-inline/superscript")?"super":f.has("breditor-inline/subscript")?"sub":"";
+  const outer=shift(parent.formats);if(outer!==""&&shift(state.formats)!==outer)b.loss("style-approximation");
   return state;
 }
