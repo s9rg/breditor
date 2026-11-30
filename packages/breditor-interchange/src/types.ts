@@ -47,11 +47,35 @@ export interface InterchangeOwner {
    * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
   supportsFootnotes?():boolean;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature";
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature"|TruncatingLimitLossCode;
+/**
+ * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
+ * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.
+ * - Refusing (the whole import fails `resource-limit` with this `limit`): `sourceBytes`, `nodes`
+ *   (every node the parser constructs), `depth` (counting `<html>` as 1) and `textBytes` (all
+ *   character data outside `<style>`/`<script>`).
+ * - Truncating (the item is dropped and a `resource-limit-…` loss is counted, the rest imports):
+ *   `attributes` per element, `attributeBytes` per value, `styleAttributes` (style attributes that
+ *   are read), `styleAttributeBytes` per style attribute, `styleElements`, `stylesheetBytes` (all
+ *   `<style>` text together), `cssRules`, `cssDeclarations` (in `<style>` rules) and `urlBytes` (a link
+ *   `href`).
+ */
+export type HtmlImportLimitName="sourceBytes"|"nodes"|"depth"|"textBytes"|"attributes"|"attributeBytes"|"styleAttributes"|"styleAttributeBytes"|"styleElements"|"stylesheetBytes"|"cssRules"|"cssDeclarations"|"urlBytes";
+export type HtmlImportLimits=Readonly<Record<HtmlImportLimitName,number>>;
+export type HtmlImportLimitOptions=Readonly<Partial<Record<HtmlImportLimitName,number>>>;
+/** One loss code per truncating limit. */
+export type TruncatingLimitLossCode="resource-limit-attributes"|"resource-limit-attribute-bytes"|"resource-limit-style-attributes"|"resource-limit-style-attribute-bytes"|"resource-limit-style-elements"|"resource-limit-stylesheet-bytes"|"resource-limit-css-rules"|"resource-limit-css-declarations"|"resource-limit-url-bytes";
+/**
+ * The limit named by a `resource-limit` import failure: a refusing HTML import limit, or a fixed bound
+ * (HTML repair work, output size, CSS selector matching work, class tokens per element, table axes,
+ * Markdown tokens). Open-ended: a newer adapter may name another bound, so handle unknown names.
+ */
+export type InterchangeResourceLimit="sourceBytes"|"nodes"|"depth"|"textBytes"|"treeMutations"|"outputNodes"|"outputBytes"|"selectorMatching"|"classTokens"|"tableRows"|"tableColumns"|"tableCells"|"markdownTokens"|(string&{});
 /** Counts are aggregated and bounded. No source text, URL, CSS, HTML or asset identifier is echoed. */
 export interface InterchangeLoss {readonly code:InterchangeLossCode;readonly count:number;readonly effect:"loss"|"compatibility"}
 export type InterchangeErrorCode="invalid-source"|"resource-limit"|"empty"|"unsupported-content"|"malformed-table"|"asset-policy"|"native-admission";
-export type InterchangeResult<T>=Readonly<{ok:true;value:T;losses:readonly InterchangeLoss[]}>|Readonly<{ok:false;error:InterchangeErrorCode;losses:readonly InterchangeLoss[]}>;
+/** A `resource-limit` failure of HTML or Markdown import names the exceeded `limit` when one applies; export failures never carry `limit`. */
+export type InterchangeResult<T>=Readonly<{ok:true;value:T;losses:readonly InterchangeLoss[]}>|Readonly<{ok:false;error:InterchangeErrorCode;limit?:InterchangeResourceLimit;losses:readonly InterchangeLoss[]}>;
 /** Resolving a source reference means the host already owns these immutable bytes. */
 export interface ImportedAsset {readonly asset:string;readonly generation:string}
 export interface ImageSource {readonly src:string;readonly alt:string|null}
@@ -60,6 +84,10 @@ export interface InterchangeOptions {
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
   /** Portable absolute HTTP(S) URL for host-owned bytes. Missing/unsafe references become reported text. */
   readonly exportImage?:(asset:ImportedAsset)=>string|undefined;
+  /** Lower (or, up to `htmlImportLimitBounds[name].max`, raise) HTML import limits. Applies to
+   * `importHtml` and `importMarkdown`. An unknown name or a value that is not an integer from 1 to
+   * the maximum throws when the adapter is created. */
+  readonly htmlImportLimits?:HtmlImportLimitOptions;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */
 export interface InterchangeImportOptions {
