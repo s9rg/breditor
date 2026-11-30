@@ -1,7 +1,7 @@
 //! The one link URL policy (`safeLinkV1`) shared by every link path.
 //!
 //! Rendering, the link editor, clipboard, import/export and typed autolink all
-//! admit link targets through this policy; the TypeScript packages mirror it in
+//! decide link targets through this policy; the TypeScript packages mirror it in
 //! `packages/breditor-browser/src/safe_link_href.ts` (and its byte-identical
 //! copy in `@breditor/interchange`). This Rust owner is authoritative. The
 //! shared case table `safe_link_href_v1_cases.json` beside this file is run
@@ -12,11 +12,22 @@
 //! admitted. Every other scheme (`javascript:`, `data:`, `vbscript:`,
 //! `mailto:`, `tel:` …) and every relative form (`/x`, `./x`, `#frag`, `?q`,
 //! protocol-relative `//host`) is rejected. Hosts are ASCII: an
-//! internationalized host is admitted only in its punycode (`xn--`) spelling,
-//! which must decode to a real non-ASCII label. Mixed-script (homograph-prone)
-//! punycode is admitted and always stored and shown in its visible `xn--` form.
-//! Native admission is a fixed point: there is no canonicalizer here, so a
-//! value is admitted only when it is already its own WHATWG serialization.
+//! internationalized host is admitted only in its punycode (`xn--`) spelling.
+//! Mixed-script (homograph-prone) punycode is admitted and always stored and
+//! shown in its visible `xn--` form. Native admission is a fixed point: there
+//! is no canonicalizer here, so a value is admitted only when it is already its
+//! own WHATWG serialization.
+//!
+//! Two levels exist on purpose:
+//!
+//! - [`is_canonical_href`] is **stored-value admission**. It is part of the
+//!   frozen V4 document, journal and replay admission and must never tighten:
+//!   a document or shared operation that an older build admitted must still
+//!   load and replay identically.
+//! - [`is_new_canonical_href`] is **new-input admission** (typed autolink, and
+//!   the TypeScript canonicalizer at every input and render boundary). It
+//!   additionally requires each `xn--` label to be real punycode. A stored value
+//!   that passes only the first check still loads, but renders as an inert link.
 
 /// Inclusive UTF-8 ceiling of one admitted link target.
 pub(crate) const SAFE_LINK_HREF_MAX_BYTES: usize = 2048;
@@ -30,10 +41,7 @@ pub(crate) const SAFE_LINK_HREF_MAX_BYTES: usize = 2048;
 /// host      = ipv4 / domain                     ; lowercase, no empty label, no trailing dot
 /// ipv4      = dec "." dec "." dec "." dec       ; 0-255, no leading zero
 /// domain    = label *("." label)                ; label = 1*(a-z / 0-9 / "-" / "_"),
-///                                               ; final label not all digits or 0x…;
-///                                               ; an "xn--" label must be valid punycode
-///                                               ; (RFC 3492) for >= 1 non-ASCII scalar
-///                                               ; that is not a control or whitespace
+///                                               ; final label not all digits or 0x…
 /// port      = 0-65535, no leading zero, never the scheme default (80 / 443)
 /// path      = "/" segments                      ; no ".", "..", "%2e" dot segments
 /// pchar     = ALPHA / DIGIT / "-._~!$&'()*+,;=:@" / pct-encoded
@@ -43,6 +51,9 @@ pub(crate) const SAFE_LINK_HREF_MAX_BYTES: usize = 2048;
 ///
 /// Each admitted value is its own WHATWG URL serialization (the parser leaves
 /// it byte-for-byte unchanged), so no canonicalizer is needed for admission.
+///
+/// This is the frozen stored-value check used by V4 document admission and
+/// shared replay; it does not validate punycode (see [`is_new_canonical_href`]).
 pub(crate) fn is_canonical_href(value: &str) -> bool {
     if value.is_empty() || value.len() > SAFE_LINK_HREF_MAX_BYTES || !value.is_ascii() {
         return false;
@@ -151,10 +162,7 @@ fn valid_host(host: &str) -> bool {
             || !label.bytes().all(|byte| {
                 byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
             })
-    }) || labels
-        .iter()
-        .any(|label| label.strip_prefix("xn--").is_some_and(|p| !valid_punycode(p)))
-    {
+    }) {
         return false;
     }
     let last = labels.last().copied().unwrap_or_default();
@@ -169,6 +177,21 @@ fn valid_host(host: &str) -> bool {
                 && (label.len() == 1 || !label.starts_with('0'))
                 && label.parse::<u16>().is_ok_and(|value| value <= 255)
         })
+}
+
+/// New-input admission: [`is_canonical_href`] plus a real-punycode check on
+/// every `xn--` host label. Used where a new target enters the document (typed
+/// autolink); never for stored documents, journals or shared replay.
+pub(crate) fn is_new_canonical_href(value: &str) -> bool {
+    is_canonical_href(value) && host_labels_are_real_punycode(value)
+}
+
+/// Every `xn--` label of an already admitted value's host is valid punycode.
+fn host_labels_are_real_punycode(value: &str) -> bool {
+    let rest = value.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    let host = authority.split_once(':').map_or(authority, |(host, _)| host);
+    host.split('.').all(|label| label.strip_prefix("xn--").is_none_or(valid_punycode))
 }
 
 /// Whether `encoded` (an `xn--` label without its prefix) is RFC 3492 punycode
@@ -260,7 +283,7 @@ const fn admissible_idn_scalar(value: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_canonical_href;
+    use super::{is_canonical_href, is_new_canonical_href};
     use crate::rich_content::rich_autolink_candidate;
     use serde_json::Value;
 
@@ -268,6 +291,8 @@ mod tests {
     struct Case {
         input: String,
         admitted: Option<String>,
+        /// Frozen stored-value admission when it differs from new input.
+        stored: Option<bool>,
         autolink: Option<String>,
     }
 
@@ -284,6 +309,7 @@ mod tests {
                 Case {
                     input: input.unwrap_or_default(),
                     admitted: text("admitted"),
+                    stored: row.get("stored").and_then(Value::as_bool),
                     autolink: text("autolink"),
                 }
             })
@@ -294,14 +320,14 @@ mod tests {
     fn native_admission_matches_the_shared_table() {
         for case in cases() {
             // Native admission is a fixed point: only the canonical spelling itself is admitted.
-            assert_eq!(
-                is_canonical_href(&case.input),
-                case.admitted.as_deref() == Some(case.input.as_str()),
-                "{:?}",
-                case.input
-            );
+            let new = case.admitted.as_deref() == Some(case.input.as_str());
+            assert_eq!(is_new_canonical_href(&case.input), new, "new {:?}", case.input);
+            // Stored-value admission is frozen: it may only be wider than new input.
+            let stored = case.stored.unwrap_or(new);
+            assert!(stored || !new, "stored must cover new input: {:?}", case.input);
+            assert_eq!(is_canonical_href(&case.input), stored, "stored {:?}", case.input);
             if let Some(admitted) = &case.admitted {
-                assert!(is_canonical_href(admitted), "canonical {admitted:?}");
+                assert!(is_new_canonical_href(admitted), "canonical {admitted:?}");
             }
         }
     }
@@ -312,9 +338,32 @@ mod tests {
             let found = rich_autolink_candidate(&case.input).map(|c| c.href().to_owned());
             assert_eq!(found, case.autolink, "{:?}", case.input);
             if let Some(href) = &found {
-                assert!(is_canonical_href(href), "autolink {href:?}");
+                assert!(is_new_canonical_href(href), "autolink {href:?}");
             }
         }
+    }
+
+    #[test]
+    fn stored_admission_stays_frozen_for_xn_labels() {
+        // Admitted by earlier builds (and by Chromium/WebKit URL parsers): saved V4
+        // documents and shared journals holding these must still load and replay.
+        for stored in [
+            "https://xn--a.com/",
+            "https://xn--abc-.com/",
+            "https://xn--zz--.example/",
+            "https://xn--a/",
+            "https://xn--bcher-kva.de/",
+        ] {
+            assert!(is_canonical_href(stored), "{stored}");
+            // Document admission of an image link goes through this check.
+            assert!(crate::rich_content::RichImageHref::try_new(stored).is_ok(), "{stored}");
+        }
+        // New input additionally requires real punycode.
+        for rejected in ["https://xn--a.com/", "https://xn--abc-.com/", "https://xn--/"] {
+            assert!(!is_new_canonical_href(rejected), "{rejected}");
+        }
+        assert!(is_new_canonical_href("https://xn--bcher-kva.de/"));
+        assert!(is_new_canonical_href("https://xn--pple-43d.com/"));
     }
 
     #[test]

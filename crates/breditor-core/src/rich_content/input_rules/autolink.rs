@@ -11,7 +11,7 @@ use crate::{
     position::Affinity,
     rich_content::{
         RichDocument, RichSelection, RichSelectionKind, RichTextPoint, StandardInlineFormatV1,
-        safe_link_href::is_canonical_href,
+        safe_link_href::is_new_canonical_href,
     },
     state::EditorContext,
 };
@@ -100,7 +100,7 @@ pub fn rich_autolink_candidate(text: &str) -> Option<RichAutolinkCandidate> {
     if !href[authority..].starts_with('/') {
         href.insert(authority, '/');
     }
-    if !is_canonical_href(&href) {
+    if !is_new_canonical_href(&href) {
         return None;
     }
     Some(RichAutolinkCandidate { start, end: start + url.len(), href })
