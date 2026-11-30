@@ -230,8 +230,14 @@ Page numbers appear when Word updates the field. `updateFields: true` asks
 Word to do that on open, at the cost of a prompt. See
 [Document conversion](DOCUMENT_CONVERSION.md#table-of-contents-opt-in).
 
+For Markdown, pass `contents` to `exportMarkdown`. It prepends a nested list
+of links to the heading ids that GitHub generates, using
+the same labels and bound. See
+[Markdown contents section](RICH_INTERCHANGE.md#markdown-contents-section).
+
 Placement is part of host presentation. A movable contents block in saved
-documents and Markdown projection are separate parity work.
+documents is separate parity work. Importing a generated Markdown list leaves
+an ordinary list, not a contents block.
 
 ## Document placeholder
 

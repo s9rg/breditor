@@ -55,3 +55,100 @@ export function canonicalLanguageTagV1(value: unknown): string | null {
 export function isCanonicalLanguageTagV1(value: unknown): value is string {
   return typeof value === "string" && canonicalLanguageTagV1(value) === value;
 }
+
+/** Inline base direction a text-language run renders with (`dir` attribute). */
+export type LanguageTagDirectionV1 = "ltr" | "rtl" | "auto";
+/** ISO 15924 scripts written right to left (Unicode `Bidi_Class` R/AL), including historic ones. */
+export const RTL_SCRIPTS_V1: ReadonlySet<string> = new Set([
+  "Adlm", "Arab", "Aran", "Armi", "Avst", "Chrs", "Cprt", "Elym", "Gara", "Hatr",
+  "Hebr", "Hung", "Khar", "Lydi", "Mand", "Mani", "Mend", "Merc", "Mero", "Narb",
+  "Nbat", "Nkoo", "Orkh", "Ougr", "Palm", "Phli", "Phlp", "Phlv", "Phnx", "Prti",
+  "Rohg", "Samr", "Sarb", "Sidt", "Sogd", "Sogo", "Syrc", "Syre", "Syrj", "Syrn",
+  "Thaa", "Yezi",
+]);
+/** ISO 15924 scripts written left to right. A script on neither list renders `auto`. */
+export const LTR_SCRIPTS_V1: ReadonlySet<string> = new Set([
+  "Ahom", "Armn", "Bali", "Bamu", "Bass", "Batk", "Beng", "Bhks", "Bopo", "Brah",
+  "Brai", "Bugi", "Buhd", "Cakm", "Cans", "Cari", "Cham", "Cher", "Copt", "Cyrl",
+  "Cyrs", "Deva", "Diak", "Dogr", "Dsrt", "Dupl", "Egyp", "Elba", "Ethi", "Geok",
+  "Geor", "Glag", "Gong", "Gonm", "Goth", "Gran", "Grek", "Gujr", "Guru", "Hanb",
+  "Hang", "Hani", "Hano", "Hans", "Hant", "Hira", "Hluw", "Hmng", "Hmnp", "Hrkt",
+  "Ital", "Jamo", "Java", "Jpan", "Kali", "Kana", "Kawi", "Khmr", "Khoj", "Kits",
+  "Knda", "Kore", "Kthi", "Lana", "Laoo", "Latf", "Latg", "Latn", "Lepc", "Limb",
+  "Lina", "Linb", "Lisu", "Lyci", "Mahj", "Maka", "Marc", "Medf", "Mlym", "Modi",
+  "Mong", "Mroo", "Mtei", "Mult", "Mymr", "Nagm", "Nand", "Newa", "Nshu", "Ogam",
+  "Olck", "Onao", "Orya", "Osge", "Osma", "Perm", "Phag", "Plrd", "Rjng", "Runr",
+  "Saur", "Sgnw", "Shaw", "Shrd", "Sidd", "Sind", "Sinh", "Sora", "Soyo", "Sund",
+  "Sunu", "Sylo", "Tagb", "Takr", "Tale", "Talu", "Taml", "Tang", "Tavt", "Tayo",
+  "Telu", "Tfng", "Tglg", "Thai", "Tibt", "Tirh", "Tnsa", "Todr", "Toto", "Tutg",
+  "Ugar", "Vaii", "Vith", "Wara", "Wcho", "Xpeo", "Xsux", "Yiii", "Zanb",
+]);
+/**
+ * Primary languages written right to left in every script they are commonly written in (CLDR default script
+ * right to left, no left-to-right alternative in common use).
+ */
+export const RTL_LANGUAGES_V1: ReadonlySet<string> = new Set([
+  "aao", "abh", "abv", "acm", "acq", "acw", "acx", "acy", "adf", "ae", "aeb", "aec",
+  "afb", "aii", "ajp", "apc", "apd", "ar", "arb", "arc", "arq", "ars", "ary", "arz",
+  "auz", "avl", "ayh", "ayl", "ayn", "ayp", "azb", "bal", "bqi", "ckb", "dv", "fa",
+  "glk", "hbo", "he", "iw", "ji", "jpr", "jrb", "khw", "lki", "lrc", "mzn", "nqo",
+  "ota", "pbu", "pes", "pnb", "prs", "ps", "rhg", "sam", "sdh", "shu", "skr", "smp",
+  "ssh", "syr", "ur", "uzs", "yi",
+]);
+/**
+ * Primary languages written left to right in every script they are commonly written in. Languages written in
+ * scripts of both directions (`az`, `ha`, `kk`, `ks`, `ku`, `ky`, `ms`, `pa`, `sd`, `ug`, `uz`, Manding, Fula,
+ * Berber, Ladino, …) are on neither list and render `auto` unless a region below settles them.
+ * Several left-to-right scripts (Serbian, Chinese, Mongolian) still render `ltr`.
+ */
+export const LTR_LANGUAGES_V1: ReadonlySet<string> = new Set([
+  "aa", "ab", "ady", "af", "ak", "am", "an", "as", "ast", "av", "awa", "ay", "ba", "be",
+  "bg", "bh", "bho", "bi", "bn", "bo", "br", "brx", "bs", "ca", "ce", "ceb", "ch", "chm",
+  "chr", "cmn", "co", "cr", "cs", "csb", "cu", "cv", "cy", "da", "de", "doi", "dsb",
+  "dz", "ee", "el", "en", "eo", "es", "et", "eu", "fi", "fil", "fj", "fo", "fr", "frr",
+  "fur", "fy", "ga", "gaa", "gan", "gd", "gl", "gn", "gsw", "gu", "gv", "hak", "haw",
+  "hi", "hmn", "ho", "hr", "hsb", "hsn", "ht", "hu", "hy", "hz", "ia", "id", "ie", "ig",
+  "ii", "ik", "in", "io", "is", "it", "iu", "ja", "jam", "jv", "jw", "ka", "kab", "kbd",
+  "kea", "kg", "ki", "kj", "kl", "km", "kn", "ko", "kok", "kr", "krc", "kv", "kw", "la",
+  "lb", "lg", "li", "lij", "lmo", "ln", "lo", "lt", "lu", "lv", "mag", "mai", "mdf", "mg",
+  "mh", "mhr", "mi", "mk", "ml", "mn", "mni", "mo", "mr", "mt", "mwr", "my", "myv", "na",
+  "nan", "nap", "nb", "nd", "nds", "ne", "ng", "nl", "nn", "no", "nr", "nso", "nv", "ny",
+  "oc", "oj", "om", "or", "os", "pap", "pi", "pl", "pt", "qu", "raj", "rm", "rn", "ro",
+  "rom", "ru", "rup", "rw", "sa", "sah", "sat", "sc", "scn", "sco", "se", "sg", "sh",
+  "si", "sk", "sl", "sm", "sma", "smj", "smn", "sms", "sn", "so", "sq", "sr", "srn", "ss",
+  "st", "su", "sv", "sw", "syl", "ta", "te", "tet", "tg", "th", "ti", "tk", "tl", "tn",
+  "to", "tpi", "tr", "ts", "tsn", "tt", "tw", "ty", "tyv", "udm", "uk", "ve", "vec", "vi",
+  "vo", "wa", "wo", "wuu", "xh", "yo", "yue", "za", "zgh", "zh", "zu",
+]);
+/** Languages written in scripts of both directions whose region settles the CLDR default script. */
+export const REGION_DIRECTIONS_V1: ReadonlyMap<string, "ltr" | "rtl"> = new Map([
+  ["az-AZ", "ltr"], ["az-IQ", "rtl"], ["az-IR", "rtl"], ["kk-CN", "rtl"], ["kk-KZ", "ltr"],
+  ["ku-TR", "ltr"], ["ky-CN", "rtl"], ["ky-KG", "ltr"], ["pa-IN", "ltr"], ["pa-PK", "rtl"],
+  ["sd-IN", "ltr"], ["sd-PK", "rtl"], ["ug-CN", "rtl"], ["ug-KZ", "ltr"], ["uz-AF", "rtl"],
+  ["uz-UZ", "ltr"],
+]);
+
+/**
+ * The `dir` a canonical text-language tag renders with (docs/RICH_LANGUAGE_V4.md, "Inline direction"):
+ * 1. a script subtag on `RTL_SCRIPTS_V1` is `rtl`, on `LTR_SCRIPTS_V1` is `ltr`, any other script is `auto`;
+ *    the special codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through;
+ * 2. a language written in both directions whose region is on `REGION_DIRECTIONS_V1` takes that direction;
+ * 3. a language on `RTL_LANGUAGES_V1` is `rtl`, on `LTR_LANGUAGES_V1` is `ltr`;
+ * 4. anything else (`und`, a language written in both directions, an unlisted language) is `auto`.
+ * Returns `null` for a value that is not a canonical tag.
+ */
+export function languageTagDirectionV1(value: unknown): LanguageTagDirectionV1 | null {
+  if (!isCanonicalLanguageTagV1(value)) return null;
+  const subtags = value.split("-");
+  const language = subtags[0]!;
+  let index = 1;
+  const script = subtags[index];
+  if (script !== undefined && script.length === 4 && ALPHA.test(script)) {
+    index++;
+    if (!/^(?:Z|Qa)/u.test(script)) return RTL_SCRIPTS_V1.has(script) ? "rtl" : LTR_SCRIPTS_V1.has(script) ? "ltr" : "auto";
+  }
+  const region = subtags[index];
+  const pinned = region === undefined ? undefined : REGION_DIRECTIONS_V1.get(`${language}-${region}`);
+  if (pinned !== undefined) return pinned;
+  return RTL_LANGUAGES_V1.has(language) ? "rtl" : LTR_LANGUAGES_V1.has(language) ? "ltr" : "auto";
+}
