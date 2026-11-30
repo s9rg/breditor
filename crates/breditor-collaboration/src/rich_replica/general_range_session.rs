@@ -31,7 +31,7 @@ impl RichReplica {
         }
         let expected = effects(&candidate.doc, &before)?;
         let after_ui = candidate.journal.ui.clone();
-        candidate.journal.entries.push(Entry::GeneralRangeV1 {
+        candidate.journal.record(Entry::GeneralRangeV1 {
             action,
             selection_update,
             pending_update,

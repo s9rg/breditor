@@ -5,6 +5,7 @@ use super::{
     verify_retained_branch::{pending_in_source, same_causal_prefix},
 };
 use crate::Error;
+use std::sync::Arc;
 
 #[cfg(test)]
 #[path = "reconcile_retained_branch_tests.rs"]
@@ -63,16 +64,16 @@ impl RichReplica {
                 // Only this operation's new private entry can be replaced;
                 // never rewrite any current owner's previously retained entry.
                 if candidate.journal.entries.len() == before {
-                    candidate.journal.entries.push(Entry::Remote { bytes: bytes.to_vec() });
+                    candidate.journal.record(Entry::Remote { bytes: bytes.to_vec() });
                 } else if candidate.journal.entries.len() == before + 1 {
-                    let Some(Entry::Remote { bytes: retained }) =
-                        candidate.journal.entries.last_mut()
-                    else {
+                    let entry =
+                        candidate.journal.entries.last_mut().ok_or(Error::ReplayMismatch)?;
+                    if !matches!(entry.as_ref(), Entry::Remote { .. }) {
                         return Err(Error::Contract(
                             "retained branch import changed command history",
                         ));
-                    };
-                    *retained = bytes.to_vec();
+                    }
+                    *entry = Arc::new(Entry::Remote { bytes: bytes.to_vec() });
                 } else {
                     return Err(Error::Contract("retained branch import history shape differs"));
                 }

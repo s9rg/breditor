@@ -42,7 +42,7 @@ impl RichReplica {
         let mut candidate = self.staged()?;
         let ui = candidate.journal.ui.clone();
         candidate.initialize_reviewed_history(identity.clone())?;
-        candidate.journal.entries.push(Entry::ReviewedHistoryV1 { identity, ui });
+        candidate.journal.record(Entry::ReviewedHistoryV1 { identity, ui });
         self.adopt(candidate)?;
         Ok(true)
     }

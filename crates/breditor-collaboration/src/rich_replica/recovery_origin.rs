@@ -1,5 +1,8 @@
 //! Exact native journal continuity, not AST equality or a causal counter-only claim.
-use super::{RichReplica, SharedObservation, session::publication};
+use super::{
+    RichReplica, SharedObservation,
+    session::{Entry, publication},
+};
 use crate::Error;
 #[cfg(test)]
 #[path = "recovery_origin_tests.rs"]
@@ -57,7 +60,7 @@ impl RichReplica {
             return Err(Error::Contract("shared recovery origin lineage differs"));
         }
         for (before, current) in origin.journal.entries.iter().zip(&self.journal.entries) {
-            if serde_json::to_vec(before)? != serde_json::to_vec(current)? {
+            if !Entry::same_record(before, current)? {
                 return Err(Error::Contract("shared recovery origin entry differs"));
             }
         }

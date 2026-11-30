@@ -38,7 +38,7 @@ impl RichReplica {
         }
         let expected = effects(&candidate.doc, &before)?;
         let after_ui = candidate.journal.ui.clone();
-        candidate.journal.entries.push(Entry::SearchV1 {
+        candidate.journal.record(Entry::SearchV1 {
             action,
             before_ui,
             after_ui,

@@ -12,6 +12,7 @@ use serde::{
 use std::{
     fmt,
     io::{self, Write},
+    sync::Arc,
 };
 
 const FORMAT: &str = "breditor/shared-typing-session";
@@ -36,7 +37,7 @@ struct Envelope {
     #[serde(deserialize_with = "join_records")]
     joins: Vec<u32>,
 }
-pub(super) struct BoundedEntries(pub(super) Vec<Entry>);
+pub(super) struct BoundedEntries(pub(super) Vec<Arc<Entry>>);
 impl<'de> Deserialize<'de> for BoundedEntries {
     fn deserialize<D: Deserializer<'de>>(reader: D) -> Result<Self, D::Error> {
         struct Entries;

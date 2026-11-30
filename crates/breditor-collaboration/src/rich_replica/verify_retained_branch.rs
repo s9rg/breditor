@@ -45,6 +45,7 @@ fn contributions(owner: &RichReplica) -> Vec<(&Entry, bool)> {
         .iter()
         .enumerate()
         .filter_map(|(index, entry)| {
+            let entry = entry.as_ref();
             if matches!(entry, Entry::Remote { .. }) {
                 None
             } else {

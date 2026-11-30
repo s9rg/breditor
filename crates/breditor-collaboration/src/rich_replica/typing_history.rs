@@ -58,7 +58,7 @@ impl TypingHistory {
             if at == 0
                 || at >= journal.entries.len()
                 || (ordinal > 0 && index <= previous)
-                || !matches!(journal.entries[at], Entry::Local { .. })
+                || !matches!(journal.entries[at].as_ref(), Entry::Local { .. })
                 || !journal.entries[at - 1].authored()
             {
                 return Err(Error::Contract("shared typing join partition"));

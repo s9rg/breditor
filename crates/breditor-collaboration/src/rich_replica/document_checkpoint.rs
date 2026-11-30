@@ -24,7 +24,7 @@ pub(super) fn validate_journal_scope(
     };
     check(&journal.ui)?;
     for entry in &journal.entries {
-        match entry {
+        match entry.as_ref() {
             Entry::Local { commands, before_ui, after_ui, .. } => {
                 if !document
                     && commands.iter().any(|c| {

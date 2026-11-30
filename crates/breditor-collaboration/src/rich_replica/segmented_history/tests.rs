@@ -3,12 +3,13 @@ use super::super::{
     Command, ReviewedHistoryIdentity, RichReplica, SharedRichProfile,
     actions::InsertText,
     selection::{Selection, TextPoint},
-    session::Entry,
+    session::{Entry, Journal},
 };
 use super::{archive::Archive, binding::Family, encoding, segment::Sealed};
 use crate::{Error, anchor::Affinity};
 use loro::ExportMode;
 use serde_json::{Value, json};
+use std::sync::Arc;
 pub(super) type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub(super) fn setup(
@@ -122,6 +123,34 @@ fn segment_smoke_keeps_saved_redo_and_a_cold_native_owner() -> Result {
     assert!(restored.redo()?);
     assert!(owner.redo()?);
     equal(&owner, &restored)
+}
+
+#[test]
+fn sealed_records_are_shared_but_detached_retained_inputs_still_need_exact_bytes() -> Result {
+    let (profile, mut owner) = setup(3, true, 2, 0)?;
+    insert(&mut owner, "root ")?;
+    enable(&mut owner)?;
+    insert(&mut owner, "sealed ")?;
+    seal(&mut owner, "gen-2")?;
+    insert(&mut owner, "active ")?;
+    let owner = cold(&profile, &owner)?;
+    let state = owner.segmented.as_ref().unwrap();
+    let staged = owner.staged()?;
+    assert!(Arc::ptr_eq(&state.root.journal.entries[0], &staged.journal.entries[0]));
+    assert!(Arc::ptr_eq(&state.sealed[0].record.entries[0], &staged.journal.entries[1]));
+
+    let mut detached: Journal = serde_json::from_str(&serde_json::to_string(&owner.journal)?)?;
+    assert!(!Arc::ptr_eq(&state.sealed[0].record.entries[0], &detached.entries[1]));
+    state.validate_journal(&detached, None, owner.replay_capabilities())?;
+    let Entry::Local { expected, .. } = Arc::make_mut(&mut detached.entries[1]) else {
+        panic!("expected sealed local record")
+    };
+    *expected = Value::Null;
+    assert!(matches!(
+        state.validate_journal(&detached, None, owner.replay_capabilities()),
+        Err(Error::Contract("segmented retained native entry changed"))
+    ));
+    equal(&owner, &staged)
 }
 
 #[test]
@@ -347,7 +376,7 @@ fn repairing_hash_links_does_not_hide_a_changed_native_effect_from_cold_replay()
     let saved = owner.segmented_checkpoint()?;
     let mut archive = Archive::read(&saved)?;
     let mut changed = Sealed::read(&archive.sealed.0[0])?.record;
-    let Entry::Local { expected, .. } = &mut changed.entries[0] else {
+    let Entry::Local { expected, .. } = Arc::make_mut(&mut changed.entries[0]) else {
         panic!("expected actual native local record")
     };
     *expected = Value::Null;
