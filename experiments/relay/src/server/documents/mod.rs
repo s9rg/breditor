@@ -14,7 +14,10 @@ mod retention;
 mod watch;
 mod webhooks;
 
-use super::{Authentication, HOST_CONNECTIONS, Host, create_shared_host, http};
+use super::{
+    Authentication, HOST_CONNECTIONS, Host, continued_assets::HttpRasterStore, create_shared_host,
+    http,
+};
 use crate::{Error, Result, Role, Room, assets::AssetStore};
 use axum::{
     Router,
@@ -707,6 +710,7 @@ async fn inject(
         return code(StatusCode::NOT_FOUND, "injection_disabled");
     };
     let base = request.base_revision;
+    let store = HttpRasterStore::of(&entry.host);
     let outcome = ran!(
         server
             .run(&entry.host, move |room| {
@@ -714,16 +718,18 @@ async fn inject(
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;
                 let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-                Ok(match writer.inject(room, &base, commands) {
-                    Ok(outcome) => Ok((outcome, room.document_revision()?)),
-                    Err(injection::Failure::Stale) => Err(room.document_revision()?),
+                let outcome = match writer.inject(room, store.as_ref(), &base, commands) {
+                    Ok(outcome) => Ok(outcome),
+                    Err(injection::Failure::Refused(refusal)) => Err(refusal),
                     Err(injection::Failure::Relay(error)) => return Err(error),
-                })
+                };
+                Ok((outcome, room.document_revision()?))
             })
             .await
     );
+    let (outcome, revision) = outcome;
     match outcome {
-        Ok((injection::Outcome::Durable(receipt), revision)) => {
+        Ok(injection::Outcome::Durable(receipt)) => {
             entry.host.notify();
             reply(
                 StatusCode::OK,
@@ -731,12 +737,16 @@ async fn inject(
                     "revision":revision,"receipt":receipt}),
             )
         }
-        Ok((injection::Outcome::Unchanged, revision)) => {
+        Ok(injection::Outcome::Unchanged) => {
             reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision}))
         }
-        Err(current) => reply(
+        Err(injection::Refusal::Stale) => reply(
             StatusCode::CONFLICT,
-            &json!({"kind":"error","code":"stale_revision","revision":current}),
+            &json!({"kind":"error","code":"stale_revision","revision":revision}),
+        ),
+        Err(injection::Refusal::AssetsRequired(assets)) => reply(
+            StatusCode::CONFLICT,
+            &json!({"kind":"error","code":"asset_bytes_required","revision":revision,"assets":assets}),
         ),
     }
 }

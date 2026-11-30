@@ -39,12 +39,15 @@ files:
   generation migration. That captures a verified archive, and the host
   persists it before it retires the old files.
 
-Pruning sealed generations would need a verified checkpoint that replaces
-replay from the root. That is a new recovery format and is not part of this
-change. The rotation below therefore applies only to the new operational event
-stream. That stream is the only unbounded append-only output the relay now
-produces, because periodic sweep reports would otherwise grow standard-output
-captures without limit.
+A copied portable recovery chain can omit verified predecessor WALs.
+Its independently pinned ancestry proofs retain the original cut and packet
+history, and the terminal checkpoint restores the room state. The portable
+cut still carries the terminal WAL. An ordinary generation directory requires
+its selected sealed WALs for cold reopen. Keep those files available, including
+any packed or offloaded copies. [Portable predecessor compaction](SERVER_LOG_GENERATIONS.md#retire-redundant-predecessor-checkpoints)
+
+The operational event log bounds diagnostic output, including periodic sweep
+reports that would otherwise accumulate in standard-output captures.
 
 ## Operations configuration
 
@@ -280,9 +283,11 @@ When local bytes are missing, cancelled, or failed, the pending edit stays in
 the local journal for a later connection. A client using the original submit
 request can upload the required bytes before retrying.
 
-This admission check covers WebSocket author groups. Opaque host asset IDs,
-metadata packet publication, and document API injection still use their own
-asset availability policies.
+Document API injection checks the same native author group before committing
+the batch. It returns the missing content IDs and current revision so the
+caller can re-upload those bytes and retry. Opaque host asset IDs and metadata
+packet publication continue to use their existing availability policies.
+[Document API injection](DOCUMENT_SERVER_API.md#server-side-content-injection)
 
 ### Handover after capture
 

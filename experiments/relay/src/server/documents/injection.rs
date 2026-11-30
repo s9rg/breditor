@@ -3,6 +3,7 @@
 //! (never a reserved or forged one); its replica is a normal client replica whose one-command-batch
 //! becomes one native history group and one durable `Commit` record. Connected clients receive it
 //! through the ordinary catchup notification as a remote change.
+use super::super::continued_assets::HttpRasterStore;
 use crate::{Admission, DurableReceipt, Error, Lease, Result, Room};
 use breditor_collab_feasibility::rich_replica::{Command, RichReplica};
 use serde::{Deserialize, Serialize};
@@ -40,8 +41,12 @@ pub(super) enum Outcome {
     Unchanged,
     Durable(DurableReceipt),
 }
-pub(super) enum Failure {
+pub(super) enum Refusal {
     Stale,
+    AssetsRequired(Vec<String>),
+}
+pub(super) enum Failure {
+    Refused(Refusal),
     Relay(Error),
 }
 impl From<Error> for Failure {
@@ -182,15 +187,16 @@ impl ServiceWriter {
     pub(super) fn inject(
         &mut self,
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         base: &str,
         commands: Vec<Command>,
     ) -> std::result::Result<Outcome, Failure> {
         if base != room.document_revision()? {
-            return Err(Failure::Stale);
+            return Err(Failure::Refused(Refusal::Stale));
         }
         room.require_editor(&self.principal)?;
         let mut session = self.ready(room)?;
-        let result = Self::author(room, &self.principal, &mut session, base, commands);
+        let result = Self::author(room, assets, &self.principal, &mut session, base, commands);
         match result {
             Ok(Outcome::Durable(receipt)) => {
                 session.injections += 1;
@@ -215,6 +221,7 @@ impl ServiceWriter {
     }
     fn author(
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         principal: &str,
         session: &mut Session,
         base: &str,
@@ -244,7 +251,16 @@ impl ServiceWriter {
             return Err(Failure::Relay(Error::Contract("service injection must be one group")));
         }
         let group = group.as_str().ok_or(Error::Contract("service writer group"))?;
-        match room.admit(principal, &session.lease, group)? {
+        let admission = room.admit_checked(principal, &session.lease, group, |prepared| {
+            if let Some(store) = assets {
+                let missing = store.missing_publication_assets(prepared)?;
+                if !missing.is_empty() {
+                    return Err(Failure::Refused(Refusal::AssetsRequired(missing)));
+                }
+            }
+            Ok(())
+        })?;
+        match admission {
             Admission::Durable(receipt) => Ok(Outcome::Durable(receipt)),
             Admission::Pending { .. } => {
                 Err(Failure::Relay(Error::Contract("service injection dependencies")))

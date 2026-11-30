@@ -82,7 +82,7 @@ or `"memory"`).
 - Errors are `{ "kind": "error", "code": … }` with the relay's stable codes
   (`permission_denied`, `invalid_request`, `group_rejected`,
   `storage_unavailable`, …) plus `not_found`, `room_exists`, `room_in_use`,
-  `stale_revision`, `unsupported_format`, `command_budget`,
+  `stale_revision`, `asset_bytes_required`, `unsupported_format`, `command_budget`,
   `command_not_injectable`, `injection_disabled`. No token, path or engine
   payload is echoed.
 
@@ -154,8 +154,9 @@ POST /documents/v1/rooms/notes/injections
   encoding the Wasm bridge uses), restricted to a reviewed allowlist:
   `insert_blocks`, `replace_text_range`, `insert_text`, `delete_text`,
   `set_heading`, `set_block_layout`, `set_task_checked`, `set_code_language`,
-  `set_image_alt`, `delete_block`. All address retained block ids; offsets are
-  UTF-16 decimal strings.
+  `set_image_alt`, `delete_block`. They address retained block IDs. Offsets
+  count UTF-16 code units. `replace_text_range` uses decimal strings in its
+  `anchor` and `focus`, and `insert_text` takes a JSON integer.
 - **Stale refusal**: `baseRevision` must equal the room's current revision.
   Otherwise `409 { "code": "stale_revision", "revision": <current> }` and
   nothing changes. The native `apply_at` repeats the same check on the replica.
@@ -169,6 +170,13 @@ POST /documents/v1/rooms/notes/injections
   validation, budget, durable append + fsync and receipt path as a browser
   submission. Connected editors receive it through the ordinary catch-up
   notification as a remote change; it never enters their Undo history.
+- **Raster availability** for retention-enabled rooms. Upload newly
+  referenced content-addressed rasters through the room's existing asset
+  route before injecting them. If a raster is missing, the server returns
+  `409` with code `asset_bytes_required`, the current revision and the
+  missing `assets` IDs. The batch leaves the document revision unchanged.
+  Re-upload the listed bytes and retry the same revision. The relay checks
+  availability under the room lock used for retention sweeps.
 - **Attribution**: the durable `Commit` record and the receipt's writer belong
   to the configured `servicePrincipal`; the response is `{ "kind":
   "injected", "author", "revision", "receipt" }` (`"unchanged"` for a no-op).

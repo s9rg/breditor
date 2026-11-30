@@ -329,6 +329,126 @@ fn raster_request(accounts: &Accounts, path: &str, body: Body) -> Result<Request
     Ok(request)
 }
 
+#[tokio::test]
+async fn document_retention_requires_expired_raster_bytes_before_injection() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let open = || {
+        DocumentServer::open_with_asset_retention(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        )
+    };
+    let server = open()?;
+    let mut router = server.router();
+    let create = rest_request(
+        &accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("notes", true)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut router, create).await.status(), StatusCode::CREATED);
+
+    let injection_path = "/documents/v1/rooms/notes/injections";
+    let revision =
+        server.with_room("notes", |room| room.document_snapshot("alice")).await?.revision;
+    let initial = rest_request(
+        &accounts,
+        "POST",
+        injection_path,
+        Some("alice"),
+        Body::from(injection(&json!(revision))?.to_string()),
+    )?;
+    let initial = router_call(&mut router, initial).await;
+    assert_eq!(initial.status(), StatusCode::OK);
+    let initial: Value =
+        serde_json::from_slice(&axum::body::to_bytes(initial.into_body(), 4096).await?)?;
+    let revision = &initial["revision"];
+
+    let (asset, bytes) = retention_raster(2)?;
+    let asset_path = format!("/rooms/notes/assets/{asset}");
+    let upload = || raster_request(&accounts, &asset_path, Body::from(bytes.clone()));
+    assert_eq!(router_call(&mut router, upload()?).await.status(), StatusCode::OK);
+    let provider = Arc::new(ContentAddressedServerAssets);
+    let grace = Duration::from_hours(24);
+    let cutoff = SystemTime::now() + 2 * grace;
+    let policy = AssetRetentionPolicy { delete: true, grace, ..AssetRetentionPolicy::default() };
+    let report =
+        server.sweep_room_assets("notes", provider.clone(), policy.clone(), cutoff).await?;
+    assert_eq!(report.deleted.as_slice(), std::slice::from_ref(&asset));
+
+    let commands = vec![
+        Command::InsertBlocks(InsertBlocks {
+            parent: None,
+            before: None,
+            nodes: vec![json!({
+                "kind":"element","type":"breditor/image","entityId":null,
+                "properties":{"breditor/block-id":"portrait","breditor/image-id":"image",
+                    "breditor/asset-id":asset,"breditor/asset-generation":"original",
+                    "breditor/decorative":false,"breditor/alt-text":"Portrait"},
+                "children":[]
+            })],
+        }),
+        Command::InsertText(InsertText {
+            block: "title".into(),
+            offset: 0,
+            text: "Image: ".into(),
+        }),
+    ];
+    let body = json!({"baseRevision":revision,"commands":commands});
+    let inject = || {
+        rest_request(&accounts, "POST", injection_path, Some("alice"), Body::from(body.to_string()))
+    };
+    let log = directory.0.join("notes.log");
+    let exact = fs::read(&log)?;
+    let service_file = directory.0.join("notes.service.json");
+    let saved_writer = fs::read(&service_file)?;
+    let before = server.with_room("notes", |room| room.backup_identity()).await?;
+    let blocked = router_call(&mut router, inject()?).await;
+    let status = blocked.status();
+    let rejected: Value =
+        serde_json::from_slice(&axum::body::to_bytes(blocked.into_body(), 4096).await?)?;
+    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
+    assert_eq!(
+        rejected,
+        json!({"kind":"error","code":"asset_bytes_required","revision":revision,"assets":[asset]})
+    );
+    assert_eq!(fs::read(&log)?, exact);
+    assert_eq!(fs::read(&service_file)?, saved_writer);
+
+    assert_eq!(router_call(&mut router, upload()?).await.status(), StatusCode::OK);
+    let accepted = router_call(&mut router, inject()?).await;
+    let status = accepted.status();
+    let accepted: Value =
+        serde_json::from_slice(&axum::body::to_bytes(accepted.into_body(), 4096).await?)?;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["kind"], "injected");
+    assert_ne!(&accepted["revision"], revision);
+    assert_eq!(accepted["receipt"]["receipt"]["writer"], initial["receipt"]["receipt"]["writer"]);
+    assert_eq!(router_call(&mut router, inject()?).await.status(), StatusCode::CONFLICT);
+    let after = server.with_room("notes", |room| room.backup_identity()).await?;
+    assert_eq!(after.records, before.records + 1);
+    let snapshot = server.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    drop(router);
+    drop(server);
+
+    let cold = open()?;
+    let snapshot_after = cold.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    assert_eq!(snapshot_after.revision, snapshot.revision);
+    assert_eq!(snapshot_after.document, snapshot.document);
+    let report = cold.sweep_room_assets("notes", provider, policy, cutoff).await?;
+    assert_eq!(report.referenced, 1);
+    assert!(report.deleted.is_empty());
+    let mut request = rest_request(&accounts, "GET", &asset_path, Some("alice"), Body::empty())?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    let retained = router_call(&mut cold.router(), request).await;
+    assert_eq!(retained.status(), StatusCode::OK);
+    assert_eq!(axum::body::to_bytes(retained.into_body(), 4096).await?, bytes);
+    Ok(())
+}
+
 struct PausedSweep {
     entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     resume: Mutex<std::sync::mpsc::Receiver<()>>,
