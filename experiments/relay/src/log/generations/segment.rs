@@ -1,4 +1,5 @@
 //! A separately selected, checkpoint-backed writable WAL segment.
+mod prune;
 mod restore;
 use super::{
     directory::{Directory, DirectoryWitness},
@@ -9,6 +10,7 @@ use super::{
     state::Generations,
 };
 use crate::{Error, RelaySegmentBaseFile, Result, log::Log};
+pub use prune::ServerSealedWalPruning;
 use restore::{initial_segment, write_segment_root};
 use serde::{Deserialize, Serialize};
 use std::{

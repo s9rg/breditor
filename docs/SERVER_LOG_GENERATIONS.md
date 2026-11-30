@@ -664,6 +664,19 @@ replaying the last segment. While serving, all earlier markers and artifacts
 remain under custody checks. Asset reference reads walk every archived
 record and the writable suffix in order.
 
+A local successor can reclaim its immediate predecessor's sealed WALs after
+opening from the complete compacted checkpoint. Capture the compactable
+history, keep an independent recovery copy, and retain the exact base identity
+separately. Use `RelaySegmentBaseFile::open_compacted_checkpoint` and release
+the predecessor's lock. Then call `Room::prune_relay_predecessor_wals` as the
+room owner with the same predecessor directory and named checkpoint. It
+verifies the handoff and all remaining sealed WAL representations before
+unlinking those files, including packed or archived copies. A retry skips
+files already removed. Keep the predecessor directory, its control files and
+last active WAL, the successor directory, the checkpoint and any selected
+earlier inputs. Cold recovery reads the selected checkpoint and the writable
+suffix. This maintenance applies to local directory handoffs.
+
 A fresh-host restore can use those portable pieces with the exact raster
 archive and an independently retained whole-room identity. Legacy archive
 readers refuse a linked suffix as a complete backup.

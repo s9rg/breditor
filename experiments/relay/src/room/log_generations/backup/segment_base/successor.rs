@@ -1,7 +1,10 @@
 //! Stage an empty WAL and durably fence its exact source before allowing writes.
 use super::RelaySegmentBaseFile;
-use crate::{Error, Recovery, Result, Room, log::Log};
-use std::{cell::Cell, path::Path, sync::Arc};
+use crate::{
+    Error, Recovery, Result, Room, ServerSealedWalPruning,
+    log::{Log, generations::GenerationFileWitness},
+};
+use std::{cell::Cell, fs::File, path::Path, sync::Arc};
 
 impl Room {
     /// Move the native append owner to a new, absent directory with a fresh physical WAL budget.
@@ -60,6 +63,47 @@ impl Room {
         let custody = self.log.commit_segment(&target, manifest, base)?;
         let (log, recovery) = Log::open_segment_directory(target, custody)?;
         Self::replay_relay_segment(log, recovery, observed, false).map(|(room, _)| room)
+    }
+
+    /// Remove sealed WALs from the immediate predecessor of this local writable successor.
+    /// The selected handoff, predecessor control files and last active WAL remain in place.
+    /// Supply the durable, named checkpoint from which this successor was opened. Persist
+    /// its original selection and keep an independent recovery copy before calling.
+    ///
+    /// A retry can finish after an interrupted removal. Authenticate the owner before calling.
+    ///
+    /// # Errors
+    /// Refuses a competing owner, a different predecessor, a changed or non-standalone
+    /// checkpoint, changed WAL content and uncertain durable storage.
+    pub fn prune_relay_predecessor_wals(
+        &mut self,
+        principal: &str,
+        predecessor: &Path,
+        checkpoint: &Path,
+    ) -> Result<ServerSealedWalPruning> {
+        self.recovery_inventory_owner(principal)?;
+        let base = self.log.segment_base().ok_or(Error::NeedsRecovery)?;
+        if base.archive.is_some()
+            || base.retirement.is_some()
+            || !base.checkpoint_encoding()?.has_physical_closure()
+        {
+            return Err(Error::Contract("WAL pruning requires a standalone compacted checkpoint"));
+        }
+        let parent = checkpoint
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .canonicalize()?;
+        let path =
+            parent.join(checkpoint.file_name().ok_or(Error::Contract("checkpoint file name"))?);
+        let file = File::open(&path)?;
+        let witness = GenerationFileWitness::of(&file)?;
+        let input = &base.stored_checkpoint()?.input.input;
+        let guard = || input.check_named(&witness, &path);
+        guard()?;
+        file.sync_all()?;
+        File::open(parent)?.sync_all()?;
+        self.log.prune_relay_predecessor_wals(predecessor, guard)
     }
 
     /// Open the successor selected by the original directory's sync'd handoff marker.

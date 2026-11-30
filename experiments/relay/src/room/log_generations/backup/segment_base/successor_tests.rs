@@ -279,3 +279,141 @@ fn repeatable_segment_handoff_rejects_skipped_links_and_retains_old_marker_and_a
     assert!(Room::open_relay_segment_chain(&[&first, &second, &third], base).is_err());
     Ok(())
 }
+
+#[test]
+#[cfg(unix)]
+#[expect(clippy::too_many_lines, reason = "Keep the destructive recovery scenario in order")]
+fn checkpointed_successor_prunes_only_admitted_sealed_wals_and_recovers_without_them() -> TestResult
+{
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let (files, mut original, profile) = setup_profile(3, true, true)?;
+    let source = files.room();
+    let target = files.recovery();
+    let parent = source.parent().ok_or("fixture directory")?;
+    original.grant("owner", "alice", Some(Role::Editor))?;
+    let registration = original.register("alice")?;
+    let mut author = profile.join_frame(
+        "room".into(),
+        registration.lease.writer.clone(),
+        &original.catchup("alice")?,
+    )?;
+    author.apply(vec![Command::InsertText(InsertText {
+        block: "p".into(),
+        offset: 0,
+        text: "Retained across pruning ".into(),
+    })])?;
+    let groups: serde_json::Value =
+        serde_json::from_str(&author.writer_groups_v2_guarded(&author.observe()?, "0")?)?;
+    let frame = groups["groups"][0].as_str().ok_or("original frame")?;
+    let Admission::Durable(first) = original.admit("alice", &registration.lease, frame)? else {
+        return Err("missing original receipt".into());
+    };
+    original.rotate_log_generation("owner", "two")?;
+    assert!(original.pack_sealed_wal("owner", "root")?.packed);
+    let materialized = original.materialize_relay_checkpoint("owner")?;
+    original.archive_sealed_wal("owner", &materialized, "root")?;
+    original.grant("owner", "predecessor-reader", Some(Role::Reader))?;
+    let predecessor_cut = original.log_generation_descriptor("owner")?;
+
+    let backup_path = parent.join("pruning.archive");
+    let checkpoint_path = parent.join("pruning.checkpoint");
+    let identity = {
+        let mut backup = fs::File::create_new(&backup_path)?;
+        let mut checkpoint = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&checkpoint_path)?;
+        let identity = original.write_relay_segment_base_with_compactable_history(
+            "owner",
+            &mut backup,
+            &mut checkpoint,
+        )?;
+        backup.sync_all()?;
+        checkpoint.sync_all()?;
+        identity
+    };
+    let base = || {
+        RelaySegmentBaseFile::open_compacted_checkpoint(
+            fs::File::open(&checkpoint_path)?,
+            &identity,
+            None,
+        )
+    };
+    let mut room =
+        original.continue_into_relay_segment("owner", &target, Arc::new(base()?), "successor")?;
+    assert!(matches!(
+        room.prune_relay_predecessor_wals("alice", &source, &checkpoint_path),
+        Err(Error::Permission)
+    ));
+    assert!(matches!(
+        room.prune_relay_predecessor_wals("owner", &source, &checkpoint_path),
+        Err(Error::Locked)
+    ));
+    drop(original);
+    fs::remove_file(&backup_path)?;
+
+    let raw = source.join(test_wal_name("one"));
+    let active = source.join(test_wal_name("two"));
+    let packed = source.join(".sealed-wals").join(test_wal_name("root"));
+    let duplicate = source.join(test_wal_name("root"));
+    let marker = fs::read(source.join(".segment-successor.json"))?;
+    let old_active = fs::read(&active)?;
+    let raw_bytes = fs::read(&raw)?;
+    let packed_len = fs::metadata(&packed)?.len();
+    fs::hard_link(&packed, &duplicate)?;
+
+    // An independently copied checkpoint cannot replace the one selected by the open room.
+    let copy = parent.join("copy.checkpoint");
+    fs::copy(&checkpoint_path, &copy)?;
+    assert!(room.prune_relay_predecessor_wals("owner", &source, &copy).is_err());
+    let (foreign_files, foreign, _) = setup_profile(3, true, true)?;
+    drop(foreign);
+    assert!(
+        room.prune_relay_predecessor_wals("owner", &foreign_files.room(), &checkpoint_path)
+            .is_err()
+    );
+    let mut bad = raw_bytes.clone();
+    bad[9] ^= 1;
+    fs::write(&raw, bad)?;
+    assert!(room.prune_relay_predecessor_wals("owner", &source, &checkpoint_path).is_err());
+    assert!(packed.exists() && duplicate.exists() && raw.exists());
+    fs::write(&raw, &raw_bytes)?;
+
+    let report = room.prune_relay_predecessor_wals("owner", &source, &checkpoint_path)?;
+    assert_eq!(report.files, 3);
+    assert_eq!(report.stored_bytes, packed_len + raw_bytes.len() as u64);
+    assert!(!packed.exists() && !duplicate.exists() && !raw.exists());
+    assert_eq!(fs::read(&active)?, old_active);
+    assert_eq!(fs::read(source.join(".segment-successor.json"))?, marker);
+    assert_eq!(
+        room.prune_relay_predecessor_wals("owner", &source, &checkpoint_path)?,
+        crate::ServerSealedWalPruning::default()
+    );
+    assert!(Room::open_log_generations(&source).is_err());
+    assert_eq!(
+        room.log_generation_descriptor("owner")?.next_sequence,
+        predecessor_cut.next_sequence
+    );
+
+    room.grant("owner", "successor-reader", Some(Role::Reader))?;
+    let snapshot = room.catchup("owner")?;
+    drop(room);
+    let (mut room, recovery) =
+        Room::open_relay_segment_successor(&source, &target, Arc::new(base()?))?;
+    assert_eq!(recovery.truncated_bytes, 0);
+    assert_eq!(room.catchup("owner")?, snapshot);
+    let lease = room.resume("alice", &registration.lease.writer, &registration.credential)?;
+    let Admission::Durable(retry) = room.admit("alice", &lease, frame)? else {
+        return Err("missing receipt after cold recovery".into());
+    };
+    assert_eq!(retry, crate::DurableReceipt { duplicate: true, ..first.clone() });
+    assert!(author.undo()?);
+    send(&mut room, &author, &lease, &first.receipt.through)?;
+    assert_eq!(
+        profile.join_frame("room".into(), "900".into(), &room.catchup("owner")?)?.document_json(),
+        author.document_json()
+    );
+    Ok(())
+}

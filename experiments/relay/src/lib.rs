@@ -20,7 +20,7 @@ pub mod server;
 pub use access::Role;
 pub use log::generations::{
     ServerLogGenerationDescriptor, ServerLogGenerationOptions, ServerLogGenerationReceipt,
-    ServerSealedWalArchive, ServerSealedWalPacking,
+    ServerSealedWalArchive, ServerSealedWalPacking, ServerSealedWalPruning,
 };
 pub use log::{ServerLogAllowance, ServerLogRotationCapacity, ServerLogStorageCapacity};
 pub use presence::PresencePeer;
