@@ -324,7 +324,8 @@ come from the catalog's `controls` entries. Chrome elements take the catalog's
 - The external toolbar container is covered by
   `packages/breditor-editor/tests/external_toolbar_contract.test.ts` (local and
   shared), `external_toolbar_react.test.tsx` and the real Rust/Wasm check
-  `experiments/rich-browser/external-toolbar.spec.mjs`. Alt+F9 and Alt+0 are
+  `experiments/rich-browser/external-toolbar.spec.mjs`, with its two-writer
+  counterpart `experiments/shared-browser/external-toolbar.spec.mjs`. Alt+F9 and Alt+0 are
   listened for on the editor root, so they do not fire while focus is in an
   external toolbar (Alt+F10 / Escape go back first). A container inside a shadow
   root needs the toolbar styles in that shadow root.

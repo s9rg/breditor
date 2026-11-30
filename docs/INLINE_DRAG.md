@@ -27,7 +27,8 @@ it never takes focus or pointer events. Its position comes from
 `document.caretPositionFromPoint` (or `caretRangeFromPoint`), mapped through the same DOM
 projection as the selection (`richTextDropPoint`). A point over a mention chip snaps to the
 chip's nearer edge. Other non-editable islands, such as images and task checkboxes, are not
-targets.
+targets. The nearest `contenteditable` ancestor decides, so editable text nested inside an
+island (an image caption inside its non-editable figure) is a target like any other text.
 
 The cursor has `data-state="valid" | "invalid"` and, over a refused target,
 `data-drop-rejected="<reason>"`. Theme it with `--breditor-drop-color` and
@@ -115,7 +116,11 @@ The rich browser spec `experiments/rich-browser/text-drag.spec.mjs` drives real 
 against the release Wasm owner in Chromium, Firefox and WebKit (Playwright's builds): a
 move with one Undo step, a modifier copy, and a refused drop into the source. Chromium on
 macOS starts a text-selection drag only after the press is held briefly, so the spec waits
-before moving. No engine needed a fallback. Native Safari, touch-initiated drag (iPadOS
+before moving. No engine needed a fallback. The shared browser spec
+`experiments/shared-browser/text-drag.spec.mjs` drives the same real drags against two
+shared Rust/Wasm writers in the same three engines: a move into an image caption converges on
+both peers and one writer-local Undo reverts it, a drag in the second writer keeps the
+peer's concurrent edit through its Undo, and a drop into the source publishes nothing. Native Safari, touch-initiated drag (iPadOS
 and Android) and assistive-technology drag were not tested.
 
 ## Not covered
