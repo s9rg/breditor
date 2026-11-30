@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {requireClipboardInterchange,readClipboardInput,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,RICH_CLIPBOARD_MIME,type RichClipboardInterchange} from "../../breditor-experimental-rich-content/src/clipboard_interchange.js";
 import {clipboardInterchangeOptions} from "../src/clipboard_interchange.js";
+import {createRichInterchange,type InterchangeOwner} from "../../breditor-interchange/src/index.js";
 const transfer={format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:'{"kind":"flow"}',plainText:"native text"} as const;
 const notices=[{code:"unsupported-style",count:2,effect:"loss"}] as const;
 function adapter():RichClipboardInterchange{return{importHtml:vi.fn(()=>({ok:true,value:transfer,losses:notices})),importMarkdown:vi.fn(()=>({ok:true,value:transfer,losses:[]})),exportHtml:vi.fn(()=>({ok:true,value:"<p>native text</p>",losses:[]})),exportMarkdown:vi.fn(()=>({ok:true,value:"native text",losses:notices}))};}
@@ -13,6 +14,20 @@ describe("explicit clipboard interchange port (routing only, not native content 
  it("accepts explicit Markdown MIME",()=>{const a=adapter();expect(readClipboardInput(data(new Map([["text/markdown","# Title"]])),a,false).fragment).toBe(transfer.structuredJson);expect(a.importMarkdown).toHaveBeenCalledWith("# Title",{kind:"auto"});});
  for(const kind of [RICH_CLIPBOARD_MIME,"text/html","text/markdown"])it(`refuses advertised empty ${kind} without plain fallback`,()=>{expect(()=>readClipboardInput(data(new Map([[kind,""],["text/plain","must not delete"]])),adapter(),false)).toThrow(/empty/);});
  it("does not expose source/parser error details or retry lower formats",()=>{const a=adapter();a.importHtml=vi.fn(()=>({ok:false,error:"secret source URL",losses:[]}));expect(()=>readClipboardInput(data(new Map([["text/html","secret source"],["text/markdown","fallback"],["text/plain","fallback"]])),a,false)).toThrow("Clipboard html conversion was rejected");expect(a.importMarkdown).not.toHaveBeenCalled();});
+ it("says when foreign content had nothing to insert instead of calling it rejected",()=>{
+  const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,admitClipboardRoot:(kind,root)=>({format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:root,plainText:""}),validateClipboard:()=>{throw Error("unused");}};
+  const real=createRichInterchange(owner),port:RichClipboardInterchange={importHtml:real.importHtml,importMarkdown:real.importMarkdown,exportHtml:real.exportHtml,exportMarkdown:real.exportMarkdown};
+  // A stylesheet hiding `body` hides everything, exactly like `<p hidden>`: nothing to insert, not a rejection.
+  for(const html of ["<style>body{display:none}</style><p>Hi</p>","<p hidden>Hi</p>"]){
+   const read=()=>readClipboardInput(data(new Map([["text/html",html],["text/plain","Hi"]])),port,false);
+   expect(read).toThrow("Clipboard html had nothing to insert: all of its content is hidden or removed");expect(read).not.toThrow(/rejected/);
+  }
+  // A stylesheet hiding some elements keeps the rest; the consumed <style> itself is not a loss.
+  const partial=readClipboardInput(data(new Map([["text/html","<style>p{display:none}</style><p>Hi</p><h1>X</h1>"]])),port,false);
+  expect(partial.fragment).toContain('"text":"X"');expect(partial.fragment).not.toContain('"text":"Hi"');expect(partial.formats[0]?.losses).toEqual([{code:"removed-content",count:1,effect:"loss"}]);
+  const limited=adapter();limited.importHtml=vi.fn(()=>({ok:false,error:"resource-limit",losses:[]}));
+  expect(()=>readClipboardInput(data(new Map([["text/html","<p>x</p>"]])),limited,false)).toThrow("Clipboard html exceeded an import size limit");
+ });
  it("bounds adapter reports and UTF-8 input/output before native mutation",()=>{for(const bad of [{code:"raw source text",count:1,effect:"loss"},{code:"valid",count:0,effect:"loss"},{code:"valid",count:1,effect:"unknown"}]){const a=adapter();a.importHtml=()=>({ok:true,value:transfer,losses:[bad as never]});expect(()=>readClipboardInput(data(new Map([["text/html","source"]])),a,false)).toThrow(/report was invalid/);}const a=adapter();a.exportHtml=()=>({ok:true,value:"x".repeat(1024*1024+1),losses:[]});expect(()=>exportClipboard("opaque",a)).toThrow(/budget/);expect(()=>readClipboardInput(data(new Map([["text/html","日".repeat(350000)]])),a,false)).toThrow(/budget/);expect(a.importHtml).not.toHaveBeenCalled();});
  it("prepares both outbound formats before any clipboard writes",()=>{const a=adapter(),d=data();a.exportMarkdown=()=>({ok:false,error:"failed",losses:[]});expect(()=>exportClipboard("native",a)).toThrow(/rejected/);expect(d.setData).not.toHaveBeenCalled();});
  for(const kind of ["text/plain",RICH_CLIPBOARD_MIME,"text/html","text/markdown"])it(`requires retention of opted-in ${kind}`,()=>{const extra=exportClipboard("native",adapter());expect(()=>writeClipboard(data(new Map(),kind),"text","native",extra,false)).toThrow(/nothing was cut/);});

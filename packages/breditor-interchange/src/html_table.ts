@@ -1,4 +1,4 @@
-import {fail,limits} from "./budget.js";
+import {fail,failLimit,limits} from "./budget.js";
 import {attribute,isElement,plainText,type HtmlElement} from "./html_tree.js";
 import type {HtmlConversion} from "./html_import.js";
 import type {StyleState} from "./html_style.js";
@@ -23,7 +23,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
     const width=pixels(raw);if(width===null)c.b.loss("table-width");return width;
   };
   const addWidth=(rawSpan:string|undefined,width:number|null|undefined)=>{
-    const count=span(rawSpan,limits.columns);if(colWidths.length+count>limits.columns)fail("resource-limit");
+    const count=span(rawSpan,limits.columns);if(colWidths.length+count>limits.columns)failLimit("tableColumns");
     for(let i=0;i<count;i++)colWidths.push(width);
   };
   const addColumns=(parent:HtmlElement)=>{
@@ -47,9 +47,9 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   }
   if(figureCaption)addCaption(figureCaption.node,figureCaption.parent);
   if(!rows.length){c.b.loss("table-geometry");return caption?[...captions,caption]:captions;}
-  if(rows.length>limits.rows)fail("resource-limit");
+  if(rows.length>limits.rows)failLimit("tableRows");
   const tableId=c.b.id(),rowIds=rows.map(()=>c.b.id()),columns:string[]=[],grid:({body:Element[];header:boolean}|undefined)[][]=rows.map(()=>[]),merges:{r:number;c:number;rs:number;cs:number}[]=[];
-  const ensureColumn=(i:number)=>{if(i>=limits.columns||(i+1)*rows.length>limits.cells)fail("resource-limit");while(columns.length<=i)columns.push(c.b.id());};
+  const ensureColumn=(i:number)=>{if(i>=limits.columns)failLimit("tableColumns");if((i+1)*rows.length>limits.cells)failLimit("tableCells");while(columns.length<=i)columns.push(c.b.id());};
   for(const [r,row]of rows.entries()){
     const rowStyle=c.style(row.node,row.state);let column=0;
     for(const cell of row.node.childNodes){
@@ -100,5 +100,5 @@ function tableCaption(c:HtmlConversion,blocks:Element[]):{caption:Element|undefi
   return{caption:undefined,before:blocks};
 }
 function span(value:string|undefined,maximum:number):number {
-  if(value===undefined)return 1;if(!/^\d+$/.test(value))fail("malformed-table");const n=Number(value);if(!Number.isSafeInteger(n)||n<1)fail("malformed-table");if(n>maximum)fail("resource-limit");return n;
+  if(value===undefined)return 1;if(!/^\d+$/.test(value))fail("malformed-table");const n=Number(value);if(!Number.isSafeInteger(n)||n<1)fail("malformed-table");if(n>maximum)failLimit(maximum===limits.columns?"tableColumns":"tableRows");return n;
 }

@@ -3,6 +3,7 @@ import {describe,expect,it} from "vitest";
 import {render} from "../src/render.js";
 import {presentationModel} from "../src/model.js";
 import {legalListMarkers,multiBlockListBackspace,multiBlockListEnter,richLegalListStyles} from "../src/list_structure.js";
+import {bulletListMarker,bulletListMarkers,explicitBulletListMarker} from "../src/list_numbering_presentation.js";
 import {boundaryDelete,enter,listTab,type ActionContext} from "../src/actions.js";
 import type {RichView} from "../src/core.js";
 import {renderStaticDocument} from "../../breditor-editor/src/static_document.js";
@@ -101,5 +102,35 @@ describe("legal multi-level numbering presentation",()=>{
   expect(renderStaticDocument(JSON.parse(legal))).toBe(renderStaticDocument(JSON.parse(legal),{legalListNumbering:false}));
   expect(renderStaticDocument(JSON.parse(legal))).not.toContain("data-rich-legal");
   expect(()=>renderStaticDocument(JSON.parse(legal),{legalListNumbering:1 as unknown as boolean})).toThrow(TypeError);
+ });
+});
+
+// Seven levels: bullets, bullets, numbers, then bullets (one inside a quote, which is not a level).
+const deepBullets=json(ul("b0",[li("i0",p("p0","0"),ul("b1",[li("i1",p("p1","1"),ol("o2",1,[li("i2",p("p2","2"),ul("b3",[li("i3",p("p3","3"),el("blockquote",{"block-id":"q"},[ul("b4",[li("i4",p("p4","4"),ul("b5",[li("i5",p("p5","5"),ul("b6",[li("i6",p("p6","6"))]))]))])]))]))]))]))]),ul("top",[li("t",p("pt","t"))]));
+
+describe("default bullet marker cycle",()=>{
+ it("cycles disc, circle, square by list depth and is explicit only from depth 3",()=>{
+  expect([0,1,2,3,4,5,6].map(bulletListMarker)).toEqual(["disc","circle","square","disc","circle","square","disc"]);
+  expect([0,1,2,3,4,5].map(explicitBulletListMarker)).toEqual([undefined,undefined,undefined,"disc","circle","square"]);
+  expect(bulletListMarkers).toEqual(["disc","circle","square"]);
+  expect(()=>bulletListMarker(-1)).toThrow(TypeError);
+  expect(()=>bulletListMarker(1.5)).toThrow(TypeError);
+ });
+ it("renders the cycle on deep bullet lists, counting numbered lists and ignoring quotes",()=>{
+  const live=document.createElement("div");render(live,model(deepBullets),{});
+  const type=(block:string)=>live.querySelector(`[data-rich-block="${block}"]`)!.getAttribute("type");
+  expect(["b0","b1","b3","b4","b5","b6","top"].map(type)).toEqual([null,null,"disc","circle","square","disc",null]);
+  // An ordered list keeps only its own numbering attributes.
+  expect(type("o2")).toBeNull();
+  // Shallow lists keep exactly the previous output (no attribute at all).
+  const shallow=document.createElement("div");render(shallow,model(multi),{});
+  expect(shallow.querySelector("ul")!.hasAttribute("type")).toBe(false);
+ });
+ it("static rendering has marker parity with the live renderer",()=>{
+  const live=document.createElement("div");render(live,model(deepBullets),{});
+  const host=document.createElement("div");host.innerHTML=renderStaticDocument(JSON.parse(deepBullets),{fragment:true});
+  const read=(root:Element)=>[...root.querySelectorAll("ul")].map(list=>[list.getAttribute("data-rich-block"),list.getAttribute("type")]);
+  expect(read(host)).toEqual(read(live));
+  expect(read(host).filter(([,type])=>type!==null).map(([,type])=>type)).toEqual(["disc","circle","square","disc"]);
  });
 });

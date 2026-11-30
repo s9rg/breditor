@@ -1,7 +1,7 @@
 //! Optional guarded writing reads; original views and command unions stay closed.
 use super::{BreditorRichEditor, BreditorRichObservation, error};
 use crate::BreditorStringResult;
-use breditor_core::codec::encode_rich_writing_tools;
+use breditor_core::codec::{encode_rich_writing_tools, encode_rich_writing_tools_indexed};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 #[wasm_bindgen]
@@ -19,10 +19,13 @@ impl BreditorRichEditor {
     pub fn writing_tools_json(&self, observed: &BreditorRichObservation) -> BreditorStringResult {
         let value = (|| {
             self.inner.check_observation(&observed.inner).map_err(|e| error::session(&e))?;
-            encode_rich_writing_tools(
-                self.inner.state().document(),
-                self.inner.state().revision().get(),
-            )
+            let (document, revision) =
+                (self.inner.state().document(), self.inner.state().revision().get());
+            // Reuse unchanged blocks' segmentation; a busy memo falls back to a full read.
+            match self.writing_index.try_borrow_mut() {
+                Ok(mut index) => encode_rich_writing_tools_indexed(document, revision, &mut index),
+                Err(_) => encode_rich_writing_tools(document, revision),
+            }
             .map_err(|_| error::rejected("breditor_rich.writing_tools_read"))
         })();
         match value {

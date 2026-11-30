@@ -137,13 +137,131 @@ before, so no stored or exchanged Markdown changes meaning for existing hosts,
 and no new dialect version is needed. With the option, a literal is linked only
 when the editor's typed `autolink-v1` rule would link it: the same candidate
 grammar and trailing punctuation, the same `www.` → `https://www.` and empty-path
-repair, and the same canonical `safeLinkV1` target subset as native image links.
+repair, and the same canonical `safeLinkV1` target subset as native image links
+(the one shared link URL policy, [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md); HTML,
+Markdown and DOCX import and export use it too).
 Code spans and blocks, existing links, `<…>` autolinks, image labels, raw `<a>`
 and `<code>` HTML, and literals touching a backslash escape or entity stay text;
 rejected candidates are not notices. Markdown export writes a link whose text is
 its exact target as `<url>` when that re-parses identically and escapes `://` in
 plain text, so export and reimport, with or without the option, are exact. See
 the [package guide](../packages/breditor-interchange/README.md#opt-in-gfm-autolink-literals).
+
+### Markdown contents section
+
+Breditor has no table-of-contents block in the document model. A contents
+list is generated navigation, declared by an export option, as with the
+static HTML `tableOfContents` option and the DOCX `contents` option
+([Document conversion](DOCUMENT_CONVERSION.md#table-of-contents-opt-in)).
+`exportMarkdown(json, {contents})` adds one to Markdown:
+
+```js
+const result = adapter.exportMarkdown(clipboardJson, {
+  contents: {title: 'Contents', minLevel: 2, maxLevel: 3}, // or `true`
+});
+```
+
+`title` defaults to "Table of contents" (1–256 characters, no controls,
+trimmed). `minLevel`/`maxLevel` default to 1 and 6, and `position` may only be
+`"start"`. A malformed value (an unknown key, a level outside 1–6,
+`minLevel > maxLevel`, a blank or over-long title) fails with
+`unsupported-content` before the source is read. This is the code that every
+`RichInterchange` option uses. The DOCX exporter accepts and rejects the same
+`contents` values, but reports `invalid-source` for them. Omitting the option or
+passing `false` leaves the output unchanged, byte for byte.
+
+The section comes before the content. It is the title as a plain paragraph,
+then a `*` bullet list with one `[label](#id)` link per heading in the level
+range. The title is not a heading, so it never shifts heading ids and is not
+listed again after a reimport. The `*` marker keeps the list separate from a
+leading `-` list in the body. A deeper heading nests one step under the
+nearest shallower listed heading, however many levels it skips (the static
+HTML and EPUB nesting). Heading selection and labels follow the static HTML
+contents. Headings are taken in document order, including headings inside
+quotes, lists, sections and table cells. Labels are the heading's direct text,
+trimmed, bounded to 512 UTF-16 units (`…` marks a cut), and "Untitled
+heading" when empty. Labels are escaped plain text, so inline formatting,
+links and code spans are not repeated in the list. At most 512 entries are
+listed. With no heading in range, nothing is added.
+
+The Markdown has no heading ids of its own. Each link targets the id that
+**GitHub** generates for the heading; GitHub is the reference renderer. The
+slug algorithm (`GithubSlugger` in `src/markdown_contents.ts`) is:
+
+1. Take every heading the page renders, in output order. That includes the
+   Markdown headings (`## …`) and the raw `<h1>`–`<h6>` elements in HTML
+   that export keeps for headings it cannot write as Markdown. GitHub slugs
+   raw HTML headings too, even ones that already carry an `id`.
+2. Take each heading's rendered text:
+   - A Markdown heading's text is the text of all its runs, including
+     emphasis, link text (not the URL) and code span content.
+   - A Markdown footnote reference renders as GitHub's own footnote number.
+     GitHub counts only Markdown references, in order of first use, so that
+     number can differ from the `[^N]` label when an earlier reference sits
+     in HTML.
+   - A raw HTML heading's text is its text content as written, including a
+     footnote marker's number and ruby annotation text.
+3. Lowercase it.
+4. Delete every character outside GitHub's `[\p{Word}\- ]`. Onigmo's
+   Unicode `\p{Word}` covers Alphabetic characters (letters, plus letter
+   numbers such as `Ⅻ` and Other_Alphabetic symbols such as `Ⓐ`), marks,
+   decimal digits, connector punctuation (`_`) and the joiners ZWNJ/ZWJ.
+   - Unicode letters stay: `Café déjà vu` → `café-déjà-vu`, `日本語` →
+     `日本語`, `Ⅻ Chapter` → `ⅻ-chapter`.
+   - Punctuation, symbols, emoji and non-decimal numbers go: `C++ & C#` →
+     `c--c`, `🎉 Party!` → `-party`, `½` → ``.
+5. Replace each space with `-`. Runs of spaces are not collapsed.
+6. De-duplicate across all those headings, listed or not.
+   - The second `Notes` is `notes-1` and the third is `notes-2`. An
+     underlined `Notes` (raw `<h2><u>Notes</u></h2>`) followed by `## Notes`
+     gives `notes` and `notes-1`.
+   - A suffix that another heading already produced is skipped: `Intro`,
+     `Intro`, `Intro-1` give `intro`, `intro-1`, `intro-1-1`.
+
+Entries link the generated id, except one case. With a V4 bookmark owner, a
+bookmarked heading's HTML is `<h2 id="bm-<name>">`, which GitHub keeps beside
+the generated id, so its entry links the stable `#bm-<name>`. Its text slug
+still counts for de-duplication: `<h2 id="bm-anchor">Marked</h2>` followed by
+`## Marked` links `#bm-anchor` and `#marked-1`.
+
+Link destinations hold the raw id. CommonMark renderers percent-encode
+non-ASCII characters in `href`, and browsers match the decoded fragment.
+GitHub prefixes generated ids with `user-content-` and resolves plain `#id`
+links to them.
+
+Two kinds of heading are listed as plain, unlinked text, and each reports
+`markdown-feature`:
+
+- An empty or whitespace-only heading, because its generated id is not
+  predictable. It is also kept out of de-duplication.
+- A heading whose slug is empty (only emoji or symbols), because it has no
+  usable fragment.
+
+Other renderers may need their own ids. In that case, leave the option off
+and let the renderer build its contents.
+
+- `rehype-slug` and other `github-slugger` pipelines (remark/rehype, MDX,
+  Docusaurus) de-duplicate the same way. However, `github-slugger` builds its
+  character set from Unicode general categories rather than `\p{Word}`, so
+  rare characters (letter numbers, Other_Alphabetic symbols, joiners) can
+  differ.
+- `rehype-slug` sees raw HTML headings only with `rehype-raw`, and it leaves
+  a heading that already has an `id` unslugged. Either can shift duplicate
+  suffixes after an HTML heading.
+- GitLab's renderer collapses repeated hyphens.
+- Sites with a custom slugify will differ.
+
+**Import does not detect contents.** `importMarkdown` reads a generated
+section back as what it is: a paragraph and a nested bullet list. Nothing
+recognizes or rebuilds a contents block, so a hand-written list of links is
+never mistaken for one, and a document never gains a contents block it did
+not have. The `#id` links follow the ordinary rules. A V4 bookmark owner keeps
+ids in the ASCII bookmark grammar (`#intro`) as internal links, which stay
+unresolved because imported headings have no bookmarks. Every other fragment
+link (all fragment links for other owners, and non-ASCII ids such as
+`#café` for V4 owners) is dropped. Its text is kept and the link reports
+`unsafe-link`. To regenerate the section after
+editing, delete the imported list and export with `contents` again.
 
 HTML inline fragments retain text scope; explicit blocks use flow. Hosts may
 request flow or grid admission explicitly, but native kind/shape checks still
@@ -164,14 +282,16 @@ The two scripts are exclusive in conversion, matching the editor commands
 
 | Direction | Behavior |
 | --- | --- |
-| HTML import | `<sub>`/`<sup>` and `vertical-align: sub\|super` (inline style or a matched stylesheet rule, in cascade order) each set one script and remove the other. Nested scripts resolve innermost-wins: `<sup>a<sub>b</sub></sup>` is `a` superscript, `b` subscript. On one element the style beats the tag. `baseline`, `initial` and `unset` reset to no script; `inherit` restores the parent's script. Other values (`top`, `middle`, lengths) keep the inherited script and report `unsupported-style`. Word desktop `<sub>`/`<sup>` and `MsoFootnoteReference` class rules, Word Online `vertical-align` spans, and Google Docs `vertical-align:sub\|super\|baseline` spans use this same path. |
+| HTML import | `<sub>`/`<sup>` and `vertical-align: sub\|super` (inline style or a matched stylesheet rule, in cascade order) each set one script and remove the other. Nested scripts resolve innermost-wins: `<sup>a<sub>b</sub></sup>` is `a` superscript, `b` subscript. Browsers add a nested shift to its ancestor's, so a script that contradicts or resets an ancestor's script (`b` here, or a `baseline` span inside `<sup>`) reports `style-approximation`; same-script nesting and `inherit` do not. On one element the style beats the tag. `baseline`, `initial` and `unset` reset to no script; `inherit` restores the parent's script. Other values (`top`, `middle`, lengths) keep the inherited script and report `unsupported-style`. Word desktop `<sub>`/`<sup>` and `MsoFootnoteReference` class rules, Word Online `vertical-align` spans, and Google Docs `vertical-align:sub\|super\|baseline` spans use this same path. |
 | HTML export | `<sub>`/`<sup>`. A stored run carrying both literals exports as `<sup>` only, reporting `style-approximation`. A round trip then stays fixed. |
 | Markdown | CommonMark has no script syntax. Export keeps the block as sanitized raw HTML (`<sub>`/`<sup>`, `markdown-feature` compatibility notice). Import reads raw `<sub>`/`<sup>` through the HTML rules above. |
 | DOCX | `w:vertAlign w:val="subscript"\|"superscript"`. A stored conflict writes `superscript` and reports `style-approximation`. |
 | XML | Lossless: each stored literal, including both on one run, is a `breditor:format`. |
 
 Tests: `packages/breditor-interchange/tests/scripts.test.ts` (each direction,
-producer markup, HTML, Markdown and paste-to-DOCX round trips).
+producer markup, HTML, Markdown and paste-to-DOCX round trips, and a
+`vertical-align`-only source that imports as script formats, exports as
+`<sub>`/`<sup>` and re-imports to the same runs).
 
 ### Producer clipboard corpus
 
@@ -358,6 +478,22 @@ not fall through to another representation. Rich/foreign content wins over an
 accompanying image file; file-only insertion retains the explicit asset host.
 Grid selections request native grid admission, rejecting incompatible shapes
 atomically rather than converting them to prose.
+
+A failed conversion leaves the document unchanged and reports one error to the
+status line and `onError`. Two adapter codes get their own wording, and no other
+error detail is shown:
+
+- `empty`: "Clipboard html had nothing to insert: all of its content is hidden
+  or removed". Every element was hidden or removed, for example by
+  `<style>body{display:none}</style>` or `<p hidden>`. The content is not
+  rejected; there is just nothing visible to paste. A stylesheet that hides only
+  some elements (`<style>p{display:none}</style><p>Hi</p><h1>X</h1>`) imports
+  the rest and reports `removed-content`.
+- `resource-limit`: "Clipboard html exceeded an import size limit" (see the
+  package guide's
+  [HTML import resource limits](../packages/breditor-interchange/README.md#html-import-resource-limits)).
+
+Every other failure is "Clipboard html conversion was rejected" (or `markdown`).
 
 Copy/Cut prepares HTML and Markdown before touching the clipboard. It writes
 plain text, the private fragment and both foreign formats, verifying retention

@@ -1,10 +1,10 @@
 use super::{
     RICH_WRITING_MAX_TEXT_BYTES, RichHeadingOutlineEntry, RichWritingCounts, RichWritingError,
-    RichWritingTools,
+    RichWritingTools, counts::DomainCounts,
 };
 use crate::{
     document::{NodeRef, PropertyValue},
-    rich_content::{RichDocument, RichSearchError, ast_properties, search::domains},
+    rich_content::{BlockId, RichDocument, RichSearchError, ast_properties, search::domains},
 };
 
 /// Count accepted text and derive headings without publishing content/UI/history.
@@ -20,6 +20,14 @@ use crate::{
 pub fn inspect_rich_writing_tools(
     document: &RichDocument,
 ) -> Result<RichWritingTools, RichWritingError> {
+    read(document, &mut |_, text| DomainCounts::measure(text))
+}
+
+/// Shared traversal; `measure` supplies the segmentation of one text domain.
+pub(super) fn read(
+    document: &RichDocument,
+    measure: &mut dyn FnMut(&BlockId, &str) -> Result<DomainCounts, RichWritingError>,
+) -> Result<RichWritingTools, RichWritingError> {
     fn mapped(error: RichSearchError) -> RichWritingError {
         match error {
             RichSearchError::DocumentLimit => RichWritingError::DocumentLimit,
@@ -32,13 +40,14 @@ pub fn inspect_rich_writing_tools(
         let text =
             domains::text(document, &block, RICH_WRITING_MAX_TEXT_BYTES - bytes).map_err(mapped)?;
         bytes += text.len();
-        result.counts.add(&text)?;
         let node = document
             .block_path(&block)
             .and_then(|p| document.document().node_at(p).ok())
             .and_then(NodeRef::as_element)
             .ok_or(RichWritingError::Invariant)?;
-        if node.kind().as_str() == "breditor/heading" {
+        let kind = node.kind().as_str();
+        result.counts.add(&measure(&block, &text)?, kind == "breditor/paragraph")?;
+        if kind == "breditor/heading" {
             let level = ast_properties::property(node, "level")
                 .and_then(PropertyValue::as_integer)
                 .and_then(|value| u8::try_from(value.get()).ok())

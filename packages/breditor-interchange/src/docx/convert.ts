@@ -7,7 +7,7 @@
 import {fail,limits} from "../budget.js";
 import {safeUrl} from "../safe_url.js";
 import {isCanonicalLanguageTagV1} from "../language_tag.js";
-import {isImageLinkHrefV1} from "../image_link_href.js";
+import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
 import {mentionUnits,mentionFormat} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
@@ -382,7 +382,7 @@ export class DocxWriter {
     if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
     const href=prop(node,"image-href"),newWindow=prop(node,"image-link-new-window")===true;
     let link:string|null=null;
-    if(href!==undefined){if(isImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
+    if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
     const media=this.#media({asset,generation});
     let content:string;
     if(media){

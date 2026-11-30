@@ -8,13 +8,17 @@ import {
   type BrowserProfileFormatPropertyDescriptor,
 } from "./wasm_profile_descriptor.js";
 import {
+  MAX_SAFE_LINK_HREF_V1_BYTES,
+  canonicalSafeLinkHrefV1 as canonicalSafeLinkHref,
+} from "./safe_link_href.js";
+import {
   MAX_LANGUAGE_TAG_V1_BYTES,
   MIN_LANGUAGE_TAG_V1_BYTES,
-  isCanonicalLanguageTagV1,
+  languageTagDirectionV1,
 } from "./language_tag.js";
 
 /** Exact UTF-8 ceiling accepted by the built-in safe-link policy. */
-export const MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES = 2_048;
+export const MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES = MAX_SAFE_LINK_HREF_V1_BYTES;
 
 /** Exact semantic contract rendered by the built-in safe text-color policy. */
 export const INLINE_FORMAT_SAFE_TEXT_COLOR_V1_FORMAT_KIND =
@@ -104,6 +108,7 @@ const SAFE_INTEGER_TOKEN_POLICY_FIELDS = new WeakMap<
 export interface InlineFormatRenderAttribute {
   readonly name:
     | "data-breditor-integer-token"
+    | "dir"
     | "href"
     | "lang"
     | "rel"
@@ -119,17 +124,10 @@ const MAX_QUALIFIED_NAME_ASCII = 128;
 const ARRAY_IS_ARRAY = Array.isArray;
 const OWN_KEYS = Reflect.ownKeys;
 const GET_OWN_PROPERTY_DESCRIPTOR = Reflect.getOwnPropertyDescriptor;
-const GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
 const APPLY = Reflect.apply;
 const NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
 const OBJECT_IS = Object.is;
 const STRING_CHAR_CODE_AT = String.prototype.charCodeAt;
-const URL_CONSTRUCTOR = URL;
-const URL_PROTOCOL_GETTER = urlGetter("protocol");
-const URL_USERNAME_GETTER = urlGetter("username");
-const URL_PASSWORD_GETTER = urlGetter("password");
-const URL_HOSTNAME_GETTER = urlGetter("hostname");
-const URL_HREF_GETTER = urlGetter("href");
 
 /**
  * Copies an application value into the exact callback-free attribute schema.
@@ -284,10 +282,10 @@ export function inlineFormatRenderAttributePolicyMatchesFormatDescriptor(
  * Resolves one closed policy against projected scalar properties.
  *
  * The text-color policy emits only `style="color:#rrggbb"` derived from an
- * admitted integer; it never consumes CSS text. The link policy admits only
- * absolute credential-free HTTP(S) URLs without control or Unicode
- * whitespace scalars are admitted. Both source and normalized URL must fit 2048
- * UTF-8 bytes. Any absent, duplicate, ill-typed, malformed, or unsafe stored
+ * admitted integer; it never consumes CSS text. The link policy is the one
+ * shared link URL policy, `canonicalSafeLinkHrefV1` in `safe_link_href.ts`
+ * (absolute credential-free HTTP(S) only, mirroring the Rust owner; see
+ * `docs/LINK_URL_POLICY.md`). Any absent, duplicate, ill-typed, malformed, or unsafe stored
  * value yields the shared frozen empty list, so callers create an inert `<a>`.
  * A true new-window flag emits `rel` before `target` in a canonical order.
  * @internal
@@ -303,7 +301,9 @@ export function resolveInlineFormatRenderAttributes(
       const property=ownArrayValue(properties,0);
       if(!hasExactOwnDataKeys(property,["name","value"])||ownDataValue(property,"name")!==languageProperty)return EMPTY_ATTRIBUTES;
       const value=ownDataValue(property,"value");
-      return isCanonicalLanguageTagV1(value)?Object.freeze([Object.freeze({name:"lang" as const,value})]):EMPTY_ATTRIBUTES;
+      const direction=languageTagDirectionV1(value);
+      // `lang` then the derived inline `dir` (docs/RICH_LANGUAGE_V4.md, "Inline direction").
+      return direction===null?EMPTY_ATTRIBUTES:Object.freeze([Object.freeze({name:"lang" as const,value:value as string}),Object.freeze({name:"dir" as const,value:direction})]);
     }
     const scalarStyle=scalarStyleFields(policy);
     if(scalarStyle!==null){
@@ -480,9 +480,9 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
 ): value is readonly InlineFormatRenderAttribute[] {
   try {
     if(safeLanguageTagPropertyName(policy)!==null){
-      if(exactDenseArrayLength(value,1)!==1)return false;
-      const attribute=readExactRenderAttribute(ownArrayValue(value,0));
-      return attribute?.name==="lang"&&isCanonicalLanguageTagV1(attribute.value);
+      if(exactDenseArrayLength(value,2)!==2)return false;
+      const lang=readExactRenderAttribute(ownArrayValue(value,0)),dir=readExactRenderAttribute(ownArrayValue(value,1));
+      return lang?.name==="lang"&&dir?.name==="dir"&&languageTagDirectionV1(lang.value)===dir.value;
     }
     const style=scalarStyleFields(policy);
     if(style!==null){
@@ -760,7 +760,7 @@ function readExactRenderAttribute(
   const name = ownDataValue(value, "name");
   const attributeValue = ownDataValue(value, "value");
   return (name === INLINE_FORMAT_SAFE_INTEGER_TOKEN_V1_ATTRIBUTE ||
-      name === "href" || name === "lang" || name === "rel" || name === "style" ||
+      name === "dir" || name === "href" || name === "lang" || name === "rel" || name === "style" ||
       name === "target") &&
       typeof attributeValue === "string"
     ? { name, value: attributeValue }
@@ -821,179 +821,6 @@ function isBooleanValueType(value: unknown): boolean {
 
 function propertyPresence(value: BrowserProfileFormatPropertyDescriptor): unknown {
   return ownDataValue(value, "presence");
-}
-
-function canonicalSafeLinkHref(value: string): string | null {
-  const sourceBytes = unicodeScalarUtf8Length(value);
-  if (
-    sourceBytes === null ||
-    sourceBytes === 0 ||
-    sourceBytes > MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES ||
-    !rawAbsoluteHttpUrlIsAdmissible(value)
-  ) {
-    return null;
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL_CONSTRUCTOR(value);
-  } catch {
-    return null;
-  }
-  const protocol = readUrlString(URL_PROTOCOL_GETTER, parsed);
-  const username = readUrlString(URL_USERNAME_GETTER, parsed);
-  const password = readUrlString(URL_PASSWORD_GETTER, parsed);
-  const hostname = readUrlString(URL_HOSTNAME_GETTER, parsed);
-  const canonical = readUrlString(URL_HREF_GETTER, parsed);
-  if (
-    (protocol !== "http:" && protocol !== "https:") ||
-    username !== "" ||
-    password !== "" ||
-    hostname === "" ||
-    canonical === null
-  ) {
-    return null;
-  }
-  const canonicalBytes = unicodeScalarUtf8Length(canonical);
-  return canonicalBytes !== null &&
-      canonicalBytes <= MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES
-    ? canonical
-    : null;
-}
-
-/**
- * Rejects ambiguous special-URL spellings before invoking the URL parser.
- *
- * WHATWG parsers intentionally repair inputs such as excess slashes and
- * backslashes. That behavior is useful for navigation but is too permissive
- * for a security boundary. The raw spelling must therefore contain exactly
- * `http://` or `https://`, followed immediately by a non-empty visible-ASCII
- * authority. Raw credentials, percent escapes in the authority, and every
- * backslash are rejected even if parsing would later erase or reinterpret
- * them. Internationalized host names remain available through their explicit
- * ASCII-compatible (`xn--`) spelling.
- */
-function rawAbsoluteHttpUrlIsAdmissible(value: string): boolean {
-  const authorityStart = rawHttpAuthorityStart(value);
-  if (authorityStart === null || authorityStart >= value.length) return false;
-
-  let authorityLength = 0;
-  let insideAuthority = true;
-  for (let index = authorityStart; index < value.length; index += 1) {
-    const unit = stringCharCodeAt(value, index);
-    if (unit === 0x5c || isControlOrUnicodeWhitespace(unit)) return false;
-    if (
-      insideAuthority &&
-      (unit === 0x2f || unit === 0x3f || unit === 0x23)
-    ) {
-      if (authorityLength === 0) return false;
-      insideAuthority = false;
-      continue;
-    }
-    if (insideAuthority) {
-      if (unit > 0x7e || unit === 0x25 || unit === 0x40) return false;
-      authorityLength += 1;
-    }
-  }
-  return authorityLength > 0;
-}
-
-function rawHttpAuthorityStart(value: string): 7 | 8 | null {
-  if (
-    value.length >= 7 &&
-    asciiUnitEqualsIgnoreCase(stringCharCodeAt(value, 0), 0x68) &&
-    asciiUnitEqualsIgnoreCase(stringCharCodeAt(value, 1), 0x74) &&
-    asciiUnitEqualsIgnoreCase(stringCharCodeAt(value, 2), 0x74) &&
-    asciiUnitEqualsIgnoreCase(stringCharCodeAt(value, 3), 0x70)
-  ) {
-    if (
-      stringCharCodeAt(value, 4) === 0x3a &&
-      stringCharCodeAt(value, 5) === 0x2f &&
-      stringCharCodeAt(value, 6) === 0x2f
-    ) {
-      return 7;
-    }
-    if (
-      asciiUnitEqualsIgnoreCase(stringCharCodeAt(value, 4), 0x73) &&
-      value.length >= 8 &&
-      stringCharCodeAt(value, 5) === 0x3a &&
-      stringCharCodeAt(value, 6) === 0x2f &&
-      stringCharCodeAt(value, 7) === 0x2f
-    ) {
-      return 8;
-    }
-  }
-  return null;
-}
-
-function asciiUnitEqualsIgnoreCase(unit: number, lowercase: number): boolean {
-  return unit === lowercase || unit === lowercase - 0x20;
-}
-
-function isControlOrUnicodeWhitespace(unit: number): boolean {
-  return unit <= 0x20 ||
-    (unit >= 0x7f && unit <= 0x9f) ||
-    unit === 0x00a0 ||
-    unit === 0x1680 ||
-    (unit >= 0x2000 && unit <= 0x200a) ||
-    unit === 0x2028 ||
-    unit === 0x2029 ||
-    unit === 0x202f ||
-    unit === 0x205f ||
-    unit === 0x3000;
-}
-
-type UrlGetter = (this: URL) => unknown;
-
-function urlGetter(name: string): UrlGetter | null {
-  try {
-    let current: object | null = URL_CONSTRUCTOR.prototype;
-    for (let depth = 0; depth < 4 && current !== null; depth += 1) {
-      const descriptor = GET_OWN_PROPERTY_DESCRIPTOR(current, name);
-      if (typeof descriptor?.get === "function") {
-        return descriptor.get as UrlGetter;
-      }
-      current = GET_PROTOTYPE_OF(current);
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function readUrlString(getter: UrlGetter | null, value: URL): string | null {
-  if (getter === null) return null;
-  try {
-    const candidate = APPLY(getter, value, []);
-    return typeof candidate === "string" ? candidate : null;
-  } catch {
-    return null;
-  }
-}
-
-function unicodeScalarUtf8Length(value: string): number | null {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const unit = stringCharCodeAt(value, index);
-    if (unit <= 0x7f) {
-      bytes += 1;
-    } else if (unit <= 0x7ff) {
-      bytes += 2;
-    } else if (unit >= 0xd800 && unit <= 0xdbff) {
-      const trailing = stringCharCodeAt(value, index + 1);
-      if (!Number.isInteger(trailing) || trailing < 0xdc00 || trailing > 0xdfff) {
-        return null;
-      }
-      bytes += 4;
-      index += 1;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      return null;
-    } else {
-      bytes += 3;
-    }
-    if (bytes > MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES) return bytes;
-  }
-  return bytes;
 }
 
 function stringCharCodeAt(value: string, index: number): number {
