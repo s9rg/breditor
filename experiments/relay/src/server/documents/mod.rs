@@ -55,6 +55,7 @@ struct Inner {
     authentication: Arc<Authentication>,
     config: DocumentServerConfiguration,
     rooms: RwLock<BTreeMap<String, Entry>>,
+    creation: Mutex<()>,
     webhooks: webhooks::Webhooks,
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
@@ -90,6 +91,20 @@ fn code(status: StatusCode, code: &str) -> Response {
 }
 fn failure(error: &Error) -> Response {
     http::failure(error)
+}
+
+enum RoomWorkFailure {
+    Native(Error),
+    Deadline,
+}
+
+impl IntoResponse for RoomWorkFailure {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Native(error) => failure(&error),
+            Self::Deadline => code(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
+        }
+    }
 }
 
 impl DocumentServer {
@@ -142,6 +157,7 @@ impl DocumentServer {
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
+                creation: Mutex::new(()),
                 record_admissions,
             }),
         };
@@ -264,7 +280,7 @@ impl DocumentServer {
     fn admit(
         &self,
         headers: &HeaderMap,
-    ) -> std::result::Result<(String, OwnedSemaphorePermit), Response> {
+    ) -> std::result::Result<(String, Arc<OwnedSemaphorePermit>), Response> {
         if headers.get("origin").is_some_and(|origin| {
             origin.to_str().map_or(true, |o| !self.inner.authentication.origin(o))
         }) {
@@ -278,7 +294,7 @@ impl DocumentServer {
             .clone()
             .try_acquire_owned()
             .map_err(|_| code(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
-        Ok((principal, permit))
+        Ok((principal, Arc::new(permit)))
     }
     async fn read_body(&self, request: Request) -> std::result::Result<Bytes, Response> {
         // Keep Axum's route byte limit, and start collecting only after admission.
@@ -296,13 +312,15 @@ impl DocumentServer {
     async fn run<T: Send + 'static>(
         &self,
         host: &Host,
+        permit: &Arc<OwnedSemaphorePermit>,
         f: impl FnOnce(&mut Room) -> Result<T> + Send + 'static,
-    ) -> std::result::Result<T, Response> {
-        match tokio::time::timeout(self.inner.config.limits.deadline, host.transaction(f)).await {
-            Ok(Ok(value)) => Ok(value),
-            Ok(Err(error)) => Err(failure(&error)),
-            Err(_) => Err(code(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded")),
-        }
+    ) -> std::result::Result<T, RoomWorkFailure> {
+        // The client can leave while blocking work is still waiting for the room or syncing disk.
+        let work = host.transaction_with_permit(Some(permit.clone()), f);
+        tokio::time::timeout(self.inner.config.limits.deadline, work)
+            .await
+            .map_err(|_| RoomWorkFailure::Deadline)?
+            .map_err(RoomWorkFailure::Native)
     }
 }
 
@@ -368,13 +386,13 @@ macro_rules! ran {
     ($value:expr) => {
         match $value {
             Ok(value) => value,
-            Err(response) => return response,
+            Err(error) => return error.into_response(),
         }
     };
 }
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let entries: Vec<(String, Entry)> = server
         .inner
         .rooms
@@ -390,8 +408,8 @@ async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Respo
     let mut rooms = Vec::new();
     for (name, entry) in entries {
         let p = principal.clone();
-        let result = server.run(&entry.host, move |room| Ok(room.account_role(&p))).await;
-        if !entry.serving() {
+        let result = server.run(&entry.host, &permit, move |room| Ok(room.account_role(&p))).await;
+        if !entry.serving() && !matches!(result, Err(RoomWorkFailure::Deadline)) {
             continue;
         }
         let role = ran!(result);
@@ -414,7 +432,7 @@ async fn snapshot(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     match query(&uri, "format").as_deref() {
         None | Some("json") => {}
         // HTML/Markdown export is the TypeScript interchange package's job, run by the caller
@@ -422,8 +440,9 @@ async fn snapshot(
         Some(_) => return code(StatusCode::NOT_ACCEPTABLE, "unsupported_format"),
     }
     let entry = room!(server, name);
-    let snapshot =
-        ran!(server.run(&entry.host, move |room| room.document_snapshot(&principal)).await);
+    let snapshot = ran!(
+        server.run(&entry.host, &permit, move |room| room.document_snapshot(&principal)).await
+    );
     let document: Value = match serde_json::from_str(&snapshot.document) {
         Ok(document) => document,
         Err(error) => return failure(&error.into()),
@@ -463,12 +482,60 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
         _ => Err(Error::Contract("rich language version")),
     }
 }
+
+fn persist_room(
+    server: &DocumentServer,
+    request: CreateRequest,
+    owner: &str,
+) -> std::result::Result<(String, Option<String>), Response> {
+    // Keep the namespace and room-count checks coupled to durable creation and registration.
+    let _creation = server.inner.creation.lock().map_err(|_| failure(&Error::NeedsRecovery))?;
+    let (occupied, at_capacity) = {
+        let rooms = server.inner.rooms.read().map_err(|_| failure(&Error::NeedsRecovery))?;
+        (rooms.contains_key(&request.room), rooms.len() >= server.inner.config.limits.max_rooms)
+    };
+    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
+    let service_state = server.service_state(&request.room);
+    // Require an absent destination so an incomplete archive or create cannot lend its files.
+    let present = [&log, &assets, &service_state]
+        .into_iter()
+        .try_fold(false, |present, path| {
+            std::fs::symlink_metadata(path).map(|_| true).or_else(|error| {
+                if error.kind() == std::io::ErrorKind::NotFound { Ok(present) } else { Err(error) }
+            })
+        })
+        .map_err(|error| failure(&error.into()))?;
+    if occupied || present {
+        return Err(code(StatusCode::CONFLICT, "room_exists"));
+    }
+    if at_capacity {
+        return Err(code(StatusCode::INSUFFICIENT_STORAGE, "room_budget"));
+    }
+    let service = if request.service_access {
+        match (&server.inner.config.service_principal, server.inner.config.injection) {
+            (Some(service), true) => Some(service.as_str()),
+            _ => return Err(code(StatusCode::BAD_REQUEST, "injection_disabled")),
+        }
+    } else {
+        None
+    };
+    let mut room = create_room(&log, &request, owner).map_err(|error| failure(&error))?;
+    if let Some(service) = service {
+        room.grant(owner, service, Some(Role::Editor)).map_err(|error| failure(&error))?;
+    }
+    let assets =
+        AssetStore::open(&assets, room.asset_binding()).map_err(|error| failure(&error))?;
+    let revision = room.document_revision().ok();
+    server.insert(&request.room, room, assets).map_err(|error| failure(&error))?;
+    Ok((request.room, revision))
+}
+
 async fn create(
     State(server): State<DocumentServer>,
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     if !server.inner.config.creators.contains(&principal) {
         return failure(&Error::Permission);
     }
@@ -480,60 +547,32 @@ async fn create(
     if !valid_name(&request.room) {
         return code(StatusCode::BAD_REQUEST, "invalid_room_name");
     }
-    let occupied = match server.inner.rooms.read() {
-        Ok(rooms) => rooms.contains_key(&request.room),
-        Err(_) => return failure(&Error::NeedsRecovery),
-    };
-    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
-    let service_state = server.service_state(&request.room);
-    // A previous archive or create can leave assets or service state after its log is gone.
-    // Require an absent destination so a new room cannot adopt those files.
-    let present = [&log, &assets, &service_state].into_iter().try_fold(false, |present, path| {
-        std::fs::symlink_metadata(path).map(|_| true).or_else(|error| {
-            if error.kind() == std::io::ErrorKind::NotFound { Ok(present) } else { Err(error) }
+    // Once native creation starts, finish registration and event admission even if the client leaves.
+    tokio::spawn(async move {
+        let worker = server.clone();
+        let owner = principal.clone();
+        let work_permit = permit.clone();
+        let created = tokio::task::spawn_blocking(move || {
+            let _permit = work_permit;
+            persist_room(&worker, request, &owner)
         })
-    });
-    let present = match present {
-        Ok(present) => present,
-        Err(error) => return failure(&error.into()),
-    };
-    if occupied || present {
-        return code(StatusCode::CONFLICT, "room_exists");
-    }
-    if server.rooms().len() >= server.inner.config.limits.max_rooms {
-        return code(StatusCode::INSUFFICIENT_STORAGE, "room_budget");
-    }
-    let service = if request.service_access {
-        match (&server.inner.config.service_principal, server.inner.config.injection) {
-            (Some(service), true) => Some(service.clone()),
-            _ => return code(StatusCode::BAD_REQUEST, "injection_disabled"),
-        }
-    } else {
-        None
-    };
-    let owner = principal.clone();
-    let created = tokio::task::spawn_blocking(move || -> Result<(Room, AssetStore, String)> {
-        let mut room = create_room(&log, &request, &owner)?;
-        if let Some(service) = service {
-            room.grant(&owner, &service, Some(Role::Editor))?;
-        }
-        let store = AssetStore::open(&assets, room.asset_binding())?;
-        Ok((room, store, request.room))
+        .await;
+        let (name, revision) = match created {
+            Ok(Ok(created)) => created,
+            Ok(Err(response)) => return response,
+            Err(_) => return failure(&Error::NeedsRecovery),
+        };
+        // A refused or failed enqueue is counted in the outbox status; the room itself was created.
+        let _ = server
+            .inner
+            .webhooks
+            .emit("room.created", &name, &json!({"createdBy":principal}))
+            .await;
+        drop(permit);
+        reply(StatusCode::CREATED, &json!({"kind":"created","room":name,"revision":revision}))
     })
-    .await;
-    let (room, store, name) = match created {
-        Ok(Ok(created)) => created,
-        Ok(Err(error)) => return failure(&error),
-        Err(_) => return failure(&Error::NeedsRecovery),
-    };
-    let revision = room.document_revision().ok();
-    if let Err(error) = server.insert(&name, room, store) {
-        return failure(&error);
-    }
-    // A refused or failed enqueue is counted in the outbox status; the room itself was created.
-    let _ =
-        server.inner.webhooks.emit("room.created", &name, &json!({"createdBy":principal})).await;
-    reply(StatusCode::CREATED, &json!({"kind":"created","room":name,"revision":revision}))
+    .await
+    .unwrap_or_else(|_| failure(&Error::NeedsRecovery))
 }
 
 async fn archive(
@@ -626,9 +665,10 @@ async fn threads(
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let entry = room!(server, name);
-    let views = ran!(server.run(&entry.host, move |room| room.review_threads(&principal)).await);
+    let views =
+        ran!(server.run(&entry.host, &permit, move |room| room.review_threads(&principal)).await);
     reply(
         StatusCode::OK,
         &json!({"kind":"threads","room":name,"enabled":views.is_some(),
@@ -647,7 +687,7 @@ async fn service_access(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let Some(service) = server.inner.config.service_principal.clone() else {
         return code(StatusCode::NOT_FOUND, "injection_disabled");
     };
@@ -659,7 +699,9 @@ async fn service_access(
     let entry = room!(server, name);
     let role = request.editor.then_some(Role::Editor);
     // `grant` itself refuses any actor except the immutable room owner.
-    ran!(server.run(&entry.host, move |room| room.grant(&principal, &service, role)).await);
+    ran!(
+        server.run(&entry.host, &permit, move |room| room.grant(&principal, &service, role)).await
+    );
     entry.host.notify();
     entry.host.notify_document_suggestions();
     reply(StatusCode::OK, &json!({"kind":"serviceAccess","editor":request.editor}))
@@ -691,7 +733,7 @@ async fn inject(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let config = &server.inner.config;
     if !config.injection || !config.injectors.contains(&principal) {
         return failure(&Error::Permission);
@@ -713,7 +755,7 @@ async fn inject(
     let store = HttpRasterStore::of(&entry.host);
     let outcome = ran!(
         server
-            .run(&entry.host, move |room| {
+            .run(&entry.host, &permit, move |room| {
                 // The calling account must itself currently hold Editor; the service principal
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;

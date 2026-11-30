@@ -136,7 +136,7 @@ pub use segment_handover::{
     SealedRelayRasterRetirement, SealedRelaySegmentActivation, VerifiedRelaySegmentHandoverInputs,
 };
 use std::sync::{Arc, Mutex};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 const HOST_CONNECTIONS: u32 = 64;
 
@@ -174,6 +174,14 @@ impl Host {
         &self,
         f: impl FnOnce(&mut Room) -> Result<T> + Send + 'static,
     ) -> Result<T> {
+        self.transaction_with_permit(None, f).await
+    }
+
+    async fn transaction_with_permit<T: Send + 'static>(
+        &self,
+        permit: Option<Arc<OwnedSemaphorePermit>>,
+        f: impl FnOnce(&mut Room) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
         let room = self.room.clone();
         let custody = self.generation_custody.clone();
         let assets = self.assets.clone();
@@ -183,6 +191,7 @@ impl Host {
         let serving = self.generation_serving.clone();
         let segment = self.relay_segment_custody.clone();
         tokio::task::spawn_blocking(move || {
+            let _permit = permit;
             deployment.transaction(|| {
                 let _custody = custody;
                 if let Some(held) = serving.get() {

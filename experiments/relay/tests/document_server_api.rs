@@ -683,6 +683,174 @@ async fn document_body_deadline_releases_the_operation_slot() -> Result {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn document_native_work_keeps_its_slot_after_timeout_or_cancellation() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    config["limits"]["deadlineMillis"] = json!(100);
+    drop(Room::create_language_v4(
+        &directory.0.join("notes.log"),
+        &configuration(),
+        &document(&profile()?).to_string(),
+        "alice",
+    )?);
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    let snapshot = || {
+        rest_request(&accounts, "GET", "/documents/v1/rooms/notes", Some("alice"), Body::empty())
+    };
+    let mut router = server.router();
+    let mut waiting_router = server.router();
+    for cancel in [false, true] {
+        let (entered, entered_rx) = tokio::sync::oneshot::channel();
+        let (release, release_rx) = std::sync::mpsc::channel();
+        let background = server.clone();
+        let occupied = tokio::spawn(async move {
+            background
+                .with_room("notes", move |_| {
+                    entered.send(()).map_err(|()| Error::NeedsRecovery)?;
+                    release_rx
+                        .recv_timeout(Duration::from_secs(10))
+                        .map_err(|_| Error::NeedsRecovery)
+                })
+                .await
+        });
+        tokio::time::timeout(Duration::from_secs(5), entered_rx).await??;
+        if cancel {
+            let mut waiting = pin!(router_call(&mut waiting_router, snapshot()?));
+            poll_fn(|context| {
+                assert!(waiting.as_mut().poll(context).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+        } else {
+            let response = router_call(&mut waiting_router, snapshot()?).await;
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+            assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "deadline_exceeded");
+        }
+        let response = router_call(&mut router, snapshot()?).await;
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+        release.send(())?;
+        tokio::time::timeout(Duration::from_secs(5), occupied).await???;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "busy");
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let response = router_call(&mut router, snapshot()?).await;
+                if response.status() == StatusCode::OK {
+                    break Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await??;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_room_creation_reserves_capacity_before_writing() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["maxRooms"] = json!(1);
+    let open = || {
+        DocumentServer::open(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&config.to_string())?,
+        )
+    };
+    let server = open()?;
+    let (mut first_router, mut second_router) = (server.router(), server.router());
+    let create = |name| {
+        rest_request(
+            &accounts,
+            "POST",
+            "/documents/v1/rooms",
+            Some("alice"),
+            Body::from(create_body(name, false)?.to_string()),
+        )
+    };
+    let (first, second) = tokio::join!(
+        router_call(&mut first_router, create("first")?),
+        router_call(&mut second_router, create("second")?),
+    );
+    let (winner, refused) = match (first.status(), second.status()) {
+        (StatusCode::CREATED, StatusCode::INSUFFICIENT_STORAGE) => ("first", second),
+        (StatusCode::INSUFFICIENT_STORAGE, StatusCode::CREATED) => ("second", first),
+        statuses => panic!("expected one durable room and one budget refusal, got {statuses:?}"),
+    };
+    let body = axum::body::to_bytes(refused.into_body(), 1024).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "room_budget");
+    assert_eq!(server.rooms(), [winner]);
+    drop((first_router, second_router, server));
+    assert_eq!(open()?.rooms(), [winner]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn admitted_room_creation_registers_the_room_after_the_request_is_dropped() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    let open = || {
+        DocumentServer::open(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&config.to_string())?,
+        )
+    };
+    let server = open()?;
+    let mut router = server.router();
+    let path = "/documents/v1/rooms";
+    let create = rest_request(
+        &accounts,
+        "POST",
+        path,
+        Some("alice"),
+        Body::from(create_body("notes", false)?.to_string()),
+    )?;
+    {
+        // On the current-thread runtime a detached task cannot start during this first poll.
+        let mut waiting = pin!(router_call(&mut router, create));
+        poll_fn(|context| {
+            assert!(waiting.as_mut().poll(context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+    }
+    let list = || rest_request(&accounts, "GET", path, Some("alice"), Body::empty());
+    let busy = router_call(&mut router, list()?).await;
+    assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = axum::body::to_bytes(busy.into_body(), 1024).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "busy");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let response = router_call(&mut router, list()?).await;
+            if response.status() == StatusCode::OK {
+                let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+                let value = serde_json::from_slice::<Value>(&body)?;
+                assert_eq!(value["rooms"], json!([{"room":"notes","role":"owner"}]));
+                break Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await??;
+    drop((router, server));
+    assert_eq!(open()?.rooms(), ["notes"]);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Result {
     let directory = Directory::new()?;
     let accounts = Accounts::new()?;

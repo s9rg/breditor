@@ -78,7 +78,13 @@ or `"memory"`).
   `deadlineMillis` get `408 request_timeout` before starting a room mutation. At most
   `concurrentOperations` API calls hold slots (`503 busy` otherwise).
   Room transactions use a separate `deadlineMillis` budget
-  (`503 deadline_exceeded`).
+  (`503 deadline_exceeded`). The slot stays with admitted native work through
+  completion, including after a client disconnect or an HTTP timeout. A
+  timed-out write can finish durably, so read the current room state before
+  retrying it.
+- Room creation checks the name and host room capacity before writing files.
+  After a successful native create, room registration and the configured
+  webhook enqueue continue even if the requesting client disconnects.
 - Errors are `{ "kind": "error", "code": … }` with the relay's stable codes
   (`permission_denied`, `invalid_request`, `group_rejected`,
   `storage_unavailable`, …) plus `not_found`, `room_exists`, `room_in_use`,
