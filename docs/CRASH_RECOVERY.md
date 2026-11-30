@@ -183,6 +183,22 @@ checkpoint:
 
 The watchdog catches and ignores exceptions thrown by listeners.
 
+## React editors
+
+Pass the same options through `initialOptions.crashRecovery` on
+`BreditorEditor` or `BreditorDocumentEditor`. The options apply for one
+`sessionKey`. The React ref keeps the same editor object throughout a
+successful restart, and `onReady` fires for the first owner in each session. Use `onRestarted`
+to read the restored view and reattach autosave or borrowed panels.
+
+During recovery the wrapper reports `data-breditor-phase="restarting"`
+and `aria-busy="true"`. A live `readOnly` prop change during this phase
+applies to the replacement before it accepts input. If the restart budget
+or recovery fails, the wrapper announces the crash with an alert and keeps
+the original checkpoint available. Read it with
+`ref.current.getEditor().keptCheckpointJson()` after checking that the
+editor exposes that method.
+
 ## Limitations
 
 - **One Wasm instance per page.** The generated glue initializes the module once
@@ -195,10 +211,6 @@ The watchdog catches and ignores exceptions thrown by listeners.
   Restarting it from a local checkpoint would need the relay's reconciliation
   and outbox recovery, which the shared SDK already handles on reconnect. A
   watchdog for `openSharedEditor` is follow-up work.
-- **React.** `BreditorEditor` and `BreditorDocumentEditor` reject
-  `crashRecovery` in `initialOptions`. The type omits it, and an untyped value
-  fails startup with a `TypeError` before any owner opens. Use the imperative
-  openings.
 - **Edits since the kept checkpoint are lost.** `editsLost` and
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
 

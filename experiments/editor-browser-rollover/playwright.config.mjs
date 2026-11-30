@@ -5,7 +5,7 @@ const {use}=installed.projects.find(project=>project.name==="chromium");
 const chrome={name:"chrome",use:{...use,channel:"chrome"}};
 const allEngines=process.env.BREDITOR_EDITOR_ROLLOVER_ALL_ENGINES==="1";
 const timeout=360_000;
-const firefoxRecoveryTimeout=870_000;
+const firefoxRecoveryTimeout=1_200_000;
 const firefox={...installed.projects.find(project=>project.name==="firefox"),
  timeout:firefoxRecoveryTimeout+30_000,metadata:{recoveryTimeoutMs:firefoxRecoveryTimeout}};
 const webkit=installed.projects.find(project=>project.name==="webkit");

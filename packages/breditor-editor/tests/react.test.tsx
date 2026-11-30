@@ -47,9 +47,26 @@ describe("React Rust-owner lifecycle",()=>{
  it("late startup after unmount is disposed and never announced ready",async()=>{
   let finish!:(value:LocalEditor)=>void;const owned=editor(),ready=vi.fn();mocks.open.mockImplementation(()=>new Promise<LocalEditor>(resolve=>{finish=resolve;}));await act(async()=>root.render(<BreditorEditor onReady={ready}/>));await settle();const signal=mocks.open.mock.calls[0]![0].signal;await act(async()=>root.unmount());expect(signal.aborted).toBe(true);await act(async()=>finish(owned));expect(owned.dispose).toHaveBeenCalledTimes(1);expect(ready).not.toHaveBeenCalled();
  });
- it("rejects crashRecovery from untyped initialOptions without opening an owner",async()=>{
-  const failed=vi.fn();await act(async()=>root.render(<BreditorEditor onError={failed} initialOptions={{crashRecovery:{}} as never}/>));await settle();
+ it("rejects invalid crash recovery configuration before opening an owner",async()=>{
+  const failed=vi.fn();await act(async()=>root.render(<BreditorEditor onError={failed} initialOptions={{crashRecovery:{maxRestarts:-1}}}/>));await settle();
   expect(mocks.open).not.toHaveBeenCalled();expect(failed.mock.calls[0]![0]).toBeInstanceOf(TypeError);expect(container.querySelector('[role="alert"]')).not.toBeNull();
+ });
+ it("reports restart and terminal failure without remounting or forwarding retired callbacks",async()=>{
+  const owned=editor(),crash=vi.fn(),restarted=vi.fn(),failed=vi.fn(),ready=vi.fn();
+  mocks.open.mockResolvedValue(owned);
+  await act(async()=>root.render(<BreditorEditor onReady={ready} initialOptions={{crashRecovery:{onCrash:crash,onRestarted:restarted,onFailed:failed}}}/>));
+  const {crashRecovery}=mocks.open.mock.calls[0]![0],phase=()=>container.querySelector("section")?.getAttribute("data-breditor-phase");
+  expect(phase()).toBe("ready");
+  await act(async()=>crashRecovery.onCrash({}));
+  expect(phase()).toBe("restarting");expect(container.querySelector("section")?.getAttribute("aria-busy")).toBe("true");
+  await act(async()=>crashRecovery.onRestarted({}));
+  expect(phase()).toBe("ready");expect(ready).toHaveBeenCalledOnce();
+  await act(async()=>crashRecovery.onFailed({}));
+  expect(phase()).toBe("recovery-failed");expect(container.querySelector('[role="alert"]')).not.toBeNull();
+  expect(mocks.open).toHaveBeenCalledOnce();expect(owned.dispose).not.toHaveBeenCalled();
+  await act(async()=>root.unmount());
+  crashRecovery.onCrash({});crashRecovery.onRestarted({});crashRecovery.onFailed({});
+  expect(crash).toHaveBeenCalledOnce();expect(restarted).toHaveBeenCalledOnce();expect(failed).toHaveBeenCalledOnce();
  });
  it("a failed startup can retry without retaining a dead owner",async()=>{
   const owned=editor(),failed=vi.fn(),ref=createRef<BreditorEditorHandle>();mocks.open.mockRejectedValueOnce(Error("load failed")).mockResolvedValueOnce(owned);await act(async()=>root.render(<BreditorEditor ref={ref} onError={failed}/>));await settle();expect(container.querySelector('[role="alert"]')).not.toBeNull();expect(failed).toHaveBeenCalledTimes(1);await act(async()=>ref.current?.retry());await settle();expect(ref.current?.getEditor()).toBe(owned);expect(container.querySelector('[role="alert"]')).toBeNull();

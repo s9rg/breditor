@@ -825,8 +825,9 @@ host with its history. `recovery()` reports the phase and the edits since that
 checkpoint, and `keptCheckpointJson()` returns it in every phase. After
 `maxRestarts` restarts within `windowMs`, the editor stays frozen and read-only,
 and `onFailed` is called. Mount autosave and borrowed panels again in
-`onRestarted`, and read `view()` again there, because no `onChange` is emitted for the
-revert. The React components reject this option. See `docs/CRASH_RECOVERY.md` in the repository.
+`onRestarted` and read `view()` there after the recovery. The React local and
+document components take the same option in `initialOptions.crashRecovery`.
+See `docs/CRASH_RECOVERY.md` in the repository.
 
 ## React ownership
 

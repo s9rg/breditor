@@ -1,5 +1,5 @@
 import {openLocalEditor,RichLocalSessionStore} from "@breditor/editor";
-import {BreditorRichEditor} from "@breditor/experimental-rich-content/wasm";
+import {armLocalInputTrap} from "./local-input-trap.mjs";
 
 const host=document.querySelector("#editor");
 const store=await RichLocalSessionStore.open("installed-editor-crash-recovery");
@@ -18,24 +18,9 @@ function open(checkpointJson){
 }
 let editor=await open(await store.load()),oldSurface;
 
-// Test-only Wasm module equivalent to (module (func (export "trap") unreachable)).
-const {trap}=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.of(
- 0,97,115,109,1,0,0,0,
- 1,4,1,96,0,0,
- 3,2,1,0,
- 7,8,1,4,116,114,97,112,0,0,
- 10,5,1,3,0,0,11,
-))).exports;
-
 function armTrap(){
  oldSurface=editor.surface;
- const prototype=BreditorRichEditor.prototype;
- const original=Object.getOwnPropertyDescriptor(prototype,"execute");
- Object.defineProperty(prototype,"execute",{...original,value(...args){
-  if(JSON.parse(args[1]).kind!=="insertPlainText")return original.value.apply(this,args);
-  Object.defineProperty(prototype,"execute",original);
-  return trap();
- }});
+ armLocalInputTrap();
 }
 
 window.crashSdk={

@@ -115,7 +115,10 @@ async function openRecoverableDocumentEditor(options:LocalDocumentEditorOptions,
  const supervisor=await CrashSupervisor.open<LocalDocumentEditor>({
   host:options.host,options:recovery,onChange:onChange as never,onError,
   verify:checkpointJson=>verifyDocumentCheckpoint(options,typing,checkpointJson),
-  reapply:owner=>{if(policy.restricted)owner.setRestrictedEditing(policy.restricted.policy);},
+  reapply:owner=>{
+   if(policy.readOnly!==undefined)owner.setReadOnly(policy.readOnly);
+   if(policy.restricted)owner.setRestrictedEditing(policy.restricted.policy);
+  },
   open:(callbacks,restart)=>{
    if(!restart)return openLocalDocumentEditor({...rest,...callbacks,...(signal?{signal}:{})});
    const {readOnly:_readOnly,...stable}=rest;
