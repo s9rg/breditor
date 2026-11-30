@@ -169,6 +169,18 @@ is therefore inside the grace window too.
 Only retention-enabled stores do this. Other owners, such as the generation and
 continued-raster custody paths, keep file metadata unchanged.
 
+Restoring a store from a backup writes every asset file anew, so a restore
+resets the grace period for all restored rasters. This is deliberately
+conservative: nothing restored becomes removable until a full grace period has
+passed.
+
+The grace period trusts file modification times. Copying a store with a tool
+that preserves them, such as `rsync -a` or `cp -p`, carries old times across,
+so freshly migrated orphans can be removable on the first sweep. After
+migrating or copying a store, run a report-mode sweep (or
+`asset-retention-report`) and check the candidates before you enable or keep
+`delete`.
+
 ### Concurrency and lock order
 
 A live sweep runs inside the room's serialized transaction. It takes the room
@@ -249,3 +261,9 @@ uncommitted stages.
     remove an acknowledged or referenced raster.
 - `experiments/relay/src/server/operations_configuration.rs`: defaults and
   bounds.
+- `experiments/relay/tests/serve_cli.rs`: the built binary. It checks:
+  - original `serve LOG AUTH ADDR` and `--isolated-raster` still start, answer
+    `/health` and exit cleanly on SIGINT;
+  - `--operations` works in either flag order and writes the event log;
+  - bad and duplicate flags and an event log inside `LOG.assets` are refused;
+  - `asset-retention-report` is always a dry run.
