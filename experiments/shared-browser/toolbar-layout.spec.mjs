@@ -68,10 +68,10 @@ test("group when full: narrow panes overflow trailing items, the overflow menu r
  await page.keyboard.press("End");expect(await page.evaluate(()=>window.layout.active("a"))).toBe("bar:more");
  await page.keyboard.press("ArrowDown");
  await expect(page.locator("#a").getByRole("button",{name:"Show more items"})).toHaveAttribute("aria-expanded","true");
- // The nested "Text style" group leads the menu; on its button Down opens it (docs/TOOLBAR_LAYOUT.md), so reach the
- // overflowed Highlight control from the end of the menu with End and Up.
+ // The first overflowed item depends on measured button widths. The "Text style" group's Down key opens
+ // its submenu, so reach the overflowed Highlight control with End and Up.
  const target="highlight";expect(narrow.state.overflow).toEqual(expect.arrayContaining(["text","highlight"]));
- expect(await page.evaluate(()=>window.layout.active("a"))).toBe("popup:text");
+ expect(await page.evaluate(()=>window.layout.active("a"))).toBe(`popup:${narrow.state.overflow[0]}`);
  await page.keyboard.press("End");
  for(let step=0;step<60&&await page.evaluate(()=>window.layout.active("a"))!==`popup:${target}`;step+=1)await page.keyboard.press("ArrowUp");
  expect(await page.evaluate(()=>window.layout.active("a"))).toBe(`popup:${target}`);
