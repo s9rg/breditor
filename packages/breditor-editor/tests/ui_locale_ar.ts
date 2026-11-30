@@ -88,6 +88,10 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  formatPainterCopied:"تم نسخ التنسيق. حدّد نصًا لتطبيقه مرة واحدة؛ Escape للإلغاء.",formatPainterSticky:"تم نسخ التنسيق للاستخدام المتكرر. حدّد نصًا لتطبيقه؛ Escape أو الزر للإيقاف.",
  formatPainterApplied:"تم تطبيق التنسيق.",formatPainterCancelled:"تم إيقاف ناسخ التنسيق.",formatPainterNothing:"التحديد يحمل هذا التنسيق بالفعل.",
  markdownPasteNotice:"نُسّق النص الملصق بوصفه ماركداون.",markdownPasteUndo:"تراجع إلى نص عادي",shortcutPastePlain:"لصق كنص عادي",
+ presenceRosterLabel:"الحاضرون في هذا المستند",presenceRosterEmpty:"لا يوجد أحد آخر هنا.",presencePeerUnnamed:"مشارك بلا اسم",
+ presencePeerHere:"{name} موجود هنا",presencePeerEditing:"{name} يحرّر",presencePeerEditingIn:"{name} يحرّر في {section}",
+ presencePeerSelecting:"{name} يحدّد",presencePeerSelectingIn:"{name} يحدّد في {section}",presencePeerDocument:"{name} حدّد المستند كله",
+ presenceJoined:"انضم {names}.",presenceLeft:"غادر {names}.",presenceMore:"{count} آخرون",
 };
 export const arabicUi:RichUiOptions={
  lang:"ar",direction:"rtl",strings:arabicStrings,notices:arabicNotices,refusals:arabicRefusals,

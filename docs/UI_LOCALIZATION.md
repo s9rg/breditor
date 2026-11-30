@@ -301,3 +301,18 @@ separate string block (`ui_locale_paste.ts`): the post-paste notice
 `markdownPasteNotice`, its button `markdownPasteUndo` and the shortcut-help label
 `shortcutPastePlain`. Their English defaults are new keys; existing keys and
 defaults are unchanged.
+
+## Accessible presence
+
+The opt-in `SharedPresenceRoster` ([Accessible peer presence](PRESENCE_ACCESSIBILITY.md))
+adds a separate string block (`ui_locale_presence.ts`): the region name
+`presenceRosterLabel`, the empty state `presenceRosterEmpty`, the fallback name
+`presencePeerUnnamed`, the list lines `presencePeerHere`, `presencePeerEditing`,
+`presencePeerSelecting`, `presencePeerDocument` (`{name}`) and
+`presencePeerEditingIn`, `presencePeerSelectingIn` (`{name}`, `{section}`), and
+the announcements `presenceJoined`, `presenceLeft` (`{names}`) and
+`presenceMore` (`{count}`). Name lists reuse `panelListSeparator`, and a join and
+a leave in one announcement are joined with `panelSentences`. The roster
+defaults to the editor's `uiLocale()`. `{name}` and `{section}` are isolated in
+`<bdi>` under a catalog direction. Their English defaults are new keys; existing
+keys and defaults are unchanged.

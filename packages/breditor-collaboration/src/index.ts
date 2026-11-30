@@ -58,6 +58,8 @@ export {supportsSharedDocumentSelection,restoreSharedDocumentEditor} from "./pro
 export {compileSharedProfile,compileStandardSharedProfileV1,compileStructuralSharedProfileV2,compileStandardStructuralSharedProfileV2,compileLayoutSharedProfileV3,compileStandardLayoutSharedProfileV3,compileRichSharedProfileV4,compileStandardRichSharedProfileV4,supportsSharedTypingHistory,restoreSharedTypingEditor,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileDescriptor,type SharedProfileLimits,type SharedFormatPropertyType,type SharedRustProfile,type SharedProfileModule} from "./profile.js";
 export {SharedPresence,createSharedDocumentPresence,type SharedPeerIdentity,type SharedPeerView,type SharedPresenceOptions} from "./presence.js";
 export {SharedPresenceOverlay,type SharedPresenceOverlayOptions} from "./presence_overlay.js";
+export {SharedPresenceRoster,type SharedPresenceRosterOptions,type SharedPresenceRosterEntry} from "./presence_roster.js";
+export type {SharedPresenceActivity} from "./presence_place.js";
 export type * from "./types.js";
 export type * from "./review_types.js";
 export type * from "./review_generations.js";
