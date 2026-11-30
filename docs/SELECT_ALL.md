@@ -66,6 +66,7 @@ document, the selection nor either history stack.
   WebKit with real keyboard input. It covers Ctrl/Cmd+A followed by Backspace,
   Delete, typing, paste, Bold and alignment, the code refusal, disabled
   block-type controls, and forward and backward keyboard ranges with Undo and
-  Redo.
+  Redo. Paste is the one input not typed on the keyboard: it is a dispatched
+  `paste` event with a `text/plain` transfer, not the OS clipboard.
 
 Both Rust contracts share `crates/breditor-core/tests/support/select_all_matrix.rs`.
