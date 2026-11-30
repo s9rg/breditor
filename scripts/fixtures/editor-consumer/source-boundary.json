@@ -718,6 +718,7 @@
         "agentToolsHost",
         "aiToolsHost",
         "aiUiStringsEn",
+        "checkImageUrlOptions",
         "checkRichAssetLimits",
         "createAgentTools",
         "createFlowNavigationControls",
@@ -822,6 +823,7 @@
         "FlowDraft",
         "FlowPosition",
         "FormatLiteral",
+        "ImageUrlOptions",
         "InvisibleKind",
         "LocalDocumentEditor",
         "LocalDocumentEditorOptions",
@@ -1262,6 +1264,7 @@
         "initializeSharedReadOnly",
         "initializeSharedRuntime",
         "insertSharedImageFiles",
+        "insertSharedImageFromUrl",
         "inspectSharedRecoveredBranchReviewIntent",
         "invisibleGlyphs",
         "invisibleKinds",
@@ -1376,6 +1379,7 @@
         "sharedHandleBlock",
         "sharedImageLinkInput",
         "sharedImageResizeCommit",
+        "sharedImageUrlControl",
         "sharedInlineControlsV4",
         "sharedJournalVersion",
         "sharedListNumberingCommands",
@@ -1775,6 +1779,7 @@
         "SharedHistoryPolicy",
         "SharedImageLinkIntent",
         "SharedImageResizeRequest",
+        "SharedImageUrlHost",
         "SharedIndependentDeliveryBinding",
         "SharedIndependentDeliveryBranchArchive",
         "SharedIndependentDeliveryBranchArchiveBuildOptions",
@@ -2283,6 +2288,61 @@
         "BreditorWritingToolsHandle",
         "BreditorWritingToolsProps"
       ]
+    },
+    "./locales/ar": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiAr"
+      ],
+      "typeOnly": []
+    },
+    "./locales/de": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiDe"
+      ],
+      "typeOnly": []
+    },
+    "./locales/es": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiEs"
+      ],
+      "typeOnly": []
+    },
+    "./locales/fr": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiFr"
+      ],
+      "typeOnly": []
+    },
+    "./locales/uk": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiUk"
+      ],
+      "typeOnly": []
     },
     "./react": {
       "conditions": [
