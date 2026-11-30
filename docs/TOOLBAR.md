@@ -321,7 +321,8 @@ is added to the toolbar.
 
 The styles are independent and may all be active or mixed over one selection.
 The toolbar does not implement mutual exclusion, a clear-format aggregate,
-extension shortcuts, overflow menus, or runtime manifest replacement. The
+extension shortcuts, or runtime manifest replacement (overflow later arrived as
+the optional manifest `layout`). The
 Showcase is evidence that the fixed declaration grammar composes; it is not a
 general toolbar-widget or plugin API.
 
@@ -380,6 +381,106 @@ custom value, callback, or application DOM node is accepted.
 The Size Showcase order is Bold, Italic, Strikethrough, Code, Highlight, Text
 size, Text color, Link, Clear formatting, Undo, Redo. Text Size has no shortcut.
 See [`TEXT_SIZE_PRESETS.md`](TEXT_SIZE_PRESETS.md).
+
+## Manifest layout: groups, row breaks and overflow
+
+A manifest may add an optional, presentation-only `layout`. Without it the
+toolbar keeps its flat single run of buttons, exactly as above.
+
+```ts
+createToolbarManifest({
+  label: "Editor controls",
+  controls: [
+    {kind: "button", stateId: "breditor/control-undo", label: "Undo", group: "history", ...},
+    {kind: "button", stateId: "breditor/control-redo", label: "Redo", group: "history", ...},
+    {kind: "button", stateId: "breditor/control-bold", label: "Bold", group: "text", ...},
+    {kind: "inlineFormatForm", stateId: "example/link-control", label: "Link", group: "insert", ...},
+  ],
+  layout: {
+    mode: "overflow",          // or "wrap"
+    overflowLabel: "More",     // optional; localize it here
+    groups: [
+      {id: "history", label: "History", priority: 9},
+      {id: "text", label: "Text style", priority: 5},
+      {id: "insert", label: "Insert", priority: 1, rowBreakBefore: true},
+    ],
+  },
+});
+```
+
+Validation (all at manifest creation, `TypeError`/`RangeError`): `mode` is
+`"overflow"` or `"wrap"`; 1 through `MAX_TOOLBAR_LAYOUT_GROUPS` (32) groups;
+ids match `^[a-z][a-z0-9-]{0,63}$` and are unique; labels follow the control
+label rules; `priority` is an integer 0 through `MAX_TOOLBAR_LAYOUT_PRIORITY`
+(1000, default 0); `rowBreakBefore` is a Boolean (default false) and cannot be
+on the first group. Every control must name a declared group in its existing
+`group` field, each group's controls must be one contiguous run, the runs must
+follow the declared group order, and no group may be empty. DOM order and
+roving order therefore always equal manifest control order. Undeclared layout
+fields are dropped, as elsewhere in the manifest.
+
+DOM: the toolbar root holds one `[data-breditor-toolbar-row]` per declared row,
+each holding `role="group"` containers (`aria-label` = group label,
+`data-breditor-toolbar-group` = id) with the unchanged generated buttons.
+Overflow mode adds a disclosure button `[data-breditor-toolbar-more]`
+(`aria-expanded`, `aria-controls`) at the end of the last row and a
+`role="group"` popup `[data-breditor-toolbar-overflow]` inside the root.
+Layout-critical properties (flex direction, wrapping, popup positioning,
+`display` of hidden parts) are set through CSSOM, which a strict `style-src`
+policy does not block; colors, gaps, padding, popup background and borders stay
+host CSS on those selectors. `toolbar.layoutState` reports
+`{mode, rows, overflow, open}` by group id. The canonical-DOM check covers the
+rows, groups, "More" button and popup like the buttons themselves.
+
+**Overflow mode.** Each declared row stays on one line. A `ResizeObserver` on
+the toolbar root runs one measurement pass per inline-size change: the first
+row's content width, its `column-gap`, every visible group's width (a group in
+the menu keeps its last measured width) and the "More" width. The pure
+`computeToolbarOverflow` (exported from `@breditor/browser/advanced`) then picks
+the arrangement: while a row does not fit, the lowest-priority visible group of
+an overflowing row moves to the menu, later group first on a tie; once anything
+overflows, the last row also has to hold "More". The loop is bounded by the
+group count. The DOM is rewritten only when the overflow set changes, and only
+the containers whose children change; applying it cannot change the root's
+width, so the observer settles without a layout loop. Widening restores the
+declared order. Without `ResizeObserver` the arrangement runs at mount and on
+window `resize`; a hidden (`display: none`) toolbar is not measured.
+
+**Wrap mode.** Rows may wrap onto further lines at group boundaries (a group
+wider than the row wraps inside itself). Nothing is hidden and no "More" button
+exists. Explicit row breaks hold in both modes.
+
+**Keyboard (WAI-ARIA toolbar).** There is still exactly one tab stop.
+Left/Right (and Up/Down on a control) move across the visible controls of all
+rows and then "More"; Home/End jump to the ends; both wrap. Under
+right-to-left chrome (`direction: rtl` on the toolbar) Left and Right swap. On
+"More", Down (or Enter/Space, which also accept pointer clicks) opens the menu
+onto its first control and Up onto its last; inside the menu Up/Down (and
+Left/Right) rove and wrap, Home/End jump, and Escape closes it back onto
+"More". While focus is in the menu, "More" remains the tab stop. Disabled
+controls stay in place and focusable, so enablement changes never move a
+control or change the arrangement. Running a plain control from the menu closes
+it; keyboard focus returns to "More", pointer use leaves focus (and the editor
+selection) where it was. A typed-form launcher in the menu opens its sibling
+form and the menu stays open while focus is in that form. Pointer-down outside
+the toolbar and its forms, or focus leaving them, closes the menu (and any form
+opened from it). When a resize moves the focused control into the menu, focus
+moves to "More"; when it moves a focused control back into a row, focus stays
+on it and it becomes the tab stop.
+
+Limits: the popup is positioned under the toolbar's inline end and is not
+clamped to the viewport; group widths are re-measured on resize only, so a host
+style change that alters widths without resizing the toolbar takes effect on
+the next resize; the root must take its width from its container (a
+shrink-to-fit host is measured but can settle on a wider arrangement). The flat
+toolbar keeps its existing Left/Right behavior (no RTL mirroring). Verified with
+jsdom unit tests (`packages/breditor-browser/src/toolbar_layout.test.ts`) and
+`experiments/shared-browser/browser-toolbar-overflow.spec.mjs`, which drives a
+real Rust/Wasm shared writer and asserts the exact visible and overflowed
+controls at several widths, declared row breaks, no horizontal scroll, arrow
+keys across the overflow boundary, RTL mirroring, live Undo/Redo enablement,
+pointer use and wrap mode. The standard rich/shared coordinator toolbars have
+their own `toolbarLayout` option ([TOOLBAR_LAYOUT.md](TOOLBAR_LAYOUT.md)).
 
 ## Shortcut presentation
 
@@ -574,8 +675,10 @@ toolbar.
   generated setters collectively fits the Rust state-batch value-count and
   text-byte limits, rejecting the first canonical declaration that crosses a
   bound. Runtime checks remain defense in depth.
-- Icons, styling, localization infrastructure, menus, comboboxes, overflow,
-  vertical writing modes, and mobile-specific interaction remain host work.
+- Icons, styling, localization infrastructure, menus, comboboxes, vertical
+  writing modes, and mobile-specific interaction remain host work. Grouping,
+  row breaks and overflow are available through the optional manifest
+  `layout` above.
 - The `0.1.0` automated gate covers keyboard navigation, computed focus
   visibility, accessible names, toolbar semantics, and pressed/mixed state in
   Chromium, Firefox, and WebKit, plus an axe scan. It does not certify WCAG

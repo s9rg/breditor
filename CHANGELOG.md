@@ -6,6 +6,19 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an optional manifest **`layout`** to the framework-neutral
+  `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a
+  priority, groups can start a new row, and `mode: "overflow"` moves the
+  lowest-priority groups into a keyboard-accessible **More** disclosure when a
+  row does not fit (measured with `ResizeObserver`, chosen by the pure
+  `computeToolbarOverflow` exported from `@breditor/browser/advanced`), while
+  `mode: "wrap"` wraps at group boundaries. Roving focus keeps one tab stop
+  across rows and the overflow boundary and mirrors Left/Right under RTL.
+  Manifests without `layout` render exactly as before. New exports:
+  `MAX_TOOLBAR_LAYOUT_GROUPS`, `MAX_TOOLBAR_LAYOUT_PRIORITY`,
+  `ToolbarLayoutDeclaration`, `ToolbarLayoutGroupDeclaration`. See
+  [docs/TOOLBAR.md](docs/TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own
