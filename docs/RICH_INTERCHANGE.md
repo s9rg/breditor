@@ -299,6 +299,17 @@ attributes removed before ordinary conversion, so the output re-imports through
 `importHtml` or `importHtmlPage` with the same semantics and no notices.
 `importHtmlPage` also returns the preset geometry and preheader as
 `value.email`. Inexact markup is left to ordinary conversion and its notices.
+
+Logical `start`/`end` alignment gets a physical `left`/`right` fallback that
+follows the block's own direction, or the page direction when the block has
+none. An `auto` direction gets no fallback, because only the client can
+resolve it. Explicit block directions and the page direction are repeated as
+`dir` attributes for clients that drop CSS `direction` or the `<html>` element.
+The export also checks the import depth bound (`interchangeLimits.depth`,
+counted from `<html>`), so content that the content root and preset tables
+would push past the bound fails with `resource-limit` instead of producing
+markup that cannot re-import. Deeper email markup fails import with the same
+code; the depth walk is iterative.
 The [package README](../packages/breditor-interchange/README.md#email-html-with-inline-styles)
 lists the API, bounds and client limits.
 

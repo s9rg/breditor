@@ -121,6 +121,12 @@ const email = exportEmailHtml(core, clipboard.structuredJson, {
   sizes and font presets as the same declarations that `exportHtml` uses.
   Font presets use stacks that start with the generic family. Logical
   `start`/`end` alignment is written after a physical `left`/`right` fallback.
+  The fallback follows the block's own direction, or else `page.direction`:
+  in an `rtl` page, `start` falls back to `right`. A block or page with
+  `auto` direction gets no fallback, because only the client can resolve it.
+  An explicit `ltr`/`rtl` block direction is also written as `dir`, and
+  `page.direction` is repeated as `dir` on the content root, for clients that
+  drop CSS `direction` or the `<html>` element.
   Headings, paragraphs, quotes, code, rules, lists, task lists, figures,
   captions, sections and data tables each get one fixed decoration: margins,
   borders, cell padding, a monospace code panel or muted caption color.
@@ -145,9 +151,18 @@ an ordinary hidden element, which reports `removed-content`, and `value.email`
 has no `preheader`. Markup that does
 not match exactly is not recognized. Examples include an edited root style, a
 reordered decoration and a changed wrapper shape. That markup converts as
-ordinary HTML and reports the usual notices. The content root and preset tables
-add up to nine element levels. Those levels count toward the import depth
-limit, so content nested close to that limit may need the fragment form.
+ordinary HTML and reports the usual notices. A content root `dir` is exact
+only when it equals the page's `<html dir>`.
+
+Import fails with `resource-limit` when any element or text node is more than
+`interchangeLimits.depth` (48) levels deep, counting `<html>` as level 1 (a
+fragment is parsed into `<html><body>`). The check is iterative, so hostile
+nesting cannot overflow the stack. The content root adds one level and the
+preset tables add eight more. `exportEmailHtml` checks its own output against
+this bound and returns `resource-limit` instead of markup that could not
+re-import. For example, a paragraph inside 44 nested quotes exports with
+`exportHtml`, but the deepest that `exportEmailHtml` accepts is 43 quotes as a
+fragment and 35 with a preset.
 
 ### Portable HTML with host-owned raster bytes
 

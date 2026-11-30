@@ -47,7 +47,7 @@ function strip(node:HtmlElement):void {
   }
 }
 function content(root:HtmlElement):void {
-  removeAttributes(root,[emailMarker,"style"]);
+  removeAttributes(root,[emailMarker,"style","dir"]);
   for(const node of elements(root.childNodes)){
     if(attribute(node,emailMarker)!==undefined)continue;
     strip(node);
@@ -93,7 +93,13 @@ export function unwrapEmailPresentation(nodes:readonly HtmlNode[]):ResolvedEmail
     if(head)head.childNodes=head.childNodes.filter(node=>!(isElement(node)&&node.tagName==="meta"&&node.attrs.length===2&&
       attribute(node,"name")==="viewport"&&attribute(node,"content")==="width=device-width, initial-scale=1"));
   }
-  const root=emailStyle("div");
-  for(const node of all)if(node.tagName==="div"&&attribute(node,emailMarker)===emailMarkerValues.content&&attribute(node,"style")===root&&node.attrs.length===2)content(node);
+  // An exact root has the marker and fixed style, plus `dir` only when it repeats the page's own `dir`
+  // (the exporter writes it for clients that drop `<html>`); removing it then loses nothing.
+  const root=emailStyle("div"),pageDirection=all.find(node=>node.tagName==="html")?.attrs.find(attr=>attr.name==="dir"&&attr.namespace===undefined)?.value;
+  for(const node of all){
+    if(node.tagName!=="div"||attribute(node,emailMarker)!==emailMarkerValues.content||attribute(node,"style")!==root)continue;
+    const dir=attribute(node,"dir");
+    if(node.attrs.length===2&&dir===undefined||node.attrs.length===3&&dir!==undefined&&dir===pageDirection)content(node);
+  }
   return preset;
 }
