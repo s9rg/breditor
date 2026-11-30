@@ -6,15 +6,17 @@ import {openLocalEditor,type LocalEditor,type LocalEditorOptions} from "./local.
  * adapter otherwise repeats around `openLocalEditor`.
  */
 export type LocalEditorMountPhase="starting"|"ready"|"failed"|"destroyed";
-/** Everything `openLocalEditor` accepts except the host (an argument) and the signal (owned by the mount). */
-export type MountLocalEditorOptions=Omit<LocalEditorOptions,"host"|"signal">;
-/** The options a mount can change without replacing its owner. Omitted keys keep their current value. */
+/** Everything `openLocalEditor` accepts except the host (an argument), the signal (owned by the mount)
+ * and `crashRecovery` (a supervisor with its own restart lifecycle; crash-recovery hosts use `openLocalEditor`). */
+export type MountLocalEditorOptions=Omit<LocalEditorOptions,"host"|"signal"|"crashRecovery">;
+/** The options a mount can change without replacing its owner. `undefined` or an omitted key keeps
+ * the current value; `null` clears a callback. */
 export interface LocalEditorLiveOptions {
  readonly readOnly?:boolean;
- /** Replaces the change callback; the newest value is called for every later change. */
- readonly onChange?:LocalEditorOptions["onChange"];
- /** Replaces the error callback for faults after readiness and teardown failures. */
- readonly onError?:LocalEditorOptions["onError"];
+ /** Replaces (or with `null` clears) the change callback; the newest value is called for every later change. */
+ readonly onChange?:LocalEditorOptions["onChange"]|null;
+ /** Replaces (or with `null` clears) the callback for faults after readiness and teardown failures. */
+ readonly onError?:LocalEditorOptions["onError"]|null;
 }
 export interface LocalEditorMount {
  /** `starting` until the owner is mounted, then `ready`; `failed` after a startup error; `destroyed` is terminal. */
@@ -22,13 +24,18 @@ export interface LocalEditorMount {
  /** The live owner while `ready`; `null` in every other phase. */
  readonly editor:LocalEditor|null;
  /** Resolves once with the mounted owner. Rejects with the startup error, or with an `AbortError`
-  * (`isLocalEditorMountAbort`) when `destroy()` runs first. It never stays pending after `destroy()`. */
+  * (`isLocalEditorMountAbort`) when `destroy()` runs first. It never stays pending after `destroy()`.
+  * The handle marks its own abort rejection handled, but every chain a caller derives from `ready`
+  * must handle rejection itself and filter cancellation with `isLocalEditorMountAbort`. */
  readonly ready:Promise<LocalEditor>;
  /** Change live options. Before readiness the values are kept and applied when the owner is ready;
-  * after `destroy()` or a failure this is a no-op. Invalid values throw `TypeError` synchronously. */
+  * after `destroy()` or a failure the values are ignored. Invalid shapes, keys or values throw
+  * `TypeError` synchronously in every phase, because they are programming errors. */
  update(options:LocalEditorLiveOptions):void;
  /** Synchronous and idempotent. Aborts a pending opening or disposes the live owner, drops later
-  * callbacks and never throws. It saves nothing: read `editor.checkpointJson()` first to keep content. */
+  * callbacks and never throws. A live owner releases the host before `destroy()` returns; a cancelled
+  * opening releases it once it settles (a later `mountLocalEditor` on the host waits for that).
+  * It saves nothing: read `editor.checkpointJson()` first to keep content. */
  destroy():void;
 }
 const abortName="AbortError",mountAbort=Symbol("breditor.mountAbort");
@@ -47,7 +54,7 @@ function checkLive(options:LocalEditorLiveOptions):void{
  if(typeof options!=="object"||options===null)throw new TypeError("Expected live editor options");
  for(const key of Object.keys(options))if(!liveKeys.has(key))throw new TypeError(`${key} is not a live editor option; destroy and mount again to change it`);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
- for(const key of ["onChange","onError"] as const)if(options[key]!==undefined&&typeof options[key]!=="function")throw new TypeError(`${key} must be a function`);
+ for(const key of ["onChange","onError"] as const)if(options[key]!==undefined&&options[key]!==null&&typeof options[key]!=="function")throw new TypeError(`${key} must be a function or null`);
 }
 /**
  * Create one local owner and mount it into `host`, with its toolbar and options, and return a handle
@@ -60,7 +67,8 @@ export function mountLocalEditor(host:HTMLElement,options:MountLocalEditorOption
  let phase:LocalEditorMountPhase="starting",editor:LocalEditor|null=null;
  // Optional chaining: a missing options object rejects `ready` below instead of throwing here.
  let readOnly=options?.readOnly,onChange=options?.onChange,onError=options?.onError;
- const report=(error:unknown):void=>{if(phase==="destroyed")return;try{onError?.(error);}catch{/* A reporter cannot rewind teardown. */}};
+ // Owner faults are reported only while ready: a startup failure is delivered once, through `ready`.
+ const report=(error:unknown):void=>{if(phase!=="ready")return;try{onError?.(error);}catch{/* A reporter cannot rewind teardown. */}};
  let settle!:()=>void;const settled=new Promise<void>(resolve=>{settle=resolve;});
  const handle:LocalEditorMount={
   get phase(){return phase;},
@@ -69,8 +77,8 @@ export function mountLocalEditor(host:HTMLElement,options:MountLocalEditorOption
   update(next){
    checkLive(next);
    if(phase==="destroyed"||phase==="failed")return;
-   if(next.onChange!==undefined)onChange=next.onChange;
-   if(next.onError!==undefined)onError=next.onError;
+   if(next.onChange!==undefined)onChange=next.onChange??undefined;
+   if(next.onError!==undefined)onError=next.onError??undefined;
    if(next.readOnly!==undefined&&next.readOnly!==readOnly){
     readOnly=next.readOnly;
     if(phase==="ready")editor!.setReadOnly(next.readOnly);// A pending opening re-reads it when it resolves.
@@ -91,6 +99,7 @@ export function mountLocalEditor(host:HTMLElement,options:MountLocalEditorOption
   if(typeof options!=="object"||options===null)throw new TypeError("mountLocalEditor requires options");
   if(!host.isConnected)throw new Error("mountLocalEditor requires a connected host element");
   for(const key of ["host","signal"])if(key in options)throw new TypeError(`mountLocalEditor owns ${key}; pass the host as the first argument and call destroy() to cancel`);
+  if("crashRecovery" in options)throw new TypeError("mountLocalEditor does not take crashRecovery; open a crash-recovery owner with openLocalEditor");
   const record=hosts.get(host);
   if(record?.active)throw new Error("This host already has an active editor mount; destroy it first");
   const previous=record?.settled??Promise.resolve();

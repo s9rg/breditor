@@ -9,15 +9,19 @@ its durable formats and Wasm transport.
 - Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
   non-React hosts. One call creates the owner and mounts it into a host element
   with its toolbar and options. It returns a handle with `phase`, `editor`,
-  `ready`, `update({readOnly, onChange, onError})` and a synchronous, idempotent
-  `destroy()`. Destroying before Wasm is ready rejects `ready` with an
-  `AbortError` (`isLocalEditorMountAbort`), and the rejection is marked handled.
-  A mount after `destroy()` on the same host waits for the cancelled opening, so
-  React StrictMode, HMR and key flips end with exactly one owner. Two active mounts
-  on one host are refused. The decision record is in the editor package README
-  ("Lifecycle API decision"). The vanilla, Custom Element and Vue examples and the
-  Vue/Svelte/Angular snippets in docs/STATIC_RENDERING.md now use it.
-  `openLocalEditor` is unchanged.
+  `ready`, `update({readOnly, onChange, onError})` (`null` clears a callback) and
+  a synchronous, idempotent `destroy()`. Destroying before Wasm is ready rejects
+  `ready` with an `AbortError`. Callers must handle that rejection on every chain
+  they derive from `ready` and filter it with `isLocalEditorMountAbort`. Startup
+  failures arrive only through `ready`, never `onError`. A mount after
+  `destroy()` on the same host waits for the cancelled opening, so React
+  StrictMode, HMR and key flips end with exactly one owner. Two active mounts on
+  one host are refused. `crashRecovery` is not a mount option: crash-recovery
+  hosts keep using `openLocalEditor`, which is unchanged. The decision record is
+  in the editor package README ("Lifecycle API decision"). The vanilla, Custom
+  Element and Vue examples and the Vue/Svelte/Angular snippets in
+  docs/STATIC_RENDERING.md now use it. The example `<breditor-editor>` factory
+  now takes `{mount: mountLocalEditor}` instead of `{open: openLocalEditor}`.
 - Add `npm run test:examples:frameworks:installed`
   (`scripts/check-framework-examples-installed.mjs`). It packs the SDK archives,
   installs them into temporary copies of the framework examples outside the

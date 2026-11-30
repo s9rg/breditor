@@ -154,3 +154,41 @@ it("destroy never throws; a teardown fault goes to onError",async()=>{
  expect(()=>mount.destroy()).not.toThrow();expect(errors).toHaveBeenCalledWith(expect.objectContaining({message:"teardown"}));
  expect(mount.phase).toBe("destroyed");
 });
+
+it("owner faults before readiness are not reported through onError; startup failures arrive only through ready",async()=>{
+ const t=setup(),errors=vi.fn();
+ const mountImpl=mocks.mount.getMockImplementation()!;
+ mocks.mount.mockImplementationOnce((host:HTMLElement,options:MountOptions)=>{options.onError("early fault");return mountImpl(host,options);});
+ const mount=mountLocalEditor(t.host,{onError:errors});await mount.ready;
+ expect(errors).not.toHaveBeenCalled();
+ t.doms[0]!.options.onError("late fault");expect(errors).toHaveBeenCalledTimes(1);expect(errors).toHaveBeenCalledWith("late fault");
+ mount.destroy();
+});
+
+it("update with null clears a callback, undefined keeps it",async()=>{
+ const t=setup(),changes=vi.fn(),errors=vi.fn();
+ const mount=mountLocalEditor(t.host,{onChange:changes,onError:errors});await mount.ready;
+ const options=t.doms[0]!.options;
+ mount.update({onChange:undefined,onError:undefined});options.onChange("a","b");options.onError("c");
+ expect(changes).toHaveBeenCalledTimes(1);expect(errors).toHaveBeenCalledTimes(1);
+ mount.update({onChange:null,onError:null});options.onChange("a","b");options.onError("c");
+ expect(changes).toHaveBeenCalledTimes(1);expect(errors).toHaveBeenCalledTimes(1);
+ expect(()=>mount.update({onChange:"x"} as never)).toThrow("must be a function or null");
+ mount.destroy();
+ expect(()=>mount.update({label:"x"} as never)).toThrow(TypeError);// Shape errors throw after destroy too.
+});
+
+it("crashRecovery is not a mount option; crash-recovery hosts use openLocalEditor",async()=>{
+ const t=setup();
+ await expect(mountLocalEditor(t.host,{crashRecovery:{}} as never).ready).rejects.toThrow("does not take crashRecovery");
+ expect(mocks.runtime).not.toHaveBeenCalled();expect(t.host.firstChild).toBe(t.original);
+});
+
+it("during starting the host is released only when the cancelled opening settles",async()=>{
+ const t=setup(),runtime=pendingRuntime();
+ const mount=mountLocalEditor(t.host,{});await Promise.resolve();await Promise.resolve();
+ mount.destroy();
+ // A direct opening in the same task still sees the pending claim; a new mount waits instead.
+ await expect(openLocalEditor({host:t.host})).rejects.toThrow("pending opening");
+ const next=mountLocalEditor(t.host,{});runtime.resolve();await next.ready;expect(next.phase).toBe("ready");next.destroy();
+});
