@@ -216,5 +216,5 @@ export const richUiPanelParameters:Readonly<Partial<Record<keyof RichUiPanelStri
  * caption/code paste projection losses. Unlisted codes (from a newer adapter) display as their code.
  */
 export const richUiNoticeCodes=Object.freeze(["html-repaired","removed-content","unsupported-element","unsupported-attribute","unsupported-style","style-approximation","unsafe-link",
- "image-reference","image-alt","image-size","block-structure","table-geometry","table-width","list-numbering","markdown-feature","inline-formatting","block-properties","embedded-content"] as const);
+ "image-reference","image-alt","image-size","block-structure","table-geometry","table-width","table-cell-style","list-numbering","markdown-feature","inline-formatting","block-properties","embedded-content"] as const);
 export type RichUiNoticeCode=typeof richUiNoticeCodes[number];

@@ -734,6 +734,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "block-structure":"تبسيط بنية الكتل",
  "table-geometry":"تغيير شكل الجدول (الدمج/الأبعاد)",
  "table-width":"تغيير عرض الجدول",
+ "table-cell-style":"تنسيق خلايا الجدول",
  "list-numbering":"تغيير ترقيم القوائم",
  "markdown-feature":"ميزة ماركداون غير مدعومة",
  "inline-formatting":"إسقاط التنسيق المضمّن",

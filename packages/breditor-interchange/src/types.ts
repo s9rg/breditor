@@ -47,7 +47,7 @@ export interface InterchangeOwner {
    * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
   supportsFootnotes?():boolean;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature";
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature";
 /** Counts are aggregated and bounded. No source text, URL, CSS, HTML or asset identifier is echoed. */
 export interface InterchangeLoss {readonly code:InterchangeLossCode;readonly count:number;readonly effect:"loss"|"compatibility"}
 export type InterchangeErrorCode="invalid-source"|"resource-limit"|"empty"|"unsupported-content"|"malformed-table"|"asset-policy"|"native-admission";

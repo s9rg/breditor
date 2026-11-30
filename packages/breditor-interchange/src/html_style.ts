@@ -92,6 +92,14 @@ export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):M
   for(const [key,value]of values)if(value.important)important?.add(key);
   return new Map([...values].map(([key,v])=>[key,v.value]));
 }
+/**
+ * Table structure. Rich V4 tables have no cell vertical alignment or fill (docs/RICH_TABLES.md): on these
+ * elements `vertical-align`/`valign` describe the cell box, never a sub/superscript run, and anything but
+ * `top` (how Breditor lays cells out) reports `table-cell-style`. A cell/row/table background keeps the
+ * established approximation, a text highlight over the cell's runs, and reports `table-cell-style` too.
+ */
+export const tableStructure:ReadonlySet<string>=new Set(["table","thead","tbody","tfoot","tr","td","th"]);
+const cellVerticalAlign:ReadonlySet<string>=new Set(["top","middle","bottom","baseline"]);
 const olListStyles:ReadonlySet<string>=new Set(["lower-alpha","lower-latin","upper-alpha","upper-latin","lower-roman","upper-roman"]);
 const align:Readonly<Record<string,number>>={start:1,center:2,end:3,justify:4,left:5,right:6};
 const direction:Readonly<Record<string,number>>={ltr:1,rtl:2,auto:3};
@@ -117,6 +125,13 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir");
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
   if(rawDir){if(typeof direction[rawDir]==="number")state.layout["breditor/block-direction"]=direction[rawDir];else b.loss("unsupported-attribute");}
+  const table=tableStructure.has(node.tagName);
+  if(table){
+    // Presentational hints lose to any CSS for the same property.
+    const valign=attribute(node,"valign")?.trim().toLowerCase(),bgcolor=attribute(node,"bgcolor")?.trim();
+    if(valign!==undefined&&!css.has("vertical-align")){if(!cellVerticalAlign.has(valign))b.loss("unsupported-attribute");else if(valign!=="top")b.loss("table-cell-style");}
+    if(bgcolor!==undefined&&!css.has("background-color")){const n=rgb(bgcolor);if(n===null)b.loss("unsupported-attribute");else{set("background-color",{"breditor-inline/rgb24":n});b.loss("table-cell-style");}}
+  }
   const centered=node.tagName==="center";
   if(centered)state.layout["breditor/block-align"]=align["center"]!;
   let decorationLoss=false;
@@ -126,7 +141,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Font longhands override the element's intrinsic emphasis and weight.
       if(name==="font-weight"&&!parent.formats.has("breditor/strong"))remove("strong");
       if(name==="font-style"&&!parent.formats.has("breditor-inline/italic"))remove("italic");
-      if(name==="vertical-align")script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
+      if(name==="vertical-align"&&!table)script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
       if(centered&&name==="text-align"){
         const inherited=parent.layout["breditor/block-align"];
         if(inherited===undefined)delete state.layout["breditor/block-align"];
@@ -139,6 +154,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Initial/no-op values Office and Docs write on every run are not presentation loss.
       case "font-variant":case "font-stretch":if(value!=="normal")b.loss("unsupported-style");break;
       case "vertical-align":
+        if(table){if(value!=="top")b.loss("table-cell-style");break;}
         // `initial`/`unset` compute to `baseline` (vertical-align is not inherited).
         if(!script(value==="initial"||value==="unset"?"baseline":value))b.loss("unsupported-style");break;
       case "list-style-type":
@@ -161,7 +177,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
         break;
       }
       // Transparent paints nothing; an inherited highlight still shows through, so keep it.
-      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
+      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&table)b.loss("table-cell-style");else if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
       case "font-size":{
         const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):NaN;
         if(pixels>=8&&pixels<=96){if(!Number.isInteger(pixels))b.loss("style-approximation");set("text-size",{"breditor-inline/pixels":Math.round(pixels)});}else b.loss("unsupported-style");break;
