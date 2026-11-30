@@ -43,8 +43,10 @@ Rust, and return an escaped foreign string. All four return a closed
 `exportMarkdown(json, {contents: true})` (or `{title, minLevel, maxLevel,
 position: "start"}`) adds a contents section at the start. It is a title
 paragraph and a nested `*` list of `[label](#id)` links to the heading ids that
-GitHub-compatible renderers generate (lowercase, punctuation and emoji
-removed, Unicode letters kept, spaces → `-`, duplicates `-1`, `-2`, …). It
+GitHub generates. Ids are lowercase. Characters outside `[\p{Word}\- ]` are
+removed, so Unicode letters stay and punctuation and emoji go. Each space
+becomes `-`. Duplicates get `-1`, `-2`, …, counted across every rendered
+heading, including the raw HTML headings export keeps. It
 uses the static HTML contents' labels and 512-entry bound
 (`markdownContentsLimits`). Entries that cannot be linked are plain text and
 report `markdown-feature`. Invalid options fail with `unsupported-content`.

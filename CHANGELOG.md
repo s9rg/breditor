@@ -9,13 +9,16 @@ its durable formats and Wasm transport.
 - Add an opt-in **Markdown contents section**:
   `exportMarkdown(json, {contents: true | {title, minLevel, maxLevel, position}})`
   in `@breditor/interchange`. It prepends a title paragraph and a nested list of
-  links to the heading ids that GitHub-compatible GFM renderers generate. The
-  slug algorithm is GitHub's: lowercase, delete everything except letters,
-  marks, decimal digits, `_`, `-` and spaces, replace each space with `-`, and
-  de-duplicate with `-1`, `-2`, …. Headings and labels match the static HTML
-  and DOCX contents and the level range. Headings kept as HTML and emoji-only
-  headings are listed unlinked (`markdown-feature`), except bookmarked V4
-  headings, which link to `#bm-<name>`. Omitting the option leaves the output
+  links to the heading ids GitHub generates. The slug algorithm is GitHub's:
+  lowercase, delete everything outside `[\p{Word}\- ]` (Alphabetic, marks,
+  decimal digits, `_`, joiners), replace each space with `-`, and
+  de-duplicate with `-1`, `-2`, … across every rendered heading, including
+  raw HTML headings that export keeps for headings it cannot write as Markdown.
+  Footnote numbers in heading ids follow GitHub's numbering. Headings and
+  labels match the static HTML and DOCX contents (a parity test checks this)
+  and the level range. Empty and emoji-only headings are listed unlinked
+  (`markdown-feature`). Bookmarked V4 HTML headings link to `#bm-<name>`.
+  Omitting the option leaves the output
   unchanged, byte for byte. `importMarkdown` deliberately reads the section
   back as an ordinary list and does not detect contents. See
   docs/RICH_INTERCHANGE.md ("Markdown contents section").

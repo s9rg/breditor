@@ -192,7 +192,7 @@ Word to do that on open, at the cost of a prompt. See
 [Document conversion](DOCUMENT_CONVERSION.md#table-of-contents-opt-in).
 
 For Markdown, pass `contents` to `exportMarkdown`. It prepends a nested list
-of links to the heading ids that GitHub-compatible renderers generate, using
+of links to the heading ids that GitHub generates, using
 the same labels and bound. See
 [Markdown contents section](RICH_INTERCHANGE.md#markdown-contents-section).
 

@@ -7,12 +7,15 @@
  * contents (headings in document order, including nested ones; direct text, trimmed, bounded to 512
  * UTF-16 units with `…` marking a cut, "Untitled heading" when empty; at most 512 entries).
  *
- * Each entry links to the id a GFM renderer generates for the heading, so no id is written into the
- * Markdown. `GithubSlugger` reproduces GitHub's algorithm (and the `github-slugger` package used by
- * remark/rehype, MDX, Docusaurus and others): lowercase the heading's rendered text, delete every
- * character that is not a letter, mark, decimal digit, connector punctuation (`_`), `-` or a space,
- * turn each space into `-`, and de-duplicate within the document by appending `-1`, `-2`, … (skipping
- * a suffix another heading already produced).
+ * Each entry links to the id GitHub generates for the heading, so no id is written into the Markdown.
+ * `GithubSlugger` reproduces GitHub's algorithm: lowercase the heading's rendered text, delete every
+ * character outside `[\p{Word}\- ]` (alphabetic, mark, decimal digit, connector punctuation, join
+ * control, `-`, space), turn each space into `-`, and de-duplicate across every heading of the page,
+ * Markdown or raw HTML, by appending `-1`, `-2`, … (skipping a suffix another heading already
+ * produced). The `github-slugger` package (rehype-slug) differs on rare characters; see the docs.
+ *
+ * The validation and label rules are copies of `docx/contents.ts` (kept separate so neither entry
+ * point loads the other's module graph); tests/markdown_contents.test.ts checks their parity.
  */
 import {fail} from "./budget.js";
 
@@ -51,8 +54,10 @@ export function markdownContentsLabel(texts:readonly string[]):string {
   return label?label+(truncated?"…":""):"Untitled heading";
 }
 
-/** Characters GitHub keeps in a heading id: `[\p{Word}\- ]` (Ruby's `\p{Word}` is L, M, Nd, Pc). */
-const removed=/[^\p{L}\p{M}\p{Nd}\p{Pc}\- ]/gu;
+/** Characters GitHub keeps in a heading id: `[\p{Word}\- ]`, where Onigmo's Unicode `\p{Word}` is
+ * Alphabetic (all letters plus Nl such as `Ⅻ` and Other_Alphabetic such as `Ⓐ`), marks, decimal
+ * digits, connector punctuation and Join_Control (ZWNJ/ZWJ). */
+const removed=/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}\- ]/gu;
 /** GitHub-compatible heading ids for one document, in document order. */
 export class GithubSlugger {
   #seen=new Map<string,number>();

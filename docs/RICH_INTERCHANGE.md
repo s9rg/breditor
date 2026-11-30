@@ -163,7 +163,9 @@ const result = adapter.exportMarkdown(clipboardJson, {
 trimmed). `minLevel`/`maxLevel` default to 1 and 6, and `position` may only be
 `"start"`. A malformed value (an unknown key, a level outside 1–6,
 `minLevel > maxLevel`, a blank or over-long title) fails with
-`unsupported-content` before the source is read. Omitting the option or
+`unsupported-content` before the source is read. This is the code that every
+`RichInterchange` option uses. The DOCX exporter accepts and rejects the same
+`contents` values, but reports `invalid-source` for them. Omitting the option or
 passing `false` leaves the output unchanged, byte for byte.
 
 The section comes before the content. It is the title as a plain paragraph,
@@ -181,46 +183,71 @@ links and code spans are not repeated in the list. At most 512 entries are
 listed. With no heading in range, nothing is added.
 
 The Markdown has no heading ids of its own. Each link targets the id that
-GFM renderers generate for the heading. GitHub does this, and so do pipelines
-built on `github-slugger` (remark/rehype, MDX, Docusaurus) and markdown-it-anchor
-with a GitHub slugify. The slug algorithm (`GithubSlugger` in
-`src/markdown_contents.ts`) is:
+**GitHub** generates for the heading; GitHub is the reference renderer. The
+slug algorithm (`GithubSlugger` in `src/markdown_contents.ts`) is:
 
-1. Take the heading's rendered text: the text of all its runs, including
-   emphasis, link text (not the URL) and code span content, plus a footnote
-   marker's number, because GFM renders `[^1]` as `1` inside the heading.
-2. Lowercase it.
-3. Delete every character that is not a letter (`\p{L}`), mark (`\p{M}`),
-   decimal digit (`\p{Nd}`), connector punctuation (`\p{Pc}`, e.g. `_`), `-`
-   or a space. This is GitHub's `[^\p{Word}\- ]`. Unicode letters stay
-   (`Café déjà vu` → `café-déjà-vu`, `日本語` → `日本語`). Punctuation,
-   symbols and emoji go (`C++ & C#` → `c--c`, `🎉 Party!` → `-party`).
-4. Replace each space with `-`. Runs of spaces are not collapsed.
-5. De-duplicate across all Markdown headings in the document, listed or not:
-   the second `Notes` is `notes-1`, the third `notes-2`. A suffix that another
-   heading already produced is skipped, as `github-slugger` does: `Intro`,
-   `Intro`, `Intro-1` give `intro`, `intro-1`, `intro-1-1`.
+1. Take every heading the page renders, in output order. That includes the
+   Markdown headings (`## …`) and the raw `<h1>`–`<h6>` elements in HTML
+   that export keeps for headings it cannot write as Markdown. GitHub slugs
+   raw HTML headings too, even ones that already carry an `id`.
+2. Take each heading's rendered text:
+   - A Markdown heading's text is the text of all its runs, including
+     emphasis, link text (not the URL) and code span content.
+   - A Markdown footnote reference renders as GitHub's own footnote number.
+     GitHub counts only Markdown references, in order of first use, so that
+     number can differ from the `[^N]` label when an earlier reference sits
+     in HTML.
+   - A raw HTML heading's text is its text content as written, including a
+     footnote marker's number and ruby annotation text.
+3. Lowercase it.
+4. Delete every character outside GitHub's `[\p{Word}\- ]`. Onigmo's
+   Unicode `\p{Word}` covers Alphabetic characters (letters, plus letter
+   numbers such as `Ⅻ` and Other_Alphabetic symbols such as `Ⓐ`), marks,
+   decimal digits, connector punctuation (`_`) and the joiners ZWNJ/ZWJ.
+   - Unicode letters stay: `Café déjà vu` → `café-déjà-vu`, `日本語` →
+     `日本語`, `Ⅻ Chapter` → `ⅻ-chapter`.
+   - Punctuation, symbols, emoji and non-decimal numbers go: `C++ & C#` →
+     `c--c`, `🎉 Party!` → `-party`, `½` → ``.
+5. Replace each space with `-`. Runs of spaces are not collapsed.
+6. De-duplicate across all those headings, listed or not.
+   - The second `Notes` is `notes-1` and the third is `notes-2`. An
+     underlined `Notes` (raw `<h2><u>Notes</u></h2>`) followed by `## Notes`
+     gives `notes` and `notes-1`.
+   - A suffix that another heading already produced is skipped: `Intro`,
+     `Intro`, `Intro-1` give `intro`, `intro-1`, `intro-1-1`.
+
+Entries link the generated id, except one case. With a V4 bookmark owner, a
+bookmarked heading's HTML is `<h2 id="bm-<name>">`, which GitHub keeps beside
+the generated id, so its entry links the stable `#bm-<name>`. Its text slug
+still counts for de-duplication: `<h2 id="bm-anchor">Marked</h2>` followed by
+`## Marked` links `#bm-anchor` and `#marked-1`.
 
 Link destinations hold the raw id. CommonMark renderers percent-encode
 non-ASCII characters in `href`, and browsers match the decoded fragment.
-GitHub prefixes generated ids with `user-content-` and resolves plain
-`#id` links to them.
+GitHub prefixes generated ids with `user-content-` and resolves plain `#id`
+links to them.
 
-Some entries cannot be linked portably:
+Two kinds of heading are listed as plain, unlinked text, and each reports
+`markdown-feature`:
 
-- A heading that export keeps as HTML (empty or whitespace-only text, rich
-  formatting, a bookmark, a table-cell heading inside an HTML table) gets no
-  generated id. Raw HTML headings are not slugged and do not count for
-  de-duplication. With a V4 bookmark owner, a bookmarked heading's HTML
-  carries `id="bm-<name>"`, and its entry links to `#bm-<name>`.
-- A heading whose slug is empty (only emoji or symbols) has no usable
-  fragment.
+- An empty or whitespace-only heading, because its generated id is not
+  predictable. It is also kept out of de-duplication.
+- A heading whose slug is empty (only emoji or symbols), because it has no
+  usable fragment.
 
-Those entries are listed as plain, unlinked text and each reports
-`markdown-feature`. A renderer that slugs differently (for example GitLab's
-own renderer, which collapses repeated hyphens, or a site with custom
-slugify) may need its own ids. In that case, leave the option off and let
-the renderer build its contents.
+Other renderers may need their own ids. In that case, leave the option off
+and let the renderer build its contents.
+
+- `rehype-slug` and other `github-slugger` pipelines (remark/rehype, MDX,
+  Docusaurus) de-duplicate the same way. However, `github-slugger` builds its
+  character set from Unicode general categories rather than `\p{Word}`, so
+  rare characters (letter numbers, Other_Alphabetic symbols, joiners) can
+  differ.
+- `rehype-slug` sees raw HTML headings only with `rehype-raw`, and it leaves
+  a heading that already has an `id` unslugged. Either can shift duplicate
+  suffixes after an HTML heading.
+- GitLab's renderer collapses repeated hyphens.
+- Sites with a custom slugify will differ.
 
 **Import does not detect contents.** `importMarkdown` reads a generated
 section back as what it is: a paragraph and a nested bullet list. Nothing

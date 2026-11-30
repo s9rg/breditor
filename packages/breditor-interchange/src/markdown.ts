@@ -1,6 +1,7 @@
 import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
+import {htmlTree,isElement,plainText,type HtmlNode} from "./html_tree.js";
 import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
@@ -255,15 +256,38 @@ function markdownRun(n:Node,b:Budget):string {
   }).join("");
 }
 /**
- * Opt-in contents section: a title paragraph and a nested list of links to the ids a GFM renderer
- * generates for the headings written as Markdown (`markdown`, in document order, with their rendered
- * text). A heading kept as HTML gets no generated id: it links to its V4 bookmark id when it has one
- * and is otherwise listed as plain text (`markdown-feature`). Empty when no heading is in range.
+ * Every heading of the output in output order with the text GitHub derives its id from: a Markdown
+ * heading's rendered text, or the text content of the raw `<h1>`–`<h6>` an HTML fallback wrote
+ * (`html`). `undefined` when that text cannot be predicted (no non-space text, or a fallback whose
+ * headings could not be matched).
  */
-function contentsSection(nodes:readonly Node[],markdown:ReadonlyMap<Element,string>,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget):string {
-  // Every Markdown heading takes part in de-duplication, listed or not.
+type GithubHeadings=Map<Element,{readonly text:string|undefined;readonly html:boolean}>;
+/** Headings below and including `node`, in document order. */
+function headingsOf(node:Node,out:Element[]=[]):Element[] {
+  if(node.kind==="element"){if(node.type==="breditor/heading")out.push(node);for(const child of node.children)headingsOf(child,out);}
+  return out;
+}
+/** Record the headings of one HTML fallback block by matching its rendered `<hN>` elements in order. */
+function recordFallbackHeadings(node:Element,htmlSource:string,headings:GithubHeadings):void {
+  const native=headingsOf(node);if(!native.length)return;
+  let rendered:string[]|undefined;
+  try{
+    const found:string[]=[],walk=(n:HtmlNode):void=>{if(!isElement(n))return;if(/^h[1-6]$/.test(n.tagName)){found.push(plainText(n));return;}n.childNodes.forEach(walk);};
+    htmlTree(htmlSource,new Budget()).forEach(walk);rendered=found.length===native.length?found:undefined;
+  }catch{rendered=undefined;}
+  native.forEach((heading,i)=>{const text=rendered?.[i];headings.set(heading,{text:text!==undefined&&text.trim()?text:undefined,html:true});});
+}
+/**
+ * Opt-in contents section: a title paragraph and a nested list of links to the ids GitHub generates
+ * for every heading of the output, Markdown or raw HTML, de-duplicated in output order. A V4 bookmarked
+ * HTML heading keeps its own `id="bm-<name>"` (and still takes its text slug), so its entry links the
+ * bookmark. A heading whose id cannot be predicted or is empty is listed as plain text
+ * (`markdown-feature`). Empty when no heading is in range.
+ */
+function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget):string {
+  // Every heading takes part in de-duplication, listed or not.
   const slugger=new GithubSlugger(),slugs=new Map<Element,string>();
-  for(const [heading,text] of markdown)slugs.set(heading,slugger.slug(text));
+  for(const [heading,{text}] of headings)if(text!==undefined)slugs.set(heading,slugger.slug(text));
   const lines:string[]=[],open:number[]=[];
   const visit=(n:Node,depth:number):void=>{
     if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")return;
@@ -274,7 +298,7 @@ function contentsSection(nodes:readonly Node[],markdown:ReadonlyMap<Element,stri
       const label=escape(markdownContentsLabel(n.children.map(c=>c.kind==="text"?c.text:"")).replace(/[\t\n\r]/g," "));
       const slug=slugs.get(n),name=property(n,"bookmark");
       // An empty id (an emoji-only heading) cannot be linked portably.
-      const target=slug?`#${slug}`:slug===undefined&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:undefined;
+      const target=headings.get(n)?.html&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:slug?`#${slug}`:undefined;
       if(!target)b.loss("markdown-feature");
       lines.push(`${"  ".repeat(open.length)}* ${target?`[${label}](${target})`:label}`);
       open.push(headingLevel);
@@ -287,9 +311,12 @@ function contentsSection(nodes:readonly Node[],markdown:ReadonlyMap<Element,stri
 export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents):string {
   const html=new HtmlExport(b,options,bookmarks);
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
-  const marker=(footnote:Footnote)=>`[^${html.noteNumber(footnote)}]`;
-  // Headings written as Markdown, with the text a renderer derives their id from (a footnote marker renders as its number).
-  const markdownHeadings=new Map<Element,string>();
+  // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
+  // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
+  let githubNotes=0;
+  const marker=(footnote:Footnote)=>{githubNotes++;return `[^${html.noteNumber(footnote)}]`;};
+  // Every heading of the output with the text GitHub derives its id from (contents section only).
+  const githubHeadings:GithubHeadings=new Map();
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
   const sequence=(items:readonly Node[],depth:number):string=>{
     let last="",flip=false;
@@ -297,15 +324,15 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
   };
   const block=(n:Node,depth:number,flip=false):string=>{
     if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")fail("native-admission");
-    const fallback=()=>{b.loss("markdown-feature");return htmlBlock(html.blocks([n],depth));};
+    const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
     if(n.type==="breditor/paragraph"||n.type==="breditor/heading"){
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       if(bookmarks&&hasInternalLink(n.children))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
       if(n.type!=="breditor/heading")return inlineMarkdown(n.children,b,marker);
       let text="";
-      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=value.slice(2,-1);return value;},run=>{text+=run;});
-      markdownHeadings.set(n,text);
+      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=String(githubNotes);return value;},run=>{text+=run;});
+      githubHeadings.set(n,{text,html:false});
       return `${"#".repeat(Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
@@ -346,6 +373,6 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     }
     return fallback();
   };
-  const content=sequence(nodes,0),section=contents?contentsSection(nodes,markdownHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  const content=sequence(nodes,0),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
   const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }

@@ -1,7 +1,8 @@
 import {describe,it,expect} from "vitest";
 import MarkdownIt from "markdown-it";
 import {createRichInterchange,markdownContentsLimits,type InterchangeOwner,type MarkdownExportOptions} from "../src/index.js";
-import {GithubSlugger} from "../src/markdown_contents.js";
+import {GithubSlugger,markdownContentsLabel,markdownContentsLimits as limits,resolveMarkdownExport} from "../src/markdown_contents.js";
+import {contentsLabel,docxContentsLimits,resolveContents} from "../src/docx/contents.js";
 
 /** Parser-unit staging owner (the same shape as the other interchange unit tests). */
 function staging(bookmarks=false){
@@ -35,12 +36,30 @@ describe("GitHub-compatible heading slugs",()=>{
       ["Hello World!","hello-world"],["A & B","a--b"],["1.2.3 Release","123-release"],["C++ and C#","c-and-c"],
       ["snake_case-name","snake_case-name"],["Café déjà vu","café-déjà-vu"],["Привет мир","привет-мир"],["日本語の見出し","日本語の見出し"],
       ["🎉 Party time!","-party-time"],["Ünïcödé — dash","ünïcödé--dash"],["x.y() returns `z`","xy-returns-z"],["Tab\there","tabhere"],["²nd","nd"],
+      // Onigmo's \p{Word} is Alphabetic, not just L: letter numbers (Nl), Other_Alphabetic symbols and join controls stay.
+      ["Ⅻ Chapter","ⅻ-chapter"],["Ⓐ list","ⓐ-list"],["क्‍ष","क्‍ष"],["a‌b","a‌b"],["½ ⅓","-"],
     ];
     for(const [text,slug] of cases)expect(new GithubSlugger().slug(text),text).toBe(slug);
   });
   it("de-duplicates with -1, -2 … and skips suffixes another heading produced",()=>{
     const s=new GithubSlugger();
     expect(["Intro","Intro","Intro-1","Intro","🎉","✨"].map(x=>s.slug(x))).toEqual(["intro","intro-1","intro-1-1","intro-2","","-1"]);
+  });
+});
+
+describe("parity with the DOCX contents rules (separate copies keep the entry graphs apart)",()=>{
+  it("uses the same bounds and labels",()=>{
+    expect(limits).toEqual(docxContentsLimits);
+    const runs:string[][]=[[],["   "],["  Intro  "],["Scope ","and goals"],["Tab\there"],["L".repeat(600)],["x".repeat(511),"😀"],["  ","  lead"," tail "]];
+    for(const texts of runs){
+      const node={kind:"element",type:"breditor/heading",entityId:null,properties:{},children:texts.map(text=>({kind:"text",text,formats:[]}))};
+      expect(markdownContentsLabel(texts),JSON.stringify(texts)).toBe(contentsLabel(node as never).label);
+    }
+  });
+  it("accepts and rejects the same contents values (error codes differ by API)",()=>{
+    const values:unknown[]=[true,false,undefined,{},{title:" T "},{minLevel:2,maxLevel:3},{position:"start"},null,1,"yes",[],{maxLevel:7},{minLevel:0},{minLevel:4,maxLevel:2},{maxLevel:2.5},{position:"end"},{title:""},{title:"   "},{title:"a\nb"},{title:"x".repeat(257)},{title:"\uD800"},{unknown:1}];
+    const outcome=(work:()=>unknown)=>{try{const r=work() as {minLevel:number;maxLevel:number;title:string}|undefined;return r&&{minLevel:r.minLevel,maxLevel:r.maxLevel,title:r.title.trim()};}catch{return "rejected";}};
+    for(const value of values)expect(outcome(()=>resolveMarkdownExport({contents:value})),JSON.stringify(value)).toEqual(outcome(()=>resolveContents(value)));
   });
 });
 
@@ -108,15 +127,39 @@ describe("opt-in Markdown contents section",()=>{
     expect(r.value).toBe("Table of contents\n\n* [Sources](#sources1)\n\n# Sources[^1]\n\nx\n\n[^1]: Source\\.");
   });
 
-  it("lists empty and HTML-kept headings as unlinked text unless they carry a bookmark",()=>{
-    const r=md(doc(h(1),h(1,t("   ")),h(2,t("Real")),el("heading",{"block-id":"bm",level:2,bookmark:"anchor"},[t("Marked")])));
-    expect(section(r.value)).toBe("Table of contents\n\n* Untitled heading\n* Untitled heading\n  * [Real](#real)\n  * Marked");
-    // Three headings fall back to HTML, and three entries have no link.
-    expect(codes(r)).toEqual({"markdown-feature":6});
-    // A V4 owner writes the bookmark id on the HTML heading, so the entry links it.
-    const v4=md(doc(h(2,t("Real")),el("heading",{"block-id":"bm",level:2,bookmark:"anchor"},[t("Marked")])),{contents:true},true);
-    expect(section(v4.value)).toBe("Table of contents\n\n* [Real](#real)\n* [Marked](#bm-anchor)");
+  it("numbers footnotes as GitHub does: Markdown references only, in order of first use",()=>{
+    const note=(id:string)=>({type:"breditor-footnote/footnote",properties:{"breditor-footnote/id":id,"breditor-footnote/text":"Source."}});
+    // The underlined paragraph falls back to HTML, so its marker is plain HTML numbered 1 by Breditor;
+    // GitHub numbers the heading's Markdown reference `[^2]` as its first footnote, so the id is `head1`.
+    const r=md(doc(el("paragraph",{"block-id":"u"},[t("Early",{type:"breditor-inline/underline",properties:{}},note("a"))]),h(1,t("Head",note("b")))));
+    expect(r.value).toContain("# Head[^2]");
+    expect(targets(r.value)).toEqual(["#head1"]);
+  });
+
+  it("counts HTML-kept headings in de-duplication and links them by their text",()=>{
+    const underline={type:"breditor-inline/underline",properties:{}};
+    // An underlined heading is raw `<h2>` HTML; GitHub still slugs it (`notes`), so the Markdown one is `notes-1`.
+    const r=md(doc(h(2,t("Notes",underline)),h(2,t("Notes"))));
+    expect(r.value.split("\n\n")[2]).toMatch(/^<h2[^>]*><u>Notes<\/u><\/h2>$/);
+    expect(section(r.value)).toBe("Table of contents\n\n* [Notes](#notes)\n* [Notes](#notes-1)");
+    // A bookmark without a V4 owner has no id on the HTML heading: it is linked by its text slug too.
+    const plain=md(doc(el("heading",{"block-id":"bm",level:2,bookmark:"anchor"},[t("Marked")]),h(2,t("Marked"))));
+    expect(section(plain.value)).toBe("Table of contents\n\n* [Marked](#marked)\n* [Marked](#marked-1)");
+  });
+
+  it("links a V4 bookmarked HTML heading by its bookmark id while its text slug still counts",()=>{
+    // GitHub: `<h2 id="bm-anchor">Marked</h2>` keeps `bm-anchor` and also takes `marked`, so `## Marked` is `marked-1`.
+    const v4=md(doc(el("heading",{"block-id":"bm",level:2,bookmark:"anchor"},[t("Marked")]),h(2,t("Marked"))),{contents:true},true);
     expect(v4.value).toContain('<h2 id="bm-anchor"');
+    expect(section(v4.value)).toBe("Table of contents\n\n* [Marked](#bm-anchor)\n* [Marked](#marked-1)");
+    expect(codes(v4)).toEqual({"markdown-feature":1});
+  });
+
+  it("lists empty and whitespace-only headings as unlinked text and keeps them out of de-duplication",()=>{
+    const r=md(doc(h(1),h(1,t("   ")),h(2,t("Real"))));
+    expect(section(r.value)).toBe("Table of contents\n\n* Untitled heading\n* Untitled heading\n  * [Real](#real)");
+    // Two headings fall back to HTML, and two entries have no link.
+    expect(codes(r)).toEqual({"markdown-feature":4});
   });
 
   it("lists headings nested in quotes and lists, which GFM also gives ids",()=>{
