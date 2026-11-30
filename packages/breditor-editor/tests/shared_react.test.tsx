@@ -88,4 +88,8 @@ describe("durable React writer ownership",()=>{
   await act(async()=>root.render(<BreditorSharedEditor ref={ref} initialOptions={options} onCloseError={failed}/>));await settle();expect(failed).toHaveBeenCalledWith(failure,failure.recovery);expect(ref.current?.checkpointJson()).toBe("opening journal");expect(ref.current?.getEditor()).toBeNull();
   await act(async()=>ref.current?.retry());await settle();expect(close).toHaveBeenCalledTimes(1);expect(ref.current?.getEditor()).toBe(owned);expect(rawSession.discardAndClose).not.toHaveBeenCalled();
  });
+ it("rejects crashRecovery from untyped initialOptions without opening a writer",async()=>{
+  const failed=vi.fn();await act(async()=>root.render(<BreditorSharedEditor onError={failed} initialOptions={{...options,crashRecovery:{}} as never} onCloseError={()=>{}}/>));await settle();
+  expect(mocks.open).not.toHaveBeenCalled();expect(failed.mock.calls[0]![0]).toBeInstanceOf(TypeError);expect(container.querySelector('[role="alert"]')).not.toBeNull();
+ });
 });
