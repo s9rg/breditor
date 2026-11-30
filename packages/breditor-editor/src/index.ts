@@ -1,5 +1,6 @@
 /** Local-rich package root. Optional React and shared runtimes have separate module graphs. */
 export {openLocalEditor,createLocalProfile,createStructuralLocalProfileV2,createLayoutLocalProfileV3,createLocalProfileV4,standardProfileBootstrapJson,structuralProfileBootstrapJsonV2,layoutProfileBootstrapJsonV3,profileBootstrapJsonV4,standardSchemaFingerprintV4,rubyProfileBootstrapJsonV4,rubySchemaFingerprintV4,type LocalEditor,type LocalEditorOptions,type LocalInitial} from "./local.js";
+export {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
 export {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
 export {openLocalDocumentEditor,type LocalDocumentEditor,type LocalDocumentEditorOptions,type LocalDocumentInitial} from "./local_document.js";
 export {CrashRecoveryError,type CrashRecoveryOptions,type CrashRecoveryState,type CrashRecoveryPhase,type CrashRecoveryHost,type CrashDiagnostic,type CrashRestartedDiagnostic,type CrashFailedDiagnostic,type CrashReason,type CrashFailure,type CrashCheckpointSource} from "./crash_recovery.js";

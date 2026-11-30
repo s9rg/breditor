@@ -48,6 +48,10 @@ export {richEditingAidsUiStringsEn} from "./dist/browser/ui_locale_editing_aids.
 export {detectMarkdownPaste,markdownPasteDetectorV1} from "./dist/browser/markdown_paste_detection.js";
 export {isPastePlainChord} from "./dist/browser/markdown_paste.js";
 export {richPasteUiStringsEn} from "./dist/browser/ui_locale_paste.js";
+export {checkRichImageUrlPolicy,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,sniffRichRasterMime,RichImageUrlError} from "./dist/browser/assets/image_url.js";
+export {insertImageFromUrl} from "./dist/browser/assets/insert_image_url.js";
+export {richImageUrlControlSpec,richImageUrlToolbarControl,richLocalImageUrlControl,richImageUrlFormRequest,richImageUrlFields,richImageUrlControlId} from "./dist/browser/image_url_control.js";
+export {richImageUrlUiStringsEn} from "./dist/browser/ui_locale_image_url.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS} from "./dist/browser/ai_tools_host.js";
 export {createRichAgentTools,richAgentToolsHost,richAgentCommands,richAgentToolDefinitions,richAgentFormats,richAgentFormatTypes,admitAgentArguments,RichAgentError,RichAgentArgumentError,RICH_AGENT_MAX_TEXT,RICH_AGENT_MAX_BLOCKS,RICH_AGENT_MAX_EDITS} from "./dist/browser/ai_agent_tools.js";
 export {mountRichAgentReview,richAgentMcpAdapter} from "./dist/browser/ai_agent_review.js";

@@ -84,6 +84,14 @@ const slashSpec:RichSuggestionSpec<RichSlashItem,RichSlashExecution>=Object.free
  unavailable:(item:RichSlashItem,ui:RichUiLocale)=>ui.text("slashUnavailable",{label:item.label}),
  execute(item:RichSlashItem,run:RichSuggestionRun):RichSlashExecution{
   const {check,trigger,host}=run,block=trigger.block,selection:Extract<RichSelection,{kind:"text"}>={kind:"text",anchor:{block,offset:String(trigger.start),affinity:"after"},focus:{block,offset:String(check.caret),affinity:check.affinity}};
+  if(item.open){
+   // A form item: remove the trigger, then open the form at the resulting caret. The form submits its own edit.
+   const removal:RichCommand=check.view.rangeEditing==="general-v1"?{kind:"replaceGeneralRangePlainText",data:{selection,text:"",prefix:run.allocate("range")}}:{kind:"replaceTextRange",data:{selection,text:""}};
+   const removed=host.execute(removal,true,check.view.revision);
+   if(removed==="queued")throw Error("The slash trigger removal was queued; its form was not opened");
+   item.open();
+   return Object.freeze({item:item.id,removal:removed,outcome:removed,composite:false});
+  }
   if(host.supportsTriggerComposite?.()===true){
    // Allowlisted commands address blocks by identity, so the command prepared from the checked view
    // is exactly the one the removal leaves applicable; Rust re-validates it after the removal.

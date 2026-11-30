@@ -1,0 +1,175 @@
+# Insert an image from a URL
+
+Status: opt-in, local and shared editors. No grammar change: the document stores
+an ordinary image node with a host asset reference.
+
+An editor can insert an image from a web address only after the host sets a
+**remote-load policy**. With no policy the toolbar control does not appear, the
+slash item is not offered, and `insertImageFromUrl` refuses with
+`breditor_rich.image_url.policy`.
+
+## The policy
+
+There is one policy mode, `"fetch"`. Your loader fetches the bytes. The editor
+checks the bytes, then stores them through your existing asset store, the same
+path used for pasted and dropped image files. The document keeps the asset
+reference, such as `sha256:…`, **never the remote URL**. The image then renders
+through your `resolveAsset` like any other asset, so viewers never contact the
+remote host. The editor does not set `referrerpolicy` or `loading` on the
+`<img>` itself. If your `resolveAsset` returns remote `https:` URLs, the CSP
+note below applies.
+
+```ts
+import {openLocalEditor} from "@breditor/editor";
+import {RichAssetStore} from "@breditor/experimental-rich-content";
+
+const store = await RichAssetStore.open("my-assets");
+const editor = await openLocalEditor({
+  host, richLanguage: 4,
+  resolveAsset: binding => store.resolve(binding.asset),
+  imageUrl: {
+    store,
+    policy: {
+      mode: "fetch",
+      // Gets the canonical https: URL. Anything other than `true` refuses it.
+      allowUrl: url => new URL(url).hostname.endsWith(".images.example.com"),
+      // Your network: timeout, authentication, size limits. `redirect` is "error".
+      async load({url, redirect, signal}) {
+        const response = await fetch(url,
+          {redirect, credentials: "omit", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)])});
+        if (!response.ok) throw Error("load failed");
+        return {url: response.url, blob: await response.blob()};   // the real final URL
+      },
+      limits: {maxFileBytes: 5 * 1024 * 1024},   // may only tighten the asset defaults
+      ipLiterals: [],                           // exact IP hosts you allow, e.g. "203.0.113.7"
+    },
+  },
+});
+```
+
+A direct `fetch` needs CORS from the image host. Many hosts route the request
+through their own server instead, so that it can resolve DNS and refuse private
+addresses. A proxy must refuse redirects itself and report the URL it actually
+fetched. The editor compares that URL with the approved one, and refuses the
+image as `redirect` if they differ. The `allowUrl` and `ipLiterals` checks look
+at the URL text only. They cannot see where a host name resolves, so
+server-side DNS protection is still your job.
+
+Shared sessions take the same `imageUrl` option in `openSharedEditor`. There,
+`store` is the room's `SharedAssetStore`, the same store used for `onFiles`.
+
+`mode: "reference"` (keeping the remote `https:` URL in the document and loading
+it lazily with `no-referrer`) is **not offered**. The frozen V4 image grammar
+stores only an opaque asset identity: ASCII letters, digits and `._:-`, at most
+128 bytes. A URL is not a valid asset identity. Supporting references needs a
+new rich language. Passing any mode other than `"fetch"` is a `TypeError` when
+the editor opens.
+
+## What is refused
+
+Every refusal is a `RichImageUrlError` with a `reason`, a stable
+`code` (`breditor_rich.image_url.<reason>`), and a catalog string shown in the
+status line.
+
+| Reason | When | Catalog key |
+|---|---|---|
+| `policy` | no `imageUrl` policy configured | `imageUrlRefusedPolicy` |
+| `url` | empty, over 2048 characters, whitespace, relative, unparsable or with a `#fragment` | `imageUrlRefusedUrl` |
+| `scheme` | any scheme but `https:`, including `http:`, `data:`, `blob:` and `javascript:` | `imageUrlRefusedScheme` |
+| `credentials` | `user@` or `user:password@` in the URL | `imageUrlRefusedCredentials` |
+| `ip_literal` | an IPv4 or `[IPv6]` host (after URL normalization, so `0x7f.1` counts) not listed in `ipLiterals` | `imageUrlRefusedIpLiteral` |
+| `host` | `allowUrl` returned anything but `true`, or threw | `imageUrlRefusedHost` |
+| `load` | the loader threw or rejected, or returned no `Blob` | `imageUrlRefusedLoad` |
+| `redirect` | the returned `url` differs from the approved URL | `imageUrlRefusedRedirect` |
+| `type` | the declared type is missing or not PNG, JPEG or WebP, or the byte signature does not match it | `imageUrlRefusedType` |
+| `size` | empty, or over `limits.maxFileBytes` (checked before decoding) | `imageUrlRefusedSize` |
+| `raster` | the asset store refused the bytes (decode or dimension budget, or storage quota) | `imageUrlRefusedRaster` |
+| `alt` | neither a nonblank description (at most 4096 UTF-8 bytes) nor decorative | `imageUrlRefusedAlt` |
+| `read_only` | the editor is read-only, or its editing policy changed during the load | `imageUrlRefusedReadOnly` |
+| `stale` | shared: this replica published another edit while the image loaded | `imageUrlRefusedStale` |
+| `busy` | the form already has a load in flight | `imageUrlRefusedBusy` |
+
+GIF is not admitted. The existing raster admission (`admitRaster`) only
+decodes PNG, JPEG and WebP, and this workflow uses that path unchanged.
+
+Cancellation through the request `signal`, or by disposing the editor while the
+form's load is in flight, rejects with an `AbortError`, never a refusal. A late
+loader result is observed and dropped.
+
+## The form
+
+When a policy is configured, the standard toolbar of `openLocalEditor` and
+`openSharedEditor` gains an **Image from URL** control (id `image-url`). It is a
+panel control built from the ordinary toolbar field widgets:
+
+- **Image address**: a text field with a 2048-character limit.
+- **Image description**: *Describe the image* or *Decorative (no description)*.
+- **Alternative text**: required when described, disabled when decorative.
+
+Submitting checks the policy, the URL and the alternative text right away. A
+refusal keeps the form open with its values. After that, the load runs in the
+background and the status line says *Loading image…*, then *Image inserted.* or
+the localized refusal. Failures also reach `onError`. Localize the labels with
+`ui.controls["image-url"]` and the messages with the `imageUrl*` keys in
+`ui.strings`.
+
+The standard slash menus (`createRichSlashCommands`, `createSharedSlashCommands`)
+include an **Image from URL** item (`image-url`) whenever the toolbar has the
+control. Choosing it removes the typed trigger and opens the form with focus in
+the address field. The form's own submission is the insertion. Removing the
+trigger is its own Undo step. Hosts can also call `editor.openImageUrlForm()`.
+
+## One command, one Undo step
+
+- **Local:** `editor.insertImageFromUrl({url, alt}, position, revision?)` runs
+  exactly one `insertBlocks` command, so one Undo step, after the bytes are
+  stored. Rust revalidates the position, which is identified by block, not by
+  offset. An optional `revision` also refuses as `stale` if anything else
+  published in the meantime. The form inserts after the current selection,
+  exactly like image file insertion.
+- **Shared:** `session.insertImageFromUrl({url, alt}, position, revision?)`
+  captures the revision when the form is submitted. It holds remote publications
+  for the whole load and store, exactly like `insertSharedImageFiles`, and then
+  publishes one guarded `insert_blocks` batch at that revision. A local edit
+  during the load makes it `stale` and publishes nothing. No new replicated
+  command is added.
+
+The hold uses the bounded remote queue (64 frames or 8 MiB by default; beyond
+that, incoming frames are refused with `remote_queue_full`). Keep your loader
+time-bounded, for example with `AbortSignal.timeout`.
+
+Bytes already stored are never deleted by a later refusal. They stay
+exportable like any other admitted asset, and the existing asset reconciliation
+handles them.
+
+## Lower-level API
+
+All of these are exported from `@breditor/experimental-rich-content`:
+
+- `checkRichImageUrlPolicy(policy)`: validate a policy once.
+- `checkRichImageUrl(url, policy)`: returns the canonical URL, or throws a refusal.
+- `loadRichImageUrl(url, policy, signal?)`: returns the verified `Blob`.
+- `insertImageFromUrl(editor, store, policy, request, position, revision?)`.
+- `richLocalImageUrlControl(...)`, `richImageUrlControlSpec(...)`: build the
+  control for your own toolbar.
+
+`@breditor/collaboration` exports `insertSharedImageFromUrl` and
+`sharedImageUrlControl`.
+
+## Content Security Policy
+
+Your loader fetches the image, so the image origins (or your proxy) go in
+`connect-src`, not `img-src`. The inserted image is shown from the local asset
+store through `blob:`, which the [recommended policy](CONTENT_SECURITY_POLICY.md)
+already allows.
+
+## Tests
+
+- `packages/breditor-editor/tests/image_url_insertion.test.ts` (jsdom) covers:
+  - policy and URL refusals, loader verification and localization;
+  - local and shared insertion as one command, the shared hold and stale guard;
+  - the form and the slash items.
+- `experiments/rich-browser/image-url-insert.spec.mjs` runs the local workflow in
+  a real browser against the Rust/Wasm owner, with a routed HTTPS image. It checks:
+  - one Undo step, and that the asset reference is stored rather than the URL;
+  - that a refused URL makes no network request.

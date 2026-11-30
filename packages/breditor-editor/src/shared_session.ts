@@ -17,6 +17,9 @@ import {clipboardInterchangeOptions,type ClipboardInterchangeFactory} from "./cl
 import {validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RuntimeInput} from "./runtime_loader.js";
 import {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
+import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
+import {insertSharedImageFromUrl,sharedImageUrlControl} from "@breditor/collaboration";
+import {RichImageUrlError,type RichImageUrlRequest,type RichCheckedImageUrlPolicy,type RichImageUrlAssetStore} from "@breditor/experimental-rich-content";
 export {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
 
 /** A durable journal, if present, always takes precedence over this first-opening seed. */
@@ -51,6 +54,11 @@ export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"
  toolbar?:(core:SharedRichEditor,standard:readonly SharedToolbarControl[],presentation:import("@breditor/experimental-rich-content").RichInlinePresentation)=>readonly SharedToolbarControl[];
  /** Configuration only, against this durable native owner before mounting. */
  clipboardInterchange?:ClipboardInterchangeFactory<SharedRichEditor>;
+ /**
+  * Opt-in "Image from URL" (docs/IMAGE_URL_INSERTION.md): the host fetch policy and the room's asset store.
+  * Adds the `image-url` form control to the standard toolbar. Without it, URL insertion is refused.
+  */
+ imageUrl?:ImageUrlOptions;
 }
 export interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptions,"initial"|"history"|"rangeEditing"|"richLanguage"> {
  initial?:SharedSearchInitial;history:"explicit"|"typing-v1";rangeEditing:SharedRangePolicy;richLanguage:1|2|3|4;
@@ -81,6 +89,14 @@ export interface SharedEditorSession extends SharedEditorRecovery {
  /** The toolbar controls this session mounted (after the `toolbar` option). Read-only configuration, e.g. for `createSharedSlashCommands`. */
  toolbarControls():readonly SharedToolbarControl[];
  rangePolicy():SharedRangePolicy;
+ /**
+  * Load one image URL through the configured `imageUrl` policy and publish it at `position` as one guarded batch
+  * (one Undo step) at `revision` (default: the current one). Refused with a typed `RichImageUrlError` when no
+  * policy is configured, or as `stale` when this replica published anything else while the image loaded.
+  */
+ insertImageFromUrl(request:RichImageUrlRequest,position:{parent:string|null;before:string|null},revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
+ /** Open the "Image from URL" form (for example from a slash-command item); a no-op when it is not configured. */
+ openImageUrlForm():void;
  view():ReturnType<SharedRichEditor["view"]>;checkpointJson():string;state():SharedSaveState;
  flush():Promise<void>;retrySave():Promise<void>;
  /** Stops UI immediately. Failed saves retain the owner/lease for retry, never implicit discard. */
@@ -93,9 +109,9 @@ class SharedEditorSessionOwner implements SharedEditorSession {
  readonly recovered:boolean;readonly core:SharedRichEditor;
  #session:SharedPersistentSession;#dom:SharedDomEditor;#release:()=>void;#controls:readonly SharedToolbarControl[];
  #phase:"active"|"closing"|"closed"="active";#closing:Promise<void>|undefined;
- #onClosing:SharedEditorSessionOptions["onClosing"];#onError:SharedEditorSessionOptions["onError"];
- constructor(session:SharedPersistentSession,dom:SharedDomEditor,release:()=>void,options:Pick<SharedEditorSessionOptions,"onClosing"|"onError">,controls:readonly SharedToolbarControl[]=[]){
-  this.#session=session;this.#dom=dom;this.#release=release;this.#controls=Object.freeze([...controls]);this.core=session.core;this.recovered=session.recovered;
+ #onClosing:SharedEditorSessionOptions["onClosing"];#onError:SharedEditorSessionOptions["onError"];#imageUrl:SharedImageUrl|undefined;
+ constructor(session:SharedPersistentSession,dom:SharedDomEditor,release:()=>void,options:Pick<SharedEditorSessionOptions,"onClosing"|"onError">,controls:readonly SharedToolbarControl[]=[],imageUrl?:SharedImageUrl){
+  this.#session=session;this.#dom=dom;this.#release=release;this.#controls=Object.freeze([...controls]);this.#imageUrl=imageUrl;this.core=session.core;this.recovered=session.recovered;
   this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;
   this.#onClosing=options.onClosing;this.#onError=options.onError;
  }
@@ -117,6 +133,12 @@ class SharedEditorSessionOwner implements SharedEditorSession {
  toolbarControls():readonly SharedToolbarControl[]{return this.#controls;}
  historyPolicy():"explicit"|"typing-v1"{return this.core.view().historyGrouping==="typing-v1"?"typing-v1":"explicit";}
  rangePolicy():SharedRangePolicy{return this.core.view().rangeEditing??"original";}
+ async insertImageFromUrl(request:RichImageUrlRequest,position:{parent:string|null;before:string|null},revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>{
+  this.#active();const configured=this.#imageUrl;
+  if(!configured)throw new RichImageUrlError("policy","No image URL policy is configured");
+  return insertSharedImageFromUrl(this.core,configured.store,configured.policy,request,position,revision);
+ }
+ openImageUrlForm():void{this.#active();this.#imageUrl?.open();}
  searchHistoryPolicy():"search-v1"|null{return this.core.searchHistoryPolicy();}
  view():ReturnType<SharedRichEditor["view"]>{return this.core.view();}
  checkpointJson():string{return this.core.checkpointJson();}
@@ -141,6 +163,7 @@ class SharedEditorSessionOwner implements SharedEditorSession {
  async discardAndClose():Promise<void>{this.#retireUi();await this.#session.discardAndClose();this.#phase="closed";}
 }
 
+type SharedImageUrl={readonly policy:RichCheckedImageUrlPolicy;readonly store:RichImageUrlAssetStore;open():void};
 /** Open one exact persistent writer. Cancelling initialization does not cancel another consumer's Wasm. */
 export async function openSharedEditor(options:SharedEditorSessionOptions):Promise<SharedEditorSession>{
  return openSharedEditorFamily(options,false);
@@ -156,6 +179,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
  if(options.coreOptions&&"searchHistory" in options.coreOptions&&options.coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
  checkSharedRichLanguage(options.richLanguage);
+ const imageUrl=checkImageUrlOptions(options.imageUrl);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
  if(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1")throw new TypeError("Expected history explicit or typing-v1");
  if(options.rangeEditing!==undefined&&options.rangeEditing!=="original"&&options.rangeEditing!=="general-v1")throw new TypeError("Expected rangeEditing original or general-v1");
@@ -197,10 +221,13 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
   session=search?await SharedPersistentSession.openSearch({...persistence,rangeEditing:ranges,selectionEditing:"original",restoreSearch:checkpoint=>{claim.assert();return restoreSharedSearchEditor(factory,options.room,checkpoint);}}):await SharedPersistentSession.open({...persistence,...(ranges==="general-v1"?{rangeEditing:ranges}:{}),restore:(checkpoint,storedHistory,storedRanges="original")=>{claim.assert();return storedRanges==="general-v1"?restoreSharedGeneralEditor(factory,options.room,checkpoint,storedHistory):storedHistory==="typing-v1"?restoreSharedTypingEditor(factory,options.room,checkpoint):factory.restore(options.room,checkpoint);}});
   claim.assert();
   if(options.readOnly!==undefined)session.core.setReadOnly(options.readOnly);
-  const core=session.core,standard=language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation),toolbar=options.toolbar?.(core,standard,presentation)??standard;
-  const {clipboardInterchange:interchangeFactory,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
-  claim.assert();dom=mountSharedEditor(options.host,{...domOptions,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});claim.assert();
-  return new SharedEditorSessionOwner(session,dom,claim.release,options,toolbar);
+  let mounted:SharedDomEditor|undefined;
+  const core=session.core,urlControl=imageUrl?sharedImageUrlControl({...imageUrl,chrome:()=>mounted,onError:error=>options.onError?.(error)}):undefined;
+  const languageToolbar=language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
+  const standard=urlControl?Object.freeze([...languageToolbar,urlControl.control]):languageToolbar,toolbar=options.toolbar?.(core,standard,presentation)??standard;
+  const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
+  claim.assert();dom=mountSharedEditor(options.host,{...domOptions,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});mounted=dom;claim.assert();
+  return new SharedEditorSessionOwner(session,dom,claim.release,options,toolbar,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
  }catch(error){
   try{dom?.dispose();if(session)await session.close();}
   catch(closeError){throw new SharedEditorOpenError(new AggregateError([error,closeError],"Opening and durable cleanup failed"),session!);}

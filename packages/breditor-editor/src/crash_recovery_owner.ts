@@ -44,6 +44,8 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
 export class RecoverableLocalOwner extends RecoverableOwner<LocalEditor> implements RecoverableLocalEditor {
  view():RichView{return this.supervisor.view(owner=>owner.view());}
  insertImageFiles(store:RichAssetStore,files:readonly File[],position:FlowPosition):Promise<readonly AssetInfo[]>{return this.supervisor.callAsync(owner=>owner.insertImageFiles(store,files,position));}
+ insertImageFromUrl(...args:Parameters<LocalEditor["insertImageFromUrl"]>):ReturnType<LocalEditor["insertImageFromUrl"]>{return this.supervisor.callAsync(owner=>owner.insertImageFromUrl(...args));}
+ openImageUrlForm():void{this.supervisor.call(owner=>owner.openImageUrlForm());}
 }
 export class RecoverableDocumentOwner extends RecoverableOwner<LocalDocumentEditor> implements RecoverableLocalDocumentEditor {
  selectionPolicy():"document-v1"{return "document-v1";}

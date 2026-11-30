@@ -35,11 +35,15 @@ export interface SharedSlashItem {
  enabled(context:SharedSlashContext):boolean;
  /** Prepared from the checked pre-removal view; null when the item no longer applies. */
  prepare(context:SharedSlashContext):SharedSlashPreparation|null;
+ /** Optional: publish only the trigger removal, then open a form whose own submission is the edit (not `prepare`). */
+ open?():void;
 }
 /** Adapt one existing shared toolbar control. Values/fields are fixed at definition time. */
 export interface SharedSlashPick {
  readonly id:string;readonly control:string;readonly label?:string;readonly keywords?:readonly string[];readonly description?:string;
  readonly value?:string;readonly fields?:Readonly<Record<string,string>>;
+ /** Open the control's form (`SharedToolbarControl.open`) instead of capturing a batch. */
+ readonly open?:boolean;
 }
 export type SharedSlashProvider=readonly SharedSlashItem[]|((query:string,request:RichSlashProviderRequest)=>readonly SharedSlashItem[]|Promise<readonly SharedSlashItem[]>);
 /** One guarded publication: `request` is the exact batch, published at the checked `revision`. */
@@ -94,6 +98,8 @@ export const standardSharedSlashPicks:readonly SharedSlashPick[]=Object.freeze([
  {id:"code-block",control:"code-block",label:"Code block",keywords:["code","pre","snippet"],fields:{language:"",policy:"reject_formatted"}},
  {id:"horizontal-rule",control:"horizontal-rule",label:"Divider",keywords:["hr","rule","separator","line"]},
  {id:"table",control:"table",label:"Table",keywords:["grid","cells"]},
+ // Present only when the session was opened with an `imageUrl` policy (the `image-url` form control).
+ {id:"image-url",control:"image-url",label:"Image from URL",keywords:["image","picture","photo","url","web","link"],open:true},
  {id:"details",control:"details",label:"Collapsible section",keywords:["details","summary","toggle","collapse","disclosure"]},
  {id:"page-break",control:"page-break",label:"Page break",keywords:["page","break","print","new page"]},
 ].map(pick=>Object.freeze(pick)));
@@ -105,7 +111,7 @@ export function requireSharedSlashItems(items:unknown,limit=50):readonly SharedS
  const seen=new Set<string>(),out:SharedSlashItem[]=[];
  for(const item of items as unknown[]){
   const value=item as Partial<SharedSlashItem>|null;
-  if(!value||typeof value.id!=="string"||!identity.test(value.id)||typeof value.label!=="string"||!value.label.trim()||value.label.length>120||typeof value.enabled!=="function"||typeof value.prepare!=="function"||value.keywords!==undefined&&(!Array.isArray(value.keywords)||value.keywords.some(word=>typeof word!=="string"))||value.description!==undefined&&typeof value.description!=="string")throw new TypeError("Expected shared slash-command items with a stable id, label, enabled() and prepare()");
+  if(!value||typeof value.id!=="string"||!identity.test(value.id)||typeof value.label!=="string"||!value.label.trim()||value.label.length>120||typeof value.enabled!=="function"||typeof value.prepare!=="function"||value.keywords!==undefined&&(!Array.isArray(value.keywords)||value.keywords.some(word=>typeof word!=="string"))||value.description!==undefined&&typeof value.description!=="string"||value.open!==undefined&&typeof value.open!=="function")throw new TypeError("Expected shared slash-command items with a stable id, label, enabled() and prepare()");
   if(seen.has(value.id))throw Error(`Duplicate slash-command item identity ${value.id}`);seen.add(value.id);
   if(out.length<limit)out.push(value as SharedSlashItem);
  }
@@ -148,6 +154,13 @@ export function createSharedSlashCommands<P extends SharedSelectionPolicy>(contr
  const items:SharedSlashItem[]=[];
  for(const pick of picks){
   const control=byId.get(pick.control);if(!control)continue;
+  if(pick.open===true){
+   const open=control.open;if(typeof open!=="function")continue;
+   items.push(Object.freeze({id:pick.id,label:pick.label??control.label,...(pick.keywords?{keywords:Object.freeze([...pick.keywords])}:{}),...(pick.description?{description:pick.description}:{}),
+    enabled:(context:SharedSlashContext)=>{if(context.model.view.readOnly===true)return false;try{return control.enabled(actionContext(context,port()));}catch{return false;}},
+    prepare:()=>null,open:()=>open.call(control)}));
+   continue;
+  }
   const fields=pick.fields?Object.freeze({...pick.fields}):undefined,value=pick.value;
   items.push(Object.freeze({id:pick.id,label:pick.label??control.label,...(pick.keywords?{keywords:Object.freeze([...pick.keywords])}:{}),...(pick.description?{description:pick.description}:{}),
    enabled:(context:SharedSlashContext)=>{if(context.model.view.readOnly===true)return false;try{if(!control.enabled(actionContext(context,port())))return false;}catch{return false;}return capture(control,context,value,fields)!==null;},
@@ -175,6 +188,12 @@ function spec(host:SharedSlashCommandHost):RichSuggestionSpec<SharedSlashItem,Sh
   unavailable:(item:SharedSlashItem,ui:RichUiLocale)=>ui.text("slashUnavailable",{label:item.label}),
   execute(item:SharedSlashItem,run:RichSuggestionRun):SharedSlashExecution{
    const {check,trigger}=run,revision=check.view.revision;
+   if(item.open){
+    // A form item: one guarded removal batch, then the form opens; its own submission is a separate guarded edit.
+    const request:SharedDispatch={commands:[{kind:"delete_text",data:{block:trigger.block,offset:trigger.start,length:check.caret-trigger.start}}]};
+    host.execute(request,true,revision);item.open();
+    return Object.freeze({item:item.id,request,revision});
+   }
    // Prepared from the checked pre-removal view: every allowlisted command addresses blocks by
    // identity, and Rust validates the whole ordered batch atomically (a refusal publishes nothing).
    const prepared=admitPreparation(item.prepare(contextOf(run.context(check.view))));

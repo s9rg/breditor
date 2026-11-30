@@ -143,6 +143,7 @@ the relaxation it applies with none.
 | Images from files or the local asset store | none (`blob:` is in the strict policy) |
 | Images your `resolveAsset` returns as `https:` or `data:` URLs | that origin, or `data:`, in `img-src` |
 | `prepareRichRasterUrl` remote image intake | the image origins in `connect-src` (your loader fetches them) |
+| "Image from URL" (`imageUrl` policy, [IMAGE_URL_INSERTION.md](IMAGE_URL_INSERTION.md)) | the image origins, or your proxy, in `connect-src`; the inserted image is shown through `blob:` |
 | Shared editing over a network relay | the relay endpoint in `connect-src`, for example `wss://relay.example` |
 | Shared editing between replicas in one page | none |
 | Text color, background color, text size, page break | `style-src-attr 'unsafe-inline'` |
