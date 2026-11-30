@@ -1,6 +1,6 @@
 //! Table cell presentation under the FROZEN rich language V4 (`advanced-tables`).
 //!
-//! The evidence behind docs/RICH_TABLES.md "Cell alignment and fill": V4 can already
+//! The evidence behind `docs/RICH_TABLES.md` "Cell alignment and fill": V4 can already
 //! carry *horizontal* cell alignment, because every text block inside a cell admits the
 //! bounded `breditor/block-align` field and a grid selection patches them all in one
 //! history step. A table cell itself admits only `block-id`, `column-id` and `header`,
