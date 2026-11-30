@@ -59,6 +59,42 @@ test("menu bar: Alt+F9, arrows and typeahead run one admitted command with one U
  expect(await page.evaluate(()=>window.shell.blocks()[0])).toBe("paragraph:Hi shell");
 });
 
+test("Tab and Shift+Tab leave an open menu in the surrounding focus order", async ({page, browserName}) => {
+ await page.evaluate(() => {
+  const {shell, editor} = window;
+  shell.bar = shell.api.mountRichMenuBar(editor, {menus: [
+   {id: "edit", controls: ["undo", "redo"]},
+   {id: "format", controls: ["bold", "italic"]},
+  ]});
+  shell.select("p", 1);
+  const before = document.createElement("button");
+  before.textContent = "Before menu bar";
+  shell.bar.element.before(before);
+  const after = document.createElement("button");
+  after.textContent = "After menu bar";
+  shell.bar.element.after(after);
+ });
+ const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+ const format = page.getByRole("menuitem", {name: "Format", exact: true});
+ await page.keyboard.press("Alt+F9");
+ await page.keyboard.press("End");
+ await expect(format).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ const bold = page.getByRole("menuitemcheckbox", {name: "Bold", exact: true});
+ await expect(bold).toBeFocused();
+ await page.keyboard.press(tab);
+ await expect(format).toHaveAttribute("aria-expanded", "false");
+ await expect(page.getByRole("button", {name: "After menu bar"})).toBeFocused();
+
+ await page.keyboard.press(`Shift+${tab}`);
+ await expect(format).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ await expect(bold).toBeFocused();
+ await page.keyboard.press(`Shift+${tab}`);
+ await expect(format).toHaveAttribute("aria-expanded", "false");
+ await expect(page.getByRole("button", {name: "Before menu bar"})).toBeFocused();
+});
+
 test("menu bar disabled state follows Rust action state and the pointer toggles menus",async({page})=>{
  await page.evaluate(()=>{window.shell.bar=window.shell.api.mountRichMenuBar(window.editor,{menus:[{id:"edit",controls:["undo","redo"]},{id:"format",controls:["bold","italic"]}]});window.shell.select("p",1);});
  const bar=page.getByRole("menubar");
