@@ -6,6 +6,29 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
+  The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
+  mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
+  admits link URLs, with a byte-identical copy in `@breditor/interchange`. It
+  serves live rendering, the link editor, Breditor clipboard HTML, static
+  rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
+  autolink. A shared case table runs against every one of those paths. It
+  covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Behavior changes,
+  all tightenings:
+  - Inline links now render, paste and export only targets whose canonical form
+    is in the native subset. IPv6 hosts and raw `|`, `^` or `[]` render as inert
+    anchors and are dropped on export.
+  - The link editor stores the canonical target (`HTTPS://Example.COM` →
+    `https://example.com/`).
+  - `xn--` labels must be valid punycode for a real non-ASCII label, natively
+    too.
+  - Markdown import no longer percent-encodes destinations or converts Unicode
+    hosts to punycode before the policy sees them. Unicode hosts are rejected
+    everywhere.
+
+  See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own

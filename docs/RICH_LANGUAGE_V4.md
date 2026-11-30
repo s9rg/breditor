@@ -456,12 +456,13 @@ refused by native admission. Remove the link first.
 
 ### URL policy (shared with inline links)
 
-The policy is the inline link policy `safeLinkV1` (`breditor-inline/link`):
+The policy is the one shared link URL policy `safeLinkV1` (see
+[`LINK_URL_POLICY.md`](LINK_URL_POLICY.md)), also used by `breditor-inline/link`:
 HTTP or HTTPS only (no `mailto:`, `javascript:`, `data:` or relative URLs), no
 credentials, no raw whitespace, controls or backslashes, at most 2,048 UTF-8
-bytes, WHATWG canonical spelling. Image links add **canonical storage**: the
-stored value must already be its own WHATWG serialization, and Rust enforces a
-closed fixed-point subset of it (`rich_content/image_link.rs`,
+bytes, WHATWG canonical spelling inside a closed fixed-point subset. Image links
+add **canonical storage**: the stored value must already be its own canonical
+serialization, which Rust enforces natively (`rich_content/safe_link_href.rs`,
 `RichImageHref::try_new`):
 
 ```text
@@ -477,19 +478,18 @@ fragment  = *(pchar / "/" / "?")
 
 IPv6 hosts, raw `"<>`^{}|` and similar characters (which a browser keeps or
 escapes differently) are outside the subset and rejected rather than repaired.
-Internationalized hosts use their `xn--` spelling; punycode validity itself is
-checked by the browser canonicalizer at input boundaries, and a value the
-renderer cannot canonicalize renders without a link.
+Internationalized hosts use their `xn--` spelling, and each `xn--` label must be
+valid punycode for a real non-ASCII label (checked natively as well as by the
+browser canonicalizer). A Unicode host is rejected, not converted.
 
-Every input boundary canonicalizes with the unchanged `safeLinkV1` canonicalizer
-first and then requires the subset: `canonicalImageLinkHrefV1` /
-`isImageLinkHrefV1` / `imageLinkRenderAttributesV1`
-(`@breditor/browser/presentation`, reusing `resolveInlineFormatRenderAttributes`
-with a `safeLinkV1` policy), `canonicalImageLinkHref` in
-`@breditor/experimental-rich-content`, and an identical copy of the subset check
-in `@breditor/interchange` (a test compares the copies byte for byte). The same
-accept/reject table runs in Rust, the browser package and interchange, and the
-browser test checks that every admitted value is its own `new URL(value).href`.
+Every input boundary canonicalizes with the shared `safeLinkV1` module
+(`packages/breditor-browser/src/safe_link_href.ts`), which requires the subset:
+`canonicalImageLinkHrefV1` / `isImageLinkHrefV1` / `imageLinkRenderAttributesV1`
+(`@breditor/browser/presentation`), `canonicalImageLinkHref` in
+`@breditor/experimental-rich-content`, and a byte-identical copy of the module in
+`@breditor/interchange`. One shared case table
+(`rich_content/safe_link_href_v1_cases.json`) runs in Rust and against every
+TypeScript consumer path.
 
 The optional typed autolink rule (`autolink-v1`, any profile with the standard
 link format; see [`RICH_INPUT_RULES.md`](RICH_INPUT_RULES.md#optional-autolink-autolink-v1))
