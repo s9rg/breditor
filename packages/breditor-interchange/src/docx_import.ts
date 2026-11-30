@@ -18,7 +18,9 @@ import {child,elements,isEl,attr,docxXmlLimits,type XmlElement} from "./docx_imp
 import {Numbering,Styles} from "./docx_import/styles.js";
 import {DocxConverter,ImportLosses,type DocxImportLoss,type ImportCapabilities,type ResolvedImage,type TrackedChangePolicy} from "./docx_import/convert.js";
 import type {ClipboardTransfer,ImportedAsset,InterchangeOwner} from "./types.js";
+import {checkValuePolicy,type InterchangeValuePolicy} from "./value_policy.js";
 export type {DocxImportLoss,DocxImportLossCode,TrackedChangePolicy} from "./docx_import/convert.js";
+export type {InterchangeValuePolicy} from "./value_policy.js";
 
 /** Contract revision of the DOCX reader's fidelity map (independent of interchange HTML/Markdown). */
 export const docxImportContractV1=Object.freeze({version:1,format:"ecma-376-transitional-wordprocessingml",zip:"store-deflate-raw-bounded-v1",xml:"no-dtd-bounded-v1"} as const);
@@ -46,8 +48,12 @@ export interface DocxImportOptions {
   /** Tracked changes: `accept` (default) keeps insertions and drops deletions, `reject` does the
    * reverse, `refuse` fails with `unsupported-content`. Both kept forms report `tracked-change`. */
   readonly trackedChanges?:TrackedChangePolicy;
+  /** Optional host font/size/color policy (`createStandardInlineValuePolicyV1`; docs/FONT_AND_COLOR_POLICY.md):
+   * run colors, highlights/shading, sizes and fonts outside it are adjusted (`style-approximation`) or dropped
+   * (`unsupported-style`). A malformed policy object fails with `invalid-source`. */
+  readonly valuePolicy?:InterchangeValuePolicy;
 }
-const optionNames=new Set(["image","trackedChanges"]);
+const optionNames=new Set(["image","trackedChanges","valuePolicy"]);
 
 function capabilitiesOf(owner:InterchangeOwner):ImportCapabilities {
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
@@ -81,6 +87,7 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
     const {image}=options,policy=options.trackedChanges??"accept";
     if(image!==undefined&&typeof image!=="function")fail("asset-policy");
     if(!["accept","reject","refuse"].includes(policy))fail("invalid-source");
+    let valuePolicy:InterchangeValuePolicy|undefined;try{valuePolicy=checkValuePolicy(options.valuePolicy);}catch{fail("invalid-source");}
     const admit=owner?.admitClipboardRoot;
     if(owner?.supportsClipboardInterchange?.()!==true||typeof admit!=="function")fail("native-admission");
     const capabilities=capabilitiesOf(owner);
@@ -122,7 +129,7 @@ export async function importDocx(owner:InterchangeOwner,source:Uint8Array|ArrayB
       images.set(part,Object.freeze({asset,generation}));
     }
     const budget=new Budget();
-    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy});
+    const converter=new DocxConverter(budget,{styles,numbering,rels,imagePart:id=>parts.get(id),images,capabilities,trackedChanges:policy,valuePolicy});
     losses=converter.losses;
     const root=rootJson(budget,converter.body(body));
     let transfer:ClipboardTransfer;

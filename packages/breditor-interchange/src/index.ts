@@ -13,6 +13,7 @@ import {unwrapEmailPresentation} from "./html_email_import.js";
 import {htmlPageOpening,readHtmlPageMetadata,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
 import type {Node} from "./wire.js";
+import {checkValuePolicy} from "./value_policy.js";
 import type {ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
 function nativeInterchange(owner:InterchangeOwner){
   const admit=owner.admitClipboardRoot,validate=owner.validateClipboard;
@@ -25,6 +26,7 @@ function ownerCapabilities(owner:InterchangeOwner){
 }
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
+  checkValuePolicy(options.valuePolicy);
   const {admit,validate}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
   const run=<T>(work:(b:Budget)=>T):InterchangeResult<T>=>{
     const b=new Budget();try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:b.losses()});}

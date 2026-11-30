@@ -3,6 +3,7 @@ import {Budget,bytes,fail,limits} from "./budget.js";
 import {attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
+import {admitValue,cssColor,cssFontNames,cssPixels,matchFont,type InterchangeValuePolicy} from "./value_policy.js";
 export interface StyleState {formats:Map<string,Literal>;layout:Record<string,unknown>;whiteSpace:"normal"|"pre"|"pre-line"}
 export const initialStyle=():StyleState=>({formats:new Map(),layout:{},whiteSpace:"normal"});
 const freeTags:Readonly<Record<string,string>>={b:"strong",strong:"strong",i:"italic",em:"italic",u:"underline",s:"strike",strike:"strike",del:"strike",code:"code",sub:"subscript",sup:"superscript"};
@@ -95,7 +96,35 @@ export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):M
 const olListStyles:ReadonlySet<string>=new Set(["lower-alpha","lower-latin","upper-alpha","upper-latin","lower-roman","upper-roman"]);
 const align:Readonly<Record<string,number>>={start:1,center:2,end:3,justify:4,left:5,right:6};
 const direction:Readonly<Record<string,number>>={ltr:1,rtl:2,auto:3};
-export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>):StyleState {
+const fontPresets:Readonly<Record<string,number>>={"monospace":4,"courier new":4,courier:4,"system-ui":1,"-apple-system":1,blinkmacsystemfont:1,"sans-serif":2,arial:2,helvetica:2,calibri:2,serif:3,"times new roman":3,times:3,georgia:3};
+/**
+ * The policy path of `color`, `background-color`, `font-size` and `font-family` (docs/FONT_AND_COLOR_POLICY.md).
+ * Malformed values and disallowed syntaxes report `unsupported-style`; the policy then keeps, adjusts
+ * (`style-approximation`) or rejects (`unsupported-style`) each candidate. Returns the literal to set, or null.
+ */
+function policyStyle(policy:InterchangeValuePolicy,name:string,value:string,b:Budget):{format:string;properties:Record<string,number>}|null {
+  const loss=(code:"style-approximation"|"unsupported-style")=>b.loss(code);
+  if(name==="color"||name==="background-color"){
+    const channel=name==="color"?"text":"background",parsed=cssColor(value);
+    if(!parsed||!parsed.opaque||!policy.colorSyntaxes(channel).includes(parsed.syntax)){loss("unsupported-style");return null;}
+    const rgb=admitValue(policy,name==="color"?"text-color":"background-color",parsed.rgb,loss);
+    return rgb===null?null:{format:name==="color"?"text-color":"background-color",properties:{"breditor-inline/rgb24":rgb}};
+  }
+  if(name==="font-size"){
+    const pixels=cssPixels(value);if(pixels===null){loss("unsupported-style");return null;}
+    const rounded=Math.round(Math.min(pixels,1e9));
+    const size=admitValue(policy,"text-size",rounded,loss);if(size===null)return null;
+    if(size===rounded&&rounded!==pixels)loss("style-approximation");
+    return {format:"text-size",properties:{"breditor-inline/pixels":size}};
+  }
+  const names=cssFontNames(value);if(names===null){loss("unsupported-style");return null;}
+  const matched=matchFont(policy,names),fallback=names.map(n=>fontPresets[n.toLowerCase()]).find(v=>typeof v==="number");
+  const candidate=matched?.family??fallback;if(candidate===undefined){loss("unsupported-style");return null;}
+  const family=admitValue(policy,"font-family",candidate,loss);if(family===null)return null;
+  if(family===candidate&&!matched?.first)loss("style-approximation");
+  return {format:"font-family",properties:{"breditor-inline/family":family}};
+}
+export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>,policy?:InterchangeValuePolicy):StyleState {
   const state:StyleState={formats:new Map(parent.formats),layout:{...parent.layout},whiteSpace:parent.whiteSpace};
   const set=(name:string,properties:Record<string,unknown>={})=>{const f=format(name,properties);state.formats.set(f.type,f);};
   const remove=(name:string)=>state.formats.delete(format(name).type);
@@ -132,6 +161,13 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
         if(inherited===undefined)delete state.layout["breditor/block-align"];
         else state.layout["breditor/block-align"]=inherited;
       }
+      continue;
+    }
+    if(policy&&["color","background-color","font-size","font-family"].includes(name)){
+      // Transparent paints nothing; an inherited highlight still shows through, so keep it.
+      if(name==="background-color"&&value==="transparent")continue;
+      const literal=policyStyle(policy,name,value,b);
+      if(literal){set(literal.format,literal.properties);if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}
       continue;
     }
     switch(name){

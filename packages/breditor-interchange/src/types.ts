@@ -60,6 +60,13 @@ export interface InterchangeOptions {
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
   /** Portable absolute HTTP(S) URL for host-owned bytes. Missing/unsafe references become reported text. */
   readonly exportImage?:(asset:ImportedAsset)=>string|undefined;
+  /**
+   * Optional host font/size/color policy (`createStandardInlineValuePolicyV1` from
+   * `@breditor/experimental-rich-content`; docs/FONT_AND_COLOR_POLICY.md). HTML and Markdown import then keep only
+   * the configured families, sizes and colors: adjusted values report `style-approximation`, rejected or
+   * malformed ones `unsupported-style`. Omitted keeps the original schema-wide conversion.
+   */
+  readonly valuePolicy?:InterchangeValuePolicy;
 }
 /** Explicit host target policy; native kind/shape admission still decides whether it is valid. */
 export interface InterchangeImportOptions {
@@ -74,4 +81,15 @@ export interface RichInterchange {
   importMarkdown(source:string,options?:InterchangeImportOptions):InterchangeResult<ClipboardTransfer>;
   exportHtml(clipboardJson:string):InterchangeResult<string>;
   exportMarkdown(clipboardJson:string):InterchangeResult<string>;
+}
+
+/** Standard inline value kinds a host value policy governs (docs/FONT_AND_COLOR_POLICY.md). */
+export type InterchangeValueKind="text-color"|"background-color"|"text-size"|"font-family";
+export type InterchangeColorSyntax="hex"|"rgb"|"hsl"|"named";
+/** The structural part of `StandardInlineValuePolicyV1` that import uses. */
+export interface InterchangeValuePolicy {
+  readonly format:"breditor/standard-inline-value-policy";readonly formatVersion:1;
+  admit(kind:InterchangeValueKind,value:number):Readonly<{kind:"kept"|"adjusted";value:number}>|Readonly<{kind:"rejected"}>;
+  matchFontFamily(names:readonly string[]):Readonly<{preset:"system"|"sans"|"serif"|"mono";first:boolean}>|null;
+  colorSyntaxes(channel:"text"|"background"):readonly InterchangeColorSyntax[];
 }
