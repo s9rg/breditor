@@ -14,33 +14,48 @@ before(async()=>{fixtures=await completeImageNativeFixtures(root);});after(async
 const present=async name=>(await indexedDB.databases()).some(row=>row.name===name);
 test('asset adoption retains only the verified bytes and leaves a rejected selection retryable',async()=>{
  const tag='adoption-exact-retention',f=await completeHistoryFixture({fixtures,tag,subset:['original']});
- const database=tag+'-selection',slice=Blob.prototype.slice,read=Blob.prototype.arrayBuffer,slices=new WeakSet();
+ const database=tag+'-selection',NativeBlob=globalThis.Blob,read=NativeBlob.prototype.arrayBuffer;
  let job;
  try{
   const {participants}=await roomAssetChoices(f.owner,tag),chosen=participants[0],literal=new Uint8Array(await read.call(chosen.base.file));
   const options={database,participants,checkAuthority(){}};
-  let phase='selection',hits=0;
+  let choiceFile,selectionFile,corruptSelection=true,corrupted=0,rawReads=0;
   try{
-   Blob.prototype.slice=function(...args){const part=slice.apply(this,args);slices.add(part);return part;};
-   Blob.prototype.arrayBuffer=async function(){
+   globalThis.Blob=new Proxy(NativeBlob,{
+    construct(target,args,newTarget){
+     const file=Reflect.construct(target,args,newTarget),[parts]=args;
+     if(parts?.length===1&&parts[0]===chosen.base.file)choiceFile=file;
+     else if(parts?.length===1&&choiceFile&&parts[0]===choiceFile)selectionFile=file;
+     return file;
+    },
+   });
+   NativeBlob.prototype.arrayBuffer=async function(){
     const buffer=await read.call(this);
-    if(hits||buffer.byteLength!==literal.byteLength||(phase==='selection')!==slices.has(this))return buffer;
-    const bytes=new Uint8Array(buffer);
-    if(!literal.every((byte,index)=>byte===bytes[index]))return buffer;
-    hits++;bytes[0]^=1;return buffer;
+    if(this===choiceFile)rawReads++;
+    if(this===choiceFile||(this===selectionFile&&corruptSelection)){
+     const bytes=new Uint8Array(buffer);
+     assert.deepEqual(bytes,literal);
+     bytes[0]^=1;
+     corrupted++;
+    }
+    return buffer;
    };
-   await assert.rejects(Adoption.begin(f.owner,options),error=>error.code==='asset_adoption_diverged');
-   assert.equal(hits,1);
+   // Keep an unexpected owner reachable for cleanup even when the rejection assertion fails.
+   await assert.rejects(async()=>{job=await Adoption.begin(f.owner,options);},error=>error.code==='asset_adoption_diverged');
+   assert.equal(corrupted,1);
+   assert.equal(rawReads,0);
    assert.equal(await present(database),false);
    assert.equal(await present(chosen.targetDatabase),false);
-   phase='retention';hits=0;
+   corruptSelection=false;
+   corrupted=0;
    try{job=await Adoption.begin(f.owner,options);}
    catch(error){
     assert.equal(await present(database),false,'the selection database was created before the retained bytes were verified');
     throw error;
    }
-  }finally{Blob.prototype.arrayBuffer=read;Blob.prototype.slice=slice;}
-  assert.equal(hits,0,'the accepted selection must never fetch a separate raw buffer for storage');
+  }finally{NativeBlob.prototype.arrayBuffer=read;globalThis.Blob=NativeBlob;}
+  assert.equal(rawReads,0,'the accepted selection must never fetch a separate raw buffer for storage');
+  assert.equal(corrupted,0);
   assert.equal(await fileHash(await job.baseFile(chosen.id)),chosen.base.sha256);
   assert.equal((await job.check()).phase,'prepared');
   assert.equal(await present(chosen.targetDatabase),false);

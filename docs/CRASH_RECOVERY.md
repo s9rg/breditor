@@ -201,7 +201,12 @@ The watchdog catches and ignores exceptions thrown by listeners.
   openings.
 - **Edits since the kept checkpoint are lost.** `editsLost` and
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
-- **Browser coverage.** The jsdom suite
-  (`packages/breditor-editor/tests/crash_recovery.test.ts`) injects faults
-  through a test-only fake owner. There is no installed-consumer Playwright spec
-  yet: building that consumer needs the full package and relay pipeline.
+
+## Browser qualification
+
+The installed-consumer Playwright matrix covers local crash recovery in
+Chromium, Firefox and WebKit. A test-only Wasm trap at the generated owner
+boundary during trusted keyboard input exercises the watchdog, the durable
+checkpoint, focus restoration and native Undo/Redo. A second case checks that
+startup refuses a truncated IndexedDB checkpoint, preserves its bytes and host
+controls, and reopens from an intact checkpoint.

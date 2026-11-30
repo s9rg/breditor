@@ -34,7 +34,26 @@ export function htmlTree(source:string,b:Budget):HtmlNode[] {
   const document=parse(source,{scriptingEnabled:false,treeAdapter:adapter,onParseError(error){if(error.code==="missing-doctype"||error.code==="non-conforming-doctype"||error.code==="incorrectly-opened-comment"&&officeConditional(source,error.startOffset))return;if(++errors>limits.parsedNodes)fail("resource-limit");}});
   const root=document.childNodes.find((n):n is HtmlElement=>"tagName" in n),nodes=root?[root]:[];
   if(errors)b.loss("html-repaired",errors);
-  const todo:{node:HtmlNode;depth:number}[]=nodes.map(node=>({node,depth:1}));let visited=0;
-  while(todo.length){const item=todo.pop()!;if(++visited>limits.parsedNodes||item.depth>limits.depth)fail("resource-limit");if(isElement(item.node)){for(const node of item.node.childNodes)todo.push({node,depth:item.depth+1});}}
+  withinTreeBounds(nodes,limits.parsedNodes);
   return nodes;
+}
+/**
+ * The final tree bound of every HTML import: a node (element or text) more than `limits.depth`
+ * levels deep, counting the document element `<html>` as level 1, fails `resource-limit`. The walk
+ * is iterative, so hostile nesting cannot exhaust the call stack.
+ */
+function withinTreeBounds(nodes:readonly HtmlNode[],maxNodes:number):void {
+  const todo:{node:HtmlNode;depth:number}[]=nodes.map(node=>({node,depth:1}));let visited=0;
+  while(todo.length){const item=todo.pop()!;if(++visited>maxNodes||item.depth>limits.depth)fail("resource-limit");if(isElement(item.node)){for(const node of item.node.childNodes)todo.push({node,depth:item.depth+1});}}
+}
+/**
+ * Fail `resource-limit` when this library's own output would exceed the depth bound of `htmlTree`
+ * on re-import. It parses as `htmlTree` does (document mode, so a fragment gains `<html><body>`)
+ * and checks depth only; the output budget already bounds its size.
+ */
+export function withinImportDepth(output:string):void {
+  let open=0;
+  const adapter:TreeAdapter<DefaultTreeAdapterMap>={...base,onItemPush(){if(++open>limits.depth+8)fail("resource-limit");},onItemPop(){open--;}};
+  const document=parse(output,{scriptingEnabled:false,treeAdapter:adapter});
+  withinTreeBounds(document.childNodes.filter(isElement),Number.POSITIVE_INFINITY);
 }

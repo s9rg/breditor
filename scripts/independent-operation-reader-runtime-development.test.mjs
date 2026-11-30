@@ -3,7 +3,6 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 import * as api from '../packages/breditor-collaboration/dist/index.js';
 import * as rich from '@breditor/experimental-rich-content';
 import {OperationalIndependentDeliveryParticipant as Participant} from '../packages/breditor-collaboration/dist/independent_operation/participant.js';
@@ -14,7 +13,7 @@ import {portableFixture} from './fixtures/independent-operation/portable.mjs';
 import {recoveryFaults} from './fixtures/independent-delivery-recovery/storage.mjs';
 import {secondAsset,secondPixel} from './fixtures/review-assets/pixels.mjs';
 import {snapshotReadDatabases} from './fixtures/operation-read/storage-snapshot.mjs';
-const runtime=new URL('../target/promoted-shared-web/',import.meta.url),seed=JSON.parse(readFileSync(new URL('../crates/breditor-core/tests/fixtures/rich-local-root.json',import.meta.url))),file=pathToFileURL(runtime.pathname+'breditor_shared.js').href,bytes=readFileSync(new URL('breditor_shared_bg.wasm',runtime));let pa,pb;
+const runtime=new URL('../target/promoted-shared-web/',import.meta.url),seed=JSON.parse(readFileSync(new URL('../crates/breditor-core/tests/fixtures/rich-local-root.json',import.meta.url))),file=new URL('breditor_shared.js',runtime).href,bytes=readFileSync(new URL('breditor_shared_bg.wasm',runtime));let pa,pb;
 before(async()=>{const a=await import(file),b=await import(file+'?independent-reader-laws');await a.default({module_or_path:bytes});await b.default({module_or_path:bytes});assert.notEqual(a.SharedRichProfile,b.SharedRichProfile);pa=nativeProfile(a,3,true);pb=nativeProfile(b,3,true);});
 after(()=>{pb?.free();pa?.free();});
 for(const documentSegmented of [false,true])for(const reviewSegmented of [false,true])for(const expired of [false,true])test(`independent reader keeps pending-only pixels and native work, document=${documentSegmented}/review=${reviewSegmented}/write-expired=${expired}`,async()=>{

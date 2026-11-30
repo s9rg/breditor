@@ -34,8 +34,8 @@ describe("static document renderer (Node, no DOM, no Wasm)",()=>{
   expect(html).toContain('<span data-rich-format="breditor-inline/text-size" class="breditor-inline-text-size" style="font-size:24px">');
   expect(html).toContain('class="breditor-inline-font-family" data-breditor-integer-token="serif"');
   expect(html).toContain('<ul data-rich-block="ul"><li data-rich-block="li1"><p data-rich-block="li1p" data-rich-text="li1p">one</p><ol data-rich-block="ol" start="3"><li data-rich-block="li2">');
-  expect(html).toContain('<ul data-rich-block="tl" data-task-list="" role="list"><li data-rich-block="ti1" data-rich-task="ti1"><input type="checkbox" data-task-check="ti1" aria-label="Task completed" disabled="" checked=""><div data-task-body=""><p');
-  expect(html).toContain('<input type="checkbox" data-task-check="ti2" aria-label="Task completed" disabled=""><div data-task-body="">');
+  expect(html).toContain('<ul data-rich-block="tl" data-task-list="" role="list"><li data-rich-block="ti1" data-rich-task="ti1"><input type="checkbox" data-task-check="ti1" aria-label="done" disabled="" checked=""><div data-task-body=""><p');
+  expect(html).toContain('<input type="checkbox" data-task-check="ti2" aria-label="todo" disabled=""><div data-task-body="">');
   expect(html).toContain('<blockquote data-rich-block="bq"><p data-rich-block="bqp" data-rich-text="bqp">quoted</p></blockquote>');
   expect(html).toContain('<pre data-rich-block="code" data-rich-text="code" style="text-align:left" data-language="ts"><code>if(a&lt;b&amp;&amp;c&gt;d)&lt;/script&gt;</code></pre>');
   expect(html).toContain('<pre data-rich-block="code2" data-rich-text="code2"><code><br></code></pre>');
@@ -71,6 +71,12 @@ describe("static document renderer (Node, no DOM, no Wasm)",()=>{
   expect(html).toBe(`<p data-rich-block="x" data-rich-text="x">&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;"'&amp;&lt;img src=x onerror=alert(1)&gt;</p>`);
   const alt=render([el("image",{"block-id":"i","image-id":"i","asset-id":"a","asset-generation":"g","alt-text":`x" onerror="alert(1)`,decorative:false})]);
   expect(alt).toContain('alt="x&quot; onerror=&quot;alert(1)"');noActiveMarkup(alt);
+  const task=render([el("task-list",{"block-id":"tasks"},[
+   el("task-item",{"block-id":"item",checked:false},[p("lead",[text('Review "draft" & notes')])]),
+   el("task-item",{"block-id":"empty",checked:false},[p("empty-lead",[])]),
+  ])]);
+  expect(task).toContain('aria-label="Review &quot;draft&quot; &amp; notes"');
+  expect(task).toContain('aria-label="Task completed"');
  });
 
  it("preserves carriage returns in static paragraph and code text",()=>{

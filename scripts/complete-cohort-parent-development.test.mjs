@@ -3,9 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fixture} from './delivery-operation-cohort.test.mjs';
-import {prepareCompleteOperationParticipants as prepare} from '../packages/breditor-collaboration/dist/complete_operation_cohort/cohort.js';
 import {PhysicalOperationV3Cancellation} from '../packages/breditor-collaboration/dist/physical_room_operation_v3/storage_cancellation.js';
 import {insertCleanupText} from './fixtures/owned-core-cleanup/session.mjs';
+const {prepareCompleteOperationParticipants:prepare}=await import('../packages/breditor-collaboration/dist/complete_operation_cohort/cohort.js');
 const input=f=>f.rows.map(r=>({id:r.id,family:r.family,operation:r.parent}));
 function parent({current=()=>{},dispose=()=>{},consume=()=>{}}={}){let released=false,finished=false;return{states:[],assetStores:[],async verify(){},markReleased(){released=true;},checkBindings(){assert.equal(finished,false);},checkCurrent(){assert.equal(released,true);current();},disposeAuxiliaries(){dispose();},checkManaged(){current();},consume(){finished=true;consume();},abandon(){}};}
 async function retire(parts){for(const row of parts?.participants??[]){await row.parts.source.session.discardAndClose();row.parts.uploads.close();}}

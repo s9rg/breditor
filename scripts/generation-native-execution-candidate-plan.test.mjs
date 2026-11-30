@@ -37,7 +37,9 @@ test('Native failure evidence retains bounded test locations without TAP titles 
   assert.deepEqual(summarizeNativeContractFailure(file,[testFile]),{
    available:true,truncated:false,failures:[{test:3,file:testFile,line:14,column:1},{test:5}],omitted:0,
   });
-  assert.throws(()=>verifyNativeContractLog(file,2),error=>error.message==='Unexpected Native contract pass total');
+  assert.throws(()=>verifyNativeContractLog(file,2),{
+   message:/^Unexpected Native contract pass total/,actual:"0",expected:"2",
+  });
   writeFileSync(file,'private raw log '.repeat(20_000)+'\n'+Array.from({length:24},(_,i)=>`not ok ${i+1} - private`).join('\n'));
   const summary=summarizeNativeContractFailure(file,[testFile]);
   assert.equal(summary.truncated,true);

@@ -1,4 +1,7 @@
 import {test,expect} from "@playwright/test";
+import {retainRichStartupFailures} from "./rich-startup-diagnostics.mjs";
+
+retainRichStartupFailures(test);
 
 test("installed local checkpoint families preserve malformed occupied rows and exact native recovery",async({page})=>{
  await ready(page);
@@ -16,22 +19,6 @@ test("installed repeated local checkpoint saves skip identical writes and keep e
   expect(row.changed.rows).toBe(2);
   expect(row.nativeUndoRedo).toBe(true);
  }
-});
-// Observe startup rejection metadata without preventing errors or retrying startup.
-// Only the closed numeric schema diagnostic is retained, never document content.
-test.beforeEach(async({page})=>{
- await page.addInitScript(()=>{
-  window.richStartupFailures=[];
-  addEventListener("unhandledrejection",event=>{
-   const cause=event.reason?.cause;
-   if(cause?.format==="breditor/rich-integer-domain-failure")window.richStartupFailures.push(cause);
-  });
- });
-});
-test.afterEach(async({page},testInfo)=>{
- if(testInfo.status===testInfo.expectedStatus||page.isClosed())return;
- const failures=await page.evaluate(()=>window.richStartupFailures??[]).catch(()=>[]);
- if(failures.length)await testInfo.attach("rich-startup-numeric-domain",{body:JSON.stringify(failures),contentType:"application/json"});
 });
 const block=(page,id)=>page.locator(`[data-rich-text="${id}"]`);
 async function ready(page,path="/"){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}

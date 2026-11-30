@@ -47,7 +47,7 @@ function strip(node:HtmlElement):void {
   }
 }
 function content(root:HtmlElement):void {
-  removeAttributes(root,[emailMarker,"style"]);
+  removeAttributes(root,[emailMarker,"style","dir"]);
   for(const node of elements(root.childNodes)){
     if(attribute(node,emailMarker)!==undefined)continue;
     strip(node);
@@ -94,6 +94,25 @@ export function unwrapEmailPresentation(nodes:readonly HtmlNode[]):ResolvedEmail
       attribute(node,"name")==="viewport"&&attribute(node,"content")==="width=device-width, initial-scale=1"));
   }
   const root=emailStyle("div");
-  for(const node of all)if(node.tagName==="div"&&attribute(node,emailMarker)===emailMarkerValues.content&&attribute(node,"style")===root&&node.attrs.length===2)content(node);
+  for(const node of all){
+    if(node.tagName!=="div"||attribute(node,emailMarker)!==emailMarkerValues.content||attribute(node,"style")!==root)continue;
+    if(node.attrs.length===2||node.attrs.length===3&&rootDirectionExact(node))content(node);
+  }
   return preset;
+}
+/**
+ * The exporter repeats the page direction as the content root's `dir` for clients that drop
+ * `<html>`. It is exact, and removing it loses nothing, only when it is a lowercase `ltr`/`rtl`/`auto`
+ * equal to the `<html dir>` and no element between `<html>` and the root carries its own `dir`.
+ */
+function rootDirectionExact(node:HtmlElement):boolean {
+  const dir=attribute(node,"dir");
+  if(dir!=="ltr"&&dir!=="rtl"&&dir!=="auto")return false;
+  let parent=node.parentNode as HtmlNode|null;
+  while(parent&&isElement(parent)){
+    if(parent.tagName==="html")return attribute(parent,"dir")===dir;
+    if(attribute(parent,"dir")!==undefined)return false;
+    parent=parent.parentNode as HtmlNode|null;
+  }
+  return false;
 }

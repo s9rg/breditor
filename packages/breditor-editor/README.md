@@ -438,6 +438,11 @@ session. Presence is optional; when requested, the separate document capability
 must be confirmed. Older modules never fall back to an original packet or fake
 absence. `SharedPresenceOverlay` accepts the same document registry/controller
 with an explicit `selectionEditing: 'document-v1'` option.
+`SharedPresenceRoster` is the overlay's accessible equivalent: a visually
+hidden (or `visible: true`) list of who is here and under which heading, with a
+rate-limited polite live region for joins and leaves. It takes the same
+options plus a `host` element outside the editing surface; see
+[docs/PRESENCE_ACCESSIBILITY.md](../../docs/PRESENCE_ACCESSIBILITY.md).
 
 Document presence includes whole-document scope, normal text/node/grid ranges,
 genuine absence and causal-pending results. It never enters document history or

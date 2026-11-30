@@ -23,8 +23,18 @@ for(const missing of['source-head','source-file','journal-cut','original'])test(
  }finally{await current?.discardAndClose();await journal?.close();await f.close();}
 });
 for(const table of['local_operation_cuts','local_operation_history_heads'])test(`overfull ${table} refuses before cloning its whole value table`,async()=>{
- const f=await host.fixture(),getAll=IDBObjectStore.prototype.getAll;let journal,current,reads=0;
- try{const o=localJournalOptions(f);journal=await Journal.begin({...o,backup:f.backup});current=await open(localOperationOptions(f),journal);await current.close();current=undefined;const database=table==='local_operation_cuts'?o.database:o.sourceDatabase;
-  await change(database,table,store=>{if(table==='local_operation_cuts'){store.add({unexpected:1},'extra-one');store.add({unexpected:2},'extra-two');}else store.add('unrelated writer',['other-room','303']);});const before=await databaseValues(database);IDBObjectStore.prototype.getAll=function(...args){if(this.transaction.db.name===database&&this.name===table)reads++;return getAll.apply(this,args);};await assert.rejects(async()=>{journal=await Journal.resume(o);current=await open(localOperationOptions(f),journal);});assert.equal(reads,0);IDBObjectStore.prototype.getAll=getAll;assert.deepEqual(await databaseValues(database),before);
+ const f=await host.fixture(),getAll=IDBObjectStore.prototype.getAll,reads=[];let journal,current;
+ try{
+  const o=localJournalOptions(f),source=localOperationOptions(f),journalCuts=table==='local_operation_cuts';
+  journal=await Journal.begin({...o,backup:f.backup});current=await open(source,journal);await current.close();current=undefined;
+  const database=journalCuts?o.database:o.sourceDatabase;
+  await change(database,table,store=>{if(journalCuts){store.add({unexpected:1},'extra-one');store.add({unexpected:2},'extra-two');}else store.add('unrelated writer',['other-room','303']);});
+  const before=await databaseValues(database);
+  IDBObjectStore.prototype.getAll=function(...args){if(this.transaction.db.name===database&&this.name===table)reads.push(args);return getAll.apply(this,args);};
+  await assert.rejects(async()=>{journal=await Journal.resume(o);current=await open(source,journal);},{code:journalCuts?'independent_local_operation_storage':'independent_operation_source_diverged'});
+  // Opening can read the selected writer's one head to distinguish a missing row from a malformed occupied row.
+  if(journalCuts)assert.deepEqual(reads,[]);
+  else for(const args of reads)assert.deepEqual(args,[[source.room,source.writer],1]);
+  IDBObjectStore.prototype.getAll=getAll;assert.deepEqual(await databaseValues(database),before);
  }finally{IDBObjectStore.prototype.getAll=getAll;await current?.discardAndClose();await journal?.close();await f.close();}
 });

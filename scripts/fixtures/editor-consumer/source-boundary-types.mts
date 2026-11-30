@@ -3,7 +3,10 @@ import type {
   BreditorBrowserEditor, BreditorBrowserEditorOpenResult, BreditorBrowserEditorOptions,
   openBreditorBrowserEditor,
 } from "@breditor/browser";
-import type { LocalEditor, LocalEditorOptions, LocalInitial, openLocalEditor } from "@breditor/editor";
+import {
+  openLocalDocumentEditor, openLocalEditor, type LocalDocumentEditor, type LocalDocumentEditorOptions,
+  type LocalEditor, type LocalEditorOptions, type LocalInitial, type RecoverableLocalDocumentEditor, type RecoverableLocalEditor,
+} from "@breditor/editor";
 import type { mountLocalAutosave } from "@breditor/editor/autosave";
 import type { SharedEditorSession, SharedEditorSessionOptions, openSharedEditor } from "@breditor/editor/collaboration";
 import type { BreditorSharedEditorHandle, BreditorSharedEditorProps } from "@breditor/editor/collaboration/react";
@@ -18,7 +21,16 @@ export type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T ext
 type BrowserOpen = Assert<Equal<typeof openBreditorBrowserEditor,
   (options: BreditorBrowserEditorOptions) => Promise<BreditorBrowserEditorOpenResult>>>;
 type BrowserDispose = Assert<Equal<BreditorBrowserEditor["dispose"], () => void>>;
-type LocalOpen = Assert<Equal<typeof openLocalEditor, (options: LocalEditorOptions) => Promise<LocalEditor>>>;
+declare const localOptions: Omit<LocalEditorOptions, "crashRecovery">;
+declare const documentOptions: Omit<LocalDocumentEditorOptions, "crashRecovery">;
+const local = openLocalEditor(localOptions);
+const recovery = openLocalEditor({ ...localOptions, crashRecovery: {} });
+const localDocument = openLocalDocumentEditor(documentOptions);
+const documentRecovery = openLocalDocumentEditor({ ...documentOptions, crashRecovery: {} });
+type LocalOpen = Assert<Equal<typeof local, Promise<LocalEditor>>>;
+type LocalRecoveryOpen = Assert<Equal<typeof recovery, Promise<RecoverableLocalEditor>>>;
+type LocalDocumentOpen = Assert<Equal<typeof localDocument, Promise<LocalDocumentEditor>>>;
+type LocalDocumentRecoveryOpen = Assert<Equal<typeof documentRecovery, Promise<RecoverableLocalDocumentEditor>>>;
 type LocalHistoryInitial = Assert<Equal<Extract<LocalInitial, { kind: "checkpoint" | "typingCheckpoint" }>,
   { kind: "checkpoint"; checkpointJson: string } | { kind: "typingCheckpoint"; checkpointJson: string }>>;
 type LocalCheckpoint = Assert<Equal<LocalEditor["checkpointJson"], () => string>>;

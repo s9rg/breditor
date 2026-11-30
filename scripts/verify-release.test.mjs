@@ -19,7 +19,7 @@ test("the plan covers each release boundary in a safe build order", () => {
   const checks = releaseChecks({});
   assert.deepEqual(checks.map(({ id }) => id), [
     "gate-tests", "rust-format", "rust-lint", "rust-tests", "rust-docs",
-    "wasm-target-tests", "package-consumers", "typescript-tests", "diagnostics-tests", "typescript-types",
+    "wasm-target-tests", "package-consumers", "typescript-tests", "diagnostics-tests", "rich-browser-build", "typescript-types",
     "browser-test-types", "demo-test-types", "wasm-abi",
     "demo-production", "production-size", "browser-matrix", "demo-matrix",
     "csp-test-types", "csp-runtimes", "csp-build", "csp-matrix", "diff-whitespace",
@@ -66,7 +66,7 @@ test("all successful stages run sequentially from the repository without a shell
     return { status: 0 };
   }, (message) => reports.push(message)), 0);
   assert.equal(calls, checks.length);
-  assert.match(reports.at(-1), /all 22 gates passed/);
+  assert.match(reports.at(-1), new RegExp(`all ${checks.length} gates passed`));
   assert.match(reports.at(-1), /for default packages/);
   assert.match(reports.at(-1), /opt-in nested lists, physical input and nested budget acceptance are not qualified/);
 });
