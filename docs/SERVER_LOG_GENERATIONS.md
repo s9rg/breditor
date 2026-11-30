@@ -947,6 +947,19 @@ selections can still open their original archives. Keep the distinct
 deployment fence and client recovery approval used for any serving
 handoff.
 
+For a portable handoff, seal the complete original bundle first. Copy the
+reduced raster archive into an independent bundle with
+`RelaySegmentRetainedBackup::copy_portable_with_retired_rasters`, which
+preserves the exact native ancestry and client inputs. Restore this
+selection, verify its protected inputs, and approve the target against the
+source seal. Call
+`activate_sealed_portable_relay_with_raster_retirement` with the original
+backup and explicit omissions. The activation checks the source seal,
+rejects removal of any verified native or staged client raster, and
+reproduces the exact reduced identity before committing the new serving
+epoch. Reopen the approved reduced archive and call `resume_handover`
+using the retained target approval and the committed epoch.
+
 ## Transfer a serving linked room
 
 Use `router_with_server_backups_and_deployment_lease` for the live source.

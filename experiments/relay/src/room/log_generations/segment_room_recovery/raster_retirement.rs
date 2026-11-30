@@ -5,9 +5,37 @@ use crate::{
     assets::{MAX_ASSETS, asset_key, write_raster_archive_without},
     server::ServerRecoveryAssetProvider,
 };
-use std::{collections::BTreeSet, io::Write};
+use std::{
+    collections::BTreeSet,
+    fs::File,
+    io::{self, Write},
+};
 
 impl RelaySegmentRoomBackupFiles {
+    pub(crate) fn open_retired_rasters(
+        &self,
+        rasters: File,
+        selected: &RelaySegmentRoomBackupIdentity,
+    ) -> Result<Self> {
+        self.check()?;
+        if selected.assets.assets >= self.identity.assets.assets
+            || selected.assets.bytes >= self.identity.assets.bytes
+        {
+            return Err(Error::Contract("raster retirement did not reduce the archive"));
+        }
+        Self::open(self.native.clone(), rasters, selected)
+    }
+
+    pub(crate) fn copy_raster_archive(&self, output: &mut impl Write) -> Result<()> {
+        self.check()?;
+        let source = self.rasters.all();
+        if io::copy(&mut source.reader(), output)? != source.len() {
+            return Err(Error::Contract("raster retirement archive copy was truncated"));
+        }
+        output.flush()?;
+        self.check()
+    }
+
     /// Write a new raster archive omitting an explicit set of unreferenced originals at this cut.
     ///
     /// Authenticate the native owner. Supply the held room at the selected source cut or an

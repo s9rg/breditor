@@ -133,7 +133,7 @@ pub use segment_handover::{
     RelaySegmentHandoverInputReport, RelaySegmentParticipantBranchInspection,
     RelaySegmentPortableBackupIdentity, RelaySegmentPortableSeal, RelaySegmentRetainedBackup,
     RelaySegmentRetainedBackupIdentity, RelaySegmentRetiredHistorySelection,
-    SealedRelaySegmentActivation, VerifiedRelaySegmentHandoverInputs,
+    SealedRelayRasterRetirement, SealedRelaySegmentActivation, VerifiedRelaySegmentHandoverInputs,
 };
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Semaphore, watch};
