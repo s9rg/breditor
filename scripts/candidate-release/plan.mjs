@@ -13,6 +13,7 @@ import {defaultSizeBudgetReport} from "../record-default-size-budgets.mjs";
 import {richDemoLatencyReport} from "../record-rich-demo-latency.mjs";
 import {installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage} from "./installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads} from "./installed-input-report.mjs";
+import {installedInputBundle} from "./installed-input-bundle.mjs";
 import {candidateRuntimeSizeReport} from "../measure-candidate-runtime-size.mjs";
 import {nativeColdCaseIds,nativeColdReport,nativeColdSelection} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection} from "../reconciled-packet-recovery-plan.mjs";
@@ -930,7 +931,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("installed-session-backups-browser","check-session-backups-browser.mjs",[],[{path:"target/session-backups-installed-browser.json",fresh:true,retain:true}]),
   script("installed-asset-backups-browser","check-asset-backups-browser.mjs",[],[{path:"target/asset-backups-installed-browser.json",fresh:true,retain:true}]),
   script(installedInputStage,"record-installed-input-latency.mjs",["--candidate"],
-   [installedInputReport,...installedInputWorkloads.map(inputPlaywrightReport)].map(path=>({path,fresh:true,retain:true})),1800000),
+   [installedInputReport,...installedInputWorkloads.map(inputPlaywrightReport),installedInputBundle].map(path=>({path,fresh:true,retain:true})),1800000),
   script("default-package-release-matrix","verify-release.mjs",defaultBrowserEvidence?["--candidate-evidence"]:[],
    defaultBrowserEvidence?defaultReleaseBrowserChecks.map(check=>({path:defaultReleaseBrowserPath(check),fresh:true,retain:true})):[],7200000),
   script(installedEditorBrowserStage,"check-editor-browser.mjs",["--candidate-relay"],

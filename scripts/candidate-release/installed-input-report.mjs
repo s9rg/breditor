@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {candidateInputEngines,pasteText,workloads} from "../../experiments/editor-browser-latency/workloads.mjs";
+import {installedInputBundle,readInstalledInputBundle} from "./installed-input-bundle.mjs";
 
 export const installedInputStage="installed-input-latency";
 export const installedInputReport="target/installed-input-performance.json";
@@ -104,4 +105,8 @@ export function verifyInstalledInputStage(directory,stage,preceding,source){
   verifyInputMeasurements(measurements,{workload,engines:candidateInputEngines,
    wasmSha256:receipt.localWasmSha256,versions:evidence.versions});
  }
+ const retainedBundle=readArtifact(directory,stage,installedInputBundle);
+ assert.equal(evidence.replayBundleSha256,retainedBundle.sha256,"Input performance report names a different replay bundle");
+ const assets=readInstalledInputBundle(retainedBundle.value,evidence.workloads);
+ return {evidence,assets};
 }

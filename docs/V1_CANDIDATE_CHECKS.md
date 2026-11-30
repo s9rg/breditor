@@ -177,16 +177,32 @@ The profile installs fresh SDK archives and tests two paragraph workloads and
 and compares the restored document bytes after each Undo. The paste event uses
 fixture clipboard data.
 
-The run retains the combined measurements and both Playwright reports. They
-record the browser and host, p50 and p95 timings, the exact fixture bytes by
-hash, and the SDK archive and browser-loaded Wasm hashes. See the [installed
-input latency notes](SIZE_BUDGETS.md#installed-local-input-latency) for the
-measurement boundaries. Run the same profile locally with all three pinned
-browsers installed.
+The run retains the combined measurements, both Playwright reports, and the
+exact production HTML, JavaScript, CSS and Wasm resources loaded by the
+benchmark. The reports record the browser and host, p50 and p95 timings, the
+fixture document hashes, and the SDK archive and browser-loaded Wasm hashes.
+Run the same profile locally with all three pinned browsers installed. See
+the [installed input latency notes](SIZE_BUDGETS.md#installed-local-input-latency)
+for the measurement boundaries.
 
 ```sh
 node scripts/verify-candidate.mjs --installed-input-performance
 ```
+
+For a cross-host comparison, replay the retained resources from a successful
+qualification in a clean checkout of the same commit with the pinned browsers
+installed. Authenticate hosted artifacts using the workflow artifact verifier
+described under [Candidate shards](#candidate-shards)
+before replay.
+
+```sh
+node scripts/record-installed-input-latency.mjs --replay extracted/run-NAME/result.json
+```
+
+Replay runs both workloads across the three locked browsers and verifies that
+each browser loads the original resource hashes and opens the same fixture
+document bytes. It writes `target/installed-input-performance-replay.json`
+and the two `target/installed-input-*-replay-playwright.json` reports.
 
 ## Installed generation performance
 

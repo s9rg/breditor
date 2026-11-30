@@ -17,6 +17,7 @@ import {
  readInstalledGenerationMeasurement,verifyInstalledGenerationStage,
 } from "./candidate-release/installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
+import {installedInputBundle} from "./candidate-release/installed-input-bundle.mjs";
 import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
@@ -308,7 +309,14 @@ test("input performance evidence binds all six measurements to the installed SDK
  const root=mkdtempSync(join(tmpdir(),"breditor-input-evidence-"));
  try{
   const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
-  const wasmSha256="3".repeat(64);
+  const assets=[
+   ["/","<!doctype html>"],
+   ["/assets/editor.js","export {};"],
+   ["/assets/editor.wasm","fixture Wasm bytes"],
+  ].map(([path,contents])=>({path,sha256:createHash("sha256").update(contents).digest("hex"),payload:Buffer.from(contents).toString("base64")}));
+  const wasm=assets.find(({path})=>path.endsWith(".wasm"));
+  const wasmSha256=wasm.sha256;
+  const replayBundle={format:"breditor/installed-input-browser-bundle",formatVersion:1,assets};
   const archives=[{name:"@breditor/editor",filename:"breditor-editor.tgz",sha256:"4".repeat(64)}];
   const versions=Object.fromEntries(candidateInputEngines.map(engine=>[engine,"1.2"]));
   const retain=(stage,path,value)=>{
@@ -327,27 +335,36 @@ test("input performance evidence binds all six measurements to the installed SDK
    return [workload,candidateInputEngines.map(engine=>({format,formatVersion:1,engine,browser:versions[engine],
     pasteBytes:Buffer.byteLength(pasteText),platform:"linux",arch:"x64",pageReadyMs:10,wasmSha256,
     host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Linux"},
-    served:[{path:"/",sha256:"6".repeat(64)},{path:"/editor.js",sha256:"7".repeat(64)},{path:"/editor.wasm",sha256:wasmSha256}],rows}))];
+    served:assets.map(({path,sha256})=>({path,sha256})),rows}))];
   }));
   const stage={id:installedInputStage,artifacts:[]};
-  const writeReports=(tables=measurements.tables)=>{
+  const writeReports=(tables=measurements.tables,bundle=replayBundle)=>{
    stage.artifacts=installedInputWorkloads.map(workload=>{
     const tests=(workload==="tables"?tables:measurements.paragraphs).map(record=>({projectName:record.engine,
      results:[{status:"passed",retry:0,attachments:[{name:"installed-input-latency",contentType:"application/json",body:Buffer.from(JSON.stringify(record)).toString("base64")}]}],
     }));
     return retain(stage.id,inputPlaywrightReport(workload),{stats:{expected:3,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests}]}]});
    });
+   const replay=retain(stage.id,installedInputBundle,bundle);
    stage.artifacts.push(retain(stage.id,installedInputReport,{format:"breditor/installed-input-performance",formatVersion:1,
-    source,installed:{receiptSha256:receipt.sha256,archives,bundleSha256:"8".repeat(64),wasmSha256},versions,workloads:measurements}));
+    source,installed:{receiptSha256:receipt.sha256,archives,bundleSha256:"8".repeat(64),wasmSha256},
+    versions,workloads:measurements,replayBundleSha256:replay.sha256}),replay);
   };
   writeReports();
-  verifyInstalledInputStage(root,stage,preceding,source);
+  const verified=verifyInstalledInputStage(root,stage,preceding,source);
+  assert.deepEqual(verified.assets.map(({file,bytes})=>[file,bytes.toString()]),
+   [["index.html","<!doctype html>"],["assets/editor.js","export {};"],["assets/editor.wasm","fixture Wasm bytes"]]);
   assert.throws(()=>verifyInstalledInputStage(root,stage,[],source),/Missing installed SDK producer/u);
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,{...source,commit:"9".repeat(40)}));
   writeReports(measurements.tables.slice(0,2));
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source));
   writeReports(measurements.tables.map(record=>({...record,pageReadyMs:12})));
   assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differ from the Playwright run/u);
+  const changedWasm={...wasm,payload:Buffer.from("changed Wasm bytes").toString("base64")};
+  writeReports(measurements.tables,{...replayBundle,assets:assets.map(asset=>asset===wasm?changedWasm:asset)});
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/Retained input resource bytes differ/u);
+  writeReports(measurements.tables,{...replayBundle,assets:assets.filter(asset=>asset!==wasm)});
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differs from the browser resource inventory/u);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
