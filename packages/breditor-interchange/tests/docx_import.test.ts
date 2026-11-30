@@ -1,0 +1,222 @@
+import {describe,it,expect} from "vitest";
+import {readFileSync} from "node:fs";
+import {exportDocx} from "../src/docx.js";
+import {importDocx,docxImportLimits,type DocxImportImage} from "../src/docx_import.js";
+import {buildZip,docx,para,rootOf,run,semantic,stagingOwner,utf8} from "./docx_import_support.js";
+import {PNG} from "./docx_import_png.js";
+
+// ---- native fixture builders (as in docx.test.ts) --------------------------------------------
+type Json=Record<string,unknown>;
+let ids=0;
+const el=(type:string,properties:Json={},children:unknown[]=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":`b${++ids}`,...Object.fromEntries(Object.entries(properties).map(([k,v])=>[`breditor/${k}`,v]))},children});
+const t=(text:string,...formats:Json[])=>({kind:"text",text,formats});
+const f=(type:string,properties:Json={})=>({type,properties});
+const inline=(local:string,properties:Json={})=>f(local==="strong"?"breditor/strong":`breditor-inline/${local}`,properties);
+const p=(...children:unknown[])=>el("paragraph",{},children);
+const doc=(...children:unknown[])=>JSON.stringify({format:"breditor/document",formatVersion:2,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children}});
+const cell=(column:string,header:boolean,...children:unknown[])=>el("table-cell",{"column-id":column,header},children.length?children:[p()]);
+const link=(href:string,newWindow=false)=>inline("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});
+const lang=(tag:string)=>f("breditor/text-language",{"breditor/language-tag":tag});
+
+/** A document whose every feature has an exact DOCX form, so export → import is semantically lossless. */
+function roundTripFixture():string {
+  ids=0;
+  return doc(
+    el("heading",{level:1,bookmark:"intro"},[t("Title")]),
+    el("heading",{level:2},[t("Sub")]),
+    el("heading",{level:6},[t("Deep")]),
+    el("paragraph",{"block-align":2,"block-indent":1,"line-height-percent":150},[
+      t("bold",inline("strong")),t(" "),t("italic",inline("italic")),t(" "),t("under",inline("underline")),t(" "),t("strike",inline("strike")),t(" "),
+      t("code",inline("code")),t(" H"),t("2",inline("subscript")),t("O x"),t("2",inline("superscript")),t(" "),
+      t("red",inline("text-color",{"breditor-inline/rgb24":0xff0000})),t(" "),t("mark",inline("background-color",{"breditor-inline/rgb24":0xffff00})),t(" "),
+      t("big",inline("text-size",{"breditor-inline/pixels":24})),t(" "),t("serif",inline("font-family",{"breditor-inline/family":3})),t(" "),
+      t("bonjour",lang("fr-FR")),
+    ]),
+    p(t("See "),t("example",link("https://example.com/a?b=1")),t(" and "),t("popup",link("https://example.org/",true)),t(" or "),t("the top",link("#intro")),t(".")),
+    p(t("line one\nline two\tafter tab")),
+    el("paragraph",{"block-direction":2,"block-align":3},[t("rtl end")]),
+    el("bullet-list",{},[
+      el("list-item",{},[p(t("bullet one")),el("ordered-list",{start:3,"list-style":4},[el("list-item",{},[p(t("roman three"))]),el("list-item",{},[p(t("roman four"))])])]),
+      el("list-item",{},[p(t("bullet two")),p(t("continuation"))]),
+    ]),
+    el("ordered-list",{start:1},[el("list-item",{},[p(t("first"))]),el("list-item",{},[p(t("second"))])]),
+    el("ordered-list",{start:7,"list-style":3},[el("list-item",{},[p(t("G"))])]),
+    el("task-list",{},[el("task-item",{checked:false},[p(t("todo"))]),el("task-item",{checked:true},[p(t("done"))])]),
+    el("blockquote",{},[p(t("Quoted")),p(t("Second quoted"))]),
+    el("code-block",{},[t("let x = 1;\nreturn x;")]),
+    el("horizontal-rule"),
+    el("page-break"),
+    el("table",{"table-id":"t","columns":[{id:"c1",width:100},{id:"c2",width:200},{id:"c3",width:64}],merges:[
+      {id:"m1",lamport:"1",writer:"1",counter:"1",rows:["r1","r2","r3"],columns:["c1","c2","c3"],"first-row":"r2","last-row":"r3","first-column":"c1","last-column":"c1"},
+      {id:"m2",lamport:"1",writer:"1",counter:"2",rows:["r1","r2","r3"],columns:["c1","c2","c3"],"first-row":"r1","last-row":"r1","first-column":"c2","last-column":"c3"},
+    ],"retracted-merges":[]},[
+      el("table-row",{"row-id":"r1"},[cell("c1",true,p(t("H1"))),cell("c2",true,p(t("H2"))),cell("c3",true)]),
+      el("table-row",{"row-id":"r2"},[cell("c1",false,p(t("tall"))),cell("c2",false,p(t("b"))),cell("c3",false,p(t("c")))]),
+      el("table-row",{"row-id":"r3"},[cell("c1",false),cell("c2",false,p(t("e"))),cell("c3",false,p(t("f")))]),
+      p(t("Table caption")),
+    ]),
+    el("image",{"image-id":"i1","asset-id":"asset-1","asset-generation":"g1","alt-text":"A chart",decorative:false,width:80,height:40,"image-href":"https://example.com/chart"},[p(t("Figure caption"))]),
+    el("image",{"image-id":"i2","asset-id":"asset-1","asset-generation":"g1","alt-text":"",decorative:true,width:16,height:8},[]),
+    p(t("Ruby "),t("漢字",f("breditor-ruby/ruby",{"breditor-ruby/annotation":"かんじ"})),t(" text")),
+    p(t("End")),
+  );
+}
+const hostImages=()=>{const seen:DocxImportImage[]=[];return{seen,image:(image:DocxImportImage)=>{seen.push(image);return{asset:"asset-1",generation:"g1"};}};};
+const exportBytes=(source:string)=>{const result=exportDocx(source,{image:()=>PNG});if(!result.ok)throw Error(result.error);return result.value;};
+const nativeRoot=(source:string)=>JSON.parse(source).root;
+
+describe("DOCX import round trip",()=>{
+  it("imports the DOCX exporter's output back to the same semantic document",async()=>{
+    const source=roundTripFixture(),host=hostImages(),staging=stagingOwner();
+    const result=await importDocx(staging.owner,exportBytes(source),{image:host.image});
+    expect(result.ok,JSON.stringify(result)).toBe(true);
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(source)).children);
+    expect(result.losses).toEqual([]);
+    expect(staging.calls).toBe(1);
+    // One host call per distinct media part, with a private copy of the signature-typed bytes.
+    expect(host.seen).toHaveLength(1);expect(host.seen[0]).toMatchObject({contentType:"image/png",width:8,height:4});expect(host.seen[0]!.bytes).toEqual(PNG);
+  });
+  it("is deterministic across runs, input buffer types and STORE/DEFLATE archives",async()=>{
+    const bytes=exportBytes(roundTripFixture()),image=hostImages().image;
+    const runs=await Promise.all([bytes,bytes.slice().buffer,new Blob([bytes as Uint8Array<ArrayBuffer>])].map(source=>importDocx(stagingOwner().owner,source,{image})));
+    const json=runs.map(r=>r.ok?r.value.structuredJson:r.error);
+    expect(new Set(json).size).toBe(1);
+    const body=para(run("Same"))+para(run("bytes"),'<w:jc w:val="center"/>');
+    const [stored,deflated]=await Promise.all([docx({body,method:0}),docx({body,method:8})].map(b=>importDocx(stagingOwner().owner,b)));
+    expect(rootOf(stored!)).toEqual(rootOf(deflated!));
+  });
+  it("keeps the original conversion for owners without the rich V4 capabilities, reporting each loss",async()=>{
+    const result=await importDocx(stagingOwner(false).owner,exportBytes(roundTripFixture()),{image:hostImages().image}),root=rootOf(result);
+    const types=root.children.map((c:any)=>c.type.slice(9));
+    expect(types).not.toContain("page-break");
+    // The table caption stays an ordinary paragraph before the table.
+    expect(types.slice(types.indexOf("table")-1,types.indexOf("table")+1)).toEqual(["paragraph","table"]);
+    expect(root.children[0].properties["breditor/bookmark"]).toBeUndefined();
+    const roman=root.children.find((c:any)=>c.type==="breditor/bullet-list").children[0].children[1];
+    expect(roman.properties).toEqual({"breditor/block-id":expect.any(String),"breditor/start":3});
+    expect(Object.fromEntries(result.losses.map(l=>[l.code,l.count]))).toEqual({"list-numbering":2,"removed-content":1,"unsafe-link":2,"unsupported-attribute":1,"unsupported-element":1});
+  });
+  it("drops the exporter's opt-in contents field as generated content and keeps its title",async()=>{
+    const source=roundTripFixture(),exported=exportDocx(source,{image:()=>PNG,contents:true});if(!exported.ok)throw Error(exported.error);
+    const result=await importDocx(stagingOwner().owner,exported.value,{image:hostImages().image}),children=semantic(rootOf(result)).children;
+    expect(children[0]).toEqual({type:"breditor/paragraph",props:{},children:[{text:"Table of contents",formats:[]}]});
+    // Hidden `_Toc` bookmarks on listed headings are Word furniture; the user bookmark survives.
+    expect(children.slice(1)).toEqual(semantic(nativeRoot(source)).children);
+    expect(result.losses).toEqual([{code:"field",count:1,effect:"loss"}]);
+  });
+  it("maps the exporter's reversed decimal list back to a reversed list",async()=>{
+    ids=0;
+    const source=doc(el("ordered-list",{start:3,"list-reversed":true},[el("list-item",{},[p(t("three"))]),el("list-item",{},[p(t("two"))]),el("list-item",{},[p(t("one"))])]));
+    const list=rootOf(await importDocx(stagingOwner().owner,exportBytes(source))).children[0];
+    expect(list.properties).toMatchObject({"breditor/start":3,"breditor/list-reversed":true});expect(list.children).toHaveLength(3);
+  });
+});
+
+const lossMap=(result:{losses:readonly {code:string;count:number}[]})=>Object.fromEntries(result.losses.map(l=>[l.code,l.count]));
+const texts=(node:any):string[]=>node.kind==="text"?[node.text]:node.children.flatMap(texts);
+const imageRun=(id:string,descr:string)=>`<w:r><w:drawing><wp:inline><wp:extent cx="95250" cy="95250"/><wp:docPr id="1" name="P" descr="${descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+
+describe("DOCX import policies and losses",()=>{
+  const tracked=para(`${run("A")}<w:ins w:id="1" w:author="x">${run("B")}</w:ins><w:del w:id="2" w:author="x"><w:r><w:delText>C</w:delText></w:r></w:del><w:r><w:rPr><w:b/><w:rPrChange w:id="3" w:author="x"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr><w:t>D</w:t></w:r>`);
+  it("accepts, rejects or refuses tracked changes",async()=>{
+    const accept=await importDocx(stagingOwner().owner,docx({body:tracked}));
+    expect(rootOf(accept).children[0].children.map((n:any)=>[n.text,n.formats.map((f:any)=>f.type)])).toEqual([["AB",[]],["D",["breditor/strong"]]]);
+    expect(lossMap(accept)).toEqual({"tracked-change":3});
+    const reject=await importDocx(stagingOwner().owner,docx({body:tracked}),{trackedChanges:"reject"});
+    expect(rootOf(reject).children[0].children.map((n:any)=>[n.text,n.formats.map((f:any)=>f.type)])).toEqual([["AC",[]],["D",["breditor-inline/italic"]]]);
+    const staging=stagingOwner(),refuse=await importDocx(staging.owner,docx({body:tracked}),{trackedChanges:"refuse"});
+    expect(refuse).toMatchObject({ok:false,error:"unsupported-content"});expect(staging.calls).toBe(0);
+    // Tracked table rows follow the same policy.
+    const rows=`<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc>${para(run("keep"))}</w:tc></w:tr><w:tr><w:trPr><w:del w:id="9" w:author="x"/></w:trPr><w:tc>${para(run("gone"))}</w:tc></w:tr></w:tbl>`;
+    expect(texts(rootOf(await importDocx(stagingOwner().owner,docx({body:rows}))))).toEqual(["keep"]);
+    expect(texts(rootOf(await importDocx(stagingOwner().owner,docx({body:rows}),{trackedChanges:"reject"})))).toEqual(["keep","gone"]);
+  });
+  it("hands images to the host once per part and keeps alt text when it cannot",async()=>{
+    const body=para(imageRun("rIdA","First"))+para(imageRun("rIdA","Again"))+para(imageRun("rIdE","Vector"))+para(imageRun("rIdMissing","Gone"));
+    const parts={body,rels:[["rIdA","image","media/a.png"],["rIdE","image","media/e.emf"],["rIdMissing","image","media/none.png"]] as const,media:{"a.png":PNG,"e.emf":utf8("\u0001\u0000\u0000\u0000 EMF")}};
+    const calls:DocxImportImage[]=[];
+    const hosted=await importDocx(stagingOwner().owner,docx(parts),{image(image){calls.push(image);return{asset:"stored",generation:"1"};}});
+    expect(calls).toHaveLength(1);
+    expect(rootOf(hosted).children.map((c:any)=>[c.type.slice(9),c.properties["breditor/alt-text"]??texts(c).join("")])).toEqual([["image","First"],["image","Again"],["paragraph","Vector"],["paragraph","Gone"]]);
+    expect(lossMap(hosted)).toEqual({"image-format":1,"image-reference":1});
+    // No host callback: no image bytes are read (so no format check) and every image keeps its alt text.
+    const none=await importDocx(stagingOwner().owner,docx(parts));
+    expect(rootOf(none).children.map((c:any)=>texts(c).join(""))).toEqual(["First","Again","Vector","Gone"]);
+    expect(lossMap(none)).toEqual({"image-reference":4});
+    expect(lossMap(await importDocx(stagingOwner().owner,docx(parts),{image:()=>undefined}))).toEqual({"image-format":1,"image-reference":3});
+    for(const image of [()=>{throw Error("x");},()=>({asset:1}),()=>"asset",async()=>{throw Error("x");}] as const)
+      expect(await importDocx(stagingOwner().owner,docx(parts),{image:image as never})).toMatchObject({ok:false,error:"asset-policy"});
+  });
+  it("applies the shared safe-URL policy and reports dangling internal links",async()=>{
+    const body=para(`<w:hyperlink r:id="rIdJs"><w:r><w:t>script</w:t></w:r></w:hyperlink><w:hyperlink r:id="rIdRel"><w:r><w:t>relative</w:t></w:r></w:hyperlink><w:hyperlink w:anchor="nowhere"><w:r><w:t>dangling</w:t></w:r></w:hyperlink><w:hyperlink r:id="rIdOk" w:tgtFrame="_blank"><w:r><w:t>ok</w:t></w:r></w:hyperlink>`);
+    const result=await importDocx(stagingOwner().owner,docx({body,rels:[["rIdJs","hyperlink","javascript:alert(1)",true],["rIdRel","hyperlink","other.docx",true],["rIdOk","hyperlink","HTTPS://Example.COM/x",true]]}));
+    const runs=rootOf(result).children[0].children;
+    expect(runs.map((n:any)=>[n.text,n.formats.map((f:any)=>f.properties["breditor-inline/href"])])).toEqual([["scriptrelativedangling",[]],["ok",["https://example.com/x"]]]);
+    expect(runs[1].formats[0].properties["breditor-inline/new-window"]).toBe(true);
+    expect(lossMap(result)).toEqual({"unsafe-link":3});
+  });
+  it("maps headings from outline levels, breaks, tabs, symbols and hidden text",async()=>{
+    const styles='<w:style w:type="paragraph" w:styleId="Custom"><w:name w:val="My Section"/><w:pPr><w:outlineLvl w:val="2"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Heading8"><w:name w:val="heading 8"/></w:style>';
+    const body=para(run("Outline"),'<w:pStyle w:val="Custom"/>')+para(run("Eight"),'<w:pStyle w:val="Heading8"/>')
+      +para(`${run("a")}<w:r><w:br/><w:t>b</w:t><w:tab/><w:t>c</w:t><w:noBreakHyphen/><w:sym w:font="Arial" w:char="00A9"/><w:sym w:font="Wingdings" w:char="F0E0"/></w:r>${run("hidden","<w:vanish/>")}`);
+    const result=await importDocx(stagingOwner().owner,docx({body,styles})),root=rootOf(result);
+    expect(root.children.map((c:any)=>[c.type.slice(9),c.properties["breditor/level"]??null,texts(c).join("")])).toEqual([["heading",3,"Outline"],["heading",6,"Eight"],["paragraph",null,"a\nb\tc‑©"]]);
+    expect(lossMap(result)).toEqual({"removed-content":1,"style-approximation":1,"unsupported-element":1});
+  });
+  it("reports comments, notes, unknown elements, math and section layout",async()=>{
+    const body=para(`<w:commentRangeStart w:id="5"/>${run("x")}<w:commentRangeEnd w:id="5"/><w:r><w:commentReference w:id="5"/></w:r><w:r><w:endnoteReference w:id="2"/></w:r><m:oMath><m:r><m:t>a+b</m:t></m:r></m:oMath><w:r><w:object/></w:r>`,'<w:sectPr><w:cols w:num="2"/></w:sectPr>')+para(run("y"));
+    const result=await importDocx(stagingOwner().owner,docx({body}));
+    expect(texts(rootOf(result))).toEqual(["xa+b","y"]);
+    expect(lossMap(result)).toEqual({comment:1,note:1,"page-layout":2,"unsupported-element":2});
+  });
+});
+
+describe("DOCX import refusals and bounds",()=>{
+  const fail=async(source:Uint8Array,error:string,owner=stagingOwner())=>{const result=await importDocx(owner.owner,source);expect(result).toMatchObject({ok:false,error});expect(owner.calls).toBe(0);};
+  it("refuses non-DOCX input, DTDs, strict OOXML and nested tables before native admission",async()=>{
+    await fail(utf8("not a zip"),"invalid-source");
+    await fail(buildZip([{name:"a.txt",data:utf8("x")}]),"invalid-source");
+    const replaced=buildZip([{name:"[Content_Types].xml",data:utf8('<?xml version="1.0"?><!DOCTYPE t [<!ENTITY x SYSTEM "file:///etc/passwd">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')}]);
+    await fail(replaced,"unsupported-content");
+    await fail(docx({body:`<w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc>${para(run("inner"))}</w:tc></w:tr></w:tbl></w:tc></w:tr></w:tbl>`}),"unsupported-content");
+  });
+  it("refuses a strict-namespace main part",async()=>{
+    // Rebuild with the strict WordprocessingML namespace on the root element.
+    const strict=buildZip([
+      {name:"[Content_Types].xml",data:utf8('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')},
+      {name:"_rels/.rels",data:utf8('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')},
+      {name:"word/document.xml",data:utf8('<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"><w:body/></w:document>')},
+    ]);
+    await fail(strict,"unsupported-content");
+  });
+  it("reports native admission failures and invalid options",async()=>{
+    const bytes=docx({body:para(run("x"))});
+    const throwing=stagingOwner();throwing.owner.admitClipboardRoot=()=>{throw Error("rejected");};
+    expect(await importDocx(throwing.owner,bytes)).toMatchObject({ok:false,error:"native-admission"});
+    expect(await importDocx({},bytes)).toMatchObject({ok:false,error:"native-admission"});
+    expect(await importDocx(stagingOwner().owner,bytes,{trackedChanges:"keep" as never})).toMatchObject({ok:false,error:"invalid-source"});
+    expect(await importDocx(stagingOwner().owner,bytes,{other:true} as never)).toMatchObject({ok:false,error:"invalid-source"});
+    expect(await importDocx(stagingOwner().owner,"bytes" as never)).toMatchObject({ok:false,error:"invalid-source"});
+  });
+  it("applies the interchange table and output bounds",async()=>{
+    const rows=Array.from({length:257},()=>`<w:tr><w:tc>${para(run("r"))}</w:tc></w:tr>`).join("");
+    await fail(docx({body:`<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid>${rows}</w:tbl>`}),"resource-limit");
+    await fail(docx({body:para(run("p")).repeat(9000)}),"resource-limit");
+    expect(docxImportLimits).toMatchObject({images:256,imageBytes:10*1024*1024,entries:4096});
+  });
+});
+
+describe("DOCX import entry isolation",()=>{
+  const graph=(entry:string)=>{
+    const seen=new Set<string>(),visit=(path:string)=>{if(seen.has(path))return;seen.add(path);const source=readFileSync(new URL(`../src/${path}`,import.meta.url),"utf8");
+      for(const m of source.matchAll(/^import\s[^;]*?from\s*"([^"]+)"/gm)){const spec=m[1]!;if(!spec.startsWith(".")){seen.add(`package:${spec}`);continue;}const dir=path.includes("/")?path.slice(0,path.lastIndexOf("/")+1):"";visit(new URL(spec.replace(/\.js$/,".ts"),`file:///${dir}`).pathname.slice(1));}};
+    visit(entry);return[...seen].sort();
+  };
+  it("imports neither the HTML/Markdown parser graph nor the DOCX writer",()=>{
+    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_url.ts","types.ts","wire.ts"]);
+    // And no other entry reaches the importer.
+    for(const entry of ["index.ts","docx.ts","epub.ts","xml.ts"])expect(graph(entry).some(path=>path.startsWith("docx_import")),entry).toBe(false);
+    const manifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
+    expect(manifest.exports["./docx-import"]).toEqual({types:"./dist/docx_import.d.ts",import:"./dist/docx_import.js"});
+  });
+});
