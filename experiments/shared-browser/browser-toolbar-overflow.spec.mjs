@@ -81,7 +81,7 @@ test("priority overflow at several widths keeps declared rows, never scrolls hor
  expect(await bt(page,()=>window.bt.visible())).toEqual(["Undo","Redo","Bold","Italic","Underline","Strikethrough","Code","Superscript","Subscript"]);
 });
 
-test("arrow keys cross the overflow boundary with one tab stop, and a menu item runs one shared step",async({page})=>{
+test("arrow keys cross the overflow boundary with one tab stop, and an overflowed control runs one shared step",async({page})=>{
  await setup(page);
  await resize(page,200);
  await expect.poll(()=>bt(page,()=>window.bt.state().overflow)).toEqual(["text","extra"]);
