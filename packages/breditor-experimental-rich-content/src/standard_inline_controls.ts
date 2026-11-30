@@ -96,9 +96,11 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
   const href=v["href"]??"",target=v["target"]??"",s=state(k.link);
   if(target!==""&&target!=="same"&&target!=="new")throw Error("Choose a Link target");
   if(!href&&!target)throw Error("Enter a Link URL or choose a target");
-  const format=literal(k.link,{[p.href]:href||"https://example.invalid/",[p.newWindow]:target==="new"});
-  const attributes=resolveInlineFormatRenderAttributes({kind:"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow},Object.entries(format.properties).map(([name,value])=>({name,value:value as string|boolean})));
-  if(href&&!attributes.some(a=>a.name==="href"))throw Error("Enter an absolute HTTP(S) URL without credentials or whitespace");
+  // The one shared link URL policy (docs/LINK_URL_POLICY.md) decides the target, and the link stores its canonical form.
+  const attributes=resolveInlineFormatRenderAttributes({kind:"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow},[{name:p.href,value:href||"https://example.invalid/"},{name:p.newWindow,value:false}]);
+  const canonical=attributes.find(a=>a.name==="href")?.value;
+  if(href&&canonical===undefined)throw Error("Enter an absolute HTTP(S) URL without credentials or whitespace");
+  const format=literal(k.link,{[p.href]:href?canonical!:"https://example.invalid/",[p.newWindow]:target==="new"});
   if(href&&target)return [set(format)];
   if(s.kind!=="uniform"&&!(s.kind==="mixed"&&s.presentEverywhere))throw Error("Partial Link edits require every selected character to be linked; supply both fields to create links");
   if(core.supportsInlinePropertyPatches?.()!==true)throw Error("Use a matching Rust owner with inline property-patch support");
