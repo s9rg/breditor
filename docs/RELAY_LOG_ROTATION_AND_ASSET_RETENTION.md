@@ -1,0 +1,269 @@
+# Relay log rotation and asset retention
+
+The reference relay (`experiments/relay`) now has two opt-in operational
+controls:
+
+- a bounded, rotating operational event log;
+- an explicit sweep that removes stored rasters no recoverable state still
+  references.
+
+Both are off unless a `breditor/relay-operations` configuration names them.
+Retention also stays in report-only mode unless the configuration selects
+`delete`. Nothing here changes a durability journal, a backup format or a wire
+contract.
+
+## What the relay writes today
+
+| Path | Kind | Bound | Rotated or compacted? |
+| --- | --- | --- | --- |
+| `LOG` (original room) | Hash-chained write-ahead log. It is the authority for accepted history, accounts and receipts. | 4,096 records and 256 MiB per file, 20 MiB per record | Never. Cold open replays it from sequence zero. |
+| Generation layout (opt-in API, [SERVER_LOG_GENERATIONS.md](SERVER_LOG_GENERATIONS.md)) | Sealed WALs, manifests, a head, intents | 64 WALs and 512 MiB in total | Rotated only at seal points (`rotate_log_generation` or a full active file). Sealed files are kept. |
+| `LOG.assets/` | `.lock`, `store.json`, immutable `<hex>.asset` records, transient `.pending-*` stages | 1,024 assets and 256 MiB per room | Until now nothing was ever removed. The new sweep is the only remover. |
+| Backups and handover archives | Data the host persists itself | Existing archive limits | They are self-contained: each holds its raster bytes, including unreferenced ones. |
+| Standard output | JSON lines (`listening`, `raster-worker-stats`) | One line per event | The relay writes no diagnostic log files of its own. |
+
+### Why the durability logs are not rotated
+
+The WAL and the generation files are not diagnostic logs. Every complete record
+is a replay input for cold recovery. Every sealed generation is referenced by
+an immutable manifest digest, and backups, handovers and native history
+boundaries pin it. Size-based rotation would delete accepted history that
+recovery still needs. It would also break the hash chain and the global event
+positions that clients' durable receipts name.
+
+The existing bounded seal points remain the only retention points for these
+files:
+
+- a single-file room stops accepting writes at its record and byte limits;
+- the generation layout rotates at seals within its 64-file and 512 MiB
+  budget;
+- moving to a fresh room goes through the existing sealed handover or
+  generation migration. That captures a verified archive, and the host
+  persists it before it retires the old files.
+
+Pruning sealed generations would need a verified checkpoint that replaces
+replay from the root. That is a new recovery format and is not part of this
+change. The rotation below therefore applies only to the new operational event
+stream. That stream is the only unbounded append-only output the relay now
+produces, because periodic sweep reports would otherwise grow standard-output
+captures without limit.
+
+## Operations configuration
+
+```json
+{
+  "format": "breditor/relay-operations",
+  "formatVersion": 1,
+  "eventLog": { "path": "/var/lib/relay/events.log", "maxFileBytes": 16777216, "maxFiles": 8 },
+  "assetRetention": {
+    "mode": "report",
+    "graceSeconds": 2592000,
+    "intervalSeconds": 86400,
+    "maxDeletionsPerSweep": 256,
+    "pinnedAssets": []
+  }
+}
+```
+
+```text
+breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
+breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
+```
+
+Unknown fields, other formats or versions and out-of-range values are refused
+before the room opens. The defaults are:
+
+| Setting | Default | Accepted range | Reason |
+| --- | --- | --- | --- |
+| `eventLog` | absent: standard output only | | Keeps the existing behavior. |
+| `maxFileBytes` | 16 MiB | 4 KiB to 1 GiB | |
+| `maxFiles` | 8, so at most 128 MiB on disk | 1 to 64 | Includes the active file. |
+| `assetRetention` | absent: no sweep, nothing is ever removed | | Removal is irreversible. It must be an explicit host decision. |
+| `mode` | `report` | `report` or `delete` | Operators can read a sweep report before they enable removal. |
+| `graceSeconds` | 30 days | at least 1 hour | Covers clients that hold uploaded but unpublished image references offline. The 1-hour floor is far above the 60-second upload body deadline plus the 15-second raster worker deadline. |
+| `intervalSeconds` | 1 day | at least 60 seconds | Each sweep reads the whole room log (up to 256 MiB) under the room lock, so sweeps should be rare. The first sweep runs one interval after startup, never at boot. |
+| `maxDeletionsPerSweep` | 256 | 1 to 1,024 | Limits the work and the blast radius of a single sweep. |
+| `pinnedAssets` | none | at most 1,024 canonical `sha256:` keys | Lets the host keep rasters it knows an external holder still needs. |
+
+## Event log rotation
+
+`event_log::RotatingEventLog` writes one JSON object per line to `PATH`.
+Rotation happens before a line that would push `PATH` past `maxFileBytes`. The
+steps, in order:
+
+1. Remove `PATH.(maxFiles-1)`.
+2. Rename `PATH.(n)` to `PATH.(n+1)`, starting with the highest `n`.
+3. Rename `PATH` to `PATH.1`.
+4. Sync the directory.
+5. Create a new `PATH` with mode 0600 and sync the directory again.
+
+Every rename is atomic. A crash at any step leaves each line in exactly one
+file, never more than `maxFiles` files, and no file over the size bound. Reopen
+continues the existing active file, or creates it if a crash came between
+steps 3 and 5. Reopen also removes higher-numbered siblings that a larger
+earlier `maxFiles` left behind. It stops at the first gap, so unrelated names
+are never touched.
+
+Each appended line is synced (`sync_data`) before `append` returns, the same
+policy the relay uses for durable data. Event volume is a few lines per day,
+so the cost is negligible. A failed append writes `event-log-failed` to
+standard error and falls back to standard output.
+
+The CLI refuses an event log path that equals the room log or lies inside
+`LOG.assets`. The `listening` line always goes to standard output as well,
+because launchers parse it.
+
+## Asset retention
+
+### What counts as referenced
+
+`server::sweep_unreferenced_room_assets` builds the retained set from the
+room's existing `Room::retained_asset_references` inventory (see
+[RETAINED_ASSET_REFERENCES.md](RETAINED_ASSET_REFERENCES.md)). The inventory
+covers:
+
+- native causal history, including deleted images, losing contributions,
+  undone births and Redo branches;
+- server effect history;
+- every complete retained packet in the log: versions, proposals, committed
+  revisions and abandoned revision preparations.
+
+Because the original log is never pruned, any asset that an accepted record
+ever bound stays retained for the room's lifetime. Only rasters that no
+accepted state ever referenced can become candidates, for example an image
+that was uploaded and then never inserted.
+
+The sweep refuses (`refusal` is set, nothing is removed) when:
+
+- the inventory is `Pending`, because a retained packet's dependencies are
+  unresolved (`referencesPending`);
+- an opaque native asset ID has no current canonical mapping from the host's
+  `ServerRecoveryAssetProvider` (`unresolvedReference`). The CLI uses
+  `ContentAddressedServerAssets`, so any opaque reference refuses. Canonical
+  `sha256:` IDs are never remapped, as in the recovery readers.
+
+An error is returned for a generation-backed room, whose inventory needs the
+separate physical-archive reader, and for a mismatched store binding, an
+uncertain log or an invalid policy.
+
+A stored asset is a candidate only when all of these hold:
+
+- it is not in the retained set;
+- it is not pinned;
+- it is a complete `<hex>.asset` file, never a `.pending-*` stage;
+- its last admission is at least `graceSeconds` before the sweep's `now`.
+
+An unknown or future modification time counts as fresh. Candidates are
+processed in canonical key order, so the same inputs always give the same
+plan.
+
+### In-flight uploads and duplicate re-uploads
+
+A fresh upload's file time is the time its bytes were written. A duplicate
+upload of existing bytes normally changes nothing on disk. A retention-enabled
+host (`server::router_with_asset_retention`) instead refreshes the file's
+modification time and syncs it before it returns the duplicate receipt. A
+client that has just re-uploaded an old orphan, and is about to reference it,
+is therefore inside the grace window too.
+
+Only retention-enabled stores do this. Other owners, such as the generation and
+continued-raster custody paths, keep file metadata unchanged.
+
+Restoring a store from a backup writes every asset file anew, so a restore
+resets the grace period for all restored rasters. This is deliberately
+conservative: nothing restored becomes removable until a full grace period has
+passed.
+
+The grace period trusts file modification times. Copying a store with a tool
+that preserves them, such as `rsync -a` or `cp -p`, carries old times across,
+so freshly migrated orphans can be removable on the first sweep. After
+migrating or copying a store, run a report-mode sweep (or
+`asset-retention-report`) and check the candidates before you enable or keep
+`delete`.
+
+### Concurrency and lock order
+
+A live sweep runs inside the room's serialized transaction. It takes the room
+lock first, then the raster store lock, the same order as backup capture and
+uploads. The reference read, the plan and every removal happen without
+releasing either lock, so no upload, edit, version publication or capture can
+interleave.
+
+An upload decodes outside the lock and publishes under it. If a sweep removes
+the same bytes in between, the upload simply recreates a fresh file. Another
+process cannot sweep a live store, because the exclusive `.lock` refuses a
+second owner.
+
+### Crash safety
+
+Each removal is one `unlink` of a file outside the retained set. The directory
+is synced once after the batch. The owner is fenced (`NeedsRecovery`) from the
+first removal until that sync succeeds. A crash or error after any prefix
+leaves a valid store that cold reopen accepts, with every retained file intact.
+Some unsynced unlinks may reappear after a power loss, and that is harmless.
+Rerunning the sweep removes the rest in the same order. Immediately before each
+unlink, the sweep checks the file's admission time again.
+
+### Report and dry run
+
+Each sweep returns a `breditor/relay-asset-retention` V1 report with these
+fields:
+
+- `mode` and `nowUnixSeconds`;
+- `refusal`;
+- counts of stored, referenced, missing, pinned and within-grace assets;
+- `candidates`, each with `asset`, `bytes` and `ageSeconds`;
+- `deleted` and `deletedBytes`;
+- `deferred`, the candidates left for a later sweep by the deletion ceiling.
+
+The live CLI writes it as an `asset-retention` event, or
+`asset-retention-failed` with the error text.
+
+`asset-retention-report LOG [OPERATIONS_JSON]` is an offline dry run for a
+stopped relay. It always forces `delete` off. A duplicate re-upload made
+before the last shutdown is visible only through file times, so a live,
+retention-enabled host is the only remover. As with `serve`, opening the room
+recovers an incomplete log tail, and opening the store removes recognized
+uncommitted stages.
+
+### Not covered
+
+- **Client offline stores.** A client that keeps an uploaded but unpublished
+  image reference for longer than the grace period can find its bytes removed.
+  This is why retention is off by default and the default grace is 30 days.
+  Whether clients re-upload from their local asset store before they publish is
+  not yet qualified.
+- **Handover after capture.** A backup taken before a sweep stays complete,
+  because it holds its own bytes. A later `seal_for_handover` that expects the
+  pre-sweep cut refuses as a changed cut and must be re-captured. The
+  retention router has no backup or deployment handle, so the two cannot share
+  a host.
+- **Other layouts.** Generation-backed rooms, continued-raster stores and
+  `serve-documents` rooms are out of scope.
+
+## Evidence
+
+- `experiments/relay/src/event_log.rs`: rotation bounds and order, reopen and
+  sibling trimming, interrupted rotation without loss or duplication, and
+  single-file and invalid inputs.
+- `experiments/relay/src/server/asset_retention/tests.rs`: real rooms, rasters
+  and native histories:
+  - deleted-image history, pins and fresh uploads are kept, and only old
+    unreferenced rasters go;
+  - the dry run changes nothing, the ceiling defers candidates, and cold reopen
+    is idempotent;
+  - unmapped opaque references refuse;
+  - an injected crash mid-sweep keeps every reference after cold reopen,
+    removes exactly the canonical prefix, and a rerun finishes the same plan;
+  - a duplicate re-upload refreshes the admission time only when retention
+    records it;
+  - live sweeps racing concurrent uploads and duplicate re-uploads never
+    remove an acknowledged or referenced raster.
+- `experiments/relay/src/server/operations_configuration.rs`: defaults and
+  bounds.
+- `experiments/relay/tests/serve_cli.rs`: the built binary. It checks:
+  - original `serve LOG AUTH ADDR` and `--isolated-raster` still start, answer
+    `/health` and exit cleanly on SIGINT;
+  - `--operations` works in either flag order and writes the event log;
+  - bad and duplicate flags and an event log inside `LOG.assets` are refused;
+  - `asset-retention-report` is always a dry run.

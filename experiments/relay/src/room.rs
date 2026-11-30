@@ -623,6 +623,12 @@ impl Room {
         &self.asset_binding
     }
 
+    /// Immutable seed owner, for host-only operations that run without an account request.
+    #[cfg(feature = "server")]
+    pub(crate) fn owner_principal(&self) -> &str {
+        &self.owner
+    }
+
     /// Persist separately admitted bytes under current editor permission. Does not append a
     /// document action or change history. The caller serializes this with role changes.
     /// # Errors
