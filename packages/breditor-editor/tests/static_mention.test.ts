@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {renderStaticDocument,renderStaticDocumentContents,staticMentionDisplayStyles,StaticDocumentError} from "../src/static_document.js";
+import {renderStaticDocument,renderStaticDocumentContents,StaticDocumentError} from "../src/static_document.js";
+import * as staticModule from "../src/static_document.js";
 import {richMentionDisplayStyles} from "../../breditor-experimental-rich-content/src/mention_presentation.js";
 import {render} from "../../breditor-experimental-rich-content/src/render.js";
 import {presentationModel} from "../../breditor-experimental-rich-content/src/model.js";
@@ -45,25 +46,27 @@ describe("static renderer: candidate rich V4 mentions",()=>{
 });
 
 describe("static renderer: scoped mention display stylesheet",()=>{
- const scope=".breditor-rich-surface[data-breditor-static] ";
+ const scope=":where(.breditor-rich-surface[data-breditor-static]) ";
  const decorated=envelope([p("a",[run("See "),run("@Ann",[ann])])]);
  const display={mentionPresentation:()=>({text:"Ann Lee"})};
- /** Selectors and declarations of the emitted `<style data-breditor-mentions>`, parsed by the CSSOM (not by the scoping code). */
- const emitted=(html:string)=>{
+ /** The one `<style data-breditor-mentions>` element the renderer emitted. */
+ const sheetOf=(html:string)=>{
   const host=globalThis.document.createElement("div");host.innerHTML=html;
   const styles=host.querySelectorAll<HTMLStyleElement>("style[data-breditor-mentions]");expect(styles).toHaveLength(1);
-  globalThis.document.head.append(styles[0]!);
-  const rules=[...styles[0]!.sheet!.cssRules] as CSSStyleRule[];styles[0]!.remove();
-  return rules.map(rule=>({selectors:rule.selectorText.split(",").map(selector=>selector.trim()),declarations:rule.style.cssText}));
+  return styles[0]!;
  };
- const unscoped=()=>{
-  const style=globalThis.document.createElement("style");style.textContent=richMentionDisplayStyles;globalThis.document.head.append(style);
+ /** Selectors and declarations of a stylesheet, parsed by the CSSOM (not by the scoping code). */
+ const parsed=(text:string)=>{
+  const style=globalThis.document.createElement("style");style.textContent=text;globalThis.document.head.append(style);
   const rules=[...style.sheet!.cssRules] as CSSStyleRule[];style.remove();
-  return rules.map(rule=>({selectors:rule.selectorText.split(",").map(selector=>selector.trim()),declarations:rule.style.cssText}));
+  return rules.map(rule=>({selectors:rule.selectorText.split(/,(?![^(]*\))/).map(selector=>selector.trim()),declarations:rule.style.cssText}));
  };
- it("prefixes every emitted selector with the static surface wrapper and keeps the declarations",()=>{
-  for(const html of [renderStaticDocument(decorated,display),renderStaticDocumentContents(decorated,display)]){
-   const rules=emitted(html),source=unscoped();
+ const emitted=(html:string)=>parsed(sheetOf(html).textContent??"");
+ it("prefixes every emitted selector with the :where() static surface scope and keeps the declarations",()=>{
+  const full=renderStaticDocument(decorated,display),contents=renderStaticDocumentContents(decorated,display);
+  expect(sheetOf(full).textContent).toBe(sheetOf(contents).textContent);
+  for(const html of [full,contents]){
+   const rules=emitted(html),source=parsed(richMentionDisplayStyles);
    expect(rules).toHaveLength(source.length);expect(rules.length).toBeGreaterThan(0);
    for(const [index,rule] of rules.entries()){
     expect(rule.declarations).toBe(source[index]!.declarations);
@@ -71,8 +74,9 @@ describe("static renderer: scoped mention display stylesheet",()=>{
     for(const selector of rule.selectors)expect(selector.startsWith(scope)).toBe(true);
    }
   }
-  expect(renderStaticDocument(decorated,display)).toContain(`<style data-breditor-mentions="">${staticMentionDisplayStyles}</style>`);
-  expect(staticMentionDisplayStyles).not.toBe(richMentionDisplayStyles);
+  expect(sheetOf(full).textContent).not.toBe(richMentionDisplayStyles);
+  // The scoped sheet is module-private: the `./static` route (the whole module) does not export it.
+  expect(Object.keys(staticModule).filter(name=>/mention.*styles/i.test(name))).toEqual([]);
  });
  it("matches chips inside the static surface only, not other chips on the host page",()=>{
   const page=globalThis.document.createElement("div");
@@ -88,10 +92,26 @@ describe("static renderer: scoped mention display stylesheet",()=>{
    expect(matched.size).toBeGreaterThan(0);
    for(const element of matched)expect(surface.contains(element)).toBe(true);
    expect(surface.querySelector("[data-mention-text]")).not.toBeNull();expect(matched.has(surface.querySelector("[data-mention-text]")!)).toBe(true);
+   expect(matched.has(surface.querySelector(".breditor-mention")!)).toBe(true);
   }finally{page.remove();}
  });
+ it("styles nothing when the contents are inserted without the documented wrapper",()=>{
+  // The documented misuse: contents in a plain element. The scoped rules match nothing there, so the chip
+  // shows no display text while its stored `@label` is still aria-hidden (hence the wrapper requirement).
+  const bare=globalThis.document.createElement("div");bare.innerHTML=renderStaticDocumentContents(decorated,display);
+  globalThis.document.body.append(bare);
+  try{
+   expect(bare.querySelector("[data-mention-text]")!.getAttribute("aria-hidden")).toBe("true");
+   for(const {selectors} of emitted(bare.innerHTML))for(const selector of selectors)
+    expect(bare.querySelectorAll(selector.replace(/::before$/,""))).toHaveLength(0);
+   // Wrapping the same markup in the static surface makes the rules apply again.
+   bare.className="breditor-rich-surface";bare.setAttribute("data-breditor-static","");
+   expect(bare.querySelectorAll(scope+".breditor-mention[data-mention-display]")).toHaveLength(1);
+  }finally{bare.remove();}
+ });
  it("keeps the CSP nonce on the scoped stylesheet",()=>{
-  expect(renderStaticDocument(decorated,{...display,nonce:"bWVudGlvbi1ub25jZQ=="})).toContain(`<style data-breditor-mentions="" nonce="bWVudGlvbi1ub25jZQ==">${staticMentionDisplayStyles}</style>`);
+  const text=sheetOf(renderStaticDocument(decorated,display)).textContent;
+  expect(renderStaticDocument(decorated,{...display,nonce:"bWVudGlvbi1ub25jZQ=="})).toContain(`<style data-breditor-mentions="" nonce="bWVudGlvbi1ub25jZQ==">${text}</style>`);
   expect(renderStaticDocument(decorated,{...display,fragment:true})).not.toContain("<style");
  });
 });

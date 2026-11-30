@@ -63,8 +63,14 @@ string timers. Each path that handles HTML avoids a sink:
 // Also exported from the lighter "@breditor/editor/static" entry.
 import {renderStaticDocumentTrustedContents,staticTrustedTypesPolicyName} from "@breditor/editor";
 // staticTrustedTypesPolicyName === "breditor-static-html"
+// The contents belong inside the static surface wrapper that renderStaticDocument emits.
+// <div id="target" class="breditor-rich-surface" data-breditor-rich="" data-breditor-static=""></div>
 target.innerHTML = renderStaticDocumentTrustedContents(editor.view().documentJson) as string;
 ```
+
+`target` must be that wrapper element. The embedded mention
+display stylesheet is scoped to it, so outside it chips decorated with `mentionPresentation`
+display text show no display text while their stored `@label` stays `aria-hidden`.
 
 `renderStaticDocumentTrustedContents` returns `TrustedHTML` when the browser implements Trusted
 Types, and the same string elsewhere, including during server rendering. The policy object is
