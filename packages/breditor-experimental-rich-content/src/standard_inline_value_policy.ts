@@ -33,13 +33,19 @@ export interface StandardInlineValuePolicyRecordV1 {
  readonly backgroundColor:StandardColorPolicyRecordV1;
 }
 export type StandardInlineValuePolicyErrorCode="shape"|"format"|"font-families"|"label"|"font-stack"|"font-name-conflict"|"text-size-range"|"text-size-step"|"color-syntaxes"|"color-palette";
-/** A malformed policy record; `code` equals the Rust `StandardInlineValuePolicyErrorV1::code()`. */
-export class StandardInlineValuePolicyError extends TypeError {
- constructor(readonly code:StandardInlineValuePolicyErrorCode){super(`Invalid standard inline value policy (${code})`);this.name="StandardInlineValuePolicyError";}
+/** Common base of every value-policy failure. */
+export class StandardInlineValueError extends TypeError {
+ constructor(readonly code:StandardInlineValuePolicyErrorCode|"rejected",message:string){super(message);this.name="StandardInlineValueError";}
 }
-/** An API command carried a standard inline value the policy rejects; nothing was applied. */
-export class StandardInlineValueRejectedError extends Error {
- constructor(readonly kind:StandardInlineValueKind){super(`The configured ${kind} policy rejects this value`);this.name="StandardInlineValueRejectedError";}
+/** A malformed policy record; `code` equals the Rust `StandardInlineValuePolicyErrorV1::code()`. */
+export class StandardInlineValuePolicyError extends StandardInlineValueError {
+ declare readonly code:StandardInlineValuePolicyErrorCode;
+ constructor(code:StandardInlineValuePolicyErrorCode){super(code,`Invalid standard inline value policy (${code})`);this.name="StandardInlineValuePolicyError";}
+}
+/** An API command introduced a standard inline value the policy rejects; nothing was applied. */
+export class StandardInlineValueRejectedError extends StandardInlineValueError {
+ declare readonly code:"rejected";
+ constructor(readonly kind:StandardInlineValueKind,readonly value:unknown){super("rejected",`The configured ${kind} policy rejects this value`);this.name="StandardInlineValueRejectedError";}
 }
 /** Validated immutable policy. Construct only through `createStandardInlineValuePolicyV1`. */
 export interface StandardInlineValuePolicyV1 {
@@ -63,19 +69,45 @@ const genericPreset=(name:string):StandardFontPresetToken|undefined=>presets.fin
 const fail=(code:StandardInlineValuePolicyErrorCode):never=>{throw new StandardInlineValuePolicyError(code);};
 
 // --- Strict readers, in the Rust order ------------------------------------------------------
-type Json=null|boolean|number|string|Json[]|{[key:string]:Json};
+/** A JSON number token that serde_json does not read as an i64/u64 integer (`10.0`, `1e2`, beyond i64). */
+class NonInteger {static readonly value=Object.freeze(new NonInteger());}
+type Json=null|boolean|number|string|NonInteger|Json[]|{[key:string]:Json};
+const i64=[-(2n**63n),2n**63n-1n] as const;
+/**
+ * JSON text reader that keeps the integer/non-integer distinction of the source tokens, as serde_json does.
+ * `JSON.parse` has already accepted the syntax; this pass only re-reads it.
+ */
+function parseJson(text:string):Json{
+ let i=0;
+ const ws=()=>{while(i<text.length&&" \t\n\r".includes(text[i]!))i++;};
+ const str=():string=>{const start=i;i++;while(text[i]!=="\"")i+=text[i]==="\\"?2:1;i++;return JSON.parse(text.slice(start,i)) as string;};
+ const value=():Json=>{
+  ws();const c=text[i]!;
+  if(c==="{"){i++;const out:Record<string,Json>={};ws();if(text[i]==="}"){i++;return out;}
+   for(;;){ws();const key=str();ws();i++;out[key]=value();ws();if(text[i++]==="}")return out;}}
+  if(c==="["){i++;const out:Json[]=[];ws();if(text[i]==="]"){i++;return out;}for(;;){out.push(value());ws();if(text[i++]==="]")return out;}}
+  if(c==="\"")return str();
+  if(text.startsWith("true",i)){i+=4;return true;}if(text.startsWith("false",i)){i+=5;return false;}if(text.startsWith("null",i)){i+=4;return null;}
+  const m=/^-?\d+(\.\d+)?([eE][+-]?\d+)?/.exec(text.slice(i,i+400))!;i+=m[0].length;
+  if(m[1]!==undefined||m[2]!==undefined)return NonInteger.value;
+  const big=BigInt(m[0]);return big<i64[0]||big>i64[1]?NonInteger.value:Number(m[0]);
+ };
+ return value();
+}
 function object(value:Json,keys:readonly string[]):Record<string,Json>{
- if(!value||typeof value!=="object"||Array.isArray(value))return fail("shape");
+ if(!value||typeof value!=="object"||Array.isArray(value)||value instanceof NonInteger)return fail("shape");
  const own=Object.keys(value);if(own.length!==keys.length||keys.some(key=>!Object.hasOwn(value,key)))return fail("shape");
  return value;
 }
 const string=(value:Json|undefined):string=>typeof value==="string"?value:fail("shape");
-const integer=(value:Json|undefined):number=>typeof value==="number"&&Number.isSafeInteger(value)?value:fail("shape");
+/** i64 integers: exact up to 2^53 and still correctly ordered beyond it, which is all the range checks need. */
+const integer=(value:Json|undefined):number=>typeof value==="number"&&Number.isInteger(value)&&Math.abs(value)<=9223372036854775807?value:fail("shape");
 const array=(value:Json|undefined):Json[]=>Array.isArray(value)?value:fail("shape");
 function outside<A extends string>(value:Json|undefined,adjust:A):A|"reject"{const token=string(value);return token==="reject"||token===adjust?token as A|"reject":fail("shape");}
 function label(value:Json|undefined):string{
  const text=string(value),count=[...text].length;
- if(count===0||count>standardInlineValuePolicyLimitsV1.label||!text.trim()||/\p{Cc}/u.test(text))fail("label");
+ // Rust `str::trim` (Unicode White_Space): unlike `String.prototype.trim` it keeps U+FEFF.
+ if(count===0||count>standardInlineValuePolicyLimitsV1.label||/^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/.test(text)||/\p{Cc}/u.test(text))fail("label");
  return text;
 }
 const safeName=(name:string)=>name.length>0&&name.length<=standardInlineValuePolicyLimitsV1.label&&/^-?[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9][A-Za-z0-9_-]*)*$/.test(name);
@@ -112,7 +144,7 @@ function textSize(value:Json|undefined):StandardInlineValuePolicyRecordV1["textS
 function color(value:Json|undefined):StandardColorPolicyRecordV1{
  const map=object(value??null,["syntaxes","values"]);
  const tokens=array(map["syntaxes"]).map(v=>{const token=string(v);return syntaxes.includes(token as StandardColorSyntax)?token as StandardColorSyntax:fail("shape");});
- const raw=map["values"];if(!raw||typeof raw!=="object"||Array.isArray(raw))fail("shape");
+ const raw=map["values"];if(!raw||typeof raw!=="object"||Array.isArray(raw)||raw instanceof NonInteger)fail("shape");
  const kind=Object.hasOwn(raw as object,"kind")?string((raw as Record<string,Json>)["kind"]):undefined;
  let values:StandardColorValuesRecordV1;
  if(kind==="free"){object(raw!,["kind"]);values=Object.freeze({kind:"free"});}
@@ -200,7 +232,8 @@ export function createStandardInlineValuePolicyV1(input:unknown):StandardInlineV
  let value:Json;
  if(typeof input==="string"){
   if(new TextEncoder().encode(input).length>standardInlineValuePolicyLimitsV1.bytes)fail("shape");
-  try{value=JSON.parse(input) as Json;}catch{return fail("shape");}
+  try{JSON.parse(input);}catch{return fail("shape");}
+  value=parseJson(input);
  }else value=plainJson(input);
  const root=object(value,["format","formatVersion","fontFamily","textSize","textColor","backgroundColor"]);
  if(string(root["format"])!==standardInlineValuePolicyFormatV1||integer(root["formatVersion"])!==1)fail("format");
@@ -232,12 +265,26 @@ export function standardInlineValueKindOf(format:string):StandardInlineValueKind
  return format===k.textColor?"text-color":format===k.backgroundColor?"background-color":format===k.textSize?"text-size":format===k.fontFamily?"font-family":null;
 }
 const propertyOf:Readonly<Record<StandardInlineValueKind,string>>={"text-color":p.rgb24,"background-color":p.rgb24,"text-size":p.pixels,"font-family":p.family};
-/** Aggregated notices, using the existing interchange loss codes. */
-export interface StandardInlineValueNotice {readonly code:"style-approximation"|"unsupported-style";readonly count:number;readonly effect:"loss"}
+/**
+ * One aggregated policy notice, using the existing interchange loss codes: `style-approximation` for a value
+ * replaced by `admitted`, `unsupported-style` for a dropped value (`admitted` is null). `count` counts the
+ * literals with the same kind, source value and outcome.
+ */
+export interface StandardInlineValueNotice {
+ readonly code:"style-approximation"|"unsupported-style";readonly count:number;readonly effect:"loss";
+ readonly kind:StandardInlineValueKind;readonly value:unknown;readonly admitted:number|null;
+}
 class Notices {
- #counts=new Map<StandardInlineValueNotice["code"],number>();
- add(code:StandardInlineValueNotice["code"]):void{this.#counts.set(code,(this.#counts.get(code)??0)+1);}
- list():readonly StandardInlineValueNotice[]{return Object.freeze([...this.#counts].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
+ #items=new Map<string,StandardInlineValueNotice>();
+ add(kind:StandardInlineValueKind,value:unknown,admitted:number|null,count=1):void{
+  const code=admitted===null?"unsupported-style" as const:"style-approximation" as const,key=JSON.stringify([kind,value,admitted]),prior=this.#items.get(key);
+  this.#items.set(key,Object.freeze({code,count:(prior?.count??0)+count,effect:"loss" as const,kind,value,admitted}));
+ }
+ list():readonly StandardInlineValueNotice[]{return Object.freeze([...this.#items.values()].sort((a,b)=>a.code<b.code?-1:a.code>b.code?1:a.kind<b.kind?-1:a.kind>b.kind?1:0));}
+}
+/** Stable identity of one standard literal value (`kind:value`), or null for other formats. */
+export function standardInlineValueKey(format:FormatLiteral):string|null {
+ const kind=standardInlineValueKindOf(format?.type);return kind?`${kind}:${String(format.properties?.[propertyOf[kind]])}`:null;
 }
 /**
  * Apply the policy to typed format literals. Adjusted values are rewritten (`style-approximation`);
@@ -248,27 +295,52 @@ export function admitStandardInlineFormats(policy:StandardInlineValuePolicyV1,fo
  for(const format of formats){
   const kind=standardInlineValueKindOf(format.type);
   if(!kind){out.push(format);continue;}
-  const name=propertyOf[kind],admission=policy.admit(kind,format.properties[name] as number);
-  if(admission.kind==="rejected"){notices.add("unsupported-style");continue;}
-  if(admission.kind==="adjusted")notices.add("style-approximation");
+  const name=propertyOf[kind],value=format.properties[name],admission=policy.admit(kind,value as number);
+  if(admission.kind==="rejected"){notices.add(kind,value,null);continue;}
+  if(admission.kind==="adjusted")notices.add(kind,value,admission.value);
   out.push(admission.kind==="kept"?format:{type:format.type,properties:{...format.properties,[name]:admission.value}});
  }
  return {formats:Object.freeze(out),notices:notices.list()};
 }
 /**
- * The API guard of `RichEditorOptions.standardInlineValuePolicy`: every format literal a command carries
- * (`formatsJson` strings and `setPendingFormats` arrays, at any depth) is admitted. A clamped/snapped/nearest
- * value is rewritten and reported; any rejected value throws `StandardInlineValueRejectedError` and the command
- * is not applied. Removals (`kind:"remove"`) carry placeholder literals and are never inspected.
+ * Admit every standard literal of a native clipboard fragment (any `{kind:"text",formats:[...]}` run at any
+ * depth). Adjusted values are rewritten, rejected formats dropped; both are reported. Other content is unchanged,
+ * and an untouched fragment is returned byte-identical.
  */
-export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(policy:StandardInlineValuePolicyV1,command:C):{readonly command:C;readonly notices:readonly StandardInlineValueNotice[]}{
+export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,clipboardJson:string):{readonly clipboardJson:string;readonly notices:readonly StandardInlineValueNotice[]}{
+ const notices=new Notices();let changed=false;
+ const walk=(value:unknown,depth:number):unknown=>{
+  if(depth>256||!value||typeof value!=="object")return value;
+  if(Array.isArray(value))return value.map(v=>walk(v,depth+1));
+  const source=value as Record<string,unknown>,out:Record<string,unknown>={};
+  for(const [key,v] of Object.entries(source)){
+   if(key==="formats"&&source["kind"]==="text"&&Array.isArray(v)){
+    const admitted=admitStandardInlineFormats(policy,v as FormatLiteral[]);
+    for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);
+    if(admitted.notices.length)changed=true;out[key]=admitted.formats;
+   }else out[key]=walk(v,depth+1);
+  }
+  return out;
+ };
+ const result=walk(JSON.parse(clipboardJson) as unknown,0);
+ return {clipboardJson:changed?JSON.stringify(result):clipboardJson,notices:notices.list()};
+}
+/**
+ * The API guard of `RichEditorOptions.valuePolicy`: every standard literal a command carries (`formatsJson`
+ * strings and `setPendingFormats` arrays, at any depth) that is **new** - not in `existing`, the `kind:value`
+ * keys already present in the document and at the caret - is admitted. A clamped/snapped/nearest value is
+ * rewritten and reported; a rejected new value throws `StandardInlineValueRejectedError` and the command is not
+ * applied. Existing values (Bold at a caret inside older off-policy text, the format painter) pass unchanged.
+ * Removals (`kind:"remove"`) carry placeholder literals and are never inspected.
+ */
+export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(policy:StandardInlineValuePolicyV1,command:C,existing:ReadonlySet<string>=new Set()):{readonly command:C;readonly notices:readonly StandardInlineValueNotice[]}{
  const notices=new Notices();
  const admitAll=(formats:readonly FormatLiteral[]):FormatLiteral[]=>formats.map(format=>{
-  const kind=standardInlineValueKindOf(format?.type);if(!kind)return format;
-  const name=propertyOf[kind],admission=policy.admit(kind,format.properties?.[name] as number);
-  if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind);
+  const kind=standardInlineValueKindOf(format?.type);if(!kind||existing.has(standardInlineValueKey(format)!))return format;
+  const name=propertyOf[kind],value=format.properties?.[name],admission=policy.admit(kind,value as number);
+  if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind,value);
   if(admission.kind==="kept")return format;
-  notices.add("style-approximation");return {type:format.type,properties:{...format.properties,[name]:admission.value}};
+  notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
  });
  const walk=(value:unknown,depth:number):unknown=>{
   if(depth>64||!value||typeof value!=="object")return value;

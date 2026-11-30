@@ -62,7 +62,7 @@ describe("policy-derived CSS and format admission",()=>{
  it("rewrites adjusted values and drops rejected formats with existing loss codes",()=>{
   const result=admitStandardInlineFormats(policy("narrow"),[{type:k.strong,properties:{}},{type:k.textSize,properties:{[p.pixels]:96}},{type:k.backgroundColor,properties:{[p.rgb24]:0xffff00}},{type:k.textColor,properties:{[p.rgb24]:0x1f2933}}]);
   expect(result.formats).toEqual([{type:k.strong,properties:{}},{type:k.textSize,properties:{[p.pixels]:40}},{type:k.textColor,properties:{[p.rgb24]:0x1f2933}}]);
-  expect(result.notices).toEqual([{code:"style-approximation",count:1,effect:"loss"},{code:"unsupported-style",count:1,effect:"loss"}]);
+  expect(result.notices).toEqual([{code:"style-approximation",count:1,effect:"loss",kind:"text-size",value:96,admitted:40},{code:"unsupported-style",count:1,effect:"loss",kind:"background-color",value:0xffff00,admitted:null}]);
  });
  it("guards API commands: clamps with a notice, refuses rejected values, never inspects removals",()=>{
   const narrow=policy("narrow");
@@ -70,11 +70,13 @@ describe("policy-derived CSS and format admission",()=>{
   const guarded=applyStandardInlineValuePolicyToCommand(narrow,set);
   expect(JSON.parse((guarded.command as any).data.changes[0].formatsJson)).toEqual([{type:k.textSize,properties:{[p.pixels]:40}}]);
   expect((guarded.command as any).data.changes[1]).toEqual((set as any).data.changes[1]);
-  expect(guarded.notices).toEqual([{code:"style-approximation",count:1,effect:"loss"}]);
+  expect(guarded.notices).toEqual([{code:"style-approximation",count:1,effect:"loss",kind:"text-size",value:1e9,admitted:40}]);
   const pending:RichCommand={kind:"setPendingFormats",formats:[{type:k.fontFamily,properties:{[p.family]:1}}]};
   expect((applyStandardInlineValuePolicyToCommand(narrow,pending).command as any).formats).toEqual([{type:k.fontFamily,properties:{[p.family]:2}}]);
   const highlight:RichCommand={kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:JSON.stringify([{type:k.backgroundColor,properties:{[p.rgb24]:0xffff00}}])},targets:[]}};
   expect(()=>applyStandardInlineValuePolicyToCommand(narrow,highlight)).toThrow(StandardInlineValueRejectedError);
+  // A value already in the document (the caller passes its keys) is carried, never re-admitted.
+  expect(applyStandardInlineValuePolicyToCommand(narrow,highlight,new Set(["background-color:16776960"])).notices).toEqual([]);
   const plain:RichCommand={kind:"insertPlainText",text:"x"};
   expect(applyStandardInlineValuePolicyToCommand(narrow,plain)).toEqual({command:plain,notices:[]});
  });
