@@ -37,10 +37,14 @@ test("a long press on the handle drags one block as one retained-ID Undo step",a
 test("a short touch on the handle or a touch cancel publishes nothing",async({page})=>{
  const intro=page.locator('[data-rich-block="demo-intro"]'),heading=page.locator('[data-rich-block="demo-heading"]');
  await intro.tap({position:{x:20,y:8}});
+ // The browser publishes the caret from the tap asynchronously. Start the
+ // cancellation check once the editor has accepted that initial selection.
+ await expect.poll(()=>page.evaluate(()=>window.demo.editor.view().selection?.focus?.block)).toBe("demo-intro");
  const revision=await page.evaluate(()=>window.demo.editor.view().revision);
  const box=await page.locator(".breditor-block-drag-handle").boundingBox(),to=await heading.boundingBox();
  const quick=await touchDrag(page,centre(box),{x:to.x+to.width/2,y:to.y+4},{hold:50});await quick.end();
  await expect(page.locator(".breditor-block-drag")).not.toHaveAttribute("data-dragging","");
+ expect(await page.evaluate(()=>window.demo.editor.view().revision)).toBe(revision);
  const held=await touchDrag(page,centre(box),{x:to.x+to.width/2,y:to.y+4});
  await expect(page.locator(".breditor-block-drag")).toHaveAttribute("data-dragging","");
  await held.cancel();await expect(page.locator(".breditor-block-drag")).not.toHaveAttribute("data-dragging","");
