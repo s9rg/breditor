@@ -49,11 +49,29 @@ test(`prepares a verified portable raster before retained one-step ${sharedProof
   const database="portable-base64-destination";
   let destination=await api.RichAssetStore.open(database),reopened;
   try{
-   const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;
-   const draw=canvas.getContext("2d");draw.fillStyle="blue";draw.fillRect(0,0,3,2);
+   const canvas=document.createElement("canvas");
+   canvas.width=canvas.height=320;
+   const draw=canvas.getContext("2d");
+   const pixels=draw.createImageData(canvas.width,canvas.height);
+   let noise=1337;
+   for(let offset=0;offset<pixels.data.length;offset+=4){
+    noise=(Math.imul(noise,1664525)+1013904223)>>>0;
+    pixels.data[offset]=noise>>>24;
+    pixels.data[offset+1]=(noise>>>16)&255;
+    pixels.data[offset+2]=(noise>>>8)&255;
+    pixels.data[offset+3]=255;
+   }
+   draw.putImageData(pixels,0,0);
+   const base64For=blob=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result.split(",")[1]);
+    reader.onerror=()=>reject(reader.error);
+    reader.readAsDataURL(blob);
+   });
    const bytes=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
    const {asset}=await api.inspectRichRaster(bytes);
-   const base64=btoa(String.fromCharCode(...new Uint8Array(await bytes.arrayBuffer())));
+   const base64=await base64For(bytes);
+   if(base64.length<=256*1024)throw Error("Expected the portable raster to exceed the ordinary HTML attribute budget");
    const source=createRichInterchange(owner,{resolveImage:()=>({asset,generation:"source"})}).importHtml(
     '<p><strong>Portable raster</strong></p><figure><img src="owned.png" alt="Chart" width="180" height="120"><figcaption>Caption</figcaption></figure>'+
     '<img src="owned.png" alt="Repeat">'
@@ -83,7 +101,7 @@ test(`prepares a verified portable raster before retained one-step ${sharedProof
    const ready=await prepare();if(!ready.ok)throw Error(ready.error);
    const readyCheckpoint=owner.checkpointJson();
    const validRaster=ready.value.rasters[0],frozen=Object.isFrozen(ready.value)&&Object.isFrozen(ready.value.rasters)&&Object.isFrozen(validRaster);
-   const preparedBytes=btoa(String.fromCharCode(...new Uint8Array(await validRaster.blob.arrayBuffer())));
+   const preparedBytes=await base64For(validRaster.blob);
    const noRetention=(await destination.list()).length===0;
    const wrong=ready.value.publish([{asset:"sha256:"+"0".repeat(64),generation:"retained"}],"wrong");
    const wrongClean=owner.checkpointJson()===readyCheckpoint;
@@ -104,7 +122,7 @@ test(`prepares a verified portable raster before retained one-step ${sharedProof
    destination.close();destination=await api.RichAssetStore.open(database);
    const imageNodes=JSON.parse(reopened.documentJson()).root.children.filter(node=>node.type==="breditor/image");
    const restored=await destination.blob(imageNodes[0].properties["breditor/asset-id"]);
-   const restoredBytes=btoa(String.fromCharCode(...new Uint8Array(await restored.arrayBuffer())));
+   const restoredBytes=await base64For(restored);
    const decoded=new Image(),url=URL.createObjectURL(restored);
    try{
     decoded.src=url;await decoded.decode();
@@ -121,6 +139,6 @@ test(`prepares a verified portable raster before retained one-step ${sharedProof
   deniedClean:true,midflight:"stale-observation",exactMidflight:true,frozen:true,noRetention:true,wrong:"asset-policy",wrongClean:true,
   stale:"stale-observation",staleReads:0,staleClean:true,raster:[1,true,"image/png",true],published:true,
   losses:[{code:"image-reference",count:1,effect:"loss"}],depth:1,undone:true,redone:true,exactRestore:true,restoredBytes:true,
-  decoded:[3,2],externalText:true,images:[[true,"Chart"],[true,"Repeat"]]});
+  decoded:[320,320],externalText:true,images:[[true,"Chart"],[true,"Repeat"]]});
  expect(requests).toEqual([]);
 });

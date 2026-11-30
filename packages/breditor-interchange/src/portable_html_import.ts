@@ -78,12 +78,18 @@ export async function preparePortableHtmlImport(owner:PortableHtmlDocumentOwner,
   try{
     checkTarget(owner,expectedRevision);
     const sources=new Map<string,string>(),placeholders=new Map<string,string>();
-    const initial=createRichInterchange(owner,{resolveImage:({src})=>{
-      if(!/^[\t\n\f\r ]*data:/i.test(src))return undefined;
-      let asset=placeholders.get(src);
-      if(asset===undefined){asset=`portable-html-${sources.size+1}`;placeholders.set(src,asset);sources.set(asset,src);}
-      return {asset,generation:"portable-html"};
-    }}).importHtml(source,{kind:"flow"});
+    const initial=createRichInterchange(owner,{
+      // Base64 uses more than the ordinary per-attribute budget for a valid
+      // portable raster. Keep the overall HTML source bound and let raster
+      // preparation enforce the stricter decoded byte budget before decoding.
+      htmlImportLimits:{attributeBytes:limits.sourceBytes},
+      resolveImage:({src})=>{
+        if(!/^[\t\n\f\r ]*data:/i.test(src))return undefined;
+        let asset=placeholders.get(src);
+        if(asset===undefined){asset=`portable-html-${sources.size+1}`;placeholders.set(src,asset);sources.set(asset,src);}
+        return {asset,generation:"portable-html"};
+      },
+    }).importHtml(source,{kind:"flow"});
     if(!initial.ok)return initial;
     losses=initial.losses;
     const transfer=initial.value;
