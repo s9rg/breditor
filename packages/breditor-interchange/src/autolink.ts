@@ -1,11 +1,11 @@
-import {isImageLinkHrefV1} from "./image_link_href.js";
+import {isSafeLinkHrefV1} from "./safe_link_href.js";
 /**
  * Candidate recognition of the native typed `autolink-v1` rule, mirrored for Markdown
  * import. This is a line-for-line copy of Rust `rich_content/input_rules/autolink.rs`
  * (`rich_autolink_candidate`; the Rust owner remains authoritative): the same openers,
  * trailing punctuation, unbalanced-bracket exclusion, `www.` → `https://www.` target, single
- * empty-path repair and the canonical `safeLinkV1` subset (`isImageLinkHrefV1`, the mirror of
- * Rust `image_link::is_canonical_href`). Offsets here are UTF-16 code units, not UTF-8 bytes.
+ * empty-path repair and the one shared link URL policy (`isSafeLinkHrefV1`, the mirror of
+ * Rust `safe_link_href::is_canonical_href`). Offsets here are UTF-16 code units, not UTF-8 bytes.
  */
 export interface AutolinkCandidate {readonly start:number;readonly end:number;readonly href:string}
 /** Characters that may open a candidate inside a run without belonging to it. */
@@ -32,7 +32,7 @@ export function autolinkRun(run:string):AutolinkCandidate|null {
   // WHATWG serializes a special URL with an empty path as "/". This is the only repair.
   const scheme=href.indexOf("://")+3,found=href.slice(scheme).search(/[/?#]/),authority=found<0?href.length:scheme+found;
   if(href[authority]!=="/")href=`${href.slice(0,authority)}/${href.slice(authority)}`;
-  return isImageLinkHrefV1(href)?{start,end:start+url.length,href}:null;
+  return isSafeLinkHrefV1(href)?{start,end:start+url.length,href}:null;
 }
 /** Rust `rich_autolink_candidate`: the candidate that ends exactly at the end of `text`. */
 export function autolinkCandidate(text:string):AutolinkCandidate|null {

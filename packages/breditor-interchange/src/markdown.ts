@@ -88,6 +88,9 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
   md.validateLink=()=>true;
+  // ... and see exactly what the author wrote: no percent-encoding or Unicode-host-to-punycode repair,
+  // so Markdown admits the same destinations as every other path (docs/LINK_URL_POLICY.md).
+  md.normalizeLink=url=>url;
   const seen=new WeakSet<object>();let count=0;
   const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)fail("resource-limit");}return token;};
   const Block=md.block.State,Inline=md.inline.State;
