@@ -4,7 +4,7 @@ import {checkCheckpoint,checkDocumentCheckpoint,MAX_CHECKPOINT_BYTES} from "./se
 import {checkSearchCheckpoint} from "./search_checkpoint.js";
 import {checkReviewedCheckpoint} from "./reviewed_checkpoint.js";
 import {reviewedHistoryIdentity} from "../reviewed_history_validation.js";
-import {MAX_SEGMENTED_ARCHIVE_BYTES,MAX_CONTINUED_ARCHIVE_BYTES,type SegmentedSessionIdentity,type SegmentedFile} from "./segmented_contract.js";
+import {MAX_SEGMENTED_ARCHIVE_BYTES,MAX_CONTINUED_ARCHIVE_BYTES,MAX_SEGMENT_ENTRIES,type SegmentedSessionIdentity,type SegmentedFile} from "./segmented_contract.js";
 const bytes=(v:string)=>new TextEncoder().encode(v).byteLength;
 const fail=()=>new SharedEditorError("segmented_checkpoint","Segmented checkpoint differs from its explicit storage identity or bounds");
 export function object(value:unknown,keys:string):Record<string,unknown>{if(!value||typeof value!=="object"||Array.isArray(value)||Object.keys(value).sort().join(",")!==keys)throw fail();return value as Record<string,unknown>;}
@@ -22,7 +22,7 @@ export function checkSegmentedRoot(input:string,i:SegmentedSessionIdentity):void
  else checkCheckpoint(input,i.room,i.writer,i.richLanguage,i.history,i.rangeEditing);
 }
 interface Archive {format:"breditor/shared-segmented-history-session";formatVersion:1|2;family:ReturnType<typeof familyFor>;rootGeneration:string;rootCheckpoint:string;sealed:string[];active:string;continuedAfter?:number}
-interface Segment {generation:string;start:number;entries:number;parentGeneration:unknown;parentSha256:unknown}
+interface Segment {generation:string;start:number;entries:number;bytes:number;parentGeneration:unknown;parentSha256:unknown}
 interface ImmutableFile {generation:string;json:string;sha256?:string}
 interface RootFile extends ImmutableFile {entries:number}
 interface SealedFile extends ImmutableFile {segment:Segment}
@@ -67,11 +67,13 @@ function readCheckpoint(input:string,identity:SegmentedSessionIdentity,version:1
 }
 function rootEntries(a:Archive):unknown[]{const r=JSON.parse(a.rootCheckpoint) as Record<string,unknown>,j=(a.family.natural||a.family.reviewed||a.family.search?r["journal"]:r) as Record<string,unknown>;if(!j||!Array.isArray(j["entries"])||j["entries"].length>1000)throw fail();return j["entries"];}
 function readSegment(json:string):Segment {
- if(typeof json!=="string"||bytes(json)>MAX_CHECKPOINT_BYTES)throw fail();
+ if(typeof json!=="string")throw fail();
+ const size=bytes(json);
+ if(size>MAX_CHECKPOINT_BYTES)throw fail();
  const s=object(JSON.parse(json),"entries,format,formatVersion,generation,joins,parentGeneration,parentSha256,publication,start,ui");
- if(s["format"]!=="breditor/shared-history-segment"||s["formatVersion"]!==1||!Number.isSafeInteger(s["start"])||Number(s["start"])<0||!Array.isArray(s["entries"])||s["entries"].length>1000||!Array.isArray(s["joins"])||s["joins"].length>1000||typeof s["publication"]!=="string"||!/^(0|[1-9]\d{0,19})$/.test(s["publication"])||BigInt(s["publication"])>18446744073709551615n)throw fail();
+ if(s["format"]!=="breditor/shared-history-segment"||s["formatVersion"]!==1||!Number.isSafeInteger(s["start"])||Number(s["start"])<0||!Array.isArray(s["entries"])||s["entries"].length>MAX_SEGMENT_ENTRIES||!Array.isArray(s["joins"])||s["joins"].length>MAX_SEGMENT_ENTRIES||typeof s["publication"]!=="string"||!/^(0|[1-9]\d{0,19})$/.test(s["publication"])||BigInt(s["publication"])>18446744073709551615n)throw fail();
  const generation=s["generation"];id(generation);
- return {generation,start:Number(s["start"]),entries:s["entries"].length,parentGeneration:s["parentGeneration"],parentSha256:s["parentSha256"]};
+ return {generation,start:Number(s["start"]),entries:s["entries"].length,bytes:size,parentGeneration:s["parentGeneration"],parentSha256:s["parentSha256"]};
 }
 function checkParent(segment:Segment,parent:SegmentedFile):void{
  if(segment.parentGeneration!==parent.generation||segment.parentSha256!==parent.sha256)throw fail();
@@ -108,6 +110,7 @@ export function createSegmentedCheckpointReader(identity:SegmentedSessionIdentit
    const work={root,sealed,active};
    return {
     archive,
+    active: {generation:active.generation,entries:active.entries,bytes:active.bytes},
     sealedGenerations:sealed.map(file=>file.generation),
     files:()=>splitCheckedCheckpoint(work),
    };

@@ -100,8 +100,9 @@ Cold restore uses complete semantic replay rather than the live-fork path.
 
 Each original root and individual segment keeps the existing maximum of 1,000
 entries and 16 MiB of JSON. The new archive has its own maximum of 64 generations
-including root and active, and 64 MiB including JSON escaping. An application
-must seal before appending beyond the active entry budget; rollover is explicit.
+including root and active, and 64 MiB including JSON escaping. Native callers
+choose when to seal. [Generation-aware sessions](SEGMENTED_SESSION_RECOVERY.md#automatic-rollover)
+can opt into sealing once new inputs reach a configured threshold.
 
 The existing native maximum of 1,000 Undo items is not raised. A new independent
 edit that would evict an older item refuses atomically in segmented mode.

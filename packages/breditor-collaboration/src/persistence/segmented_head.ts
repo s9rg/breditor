@@ -63,7 +63,7 @@ export function createGenerationCutBuilder(input:SegmentedSessionIdentity,versio
    const prepared=reader.prepare(checkpoint);
    const preview=previewHead(identity,review,versions,version,prepared),head=readGenerationHead(preview,version);
    const files=prepared.files;
-   return {preview,async complete():Promise<SegmentedCut>{
+   return {preview,active:prepared.active,sealedCount:prepared.sealedGenerations.length,async complete():Promise<SegmentedCut>{
     const immutable=await files();
     const [root,...sealed]=immutable.map(({generation,sha256})=>({generation,sha256}));
     const exact=JSON.stringify({...head,root,sealed});

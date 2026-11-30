@@ -29,7 +29,8 @@ import {segmentedCompanion,withSegmentedCompanion,type SegmentedSessionCompanion
 import {checkSegmentedCheckpoint,object} from "./segmented_checkpoint.js";
 import {requireBackupRecovery} from "../backups/identity.js";
 import {admitPairedVersions} from "./review_record_admission.js";
-import type {SegmentedSessionIdentity,SegmentedReview,SegmentedCut} from "./segmented_contract.js";
+import {MAX_SEGMENT_ENTRIES,type SegmentedSessionIdentity,type SegmentedReview,type SegmentedCut} from "./segmented_contract.js";
+import {MAX_CHECKPOINT_BYTES} from "./session_database.js";
 import {registerContinuedRecordSource,registerGenerationNative,registerGenerationSource,generationNative} from "../generation_source/admission.js";
 import {continuedRecords} from "../generation_source/continued_records.js";
 import {generationRecords} from "../generation_source/records.js";
@@ -42,10 +43,13 @@ import {observeIndependentRecoveryAbort} from '../independent_recovery/signal.js
 import {retainInternalFailureCause} from '../internal_failure_cause.js';
 import {createGenerationRecordRead,type GenerationRecordRead,type GenerationRecordMetadata,type ContinuedGenerationRecordMetadata} from './generation_record_read.js';
 
+interface AutomaticRolloverThresholds {readonly activeEntries:number;readonly activeBytes:number}
 export interface SharedSegmentedSessionOptions<P extends SharedSelectionPolicy=SharedSelectionPolicy> extends Omit<SegmentedSessionIdentity,"selectionEditing"> {
  database:string;selectionEditing:P;readOnly:boolean;
  /** Initial IDs apply only to an absent dedicated store. Existing native generations never reset. */
  initialGenerations:{root:string;active:string};
+ /** Seal after new replay entries reach either threshold. True selects 750 entries or 12 MiB. */
+ automaticRollover?:boolean|AutomaticRolloverThresholds;
  create:()=>SharedRustOwner|Promise<SharedRustOwner>;
  restoreSegmented:(checkpoint:string)=>SharedRustOwner|Promise<SharedRustOwner>;
  /** Current authenticated policy, not a role restored from a stored journal. */
@@ -60,9 +64,20 @@ export interface SharedSegmentedRecovery {readonly format:"breditor/shared-gener
 export type SharedContinuedHistoryRecovery=Omit<SharedSegmentedRecovery,"formatVersion">&{readonly formatVersion:2};
 export type SharedSegmentedRecoveryOptions<P extends SharedSelectionPolicy=SharedSelectionPolicy>=Omit<SharedSegmentedSessionOptions<P>,"create"|"initialGenerations"|"initialReviewCheckpoint">&{recovery:SharedSegmentedRecovery;writerRecovery:"host-reacquired"};
 interface Capture {checkpoint:string;review:SegmentedReview|null;versions:string[];documentRevision:string;reviewRevision:string|null;companion:string|null}
-interface PendingCapture {capture:Capture;complete:()=>Promise<SegmentedCut>}
+type PreparedGeneration=ReturnType<ReturnType<typeof createGenerationCutBuilder>["prepare"]>;
+interface PendingCapture {capture:Capture;complete:()=>Promise<SegmentedCut>;active:PreparedGeneration["active"];sealedCount:number}
 interface Attempt extends PendingCapture {cut:SegmentedCut|undefined}
 const same=(a:Capture|undefined,b:Capture)=>!!a&&a.checkpoint===b.checkpoint&&a.review?.checkpoint===b.review?.checkpoint&&JSON.stringify(a.versions)===JSON.stringify(b.versions)&&a.companion===b.companion;
+
+function rolloverThresholds(value:SharedSegmentedSessionOptions["automaticRollover"]):AutomaticRolloverThresholds|undefined{
+ if(value===undefined||value===false)return undefined;
+ if(value===true)return {activeEntries:750,activeBytes:12*1024*1024};
+ const entries=value?.activeEntries,bytes=value?.activeBytes;
+ if(!Number.isSafeInteger(entries)||entries<1||entries>=MAX_SEGMENT_ENTRIES||!Number.isSafeInteger(bytes)||bytes<1||bytes>=MAX_CHECKPOINT_BYTES){
+  throw new SharedEditorError("segmented_rollover_policy","Automatic rollover thresholds must be positive integers below the native segment limits");
+ }
+ return {activeEntries:entries,activeBytes:bytes};
+}
 
 /** Both leases precede cold native replay. Only complete superseded captures are coalesced. */
 const constructionKey=Object.freeze({});
@@ -88,15 +103,24 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  readonly #companion:SegmentedSessionCompanion|undefined;
  readonly #formatVersion:1|2;
  readonly #generationCuts:ReturnType<typeof createGenerationCutBuilder>;
+ readonly #rollover:AutomaticRolloverThresholds|undefined;
+ #lastActive:Pick<PreparedGeneration["active"],"generation"|"entries">|undefined;
+ #rolloverRequest:{generation:string;attempted:boolean;scheduled:boolean}|undefined;
  readonly #continuedPredecessor:string|undefined;
  #recoveryBootstrap:GenerationRecoveryBootstrap|undefined;
  #versions=new Map<string,string>();#sourceStamp:object=Object.freeze({});#off:(()=>void)[]=[];#pending:PendingCapture|undefined;#attempt:Attempt|undefined;#running:Promise<void>|undefined;
  #savedHead:string|null;#saved:Capture|undefined;#closedSaved:{documentRevision:string|null;reviewRevision:string|null}|undefined;#failure:unknown;#closed=false;#retiring=false;#storageChanged=false;#closing:Promise<void>|undefined;#released:Promise<void>|undefined;
  #recordReadEpoch:object=Object.freeze({});readonly #recordReaders=new Set<object>();
  readonly #releasePendingWork:()=>void;
- private constructor(key:object,db:IDBDatabase,lease:SharedWriterLease,reviewLease:ReviewWriterLease|undefined,core:SharedRichEditor<P>,options:Pick<SharedSegmentedSessionOptions<P>,"review"|"onError"|"onState">,identity:SegmentedSessionIdentity,head:string|null,versions:readonly string[],recovered=head!==null,companion?:SegmentedSessionCompanion,continued?:{checkpoint:string;predecessor:string;priorRecovery:SharedSegmentedRecovery;profile:SharedContinuedHistoryOptions<P>["profile"]},bootstrap?:GenerationRecoveryBootstrap){
+ private constructor(key:object,db:IDBDatabase,lease:SharedWriterLease,reviewLease:ReviewWriterLease|undefined,core:SharedRichEditor<P>,options:Pick<SharedSegmentedSessionOptions<P>,"review"|"onError"|"onState"|"automaticRollover">,identity:SegmentedSessionIdentity,head:string|null,versions:readonly string[],recovered=head!==null,companion?:SegmentedSessionCompanion,continued?:{checkpoint:string;predecessor:string;priorRecovery:SharedSegmentedRecovery;profile:SharedContinuedHistoryOptions<P>["profile"]},bootstrap?:GenerationRecoveryBootstrap){
   if(key!==constructionKey)throw new SharedEditorError('managed_source_construction','Use the actual generation session open or recovery factory');
   this.#formatVersion=continued?2:1;
+  this.#rollover=rolloverThresholds(options.automaticRollover);
+  if(this.#rollover){
+   const active=core.segmentedHistoryInfo();
+   if(!active)throw new SharedEditorError("segmented_rollover_policy","Automatic rollover requires an admitted native generation");
+   this.#lastActive={generation:active.activeGeneration,entries:active.activeEntries};
+  }
   this.#generationCuts=createGenerationCutBuilder(identity,this.#formatVersion);
   this.#recoveryBootstrap=bootstrap;
   this.#continuedPredecessor=continued?.predecessor;
@@ -248,8 +272,9 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  static restoreContinuedRecovery<Q extends SharedSelectionPolicy>(input:SharedRestoreContinuedHistoryOptions<Q>){
   return this.#continued(input,undefined,input);
  }
- static #continued<Q extends SharedSelectionPolicy>(input:SharedContinuedHistoryOptions<Q>,migration?:SharedContinueHistoryOptions<Q>,recovery?:SharedRestoreContinuedHistoryOptions<Q>){
-  return openContinuedHistory(input,migration,work=>new SharedSegmentedPersistentSession(constructionKey,work.db,work.lease,work.reviewLease,work.core,work.options,work.identity,work.head,work.versions,true,undefined,{checkpoint:work.checkpoint,predecessor:work.predecessor,priorRecovery:work.priorRecovery,profile:work.options.profile}),recovery);
+ static async #continued<Q extends SharedSelectionPolicy>(input:SharedContinuedHistoryOptions<Q>,migration?:SharedContinueHistoryOptions<Q>,recovery?:SharedRestoreContinuedHistoryOptions<Q>){
+  const automaticRollover=rolloverThresholds(input.automaticRollover)??false;
+  return openContinuedHistory(input,migration,work=>new SharedSegmentedPersistentSession(constructionKey,work.db,work.lease,work.reviewLease,work.core,{...work.options,automaticRollover},work.identity,work.head,work.versions,true,undefined,{checkpoint:work.checkpoint,predecessor:work.predecessor,priorRecovery:work.priorRecovery,profile:work.options.profile}),recovery);
  }
  /** Native admission into an absent dedicated destination, after host reacquisition/fencing. Never merge or overwrite. */
  static async restoreRecovery<Q extends SharedSelectionPolicy>(input:SharedSegmentedRecoveryOptions<Q>):Promise<SharedSegmentedPersistentSession<Q>>{
@@ -266,7 +291,7 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
   const identity=canonicalSegmentedIdentity({room:input.room,writer:input.writer,richLanguage:input.richLanguage,history:input.history,rangeEditing:input.rangeEditing,selectionEditing:input.selectionEditing,searchHistory:input.searchHistory,reviewedHistory:input.reviewedHistory});
   if(typeof input.readOnly!=="boolean"||typeof input.create!=="function"||typeof input.restoreSegmented!=="function"||!input.initialGenerations||typeof input.initialGenerations.root!=="string"||typeof input.initialGenerations.active!=="string")throw new SharedEditorError("segmented_session_policy","Explicit generation recovery, IDs and current editing policy are required");
   if(input.reviewedHistory&&(!input.review||input.review.principal!==input.reviewedHistory.principal)||!input.review&&input.initialReviewCheckpoint!==undefined)throw new SharedEditorError("segmented_review_policy","Reviewed ownership and initial comments require the matching explicitly paired account");
-  const options={...input,initialGenerations:{...input.initialGenerations},...(input.review?{review:{...input.review}}:{}),...(input.editor?{editor:{...input.editor}}:{})};
+  const options={...input,automaticRollover:rolloverThresholds(input.automaticRollover)??false,initialGenerations:{...input.initialGenerations},...(input.review?{review:{...input.review}}:{}),...(input.editor?{editor:{...input.editor}}:{})};
   if(options.editor&&["selectionEditing","reviewedHistory","searchHistory","segmentedHistory"].some(k=>k in options.editor!))throw new SharedEditorError("segmented_session_policy","Pin generation policies through the dedicated session, not nested editor options");
   const lease=await(takeActorDocumentLease(actorInput,'segmented',options.database,identity.room,identity.writer,options.review?.actor??null)??SharedWriterLease.acquire(identity.room,identity.writer));let reviewLease:ReviewWriterLease|undefined,db:IDBDatabase|undefined,core:SharedRichEditor<Q>|undefined,raw:SharedRustOwner|undefined;
   try{
@@ -316,9 +341,9 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
  #failed(error:unknown):void{this.#failure=error;this.#report(error);this.#notify();}
  #capture():Capture{const core=this.#boundCore(),review=this.#options.review,snapshot=review?core.reviewSnapshot():null,capture={checkpoint:core.checkpointJson(),review:review?{actor:review.actor,principal:review.principal,checkpoint:core.reviewCheckpoint()}:null,versions:[...this.#versions.values()],documentRevision:core.view().revision,reviewRevision:snapshot?.reviewRevision??null,companion:this.#companion?.capture()??null};this.#boundCore();return capture;}
  #prepareCapture(capture:Capture):PendingCapture{
-  const {preview,complete}=this.#generationCuts.prepare(capture.checkpoint,capture.review,capture.versions);
+  const {preview,complete,active,sealedCount}=this.#generationCuts.prepare(capture.checkpoint,capture.review,capture.versions);
   if(this.#companion)this.#companion.wrap(JSON.parse(preview),capture.companion!);
-  return {capture,complete};
+  return {capture,complete,active,sealedCount};
  }
  #checkCapture(capture:Capture):void{this.#prepareCapture(capture);}
  state():SharedSegmentedSaveState{return{status:this.#closed?"closed":this.#failure?"failed":this.#pending||this.#attempt||this.#running?"pending":"saved",documentRevision:this.#closedSaved?.documentRevision??this.#saved?.documentRevision??null,reviewRevision:this.#closedSaved?.reviewRevision??this.#saved?.reviewRevision??null,error:this.#failure?String(this.#failure):null};}
@@ -349,11 +374,63 @@ export class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy=Sh
    return readContinuedBackup(this.#db,[this.#identity.room,this.#identity.writer],head!,predecessor!,check);
   });
  }
- save():void{this.#live();if(this.#storageChanged)throw generationVersionChange();this.#recordReadEpoch=Object.freeze({});const pending=this.#prepareCapture(this.#capture());if(same(this.#saved,pending.capture)&&!this.#attempt&&!this.#pending&&!this.#running&&!this.#failure)return;this.#pending=pending;this.#failure=undefined;this.#notify();this.#start();}
- #start():void{if(this.#running||this.#closed||this.#storageChanged||this.#failure||!this.#attempt&&!this.#pending)return;this.#running=this.#drain().catch(error=>{if(!this.#closed&&!this.#storageChanged)this.#failed(error);}).finally(()=>{this.#running=undefined;if(!this.#failure)this.#start();});}
+ #observeRollover({active,sealedCount}:PendingCapture):void{
+  const policy=this.#rollover;if(!policy)return;
+  const last=this.#lastActive;this.#lastActive=active;
+  if(last?.generation!==active.generation||active.entries<=last.entries||sealedCount>=(this.#formatVersion===2?254:62))return;
+  if(this.#rolloverRequest?.generation!==active.generation&&(active.entries>=policy.activeEntries||active.bytes>=policy.activeBytes)){
+   this.#rolloverRequest={generation:active.generation,attempted:false,scheduled:false};
+  }
+ }
+ #rollPendingGeneration():void{
+  const request=this.#rolloverRequest,pending=this.#pending;
+  if(this.#closed||this.#storageChanged||this.#failure||this.#retiring||!request||request.attempted||request.generation!==pending?.active.generation)return;
+  this.#live();
+  const core=this.#boundCore(),view=core.view();
+  if(view.readOnly||view.revision!==pending.capture.documentRevision)return;
+  checkManagedCore(core);
+  request.attempted=true;
+  // The native seal publishes a fresh capture to the existing save queue. If
+  // it refuses the seal, the already-admitted unsealed capture still saves.
+  try{core.sealHistoryGeneration(`rollover:${crypto.randomUUID()}`,view.revision);}catch(error){this.#report(error);}
+ }
+ #scheduleRolloverDuringWrite():void{
+  const request=this.#rolloverRequest;
+  if(!this.#attempt||!request||request.attempted||request.scheduled||request.generation!==this.#pending?.active.generation)return;
+  // Keep the active native file bounded even while an older exact cut awaits
+  // IndexedDB. The resulting capture still follows that cut in the save queue.
+  request.scheduled=true;
+  queueMicrotask(()=>{
+   request.scheduled=false;
+   if(this.#rolloverRequest!==request)return;
+   try{this.#rollPendingGeneration();}catch(error){this.#failed(error);}
+  });
+ }
+ save():void{
+  this.#live();if(this.#storageChanged)throw generationVersionChange();
+  this.#recordReadEpoch=Object.freeze({});
+  const pending=this.#prepareCapture(this.#capture());
+  this.#observeRollover(pending);
+  if(same(this.#saved,pending.capture)&&!this.#attempt&&!this.#pending&&!this.#running&&!this.#failure)return;
+  this.#pending=pending;this.#failure=undefined;
+  this.#scheduleRolloverDuringWrite();this.#notify();this.#start();
+ }
+ #start():void{
+  if(this.#running||this.#closed||this.#storageChanged||this.#failure||!this.#attempt&&!this.#pending)return;
+  // Native publications notify subscribers synchronously. An automatic seal
+  // must wait for that publication and this running marker to be in place.
+  const work=this.#rollover?Promise.resolve().then(()=>this.#drain()):this.#drain();
+  this.#running=work.catch(error=>{if(!this.#closed&&!this.#storageChanged)this.#failed(error);}).finally(()=>{this.#running=undefined;if(!this.#failure)this.#start();});
+ }
  async #drain():Promise<void>{while(!this.#closed&&!this.#storageChanged&&(this.#attempt||this.#pending)){
   this.#documentLease.assertLive();this.#reviewLease?.assertLive();
-  if(!this.#attempt){const pending=this.#pending!;this.#pending=undefined;if(same(this.#saved,pending.capture))continue;this.#attempt={...pending,cut:undefined};}
+  if(!this.#attempt){
+   this.#rollPendingGeneration();
+   if(this.#closed||this.#storageChanged||this.#failure||!this.#pending)return;
+   const pending=this.#pending;this.#pending=undefined;
+   if(same(this.#saved,pending.capture))continue;
+   this.#attempt={...pending,cut:undefined};
+  }
   const attempt=this.#attempt;
   if(!attempt.cut){
    const cut=await attempt.complete();

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Installed automatic history rollover</title>
+<pre id="result">Starting</pre>
+<script type="module">
+import {verifyAutomaticGenerationRollover} from "./automatic-generation-rollover.mjs";
+
+const result=await verifyAutomaticGenerationRollover().catch(error=>({passed:false,reason:String(error)}));
+document.querySelector("#result").textContent=JSON.stringify(result);
+</script>
+</html>
