@@ -1,6 +1,14 @@
 //! End-to-end native server families with genuine original offline clients and exact cold recovery.
 use super::*;
-use crate::{Registration, ReviewRegistration, RoomBackup, RoomRecoveryPolicy};
+use crate::{
+    OperationalLogGenerationServerRoom, Registration, ReviewRegistration, RoomBackup,
+    RoomRecoveryPolicy, ServerLogGenerationRoomBackup, ServerLogGenerationRoomBackupIdentity,
+};
+use std::{
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 struct Author {
     document: RichReplica,
@@ -587,16 +595,38 @@ fn forty_independent_native_families_keep_real_rasters_old_offline_work_and_peer
     Ok(())
 }
 
+fn reopen_operational_room(
+    root: &Path,
+    backup: &ServerLogGenerationRoomBackup,
+    identity: &ServerLogGenerationRoomBackupIdentity,
+    step: &str,
+) -> TestResult<OperationalLogGenerationServerRoom> {
+    // Other tests spawn subprocesses. A child can briefly inherit the private fixture's
+    // open lock files before exec, even after this test drops its previous room owner.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match OperationalLogGenerationServerRoom::resume(
+            root,
+            backup,
+            identity,
+            RoomRecoveryPolicy::HostReacquired,
+            "owner",
+        ) {
+            Err(Error::Locked) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(2));
+            }
+            outcome => return outcome.map_err(|error| format!("{step}: {error:?}").into()),
+        }
+    }
+}
+
 fn joined_operational_resume(
     profile_choice: (u32, bool),
     atomic: bool,
     document: bool,
     review: bool,
 ) -> TestResult {
-    use crate::{
-        OperationalLogGenerationServerRoom, ServerLogGenerationRoomBackup,
-        ServerLogGenerationRoomRecovery,
-    };
+    use crate::ServerLogGenerationRoomRecovery;
     let (files, mut room, mut assets, profile) =
         crate::room::log_generations::joined_generation_source_for_test(
             profile_choice.0,
@@ -634,12 +664,11 @@ fn joined_operational_resume(
     live.room_mut().rotate_log_generation("owner", "after-handoff")?;
     live.check_live_source(&backup, "owner")?;
     drop(live);
-    let mut cold = OperationalLogGenerationServerRoom::resume(
+    let mut cold = reopen_operational_room(
         &files.recovery(),
         &backup,
         &identity,
-        RoomRecoveryPolicy::HostReacquired,
-        "owner",
+        "reopen before offline merge",
     )?;
     resume_joined_author(cold.room_mut(), &mut author, &first)?;
     reconnect(&profile, cold.room_mut(), &mut author, &first, &offline, &peer, atomic)?;
@@ -656,12 +685,11 @@ fn joined_operational_resume(
     cold.room_mut().rotate_log_generation("owner", "after-offline-merge")?;
     cold.check_live_source(&backup, "owner")?;
     drop(cold);
-    let mut cold = OperationalLogGenerationServerRoom::resume(
+    let mut cold = reopen_operational_room(
         &files.recovery(),
         &backup,
         &identity,
-        RoomRecoveryPolicy::HostReacquired,
-        "owner",
+        "reopen after offline merge",
     )?;
     assert_eq!(cold.room_mut().native_history_checkpoint("owner", Lane::Document)?, document_cut);
     assert_eq!(cold.room_mut().native_history_checkpoint("owner", Lane::Review)?, review_cut);
@@ -680,7 +708,11 @@ fn forty_independent_native_families_keep_old_offline_documents_comments_receipt
         for atomic in [false, true] {
             for document in [false, true] {
                 for review in [false, true] {
-                    joined_operational_resume(profile, atomic, document, review)?;
+                    joined_operational_resume(profile, atomic, document, review).map_err(|error| {
+                        format!(
+                            "profile {profile:?}, atomic {atomic}, document {document}, review {review}: {error:?}"
+                        )
+                    })?;
                     cases += 1;
                 }
             }
