@@ -1,5 +1,5 @@
 /** Qualification ranges and their build dependencies from the full candidate plan. */
-import {nativeColdCaseIds} from "../native-cold-restart-plan.mjs";
+import {nativeColdCaseIds,nativeColdTests} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds} from "../reconciled-packet-recovery-plan.mjs";
 import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
 const activationHostedBuilds = ["native-suggestion-room-host", "native-handover-activation-host-build"];
@@ -19,6 +19,7 @@ const scriptContractBuilds = [
  "functional-native-fixtures", "sdk-native-publication-fixture",
 ];
 const scriptContractFixtures = [
+ ["native-cold-restart-native-host", nativeColdTests.map(name=>"scripts/"+name)],
  ["native-joint-process-fixture", [
   "scripts/joint-reassociation-complete-native.test.mjs",
   "scripts/joint-reassociation-repeated-native.test.mjs",

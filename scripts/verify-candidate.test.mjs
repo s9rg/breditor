@@ -626,6 +626,8 @@ test("bounded jobs execute every workspace script test after its required produc
   "typescript-workspace-tests","typescript-diagnostics-tests",
  ]);
  const scriptFixtures=[
+  ["native-cold-restart-native-host","native-cold-restart",["native-cold-restart-authentication.test.mjs",
+   "native-cold-current-reconciliation.test.mjs"],"native-cold-restart-native-build.json"],
   ["native-joint-process-fixture","native-joint-process",["joint-reassociation-complete-native.test.mjs",
    "joint-reassociation-repeated-native.test.mjs","joint-reassociation-pending-repeated-native.test.mjs",
    "native-joint-process-recovery.test.mjs","native-joint-process-refusal.test.mjs"]],
