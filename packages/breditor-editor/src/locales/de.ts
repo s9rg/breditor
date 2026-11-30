@@ -741,6 +741,15 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "inline-formatting":"Inline-Formatierung",
  "block-properties":"Blockeigenschaften",
  "embedded-content":"Eingebettete Inhalte",
+ "resource-limit-attributes":"Zu viele HTML-Attribute",
+ "resource-limit-attribute-bytes":"Zu große HTML-Attribute",
+ "resource-limit-style-attributes":"Zu viele Stilattribute",
+ "resource-limit-style-attribute-bytes":"Zu große Stilattribute",
+ "resource-limit-style-elements":"Zu viele Stylesheets",
+ "resource-limit-stylesheet-bytes":"Zu große Stylesheets",
+ "resource-limit-css-rules":"Zu viele CSS-Regeln",
+ "resource-limit-css-declarations":"Zu viele CSS-Deklarationen",
+ "resource-limit-url-bytes":"Zu lange Link-URLs",
 };
 
 /**
@@ -810,6 +819,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.formats_rejected":refusalText.formatting,
  "breditor_rich.formats_read":refusalText.formatting,
  "breditor_rich.selection_format_state":refusalText.formatting,
+ "breditor_rich.standard_script_state":refusalText.formatting,
  "breditor_rich.selection_formats":refusalText.formatting,
  "breditor_rich.inline_state":refusalText.formatting,
  "breditor_rich.caret_formats_read":refusalText.formatting,
@@ -914,6 +924,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.restricted_editing_unavailable":refusalText.unavailable,
  "breditor_rich.search_unavailable":refusalText.unavailable,
  "breditor_rich.selection_formatting_unavailable":refusalText.unavailable,
+ "breditor_rich.standard_script_state_unavailable":refusalText.unavailable,
  "breditor_rich.typing_history_unavailable":refusalText.unavailable,
  "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
  "breditor_rich.disposed":refusalText.closed,

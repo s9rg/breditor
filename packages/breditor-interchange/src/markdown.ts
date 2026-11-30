@@ -1,5 +1,5 @@
 import MarkdownIt,{type Token} from "markdown-it";
-import {Budget,bytes,fail,limits,sourceWithinBudget} from "./budget.js";
+import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
 import {htmlTree,isElement,plainText,type HtmlNode} from "./html_tree.js";
 import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
@@ -113,24 +113,24 @@ function filterHtml(token:Token):string {
   return token.content.slice(0,end)+token.content.slice(end).replace(tagFilter,"&lt;");
 }
 export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false):string {
-  sourceWithinBudget(source);
+  sourceWithinBudget(source,b.html.sourceBytes);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
   md.validateLink=()=>true;
   const seen=new WeakSet<object>();let count=0;
-  const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)fail("resource-limit");}return token;};
+  const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)failLimit("markdownTokens");}return token;};
   const Block=md.block.State,Inline=md.inline.State;
   md.block.State=class extends Block{override push(...args:Parameters<InstanceType<typeof Block>["push"]>):Token{return observe(super.push(...args));}};
   md.inline.State=class extends Inline{override push(...args:Parameters<InstanceType<typeof Inline>["push"]>):Token{return observe(super.push(...args));}override pushPending():Token{return observe(super.pushPending());}};
   const tokenize=md.block.tokenize,skip=md.inline.skipToken;
-  md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)fail("resource-limit");tokenize.call(this,state,start,end);};
-  md.inline.skipToken=function(state){if(state.level>=limits.depth)fail("resource-limit");skip.call(this,state);};
+  md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)failLimit("depth");tokenize.call(this,state,start,end);};
+  md.inline.skipToken=function(state){if(state.level>=limits.depth)failLimit("depth");skip.call(this,state);};
   if(autolinks)md.core.ruler.before("text_join","breditor_autolink_literals",state=>{autolinkLiterals(state.tokens,observe);});
   if(footnotes)footnoteRules(md);
   const env:FootnoteEnv={};
   const tokens=md.parse(source,env),todo=[...tokens];
   while(todo.length){
-    const token=todo.pop()!;observe(token);if(token.level>=limits.depth)fail("resource-limit");if(token.children)todo.push(...token.children);
+    const token=todo.pop()!;observe(token);if(token.level>=limits.depth)failLimit("depth");if(token.children)todo.push(...token.children);
     // Fence info after the language word, and raw comments/declarations/CDATA, have no native field and no rendered HTML.
     if(token.type==="fence"&&/\S\s+\S/.test(token.info.trim()))b.loss("unsupported-attribute");
     if((token.type==="html_block"||token.type==="html_inline")&&/<!--|<\?|<![A-Za-z[]/.test(token.content))b.loss("removed-content");
@@ -149,7 +149,7 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}>`;
     inline.children!.unshift(checkbox);
   }
-  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.sourceBytes||bytes(result)>limits.sourceBytes)fail("resource-limit");return result;
+  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");b.renderedMarkdown=true;return result;
 }
 // Opt-in footnotes are not a Markdown format: `inlineMarkdown` appends their `[^N]` markers.
 const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat]);
@@ -326,7 +326,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     return items.map(v=>{const kind=v.kind!=="element"?"":v.type==="breditor/ordered-list"?"ordered":v.type==="breditor/bullet-list"||v.type==="breditor/task-list"?"bullet":"";flip=kind!==""&&kind===last&&!flip;last=kind;return block(v,depth,flip);}).join("\n\n");
   };
   const block=(n:Node,depth:number,flip=false):string=>{
-    if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")fail("native-admission");
+    if(depth>limits.depth)failLimit("depth");if(n.kind!=="element")fail("native-admission");
     const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
     if(n.type==="breditor/paragraph"||n.type==="breditor/heading"){
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
@@ -377,5 +377,5 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     return fallback();
   };
   const content=sequence(nodes,0),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
-  const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }

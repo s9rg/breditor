@@ -741,6 +741,15 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "inline-formatting":"Вбудоване форматування",
  "block-properties":"Властивості блоків",
  "embedded-content":"Вбудований вміст",
+ "resource-limit-attributes":"Забагато HTML-атрибутів",
+ "resource-limit-attribute-bytes":"Завеликі HTML-атрибути",
+ "resource-limit-style-attributes":"Забагато атрибутів стилю",
+ "resource-limit-style-attribute-bytes":"Завеликі атрибути стилю",
+ "resource-limit-style-elements":"Забагато таблиць стилів",
+ "resource-limit-stylesheet-bytes":"Завеликі таблиці стилів",
+ "resource-limit-css-rules":"Забагато правил CSS",
+ "resource-limit-css-declarations":"Забагато оголошень CSS",
+ "resource-limit-url-bytes":"Задовгі URL посилань",
 };
 
 /**
@@ -810,6 +819,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.formats_rejected":refusalText.formatting,
  "breditor_rich.formats_read":refusalText.formatting,
  "breditor_rich.selection_format_state":refusalText.formatting,
+ "breditor_rich.standard_script_state":refusalText.formatting,
  "breditor_rich.selection_formats":refusalText.formatting,
  "breditor_rich.inline_state":refusalText.formatting,
  "breditor_rich.caret_formats_read":refusalText.formatting,
@@ -914,6 +924,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.restricted_editing_unavailable":refusalText.unavailable,
  "breditor_rich.search_unavailable":refusalText.unavailable,
  "breditor_rich.selection_formatting_unavailable":refusalText.unavailable,
+ "breditor_rich.standard_script_state_unavailable":refusalText.unavailable,
  "breditor_rich.typing_history_unavailable":refusalText.unavailable,
  "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
  "breditor_rich.disposed":refusalText.closed,
