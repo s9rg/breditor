@@ -738,6 +738,15 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "inline-formatting":"Inline-Formatierung",
  "block-properties":"Blockeigenschaften",
  "embedded-content":"Eingebettete Inhalte",
+ "resource-limit-attributes":"Zu viele HTML-Attribute",
+ "resource-limit-attribute-bytes":"Zu große HTML-Attribute",
+ "resource-limit-style-attributes":"Zu viele Stilattribute",
+ "resource-limit-style-attribute-bytes":"Zu große Stilattribute",
+ "resource-limit-style-elements":"Zu viele Stylesheets",
+ "resource-limit-stylesheet-bytes":"Zu große Stylesheets",
+ "resource-limit-css-rules":"Zu viele CSS-Regeln",
+ "resource-limit-css-declarations":"Zu viele CSS-Deklarationen",
+ "resource-limit-url-bytes":"Zu lange Link-URLs",
 };
 
 /** German chrome catalog; validate with `resolveUiLocale(uiDe)` or pass it as `ui`. */

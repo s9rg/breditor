@@ -739,6 +739,15 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "inline-formatting":"إسقاط التنسيق المضمّن",
  "block-properties":"إسقاط خصائص الكتل",
  "embedded-content":"إسقاط المحتوى المُدمَج (إطارات، وسائط)",
+ "resource-limit-attributes":"سمات HTML كثيرة جدًا",
+ "resource-limit-attribute-bytes":"سمات HTML كبيرة جدًا",
+ "resource-limit-style-attributes":"سمات أنماط كثيرة جدًا",
+ "resource-limit-style-attribute-bytes":"سمات أنماط كبيرة جدًا",
+ "resource-limit-style-elements":"أوراق أنماط كثيرة جدًا",
+ "resource-limit-stylesheet-bytes":"أوراق أنماط كبيرة جدًا",
+ "resource-limit-css-rules":"قواعد CSS كثيرة جدًا",
+ "resource-limit-css-declarations":"تصريحات CSS كثيرة جدًا",
+ "resource-limit-url-bytes":"عناوين روابط طويلة جدًا",
 };
 
 /** Arabic chrome catalog; validate with `resolveUiLocale(uiAr)` or pass it as `ui`. */
