@@ -308,7 +308,8 @@ resolve it. Explicit block directions and the page direction are repeated as
 The export also checks the import depth bound (`interchangeLimits.depth`,
 counted from `<html>`), so content that the content root and preset tables
 would push past the bound fails with `resource-limit` instead of producing
-markup that cannot re-import. Deeper email markup fails import with the same
+markup that would exceed that depth bound on re-import; no other import bound
+is checked on export. Deeper email markup fails import with the same
 code; the depth walk is iterative.
 The [package README](../packages/breditor-interchange/README.md#email-html-with-inline-styles)
 lists the API, bounds and client limits.

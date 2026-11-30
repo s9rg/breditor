@@ -81,7 +81,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{})}),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
     const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
-    // Whatever this exports re-imports: the content root and preset tables add element levels, so
+    // Import depth bound only: the content root and preset tables add element levels, so
     // output deeper than the import depth bound fails here instead of on re-import.
     withinImportDepth(value);
     return Object.freeze({ok:true,value,losses:budget.losses()});

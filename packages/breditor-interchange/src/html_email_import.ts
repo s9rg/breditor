@@ -93,13 +93,26 @@ export function unwrapEmailPresentation(nodes:readonly HtmlNode[]):ResolvedEmail
     if(head)head.childNodes=head.childNodes.filter(node=>!(isElement(node)&&node.tagName==="meta"&&node.attrs.length===2&&
       attribute(node,"name")==="viewport"&&attribute(node,"content")==="width=device-width, initial-scale=1"));
   }
-  // An exact root has the marker and fixed style, plus `dir` only when it repeats the page's own `dir`
-  // (the exporter writes it for clients that drop `<html>`); removing it then loses nothing.
-  const root=emailStyle("div"),pageDirection=all.find(node=>node.tagName==="html")?.attrs.find(attr=>attr.name==="dir"&&attr.namespace===undefined)?.value;
+  const root=emailStyle("div");
   for(const node of all){
     if(node.tagName!=="div"||attribute(node,emailMarker)!==emailMarkerValues.content||attribute(node,"style")!==root)continue;
-    const dir=attribute(node,"dir");
-    if(node.attrs.length===2&&dir===undefined||node.attrs.length===3&&dir!==undefined&&dir===pageDirection)content(node);
+    if(node.attrs.length===2||node.attrs.length===3&&rootDirectionExact(node))content(node);
   }
   return preset;
+}
+/**
+ * The exporter repeats the page direction as the content root's `dir` for clients that drop
+ * `<html>`. It is exact, and removing it loses nothing, only when it is a lowercase `ltr`/`rtl`/`auto`
+ * equal to the `<html dir>` and no element between `<html>` and the root carries its own `dir`.
+ */
+function rootDirectionExact(node:HtmlElement):boolean {
+  const dir=attribute(node,"dir");
+  if(dir!=="ltr"&&dir!=="rtl"&&dir!=="auto")return false;
+  let parent=node.parentNode as HtmlNode|null;
+  while(parent&&isElement(parent)){
+    if(parent.tagName==="html")return attribute(parent,"dir")===dir;
+    if(attribute(parent,"dir")!==undefined)return false;
+    parent=parent.parentNode as HtmlNode|null;
+  }
+  return false;
 }

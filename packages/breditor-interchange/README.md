@@ -152,15 +152,17 @@ has no `preheader`. Markup that does
 not match exactly is not recognized. Examples include an edited root style, a
 reordered decoration and a changed wrapper shape. That markup converts as
 ordinary HTML and reports the usual notices. A content root `dir` is exact
-only when it equals the page's `<html dir>`.
+only when it is lowercase `ltr`, `rtl` or `auto`, equals the page's `<html dir>`, and
+no element between `<html>` and the root has its own `dir`.
 
 Import fails with `resource-limit` when any element or text node is more than
 `interchangeLimits.depth` (48) levels deep, counting `<html>` as level 1 (a
 fragment is parsed into `<html><body>`). The check is iterative, so hostile
 nesting cannot overflow the stack. The content root adds one level and the
 preset tables add eight more. `exportEmailHtml` checks its own output against
-this bound and returns `resource-limit` instead of markup that could not
-re-import. For example, a paragraph inside 44 nested quotes exports with
+this depth bound and returns `resource-limit` instead of markup that would
+exceed it on re-import (no other import bound is checked on export). For
+example, a paragraph inside 44 nested quotes exports with
 `exportHtml`, but the deepest that `exportEmailHtml` accepts is 43 quotes as a
 fragment and 35 with a preset.
 

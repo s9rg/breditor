@@ -214,11 +214,38 @@ describe("email HTML direction",()=>{
   it("recognizes a content root dir only when it repeats the page dir",()=>{
     const {owner,options,transfer}=staging(),source=transfer("<p>x</p>");
     const html=value(exportEmailHtml(owner,source,{page:{title:"T",direction:"rtl"}}));
-    expect(importHtmlPage(owner,html,options).losses).toEqual([]);
-    // A root whose dir disagrees with the page is not exact: it converts as ordinary HTML with notices.
-    const edited=html.replace('<html dir="rtl">','<html dir="ltr">');
-    expect(edited).not.toBe(html);
-    expect(importHtmlPage(owner,edited,options).losses.map(n=>n.code)).toContain("unsupported-attribute");
+    const fixed=`style="${emailDecoration["div"]![0]}"`,exactRoot=`<div data-breditor-email="content" ${fixed} dir="rtl">`;
+    expect(html).toContain(exactRoot);
+    /** The imported paragraph's own direction (the page dir becomes host metadata, not a block property). */
+    const direction=(page:string)=>{
+      const result=importHtmlPage(owner,page,options);
+      return {losses:result.losses,direction:JSON.parse(value(result).body.structuredJson).document.root.children[0].properties["breditor/block-direction"]};
+    };
+    // Exact: the root dir repeats the page dir, so removing it loses nothing and nothing is reported.
+    expect(direction(html)).toEqual({losses:[],direction:undefined});
+    // Inexact roots are not stripped: they convert as ordinary HTML, so the marker (unsupported-attribute)
+    // and fixed root style (unsupported-style) are reported, and the root's own dir is kept.
+    const ordinary=(dirNotices:number)=>[{code:"style-approximation",count:1,effect:"loss"},
+      {code:"unsupported-attribute",count:1+dirNotices,effect:"loss"},{code:"unsupported-style",count:1,effect:"loss"}];
+    const kept=[
+      // The page dir disagrees with the root dir.
+      html.replace('<html dir="rtl">','<html dir="ltr">'),
+      // An ancestor between <html> and the root carries its own dir.
+      html.replace(exactRoot,'<div dir="ltr">'+exactRoot).replace("</div></body>","</div></div></body>"),
+    ];
+    for(const page of kept){
+      expect(page).not.toBe(html);
+      // The root's rtl survives as the paragraph's block direction (rtl = 2).
+      expect(direction(page)).toEqual({losses:ordinary(0),direction:2});
+    }
+    // A case variant or an invalid value on both elements is never exact: the root dir is not removed
+    // silently but reaches ordinary conversion, which reports it as an unsupported attribute value.
+    // (An invalid page dir is also reported once by page metadata; `RTL` is page metadata `rtl`.)
+    for(const [variant,notices] of [["RTL",1],["sideways",2]] as const){
+      const page=html.replace('<html dir="rtl">',`<html dir="${variant}">`).replace(exactRoot,exactRoot.replace('dir="rtl"',`dir="${variant}"`));
+      expect(page).not.toBe(html);
+      expect(direction(page)).toEqual({losses:ordinary(notices),direction:undefined});
+    }
   });
 });
 
@@ -238,7 +265,7 @@ describe("email HTML depth",()=>{
     }
   });
 
-  it("exports only what re-imports: content near the depth bound fails resource-limit on export",()=>{
+  it("fails resource-limit on export when output would exceed the import depth bound",()=>{
     const {owner,adapter,options}=staging();
     const deepest:Record<string,number>={};
     for(let levels=30;levels<=interchangeLimits.depth;levels++){
