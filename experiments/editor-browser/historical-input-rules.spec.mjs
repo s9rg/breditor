@@ -1,0 +1,135 @@
+import {test,expect} from "@playwright/test";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+
+const fixtures=new URL("../../crates/breditor-collaboration/tests/fixtures/shared-v3-first-sdk/",import.meta.url);
+const captured=readFileSync(new URL("journal.json",fixtures));
+const configuration=JSON.parse(readFileSync(new URL("profile.json",fixtures),"utf8"));
+const {room,checkpoint}=JSON.parse(captured);
+const checkpointArtifactSha256="523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b";
+
+async function openHistoricalPair(page,{resume=false,inputRules,slot="upgraded"}={}) {
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ return page.evaluate(async({configuration,checkpoint,room,resume,inputRules,slot})=>{
+  const {openSharedEditor,range}=window.sharedV2;
+  const errors=[];
+  const host=id=>{
+   const element=document.createElement("main");
+   element.id=id;
+   document.body.append(element);
+   return element;
+  };
+  const options={configuration,room,richLanguage:3,history:"explicit",onError:error=>errors.push(error.code??String(error))};
+  const a=await openSharedEditor({...options,writer:"101",database:`historical-${slot}-a`,host:host("historical-a"),
+   initial:resume?{kind:"resume"}:{kind:"checkpoint",checkpointJson:checkpoint},
+   ...(inputRules?{inputRules}:{})});
+  const b=await openSharedEditor({...options,writer:"303",database:`historical-${slot}-b`,host:host("historical-b"),
+   initial:resume?{kind:"resume"}:{kind:"frame",frame:a.core.updateFrame()}});
+  window.historicalRules={a,b,range,errors,
+   async synchronize(){
+    const before=a.core.updateFrame(),other=b.core.updateFrame();
+    await a.core.receiveFrame(other);
+    await b.core.receiveFrame(before);
+    if(a.view().documentJson!==b.view().documentJson)throw Error("Historical peer documents differ");
+   },
+   async close(){
+    await a.flush();await b.flush();
+    const saved={a:a.checkpointJson(),b:b.checkpointJson()};
+    await a.close();await b.close();
+    return saved;
+   },
+  };
+  return {a:a.checkpointJson(),b:b.checkpointJson(),recovered:[a.recovered,b.recovered]};
+ },{configuration,checkpoint,room,resume,inputRules,slot});
+}
+
+const synchronize=page=>page.evaluate(()=>window.historicalRules.synchronize());
+async function select(page,writer,block,offset) {
+ await page.evaluate(({writer,block,offset})=>{
+  const fixture=window.historicalRules,editor=fixture[writer];
+  editor.select(fixture.range(block,offset));editor.focus();
+ },{writer,block,offset});
+}
+async function matchSummary(page,parent,text) {
+ for(const writer of ["a","b"]){
+  await expect(page.locator(`#historical-${writer} ${parent} [data-rich-text="summary"]`)).toHaveText(text);
+ }
+}
+
+test("an archived shared layout journal keeps keyboard input rules and selective history through reopen and rollback",async({page})=>{
+ expect(createHash("sha256").update(captured).digest("hex")).toBe(checkpointArtifactSha256);
+ await page.goto("/shared-structural.html");
+ expect(await openHistoricalPair(page,{inputRules:"markdown-v1"})).toMatchObject({a:checkpoint,recovered:[false,false]});
+
+ // The archived checkpoint has an unfinished Redo branch and a layout contributed by another writer.
+ const archivedHistory=await page.evaluate(async()=>{
+  const {a,b,synchronize}=window.historicalRules;
+  const depths=()=>[a.view().undoDepth,a.view().redoDepth];
+  const layout=block=>JSON.parse(b.view().documentJson).root.children.find(node=>node.properties["breditor/block-id"]===block).properties;
+  const before=depths();
+  a.core.redo();
+  await synchronize();
+  const restored={depths:depths(),summary:layout("summary")};
+  a.core.undo();
+  await synchronize();
+  return {before,restored,after:depths(),peer:layout("peer")};
+ });
+ expect(archivedHistory).toEqual({
+  before:[1,1],restored:{depths:[2,0],summary:{
+   "breditor/block-id":"summary","breditor/block-align":3,"breditor/block-direction":2,
+   "breditor/block-indent":3,"breditor/line-height-percent":150,
+  }},
+  after:[1,1],peer:{"breditor/block-id":"peer","breditor/block-align":2,"breditor/line-height-percent":200},
+ });
+
+ await select(page,"a","summary",0);
+ await page.keyboard.type("- ");
+ await synchronize(page);
+ await matchSummary(page,"ul","north!");
+
+ // Writer B has no rules enabled. Its marker arrives as ordinary text and does not trigger A's rule.
+ await select(page,"b","peer",0);
+ await page.keyboard.type("# ");
+ await synchronize(page);
+ const peerTexts=()=>page.locator('#historical-a p[data-rich-text="peer"], #historical-b p[data-rich-text="peer"]');
+ await expect(peerTexts()).toHaveText(["# visible","# visible"]);
+
+ await select(page,"a","summary",0);
+ await page.keyboard.press("ControlOrMeta+z");
+ await synchronize(page);
+ await expect(page.locator('#historical-a ul, #historical-b ul')).toHaveCount(0);
+ await expect(page.locator('#historical-a p[data-rich-text="summary"], #historical-b p[data-rich-text="summary"]'))
+  .toHaveText(["- north!","- north!"]);
+ await expect(peerTexts()).toHaveText(["# visible","# visible"]);
+ expect(await page.evaluate(()=>window.historicalRules.errors)).toEqual([]);
+ const saved=await page.evaluate(()=>window.historicalRules.close());
+
+ await page.reload();
+ expect(await openHistoricalPair(page,{resume:true})).toEqual({...saved,recovered:[true,true]});
+ await select(page,"a","summary",2);
+ await page.keyboard.press("ControlOrMeta+Shift+z");
+ await synchronize(page);
+ await matchSummary(page,"ul","north!");
+ await expect(peerTexts()).toHaveText(["# visible","# visible"]);
+ const recoveredLayout=await page.evaluate(()=>{
+  const {b,errors}=window.historicalRules;
+  const {root}=JSON.parse(b.view().documentJson);
+  const peer=root.children.find(block=>block.properties["breditor/block-id"]==="peer");
+  return {peer:peer.properties,errors};
+ });
+ expect(recoveredLayout).toEqual({peer:archivedHistory.peer,errors:[]});
+ await page.evaluate(()=>window.historicalRules.close());
+
+ // A rollback opens the archived cut in a different offline database with the literal input policy.
+ await page.reload();
+ expect(await openHistoricalPair(page,{slot:"rollback"})).toMatchObject({a:checkpoint,recovered:[false,false]});
+ await select(page,"a","summary",0);
+ await page.keyboard.type("- ");
+ await synchronize(page);
+ await expect(page.locator('#historical-a ul, #historical-b ul')).toHaveCount(0);
+ await expect(page.locator('#historical-a p[data-rich-text="summary"], #historical-b p[data-rich-text="summary"]'))
+  .toHaveText(["- north!","- north!"]);
+ await expect(peerTexts()).toHaveText(["visible","visible"]);
+ expect(await page.evaluate(()=>window.historicalRules.errors)).toEqual([]);
+ await page.evaluate(()=>window.historicalRules.close());
+});

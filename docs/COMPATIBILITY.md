@@ -78,8 +78,12 @@ refusal. Full compatibility approval also requires a reviewed V1 API
 boundary and the pinned earlier input-rule readers listed in the candidate plan.
 The [pinned local checkpoint probe](RICH_INPUT_RULES.md#pinned-local-checkpoint-recovery)
 exercises the original local pre-feature and programmatic-only readers against
-current native checkpoints. Shared reader and browser routing evidence still
-requires the combined qualification.
+current native checkpoints. The installed browser matrix also opens the frozen
+first shared layout journal, applies an opt-in rule through trusted keyboard
+input, and keeps selective Undo/Redo through IndexedDB reopen and explicit
+rollback. The original shared reader pairs still require their pinned
+combined qualification.
+[Archived journal browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).
 
 ### Opt-in rich and shared recovery
 
