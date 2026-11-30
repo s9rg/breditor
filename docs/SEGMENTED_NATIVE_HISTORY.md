@@ -113,6 +113,23 @@ Segmentation is bounded retention, not unlimited document lifetime, operation-lo
 compaction or garbage collection. It retains the original root and every sealed
 input. It does not promise faster replay or smaller total storage.
 
+## Measure a long browser session
+
+Build the installed archives with the rollover fixture, then run the opt-in
+Chrome workload from the repository root.
+
+```sh
+BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs
+BREDITOR_EDITOR_ROLLOVER_MEMORY=1 node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs
+```
+
+Two IndexedDB writers exchange frames through 160 edit and Undo cycles, seal
+their journals five times each, and recover the exact checkpoints after each
+cut. The final cut carries an offline edit through recovery, duplicate delivery
+and selective Undo and Redo. The report attaches Chrome process RSS, V8 heap,
+Wasm linear memory and retained journal sizes before and after each cut. See
+the [November 30 installed result](qualification/2026-11-30-installed-shared-generation-memory.json).
+
 ## Verify continuity without granting authority
 
 `verify_segmented_recovery_origin_guarded` checks actual admitted native owners,
