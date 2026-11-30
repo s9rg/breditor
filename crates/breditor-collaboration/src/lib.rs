@@ -93,6 +93,9 @@ pub enum Error {
     /// A command or journal violates a closed contract.
     #[error("contract violation: {0}")]
     Contract(&'static str),
+    /// A live `move_block` was refused with a typed, stable reason; nothing was published.
+    #[error(transparent)]
+    MoveBlock(#[from] rich_replica::actions::MoveBlockError),
     /// A provisional feasibility budget has been reached.
     #[error("feasibility budget exceeded: {0}")]
     Limit(&'static str),
