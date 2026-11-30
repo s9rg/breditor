@@ -21,6 +21,34 @@ its durable formats and Wasm transport.
   `unsupported-style` loss notices. Without a policy nothing changes. See
   [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
 
+- **HTML import resource limits** (`@breditor/interchange`): node count, depth,
+  total text, attribute count and size, `style` attribute count and size,
+  `<style>` element count, total stylesheet size, CSS rules and declarations,
+  and link URL length are now named limits. They are checked while the tree is
+  built, so hostile input (deep nesting, giant attributes, huge style blocks,
+  entity floods) stops early. Hosts can lower them, or raise some up to a hard
+  maximum, with `createRichInterchange(core, {htmlImportLimits})`; defaults and
+  maxima are exported as `htmlImportLimitBounds`. Structure and text limits
+  refuse the import with `{error: "resource-limit", limit}` (import failures
+  only; `limit` is an open-ended string type). Presentation limits drop the item
+  and report a `resource-limit-…` loss notice. Parser work is now linear for tags
+  with very many attributes and for reopened formatting elements. Behavior
+  change: an oversized `style` attribute, too many CSS rules or declarations, or
+  more than 64 KiB of stylesheets used to refuse the whole import; they now drop
+  the excess and import the content. `<style>` elements past the 32nd and
+  attributes past the 64th per element are now dropped. Plain prose no longer
+  counts toward the HTML repair budget (now reported as `treeMutations`, not
+  `nodes`). A Markdown source that fits `sourceBytes` is no longer refused for
+  the length of its rendered HTML; rendered HTML over 1 MiB reports
+  `outputBytes`. The HTML source view names the exceeded limit. Removed: the
+  unused `interchangeLimits.treeMutations` and `interchangeLimits.styleBytes`
+  fields (the 8 KiB `style` attribute bound is now
+  `htmlImportLimitBounds.styleAttributeBytes`). See
+  [the package guide](packages/breditor-interchange/README.md#html-import-resource-limits).
+- Clipboard paste with an interchange adapter now says when foreign content had
+  **nothing to insert** (every element hidden or removed, such as
+  `<style>body{display:none}</style>`) or **exceeded an import size limit**,
+  instead of reporting every failure as "conversion was rejected".
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower

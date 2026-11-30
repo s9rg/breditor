@@ -477,6 +477,22 @@ accompanying image file; file-only insertion retains the explicit asset host.
 Grid selections request native grid admission, rejecting incompatible shapes
 atomically rather than converting them to prose.
 
+A failed conversion leaves the document unchanged and reports one error to the
+status line and `onError`. Two adapter codes get their own wording, and no other
+error detail is shown:
+
+- `empty`: "Clipboard html had nothing to insert: all of its content is hidden
+  or removed". Every element was hidden or removed, for example by
+  `<style>body{display:none}</style>` or `<p hidden>`. The content is not
+  rejected; there is just nothing visible to paste. A stylesheet that hides only
+  some elements (`<style>p{display:none}</style><p>Hi</p><h1>X</h1>`) imports
+  the rest and reports `removed-content`.
+- `resource-limit`: "Clipboard html exceeded an import size limit" (see the
+  package guide's
+  [HTML import resource limits](../packages/breditor-interchange/README.md#html-import-resource-limits)).
+
+Every other failure is "Clipboard html conversion was rejected" (or `markdown`).
+
 Copy/Cut prepares HTML and Markdown before touching the clipboard. It writes
 plain text, the private fragment and both foreign formats, verifying retention
 of all four byte for byte. Failure may leave a partially written clipboard,

@@ -1,11 +1,11 @@
 export type * from "./types.js";
 export {htmlPageMetadataLimits,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
-export {limits as interchangeLimits} from "./budget.js";
+export {limits as interchangeLimits,htmlImportLimitBounds} from "./budget.js";
 export {markdownContentsLimits} from "./markdown_contents.js";
 export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "./html_email.js";
 /** Conversion grammar revision, independent of native document/history/synchronization protocols. */
 export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",cellPartitionVersion:1} as const);
-import {Budget,bytes,ConversionFailure,fail,limits,sourceWithinBudget} from "./budget.js";
+import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImportLimits,sourceWithinBudget} from "./budget.js";
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
@@ -30,19 +30,20 @@ function ownerCapabilities(owner:InterchangeOwner){
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
   checkValuePolicy(options.valuePolicy);
   const {admit,validate}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
-  const run=<T>(work:(b:Budget)=>T):InterchangeResult<T>=>{
-    const b=new Budget();try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:b.losses()});}
+  const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
+  const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
+    const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
   };
   const importSource=(source:string,b:Budget,target:InterchangeImportOptions={}):ClipboardTransfer=>{const content=importHtmlContent(source,b,policy,capabilities),kind=target.kind??"auto";if(!['auto','flow','grid'].includes(kind))fail("unsupported-content");return Object.freeze(admit.call(owner,kind==="auto"?content.kind:kind,content.root));};
   const exportSource=(source:string):{nodes:Node[];kind:ClipboardTransfer["kind"]}=>{
     sourceWithinBudget(source);const admitted=validate.call(owner,source),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};return{nodes:record.document.root.children,kind:admitted.kind};
   };
   return Object.freeze({
-    importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target)),
+    importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target),true),
     importMarkdown:(source:string,target?:InterchangeImportOptions)=>run(b=>{
       const autolinks=target?.autolinks;if(autolinks!==undefined&&typeof autolinks!=="boolean")fail("unsupported-content");
       return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes),b,target);
-    }),
+    },true),
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{
       const contents=resolveMarkdownExport(target);
@@ -97,12 +98,12 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
 
 /** Stage a complete page's host metadata and admit its body as ordinary native flow. */
 export function importHtmlPage(owner:InterchangeOwner,source:string,
-  options:Pick<InterchangeOptions,"resolveImage">={}):InterchangeResult<ImportedHtmlPage> {
-  const budget=new Budget();
+  options:Pick<InterchangeOptions,"resolveImage"|"htmlImportLimits">={}):InterchangeResult<ImportedHtmlPage> {
+  const budget=new Budget(resolveHtmlImportLimits(options?.htmlImportLimits));
   try{
     const {admit}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
     const nodes=htmlTree(source,budget),email=unwrapEmailPresentation(nodes),metadata=readHtmlPageMetadata(nodes,budget);
     const body=Object.freeze(admit.call(owner,"flow",importHtmlTree(nodes,budget,policy,capabilities).root));
     return Object.freeze({ok:true,value:Object.freeze({metadata,body,...(email?{email}:{})}),losses:budget.losses()});
-  }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:budget.losses()});}
+  }catch(error){return failureResult(error,budget.losses());}
 }
