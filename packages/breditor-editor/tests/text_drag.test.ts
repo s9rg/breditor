@@ -1,6 +1,6 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
-import {mountRichTextDragPort,resolveRichTextDrop,richTextDropEffect,richTextDropRuns,type RichTextDragPort} from "../../breditor-experimental-rich-content/src/text_drag.js";
+import {mountRichTextDragPort,resolveRichTextDrop,richTextDropEffect,richTextDropPoint,richTextDropRuns,type RichTextDragPort} from "../../breditor-experimental-rich-content/src/text_drag.js";
 import {model} from "../../breditor-experimental-rich-content/src/model.js";
 import type {RichCoreEditor,RichView,RichSelection,RichCommand} from "../../breditor-experimental-rich-content/src/core.js";
 import {mountSharedEditor} from "../../breditor-collaboration/src/controller.js";
@@ -192,6 +192,19 @@ describe("shared native inline drag",()=>{
    ],selectionUpdate:{kind:"set",value:range("p",4,6)}}}]);
    expect(errors).toEqual([]);
   }finally{dom.dispose();core.dispose();}
+ });
+});
+
+describe("drop targets inside non-editable islands",()=>{
+ it("accepts an image caption's nested editable text and still refuses the island itself",()=>{
+  // The rendered shape of an image block: a contenteditable=false figure holding a contenteditable figcaption.
+  const surface=document.createElement("div");surface.contentEditable="true";
+  surface.innerHTML='<p data-rich-block="p" data-rich-text="p">ab</p><figure contenteditable="false" data-rich-block="image-block"><img alt=""><figcaption contenteditable="true"><p data-rich-block="caption" data-rich-text="caption">xy</p></figcaption></figure><p data-rich-block="q" data-rich-text="q">z<span contenteditable="false" data-task-box>box</span></p>';
+  document.body.append(surface);
+  const figure=surface.querySelector("figure")!,box=surface.querySelector("[data-task-box]")!.firstChild!;
+  const targets:[Node,number][]=[[surface.querySelector('[data-rich-text="caption"]')!.firstChild!,2],[figure,0],[box,1],[surface.querySelector('[data-rich-text="p"]')!.firstChild!,1]];
+  (document as {caretPositionFromPoint?:unknown}).caretPositionFromPoint=(x:number)=>{const [offsetNode,offset]=targets[x]!;return {offsetNode,offset};};
+  expect([0,1,2,3].map(x=>richTextDropPoint(surface,x,0)?.point??null)).toEqual([point("caption",2),null,null,point("p",1)]);
  });
 });
 

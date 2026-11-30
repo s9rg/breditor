@@ -34,7 +34,7 @@ for(const table of['local_operation_cuts','local_operation_history_heads'])test(
   await assert.rejects(async()=>{journal=await Journal.resume(o);current=await open(source,journal);},{code:journalCuts?'independent_local_operation_storage':'independent_operation_source_diverged'});
   // Opening can read the selected writer's one head to distinguish a missing row from a malformed occupied row.
   if(journalCuts)assert.deepEqual(reads,[]);
-  else for(const args of reads)assert.deepEqual(args,[[source.room,source.writer],1]);
+  else{assert.ok(reads.length<=1,`expected at most one bounded head read, saw ${reads.length}`);for(const args of reads)assert.deepEqual(args,[[source.room,source.writer],1]);}
   IDBObjectStore.prototype.getAll=getAll;assert.deepEqual(await databaseValues(database),before);
  }finally{IDBObjectStore.prototype.getAll=getAll;await current?.discardAndClose();await journal?.close();await f.close();}
 });

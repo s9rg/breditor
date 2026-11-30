@@ -391,11 +391,23 @@ Late failures from a retired writer never restart its successor.
 ## Browser qualification
 
 The installed-consumer Playwright matrix covers local crash recovery in
-Chromium, Firefox and WebKit. The shared watchdog is covered by jsdom
-fault-injection tests (`packages/breditor-editor/tests/shared_crash_recovery.test.ts`)
-against a fake durable session and a reference relay model. It has no
-Playwright or real-Wasm qualification yet. A test-only Wasm trap at the generated owner
+Chromium, Firefox and WebKit. A test-only Wasm trap at the generated owner
 boundary during trusted keyboard input exercises the watchdog, the durable
 checkpoint, focus restoration and native Undo/Redo. A second case checks that
 startup refuses a truncated IndexedDB checkpoint, preserves its bytes and host
 controls, and reopens from an intact checkpoint.
+
+[`experiments/rich-browser/crash-recovery.spec.mjs`](../experiments/rich-browser/crash-recovery.spec.mjs)
+adds three cases over the same generated owner, run from the package source
+in Chromium, Firefox and WebKit after `node scripts/build-rich-runtime.mjs`.
+It wraps the generated `BreditorRichEditor.prototype.execute` once, with no
+product hook. One case cuts the owner's Rust pointer, so the generated shim
+refuses the next keyboard edit (`poisoned-owner`, `source: "input"`). Another
+calls an inline `unreachable` Wasm export from that wrapper during an API call,
+a genuine engine trap (`wasm-trap`, `source: "api"`). A third sets a zero restart budget and checks
+that the first trap ends in the frozen failed state.
+
+The shared watchdog is covered only by jsdom fault-injection tests
+(`packages/breditor-editor/tests/shared_crash_recovery.test.ts`) against a fake
+durable session and a reference relay model. It has no Playwright or real-Wasm
+qualification yet.

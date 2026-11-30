@@ -93,8 +93,12 @@ export function richTextDropEffect(event:{altKey:boolean;ctrlKey:boolean},platfo
 
 interface Located {readonly point:RichPoint;readonly rect:{readonly left:number;readonly top:number;readonly height:number}}
 type CaretDocument=Document&{caretPositionFromPoint?(x:number,y:number):{offsetNode:Node;offset:number}|null;caretRangeFromPoint?(x:number,y:number):Range|null};
-/** Inside the editable surface and not inside one of its non-editable islands (images, checkboxes, chips). */
-const editable=(element:Element|null,surface:HTMLElement):boolean=>{if(!element||!surface.contains(element))return false;const island=element.closest("[contenteditable=\"false\"]");return !island||!surface.contains(island);};
+/**
+ * Inside the editable surface and not inside one of its non-editable islands (images, checkboxes, chips).
+ * The nearest `contenteditable` ancestor decides, so editable text nested in an island (an image caption's
+ * `figcaption contenteditable="true"` inside its `contenteditable="false"` figure) is a target like any text.
+ */
+const editable=(element:Element|null,surface:HTMLElement):boolean=>{if(!element||!surface.contains(element))return false;const host=element.closest("[contenteditable]");return !host||!surface.contains(host)||host.getAttribute("contenteditable")!=="false";};
 /**
  * Map a viewport point to one logical caret through the native caret APIs and the DOM projection.
  * A point over a mention chip snaps to its nearer edge; any other non-editable island is refused.

@@ -54,6 +54,8 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  readonly tableScrollRegion:string;readonly tableScrollLeft:string;readonly tableScrollRight:string;
+ // Name of a task checkbox whose task text is empty (task_check_label.ts; non-empty tasks are named by their text).
+ readonly taskCheckFallbackLabel:string;
 }
 export type RichUiStringKey=keyof RichUiStrings;
 /** English defaults. Formatting these with no catalog reproduces the original output byte for byte. */
@@ -93,6 +95,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  tableScrollRegion:"Table {number}",tableScrollLeft:"Scroll table {number} left",tableScrollRight:"Scroll table {number} right",
+ // Name of a task checkbox whose task text is empty (task_check_label.ts).
+ taskCheckFallbackLabel:"Task completed",
  // AI and language tools (separate block).
  ...richAiUiStringsEn,
  // Editing aids (separate block).
