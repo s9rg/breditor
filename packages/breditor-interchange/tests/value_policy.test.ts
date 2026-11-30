@@ -38,6 +38,21 @@ describe("HTML import under a font/size/color policy (CSS subset fixture)",()=>{
     expect(formatsOf(root,"x")).toEqual([]);expect(summary(formatsOf(root,"y"))).toEqual([{type:"breditor-inline/font-family",value:2}]);
     expect(result.losses).toEqual([{code:"style-approximation",count:1,effect:"loss"},{code:"unsupported-style",count:2,effect:"loss"}]);
   });
+  it("admits the default <mark> yellow through the background policy in HTML and Markdown",()=>{
+    const narrow=createRichInterchange(owner,{valuePolicy:policy("narrow")}),strict=createRichInterchange(owner,{valuePolicy:policy("strict")});
+    for(const result of [narrow.importHtml("<p><mark>m</mark></p>"),narrow.importMarkdown("<mark>m</mark>")]){
+      if(!result.ok)throw Error(result.error);
+      expect(formatsOf(JSON.parse(result.value.structuredJson).document.root,"m")).toEqual([]);
+      expect(result.losses.filter(l=>l.code!=="markdown-feature").map(l=>[l.code,l.count])).toEqual([["unsupported-style",1]]);
+    }
+    // A mark's own admitted color replaces the default without a spurious loss; a free policy keeps yellow.
+    const own=narrow.importHtml('<p><mark style="background-color:#fef08a">m</mark></p>'),free=strict.importHtml("<p><mark>m</mark></p>");
+    if(!own.ok||!free.ok)throw Error("import failed");
+    expect(summary(formatsOf(JSON.parse(own.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xfef08a}]);
+    expect(own.losses).toEqual([]);
+    expect(summary(formatsOf(JSON.parse(free.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xffff00}]);
+    expect(free.losses).toEqual([]);
+  });
   it("refuses a malformed policy option when the adapter is created",()=>{
     expect(()=>createRichInterchange(owner,{valuePolicy:{format:"breditor/standard-inline-value-policy"} as never})).toThrow(TypeError);
   });
@@ -78,7 +93,7 @@ describe("inert CSS candidate parsers",()=>{
     expect(cssColor("#abc")).toEqual({syntax:"hex",rgb:0xaabbcc,opaque:true});
     expect(cssColor("rgb(10%,20,30)")).toBeNull();
     expect(cssColor("rgb(1,2)")).toBeNull();
-    expect(cssColor("hsl(0,100,50)")).toBeNull();
+    expect(cssColor("hsl(0 100 50)")).toEqual({syntax:"hsl",rgb:0xff0000,opaque:true});
     expect(cssPixels("1e999px")).toBe(Number.MAX_VALUE);
     expect(cssPixels("12PX".toLowerCase())).toBe(12);
     expect(cssFontNames('"A;b", serif')).toEqual(["A;b","serif"]);

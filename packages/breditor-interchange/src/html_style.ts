@@ -137,7 +137,12 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   const initial=freeTags[node.tagName];if(typeof initial==="string")set(initial);
   // Scripts are mutually exclusive: the innermost `<sub>`/`<sup>` (or vertical-align) wins.
   if(node.tagName==="sub")remove("superscript");else if(node.tagName==="sup")remove("subscript");
-  if(node.tagName==="mark")set("background-color",{"breditor-inline/rgb24":0xffff00});
+  if(node.tagName==="mark"){
+    // The default highlight is yellow; under a host value policy it is admitted like any other color, unless
+    // the mark's own background-color declaration (admitted below) replaces it anyway.
+    if(!policy)set("background-color",{"breditor-inline/rgb24":0xffff00});
+    else if(!css.has("background-color")){const rgb=admitValue(policy,"background-color",0xffff00,code=>b.loss(code));if(rgb!==null)set("background-color",{"breditor-inline/rgb24":rgb});}
+  }
   if(node.tagName==="a"){
     const target=attribute(node,"target")?.toLowerCase(),newWindow=target==="_blank",rel=(attribute(node,"rel")??"").toLowerCase().split(/\s+/).filter(Boolean);
     if(target!==undefined&&!['_blank','_self'].includes(target)||rel.some(v=>!['noopener','noreferrer'].includes(v))||rel.includes("noreferrer")&&!newWindow)b.loss("unsupported-attribute");

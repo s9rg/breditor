@@ -87,7 +87,8 @@ export function cssColor(value:string):CssColor|null {
   const hsl=args(value,["hsl","hsla"]);
   if(hsl){
     const h=hue.exec(hsl.channels[0]!),s=component.exec(hsl.channels[1]!),l=component.exec(hsl.channels[2]!),a=alphaOf(hsl.alpha);
-    if(!h||!s||!l||!s[2]||!l[2]||a===null)return null;
+    // CSS Color 4 also allows plain numbers (meaning percent) for saturation and lightness.
+    if(!h||!s||!l||a===null)return null;
     const unit=h[2]??"deg",turns=Number(h[1])/({deg:360,turn:1,rad:2*Math.PI,grad:400}[unit]!);
     const sat=Math.min(1,Math.max(0,Number(s[1])/100)),light=Math.min(1,Math.max(0,Number(l[1])/100));
     if(![turns,sat,light].every(Number.isFinite))return null;
