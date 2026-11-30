@@ -140,5 +140,9 @@ group or "Show more items" button.
 - Verified with jsdom contracts for local and shared coordinators
   (`packages/breditor-editor/tests/toolbar_layout_contract.test.ts`) and the
   real Rust/Wasm V4 owner in `experiments/rich-browser/toolbar-layout.spec.mjs`
-  (narrow-width overflow, keyboard navigation, Undo). Screen-reader announcement
+  (narrow-width overflow, keyboard navigation, Undo). Two real shared Rust/Wasm
+  writers are covered by `experiments/shared-browser/toolbar-layout.spec.mjs`
+  (row breaks, a dropdown group whose state follows remote edits, narrow-width
+  overflow with a nested group, convergence and writer-local Undo) in Chromium,
+  Firefox and WebKit. Screen-reader announcement
   of the aggregated group state is not qualified.
