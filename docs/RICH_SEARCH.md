@@ -26,12 +26,37 @@ fresh official producer build.
 
 ## Search domains and order
 
-Search reads the accepted immutable AST. Paragraphs, headings and code blocks
-are individual text domains, including list/task heads, nested flows, table source
-partitions and image captions. Formatting-run boundaries are transparent within
-a domain; separate text blocks are not joined with invented separators. A newline
-stored inside a domain remains real searchable text. Metadata, image alt text,
-toolbar labels, unaccepted suggestions and hidden tables are not search domains.
+Search reads the accepted immutable AST. Paragraphs, headings, code blocks and
+section summaries are individual text domains, including list/task heads, nested
+flows, table source partitions and image captions. Formatting-run boundaries are
+transparent within a domain; separate text blocks are not joined with invented
+separators. A newline stored inside a domain remains real searchable text.
+Metadata, image alt text, toolbar labels, unaccepted suggestions and hidden tables
+are not search domains.
+
+### Hidden and non-editable content
+
+The policy is enforced natively in `breditor-core` (`search/domains.rs`,
+`search/protected.rs`, `mention.rs`) and is the same for literal, Unicode-aware and
+regex queries, local and shared owners, Replace One and Replace All.
+
+| Content | Searched | Replaced | A match that touches it |
+| --- | --- | --- | --- |
+| Atomic blocks (images, horizontal rules, page breaks) | Only their caption text domains | Captions only | Cannot exist: domains never span blocks |
+| Image alt text, link targets, ruby annotations, footnote note bodies, mention ids/labels, other properties | No | No | Not text; never reported |
+| Mentions (`breditor/mention`) | No | No | Never reported, so neither Replace One nor Replace All can reach it |
+| Footnote anchors (`breditor-footnote/footnote` runs) | Yes (visible text) | No | Reported; Replace One fails with `RichSearchError::Protected`; Replace All skips it and counts it in `RichSearchReplacePlan::protected_matches` |
+| Collapsed section bodies (`breditor/details` without `details-open`) | Yes | Yes | Ordinary text; collapse is presentation state |
+| Hidden tables | No | No | Never reported |
+| Ruby base text | Yes | Yes | Ordinary text; the replacement inherits the ruby format of its first matched scalar |
+| Text outside restricted-editing regions | Yes | No | The whole replacement is refused (`Restricted`); nothing partial is installed |
+
+A zero-width match touches a footnote anchor only strictly inside it. Inserted
+replacement text never inherits a mention or footnote format, so an insertion
+next to an entity can neither extend it nor violate mention immutability; the same
+rule is applied when shared replay re-derives formats from recorded semantic
+replacements. Matches inside a collapsed body do not open the section; a host
+that selects such a match decides whether to reveal it.
 
 Reading order follows the rendered semantic tree, not identity sorting. Tables
 visit visible masters in row-major order and each master's ordered source cells.
@@ -45,10 +70,49 @@ they are advertised as supported by search.
 
 ## Matching and coordinates
 
-The query explicitly chooses literal or regex mode, case sensitivity and whole
-words. Literal input is never interpreted as regex syntax. Case-insensitive
-matching uses Unicode simple case folding, not normalization or locale-specific
-rewriting. Composed and decomposed text retain their original identities.
+The query explicitly chooses literal or regex mode, case sensitivity, whole
+words and a Unicode equivalence policy. Literal input is never interpreted as regex
+syntax. With the default `RichSearchEquivalence::Exact` (JSON `unicode` absent or
+`"exact"`), case-insensitive matching uses Unicode simple case folding, not
+normalization or locale-specific rewriting, and composed and decomposed text are
+different strings.
+
+### Unicode equivalence
+
+`RichSearchQuery::with_equivalence(RichSearchEquivalence::Canonical)` (JSON
+`"unicode":"canonical"`, panel `initialQuery.unicode`) selects Unicode-aware
+literal matching:
+
+- **Normalization.** Pattern and text compare under canonical equivalence (NFD,
+  including canonical reordering of combining marks): precomposed `é` (U+00E9)
+  equals `e` + U+0301, and `Å` (U+212B) equals `Å`. Compatibility (NFKC/NFKD)
+  equivalence is not applied: `ﬁ` is not `fi` when case-sensitive.
+- **Case folding.** A case-insensitive query uses the default *full* Unicode case
+  folding (`CaseFolding.txt` statuses C and F): `ß`, `ẞ`, `SS` and `ss` are equal,
+  `ﬁ` equals `FI`, final `ς` equals `σ`. A case-sensitive canonical query does
+  not fold.
+- **Turkish and Azerbaijani.** No locale tailoring (status T) is applied. `I` folds
+  to `i`; dotless `ı` (U+0131) folds only to itself and matches neither `i` nor `I`;
+  dotted `İ` (U+0130) folds to `i` + U+0307 and so matches that sequence but not a
+  plain `i`. A Turkish host that wants `I`/`ı` and `İ`/`i` pairs must not rely on
+  this mode.
+- **Grapheme-safe ranges.** Each extended grapheme cluster is keyed independently
+  and a hit counts only when it starts and ends on cluster boundaries. Reported
+  ranges are therefore whole clusters mapped back to the original UTF-16 offsets:
+  `e` does not match inside `e` + U+0301, `s` does not match `ß`, and an emoji
+  modifier sequence or surrogate pair is never split. Matching is non-overlapping
+  and leftmost; a rejected candidate does not hide a later one.
+- **Original text is authoritative.** Whole-word boundaries, mention protection,
+  capture `$0` and replacement splices use the original text. Replacement never
+  normalizes untouched text, and recovery replays recorded ranges rather than the
+  query, so a later Unicode table cannot move a recorded edit.
+
+Canonical equivalence is literal-only: a regex query with it is refused with
+`RichSearchError::Equivalence` rather than silently matched by code point. Older
+runtimes reject the unknown JSON field. Folding uses the Rust standard library's
+case mappings; normalization uses exact-pinned `unicode-normalization` 0.1.26,
+which is compiled only with the opt-in rich-content feature. The produced keys
+are charged against the 64 MiB engine budget.
 
 The case flag supplies the default regex syntax policy. Explicit regex inline
 flags, such as `(?i:...)`, can override that policy within a pattern. Literal mode

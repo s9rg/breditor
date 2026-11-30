@@ -18,14 +18,15 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
  readonly #pattern:HTMLInputElement;readonly #regex:HTMLInputElement;readonly #case:HTMLInputElement;readonly #words:HTMLInputElement;readonly #wrap:HTMLInputElement;readonly #replacement:HTMLInputElement;readonly #captures:HTMLInputElement;readonly #status:HTMLParagraphElement;
  readonly #next:HTMLButtonElement;readonly #previous:HTMLButtonElement;readonly #one:HTMLButtonElement;readonly #all:HTMLButtonElement;
  readonly #unsubscribe:()=>void;readonly #overlay:RichSearchOverlay<R>|undefined;readonly #delay:number;readonly #ui:RichUiLocale;
+ readonly #unicode:"exact"|"canonical";
  #results:R|undefined;#key="";#active:string|null=null;#error:string|null=null;#shown:string|null=null;#pending=false;#open=true;#disposed=false;#scheduled=false;#queryComposing=false;#clipped=false;#timer:ReturnType<typeof setTimeout>|undefined;
  constructor(root:HTMLElement,host:RichSearchHost<R>,options:RichSearchPanelOptions){
   if(hosts.has(root)||root===host.surface||root.contains(host.surface)||host.surface.contains(root)||root.ownerDocument!==host.surface.ownerDocument)throw Error("Search controls require an unused separate host outside the editing surface");
   const initial=host.searchState();if(initial.closed||!initial.available)throw Error("Use an open editor with complete native search capabilities");
   const query=JSON.parse(JSON.stringify(options.initialQuery??{pattern:"",mode:"literal",caseSensitive:false,wholeWords:false})) as RichSearchQuery,replacement=JSON.parse(JSON.stringify(options.initialReplacement??{text:"",mode:"literal"})) as RichSearchReplacement;
-  if(typeof query.pattern!=="string"||(query.mode!=="literal"&&query.mode!=="regex")||typeof query.caseSensitive!=="boolean"||typeof query.wholeWords!=="boolean"||typeof replacement.text!=="string"||(replacement.mode!=="literal"&&replacement.mode!=="captures"))throw new TypeError("Expected explicit search and replacement options");
+  if(typeof query.pattern!=="string"||(query.mode!=="literal"&&query.mode!=="regex")||typeof query.caseSensitive!=="boolean"||typeof query.wholeWords!=="boolean"||(query.unicode!==undefined&&query.unicode!=="exact"&&query.unicode!=="canonical")||typeof replacement.text!=="string"||(replacement.mode!=="literal"&&replacement.mode!=="captures"))throw new TypeError("Expected explicit search and replacement options");
   const delay=options.debounceMs??120;if(!Number.isSafeInteger(delay)||delay<0||delay>1000||options.wrap!==undefined&&typeof options.wrap!=="boolean"||options.decorations!==undefined&&typeof options.decorations!=="boolean")throw new TypeError("Expected a bounded search delay and Boolean presentation options");
-  this.#root=root;this.#host=host;this.#options={...options};this.#delay=delay;const ui=this.#ui=host.uiLocale?.()??defaultRichUi;
+  this.#unicode=query.unicode??"exact";this.#root=root;this.#host=host;this.#options={...options};this.#delay=delay;const ui=this.#ui=host.uiLocale?.()??defaultRichUi;
   const d=root.ownerDocument,realm=d.defaultView as unknown as {AbortController:typeof AbortController};this.#abort=new realm.AbortController();this.#element=d.createElement("div");this.#element.dataset["breditorSearch"]="";this.#element.setAttribute("role","search");this.#element.setAttribute("aria-label",options.label??ui.text("searchLabel"));ui.applyChrome(this.#element);
   const style=createRichStyleElement(d,styles);this.#element.append(style);
   const field=(name:string,label:string,value:string)=>{const wrapper=d.createElement("label"),input=d.createElement("input");wrapper.textContent=label;input.dataset["searchField"]=name;input.type="text";input.value=value;wrapper.append(input);this.#element.append(wrapper);return input;};
@@ -45,7 +46,8 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
   try{unsubscribe=host.subscribeSearch(()=>this.#schedule());overlay=options.decorations===false?undefined:new RichSearchOverlay(host,clipped=>{this.#clipped=clipped;this.#controls();});this.#unsubscribe=unsubscribe;this.#overlay=overlay;hosts.add(root);root.replaceChildren(this.#element);this.refresh();}
   catch(error){unsubscribe?.();overlay?.dispose();hosts.delete(root);this.#abort.abort();throw error;}
  }
- #query():RichSearchQuery{return{pattern:this.#pattern.value,mode:this.#regex.checked?"regex":"literal",caseSensitive:this.#case.checked,wholeWords:this.#words.checked};}
+ // Canonical equivalence is literal-only; a regex toggle keeps code-point matching.
+ #query():RichSearchQuery{const mode=this.#regex.checked?"regex":"literal",query:RichSearchQuery={pattern:this.#pattern.value,mode,caseSensitive:this.#case.checked,wholeWords:this.#words.checked};if(mode==="literal"&&this.#unicode==="canonical")query.unicode="canonical";return query;}
  #replacementValue():RichSearchReplacement{return{text:this.#replacement.value,mode:this.#captures.checked?"captures":"literal"};}
  #schedule():void{if(this.#disposed||this.#scheduled)return;this.#scheduled=true;queueMicrotask(()=>{this.#scheduled=false;this.refresh();});}
  #clearResults():void{const result=this.#results;this.#results=undefined;this.#active=null;this.#key="";this.#overlay?.set(undefined,null);result?.dispose();}
