@@ -67,6 +67,17 @@ its durable formats and Wasm transport.
   End select the first and last option while options are shown. See
   [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
 
+- **Editing aids** mark more invisible characters and prove they stay out of the
+  document: new `softBreak` (U+2028/U+2029), `zeroWidth` (ZWSP, ZWNJ, ZWJ outside
+  emoji sequences, word joiner, BOM) and `softHyphen` kinds with `↲ ¦ ¬` glyphs;
+  a light or dark palette picked from the surface background, with WCAG contrast
+  (labels 4.5:1, glyphs and outlines 3:1), custom properties and forced-colors
+  styles; and the two toggle chords listed in the shortcut help dialog. Browser
+  tests show that edits, IME composition, find, writing counts, Copy, static
+  rendering, HTML/Markdown export and Undo are byte-identical with the aids on
+  and off, and that axe-core reports no new violation and the accessibility tree
+  is unchanged. See [docs/EDITING_AIDS.md](docs/EDITING_AIDS.md).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own
