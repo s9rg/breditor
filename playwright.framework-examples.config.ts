@@ -23,7 +23,7 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: examples.map(({ name, port }) => ({
-    command: `vite preview examples/${name} --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `node node_modules/vite/bin/vite.js preview examples/${name} --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 30_000,
   })),
 });
