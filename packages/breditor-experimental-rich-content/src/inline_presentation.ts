@@ -7,6 +7,7 @@ import {
 import type {FormatLiteral} from "./core.js";
 import {richMentionFormat} from "./mention.js";
 import {isRichRubyDeclaration,richRubyFormat} from "./ruby.js";
+import {isRichFootnoteDeclaration,richFootnoteFormat} from "./footnote.js";
 
 export interface RichInlineSchema {readonly name:string;readonly version:number;readonly fingerprint:string}
 /** This is a presentation identity, never a Rust schema proof or document authority. */
@@ -14,7 +15,7 @@ export interface RichInlinePresentation {
  readonly schema:RichInlineSchema;
  readonly recipesOuterToInner:readonly InlineFormatRenderRecipe[];
 }
-interface Metadata {formats:ReadonlyMap<string,BrowserProfileFormatDescriptor>;ruby:boolean}
+interface Metadata {formats:ReadonlyMap<string,BrowserProfileFormatDescriptor>;ruby:boolean;footnotes:boolean}
 const owned=new WeakMap<RichInlinePresentation,Metadata>();
 const qualified=/^[a-z][a-z0-9._-]*\/[a-z][a-z0-9._-]*$/;
 const utf8=new TextEncoder();
@@ -80,13 +81,18 @@ export function createRichInlinePresentation(catalogJson:string,manifest:unknown
  // A V4 mention renders as a structural chip (`mention.ts`), not as a recipe wrapper. The exact
  // ruby V1 extension format renders as a `<ruby>` group around its base (`ruby.ts`); another
  // declaration that merely reuses its kind needs an ordinary recipe.
- const ruby=formats.some(format=>isRichRubyDeclaration(format));
- const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&!(ruby&&format.kind===richRubyFormat)),createInlineFormatRenderManifest(manifest));
- const presentation=Object.freeze({schema,recipesOuterToInner});owned.set(presentation,{formats:new Map(formats.map(format=>[format.kind,format])),ruby});return presentation;
+ // The exact footnote V1 extension format renders as a marker after its anchor (`footnote.ts`).
+ const ruby=formats.some(format=>isRichRubyDeclaration(format)),footnotes=formats.some(format=>isRichFootnoteDeclaration(format));
+ const recipesOuterToInner=compileInlineFormatRecipes(formats.filter(format=>format.kind!==richMentionFormat&&!(ruby&&format.kind===richRubyFormat)&&!(footnotes&&format.kind===richFootnoteFormat)),createInlineFormatRenderManifest(manifest));
+ const presentation=Object.freeze({schema,recipesOuterToInner});owned.set(presentation,{formats:new Map(formats.map(format=>[format.kind,format])),ruby,footnotes});return presentation;
 }
 /** Reject forged or foreign presentations before a controller mutates its host. */
 export function requireRichInlinePresentation(presentation:RichInlinePresentation,schema:RichInlineSchema):void {
  requireValue(owned.has(presentation)&&presentation.schema.name===schema.name&&presentation.schema.version===schema.version&&presentation.schema.fingerprint===schema.fingerprint,"presentation and document schema differ");
+}
+/** Whether the compiled catalog includes the exact footnote V1 extension format (`footnote.ts`). */
+export function richInlinePresentationHasFootnotes(presentation:RichInlinePresentation):boolean {
+ const metadata=owned.get(presentation);requireValue(metadata,"presentation identity is not owned");return metadata.footnotes;
 }
 /** Whether the compiled catalog includes the exact ruby V1 extension format (`ruby.ts`). */
 export function richInlinePresentationHasRuby(presentation:RichInlinePresentation):boolean {

@@ -19,6 +19,7 @@ import {createRichToolbarV4} from "../../breditor-experimental-rich-content/src/
 import {createSelectionRichToolbarV1} from "../../breditor-experimental-rich-content/src/selection_toolbar.js";
 import {createFormattingProductivityToolbar} from "../../breditor-experimental-rich-content/src/formatting_productivity.js";
 import {rubyControls} from "../../breditor-experimental-rich-content/src/ruby.js";
+import {footnoteControls} from "../../breditor-experimental-rich-content/src/footnote.js";
 import {createStandardRichInlinePresentationV1} from "../../breditor-experimental-rich-content/src/standard_inline_v1.js";
 import {defaultSharedToolbar} from "../../breditor-collaboration/src/toolbar.js";
 import {richImageUrlControlSpec} from "../../breditor-experimental-rich-content/src/image_url_control.js";
@@ -63,7 +64,7 @@ const presentation=()=>createStandardRichInlinePresentationV1(catalogJson);
 const toolbars:readonly [string,readonly Presentation[]][]=[
  ["default",defaultToolbar],["V1",createStandardRichToolbarV1(owner(1),presentation())],["V2",createStructuralRichToolbarV2(owner(2),presentation())],
  ["V3",createLayoutRichToolbarV3(owner(3),presentation())],["V4",createRichToolbarV4(owner(4),presentation())],["selection",createSelectionRichToolbarV1(owner(4),presentation())],
- ["productivity",createFormattingProductivityToolbar(owner(4),presentation(),{caseChange:{}})],["ruby",rubyControls(owner(4),true)],["shared",defaultSharedToolbar as unknown as readonly Presentation[]],
+ ["productivity",createFormattingProductivityToolbar(owner(4),presentation(),{caseChange:{}})],["ruby",rubyControls(owner(4),true)],["footnote",footnoteControls(owner(4),true)],["shared",defaultSharedToolbar as unknown as readonly Presentation[]],
  // Opt-in "Image from URL" form (added to the standard local and shared toolbars by the `imageUrl` option).
  ["image-url",[richImageUrlControlSpec({check(){},insert:async()=>undefined,announce(){},report(){},ui:()=>defaultRichUi})]],
  // Opt-in emoji picker (docs/EMOJI.md).
@@ -80,7 +81,7 @@ describe("shipped UI translations",()=>{
  it("covers the toolbars this contract measures",()=>{
   for(const [name,list] of toolbars)expect(list.length,name).toBeGreaterThan(0);
   const ids=new Set(toolbars.flatMap(([,list])=>list.map(control=>control.id)));
-  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","add-caption"])expect(ids.has(id),id).toBe(true);
+  for(const id of ["bold","link","block-alignment","list-numbering","bookmark","case-title","format-painter","ruby","footnote","remove-footnote","add-caption"])expect(ids.has(id),id).toBe(true);
  });
  for(const [lang,ui,direction] of shipped)describe(lang,()=>{
   it("names its chrome language and direction and validates",()=>{

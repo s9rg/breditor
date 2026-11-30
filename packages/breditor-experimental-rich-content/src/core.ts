@@ -180,6 +180,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsMentions?():boolean;
   /** The owner's profile includes the opt-in ruby V1 extension (`breditor-ruby/ruby`); any rich language. */
   supportsRubyAnnotations?():boolean;
+  /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`); any rich language. */
+  supportsFootnotes?():boolean;
   /** Native `replaceTriggerThen` (slash commands as one Undo step); an older owner may omit it. */
   supportsTriggerComposite?():boolean;
   /** Native `commandGroup` (several commands as one Undo step); an older owner may omit it. */

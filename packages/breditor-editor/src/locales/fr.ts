@@ -392,6 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Saut de page",
  printPreviewLabel:"Aperçu avant impression : les limites de page sont approximatives",
+ footnotesLabel:"Notes de bas de page",footnoteReferenceLabel:"Note {number}",footnoteBackLabel:"Retour à l’appel de note {number}",
  tableScrollRegion:"Tableau {number}",
  tableScrollLeft:"Faire défiler le tableau {number} vers la gauche",
  tableScrollRight:"Faire défiler le tableau {number} vers la droite",
@@ -695,6 +696,8 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Supprimer l’élément"},
  "ruby":{label:"Ruby",mixedHint:"Ruby mixte : l’application définit une seule lecture pour toute la sélection.",fields:{annotation:{label:"Texte ruby"}}},
  "remove-ruby":{label:"Supprimer le ruby"},
+ "footnote":{label:"Note de bas de page",fields:{text:{label:"Texte de la note"}}},
+ "remove-footnote":{label:"Supprimer la note de bas de page"},
  "image-url":{label:"Image depuis une URL",fields:{url:{label:"Adresse de l’image"},presentation:{label:"Description de l’image",options:{description:"Décrire l’image",decorative:"Décorative (sans description)"}},alt:{label:"Texte alternatif"}}},
 };
 
@@ -713,6 +716,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "details":{label:"Section réductible",keywords:["détails","résumé","réductible","replier","déplier","accordéon"]},
  "page-break":{label:"Saut de page",keywords:["page","saut","impression","nouvelle page"]},
  "image-url":{label:"Image depuis une URL",keywords:["image", "photo", "url", "web", "lien", "adresse"]},
+ "footnote":{label:"Note de bas de page",keywords:["note", "note de bas de page", "référence", "reference", "citation", "footnote"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

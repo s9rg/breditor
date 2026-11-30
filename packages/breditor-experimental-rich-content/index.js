@@ -9,6 +9,9 @@ import {encodeMentionIntent} from "./dist/browser/mention.js";
 import {isRichRubyDeclaration} from "./dist/browser/ruby.js";
 /** Owners whose profile declares the exact ruby V1 extension (interchange capability). */
 const rubyOwners=new WeakSet();
+import {isRichFootnoteDeclaration} from "./dist/browser/footnote.js";
+/** Owners whose profile declares the exact footnote V1 extension (interchange capability). */
+const footnoteOwners=new WeakSet();
 import {encodeSetBookmarkIntent,encodeRenameBookmarkIntent} from "./dist/browser/bookmark.js";
 import {parseRichSearchMetadata} from "./dist/browser/search_metadata.js";
 import {parseRichWritingTools} from "./dist/browser/writing_tools_metadata.js";
@@ -30,6 +33,8 @@ export {RichMentionMenus,richMentionFeedSpec,requireRichMentionFeeds,requireRich
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,requireRichMention} from "./dist/browser/mention.js";
 export {richRubyExtensionName,richRubyFormat,richRubyAnnotationProperty,richRubyAnnotationMaxBytes,richRubyClass,richRubyStyles,richRubyBootstrapExtensionV1,richRubySharedExtensionV1,withRichRubyBootstrapV1,withRichRubySharedConfigurationV1,isRichRubyAnnotation,isRichRubyDeclaration,rubyAnnotationOf,rubyFormat,groupRubyRuns,createRubyElement,rubyGroupAt,rubyControls,rubyCommand,rubyToolbarControls} from "./dist/browser/ruby.js";
+export {richFootnoteExtensionName,richFootnoteFormat,richFootnoteIdProperty,richFootnoteTextProperty,richFootnoteIdMaxBytes,richFootnoteTextMaxBytes,richFootnoteRefClass,richFootnotesClass,richFootnoteIdPrefix,richFootnoteRefIdPrefix,richFootnoteBootstrapExtensionV1,richFootnoteSharedExtensionV1,withRichFootnoteBootstrapV1,withRichFootnoteSharedConfigurationV1,isRichFootnoteId,isRichFootnoteText,isRichFootnoteDeclaration,footnoteOf,footnoteFormat,groupFootnoteRuns,hasFootnoteRuns,footnoteReferences,createFootnoteMarker,createFootnotesSection,placeFootnotesSection,richFootnoteStyles,graphemeBefore,footnoteAt,footnoteControls,footnoteCommand,footnoteFormOpener,footnoteToolbarControls} from "./dist/browser/footnote.js";
+export {richInlinePresentationHasFootnotes} from "./dist/browser/inline_presentation.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
 export {mountRichSelectionToolbar,mountRichContextMenu,richSelectionToolbarDefaults,richContextMenuDefaults,richContextUiStyles} from "./dist/browser/context_ui.js";
 export {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBalloonBlockLayout,richMenuBarDefaults,richFloatingMenuDefaults,richEditorShellStyles} from "./dist/browser/editor_shell.js";
@@ -186,9 +191,9 @@ export function compileStandardRichProfileV4(wasm,bootstrapJson){
 }
 
 class RichCoreProfile {
-  #raw; #descriptor; #ruby;
-  constructor(raw, descriptor) { this.#raw = raw; this.#descriptor = JSON.stringify(descriptor); try{this.#ruby=(JSON.parse(read(raw.inlineCatalogJson())).formats??[]).some(format=>isRichRubyDeclaration(format));}catch{this.#ruby=false;} }
-  #own(editor){if(this.#ruby)rubyOwners.add(editor);return editor;}
+  #raw; #descriptor; #ruby; #footnotes;
+  constructor(raw, descriptor) { this.#raw = raw; this.#descriptor = JSON.stringify(descriptor); try{const formats=JSON.parse(read(raw.inlineCatalogJson())).formats??[];this.#ruby=formats.some(format=>isRichRubyDeclaration(format));this.#footnotes=formats.some(format=>isRichFootnoteDeclaration(format));}catch{this.#ruby=false;this.#footnotes=false;} }
+  #own(editor){if(this.#ruby)rubyOwners.add(editor);if(this.#footnotes)footnoteOwners.add(editor);return editor;}
   #live() { if (!this.#raw) throw new RichCommandError("breditor_rich.disposed", "The rich profile is disposed"); return this.#raw; }
   descriptor() { this.#live(); return JSON.parse(this.#descriptor); }
   supportsPlaceholder(){return this.#live().placeholderVersion?.()==="1";}
@@ -366,6 +371,8 @@ class RichCoreEditor {
   supportsDetails(){const raw=this.#live();return this.#language===4&&typeof raw.detailsVersion==="function"&&raw.detailsVersion()==="1";}
   /** The owner's profile includes the opt-in ruby V1 extension (`breditor-ruby/ruby`). */
   supportsRubyAnnotations(){this.#live();return rubyOwners.has(this);}
+  /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`). */
+  supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return this.#language===4&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}

@@ -39,6 +39,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  imageResizePreview:"{width} × {height} بكسل (معاينة)",imageResizeBadge:"{width} × {height}",
  // Candidate rich V4 page breaks and the print preview (separate block).
  pageBreakLabel:"فاصل صفحة",printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
+ footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",
  tableScrollRegion:"الجدول {number}",tableScrollLeft:"تمرير الجدول {number} إلى اليسار",tableScrollRight:"تمرير الجدول {number} إلى اليمين",
  taskCheckFallbackLabel:"مهمة مكتملة",
  // AI and language tools (separate block).
