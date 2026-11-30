@@ -18,6 +18,11 @@ pub use store::{
     AssetStoreBackup, MAX_SERVER_ASSET_BACKUP_BYTES,
 };
 pub(crate) use store::{AssetBackupStream, admit_asset_file};
+#[cfg(feature = "server")]
+pub use store::{
+    AssetRetentionCandidate, AssetRetentionPolicy, AssetRetentionRefusal, AssetRetentionReport,
+    MAX_ASSET_RETENTION_DELETIONS, MAX_ASSET_RETENTION_PINS,
+};
 pub(crate) use types::key as asset_key;
 pub use types::{AssetInfo, AssetReceipt, RasterMime, StoredAsset};
 
@@ -27,7 +32,8 @@ pub const MAX_ASSET_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_PIXELS: u64 = 32_000_000;
 /// Maximum width or height.
 pub const MAX_DIMENSION: u32 = 16_384;
-/// Reference room payload budget. No implicit asset/history garbage collection occurs.
+/// Reference room payload budget. No implicit asset/history garbage collection occurs; see
+/// `AssetRetentionPolicy` (server feature) for the explicit, opt-in unreferenced-raster sweep.
 pub const MAX_STORED_BYTES: u64 = 256 * 1024 * 1024;
 /// Reference room asset count budget.
 pub const MAX_ASSETS: usize = 1024;

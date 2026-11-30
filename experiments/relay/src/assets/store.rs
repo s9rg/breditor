@@ -1,5 +1,6 @@
 //! Exclusively locked immutable files. A synced final hard link publishes one complete asset;
-//! uncertainty fences writes until reopen. No asset deletion is inferred from document state.
+//! uncertainty fences writes until reopen. No asset deletion is inferred from document state:
+//! only the explicit retention sweep removes files, from a caller-proved retained set.
 use super::{AssetInfo, AssetReceipt, PreparedAsset, StoredAsset, record, types::key};
 use crate::{Error, Result, credentials};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ mod backup;
 pub(crate) use backup::{AssetBackupStream, admit_asset_file};
 #[cfg(feature = "server")]
 mod pending_upload;
+#[cfg(feature = "server")]
+mod retention;
 pub use backup::{
     AssetBackupIdentity, AssetBackupInfo, AssetRecoveryPolicy, AssetRestore, AssetRestoreProgress,
     AssetStoreBackup, MAX_SERVER_ASSET_BACKUP_BYTES,
@@ -21,6 +24,11 @@ pub use backup::{
 pub(crate) use pending_upload::MAX_STAGE_BYTES;
 #[cfg(feature = "server")]
 pub use pending_upload::PendingRasterUpload;
+#[cfg(feature = "server")]
+pub use retention::{
+    AssetRetentionCandidate, AssetRetentionPolicy, AssetRetentionRefusal, AssetRetentionReport,
+    MAX_ASSET_RETENTION_DELETIONS, MAX_ASSET_RETENTION_PINS,
+};
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -46,6 +54,8 @@ pub struct AssetStore {
     entries: BTreeMap<String, AssetInfo>,
     bytes: u64,
     poisoned: bool,
+    #[cfg(feature = "server")]
+    record_admissions: bool,
 }
 fn private_options() -> OpenOptions {
     let mut o = OpenOptions::new();
@@ -207,7 +217,16 @@ impl AssetStore {
         if !garbage.is_empty() {
             sync_directory(&root)?;
         }
-        Ok(Self { root, binding: binding.into(), lock, entries, bytes, poisoned: false })
+        Ok(Self {
+            root,
+            binding: binding.into(),
+            lock,
+            entries,
+            bytes,
+            poisoned: false,
+            #[cfg(feature = "server")]
+            record_admissions: false,
+        })
     }
 
     pub(crate) fn initialize_empty_with_lock(
@@ -311,6 +330,8 @@ impl AssetStore {
             if existing.info != prepared.info {
                 return Err(Error::Contract("immutable asset metadata conflict"));
             }
+            #[cfg(feature = "server")]
+            self.touch_admission(&prepared.info.asset)?;
             return Ok(AssetReceipt::new(existing.info, true));
         }
         if self.entries.len() >= super::MAX_ASSETS

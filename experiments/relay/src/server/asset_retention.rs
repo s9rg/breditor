@@ -1,0 +1,153 @@
+//! Host-only unreferenced-raster retention for an original single-file room and its raster store.
+//!
+//! The retained set is the room's complete conservative server inventory: native causal history
+//! (deleted, losing, undone and Redo bindings), server effects, and every complete retained packet
+//! (versions, proposals, revisions and abandoned preparations). A Pending inventory, an opaque
+//! reference without a current canonical mapping, or a log-generation room refuses before any
+//! file is touched. The inventory read and every removal run under one room-then-assets
+//! transaction, so no upload, edit or capture can interleave with a sweep.
+use super::{
+    Authentication, Host, RasterWorkerMonitor, ServerRecoveryAssetProvider, assets, create_host,
+    raster_worker, routes,
+};
+use crate::{
+    Error, Result, Room, ServerAssetReferenceOutcome,
+    assets::{
+        AssetRetentionPolicy, AssetRetentionRefusal, AssetRetentionReport, AssetStore, asset_key,
+    },
+};
+use axum::Router;
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::SystemTime};
+#[cfg(test)]
+mod tests;
+
+/// Sweep `store` against everything `room` can still recover. Host-only: no account capability.
+/// With `policy.delete` false this is a dry run that reports candidates and changes nothing.
+/// Opaque native asset IDs need `provider` to map them to canonical keys; any unmapped one
+/// refuses the whole sweep. [`super::ContentAddressedServerAssets`] maps none.
+/// # Errors
+/// Rejects mismatched bindings, generation-backed or uncertain logs, invalid policies, provider
+/// failures and storage errors. An error after the first removal fences the store until reopen.
+pub fn sweep_unreferenced_room_assets(
+    room: &mut Room,
+    store: &mut AssetStore,
+    provider: &dyn ServerRecoveryAssetProvider,
+    policy: &AssetRetentionPolicy,
+    now: SystemTime,
+) -> Result<AssetRetentionReport> {
+    sweep_room(room, store, provider, policy, now, &mut |_| Ok(()))
+}
+
+pub(super) fn sweep_room(
+    room: &mut Room,
+    store: &mut AssetStore,
+    provider: &dyn ServerRecoveryAssetProvider,
+    policy: &AssetRetentionPolicy,
+    now: SystemTime,
+    before_removal: &mut dyn FnMut(&str) -> Result<()>,
+) -> Result<AssetRetentionReport> {
+    policy.validate()?;
+    if room.asset_binding() != store.binding() {
+        return Err(Error::Contract("asset store room binding"));
+    }
+    let owner = room.owner_principal().to_owned();
+    // Original single-file logs only: a generation room refuses this read.
+    let read = room.retained_asset_references(&owner)?;
+    let ServerAssetReferenceOutcome::Ready { references } = read.outcome else {
+        return Ok(AssetRetentionReport::refused(
+            policy,
+            now,
+            store,
+            AssetRetentionRefusal::ReferencesPending,
+        ));
+    };
+    let guard =
+        || provider.check().map_err(|_| Error::Contract("asset retention provider guard refused"));
+    guard()?;
+    let mut retained = BTreeSet::new();
+    for reference in &references {
+        // Match the recovery readers: a canonical content ID is never remapped.
+        let target = if asset_key(&reference.asset).is_ok() {
+            Some(reference.asset.clone())
+        } else {
+            provider
+                .resolve(reference)
+                .map_err(|_| Error::Contract("asset retention provider resolution refused"))?
+        };
+        let Some(target) = target else {
+            return Ok(AssetRetentionReport::refused(
+                policy,
+                now,
+                store,
+                AssetRetentionRefusal::UnresolvedReference,
+            ));
+        };
+        asset_key(&target)?;
+        retained.insert(target);
+    }
+    guard()?;
+    store.sweep_unreferenced_with(&retained, policy, now, before_removal)
+}
+
+/// Private host capability for retention sweeps on a live original room. Not a network route.
+#[derive(Clone)]
+pub struct AssetRetentionHandle {
+    host: Host,
+}
+
+/// Build the ordinary authenticated raster router with a private retention handle. Duplicate
+/// uploads refresh the asset's admission time so the grace period covers re-uploaded bytes.
+/// `isolated_raster` selects the supervised raster worker executable, as in
+/// [`super::router_with_observed_isolated_assets`]. No network endpoint is added.
+/// # Errors
+/// Rejects a store bound to another room and a worker path that is not absolute.
+pub fn router_with_asset_retention(
+    room: Room,
+    authentication: Authentication,
+    mut store: AssetStore,
+    isolated_raster: Option<PathBuf>,
+) -> Result<(Router, AssetRetentionHandle, Option<RasterWorkerMonitor>)> {
+    if room.asset_binding() != store.binding() {
+        return Err(Error::Contract("asset store room binding"));
+    }
+    store.record_admissions();
+    let mut host = create_host(room, authentication, Some(store));
+    let monitor = match isolated_raster {
+        Some(executable) => {
+            let worker = raster_worker::Worker::new(executable)?;
+            let monitor = worker.monitor();
+            host.asset_operations = Arc::new(assets::Operations::new(Some(worker)));
+            Some(monitor.with_transfer_slots(host.asset_operations.transfer_slots()))
+        }
+        None => None,
+    };
+    Ok((routes(host.clone()), AssetRetentionHandle { host }, monitor))
+}
+
+impl AssetRetentionHandle {
+    /// Run one sweep inside the room's serialized transaction, after the room lock and before
+    /// the raster lock, like backup capture. Uploads and edits wait until it finishes.
+    /// Dropping the future does not cancel an already running blocking sweep.
+    /// # Errors
+    /// As [`sweep_unreferenced_room_assets`].
+    pub async fn sweep(
+        &self,
+        provider: Arc<dyn ServerRecoveryAssetProvider>,
+        policy: AssetRetentionPolicy,
+        now: SystemTime,
+    ) -> Result<AssetRetentionReport> {
+        let store =
+            self.host.assets.clone().ok_or(Error::Contract("asset retention store absent"))?;
+        let report = self
+            .host
+            .transaction(move |room| {
+                let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
+                sweep_unreferenced_room_assets(room, &mut store, provider.as_ref(), &policy, now)
+            })
+            .await?;
+        if !report.deleted.is_empty() {
+            self.host.assets_changed.send_modify(|n| *n = n.wrapping_add(1));
+        }
+        Ok(report)
+    }
+}

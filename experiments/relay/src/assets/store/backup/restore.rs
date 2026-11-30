@@ -212,6 +212,8 @@ impl AssetRestore {
             entries,
             bytes: self.identity.bytes,
             poisoned: false,
+            #[cfg(feature = "server")]
+            record_admissions: false,
         })
     }
 }
