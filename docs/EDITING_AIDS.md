@@ -93,9 +93,19 @@ suspended during IME composition and resumes at `compositionend`.
 the editable surface; give the container a width and height, for example a
 sticky sidebar. It paints one empty box per rendered block
 (`.breditor-minimap-block` with `data-minimap-kind` = `text`, `heading`,
-`container`, `table`, `image`, `rule` or `atom`) scaled to fit the container,
-plus a viewport indicator (`.breditor-minimap-viewport`, with `data-view-top`
-and `data-view-bottom` in surface pixels) for the visible part of the editor.
+`container`, `table`, `image`, `rule` or `atom`) scaled to the container
+width, plus a viewport indicator (`.breditor-minimap-viewport`, with
+`data-view-top` and `data-view-bottom` in surface pixels) for the visible part
+of the editor.
+
+Scaling by width keeps a long document legible instead of shrinking it to fit
+the container height. When the scaled document is taller than the container,
+the overview scrolls with the editor: it is offset in proportion to the
+editor's scroll position (`data-minimap-offset` on the root, in container
+pixels), so its top meets the container top at the start of the document and
+its bottom meets the container bottom at the end. The scale is capped so the
+indicator is at most half the container height; a document shorter than two
+editor viewports is therefore fitted whole.
 
 | Minimap option | Default | Meaning |
 | --- | --- | --- |
@@ -109,10 +119,19 @@ contenteditable regions, images or focusable elements from the document, so
 nothing in it can clash with document ids, be selected, be found by search, or
 be read twice by a screen reader. DOM changes (local typing, peer frames,
 resizes) rebuild it at most once per 100 ms on an animation frame; scrolling
-only moves the indicator. A primary-button press outside the indicator centers
-the viewport there; dragging (also from inside the indicator) scrolls
-continuously, with pointer capture. The press is default-prevented, so focus,
+only moves the indicator (and the overview offset). A primary-button press
+outside the indicator centers the viewport on the content under the pointer;
+dragging (also from inside the indicator) scrolls continuously, with pointer
+capture, and keeps the indicator at the same distance from the pointer while
+the overview scrolls beneath it. The press is default-prevented, so focus,
 the caret and the selection stay in the editor.
+
+A drag ends on release, cancel, loss of pointer capture, hiding and disposal,
+and when its pointer moves over the minimap with no button held. While the
+dragging pointer holds capture, a press from another pointer is ignored. A
+drag without capture (the browser refused it) can miss its release outside the
+minimap; the next press, from any pointer, ends that stale drag and starts a
+new one.
 
 The minimap is pointer-only and deliberately not focusable: everything it does
 is available from the keyboard already, because moving the caret
@@ -176,18 +195,21 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
 
 ## Tests
 
-- `packages/breditor-editor/tests/editing_aids.test.ts` (vitest, 9): toggling
+- `packages/breditor-editor/tests/editing_aids.test.ts` (vitest, 11): toggling
   never calls the owner, closes no typing group and leaves the editable DOM,
   view, undo depth and Copy unchanged; labels for every block kind and an
   Arabic catalog; marker kinds, configurable kinds/glyphs, composition and
   limits; option validation; captured shortcuts; toolbar buttons; the focus
   attribute; the minimap's option validation, block boxes and scaling,
+  width scaling with the scrolling overview of a long document and a drag that
+  keeps the indicator under the pointer, stale-drag recovery (a new press or a
+  buttonless move ends it; a captured drag ignores other pointers),
   `aria-hidden` root without text, ids or focus stops, press and drag
   scrolling (including grabbing the indicator), throttled rebuild after DOM
   changes, hiding, `maxBlocks` and disposal, with no owner call, editable DOM,
   view or Copy change.
 - `experiments/rich-browser/editing-aids.spec.mjs` (Chromium, Firefox, WebKit;
-  8 each) over the real Wasm V4 owner: box and label geometry for every block
+  12 each) over the real Wasm V4 owner: box and label geometry for every block
   kind, glyph placement on spaces, no-break spaces and paragraph ends, clicks
   through labels, identical caret/selection traces, documents, undo depth and
   Undo results for one scripted keyboard session with the aids off and fully
@@ -197,7 +219,12 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   `renderStaticDocument` output are identical with and without it; an empty
   accessibility snapshot; the indicator follows page scrolling; click and drag
   scroll the page while focus, selection, document and history stay the same;
-  Enter adds a box; a scrolling surface is detected and driven.
+  Enter adds a box; a scrolling surface is detected and driven; a drag ends on
+  capture loss and hiding; a stale uncaptured drag yields to the next pen press
+  and ends on a buttonless move while a captured drag ignores another pointer;
+  a 12000px document is scaled to the minimap width, its overview scrolls so
+  its ends meet the minimap's, and a drag keeps the indicator under the
+  pointer.
 - `experiments/shared-browser/editing-aids.spec.mjs` (Chromium, Firefox,
   WebKit; 3 each) over two real shared V4 writers: toggling on one writer
   produces no frame, revision or history change and leaves the peer's DOM

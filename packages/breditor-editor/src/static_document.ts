@@ -20,10 +20,11 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStylesWithin,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
+import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
@@ -66,6 +67,12 @@ export interface StaticRenderOptions {
  /** Accessible label of V4 page-break elements (default the English catalog `pageBreakLabel`, "Page break"). */
  pageBreakLabel?:string;
  /**
+  * Accessible label of a task checkbox whose task text is empty (default the English catalog
+  * `taskCheckFallbackLabel`, "Task completed"). Other task checkboxes are named by their task text, cut to
+  * `RICH_TASK_LABEL_MAX_CODE_POINTS` (120) code points exactly as the live renderer does.
+  */
+ taskCheckFallbackLabel?:string;
+ /**
   * Print/export mode (default off, output unchanged). `true` or bounded `RichPrintOptions` including an
   * optional running header and page counters. The wrapper starts with a `<style data-breditor-print>`
   * holding `richPrintStyles` for that layout (fragments carry no stylesheet; hosts add `richPrintStyles`
@@ -94,7 +101,9 @@ export interface StaticRenderOptions {
   * `mentionPresentation` option (display text, title, class tokens, `data-mention-host-*`). The chip
   * text stays the stored `@label`; display text adds `data-mention-display` and wraps the stored
   * pieces in `<span data-mention-text>`, and the wrapper then carries a
-  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` (fragments carry no stylesheet).
+  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` scoped to the
+  * `.breditor-rich-surface[data-breditor-static]` wrapper (inside `:where()`, so specificity is unchanged),
+  * so it cannot style chips or other content outside a static surface (fragments carry no stylesheet).
   * A hook that throws or returns an invalid value leaves that chip at its default output.
   */
  mentionPresentation?:RichMentionRenderer;
@@ -121,6 +130,15 @@ export class StaticDocumentError extends Error {
 
 /** Wrapper attributes shared by the vanilla string and the React component. */
 export const staticSurfaceClass="breditor-rich-surface";
+/**
+ * `richMentionDisplayStyles` with every selector starting at the static surface wrapper
+ * (`renderStaticDocument` and the framework components), so the `<style data-breditor-mentions>` a full
+ * static document carries only restyles chips inside a static surface: never a live editor's chips, a
+ * fragment the host placed elsewhere, or other `.breditor-mention` content on the host page. The scope is
+ * inside `:where()`, so the rules keep the specificity of the unscoped sheet and host overrides still win
+ * as before. The declarations are unchanged. Module-private: not part of the `./static` route.
+ */
+const staticMentionDisplayStyles=richMentionDisplayStylesWithin(`:where(.${staticSurfaceClass}[data-breditor-static]) `);
 /** Include this stylesheet with fragment output or apply an equivalent host theme. */
 export const staticCodeHighlightingStyles=Object.entries(codeSyntaxPalette).map(([kind,color])=>
  `[data-breditor-code-token="${kind}"]{color:var(--breditor-code-${kind},${color})}`
@@ -138,7 +156,12 @@ export function renderStaticDocumentWithReport(document:unknown,options:StaticRe
  return {...rendered,html:`<div class="${staticSurfaceClass}" data-breditor-rich="" data-breditor-static="">${rendered.html}</div>`};
 }
 
-/** @internal Render the same contents and styles into a framework-owned wrapper. */
+/**
+ * @internal Render the same contents and styles into a framework-owned wrapper. The caller must place
+ * the markup inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`:
+ * the embedded mention display stylesheet is scoped to that wrapper, so without it decorated chips show
+ * no display text and their stored `@label` stays `aria-hidden`.
+ */
 export function renderStaticDocumentContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):string {
  return renderContents(document,options,true).html;
 }
@@ -155,6 +178,9 @@ function staticStyleNonce(nonce:unknown):string {
  * from the `breditor-static-html` policy when the realm enforces Trusted Types, otherwise as the same
  * string (server rendering, older engines, or a host policy that refuses the name and handles strings
  * with its own `default` policy). In a browser, `nonce` defaults to `<meta property="csp-nonce">`.
+ * Insert it inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`,
+ * the wrapper `renderStaticDocument` emits: the embedded mention display stylesheet is scoped to it, so
+ * outside it decorated chips show no display text and their stored `@label` stays `aria-hidden`.
  */
 export function renderStaticDocumentTrustedContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):StaticTrustedHtml|string {
  // An empty explicit nonce means "none given", like the live stylesheets: the meta carrier still applies.
@@ -173,7 +199,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
   options.legalListNumbering===true?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
-  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${richMentionDisplayStyles}</style>`:"",
+  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }
@@ -383,7 +409,7 @@ class Renderer {
  readonly hiddenTables:string[]=[];
  readonly inactiveMerges:{table:string;merge:string;reason:StaticMergeConflictReason}[]=[];
  readonly #skip:boolean;readonly #ids:boolean;readonly #resolve:StaticRenderOptions["resolveAsset"];
- readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;
+ readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #taskFallback:string;
  /** Validated print layout, or undefined when print mode is off. */
  readonly print:RichPrintLayout|undefined;
  #nodes=0;#textBytes=0;#detailsDepth=0;
@@ -409,6 +435,9 @@ class Renderer {
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
   if(typeof label!=="string"||!label.trim()||label.length>512||/[\u0000-\u001F\u007F]/.test(label))throw new TypeError("pageBreakLabel must be a nonempty string of at most 512 characters without control characters");
   this.#pageBreak=label;
+  const fallback=options.taskCheckFallbackLabel??richUiStringsEn.taskCheckFallbackLabel;
+  if(typeof fallback!=="string"||!fallback.trim()||fallback.length>512||/[\u0000-\u001F\u007F]/.test(fallback))throw new TypeError("taskCheckFallbackLabel must be a nonempty string of at most 512 characters without control characters");
+  this.#taskFallback=fallback;
   if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a Boolean");
   this.#legal=options.legalListNumbering===true;
   this.#contentsOptions=contentsOptions(options.tableOfContents);
@@ -717,8 +746,8 @@ class Renderer {
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
-    const lead=node.children[0],label=lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join("").trim():"";
-    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label||"Task completed")}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
+    const lead=node.children[0],label=richTaskCheckLabel(lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join(""):"",this.#taskFallback);
+    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label)}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;

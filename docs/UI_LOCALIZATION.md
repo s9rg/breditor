@@ -321,6 +321,18 @@ scroll buttons with `tableScrollRegion` ("Table {number}"), `tableScrollLeft` an
 `tableScrollRight` ("Scroll table {number} left/right"). The direction words are
 physical, matching the arrow glyphs, and stay the same under RTL chrome.
 
+## Task checkboxes
+
+A task checkbox is named by its task text, which is document content and is
+never translated; a name longer than 120 code points is cut with `…` on a
+grapheme cluster boundary (`RICH_TASK_LABEL_MAX_CODE_POINTS`), so an emoji
+sequence, a flag or a letter with combining marks is never split. Only a task
+with no text uses the catalog: `taskCheckFallbackLabel` ("Task completed"; the
+shipped catalogs translate it, for example "Aufgabe erledigt" in `uiDe`). The
+static renderer cannot read a
+live catalog, so pass the same string as its `taskCheckFallbackLabel` option to
+keep the two outputs identical (see [STATIC_RENDERING.md](STATIC_RENDERING.md)).
+
 ## Editing aids
 
 The show-blocks labels and the two editing-aid toggle buttons read `aid*` keys
@@ -377,3 +389,20 @@ a leave in one announcement are joined with `panelSentences`. The roster
 defaults to the editor's `uiLocale()`. `{name}` and `{section}` are isolated in
 `<bdi>` under a catalog direction. Their English defaults are new keys; existing
 keys and defaults are unchanged.
+
+## Emoji
+
+The opt-in emoji tools ([Emoji](EMOJI.md)) add a separate string block
+(`ui_locale_emoji.ts`): the `:` menu's `emojiLabel`, `emojiLoading`,
+`emojiCountOne`, `emojiCount` (`{count}`) and `emojiEmpty` (also the picker's
+status line), the picker's `emojiSearch`, `emojiCategory`, `emojiAll`,
+`emojiGrid` and `emojiSkinTone`, the tone names `emojiToneDefault`,
+`emojiToneLight`, `emojiToneMediumLight`, `emojiToneMedium`,
+`emojiToneMediumDark` and `emojiToneDark`, and the built-in category labels
+`emojiCategoryRecent`, `emojiCategorySmileys`, `emojiCategoryPeople`,
+`emojiCategoryAnimals`, `emojiCategoryFood`, `emojiCategoryTravel`,
+`emojiCategoryActivities`, `emojiCategoryObjects`, `emojiCategorySymbols` and
+`emojiCategoryFlags`. The picker control label is `controls.emoji.label`. Emoji
+names are data, not chrome: localize them with
+`createEmojiCatalog({dataset, names})`. Their English defaults are new keys;
+existing keys and defaults are unchanged.

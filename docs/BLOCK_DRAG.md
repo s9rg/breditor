@@ -81,9 +81,37 @@ A native refusal is reported as `onReject({reason: "native"})`. Unlike the share
 editor, the local `RichDomEditor.execute` throws the refusal to its caller instead of
 reporting it to `onError`, so the handle catches it and only announces it.
 
+## Multi-block moves
+
+When the selection spans several sibling blocks, the handle on any of them, keyboard
+pick-up and Alt+Shift+Arrow move the whole contiguous range (see
+[SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md#multi-block-moves) for how the range is chosen
+and refused). Locally the range is published as one guarded native command group:
+
+```ts
+{kind: "commandGroup", data: {commands: [
+  {kind: "moveBlock", data: {block: "a", parent: null, before: "c"}},
+  {kind: "moveBlock", data: {block: "b", parent: null, before: "c"}},
+]}}
+```
+
+No new Rust action was added. `commandGroup` already admits `moveBlock` steps
+(`crates/breditor-wasm/src/rich_editor/command/command_group.rs`): each step is the ordinary
+`MoveBlock` against the document left by the previous step, and the group is committed as
+one exact history unit only if every step succeeds, so a late refusal publishes nothing.
+One accepted range move is one Undo step that restores the exact previous tree, IDs and
+selection. A range move needs `editor.supportsCommandGroup()`; on an owner without it the
+handle carries one block at a time, exactly as before.
+
+## Touch and pen
+
+The handle also works with touch and pen through Pointer Events. See
+[SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md#touch-and-pen). A touch drop sends the same
+single `moveBlock` (or range `commandGroup`) as a mouse drop.
+
 ## Not covered
 
 The same limits as the shared handle apply: no drag between editors or from outside the
-editor, no multi-block moves, no auto-scroll.
+editor.
 
 Dragging selected inline text is separate and always on. See [INLINE_DRAG.md](INLINE_DRAG.md).

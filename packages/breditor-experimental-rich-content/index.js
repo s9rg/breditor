@@ -21,7 +21,7 @@ export {mountRichTableColumnResize,richTableColumnResizeCommit,clampRichTableCol
 export {mountRichImageResize,richImageResizeCommit,clampRichImageDimension,scaleRichImageSize,richImageResizeStyles,RICH_IMAGE_SIZE_MIN,RICH_IMAGE_SIZE_MAX} from "./dist/browser/image_resize.js";
 export {createRichSlashCommands,filterRichSlashItems,standardRichSlashPicks} from "./dist/browser/slash_command_items.js";
 export {mountRichBlockDrag,mountRichBlockDragPort,richBlockDragStyles} from "./dist/browser/block_drag.js";
-export {resolveRichBlockMove,resolveRichBlockStep,richBlockDropTargets,richHandleBlock,richSelectionBlock,isMovableBlock} from "./dist/browser/block_move.js";
+export {resolveRichBlockMove,resolveRichBlockStep,resolveRichBlockRangeMove,resolveRichBlockRangeStep,richBlockDropTargets,richBlockRangeDropTargets,richHandleBlock,richHandleBlocks,richSelectionBlock,richSelectionBlocks,isMovableBlock,RICH_BLOCK_RANGE_MAX} from "./dist/browser/block_move.js";
 export {mountRichTextDragPort,resolveRichTextDrop,richTextDropRuns,richMentionUnits,snapRichTextDropSource,snapRichTextDropTarget,richTextDropPoint,richTextDropEffect,richTextDragStyles} from "./dist/browser/text_drag.js";
 export {mountRichSlashCommands} from "./dist/browser/slash_command_session.js";
 export {RichSuggestionSession} from "./dist/browser/suggestion_session.js";
@@ -424,3 +424,5 @@ class RichCoreEditor {
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";
 export {richUiPanelStringsEn,richUiNoticeCodes} from "./dist/browser/ui_locale.js";
 export {richRestrictedEditingStyles,applyRestrictedPresentation} from "./dist/browser/render.js";
+// Opt-in emoji autocomplete, shortcode rule and picker (docs/EMOJI.md). Built-in data ships separately (@breditor/editor/emoji-data).
+export {createRichEmojiCatalog,applyRichEmojiSkinTone,readRichEmojiRecent,recordRichEmojiRecent,readRichEmojiSkinTone,requireRichEmojiSkinTone,requireRichEmojiCatalog,isRichEmojiText,richEmojiNameShortcode,richGraphemeCount,richEmojiSkinTones,richEmojiBuiltInCategories,RICH_EMOJI_MAX_CATEGORIES,RICH_EMOJI_MAX_ENTRIES,RICH_EMOJI_MAX_RECENT,mountRichEmojiSuggestions,mountRichEmojiSuggestionSession,mountRichEmojiShortcodes,mountRichEmojiShortcodeRule,richEmojiReplacementCommand,richTextHasCodeAt,richEmojiTrigger,richEmojiShortcodeRuleId,mountRichEmojiPicker,richEmojiControlSpec,createRichEmojiToolbar,richEmojiCategoryLabel,richEmojiControlId,richEmojiPickerStyles,richEmojiUiStringsEn,richEmojiCategoryUiKeys,richEmojiToneUiKeys} from "./dist/browser/index.js";

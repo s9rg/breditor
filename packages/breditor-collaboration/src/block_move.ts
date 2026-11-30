@@ -2,7 +2,7 @@
 // local rich editor; this module only lowers its retained-ID placement to the shared `move_block`
 // command. Rust `move_block` remains the final grammar authority and applies one retained-ID placement
 // in one staged native group; nothing here copies, deletes or edits DOM.
-import {isMovableBlock,resolveRichBlockMove,resolveRichBlockStep,richBlockDropTargets,richHandleBlock,richSelectionBlock,type RichBlockDropSide,type RichBlockDropTarget,type RichBlockMovePolicy,type RichBlockMoveRejection,type RichBlockMoveResolution,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
+import {isMovableBlock,resolveRichBlockMove,resolveRichBlockRangeMove,resolveRichBlockRangeStep,resolveRichBlockStep,richBlockDropTargets,richHandleBlock,richSelectionBlock,richSelectionBlocks,type RichBlockDropSide,type RichBlockDropTarget,type RichBlockMovePolicy,type RichBlockMoveRejection,type RichBlockMoveResolution,type RichBlockRangeMoveResolution,type RichPresentationModel} from "@breditor/experimental-rich-content/rendering";
 import type {SharedCommand} from "./types.js";
 
 export type SharedBlockMoveCommand=Extract<SharedCommand,{kind:"move_block"}>;
@@ -36,6 +36,26 @@ export function resolveSharedBlockStep(model:RichPresentationModel,block:string,
 export function sharedBlockDropTargets(model:RichPresentationModel,block:string,policy:SharedBlockMovePolicy="sibling-v1"):readonly (SharedBlockDropTarget&{parent:string|null;before:string|null})[]{
  return richBlockDropTargets(model,block,policy);
 }
+/** A contiguous sibling range lowered to ONE guarded batch of retained-ID `move_block` commands, in
+ * order: one staged native group, one publication and one Undo step. */
+export type SharedBlockRangeMoveResolution=
+ |{readonly kind:"move";readonly commands:readonly SharedBlockMoveCommand[];readonly blocks:readonly string[];readonly parent:string|null;readonly before:string|null}
+ |{readonly kind:"unchanged"}
+ |{readonly kind:"rejected";readonly reason:SharedBlockMoveRejection};
+function sharedRangeResolution(resolution:RichBlockRangeMoveResolution):SharedBlockRangeMoveResolution{
+ if(resolution.kind!=="move")return resolution;
+ return {kind:"move",blocks:resolution.blocks,parent:resolution.parent,before:resolution.before,commands:resolution.moves.map(({block,parent,before})=>({kind:"move_block",data:{block,parent,before}}))};
+}
+/** Resolve one semantic drop target for a contiguous sibling range (for example a selection across blocks). */
+export function resolveSharedBlockRangeMove(model:RichPresentationModel,blocks:readonly string[],target:SharedBlockDropTarget,policy:SharedBlockMovePolicy="sibling-v1"):SharedBlockRangeMoveResolution{
+ return sharedRangeResolution(resolveRichBlockRangeMove(model,blocks,target,policy));
+}
+/** Keyboard sibling step for a contiguous range. */
+export function resolveSharedBlockRangeStep(model:RichPresentationModel,blocks:readonly string[],direction:-1|1):SharedBlockRangeMoveResolution{
+ return sharedRangeResolution(resolveRichBlockRangeStep(model,blocks,direction));
+}
+/** The contiguous sibling range a text selection across several blocks stands for (see `richSelectionBlocks`). */
+export const sharedSelectionBlocks=(model:RichPresentationModel):readonly string[]=>richSelectionBlocks(model);
 /** The block a caret or node selection "means" for whole-block moves: the lead line of a list or
  * task item stands for the item; a grid selection stands for its table. */
 export const sharedSelectionBlock=(model:RichPresentationModel):string|null=>richSelectionBlock(model);

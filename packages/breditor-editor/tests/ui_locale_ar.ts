@@ -32,6 +32,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  blockDragCrossContainer:"يمكن إعادة ترتيب الكتل داخل حاويتها فقط.",blockDragGrammar:"هذه الحاوية لا تقبل هذه الكتلة.",
  blockDragEmptiesSource:"نقل الكتلة الأخيرة سيترك حاويتها فارغة.",blockDragItemLead:"يجب أن يبدأ عنصر القائمة بسطر نصي.",
  blockDragBoundary:"الكتلة عند حافة حاويتها بالفعل.",blockDragNative:"رفض المحرر النقل.",
+ blockDragTooMany:"عدد الكتل أكبر من أن يُنقل دفعة واحدة.",blockDragLabelBlocks:"نقل الكتل ({count})",blockDragDraggingBlocks:"جارٍ سحب الكتل: {count}.",blockDragMovedBlocks:"الكتل المنقولة: {count}.",blockDragPickedUpBlocks:"التُقطت الكتل: {blocks}. المواضع المتاحة: {count}.",
  ...arabicPanelStrings,
  // Image resize handles.
  imageResizeLabel:"تغيير حجم الصورة {index} من {count}",imageResizeValue:"{width} × {height} بكسل",imageResizeOriginal:"{width} × {height} بكسل (الحجم الأصلي)",
@@ -39,6 +40,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  // Candidate rich V4 page breaks and the print preview (separate block).
  pageBreakLabel:"فاصل صفحة",printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
  tableScrollRegion:"الجدول {number}",tableScrollLeft:"تمرير الجدول {number} إلى اليسار",tableScrollRight:"تمرير الجدول {number} إلى اليمين",
+ taskCheckFallbackLabel:"مهمة مكتملة",
  // AI and language tools (separate block).
  aiPanelLabel:"مساعد الكتابة",aiInstructionLabel:"التعليمات",aiScopeLabel:"التطبيق على",
  aiScopeSelection:"النص المحدد",aiScopeBlock:"الكتلة الحالية",aiScopeDocument:"المستند كاملًا",
@@ -100,6 +102,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  presencePeerHere:"{name} موجود هنا",presencePeerEditing:"{name} يحرّر",presencePeerEditingIn:"{name} يحرّر في {section}",
  presencePeerSelecting:"{name} يحدّد",presencePeerSelectingIn:"{name} يحدّد في {section}",presencePeerDocument:"{name} حدّد المستند كله",
  presenceJoined:"انضم {names}.",presenceLeft:"غادر {names}.",presenceMore:"{count} آخرون",
+emojiLabel:"الرموز التعبيرية",emojiLoading:"جارٍ تحميل الرموز التعبيرية…",emojiCountOne:"رمز تعبيري واحد",emojiCount:"الرموز التعبيرية: {count}",emojiEmpty:"لا توجد رموز تعبيرية مطابقة",emojiSearch:"البحث عن رمز تعبيري",emojiCategory:"فئة الرموز التعبيرية",emojiAll:"كل الرموز التعبيرية",emojiGrid:"الرموز التعبيرية",emojiSkinTone:"لون البشرة",emojiToneDefault:"لون البشرة الافتراضي",emojiToneLight:"لون بشرة فاتح",emojiToneMediumLight:"لون بشرة فاتح متوسط",emojiToneMedium:"لون بشرة متوسط",emojiToneMediumDark:"لون بشرة داكن متوسط",emojiToneDark:"لون بشرة داكن",emojiCategoryRecent:"المستخدمة مؤخرًا",emojiCategorySmileys:"الوجوه الضاحكة والمشاعر",emojiCategoryPeople:"الأشخاص والجسم",emojiCategoryAnimals:"الحيوانات والطبيعة",emojiCategoryFood:"الطعام والشراب",emojiCategoryTravel:"السفر والأماكن",emojiCategoryActivities:"الأنشطة",emojiCategoryObjects:"الأشياء",emojiCategorySymbols:"الرموز",emojiCategoryFlags:"الأعلام",
 };
 export const arabicUi:RichUiOptions={
  lang:"ar",direction:"rtl",strings:arabicStrings,notices:arabicNotices,refusals:arabicRefusals,

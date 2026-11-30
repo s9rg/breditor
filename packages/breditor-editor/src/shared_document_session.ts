@@ -14,11 +14,16 @@ import {validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/r
 import type {SharedInitial,SharedSearchInitial,SharedEditorSessionOptions} from "./shared_session.js";
 import {SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery} from "./shared_document_open_error.js";
 export {SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery} from "./shared_document_open_error.js";
+import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,checkWatchdogRelayOptions,type SharedCrashRecoveryOptions,type SharedDocumentRelayFactory} from "./shared_crash_recovery.js";
+import {createSharedDocumentRelaySync,type SharedDocumentRelayOptions} from "@breditor/collaboration";
+import {RecoverableSharedDocumentSessionOwner,type RecoverableSharedDocumentEditorSession,type SharedRecoveryPolicy} from "./shared_crash_recovery_owner.js";
 
 export type SharedDocumentInitial=Extract<SharedInitial,{kind:"resume"|"empty"|"document"|"frame"}>
  |{kind:"documentCheckpoint";checkpointJson:string}
  |{kind:"documentTypingCheckpoint";checkpointJson:string};
 export interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<SharedEditorSessionOptions,"host"|"database"|"room"|"writer"|"configuration"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"onSaveState"> {
+ /** Opt-in crash watchdog (docs/CRASH_RECOVERY.md#shared-editors); `relay` returns document relay options. */
+ crashRecovery?:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>;
  initial?:SharedDocumentInitial;rangeEditing?:"general-v1";
  coreOptions?:Omit<SharedEditorOptions<"document-v1">,"selectionEditing"|"onError"|"searchHistory">;
  onClosing?:(editor:SharedDocumentEditorSession)=>void;
@@ -56,10 +61,17 @@ export interface SharedDocumentEditorSession extends SharedDocumentEditorRecover
  toolbarControls():readonly SharedToolbarControl<"document-v1">[];
  view():SharedDocumentView;state():SharedSaveState;flush():Promise<void>;retrySave():Promise<void>;
 }
+/** Crash retirement of a document owner: never reads the crashed native writer. Not part of the session API. */
+let retireCrashedDocumentEditor:(editor:SharedDocumentEditorSession,keepDom:boolean)=>Promise<SharedSaveState>;
+let releaseCrashedDocumentEditorDom:(editor:SharedDocumentEditorSession)=>void;
 class DocumentSessionOwner implements SharedDocumentEditorSession {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;readonly recovered:boolean;readonly core:SharedRichEditor<"document-v1">;
  #session:SharedPersistentSession<"document-v1">;#dom:SharedDomEditor<"document-v1">;#release:()=>void;#options:Omit<SharedDocumentEditorSessionOptions,"initial">;#controls:readonly SharedToolbarControl<"document-v1">[];
- #phase:"active"|"closing"|"closed"="active";#closing:Promise<void>|undefined;
+ #phase:"active"|"closing"|"closed"="active";#closing:Promise<void>|undefined;#uiReleased=false;
+ static{
+  retireCrashedDocumentEditor=(editor,keepDom)=>{if(!(editor instanceof DocumentSessionOwner))throw new TypeError("Expected a shared document editor session");return editor.#retireCrashed(keepDom);};
+  releaseCrashedDocumentEditorDom=editor=>{if(editor instanceof DocumentSessionOwner)editor.#releaseUi();};
+ }
  constructor(session:SharedPersistentSession<"document-v1">,dom:SharedDomEditor<"document-v1">,release:()=>void,options:Omit<SharedDocumentEditorSessionOptions,"initial">,controls:readonly SharedToolbarControl<"document-v1">[]=[]){this.#controls=Object.freeze([...controls]);this.#session=session;this.#dom=dom;this.#release=release;this.#options=options;this.core=session.core;this.recovered=session.recovered;this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;}
  #active():void{if(this.#phase!=="active")throw Error("The shared document editor is closing or closed");}
  toolbarControls():readonly SharedToolbarControl<"document-v1">[]{return this.#controls;}
@@ -88,19 +100,60 @@ class DocumentSessionOwner implements SharedDocumentEditorSession {
  #retireUi():void{
   if(this.#phase!=="active")return;this.#phase="closing";this.surface.contentEditable="false";
   try{this.#options.onClosing?.(this);}catch(error){try{this.#options.onError?.(error);}catch{/* Reporting cannot cancel durable retirement. */}}
-  try{this.#dom.dispose();}finally{this.#release();}
+  this.#uiReleased=true;try{this.#dom.dispose();}finally{this.#release();}
+ }
+ #releaseUi():void{if(this.#uiReleased)return;this.#uiReleased=true;try{this.#dom.dispose();}catch{/* A crashed owner's DOM release is best effort. */}finally{this.#release();}}
+ /** Same contract as the original-family crash retirement: settle staged journal writes, keep the journal. */
+ async #retireCrashed(keepDom:boolean):Promise<SharedSaveState>{
+  if(this.#phase==="active"){
+   this.#phase="closing";try{this.surface.contentEditable="false";}catch{/* Cosmetic. */}
+   try{this.#options.onClosing?.(this);}catch(error){try{this.#options.onError?.(error);}catch{/* Reporting cannot cancel durable retirement. */}}
+  }
+  try{this.core.retire();}catch{/* JavaScript-only retirement of queued remote frames. */}
+  if(!keepDom)this.#releaseUi();
+  try{await this.#session.flush();}catch{/* A staged write that fails is reported as a lost edit. */}
+  const state=this.#session.state();
+  try{await this.#session.discardAndClose();}catch{/* A trapped native writer can fail to free; its lease is still released. */}
+  this.#phase="closed";return state;
  }
  close():Promise<void>{if(this.#closing)return this.#closing;if(this.#phase==="closed")return Promise.resolve();this.#retireUi();this.#closing=this.#session.close().then(()=>{this.#phase="closed";}).finally(()=>{this.#closing=undefined;});return this.#closing;}
  async discardAndClose():Promise<void>{this.#retireUi();await this.#session.discardAndClose();this.#phase="closed";}
 }
 /** Separate explicit durable family; a stored journal takes precedence over the first-opening seed. */
+export function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>}):Promise<RecoverableSharedDocumentEditorSession>;
+export function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions):Promise<SharedDocumentEditorSession>;
 export async function openSharedDocumentEditor(options:SharedDocumentEditorSessionOptions):Promise<SharedDocumentEditorSession>{
+ if(options.crashRecovery!==undefined)return openRecoverableDocumentEditor(options,false);
  return openDocumentEditorFamily(options,false);
 }
 /** Explicit search checkpoint/storage selection, retaining the same typed document UI and writer closure. */
+export function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>}):Promise<RecoverableSharedDocumentEditorSession>;
+export function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions):Promise<SharedDocumentEditorSession>;
 export async function openSharedDocumentSearchEditor(options:SharedDocumentSearchEditorSessionOptions):Promise<SharedDocumentEditorSession>{
  if(options.history===undefined||options.richLanguage===undefined)throw new TypeError("Search startup requires explicit language and history policies");
+ if(options.crashRecovery!==undefined)return openRecoverableDocumentEditor(options,true);
  return openDocumentEditorFamily(options,true);
+}
+/** The watchdog reopens only through the durable document opening with `resume`; it never seeds a writer. */
+async function openRecoverableDocumentEditor(options:SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions,search:boolean):Promise<RecoverableSharedDocumentEditorSession>{
+ const recovery=checkSharedCrashRecoveryOptions(options.crashRecovery);
+ const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,onError,onSaveState,onClosing,...rest}=options;
+ const policy:SharedRecoveryPolicy={readOnly:options.readOnly};let facade:RecoverableSharedDocumentSessionOwner|undefined;
+ const supervisor=await SharedCrashSupervisor.open<DocumentSessionOwner>({
+  host:options.host,options:recovery,onError,onSaveState,
+  open:(callbacks,restart)=>openDocumentEditorFamily({...rest,...callbacks,
+   onClosing:()=>{if(facade)onClosing?.(facade);},
+   ...(policy.readOnly!==undefined?{readOnly:policy.readOnly}:{}),
+   ...(restart?{initial:{kind:"resume"},signal:restart.signal}:{...(initial!==undefined?{initial}:{}),...(signal?{signal}:{})})
+  } as unknown as SharedDocumentEditorSessionOptions,search) as Promise<DocumentSessionOwner>,
+  retire:(owner,keepDom)=>retireCrashedDocumentEditor(owner,keepDom),
+  releaseDom:owner=>releaseCrashedDocumentEditorDom(owner),
+  ...(recovery.relay?{attach:(owner:DocumentSessionOwner)=>{
+   const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:DocumentSessionOwner["core"])=>unknown)(owner.core));
+   return createSharedDocumentRelaySync(owner.core,{...relayOptions,persistLocal:()=>facade?facade.flush():owner.flush()} as SharedDocumentRelayOptions);
+  }}:{}),
+ });
+ facade=new RecoverableSharedDocumentSessionOwner(supervisor as never,policy);return facade;
 }
 async function openDocumentEditorFamily(options:SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions,search:boolean):Promise<SharedDocumentEditorSession>{
  options={...options};

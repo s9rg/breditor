@@ -5,6 +5,10 @@ export {openSharedEditor,SharedEditorOpenError,type SharedEditorRecovery,type Sh
 export {openSharedDocumentEditor,SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery,type SharedDocumentEditorSession,type SharedDocumentEditorSessionOptions,type SharedDocumentInitial} from "./shared_document_session.js";
 export {openSharedSearchEditor,type SharedSearchInitial,type SharedSearchEditorSessionOptions} from "./shared_session.js";
 export {openSharedDocumentSearchEditor,type SharedDocumentSearchEditorSessionOptions} from "./shared_document_session.js";
+export {CrashRecoveryError,type CrashReason} from "./crash_watch.js";
+export type {CrashRecoveryPhase} from "./crash_recovery.js";
+export type {SharedCrashRecoveryOptions,SharedCrashRecoveryState,SharedCrashRecoveryHost,SharedCrashDiagnostic,SharedCrashSettledDiagnostic,SharedCrashRestartedDiagnostic,SharedCrashFailedDiagnostic,SharedCrashFailure,SharedRelayFactory,SharedDocumentRelayFactory,SharedWatchdogRelayOptions} from "./shared_crash_recovery.js";
+export type {RecoverableSharedEditorSession,RecoverableSharedDocumentEditorSession} from "./shared_crash_recovery_owner.js";
 export {createRichFullscreen as createFullscreen,mountRichFullscreenControls as mountFullscreenControls,type RichFullscreenHost,type RichFullscreenHostState,type RichFullscreenOptions,type RichFullscreenState,type RichFullscreenController,type RichFullscreenControls,type RichFullscreenControlsOptions} from "@breditor/experimental-rich-content";
 export {mountRichEditingAids as mountEditingAids,mountRichEditingAidsControls as mountEditingAidsControls,richInvisibleKinds as invisibleKinds,richInvisibleGlyphs as invisibleGlyphs,richFocusedBlockAttribute as focusedBlockAttribute,type RichEditingAids as EditingAids,type RichEditingAidsHost as EditingAidsHost,type RichEditingAidsOptions as EditingAidsOptions,type RichEditingAidsState as EditingAidsState,type RichInvisibleKind as InvisibleKind,type RichEditingAidsControls as EditingAidsControls,type RichEditingAidsControlsOptions as EditingAidsControlsOptions,type RichMinimapOptions as EditingAidsMinimapOptions} from "@breditor/experimental-rich-content";
 export {mountRichExternalToolbar as mountExternalToolbar,type RichExternalToolbar,type RichExternalToolbarState} from "@breditor/experimental-rich-content";
@@ -16,3 +20,6 @@ export {RICH_AI_MAX_BYTES as AI_MAX_BYTES,type RichAiTools,type RichAiToolsOptio
 export {mountSlashCommands,sharedSlashCommandHost,sharedSlashCommands,type SharedSlashCommandEditor,type SharedSlashCommandsOptions} from "./shared_slash_commands.js";
 export {mountMentions,type SharedMentionEditor} from "./shared_mentions.js";
 export {mountRichCodeHighlighting as mountCodeHighlighting,type RichCodeHighlighting as CodeHighlighting,type RichCodeHighlightingOptions as CodeHighlightingOptions} from "@breditor/experimental-rich-content";
+// Opt-in emoji input over shared sessions (docs/EMOJI.md); `createSharedEmojiToolbar` comes from @breditor/collaboration.
+export {mountEmojiSuggestions,mountEmojiShortcodes} from "./shared_emoji.js";
+export {createRichEmojiCatalog as createEmojiCatalog,type RichEmojiCatalog as EmojiCatalog,type RichEmojiDataset as EmojiDataset,type RichEmojiRecentStore as EmojiRecentStore,type RichEmojiSkinTone as EmojiSkinTone,type RichEmojiPickerOptions as EmojiPickerOptions,type RichEmojiShortcodes as EmojiShortcodes} from "@breditor/experimental-rich-content";

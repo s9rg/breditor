@@ -27,8 +27,11 @@ export type {RichImageUrlUiStrings} from "./ui_locale_image_url.js";
 // Opt-in accessible peer-presence roster (participant list, join/leave announcements) lives in ui_locale_presence.ts.
 import {richPresenceUiStringsEn,richPresenceUiParameters,type RichPresenceUiStrings} from "./ui_locale_presence.js";
 export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
+// Opt-in emoji autocomplete and picker chrome lives in ui_locale_emoji.ts.
+import {richEmojiUiStringsEn,richEmojiUiParameters,type RichEmojiUiStrings} from "./ui_locale_emoji.js";
+export type {RichEmojiUiStrings} from "./ui_locale_emoji.js";
 /** Every built-in chrome string. Templates use `{name}` placeholders only; there are no plural or select forms. */
-export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings {
+export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichEmojiUiStrings {
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
@@ -48,12 +51,15 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly blockDragReadOnly:string;readonly blockDragUnknownBlock:string;readonly blockDragNotMovable:string;readonly blockDragInvalidTarget:string;
  readonly blockDragCyclic:string;readonly blockDragCrossContainer:string;readonly blockDragGrammar:string;readonly blockDragEmptiesSource:string;
  readonly blockDragItemLead:string;readonly blockDragBoundary:string;readonly blockDragNative:string;
+ readonly blockDragTooMany:string;readonly blockDragLabelBlocks:string;readonly blockDragDraggingBlocks:string;readonly blockDragMovedBlocks:string;readonly blockDragPickedUpBlocks:string;
  // Image resize handles (image_resize.ts).
  readonly imageResizeLabel:string;readonly imageResizeValue:string;readonly imageResizeOriginal:string;readonly imageResizePreview:string;readonly imageResizeBadge:string;
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  readonly tableScrollRegion:string;readonly tableScrollLeft:string;readonly tableScrollRight:string;
+ // Name of a task checkbox whose task text is empty (task_check_label.ts; non-empty tasks are named by their text).
+ readonly taskCheckFallbackLabel:string;
 }
 export type RichUiStringKey=keyof RichUiStrings;
 /** English defaults. Formatting these with no catalog reproduces the original output byte for byte. */
@@ -84,6 +90,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  blockDragCrossContainer:"Blocks can only be reordered within their container.",blockDragGrammar:"That container does not accept this block.",
  blockDragEmptiesSource:"Moving the last block would leave its container empty.",blockDragItemLead:"A list or task item must start with a text line.",
  blockDragBoundary:"The block is already at the edge of its container.",blockDragNative:"The editor refused the move.",
+ blockDragTooMany:"Too many blocks to move at once.",blockDragLabelBlocks:"Move {count} blocks",blockDragDraggingBlocks:"Dragging {count} blocks.",
+ blockDragMovedBlocks:"{count} blocks moved.",blockDragPickedUpBlocks:"Picked up {blocks} blocks. {count} positions available.",
  // Panels, notices and interchange status lines: see ui_locale_panels.ts.
  ...richUiPanelStringsEn,
  // Image resize handles (image_resize.ts).
@@ -93,6 +101,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  tableScrollRegion:"Table {number}",tableScrollLeft:"Scroll table {number} left",tableScrollRight:"Scroll table {number} right",
+ // Name of a task checkbox whose task text is empty (task_check_label.ts).
+ taskCheckFallbackLabel:"Task completed",
  // AI and language tools (separate block).
  ...richAiUiStringsEn,
  // Editing aids (separate block).
@@ -106,6 +116,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  ...richPresenceUiStringsEn,
  // Image from URL (separate block).
  ...richImageUrlUiStringsEn,
+ // Emoji autocomplete and picker (separate block).
+ ...richEmojiUiStringsEn,
 });
 /** Placeholders each template may use. Anything else in braces is rejected. */
 const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
@@ -114,6 +126,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  pasteLoss:["target","losses"],controlApply:["label"],controlPanel:["label"],slashCount:["count"],mentionCount:["count"],slashUnavailable:["label"],slashInapplicable:["label"],
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
+ blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).
@@ -127,6 +140,8 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  ...richProductivityUiParameters,
  // Accessible peer-presence roster (separate block).
  ...richPresenceUiParameters,
+ // Emoji autocomplete and picker (separate block).
+ ...richEmojiUiParameters,
 };
 /** Ids of `standardRichSlashPicks`; other provider items carry their own labels. */
 export type RichStandardSlashItemId="paragraph"|"heading-1"|"heading-2"|"heading-3"|"bullet-list"|"numbered-list"|"task-list"|"blockquote"|"code-block"|"horizontal-rule"|"table"|"details"|"page-break"|"image-url";

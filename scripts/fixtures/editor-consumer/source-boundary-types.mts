@@ -35,7 +35,8 @@ type LocalHistoryInitial = Assert<Equal<Extract<LocalInitial, { kind: "checkpoin
   { kind: "checkpoint"; checkpointJson: string } | { kind: "typingCheckpoint"; checkpointJson: string }>>;
 type LocalCheckpoint = Assert<Equal<LocalEditor["checkpointJson"], () => string>>;
 type LocalAutosaveInput = Assert<Equal<Parameters<Parameters<typeof mountLocalAutosave>[1]["save"]>[0], string>>;
-type SharedOpen = Assert<Equal<typeof openSharedEditor,
+// `openSharedEditor` is overloaded since the shared crash watchdog (#403); the last, plain overload is checked here.
+type SharedOpen = Assert<Equal<(...args: Parameters<typeof openSharedEditor>) => ReturnType<typeof openSharedEditor>,
   (options: SharedEditorSessionOptions) => Promise<SharedEditorSession>>>;
 type SharedCheckpoint = Assert<Equal<SharedEditorSession["checkpointJson"], () => string>>;
 type SharedClose = Assert<Equal<SharedEditorSession["close"], () => Promise<void>>>;
