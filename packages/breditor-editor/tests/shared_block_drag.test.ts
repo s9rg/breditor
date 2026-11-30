@@ -85,11 +85,11 @@ function moveIn(root:N,block:string,parent:string|null,before:string|null):void{
  const moved=detach(root)!,target=find(root,parent)!,index=before===null?target.children.length:target.children.findIndex(c=>c.kind==="element"&&c.properties["breditor/block-id"]===before);
  target.children.splice(index,0,moved);
 }
-function fixture(options:SharedBlockDragOptions={},{reject=false,readOnly=false}={}){
+function fixture(options:SharedBlockDragOptions={},{reject=false,readOnly=false,refusal="local move conflicts with rich grammar" as unknown}={}){
  let root=tree(),revision=0,selection:RichSelection|null=caret("a");const undo:string[]=[];const dispatched:unknown[]=[];
  const view=()=>({...viewOf(root,revision,selection,readOnly),undoDepth:undo.length});
  const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:()=>{const frozen=JSON.stringify(view());return {view_json:()=>frozen,free:()=>{}};},free:vi.fn(),
-  dispatch:vi.fn((_o:unknown,input:string)=>{const request=JSON.parse(input) as {commands:{kind:string;data:{block:string;parent:string|null;before:string|null}}[]};dispatched.push(request);if(reject)throw Error("local move conflicts with rich grammar");
+  dispatch:vi.fn((_o:unknown,input:string)=>{const request=JSON.parse(input) as {commands:{kind:string;data:{block:string;parent:string|null;before:string|null}}[]};dispatched.push(request);if(reject)throw refusal;
    const before=JSON.stringify(root),candidate=JSON.parse(before) as N;for(const command of request.commands){if(command.kind!=="move_block")throw Error("unexpected command");moveIn(candidate,command.data.block,command.data.parent,command.data.before);}
    undo.push(before);root=candidate;revision++;return true;}),
   undo_observed:vi.fn(()=>{const previous=undo.pop();if(previous===undefined)return false;root=JSON.parse(previous) as N;revision++;return true;}),redo_observed:vi.fn(()=>false),
@@ -168,6 +168,23 @@ describe("SharedBlockDrag DOM handle",()=>{
   const onReject=vi.fn(),onMove=vi.fn(),t=fixture({onReject,onMove},{reject:true});try{
    expect(t.drag.step("a",1)).toBe(false);expect(t.top()).toEqual(["a","b","L","Q","IMG","c"]);
    expect(onReject).toHaveBeenCalledWith({block:"a",reason:"native"});expect(onMove).not.toHaveBeenCalled();expect(t.errors).toHaveLength(1);
+  }finally{t.dispose();}
+ });
+ it("surfaces the typed reason of a native move_block refusal",()=>{
+  // The WebAssembly owner throws the Rust display string; a planner-admitted move can still be refused
+  // natively (for example after a remote edit the planner had not seen).
+  for(const [refusal,native] of [
+   ["contract violation: move_block rejected (item_lead): item `I` would no longer start with a paragraph or heading","item_lead"],
+   [Error("move_block rejected (cyclic): the destination is inside the moved block"),"cyclic"],
+  ] as const){
+   const onReject=vi.fn(),t=fixture({onReject},{reject:true,refusal});try{
+    expect(t.drag.step("a",1)).toBe(false);expect(t.top()).toEqual(["a","b","L","Q","IMG","c"]);
+    expect(onReject).toHaveBeenCalledWith({block:"a",reason:"native",native});
+    expect(t.drag.layer.textContent).toContain(native==="item_lead"?"must start with a text line":"inside itself");
+   }finally{t.dispose();}
+  }
+  const onReject=vi.fn(),t=fixture({onReject},{reject:true,refusal:"move_block rejected (made_up): x"});try{
+   expect(t.drag.step("a",1)).toBe(false);expect(onReject).toHaveBeenCalledWith({block:"a",reason:"native"});
   }finally{t.dispose();}
  });
  it("can leave the native Alt+Shift+Arrow selection shortcut to the browser",()=>{
