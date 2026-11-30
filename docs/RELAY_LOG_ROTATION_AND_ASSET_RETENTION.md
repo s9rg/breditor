@@ -117,10 +117,10 @@ because launchers parse it.
 
 ### What counts as referenced
 
-`server::sweep_unreferenced_room_assets` builds the retained set from the
-room's existing `Room::retained_asset_references` inventory (see
-[RETAINED_ASSET_REFERENCES.md](RETAINED_ASSET_REFERENCES.md)). The inventory
-covers:
+`server::sweep_unreferenced_room_assets` uses the complete native inventory for
+the held storage family. It reads the original log, the physical generation
+archive, or a linked segment's verified predecessors and current suffix. See
+[RETAINED_ASSET_REFERENCES.md](RETAINED_ASSET_REFERENCES.md). The inventory covers:
 
 - native causal history, including deleted images, losing contributions,
   undone births and Redo branches;
@@ -128,10 +128,9 @@ covers:
 - every complete retained packet in the log: versions, proposals, committed
   revisions and abandoned revision preparations.
 
-Because the original log is never pruned, any asset that an accepted record
-ever bound stays retained for the room's lifetime. Only rasters that no
-accepted state ever referenced can become candidates, for example an image
-that was uploaded and then never inserted.
+An asset stays retained while any causal history, effect, or complete packet
+holds a reference to it. A candidate might be a raster that was uploaded and
+never inserted.
 
 The sweep refuses (`refusal` is set, nothing is removed) when:
 
@@ -142,9 +141,8 @@ The sweep refuses (`refusal` is set, nothing is removed) when:
   `ContentAddressedServerAssets`, so any opaque reference refuses. Canonical
   `sha256:` IDs are never remapped, as in the recovery readers.
 
-An error is returned for a generation-backed room, whose inventory needs the
-separate physical-archive reader, and for a mismatched store binding, an
-uncertain log or an invalid policy.
+An error is returned for a mismatched store binding, an uncertain log, an
+incomplete or changed physical archive, or an invalid policy.
 
 A stored asset is a candidate only when all of these hold:
 
@@ -159,15 +157,18 @@ plan.
 
 ### In-flight uploads and duplicate re-uploads
 
-A fresh upload's file time is the time its bytes were written. A duplicate
-upload of existing bytes normally changes nothing on disk. A retention-enabled
-host (`server::router_with_asset_retention`) instead refreshes the file's
-modification time and syncs it before it returns the duplicate receipt. A
-client that has just re-uploaded an old orphan, and is about to reference it,
-is therefore inside the grace window too.
+A fresh upload's file time is the time its bytes were written. A
+retention-enabled host refreshes and syncs that time before returning a
+duplicate upload receipt. An old orphan re-uploaded through that host receives
+a full grace period. Use `server::router_with_asset_retention` for the
+ordinary router or `server::router_with_log_generation_backups_and_asset_retention`
+for a generation room served under a deployment lease. The latter returns a
+backup handle and a retention handle for the same room and raster owners.
 
-Only retention-enabled stores do this. Other owners, such as the generation and
-continued-raster custody paths, keep file metadata unchanged.
+An upload received by a previous host without admission recording may have an
+older file time. Before enabling deletion on such a store, serve and record
+admissions for a full grace period or otherwise verify the last admission
+time of each candidate.
 
 Restoring a store from a backup writes every asset file anew, so a restore
 resets the grace period for all restored rasters. This is deliberately
@@ -236,10 +237,11 @@ uncommitted stages.
 - **Handover after capture.** A backup taken before a sweep stays complete,
   because it holds its own bytes. A later `seal_for_handover` that expects the
   pre-sweep cut refuses as a changed cut and must be re-captured. The
-  retention router has no backup or deployment handle, so the two cannot share
-  a host.
-- **Other layouts.** Generation-backed rooms, continued-raster stores and
-  `serve-documents` rooms are out of scope.
+  generation retention router and backup handle use the same serving lease.
+- **Other serving paths.** Hosted linked-segment activation, continued-raster
+  stores and `serve-documents` rooms still need a live retention handle. An
+  operator holding a linked room and its ordinary raster store can inventory
+  and sweep them directly.
 
 ## Evidence
 

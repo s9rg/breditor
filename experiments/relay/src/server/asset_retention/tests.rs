@@ -1,8 +1,13 @@
 //! Real rooms, real raster files and real native histories. Nothing referenced may ever go.
 use super::*;
 use crate::{
-    Admission, AtomicTransportProfile, Lease, assets as stored,
+    Admission, AtomicTransportProfile, Lease, ServerLogGenerationOptions, assets as stored,
     server::ContentAddressedServerAssets,
+};
+#[cfg(unix)]
+use crate::{
+    RelaySegmentBaseFile,
+    server::{RoomDeploymentAuthority, router_with_log_generation_backups_and_asset_retention},
 };
 use breditor_collab_feasibility::rich_replica::{
     Command, RichReplica, SharedRichProfile, VersionAssetReference,
@@ -52,7 +57,7 @@ impl ServerRecoveryAssetProvider for Mapped {
     }
 }
 
-fn room(directory: &Directory) -> TestResult<(SharedRichProfile, Room)> {
+fn room(directory: &Directory, generations: bool) -> TestResult<(SharedRichProfile, Room)> {
     let configuration = json!({"format":"breditor/shared-rich-profile","formatVersion":3,
         "schema":{"name":"example/asset-retention","version":1},"extensions":[]})
     .to_string();
@@ -66,13 +71,25 @@ fn room(directory: &Directory) -> TestResult<(SharedRichProfile, Room)> {
         "schema":{"name":"example/asset-retention","version":1},
         "schemaFingerprint":profile.schema().fingerprint().to_string(),"root":tree})
     .to_string();
-    let room = Room::create_atomic_transport_v2(
-        &directory.log(),
-        &configuration,
-        &document,
-        "owner",
-        AtomicTransportProfile::LayoutV3 { standard_inline_v1: true },
-    )?;
+    let transport = AtomicTransportProfile::LayoutV3 { standard_inline_v1: true };
+    let room = if generations {
+        Room::create_atomic_log_generations_v2(
+            &directory.log(),
+            &configuration,
+            &document,
+            "owner",
+            transport,
+            &ServerLogGenerationOptions { root: "root".into(), active: "first".into() },
+        )?
+    } else {
+        Room::create_atomic_transport_v2(
+            &directory.log(),
+            &configuration,
+            &document,
+            "owner",
+            transport,
+        )?
+    };
     Ok((profile, room))
 }
 
@@ -134,8 +151,12 @@ struct Fixture {
 }
 
 fn fixture() -> TestResult<Fixture> {
+    fixture_with_generations(false)
+}
+
+fn fixture_with_generations(generations: bool) -> TestResult<Fixture> {
     let directory = Directory::new()?;
-    let (profile, mut room) = room(&directory)?;
+    let (profile, mut room) = room(&directory, generations)?;
     let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
     let base = put(&mut store, 1)?;
     let first = put(&mut store, 2)?;
@@ -161,6 +182,113 @@ fn fixture() -> TestResult<Fixture> {
 
 fn policy(delete: bool) -> AssetRetentionPolicy {
     AssetRetentionPolicy { delete, grace: DAY, ..AssetRetentionPolicy::default() }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn generation_host_sweep_guards_sealed_history_and_reuploads_under_the_serving_lease()
+-> TestResult {
+    let Fixture { directory, mut room, mut store, provider, referenced } =
+        fixture_with_generations(true)?;
+    room.rotate_log_generation("owner", "second")?;
+    let orphan = put(&mut store, 10)?;
+    let reupload = put(&mut store, 11)?;
+    for asset in referenced.iter().chain([&orphan, &reupload]) {
+        backdate(&directory.assets(), asset, 2 * DAY)?;
+    }
+    let authority = RoomDeploymentAuthority::create(
+        &directory.0.join("authority"),
+        &room.deployment_binding()?,
+    )?;
+    let lease = authority.claim(&authority.current_selection()?)?;
+    let (token, hash) = Authentication::issue_token()?;
+    let authentication = Authentication::from_json(
+        &json!({"format":"breditor/relay-auth","formatVersion":1,
+            "origins":["http://127.0.0.1:1"],"accounts":[{"principal":"owner","tokenHash":hash}]})
+        .to_string(),
+    )?;
+    let (_router, backup, handle) = router_with_log_generation_backups_and_asset_retention(
+        room,
+        authentication,
+        store,
+        lease,
+        "owner",
+        &token,
+    )
+    .await?;
+    let prepared = raster(11)?;
+    let assets = handle.host.assets.clone().ok_or("live assets")?;
+    let receipt = handle
+        .host
+        .transaction(move |room| {
+            let mut store = assets.lock().map_err(|_| Error::NeedsRecovery)?;
+            room.put_asset("owner", &mut store, prepared)
+        })
+        .await?;
+    assert!(receipt.duplicate);
+    let old_cut = backup.capture("owner", &token).await?.info()?.identity;
+    let provider = Arc::new(provider);
+    let report = handle.sweep(provider.clone(), policy(true), SystemTime::now()).await?;
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.referenced, referenced.len());
+    assert_eq!(report.within_grace, 1);
+    assert_eq!(report.deleted.as_slice(), std::slice::from_ref(&orphan));
+    for asset in referenced.iter().chain([&reupload]) {
+        assert!(present(&directory.assets(), asset));
+    }
+    assert!(!present(&directory.assets(), &orphan));
+    assert!(matches!(
+        backup.seal_for_handover("owner", &token, old_cut).await,
+        Err(Error::Contract("generation handover source cut changed"))
+    ));
+
+    let cut = backup.capture("owner", &token).await?.info()?.identity;
+    let _sealed = backup.seal_for_handover("owner", &token, cut).await?;
+    assert!(matches!(
+        handle.sweep(provider, policy(true), SystemTime::now()).await,
+        Err(Error::Lease)
+    ));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_sweep_keeps_predecessor_references_after_cold_reopen() -> TestResult {
+    let Fixture { directory, mut room, store, provider, referenced } =
+        fixture_with_generations(true)?;
+    let archive = directory.0.join("base.archive");
+    let checkpoint = directory.0.join("base.checkpoint");
+    let mut archive_file = fs::File::create_new(&archive)?;
+    let mut checkpoint_file = fs::File::create_new(&checkpoint)?;
+    let identity =
+        room.write_relay_segment_base("owner", &mut archive_file, &mut checkpoint_file)?;
+    archive_file.sync_all()?;
+    checkpoint_file.sync_all()?;
+    let base = Arc::new(RelaySegmentBaseFile::open(
+        fs::File::open(archive)?,
+        fs::File::open(checkpoint)?,
+        &identity,
+    )?);
+    let successor = directory.0.join("successor");
+    drop(room.continue_into_relay_segment("owner", &successor, base.clone(), "next")?);
+    drop(room);
+    drop(store);
+    let (mut room, _) = Room::open_relay_segment_successor(&directory.log(), &successor, base)?;
+    let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
+    let orphan = put(&mut store, 10)?;
+    for asset in referenced.iter().chain([&orphan]) {
+        backdate(&directory.assets(), asset, 2 * DAY)?;
+    }
+    let now = SystemTime::now();
+    let report =
+        sweep_unreferenced_room_assets(&mut room, &mut store, &provider, &policy(true), now)?;
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.referenced, referenced.len());
+    assert_eq!(report.deleted, [orphan]);
+    for asset in &referenced {
+        assert!(store.get(asset)?.is_some());
+    }
+    Ok(())
 }
 
 #[test]

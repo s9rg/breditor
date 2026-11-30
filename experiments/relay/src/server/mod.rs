@@ -67,6 +67,7 @@ pub use documents::{
 pub use generation_backup::{
     LogGenerationHandoverStatus, LogGenerationServerBackupHandle, PreparedLogGenerationHandover,
     PreparedLogGenerationHandoverIdentity, SealedLogGenerationHandover,
+    router_with_log_generation_backups_and_asset_retention,
     router_with_log_generation_backups_and_deployment_lease,
 };
 pub use generation_recovery::{

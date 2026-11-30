@@ -1,10 +1,10 @@
-//! Host-only unreferenced-raster retention for an original single-file room and its raster store.
+//! Host-only unreferenced-raster retention for a native room and its raster store.
 //!
 //! The retained set is the room's complete conservative server inventory: native causal history
 //! (deleted, losing, undone and Redo bindings), server effects, and every complete retained packet
-//! (versions, proposals, revisions and abandoned preparations). A Pending inventory, an opaque
-//! reference without a current canonical mapping, or a log-generation room refuses before any
-//! file is touched. The inventory read and every removal run under one room-then-assets
+//! (versions, proposals, revisions and abandoned preparations). A Pending inventory or an opaque
+//! reference without a current canonical mapping refuses before any file is touched.
+//! The inventory read and every removal run under one room-then-assets
 //! transaction, so no upload, edit or capture can interleave with a sweep.
 use super::{
     Authentication, Host, RasterWorkerMonitor, ServerRecoveryAssetProvider, assets, create_host,
@@ -21,12 +21,15 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::SystemTime};
 #[cfg(test)]
 mod tests;
 
-/// Sweep `store` against everything `room` can still recover. Host-only: no account capability.
+/// Sweep `store` against everything `room` can still recover, including physical generations
+/// and retained predecessors. Host-only: no account capability.
 /// With `policy.delete` false this is a dry run that reports candidates and changes nothing.
 /// Opaque native asset IDs need `provider` to map them to canonical keys; any unmapped one
 /// refuses the whole sweep. [`super::ContentAddressedServerAssets`] maps none.
+/// A caller deleting from a directly held store must account for uploads before this open.
+/// The live retention routers refresh modification times for duplicate uploads they serve.
 /// # Errors
-/// Rejects mismatched bindings, generation-backed or uncertain logs, invalid policies, provider
+/// Rejects mismatched bindings, uncertain logs, invalid policies, provider
 /// failures and storage errors. An error after the first removal fences the store until reopen.
 pub fn sweep_unreferenced_room_assets(
     room: &mut Room,
@@ -51,9 +54,9 @@ pub(super) fn sweep_room(
         return Err(Error::Contract("asset store room binding"));
     }
     let owner = room.owner_principal().to_owned();
-    // Original single-file logs only: a generation room refuses this read.
-    let read = room.retained_asset_references(&owner)?;
-    let ServerAssetReferenceOutcome::Ready { references } = read.outcome else {
+    let ServerAssetReferenceOutcome::Ready { references } =
+        room.retained_asset_reference_outcome(&owner)?
+    else {
         return Ok(AssetRetentionReport::refused(
             policy,
             now,
@@ -89,10 +92,10 @@ pub(super) fn sweep_room(
     store.sweep_unreferenced_with(&retained, policy, now, before_removal)
 }
 
-/// Private host capability for retention sweeps on a live original room. Not a network route.
+/// Private host capability for retention sweeps on a live room. Not a network route.
 #[derive(Clone)]
 pub struct AssetRetentionHandle {
-    host: Host,
+    pub(super) host: Host,
 }
 
 /// Build the ordinary authenticated raster router with a private retention handle. Duplicate

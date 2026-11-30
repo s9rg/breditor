@@ -232,6 +232,11 @@ fn options() -> OpenOptions {
     options
 }
 impl Log {
+    #[cfg(feature = "server")]
+    pub(crate) const fn has_physical_generations(&self) -> bool {
+        self.generations.is_some()
+    }
+
     pub fn create(path: &Path, event: Event) -> Result<Self> {
         Self::create_in_family(path, event, frame::Family::Original)
     }
