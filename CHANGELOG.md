@@ -32,6 +32,18 @@ its durable formats and Wasm transport.
 
   See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
 
+- Add an **input-rule matrix** that covers every input rule: `markdown-v1`,
+  `autolink-v1`, every `typography-v1` rule and `emoji-shortcode-v1`. It is
+  driven from the rule registries, so a new rule cannot skip it. It proves three
+  things. Rules stay off during IME composition, including the committed text,
+  which never converts later. A peer's edits never trigger a local rule. One
+  Undo restores the literal typed text. It runs as Rust local and two-writer
+  contract tests and as Chromium Playwright specs with real CDP IME composition,
+  locally and on two shared writers. The matrix found no violations, so rule
+  behavior is unchanged. The policy is now documented in `docs/RICH_INPUT_RULES.md`:
+  only a plainly typed local trigger converts, and Backspace right after a
+  conversion is ordinary editing, not an undo of the rule.
+
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,
