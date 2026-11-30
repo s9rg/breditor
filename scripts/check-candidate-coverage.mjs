@@ -15,6 +15,7 @@ import {usesDefaultReleaseBrowserEvidence,verifyDefaultReleaseBrowserStage} from
 import {usesInstalledEditorBrowserEvidence,verifyInstalledEditorBrowserStage} from "./candidate-release/installed-editor-browser-report.mjs";
 import {verifyApplicationNetworkStage} from "./candidate-release/application-network-report.mjs";
 import {installedInputStage,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
+import {installedGenerationStage,verifyInstalledGenerationStage} from "./candidate-release/installed-generation-report.mjs";
 import {
  sharedRuntimeBuildFormat,sharedRuntimeBuildReport,sharedRuntimeReceiptVariable,
 } from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
@@ -87,6 +88,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index));
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
    if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
+   if(check.id===installedGenerationStage)verifyInstalledGenerationStage(directory,stage,source);
    if(check.id==="paired-shared-runtime")sharedRuntimeSha256=verifyRuntimeProducer(directory,stage,source);
    const {sharedRuntime,nativeFixture}=candidateStageReceipts(check);
    if(sharedRuntime){

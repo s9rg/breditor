@@ -11,7 +11,7 @@ import {sharedRuntimeBuildReport} from "./shared-runtime-evidence.mjs";
 import {nativeSuggestionBuildReport, nativeSuggestionExample, nativeSuggestionExecutable} from "./native-suggestion-build-evidence.mjs";
 import {defaultSizeBudgetReport} from "../record-default-size-budgets.mjs";
 import {richDemoLatencyReport} from "../record-rich-demo-latency.mjs";
-import {installedGenerationMemoryReport} from "../record-installed-generation-memory.mjs";
+import {installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage} from "./installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads} from "./installed-input-report.mjs";
 import {candidateRuntimeSizeReport} from "../measure-candidate-runtime-size.mjs";
 import {nativeColdCaseIds,nativeColdReport,nativeColdSelection} from "../native-cold-restart-plan.mjs";
@@ -65,7 +65,7 @@ const focusedStageIds = {
   "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
   "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser",
  ],
- "installed-generation-performance": ["default-typescript-build","installed-generation-memory"],
+ "installed-generation-performance": ["default-typescript-build",installedGenerationStage],
  "installed-input-performance": ["default-typescript-build","installed-editor-pairing",installedInputStage],
  "sdk-types": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
@@ -935,10 +935,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
    defaultBrowserEvidence?defaultReleaseBrowserChecks.map(check=>({path:defaultReleaseBrowserPath(check),fresh:true,retain:true})):[],7200000),
   script(installedEditorBrowserStage,"check-editor-browser.mjs",["--candidate-relay"],
    [installedEditorReceiptPath,...(installedEditorBrowserEvidence?[installedEditorBrowserPath]:[])].map(path=>({path,fresh:true,retain:true})),7200000),
-  script("installed-generation-memory","record-installed-generation-memory.mjs",[],[
-   {path:installedGenerationMemoryReport,fresh:true,retain:true},
-   {path:"target/editor-installed-consumer.json",fresh:true,retain:true},
-  ],3600000),
+  script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
+   [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
+    .map(path=>({path,fresh:true,retain:true})),3600000),
   script("reviewed-v1-readiness","check-v1-readiness.mjs",["--require-ready"]),
  );
  const selectedIds=focusedStageIds[profile];

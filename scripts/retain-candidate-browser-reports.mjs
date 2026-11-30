@@ -10,7 +10,7 @@ import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {richBrowserDiscoveryPath,usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath,usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
 import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorBrowserStage,usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-editor-browser-report.mjs";
-import {installedGenerationPlaywrightReport} from "./record-installed-generation-memory.mjs";
+import {installedGenerationPlaywrightReport,installedGenerationStage} from "./candidate-release/installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputStage,installedInputWorkloads} from "./candidate-release/installed-input-report.mjs";
 
 const sharedDirectory="target/shared-browser-results";
@@ -60,7 +60,7 @@ function failureReportPaths(root,failure){
  if(stage==="default-package-release-matrix"&&usesDefaultReleaseBrowserEvidence(root))return defaultReleaseBrowserChecks.map(defaultReleaseBrowserPath);
  if(stage===installedEditorBrowserStage&&usesInstalledEditorBrowserEvidence(root))return [installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
  if(stage==="installed-application-network-matrix")return ["target/shared-application-browser-playwright.json"];
- if(stage==="installed-generation-memory")return [installedGenerationPlaywrightReport];
+ if(stage===installedGenerationStage)return [installedGenerationPlaywrightReport];
  if(stage===installedInputStage)return installedInputWorkloads.map(inputPlaywrightReport);
  if(stage!=="shared-browser-matrix")return [];
  const specs=readdirSync(join(root,"experiments/shared-browser"),{withFileTypes:true})

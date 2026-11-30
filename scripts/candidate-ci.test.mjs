@@ -11,8 +11,11 @@ import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.m
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
-import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath} from "./candidate-release/installed-editor-browser-report.mjs";
-import {installedGenerationPlaywrightReport,readInstalledGenerationMeasurement} from "./record-installed-generation-memory.mjs";
+import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorReceiptPath} from "./candidate-release/installed-editor-browser-report.mjs";
+import {
+ installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage,
+ readInstalledGenerationMeasurement,verifyInstalledGenerationStage,
+} from "./candidate-release/installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
@@ -233,28 +236,67 @@ test("failed installed editor qualification retains discovery and available exec
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("generation qualification rejects skipped or mismatched measurements and retains failed browser evidence",()=>{
- const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
- const receiptSha256="3".repeat(64),browserVersion="151.0.7922.34";
- const measurement={format:"breditor/installed-generation-memory",formatVersion:1,source,
-  installedReceiptSha256:receiptSha256,browser:browserVersion,platform:"linux",arch:"x64",
-  host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Qualification Linux"},
-  sharedWasmSha256:"4".repeat(64),
-  result:{passed:true,rounds:160,seals:10,exactReopens:10,offlineEditPreserved:true,waveTimes:[1,2,3,4]},
-  samples:["start",...Array.from({length:4},()=>["active","sealed","reopened"]).flat(),
-   "before-offline-reopen","closed","offline-recovered","final-closed"].map(stage=>({stage})),
- };
- const report={stats:{expected:1,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests:[{projectName:"chromium",
-  results:[{status:"passed",retry:0,attachments:[{name:"shared-generation-memory",contentType:"application/json",body:Buffer.from(JSON.stringify(measurement)).toString("base64")}]}],
- }]}]}]};
- const expected={source,receiptSha256,browserVersion};
- assert.deepEqual(readInstalledGenerationMeasurement(report,expected),measurement);
- assert.throws(()=>readInstalledGenerationMeasurement({...report,stats:{...report.stats,skipped:1}},expected),/one successful/);
- assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,receiptSha256:"5".repeat(64)}),/different installed SDK receipt/);
- assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,browserVersion:"1.2.3"}),/different Chromium build/);
+test("generation qualification verifies the retained browser run, package inputs and lifecycle measurements",()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-reports-"));
  try{
-  seedBrowserFailure(root,"installed-generation-performance","installed-generation-memory");
+  const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
+  const archives=[{name:"@breditor/collaboration",filename:"breditor-collaboration.tgz",sha256:"3".repeat(64)}];
+  const sharedWasmSha256="4".repeat(64),browserVersion="151.0.7922.34";
+  const receipt={archiveEvidence:archives,collaborationBoundary:{sharedWasmSha256}};
+  const retain=(path,value)=>{
+   const retainedPath=`artifacts/${installedGenerationStage}/${path}`,file=join(root,retainedPath),bytes=JSON.stringify(value);
+   mkdirSync(dirname(file),{recursive:true});writeFileSync(file,bytes);
+   return {path,retainedPath,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const installArtifact=retain(installedEditorReceiptPath,receipt);
+  const receiptSha256=installArtifact.sha256;
+  const measurement={format:"breditor/installed-generation-memory",formatVersion:1,source,archives,
+   installedReceiptSha256:receiptSha256,browser:browserVersion,platform:"linux",arch:"x64",
+   host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Qualification Linux"},
+   sharedWasmSha256,
+   result:{passed:true,rounds:160,seals:10,exactReopens:10,offlineEditPreserved:true,waveTimes:[1,2,3,4]},
+   samples:[
+    ["start",0,0],
+    ...Array.from({length:4},(_,index)=>["active","sealed","reopened"].map(stage=>[stage,index+1,(index+1)*40])).flat(),
+    ...["before-offline-reopen","closed","offline-recovered","final-closed"].map(stage=>[stage,0,160]),
+   ].map(([stage,wave,completed],index)=>({stage,wave,completed,elapsedMs:index+1,wasmLinearBytes:65_536,
+    peers:Array.from({length:stage.endsWith("closed")?0:2},()=>({capacity:{checkpointBytes:{used:10,limit:20}}})),
+    heap:{usedSize:200,totalSize:400,embedderHeapUsedSize:100,backingStorageSize:200},
+    dom:{documents:1,nodes:26,jsEventListeners:5},
+    rss:{browserRssBytes:1000,rendererRssBytes:1000,summedRssBytes:2500,sampledProcesses:3},
+   })),
+  };
+  const browserReport=value=>({stats:{expected:1,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests:[{projectName:"chromium",
+   results:[{status:"passed",retry:0,attachments:[{name:"shared-generation-memory",contentType:"application/json",
+    body:Buffer.from(JSON.stringify(value)).toString("base64")}]}],
+  }]}]}]});
+  const report=browserReport(measurement);
+  const expected={source,receipt,receiptSha256,browserVersion};
+  assert.deepEqual(readInstalledGenerationMeasurement(report,expected),measurement);
+  assert.throws(()=>readInstalledGenerationMeasurement({...report,stats:{...report.stats,skipped:1}},expected),/one successful/);
+  assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,receiptSha256:"5".repeat(64)}),/different installed SDK receipt/);
+  assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,browserVersion:"1.2.3"}),/different Chromium build/);
+
+  const verify=(value,summary=value)=>verifyInstalledGenerationStage(root,{id:installedGenerationStage,artifacts:[
+   installArtifact,retain(installedGenerationPlaywrightReport,browserReport(value)),retain(installedGenerationMemoryReport,summary),
+  ]},source);
+  assert.doesNotThrow(()=>verify(measurement));
+  assert.throws(()=>verify(measurement,{...measurement,browser:"1.2.3"}),/summary differs/);
+  assert.throws(()=>verify({...measurement,archives:[]}),/different SDK archives/);
+  assert.throws(()=>verify({...measurement,sharedWasmSha256:"6".repeat(64)}),/different shared Wasm/);
+  const samples=structuredClone(measurement.samples);
+  samples[1].completed=80;
+  assert.throws(()=>verify({...measurement,samples}),/missing measured lifecycle boundaries/);
+  samples[1].completed=40;
+  samples[1].rss.summedRssBytes=0;
+  assert.throws(()=>verify({...measurement,samples}),/Invalid browser process measurements/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("generation soak retains its Playwright report from the failed candidate stage",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-failure-"));
+ try{
+  seedBrowserFailure(root,"installed-generation-performance",installedGenerationStage);
   const path=join(root,installedGenerationPlaywrightReport);
   writeFileSync(path,JSON.stringify({stats:{unexpected:1}}));
   browserStageTime(path);

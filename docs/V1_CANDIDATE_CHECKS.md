@@ -197,11 +197,15 @@ consumer, and serves its opt-in rollover fixture. Both writers finish five
 seals and five exact IndexedDB reopens each. The final offline edit is delivered
 once and stays in selective Undo and Redo after recovery.
 
-The retained report binds the measurements to the source, SDK archives and
-browser-loaded Wasm. It includes the processor model, OS and browser version
-alongside elapsed time, renderer RSS, V8 heap and Wasm memory. Review each host's
-measurements against its supported workload and budgets. To repeat with the same
-locked browser locally after installing Playwright Chromium, run
+The candidate retains the original Playwright report, the extracted
+measurement and the installed SDK receipt. Coverage verification compares the
+summary to the successful Chromium attachment, checks its archive and
+browser-loaded Wasm hashes against the installed SDK, and verifies all 17
+lifecycle samples. The samples include elapsed time, renderer RSS, V8 heap,
+Wasm memory and retained journal bytes. The report names the processor, OS and
+browser version so measurements can be compared on the same workload.
+To repeat with the same locked browser locally after installing Playwright
+Chromium, run
 
 ```sh
 node scripts/verify-candidate.mjs --installed-generation-performance
