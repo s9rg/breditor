@@ -1,19 +1,21 @@
-import type {LocalEditor,LocalEditorOptions,RichView} from "@breditor/editor";
+import type {LocalEditor,LocalEditorMount,LocalEditorOptions,MountLocalEditorOptions,RichView} from "@breditor/editor";
 /** The outcome type `onChange` receives (not re-exported by the package root). */
 type RichCommandOutcome=Parameters<NonNullable<LocalEditorOptions["onChange"]>>[1];
 
 /**
- * Framework-neutral `<breditor-editor>` wrapper around the vanilla local owner.
+ * Framework-neutral `<breditor-editor>` wrapper around `mountLocalEditor`.
  *
- * This is example code, not a stable SDK export. It exercises the lifecycle contract
- * documented in `packages/breditor-editor/README.md` ("Lifecycle contract for adapters").
+ * This is example code, not a stable SDK export. The mount handle owns cancellation, the
+ * late-owner check, serialized reopening on one host and idempotent teardown (see
+ * "Lifecycle API decision" in `packages/breditor-editor/README.md`). The element maps DOM
+ * connection, attributes and events onto that handle.
  *
  * Attributes and properties:
  * - `initial-document` / `initialDocument`: canonical document JSON used as the seed when
  *   the element opens an editor. Like an input's `defaultValue`, changing it never replaces
  *   a live owner. The element keeps its exact checkpoint across a reconnect; set
  *   `initialDocument` while disconnected to discard that checkpoint and reseed.
- * - `read-only` / `readOnly`: live policy. Applied through `setReadOnly`, never a re-mount.
+ * - `read-only` / `readOnly`: live policy. Applied through the mount's `update`, never a re-mount.
  * - `label`: accessible label, read when an editor opens.
  *
  * Events (`CustomEvent`, not bubbling or composed):
@@ -29,13 +31,13 @@ export type BreditorEditorPhase="idle"|"starting"|"ready"|"failed";
 export interface BreditorReadyDetail {readonly editor:LocalEditor}
 export interface BreditorChangeDetail {readonly view:RichView;readonly outcome:RichCommandOutcome}
 export interface BreditorErrorDetail {readonly error:unknown}
-/** The subset of `openLocalEditor` the element relies on; tests may substitute a fake. */
-export type OpenLocalEditor=(options:LocalEditorOptions)=>Promise<LocalEditor>;
+/** `mountLocalEditor` from `@breditor/editor`; tests may pass the same helper over a fake opener. */
+export type MountLocalEditor=(host:HTMLElement,options:MountLocalEditorOptions)=>LocalEditorMount;
 export interface BreditorEditorElementOptions {
- /** Usually `openLocalEditor` from `@breditor/editor`. */
- open:OpenLocalEditor;
+ /** Usually `mountLocalEditor` from `@breditor/editor`. */
+ mount:MountLocalEditor;
  /** Extra initial options for every owner, for example `richLanguage` or `history`. */
- defaults?:Omit<LocalEditorOptions,"host"|"signal"|"initial"|"readOnly"|"label"|"onChange"|"onError">;
+ defaults?:Omit<MountLocalEditorOptions,"initial"|"readOnly"|"label"|"onChange"|"onError">;
 }
 export interface BreditorEditorElement extends HTMLElement {
  initialDocument:string|null;readOnly:boolean;label:string|null;
@@ -51,40 +53,38 @@ const observed=["initial-document","read-only","label"] as const;
 
 /** Create the element class. Register it with `customElements.define(name, ...)` once. */
 export function createBreditorEditorElement(options:BreditorEditorElementOptions):{new():BreditorEditorElement;readonly observedAttributes:readonly string[]} {
- const {open,defaults}=options;
+ const {mount,defaults}=options;
  return class BreditorEditorElementImpl extends HTMLElement implements BreditorEditorElement {
   static get observedAttributes():readonly string[]{return observed;}
   #initialDocument:string|null=null;#label:string|null=null;
-  #host:HTMLDivElement|null=null;#editor:LocalEditor|null=null;#phase:BreditorEditorPhase="idle";
+  #host:HTMLDivElement|null=null;#mount:LocalEditorMount|null=null;#phase:BreditorEditorPhase="idle";
   /** Exact checkpoint captured on teardown, so a reconnected element keeps content and Undo/Redo. */
   #checkpoint:string|null=null;
-  #controller:AbortController|null=null;
-  /** Each opening waits for the previous one to settle (and restore its host) before claiming. */
-  #lane:Promise<void>=Promise.resolve();
-  #generation=0;#teardownPending=false;
+  #teardownPending=false;
 
   get initialDocument():string|null{return this.#initialDocument;}
   set initialDocument(value:string|null){
    if(value!==null&&typeof value!=="string")throw new TypeError("initialDocument must be a string or null");
    this.#initialDocument=value;
    // An explicit new seed replaces the retained checkpoint for the next opening only.
-   if(this.#editor===null&&this.#phase!=="starting")this.#checkpoint=null;
+   if(this.#phase==="idle"||this.#phase==="failed")this.#checkpoint=null;
   }
   get readOnly():boolean{return this.hasAttribute("read-only");}
   set readOnly(value:boolean){this.toggleAttribute("read-only",Boolean(value));}
   get label():string|null{return this.#label;}
   set label(value:string|null){if(value===null)this.removeAttribute("label");else this.setAttribute("label",String(value));}
   get phase():BreditorEditorPhase{return this.#phase;}
-  get editor():LocalEditor|null{return this.#editor;}
-  checkpointJson():string|null{return this.#editor?.checkpointJson()??this.#checkpoint;}
-  override focus(options?:FocusOptions):void{if(this.#editor)this.#editor.focus();else super.focus(options);}
+  get editor():LocalEditor|null{return this.#mount?.editor??null;}
+  checkpointJson():string|null{return this.editor?.checkpointJson()??this.#checkpoint;}
+  override focus(options?:FocusOptions):void{const editor=this.editor;if(editor)editor.focus();else super.focus(options);}
   retry():void{if(this.#phase==="failed"&&this.isConnected)this.#start();}
 
   attributeChangedCallback(name:string,_old:string|null,value:string|null):void{
    if(name==="initial-document")this.initialDocument=value;
    else if(name==="label")this.#label=value;
-   else if(name==="read-only"&&this.#editor){
-    try{this.#editor.setReadOnly(value!==null);}catch(error){this.#report(error);}
+   else if(name==="read-only"){
+    // Live while starting or ready: a pending opening applies it once the owner is ready.
+    try{this.#mount?.update({readOnly:value!==null});}catch(error){this.#report(error);}
    }
   }
   connectedCallback():void{
@@ -119,38 +119,30 @@ export function createBreditorEditorElement(options:BreditorEditorElementOptions
    this.replaceChildren(host);this.#host=host;return host;
   }
   #start():void{
-   const generation=++this.#generation,controller=new AbortController(),host=this.#ensureHost();
-   this.#controller=controller;this.#setPhase("starting");
+   this.#mount?.destroy();// Only a failed handle can remain here; destroying it is a no-op.
    const checkpoint=this.#checkpoint,seed=this.#initialDocument;
-   const opening=this.#lane.then(async()=>{
-    if(controller.signal.aborted)return;
-    const readOnly=this.readOnly;let editor:LocalEditor;
-    try{
-     editor=await open({...defaults,host,signal:controller.signal,
-      initial:checkpoint!==null?{kind:"checkpoint",checkpointJson:checkpoint}:seed!==null?{kind:"document",documentJson:seed}:{kind:"empty"},
-      ...(readOnly?{readOnly:true}:{}),...(this.#label!==null?{label:this.#label}:{}),
-      onChange:(view,outcome)=>{if(generation===this.#generation)this.#emit<BreditorChangeDetail>("breditor-change",{view,outcome});},
-      onError:error=>{if(generation===this.#generation)this.#report(error);}});
-    }catch(error){
-     if(controller.signal.aborted||generation!==this.#generation)return;// Cancellation is silent.
-     this.#controller=null;this.#setPhase("failed");this.#report(error);return;
-    }
-    // An opener that ignored the signal, or a disconnect between resolution and here.
-    if(controller.signal.aborted||generation!==this.#generation){editor.dispose();return;}
-    try{if(this.readOnly!==readOnly)editor.setReadOnly(this.readOnly);}
-    catch(error){editor.dispose();this.#controller=null;this.#setPhase("failed");this.#report(error);return;}
-    this.#editor=editor;this.#checkpoint=null;this.#controller=null;this.#setPhase("ready");
+   // A mount on a host whose cancelled opening has not settled yet waits for it, so a
+   // reconnect never fails with "This host already has an editor or pending opening".
+   const current=mount(this.#ensureHost(),{...defaults,
+    initial:checkpoint!==null?{kind:"checkpoint",checkpointJson:checkpoint}:seed!==null?{kind:"document",documentJson:seed}:{kind:"empty"},
+    ...(this.readOnly?{readOnly:true}:{}),...(this.#label!==null?{label:this.#label}:{}),
+    // The mount drops both callbacks before readiness and after destroy().
+    onChange:(view,outcome)=>this.#emit<BreditorChangeDetail>("breditor-change",{view,outcome}),
+    onError:error=>this.#report(error)});
+   this.#mount=current;this.#setPhase("starting");
+   current.ready.then(editor=>{
+    if(this.#mount!==current)return;
+    this.#checkpoint=null;this.#setPhase("ready");
     this.#emit<BreditorReadyDetail>("breditor-ready",{editor});
+   },(error:unknown)=>{
+    if(current.phase==="destroyed"||this.#mount!==current)return;// Cancellation is silent.
+    this.#setPhase("failed");this.#report(error);
    });
-   this.#lane=opening.catch(error=>this.#report(error));
   }
   #stop():void{
-   this.#generation++;this.#controller?.abort();this.#controller=null;
-   const editor=this.#editor;this.#editor=null;
-   if(editor){
-    try{this.#checkpoint=editor.checkpointJson();}catch(error){this.#report(error);}
-    editor.dispose();// Idempotent; releases the host for the next opening.
-   }
+   const current=this.#mount,editor=current?.editor??null;this.#mount=null;
+   if(editor){try{this.#checkpoint=editor.checkpointJson();}catch(error){this.#report(error);}}
+   current?.destroy();// Idempotent; releases the host for the next opening.
    this.#setPhase("idle");
   }
  };

@@ -1,16 +1,18 @@
 # Breditor vanilla example
 
-A dependency-free page that owns one local editor with `openLocalEditor` from
+A dependency-free page that owns one local editor with `mountLocalEditor` from
 `@breditor/editor`. It has no framework and no runtime dependency beyond the SDK.
-It shows the adapter lifecycle contract from the editor package README:
+It shows the lifecycle API decision from the editor package README:
 
-- one owner per host element, opened with a fresh `AbortController` signal;
-- a late owner that resolves after `close()` is disposed and never published;
-- a serial lane, so "Close and reopen" never races the cleanup of a cancelled opening;
-- `checkpointJson()` captured before `dispose()` and reopened with
+- one mount handle per opening; `destroy()` aborts a pending opening or disposes the owner;
+- a late owner that resolves after `close()` is disposed by the handle and never published;
+- "Close and reopen" destroys and mounts in one task: the new mount waits for the
+  cancelled opening to release the host, so there is no hand-written serial lane;
+- `checkpointJson()` captured before `destroy()` and reopened with
   `{kind: 'checkpoint'}`, so content and future Undo/Redo survive;
-- read-only as live policy through `setReadOnly`, re-read after startup;
-- startup failures shown as `Failed` and reported, and cancellation never reported.
+- read-only as live policy through `mount.update({readOnly})`, also while starting;
+- startup failures shown as `Failed` and reported, and cancellation
+  (`isLocalEditorMountAbort`) never reported.
 
 The seed document is built from the compiled profile's `schema` and `schemaFingerprint`,
 so Rust admits it unchanged.
@@ -27,7 +29,15 @@ npm run dev:example --workspace @breditor/example-vanilla
 ```
 
 `npm run test:examples:frameworks` builds everything and runs the Playwright smoke
-spec in `tests/framework-examples`. Type-check with
+spec in `tests/framework-examples`. `npm run test:examples:frameworks:installed`
+(`scripts/check-framework-examples-installed.mjs`) runs the same spec against
+installed packages instead of workspace links: it packs `@breditor/browser`,
+`@breditor/experimental-rich-content` and `@breditor/editor` with `npm pack`, copies
+each example to a temporary consumer outside the repository, installs the archives
+there with the workspace-locked TypeScript and Vite, then type-checks and builds each
+copy and asserts that every bundled module comes from that consumer. Pass
+`--skip-build` to reuse built packages, `--keep` to retain the consumers, and
+Playwright arguments after `--`, for example `-- --project=chromium`. Type-check with
 `npm run typecheck:examples:frameworks`. `npm run verify:release` (the release gate the
 candidate qualification workflow runs) includes all three as the
 `framework-examples-build`, `framework-examples-types` and `framework-examples-smoke`
