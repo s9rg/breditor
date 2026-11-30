@@ -40,6 +40,7 @@ export * from "./dist/browser/ui_locale.js";
 export * from "./dist/browser/ui_chrome_text.js";
 export {bookmarkOf,bookmarkNames,isBookmarkName,internalLinkName,internalLinkOf,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,richBookmarkProperty,richBookmarkIdPrefix} from "./dist/browser/bookmark.js";
 export {richPageBreakKind,richPageBreakClass,richPageBreakStyle,pageBreakAttributes,isPageBreak} from "./dist/browser/page_break.js";
+export {RICH_TASK_LABEL_MAX_CODE_POINTS,richTaskCheckLabel} from "./dist/browser/task_check_label.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin} from "./dist/browser/print.js";
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,groupMentionRuns,mentionChipAttributes,createMentionChip,type RichMention,type RichMentionKind,type MentionRun,type MentionInlineItem} from "./dist/browser/mention.js";
 export {richCoordinatorShortcuts,type RichShortcutEntry,type RichShortcutChord,type RichShortcutGroup,type RichCoordinatorShortcutFacts} from "./dist/browser/shortcut_registry.js";

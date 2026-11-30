@@ -41,6 +41,7 @@ export {setRichChromeText} from "./dist/browser/ui_chrome_text.js";
 export {clipboardProjectionText} from "./dist/browser/clipboard_interchange.js";
 export {bookmarkOf,bookmarkNames,isBookmarkName,internalLinkName,internalLinkOf,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,richBookmarkProperty,richBookmarkIdPrefix} from "./dist/browser/bookmark.js";
 export {richPageBreakKind,richPageBreakClass,richPageBreakStyle,pageBreakAttributes,isPageBreak} from "./dist/browser/page_break.js";
+export {RICH_TASK_LABEL_MAX_CODE_POINTS,richTaskCheckLabel} from "./dist/browser/task_check_label.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/print.js";
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,groupMentionRuns,mentionChipAttributes,createMentionChip} from "./dist/browser/mention.js";
 // Editor shell registry: coordinators describe the chords their own keydown routing owns.

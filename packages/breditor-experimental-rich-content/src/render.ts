@@ -12,12 +12,13 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
+import {richTaskCheckLabel} from "./task_check_label.js";
 export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
 [data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
 [data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}
 [data-breditor-rich] [data-task-list]{list-style:none;padding-left:12px}
 [data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:var(--breditor-task-control-size,24px) minmax(0,1fr);gap:8px;margin:8px 0}
-[data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,24px);block-size:var(--breditor-task-control-size,24px);margin:4px 0}
+[data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,18px);block-size:var(--breditor-task-control-size,18px);margin:4px 0}
 [data-breditor-rich] [data-task-body]>:first-child{margin-top:0}
 @media (pointer:coarse){[data-breditor-rich] [data-rich-task]{--breditor-task-control-size:44px}}
 [data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
@@ -183,9 +184,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
   if(node.type==="breditor/task-item"){
    const item=document.createElement("li");item.dataset["richBlock"]=id(node);item.dataset["richTask"]=id(node);
-   const lead=node.children[0],label=lead?.kind==="element"?text(lead).trim():"";
+   const lead=node.children[0],label=richTaskCheckLabel(lead?.kind==="element"?text(lead):"",renderUi(options).text("taskCheckFallbackLabel"));
    const check=document.createElement("input");check.type="checkbox";check.contentEditable="false";check.checked=property(node,"checked")===true;check.dataset["taskCheck"]=id(node);
-   check.setAttribute("aria-label",label||"Task completed");item.append(check);
+   check.setAttribute("aria-label",label);item.append(check);
    const body=document.createElement("div");body.dataset["taskBody"]="";for(const child of node.children)body.append(flow(child));item.append(body);return item;
   }
   if(node.type==="breditor/details"){

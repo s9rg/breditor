@@ -321,6 +321,15 @@ scroll buttons with `tableScrollRegion` ("Table {number}"), `tableScrollLeft` an
 `tableScrollRight` ("Scroll table {number} left/right"). The direction words are
 physical, matching the arrow glyphs, and stay the same under RTL chrome.
 
+## Task checkboxes
+
+A task checkbox is named by its task text, which is document content and is
+never translated; a name longer than 120 code points is cut with `…`
+(`RICH_TASK_LABEL_MAX_CODE_POINTS`). Only a task with no text uses the catalog:
+`taskCheckFallbackLabel` ("Task completed"). The static renderer cannot read a
+live catalog, so pass the same string as its `taskCheckFallbackLabel` option to
+keep the two outputs identical (see [STATIC_RENDERING.md](STATIC_RENDERING.md)).
+
 ## Editing aids
 
 The show-blocks labels and the two editing-aid toggle buttons read `aid*` keys

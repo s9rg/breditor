@@ -102,6 +102,7 @@ repairs a document.
 | `fragment` | `false` | Return only the block markup, without the surface wrapper. |
 | `blockIds` | `true` | Emit `data-rich-block`, `data-rich-text`, `data-rich-task`, `data-task-check` and `data-rich-cell` hooks. |
 | `limits` | 16 MiB / depth 128 / 250 000 nodes | `maxInputBytes`, `maxDepth` and `maxNodes`. Each is clamped to a hard maximum (64 MiB, 512, 2 000 000). |
+| `taskCheckFallbackLabel` | `"Task completed"` | Accessible name of a task checkbox whose task text is empty; pass the same string as the live editor's UI catalog `taskCheckFallbackLabel`. A nonempty string of at most 512 characters without control characters; anything else throws. |
 | `legalListNumbering` | `false` | Legal multi-level markers (`1.`, `1.2.`, `1.2.3.`) on nested ordered lists, identical to the live option: `data-rich-legal` on lists, `data-rich-legal-marker` on items, and (unless `fragment`) a `<style data-breditor-legal-lists>` with `richLegalListStyles`. Presentation only; see [LIST_STRUCTURE.md](LIST_STRUCTURE.md). |
 | `mentionPresentation` | none | V4 mention chip hook, the same function and sanitizer as the live option: `(mention) => {text?, title?, classes?, data?}`. Adds class tokens, `title` and `data-mention-host-*` after `data-mention-id`; display `text` adds `data-mention-display` and wraps the stored `@label` pieces in `<span data-mention-text>`, and (unless `fragment`) the output then starts with a `<style data-breditor-mentions>` holding `richMentionDisplayStyles` and the stored span carries `aria-hidden="true"` (a fragment has neither, so its stored `@label` stays readable). A mention that also carries a link never takes display text. The chip text stays the stored `@label`; a hook that throws or returns an invalid value leaves that chip unchanged. See RICH_LANGUAGE_V4.md "Presentation hook". |
 
@@ -124,8 +125,13 @@ The markup follows the live rich renderer (`render.ts` in
 - Text blocks are `p`/`h1`–`h6`/`pre>code` with `data-rich-block` and `data-rich-text`. An
   empty block holds a `<br>`.
 - Lists are `ul`/`ol[start]`/`li`. A task list is `ul[data-task-list][role=list]`, and each
-  item holds a disabled checkbox with `aria-label="Task completed"` and a
-  `div[data-task-body]`.
+  item holds a disabled checkbox and a `div[data-task-body]`. The checkbox's
+  `aria-label` is the trimmed text of the task's lead text block, exactly as in the live
+  editor: a name longer than `RICH_TASK_LABEL_MAX_CODE_POINTS` (120 Unicode code points) is
+  cut to 119 code points, trimmed and ended with `…` (`richTaskCheckLabel` in
+  `@breditor/experimental-rich-content/rendering`, shared by both renderers). A task with no
+  text is named by the `taskCheckFallbackLabel` option (default the English catalog's
+  "Task completed").
 - A blockquote is `blockquote` and a rule is `hr`.
 - An image is `figure[data-rich-image][data-asset-state]` holding an `img` with `alt`, the
   optional `width`/`height` and an optional `src`. A caption is a `figcaption`.
