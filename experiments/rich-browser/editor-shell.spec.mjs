@@ -168,7 +168,7 @@ for(const presentation of ["menu bar","context menu"]){
 test("Alt+0 opens the modal shortcut help built from the active registry; Escape returns to the text",async({page})=>{
  await page.evaluate(()=>{window.shell.help=window.shell.api.mountRichShortcutHelp(window.editor,{platform:"other"});window.shell.api.mountRichSelectionToolbar(window.editor);window.shell.select("tail",2);});
  await page.keyboard.press("Alt+Digit0");
- const dialog=page.getByRole("dialog",{name:"Keyboard shortcuts"});await expect(dialog).toBeVisible();await expect(dialog).toBeFocused();
+ const dialog=page.getByRole("dialog",{name:"Keyboard shortcuts"});await expect(dialog).toBeVisible();await expect(dialog.getByRole("heading",{name:"Keyboard shortcuts"})).toBeFocused();
  await expect(dialog).toHaveAttribute("aria-modal","true");
  const row=id=>dialog.locator(`tr[data-shortcut="${id}"]`);
  await expect(row("control:bold")).toContainText("Ctrl+B");await expect(row("control:link")).toContainText("Ctrl+K");
@@ -189,6 +189,52 @@ test("Alt+0 opens the modal shortcut help built from the active registry; Escape
  await expect(row("redo").locator("kbd")).toHaveText(["⌘Y","⇧⌘Z"]);
  await expect(row("redo").locator("kbd").last()).toHaveAttribute("aria-label","Shift+Command+Z");
  await dialog.getByRole("button",{name:"Close"}).click();await expect(dialog).toBeHidden();
+});
+
+test("shortcut help stays visible above a clipped editor and blocks background controls", async ({page}) => {
+ await page.setViewportSize({width: 390, height: 640});
+ await page.evaluate(() => {
+  const host = window.editor.surface.closest("main");
+  Object.assign(host.style, {height: "72px", width: "220px", overflow: "hidden", transform: "translateZ(0)"});
+  const launcher = document.createElement("button");
+  launcher.textContent = "Show editor shortcuts";
+  const background = document.createElement("button");
+  background.textContent = "Host action";
+  background.style.cssText = "position:fixed;top:2px;left:2px;height:22px;z-index:2000";
+  let backgroundClicks = 0;
+  background.addEventListener("click", () => backgroundClicks++);
+  document.body.prepend(launcher, background);
+  const help = window.shell.api.mountRichShortcutHelp(window.editor);
+  launcher.addEventListener("click", () => help.open());
+  window.shell.modal = {background, backgroundClicks: () => backgroundClicks};
+ });
+
+ const launcher = page.getByRole("button", {name: "Show editor shortcuts"});
+ await launcher.focus();
+ await page.keyboard.press("Enter");
+ const dialog = page.getByRole("dialog", {name: "Keyboard shortcuts"});
+ const close = dialog.getByRole("button", {name: "Close"});
+ await expect(close).toBeInViewport();
+ expect(await close.evaluate(button => {
+  const {x, y, width, height} = button.getBoundingClientRect();
+  return document.elementFromPoint(x + width / 2, y + height / 2) === button;
+ })).toBe(true);
+ const heading = dialog.getByRole("heading", {name: "Keyboard shortcuts"});
+ await expect(heading).toBeFocused();
+ await page.evaluate(() => window.shell.modal.background.focus());
+ await expect(heading).toBeFocused();
+ // A backdrop click over a host control only dismisses the help.
+ const background = page.locator("button").filter({hasText: /^Host action$/});
+ const box = await background.boundingBox();
+ const point = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+ expect(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.className, point))
+  .toBe("breditor-shortcut-help-backdrop");
+ await page.mouse.click(point.x, point.y);
+ await expect(dialog).toBeHidden();
+ await expect(launcher).toBeFocused();
+ expect(await page.evaluate(() => window.shell.modal.backgroundClicks())).toBe(0);
+ await background.click();
+ expect(await page.evaluate(() => window.shell.modal.backgroundClicks())).toBe(1);
 });
 
 test("empty-line block menu: appears at an empty paragraph, never steals typing, Alt+F10 reaches it",async({page})=>{

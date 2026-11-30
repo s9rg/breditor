@@ -21,7 +21,7 @@ export const richMenuBarDefaults:readonly RichMenuBarMenu[]=Object.freeze([
 /** Block insert controls offered at an empty paragraph, when admitted. */
 export const richFloatingMenuDefaults:readonly string[]=Object.freeze(["heading","h1","h2","h3","bullet","numbered","tasks","blockquote","code-block","table","horizontal-rule","page-break","details"]);
 const menuLabels:Readonly<Record<string,RichUiStringKey>>={edit:"menuEdit",insert:"menuInsert",format:"menuFormat",table:"menuTable",tools:"menuTools",help:"menuHelp"};
-export const richEditorShellStyles=`[data-breditor-menubar]{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:2px 4px;margin-bottom:4px;border-bottom:1px solid #a5b9af;background:#f7faf8;color:#173d37}[data-breditor-menubar]>.breditor-menubar-menu{position:relative}[data-breditor-menubar] [aria-haspopup=menu]{background:none;border:0;border-radius:4px;padding:4px 10px;font:inherit;color:inherit;cursor:pointer}[data-breditor-menubar] [aria-haspopup=menu]:hover,[data-breditor-menubar] [aria-expanded=true]{background:#e1eee8}[data-breditor-menubar] :focus-visible{outline:2px solid #2f7d68;outline-offset:1px}[data-breditor-menubar] [role=menu]{position:absolute;top:100%;inset-inline-start:0;z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:200px;max-height:70vh;overflow:auto;padding:4px;background:#fff;border:1px solid #a5b9af;border-radius:6px;box-shadow:0 4px 14px rgba(23,61,55,.18)}[data-breditor-menubar] [role=menu][hidden]{display:none}[data-breditor-menubar] [role=menu] .breditor-inline-control{display:flex}[data-breditor-menubar] [role=menu] .breditor-inline-control[hidden]{display:none}[data-breditor-menubar] [role=menu] button{flex:1;text-align:start}[data-breditor-menubar] [role=menu] [aria-disabled=true]{opacity:.55}[data-breditor-shortcut-help]{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center}[data-breditor-shortcut-help][hidden]{display:none}.breditor-shortcut-help-backdrop{position:absolute;inset:0;background:rgba(23,61,55,.35)}[data-breditor-shortcut-help] [role=dialog]{position:relative;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:16px;background:#fff;color:#173d37;border-radius:8px;box-shadow:0 8px 28px rgba(23,61,55,.3)}[data-breditor-shortcut-help] h2{margin:0;font-size:1.25em}[data-breditor-shortcut-help] h3{margin:12px 0 4px;font-size:1em}[data-breditor-shortcut-help] p{margin:0}.breditor-shortcut-help-body{overflow:auto}[data-breditor-shortcut-help] table{border-collapse:collapse;width:100%}[data-breditor-shortcut-help] th{text-align:start;font-weight:normal;padding:3px 8px 3px 0}[data-breditor-shortcut-help] td{text-align:end;white-space:nowrap}[data-breditor-shortcut-help] kbd{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #a5b9af;border-radius:4px;padding:1px 5px;background:#f2f5ef}[data-breditor-shortcut-help] [data-close]{align-self:flex-end;padding:6px 12px}`;
+export const richEditorShellStyles=`[data-breditor-menubar]{display:flex;flex-wrap:wrap;gap:2px;align-items:center;padding:2px 4px;margin-bottom:4px;border-bottom:1px solid #a5b9af;background:#f7faf8;color:#173d37}[data-breditor-menubar]>.breditor-menubar-menu{position:relative}[data-breditor-menubar] [aria-haspopup=menu]{background:none;border:0;border-radius:4px;padding:4px 10px;font:inherit;color:inherit;cursor:pointer}[data-breditor-menubar] [aria-haspopup=menu]:hover,[data-breditor-menubar] [aria-expanded=true]{background:#e1eee8}[data-breditor-menubar] :focus-visible{outline:2px solid #2f7d68;outline-offset:1px}[data-breditor-menubar] [role=menu]{position:absolute;top:100%;inset-inline-start:0;z-index:1000;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:200px;max-height:70vh;overflow:auto;padding:4px;background:#fff;border:1px solid #a5b9af;border-radius:6px;box-shadow:0 4px 14px rgba(23,61,55,.18)}[data-breditor-menubar] [role=menu][hidden]{display:none}[data-breditor-menubar] [role=menu] .breditor-inline-control{display:flex}[data-breditor-menubar] [role=menu] .breditor-inline-control[hidden]{display:none}[data-breditor-menubar] [role=menu] button{flex:1;text-align:start}[data-breditor-menubar] [role=menu] [aria-disabled=true]{opacity:.55}[data-breditor-shortcut-help]>dialog[open]{position:fixed;inset:0;box-sizing:border-box;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;outline:none}[data-breditor-shortcut-help]>dialog::backdrop{background:rgba(23,61,55,.35)}.breditor-shortcut-help-backdrop{position:absolute;inset:0}.breditor-shortcut-help-panel{position:relative;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:16px;background:#fff;color:#173d37;border-radius:8px;box-shadow:0 8px 28px rgba(23,61,55,.3)}[data-breditor-shortcut-help] h2{margin:0;font-size:1.25em}[data-breditor-shortcut-help] h3{margin:12px 0 4px;font-size:1em}[data-breditor-shortcut-help] p{margin:0}.breditor-shortcut-help-body{overflow:auto}[data-breditor-shortcut-help] table{border-collapse:collapse;width:100%}[data-breditor-shortcut-help] th{text-align:start;font-weight:normal;padding:3px 8px 3px 0}[data-breditor-shortcut-help] td{text-align:end;white-space:nowrap}[data-breditor-shortcut-help] kbd{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #a5b9af;border-radius:4px;padding:1px 5px;background:#f2f5ef}[data-breditor-shortcut-help] [data-close]{align-self:flex-end;padding:6px 12px}`;
 
 let sequence=0;
 const leases=new WeakMap<HTMLElement,Set<string>>();
@@ -206,13 +206,13 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
  const openKey:RichShortcutChord|null=options.shortcut===null?null:parseRichShellShortcut(options.shortcut??"Alt+0","shortcut help shortcut");
  const platform:RichShortcutPlatform=options.platform==="apple"||options.platform==="other"?options.platform:detectRichShortcutPlatform(realm);
  const release=lease(surface,"help","shortcut help dialog"),abort=new AbortController(),signal=abort.signal,report=reporter(options.onError),prefix=`breditor-shortcut-help-${++sequence}`;
- const element=d.createElement("div"),style=createRichStyleElement(d,richEditorShellStyles),backdrop=d.createElement("div"),dialog=d.createElement("div"),heading=d.createElement("h2"),intro=d.createElement("p"),body=d.createElement("div"),close=d.createElement("button");
- element.dataset["breditorShortcutHelp"]="";element.hidden=true;ui.applyChrome(element);backdrop.className="breditor-shortcut-help-backdrop";
- dialog.setAttribute("role","dialog");dialog.setAttribute("aria-modal","true");dialog.tabIndex=-1;dialog.setAttribute("aria-labelledby",`${prefix}-title`);dialog.setAttribute("aria-describedby",`${prefix}-intro`);
- heading.id=`${prefix}-title`;heading.textContent=title;intro.id=`${prefix}-intro`;intro.textContent=ui.text("shortcutHelpIntro");
+ const element=d.createElement("div"),style=createRichStyleElement(d,richEditorShellStyles),dialog=d.createElement("dialog"),backdrop=d.createElement("div"),panel=d.createElement("div"),heading=d.createElement("h2"),intro=d.createElement("p"),body=d.createElement("div"),close=d.createElement("button");
+ element.dataset["breditorShortcutHelp"]="";element.hidden=true;ui.applyChrome(element);backdrop.className="breditor-shortcut-help-backdrop";backdrop.setAttribute("aria-hidden","true");panel.className="breditor-shortcut-help-panel";
+ dialog.setAttribute("role","dialog");dialog.setAttribute("aria-modal","true");dialog.setAttribute("aria-labelledby",`${prefix}-title`);dialog.setAttribute("aria-describedby",`${prefix}-intro`);
+ heading.id=`${prefix}-title`;heading.tabIndex=-1;heading.setAttribute("autofocus","");heading.textContent=title;intro.id=`${prefix}-intro`;intro.textContent=ui.text("shortcutHelpIntro");
  body.className="breditor-shortcut-help-body";body.tabIndex=0;body.setAttribute("role","group");body.setAttribute("aria-labelledby",heading.id);
  close.type="button";close.dataset["close"]="";close.textContent=ui.text("shortcutHelpClose");
- dialog.append(heading,intro,body,close);element.append(style,backdrop,dialog);
+ panel.append(heading,intro,body,close);dialog.append(backdrop,panel);element.append(style,dialog);
  const groupLabels:Readonly<Record<RichShortcutGroup,RichUiStringKey>>={history:"shortcutGroupHistory",formatting:"shortcutGroupFormatting",blocks:"shortcutGroupBlocks",navigation:"shortcutGroupNavigation",commands:"shortcutGroupCommands",interface:"shortcutGroupInterface"};
  const shortcuts=[...(openKey?[registerRichPresentationShortcut(surface,{id:"ui:help",group:"interface",label:ui.text("shortcutOpenHelp"),keys:[openKey]})]:[]),registerRichPresentationShortcut(surface,{id:"ui:escape",group:"interface",label:ui.text("shortcutLeaveUi"),keys:[{key:"Escape"}]})];
  let disposed=false,isOpen=false,previous:HTMLElement|null=null,unsubscribe=()=>{};
@@ -237,14 +237,26 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
  };
  const focusables=():HTMLElement[]=>[body,close];
  const closeDialog=()=>{
-  if(!isOpen)return;isOpen=false;element.hidden=true;const target=previous;previous=null;
-  if(host.contextUiState().closed)return;
+  if(!isOpen)return;
+  isOpen=false;
+  const target=previous;previous=null;
+  element.hidden=true;
+  if(dialog.open)dialog.close();
+  if(isOpen||host.contextUiState().closed)return;
   if(target&&target.isConnected&&target!==d.body&&target!==surface&&!surface.contains(target))target.focus({preventScroll:true});else host.focus();
  };
  const openDialog=():boolean=>{
-  if(disposed||host.contextUiState().closed)return false;if(isOpen)return true;
+  if(disposed||host.contextUiState().closed||!element.isConnected)return false;if(isOpen)return true;
   const active=d.activeElement;previous=active instanceof realm.HTMLElement&&!element.contains(active)?active:null;
-  render();isOpen=true;element.hidden=false;dialog.focus({preventScroll:true});return true;
+  render();isOpen=true;element.hidden=false;
+  try{
+   dialog.showModal();
+   if(dialog.open)heading.focus({preventScroll:true});
+   return dialog.open;
+  }finally{
+   isOpen=dialog.open;
+   if(!isOpen){element.hidden=true;previous=null;}
+  }
  };
  function dispose():void{if(disposed)return;closeDialog();disposed=true;unsubscribe();abort.abort();element.remove();release();for(const free of shortcuts)free();}
  try{
@@ -257,10 +269,11 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
    const list=focusables(),index=list.indexOf(d.activeElement as HTMLElement);event.preventDefault();
    list[event.shiftKey?(index<=0?list.length-1:index-1):(index+1)%list.length]!.focus({preventScroll:true});
   },{signal});
-  close.addEventListener("click",()=>closeDialog(),{signal});
-  backdrop.addEventListener("click",()=>closeDialog(),{signal});
-  // Focus trap: focus that escapes the open modal (for example by a pointer) is brought back.
-  d.addEventListener("focusin",event=>{if(isOpen&&!element.contains(event.target as Node))dialog.focus({preventScroll:true});},{capture:true,signal});
+  close.addEventListener("click",closeDialog,{signal});
+  // The full-viewport dialog handles backdrop clicks without activating the host beneath it.
+  backdrop.addEventListener("click",closeDialog,{signal});
+  dialog.addEventListener("cancel",event=>{event.preventDefault();closeDialog();},{signal});
+  dialog.addEventListener("close",()=>{if(!dialog.open)closeDialog();},{signal});
   if(openKey)(editorRoot(host)??surface).addEventListener("keydown",event=>{if(event.defaultPrevented||!matchesRichShellShortcut(event,openKey))return;event.preventDefault();try{openDialog();}catch(error){report(error);}},{signal});
  }catch(error){dispose();throw error;}
  return {element,

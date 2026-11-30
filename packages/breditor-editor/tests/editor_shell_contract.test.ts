@@ -27,6 +27,13 @@ function specs(state:{bold:boolean}):Spec[]{return [
  {id:"table",label:"Insert table",enabled:()=>true},
  {id:"bullet",label:"Bulleted list",enabled:()=>true},
 ];}
+// jsdom has the dialog element but no modal methods. The browser suite checks the real top layer.
+function stubModal(element:HTMLElement):HTMLDialogElement{
+ const dialog=element.querySelector("dialog")!;
+ dialog.showModal=()=>{dialog.open=true;};
+ dialog.close=()=>{dialog.open=false;};
+ return dialog;
+}
 function fixture(mode:"local"|"shared",ui?:RichUiOptions){
  let revision=1,selection:RichSelection|null=range,readOnly=false;const calls:{id:string;fields:Record<string,string>}[]=[],errors:unknown[]=[],state={bold:false};
  const view=()=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson,selection,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[],...(readOnly?{readOnly:true,readOnlyRevision:String(revision)}:{})} as RichView);
@@ -131,9 +138,9 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
   });
   it(`${mode}: Alt+0 opens a modal help dialog listing the active registry, platform-aware and localized`,()=>{
    const f=fixture(mode),help=mountRichShortcutHelp(f.dom,{platform:"other"}),bar=mountRichMenuBar(f.dom,{menus:[...menus,{id:"help",controls:[]}],help}),menu=mountRichContextMenu(f.dom),surface=f.dom.surface;
+   const dialog=stubModal(help.element);
    f.dom.focus();expect(key(surface,{key:"º",code:"Digit0",altKey:true}).defaultPrevented).toBe(true);
-   const dialog=help.element.querySelector<HTMLElement>("[role=dialog]")!;
-   expect(help.state().open).toBe(true);expect(dialog.getAttribute("aria-modal")).toBe("true");expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Keyboard shortcuts");expect(document.activeElement).toBe(dialog);
+   expect(help.state().open).toBe(true);expect(dialog.getAttribute("aria-modal")).toBe("true");expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)!.textContent).toBe("Keyboard shortcuts");expect(document.activeElement).toBe(dialog.querySelector("h2"));
    const rows=Object.fromEntries([...dialog.querySelectorAll("tr")].map(row=>[row.dataset["shortcut"],[row.querySelector("th")!.textContent,[...row.querySelectorAll("kbd")].map(k=>k.textContent)]]));
    expect(rows["control:bold"]).toEqual(["Bold",["Ctrl+B"]]);expect(rows["control:link"]).toEqual(["Link",["Ctrl+K"]]);
    expect(rows["undo"]).toEqual(["Undo",["Ctrl+Z"]]);expect(rows["redo"]).toEqual(["Redo",["Ctrl+Y","Ctrl+Shift+Z"]]);expect(rows["bold"]).toBeUndefined();
@@ -142,11 +149,10 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    expect([...dialog.querySelectorAll("tr")].map(row=>row.dataset["shortcut"]).sort()).toEqual(help.entries().map(entry=>entry.id).sort());
    expect(help.entries()).toEqual(richActiveShortcuts(f.dom));
    // Focus trap: Tab cycles body → Close → body; Escape returns to the editor.
-   key(dialog,{key:"Tab"});expect(document.activeElement).toBe(dialog.querySelector(".breditor-shortcut-help-body"));
+   key(document.activeElement!,{key:"Tab"});expect(document.activeElement).toBe(dialog.querySelector(".breditor-shortcut-help-body"));
    key(document.activeElement!,{key:"Tab"});expect(document.activeElement).toBe(dialog.querySelector("[data-close]"));
    key(document.activeElement!,{key:"Tab"});expect(document.activeElement).toBe(dialog.querySelector(".breditor-shortcut-help-body"));
    key(document.activeElement!,{key:"Tab",shiftKey:true});expect(document.activeElement).toBe(dialog.querySelector("[data-close]"));
-   const outside=document.createElement("input");document.body.append(outside);outside.focus();expect(document.activeElement).toBe(dialog);
    key(dialog,{key:"Escape"});expect(help.state().open).toBe(false);expect(help.element.hidden).toBe(true);expect(document.activeElement).toBe(surface);
    // The menu bar's Help item opens the same dialog and Escape returns to the menu bar.
    bar.open("help");const item=bar.element.querySelector<HTMLButtonElement>("[data-menu-action=keyboard-shortcuts]")!;expect(item.getAttribute("role")).toBe("menuitem");expect(document.activeElement).toBe(item);
@@ -157,7 +163,7 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
   it(`${mode}: help uses Apple symbols and the chrome catalog`,()=>{
    const f=fixture(mode,{lang:"fr",strings:{shortcutHelpTitle:"Raccourcis clavier",shortcutUndo:"Annuler",shortcutGroupHistory:"Historique",keyCommand:"Commande",keyShift:"Maj"},controls:{bold:{label:"Gras"}}}),help=mountRichShortcutHelp(f.dom,{platform:"apple",shortcut:"Alt+F1"});
    expect(()=>mountRichShortcutHelp(f.dom)).toThrow("already has a shortcut help dialog");
-   help.open();const dialog=help.element.querySelector("[role=dialog]")!;expect(help.element.lang).toBe("fr");
+   const dialog=stubModal(help.element);help.open();expect(help.element.lang).toBe("fr");
    expect(dialog.querySelector("h2")!.textContent).toBe("Raccourcis clavier");expect(dialog.querySelector("section[data-group=history] h3")!.textContent).toBe("Historique");
    const redo=dialog.querySelector('tr[data-shortcut="redo"]')!,kbds=[...redo.querySelectorAll("kbd")];
    expect(kbds.map(k=>k.textContent)).toEqual(["⌘Y","⇧⌘Z"]);expect(kbds.map(k=>k.getAttribute("aria-label"))).toEqual(["Commande+Y","Maj+Commande+Z"]);expect(redo.querySelector("span")!.textContent).toBe(" or ");
