@@ -9,6 +9,9 @@ test("an invalid backup leaves the local document and history available",async({
  await intro.click();
  await page.keyboard.insertText("Recovery test. ");
  await expect(intro).toContainText("Recovery test.");
+ // Firefox exposes the composed DOM text before Breditor commits it on the
+ // next animation frame. Wait for the native edit before exporting a backup.
+ await expect.poll(documentJson).toContain("Recovery test.");
  const {edited,checkpoint}=await page.evaluate(()=>{
   const {editor}=window.demo;
   return {edited:editor.view().documentJson,checkpoint:editor.checkpointJson()};
