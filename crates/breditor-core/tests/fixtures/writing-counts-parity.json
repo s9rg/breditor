@@ -1,0 +1,84 @@
+{
+  "description": "Shared writing-count fixtures. Rust asserts native counts from the admitted AST; scripts/writing-counts-parity.test.mjs asserts the earlier DOM text projection measured with Intl.Segmenter yields the same numbers. domWords overrides only the word count where the DOM path used ICU dictionary segmentation (CJK, Thai).",
+  "cases": [
+    {
+      "name": "latin punctuation, contractions and numbers",
+      "blocks": [
+        {"kind": "heading", "id": "h", "level": 1, "text": "Intro"},
+        {"kind": "paragraph", "id": "p", "text": "Hello, world! It's 3.14 o'clock."}
+      ],
+      "counts": {"words": 6, "graphemes": 37, "unicodeScalars": 37, "utf16Units": 37, "utf8Bytes": 37, "textBlocks": 2, "paragraphs": 1},
+      "outline": [{"block": "h", "level": 1, "label": "Intro"}]
+    },
+    {
+      "name": "combining marks, ZWJ sequences, flags and skin tones",
+      "blocks": [
+        {"kind": "paragraph", "id": "a", "text": "é 👩‍💻 🇨🇦"},
+        {"kind": "paragraph", "id": "b", "text": "👍🏽👨‍👩‍👧‍👦"}
+      ],
+      "counts": {"words": 1, "graphemes": 7, "unicodeScalars": 18, "utf16Units": 28, "utf8Bytes": 57, "textBlocks": 2, "paragraphs": 2},
+      "outline": []
+    },
+    {
+      "name": "spaced scripts: Hangul, Arabic, Greek, Cyrillic, Latin accents, Devanagari conjuncts",
+      "blocks": [
+        {"kind": "paragraph", "id": "ko", "text": "안녕하세요 세계"},
+        {"kind": "paragraph", "id": "ar", "text": "مرحبا بالعالم"},
+        {"kind": "paragraph", "id": "el", "text": "Ελληνικά κείμενα"},
+        {"kind": "paragraph", "id": "ru", "text": "Привет, мир"},
+        {"kind": "paragraph", "id": "fr", "text": "café naïve"},
+        {"kind": "paragraph", "id": "hi", "text": "नमस्ते दुनिया"}
+      ],
+      "counts": {"words": 12, "graphemes": 65, "unicodeScalars": 71, "utf16Units": 71, "utf8Bytes": 147, "textBlocks": 6, "paragraphs": 6},
+      "outline": []
+    },
+    {
+      "name": "unspaced scripts: CJK and Thai (native UAX #29 has no dictionary: each ideograph, hiragana and Thai cluster is a word; a katakana run is one)",
+      "blocks": [
+        {"kind": "paragraph", "id": "ja", "text": "日本語のテキスト"},
+        {"kind": "paragraph", "id": "th", "text": "สวัสดีครับ"}
+      ],
+      "counts": {"words": 12, "graphemes": 15, "unicodeScalars": 18, "utf16Units": 18, "utf8Bytes": 54, "textBlocks": 2, "paragraphs": 2},
+      "domWords": 5,
+      "outline": []
+    },
+    {
+      "name": "empty and whitespace-only paragraphs, code and empty headings",
+      "blocks": [
+        {"kind": "paragraph", "id": "empty", "text": ""},
+        {"kind": "paragraph", "id": "blank", "text": "  \t "},
+        {"kind": "paragraph", "id": "x", "text": "x"},
+        {"kind": "code-block", "id": "code", "text": "let x = 1;\nfoo()"},
+        {"kind": "heading", "id": "untitled", "level": 2, "text": ""}
+      ],
+      "counts": {"words": 5, "graphemes": 21, "unicodeScalars": 21, "utf16Units": 21, "utf8Bytes": 21, "textBlocks": 5, "paragraphs": 1},
+      "outline": [{"block": "untitled", "level": 2, "label": ""}]
+    },
+    {
+      "name": "non-text atoms contribute nothing; captions are body paragraphs",
+      "blocks": [
+        {"kind": "horizontal-rule", "id": "rule"},
+        {"kind": "image", "id": "img", "alt": "Diagram alt text", "caption": {"id": "cap", "text": "A caption"}},
+        {"kind": "page-break", "id": "break"},
+        {"kind": "paragraph", "id": "body", "text": "Body"}
+      ],
+      "counts": {"words": 3, "graphemes": 13, "unicodeScalars": 13, "utf16Units": 13, "utf8Bytes": 13, "textBlocks": 2, "paragraphs": 2},
+      "outline": []
+    },
+    {
+      "name": "outline keeps skipped ranks and document order",
+      "blocks": [
+        {"kind": "heading", "id": "z", "level": 3, "text": "Third"},
+        {"kind": "paragraph", "id": "m", "text": "between"},
+        {"kind": "heading", "id": "a", "level": 1, "text": "First"},
+        {"kind": "heading", "id": "k", "level": 6, "text": "Deep 🙂"}
+      ],
+      "counts": {"words": 4, "graphemes": 23, "unicodeScalars": 23, "utf16Units": 24, "utf8Bytes": 26, "textBlocks": 4, "paragraphs": 1},
+      "outline": [
+        {"block": "z", "level": 3, "label": "Third"},
+        {"block": "a", "level": 1, "label": "First"},
+        {"block": "k", "level": 6, "label": "Deep 🙂"}
+      ]
+    }
+  ]
+}
