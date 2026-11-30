@@ -45,6 +45,31 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "list-numbering":"List numbering normalized",
  "html-repaired":"Malformed HTML repaired",
  "markdown-feature":"Markdown feature converted",
+ "resource-limit-attributes":"Attributes past the per-element limit removed",
+ "resource-limit-attribute-bytes":"Oversized attribute values removed",
+ "resource-limit-style-attributes":"Style attributes past the document limit removed",
+ "resource-limit-style-attribute-bytes":"Oversized style attributes removed",
+ "resource-limit-style-elements":"Style blocks past the document limit removed",
+ "resource-limit-stylesheet-bytes":"Style blocks past the total stylesheet size removed",
+ "resource-limit-css-rules":"CSS rules past the limit ignored",
+ "resource-limit-css-declarations":"CSS declarations past the limit ignored",
+ "resource-limit-url-bytes":"Links with over-long URLs removed (text kept)",
+});
+/** English phrase for the interchange limit named by a `resource-limit` refusal. */
+const limitText:Readonly<Record<string,string>>=Object.freeze({
+ sourceBytes:`the source is larger than ${RICH_DOCUMENT_SOURCE_MAX_BYTES.toLocaleString("en-US")} UTF-8 bytes`,
+ nodes:"the source has too many HTML nodes",
+ depth:"the source is nested too deeply",
+ textBytes:"the source has too much text",
+ treeMutations:"the HTML needs too much repair",
+ outputNodes:"the imported document would have too many nodes",
+ outputBytes:"the imported document would be too large",
+ selectorMatching:"the stylesheets need too much matching work",
+ classTokens:"an element has too many classes",
+ tableRows:"a table has too many rows",
+ tableColumns:"a table has too many columns",
+ tableCells:"a table has too many cells",
+ markdownTokens:"the Markdown has too many elements",
 });
 const errorText:Readonly<Record<string,string>>=Object.freeze({
  "invalid-source":"the source is not valid text",
@@ -100,7 +125,7 @@ class SourcePanel implements RichSourceView {
   this.#live();const read=this.#read;if(!read)throw Error("Open the source view first");
   this.#preview=undefined;this.#error=null;
   const preview=this.#host.previewDocumentSource(this.#text.value,read);if(preview.applicable)this.#preview=preview;
-  else this.#error=`Nothing can be applied: ${errorText[preview.error??""]??preview.error??"the source was refused"}.`;
+  else this.#error=`Nothing can be applied: ${(preview.error==="resource-limit"&&preview.limit!==undefined?limitText[preview.limit]:undefined)??errorText[preview.error??""]??preview.error??"the source was refused"}.`;
   this.#renderReport(preview);this.#render();return preview.applicable?preview:null;
  }
  apply():RichCommandOutcome|"queued"|null{

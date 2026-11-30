@@ -3,7 +3,8 @@
 use breditor_core::{
     codec::{
         DocumentJsonCodecV2, RichFormatsJsonCodec, RichSessionJsonCodec,
-        encode_inline_format_catalog,
+        STANDARD_SCRIPT_STATE_FORMAT, STANDARD_SCRIPT_STATE_VERSION, encode_inline_format_catalog,
+        encode_standard_script_state_v1,
     },
     extension::{
         ExtensionId, ExtensionLimits, ExtensionManifest, ExtensionSet, ExtensionVersion,
@@ -280,14 +281,26 @@ fn preset_pending_typing_has_exact_history_and_cannot_be_restored_as_the_plain_s
 
 fn script_owner(selection: (u64, u64)) -> Result<(EditorContext, RichLocalSession)> {
     use StandardInlineFormatV1 as F;
-    let context = context()?;
-    let run = |text: &str, kinds: &[F]| json!({"kind":"text","text":text,"formats":kinds.iter().map(|k| literal(*k, json!({}))).collect::<Vec<_>>()});
-    let root = json!({"kind":"element","type":"breditor/document","entityId":null,"properties":{"breditor/document-id":"d"},"children":[
-        {"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":"p"},"children":[
-            run("ab", &[F::Subscript]), run("cd", &[F::Superscript]),
+    script_owner_with(
+        &[
+            ("ab", &[F::Subscript]),
+            ("cd", &[F::Superscript]),
             // A stored conflict still admits: the grammar is unchanged and never normalized.
-            run("ef", &[F::Subscript, F::Superscript]), run("gh", &[])
-        ]}
+            ("ef", &[F::Subscript, F::Superscript]),
+            ("gh", &[]),
+        ],
+        selection,
+    )
+}
+fn script_owner_with(
+    runs: &[(&str, &[StandardInlineFormatV1])],
+    selection: (u64, u64),
+) -> Result<(EditorContext, RichLocalSession)> {
+    let context = context()?;
+    let run = |text: &str, kinds: &[StandardInlineFormatV1]| json!({"kind":"text","text":text,"formats":kinds.iter().map(|k| literal(*k, json!({}))).collect::<Vec<_>>()});
+    let children: Vec<Value> = runs.iter().map(|(text, kinds)| run(text, kinds)).collect();
+    let root = json!({"kind":"element","type":"breditor/document","entityId":null,"properties":{"breditor/document-id":"d"},"children":[
+        {"kind":"element","type":"breditor/paragraph","entityId":null,"properties":{"breditor/block-id":"p"},"children":children}
     ]});
     let input = json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/standard-rich","version":1},"schemaFingerprint":context.schema().fingerprint().to_string(),"root":root}).to_string();
     let document = RichDocument::try_admit(
@@ -329,16 +342,17 @@ fn script_state(
 #[test]
 fn stored_script_conflicts_load_and_read_as_mixed_while_exclusive_runs_read_exactly() -> Result {
     use StandardScriptStateV1 as S;
+    const BOTH: S = S::Mixed { conflicting: true, subscript: true, superscript: true };
     for (range, expected) in [
         ((0, 2), S::Subscript),
         ((2, 4), S::Superscript),
-        ((4, 6), S::Mixed { conflicting: true }),
+        ((4, 6), BOTH),
         ((6, 8), S::Baseline),
-        ((0, 4), S::Mixed { conflicting: false }),
-        ((3, 5), S::Mixed { conflicting: true }),
-        ((8, 0), S::Mixed { conflicting: true }),
+        ((0, 4), S::Mixed { conflicting: false, subscript: true, superscript: true }),
+        ((3, 5), BOTH),
+        ((8, 0), BOTH),
         // A caret inside the stored conflict inherits both literals.
-        ((5, 5), S::Mixed { conflicting: true }),
+        ((5, 5), BOTH),
         ((1, 1), S::Subscript),
     ] {
         let (context, owner) = script_owner(range)?;
@@ -410,5 +424,200 @@ fn exclusive_script_switch_is_one_undo_step_for_ranges_and_one_pending_change_fo
     )?;
     assert_eq!(script_state(&caret_context, &caret)?, S::Superscript);
     assert_eq!(caret.undo_depth(), depth);
+    Ok(())
+}
+
+#[test]
+fn partial_script_selections_report_which_scripts_appear_without_a_conflict() -> Result {
+    use StandardInlineFormatV1 as F;
+    use StandardScriptStateV1 as S;
+    let mixed = |subscript, superscript| S::Mixed { conflicting: false, subscript, superscript };
+    // "ab" subscript, "cd" baseline, "ef" superscript: no run carries both literals.
+    let runs: &[(&str, &[F])] = &[("ab", &[F::Subscript]), ("cd", &[]), ("ef", &[F::Superscript])];
+    for (range, expected) in [
+        // Partly sub, partly super, partly neither, in either direction.
+        ((1, 5), mixed(true, true)),
+        ((6, 0), mixed(true, true)),
+        // Partly sub and partly neither: superscript is absent, not mixed.
+        ((0, 3), mixed(true, false)),
+        // Partly neither and partly super: subscript is absent.
+        ((3, 6), mixed(false, true)),
+        ((2, 4), S::Baseline),
+        ((4, 6), S::Superscript),
+        ((0, 2), S::Subscript),
+    ] {
+        let (context, owner) = script_owner_with(runs, range)?;
+        assert_eq!(script_state(&context, &owner)?, expected, "{range:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn collapsed_caret_reads_pending_script_formats_exactly() -> Result {
+    use StandardInlineFormatV1 as F;
+    use StandardScriptStateV1 as S;
+    let runs: &[(&str, &[F])] = &[("ab", &[F::Subscript]), ("cd", &[]), ("ef", &[F::Superscript])];
+    let decode = |context: &EditorContext, kinds: &[F]| {
+        RichFormatsJsonCodec::new(context.clone()).decode(
+            &Value::Array(kinds.iter().map(|k| literal(*k, json!({}))).collect()).to_string(),
+        )
+    };
+    for (offset, pending, expected) in [
+        // Without pending formats the caret inherits its run (affinity After reads the left run).
+        (1, None, S::Subscript),
+        (3, None, S::Baseline),
+        (5, None, S::Superscript),
+        // A pending set replaces the inherited formats entirely.
+        (3, Some(&[F::Subscript][..]), S::Subscript),
+        (1, Some(&[F::Superscript][..]), S::Superscript),
+        // An explicit empty override inside a script run reads as baseline.
+        (5, Some(&[][..]), S::Baseline),
+        // A pending set carrying both literals is a conflict, exactly as a stored run.
+        (
+            3,
+            Some(&[F::Subscript, F::Superscript][..]),
+            S::Mixed { conflicting: true, subscript: true, superscript: true },
+        ),
+    ] {
+        let (context, mut owner) = script_owner_with(runs, (offset, offset))?;
+        if let Some(kinds) = pending {
+            owner.set_pending_formats(&owner.snapshot(), Some(decode(&context, kinds)?))?;
+        }
+        let depth = owner.undo_depth();
+        assert_eq!(script_state(&context, &owner)?, expected, "{offset} {pending:?}");
+        // The read publishes nothing and records no history.
+        assert_eq!(owner.undo_depth(), depth);
+    }
+    Ok(())
+}
+
+#[test]
+fn combined_script_state_encodes_one_closed_versioned_read() -> Result {
+    use StandardScriptStateV1 as S;
+    let context = context()?;
+    let encode = |value: S| -> Result<Value> {
+        Ok(serde_json::from_str(&encode_standard_script_state_v1(&context, &value)?)?)
+    };
+    let read = encode(S::Mixed { conflicting: false, subscript: true, superscript: false })?;
+    assert_eq!(read["format"], STANDARD_SCRIPT_STATE_FORMAT);
+    assert_eq!(read["formatVersion"], STANDARD_SCRIPT_STATE_VERSION);
+    assert_eq!(read["schema"]["name"], "example/standard-rich");
+    assert_eq!(read["schema"]["fingerprint"], context.schema().fingerprint().to_string());
+    assert_eq!(
+        read["state"],
+        json!({"kind":"mixed","conflicting":false,"subscript":true,"superscript":false})
+    );
+    for (value, kind) in [
+        (S::Unavailable, "unavailable"),
+        (S::Baseline, "baseline"),
+        (S::Subscript, "subscript"),
+        (S::Superscript, "superscript"),
+    ] {
+        assert_eq!(encode(value)?["state"], json!({ "kind": kind }));
+    }
+    // Contradictory caller-built values and a profile without the preset reject.
+    for value in [
+        S::Mixed { conflicting: true, subscript: true, superscript: false },
+        S::Mixed { conflicting: false, subscript: false, superscript: false },
+    ] {
+        assert!(encode_standard_script_state_v1(&context, &value).is_err());
+    }
+    let plain = EditorContext::new(schema(vec![])?, DocumentLimits::default());
+    assert!(encode_standard_script_state_v1(&plain, &S::Baseline).is_err());
+    Ok(())
+}
+
+/// The combined read never disagrees with the two independent per-kind reads it replaces.
+#[test]
+fn combined_script_read_agrees_with_per_kind_reads_over_a_selection_matrix() -> Result {
+    use StandardInlineFormatV1 as F;
+    use StandardScriptStateV1 as S;
+    // Presence of `kind` per the combined value; `None` when the read is unavailable.
+    let present = |state: S, kind: F| match state {
+        S::Unavailable => None,
+        S::Baseline => Some(false),
+        S::Subscript => Some(kind == F::Subscript),
+        S::Superscript => Some(kind == F::Superscript),
+        S::Mixed { subscript, superscript, .. } => {
+            Some(if kind == F::Subscript { subscript } else { superscript })
+        }
+    };
+    let exact = |state: S, kind: F| {
+        state == if kind == F::Subscript { S::Subscript } else { S::Superscript }
+    };
+    let orders: [&[(&str, &[F])]; 3] = [
+        &[
+            ("ab", &[F::Subscript]),
+            ("cd", &[F::Superscript]),
+            ("ef", &[F::Subscript, F::Superscript]),
+            ("gh", &[]),
+        ],
+        &[
+            ("ab", &[]),
+            ("cd", &[F::Subscript]),
+            ("ef", &[F::Subscript, F::Superscript]),
+            ("gh", &[F::Superscript]),
+        ],
+        &[
+            ("ab", &[F::Subscript, F::Superscript]),
+            ("cd", &[F::Subscript]),
+            ("ef", &[]),
+            ("gh", &[F::Subscript, F::Superscript]),
+        ],
+    ];
+    let mut checked = 0;
+    for runs in orders {
+        for anchor in 0..=8 {
+            for focus in 0..=8 {
+                let (context, owner) = script_owner_with(runs, (anchor, focus))?;
+                let state = owner.state();
+                let combined = script_state(&context, &owner)?;
+                let mut uniform = Vec::new();
+                for kind in [F::Subscript, F::Superscript] {
+                    let single = inspect_selection_format(
+                        &context,
+                        state.document(),
+                        state.selection(),
+                        state.pending_formats(),
+                        &kind.kind(),
+                    )?;
+                    let at = format!("{anchor}..{focus} {kind:?}: {combined:?} vs {single:?}");
+                    let expected = match &single {
+                        RichInlineFormatState::Unavailable => None,
+                        RichInlineFormatState::Unset => Some(false),
+                        RichInlineFormatState::Uniform(_) => Some(true),
+                        RichInlineFormatState::Mixed { .. } => {
+                            assert!(matches!(combined, S::Mixed { .. }), "{at}");
+                            Some(true)
+                        }
+                    };
+                    assert_eq!(present(combined, kind), expected, "{at}");
+                    if exact(combined, kind) {
+                        assert!(matches!(single, RichInlineFormatState::Uniform(_)), "{at}");
+                    }
+                    uniform.push(matches!(single, RichInlineFormatState::Uniform(_)));
+                }
+                // Both kinds present everywhere is only possible through a stored conflict.
+                if uniform == [true, true] {
+                    assert_eq!(
+                        combined,
+                        S::Mixed { conflicting: true, subscript: true, superscript: true }
+                    );
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 3 * 81);
+    // No selection: both reads are unavailable.
+    let (context, owner) = script_owner((0, 2))?;
+    let document = owner.state().document();
+    assert_eq!(inspect_standard_script_v1(&context, document, None, None)?, S::Unavailable);
+    for kind in [F::Subscript, F::Superscript] {
+        assert!(matches!(
+            inspect_selection_format(&context, document, None, None, &kind.kind())?,
+            RichInlineFormatState::Unavailable
+        ));
+    }
     Ok(())
 }

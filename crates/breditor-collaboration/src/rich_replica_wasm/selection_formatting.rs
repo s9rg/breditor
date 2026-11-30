@@ -27,4 +27,11 @@ impl RichReplicaProbe {
     ) -> Result<String, JsValue> {
         self.inner.selection_format_state_json_guarded(&observation.inner, kind).map_err(error)
     }
+    /// Combined standard subscript/superscript state; an older module lacks this capability.
+    pub fn standard_script_state_json(
+        &self,
+        observation: &RichSharedObservation,
+    ) -> Result<String, JsValue> {
+        self.inner.standard_script_state_json_guarded(&observation.inner).map_err(error)
+    }
 }

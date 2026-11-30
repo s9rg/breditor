@@ -20,6 +20,8 @@ export {
 export {
   canonicalLanguageTagV1,
   isCanonicalLanguageTagV1,
+  languageTagDirectionV1,
+  type LanguageTagDirectionV1,
   MAX_LANGUAGE_TAG_V1_BYTES,
   MIN_LANGUAGE_TAG_V1_BYTES,
 } from "./language_tag.js";

@@ -10,7 +10,7 @@ import {
 import {
   MAX_LANGUAGE_TAG_V1_BYTES,
   MIN_LANGUAGE_TAG_V1_BYTES,
-  isCanonicalLanguageTagV1,
+  languageTagDirectionV1,
 } from "./language_tag.js";
 
 /** Exact UTF-8 ceiling accepted by the built-in safe-link policy. */
@@ -104,6 +104,7 @@ const SAFE_INTEGER_TOKEN_POLICY_FIELDS = new WeakMap<
 export interface InlineFormatRenderAttribute {
   readonly name:
     | "data-breditor-integer-token"
+    | "dir"
     | "href"
     | "lang"
     | "rel"
@@ -303,7 +304,9 @@ export function resolveInlineFormatRenderAttributes(
       const property=ownArrayValue(properties,0);
       if(!hasExactOwnDataKeys(property,["name","value"])||ownDataValue(property,"name")!==languageProperty)return EMPTY_ATTRIBUTES;
       const value=ownDataValue(property,"value");
-      return isCanonicalLanguageTagV1(value)?Object.freeze([Object.freeze({name:"lang" as const,value})]):EMPTY_ATTRIBUTES;
+      const direction=languageTagDirectionV1(value);
+      // `lang` then the derived inline `dir` (docs/RICH_LANGUAGE_V4.md, "Inline direction").
+      return direction===null?EMPTY_ATTRIBUTES:Object.freeze([Object.freeze({name:"lang" as const,value:value as string}),Object.freeze({name:"dir" as const,value:direction})]);
     }
     const scalarStyle=scalarStyleFields(policy);
     if(scalarStyle!==null){
@@ -480,9 +483,9 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
 ): value is readonly InlineFormatRenderAttribute[] {
   try {
     if(safeLanguageTagPropertyName(policy)!==null){
-      if(exactDenseArrayLength(value,1)!==1)return false;
-      const attribute=readExactRenderAttribute(ownArrayValue(value,0));
-      return attribute?.name==="lang"&&isCanonicalLanguageTagV1(attribute.value);
+      if(exactDenseArrayLength(value,2)!==2)return false;
+      const lang=readExactRenderAttribute(ownArrayValue(value,0)),dir=readExactRenderAttribute(ownArrayValue(value,1));
+      return lang?.name==="lang"&&dir?.name==="dir"&&languageTagDirectionV1(lang.value)===dir.value;
     }
     const style=scalarStyleFields(policy);
     if(style!==null){
@@ -760,7 +763,7 @@ function readExactRenderAttribute(
   const name = ownDataValue(value, "name");
   const attributeValue = ownDataValue(value, "value");
   return (name === INLINE_FORMAT_SAFE_INTEGER_TOKEN_V1_ATTRIBUTE ||
-      name === "href" || name === "lang" || name === "rel" || name === "style" ||
+      name === "dir" || name === "href" || name === "lang" || name === "rel" || name === "style" ||
       name === "target") &&
       typeof attributeValue === "string"
     ? { name, value: attributeValue }

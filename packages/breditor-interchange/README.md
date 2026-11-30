@@ -40,6 +40,19 @@ if (result.ok) {
 Rust, and return an escaped foreign string. All four return a closed
 `InterchangeResult`; errors and notices never echo source content.
 
+`exportMarkdown(json, {contents: true})` (or `{title, minLevel, maxLevel,
+position: "start"}`) adds a contents section at the start. It is a title
+paragraph and a nested `*` list of `[label](#id)` links to the heading ids that
+GitHub generates. Ids are lowercase. Characters outside `[\p{Word}\- ]` are
+removed, so Unicode letters stay and punctuation and emoji go. Each space
+becomes `-`. Duplicates get `-1`, `-2`, …, counted across every rendered
+heading, including the raw HTML headings export keeps. It
+uses the static HTML contents' labels and 512-entry bound
+(`markdownContentsLimits`). Entries that cannot be linked are plain text and
+report `markdown-feature`. Invalid options fail with `unsupported-content`.
+`importMarkdown` reads the section back as an ordinary paragraph and list.
+See [Markdown contents section](../../docs/RICH_INTERCHANGE.md#markdown-contents-section).
+
 HTML inline fragments retain native `text` scope. Explicit block markup produces
 `flow`. Import options `{kind: "flow"}` or `{kind: "grid"}` let the host select
 a target policy; Rust still rejects an incompatible shape. Grid conversion does
@@ -306,6 +319,35 @@ original behavior and notices are unchanged. With a V4 owner:
 - Markdown export keeps decimal lists as `N.` lists. Letter, roman and reversed
   lists are exported as safe HTML with a `markdown-feature` notice.
 
+### Bullet markers and zero-padded numbers (all owners)
+
+No rich language (V1–V4) stores a bullet marker style or `decimal-leading-zero`
+(the V4 `list-style` property is closed to ordered lists and codes 1–5; see
+[LIST_STRUCTURE.md](../../docs/LIST_STRUCTURE.md)). Bullet markers are derived
+presentation: disc, circle, square by list depth (bullet, numbered and task
+lists each count as a level; quotes, sections and cells do not), repeating.
+
+- **HTML export** writes `list-style-type` on a bullet `<ul>` only from depth 3
+  (`disc`, `circle`, `square`, …), where browsers stop cycling. Shallower lists
+  are byte-identical to before.
+- **HTML import** keeps a `<ul>` whose `list-style-type` (or, without CSS, its
+  `type` hint, case-insensitive) is the default of its depth without a notice.
+  Any other bullet marker, an unknown `type` and `reversed` report
+  `list-numbering`; the list stays a plain bullet list.
+  `list-style-type: decimal-leading-zero` on an `<ol>` reports `list-numbering`
+  and keeps a default decimal list with its start.
+- **Markdown** writes `-` at every level (no loss: the cycle is not stored);
+  `*` and `+` import as the same lists. A list whose first marker is zero-padded
+  (`01.`) imports as ordinary decimal numbering and reports `list-numbering`
+  once. `01.` is never exported.
+- **DOCX export** writes the cycle as `•`, `◦`, `▪` per `w:ilvl` (unchanged);
+  there is no `decimalZero` source to write.
+- **DOCX import** accepts the default glyph of the list's depth (Unicode
+  `•`/`●`/`·`, `◦`/`○`, `▪`/`■`, Word's Symbol `U+F0B7`, Courier New `o`,
+  Wingdings `U+F0A7`) silently; any other bullet glyph reports `list-numbering`.
+  `w:numFmt decimalZero` (like every unknown format) imports as decimal with
+  `list-numbering`.
+
 ### Image links (rich V4 owners)
 
 The adapter also reads the owner's optional `supportsImageLinks()` once. Only a
@@ -500,8 +542,102 @@ Destination caption/code text conversion has its separate native loss report.
 
 Source and final output budgets are each 1 MiB. Parsing bounds node construction,
 repair mutations, open/final depth and Markdown token creation. CSS has separate
-style/stylesheet/rule limits. Tables retain the native 256-row, 128-column,
+style/stylesheet/rule limits (below). Tables retain the native 256-row, 128-column,
 4096-base-cell ceilings. Native schema and clipboard limits apply afterward too.
+
+### HTML import resource limits
+
+`importHtml`, `importMarkdown` (its rendered HTML) and `importHtmlPage` check
+these limits while parse5 builds the tree, before CSS parsing, selector matching
+or conversion. Hostile input stops at the first node, attribute or text run past
+a bound, so time and memory stay proportional to the bound, not the input.
+A 5 MB string of `<div>` refuses on its UTF-16 length alone; 200,000 nested
+`<div>`s refuse at the 57th open element.
+
+Parser work is linear in the source. Each attribute name is checked for
+duplicates against a per-tag set, so one tag with 140,000 attributes (near the
+1 MiB source ceiling) tokenizes in a fraction of a second. parse5 itself compares
+each name against every earlier one. When parse5 reopens a formatting element
+(`<b title=…>` reopened in every later `<p>`), its attributes are measured, and
+any dropped attribute is reported, once.
+
+For `importMarkdown`, `sourceBytes` applies to the Markdown source only; it does
+not bound the rendered HTML. A host that lowers `sourceBytes` to 16 KiB can
+still receive rendered HTML of up to 1 MiB (the fixed `outputBytes` bound,
+reported as `outputBytes` when exceeded), because escaping and markup expand
+the source. The other limits apply to that rendered HTML.
+
+| Limit | Default | Max | Exceeded |
+| --- | --- | --- | --- |
+| `sourceBytes`: UTF-8 source | 1 MiB | 1 MiB | refuse |
+| `nodes`: nodes the parser constructs (also bounds parse errors) | 32,768 | 131,072 | refuse |
+| `depth`: element/text depth, `<html>` = 1 | 48 | 48 | refuse |
+| `textBytes`: decoded character data outside `<style>`/`<script>` | 1 MiB | 1 MiB | refuse |
+| `attributes`: attributes per element | 64 | 1,024 | drop the rest |
+| `attributeBytes`: one attribute value | 256 KiB | 1 MiB | drop the attribute |
+| `styleAttributes`: `style` attributes read | 8,192 | 131,072 | drop later ones |
+| `styleAttributeBytes`: one `style` attribute | 8 KiB | 64 KiB | drop the attribute |
+| `styleElements`: `<style>` elements read | 32 | 256 | drop later ones |
+| `stylesheetBytes`: all `<style>` text together | 64 KiB | 256 KiB | drop the element that would exceed it |
+| `cssRules`: selector rules from `<style>` | 256 | 1,024 | ignore later rules |
+| `cssDeclarations`: declarations in `<style>` rules | 8,192 | 32,768 | ignore later ones |
+| `urlBytes`: one link `href` | 2,048 | 2,048 | drop the link, keep its text |
+
+A refused import (`importHtml`, `importMarkdown`, `importHtmlPage`) returns
+`{ok: false, error: "resource-limit", limit}`, where `limit` names the exceeded
+bound. Export failures never carry `limit`. Besides the refusing limits above,
+`limit` can name a fixed bound: `treeMutations` (HTML repair work: appends,
+moves and detaches, at most 4 × `nodes` + 128; appending text to the end of a
+text node does not count, so ordinary prose never reaches it), `outputNodes`,
+`outputBytes`, `selectorMatching` (CSS matching work), `classTokens` (64 per
+element), `tableRows`, `tableColumns`, `tableCells` or `markdownTokens`. The
+`InterchangeResourceLimit` type is open-ended: a newer adapter may name another
+bound, so treat an unknown name as a generic size limit. A truncated import succeeds and reports one
+loss notice per dropped item with the code `resource-limit-` plus the limit
+name in kebab case: `resource-limit-attributes`, `resource-limit-attribute-bytes`,
+`resource-limit-style-attributes`, `resource-limit-style-attribute-bytes`,
+`resource-limit-style-elements`, `resource-limit-stylesheet-bytes`,
+`resource-limit-css-rules`, `resource-limit-css-declarations` and
+`resource-limit-url-bytes`.
+
+Why some limits refuse and others truncate:
+
+- **Structure and text refuse.** Cutting the tree at a node count or depth, or
+  cutting text at a byte count, would drop an arbitrary tail or subtree of the
+  user's content. A partial paste that looks complete is worse than a clear
+  error. These limits are also reached only by very large or hostile input.
+- **Presentation truncates.** Attributes, `style` attributes, stylesheets and CSS
+  rules carry presentation, metadata or links, not the text itself. Dropping
+  them loses formatting that the notice reports, and the content still imports.
+  A dropped `style` or stylesheet can make content visible that the source hid
+  with `display:none`; that is reported, never silent.
+- **URL length truncates.** An over-long `href` drops the link and keeps its
+  text, as an unsafe URL does. It is reported as `resource-limit-url-bytes`, not
+  `unsafe-link`, because the URL may be valid. URL scheme policy is unchanged.
+  Image `src` values are not URLs to this library (the host's `resolveImage`
+  receives them), so only `attributeBytes` applies to them.
+
+A host lowers a limit (or raises it up to its maximum) when it creates the
+adapter. `htmlImportLimitBounds` lists every default and maximum:
+
+```ts
+import {createRichInterchange, htmlImportLimitBounds} from "@breditor/interchange";
+
+const interchange = createRichInterchange(core, {
+  htmlImportLimits: {sourceBytes: 256 * 1024, depth: 32, styleElements: 4},
+});
+```
+
+An unknown name throws `TypeError`. A value that is not an integer from 1 to the
+maximum throws `RangeError`. Both are thrown when the adapter is created, not
+during a paste. `importHtmlPage` takes the same `htmlImportLimits` option. A
+maximum equal to the default means the limit can only be lowered:
+`sourceBytes` is the package-wide source ceiling (and `textBytes`, by default
+the same, only matters for entity references that decode longer than they are
+written, or when a host lowers it), `depth` is the bound that
+`exportEmailHtml` output is checked against, and `urlBytes` is the safe-link URL
+ceiling. Raising `nodes` raises the `treeMutations` bound with it, but not the
+fixed `outputNodes` bound (16,384 output nodes) or the CSS matching work bound.
 
 Active/foreign markup is removed with a notice. URLs are limited to absolute,
 credential-free HTTP(S), matching the existing safe-link scheme set. CSS

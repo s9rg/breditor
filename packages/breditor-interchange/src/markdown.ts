@@ -1,13 +1,15 @@
 import MarkdownIt,{type Token} from "markdown-it";
-import {Budget,bytes,fail,limits,sourceWithinBudget} from "./budget.js";
+import {Budget,bytes,fail,failLimit,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
-import {hasInternalLink} from "./bookmark.js";
+import {htmlTree,isElement,plainText,type HtmlNode} from "./html_tree.js";
+import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
+import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
 const literalStarts:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_open","strong_open","s_open"]);
 const literalEnds:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_close","strong_close","s_close"]);
@@ -111,24 +113,24 @@ function filterHtml(token:Token):string {
   return token.content.slice(0,end)+token.content.slice(end).replace(tagFilter,"&lt;");
 }
 export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false):string {
-  sourceWithinBudget(source);
+  sourceWithinBudget(source,b.html.sourceBytes);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
   md.validateLink=()=>true;
   const seen=new WeakSet<object>();let count=0;
-  const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)fail("resource-limit");}return token;};
+  const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)failLimit("markdownTokens");}return token;};
   const Block=md.block.State,Inline=md.inline.State;
   md.block.State=class extends Block{override push(...args:Parameters<InstanceType<typeof Block>["push"]>):Token{return observe(super.push(...args));}};
   md.inline.State=class extends Inline{override push(...args:Parameters<InstanceType<typeof Inline>["push"]>):Token{return observe(super.push(...args));}override pushPending():Token{return observe(super.pushPending());}};
   const tokenize=md.block.tokenize,skip=md.inline.skipToken;
-  md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)fail("resource-limit");tokenize.call(this,state,start,end);};
-  md.inline.skipToken=function(state){if(state.level>=limits.depth)fail("resource-limit");skip.call(this,state);};
+  md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)failLimit("depth");tokenize.call(this,state,start,end);};
+  md.inline.skipToken=function(state){if(state.level>=limits.depth)failLimit("depth");skip.call(this,state);};
   if(autolinks)md.core.ruler.before("text_join","breditor_autolink_literals",state=>{autolinkLiterals(state.tokens,observe);});
   if(footnotes)footnoteRules(md);
   const env:FootnoteEnv={};
   const tokens=md.parse(source,env),todo=[...tokens];
   while(todo.length){
-    const token=todo.pop()!;observe(token);if(token.level>=limits.depth)fail("resource-limit");if(token.children)todo.push(...token.children);
+    const token=todo.pop()!;observe(token);if(token.level>=limits.depth)failLimit("depth");if(token.children)todo.push(...token.children);
     // Fence info after the language word, and raw comments/declarations/CDATA, have no native field and no rendered HTML.
     if(token.type==="fence"&&/\S\s+\S/.test(token.info.trim()))b.loss("unsupported-attribute");
     if((token.type==="html_block"||token.type==="html_inline")&&/<!--|<\?|<![A-Za-z[]/.test(token.content))b.loss("removed-content");
@@ -136,6 +138,9 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   }
   // Task state comes from a parsed item head, never a blanket replacement in source text/code.
   for(let i=0;i<tokens.length;i++){
+    // `01.` (CSS decimal-leading-zero) parses as an ordinary numbered list; no rich language stores the
+    // zero padding, so a list whose first marker is zero-padded is reported once.
+    if(tokens[i]!.type==="ordered_list_open"&&/^0\d/.test(tokens[i+1]?.info??""))b.loss("list-numbering");
     if(tokens[i]!.type!=="list_item_open")continue;
     const paragraph=tokens[i+1],inline=tokens[i+2];if(paragraph?.type!=="paragraph_open"||inline?.type!=="inline")continue;
     const match=/^\[([ xX])\](?:[ \t]+|$)/.exec(inline.content),first=inline.children?.[0];
@@ -144,7 +149,7 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}>`;
     inline.children!.unshift(checkbox);
   }
-  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.sourceBytes||bytes(result)>limits.sourceBytes)fail("resource-limit");return result;
+  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");b.renderedMarkdown=true;return result;
 }
 // Opt-in footnotes are not a Markdown format: `inlineMarkdown` appends their `[^N]` markers.
 const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat]);
@@ -223,12 +228,14 @@ const alignMarkers:Readonly<Record<string,string>>={none:"---",5:":---",2:":---:
 const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}>`;
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */
 const htmlBlock=(html:string)=>html.replace(/\n(?=[ \t]*\n)/g,"&#10;");
-/** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification). */
-function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string):string {
+/** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification).
+ * `text` (optional) observes each run's text before its marker, in output order. */
+function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string,text?:(run:string)=>void):string {
   const literal=(n:Node|undefined)=>n?.kind==="text"?n.formats.find(f=>f.type===footnoteFormat):undefined;
   return nodes.map((n,index)=>{
     const note=marker&&literal(n),after=note&&JSON.stringify(literal(nodes[index+1]))!==JSON.stringify(note)?footnoteOf(note):undefined;
-    return markdownRun(n,b)+(after?marker!(after):"");
+    const run=markdownRun(n,b);if(n.kind==="text")text?.(n.text);
+    return run+(after?marker!(after):"");
   }).join("");
 }
 function markdownRun(n:Node,b:Budget):string {
@@ -251,23 +258,85 @@ function markdownRun(n:Node,b:Budget):string {
     return value;
   }).join("");
 }
-export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false):string {
+/**
+ * Every heading of the output in output order with the text GitHub derives its id from: a Markdown
+ * heading's rendered text, or the text content of the raw `<h1>`–`<h6>` an HTML fallback wrote
+ * (`html`). `undefined` when that text cannot be predicted (no non-space text, or a fallback whose
+ * headings could not be matched).
+ */
+type GithubHeadings=Map<Element,{readonly text:string|undefined;readonly html:boolean}>;
+/** Headings below and including `node`, in document order. */
+function headingsOf(node:Node,out:Element[]=[]):Element[] {
+  if(node.kind==="element"){if(node.type==="breditor/heading")out.push(node);for(const child of node.children)headingsOf(child,out);}
+  return out;
+}
+/** Record the headings of one HTML fallback block by matching its rendered `<hN>` elements in order. */
+function recordFallbackHeadings(node:Element,htmlSource:string,headings:GithubHeadings):void {
+  const native=headingsOf(node);if(!native.length)return;
+  let rendered:string[]|undefined;
+  try{
+    const found:string[]=[],walk=(n:HtmlNode):void=>{if(!isElement(n))return;if(/^h[1-6]$/.test(n.tagName)){found.push(plainText(n));return;}n.childNodes.forEach(walk);};
+    htmlTree(htmlSource,new Budget()).forEach(walk);rendered=found.length===native.length?found:undefined;
+  }catch{rendered=undefined;}
+  native.forEach((heading,i)=>{const text=rendered?.[i];headings.set(heading,{text:text!==undefined&&text.trim()?text:undefined,html:true});});
+}
+/**
+ * Opt-in contents section: a title paragraph and a nested list of links to the ids GitHub generates
+ * for every heading of the output, Markdown or raw HTML, de-duplicated in output order. A V4 bookmarked
+ * HTML heading keeps its own `id="bm-<name>"` (and still takes its text slug), so its entry links the
+ * bookmark. A heading whose id cannot be predicted or is empty is listed as plain text
+ * (`markdown-feature`). Empty when no heading is in range.
+ */
+function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget):string {
+  // Every heading takes part in de-duplication, listed or not.
+  const slugger=new GithubSlugger(),slugs=new Map<Element,string>();
+  for(const [heading,{text}] of headings)if(text!==undefined)slugs.set(heading,slugger.slug(text));
+  const lines:string[]=[],open:number[]=[];
+  const visit=(n:Node,depth:number):void=>{
+    if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")return;
+    const headingLevel=Number(property(n,"level"));
+    if(n.type==="breditor/heading"&&headingLevel>=options.minLevel&&headingLevel<=options.maxLevel&&lines.length<markdownContentsLimits.entries){
+      // A deeper heading nests one step under the nearest shallower listed one, however deep it is.
+      while(open.length&&open.at(-1)!>=headingLevel)open.pop();
+      const label=escape(markdownContentsLabel(n.children.map(c=>c.kind==="text"?c.text:"")).replace(/[\t\n\r]/g," "));
+      const slug=slugs.get(n),name=property(n,"bookmark");
+      // An empty id (an emoji-only heading) cannot be linked portably.
+      const target=headings.get(n)?.html&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:slug?`#${slug}`:undefined;
+      if(!target)b.loss("markdown-feature");
+      lines.push(`${"  ".repeat(open.length)}* ${target?`[${label}](${target})`:label}`);
+      open.push(headingLevel);
+    }
+    for(const child of n.children)visit(child,depth+1);
+  };
+  for(const n of nodes)visit(n,0);
+  return lines.length?`${escape(options.title)}\n\n${lines.join("\n")}`:"";
+}
+export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents):string {
   const html=new HtmlExport(b,options,bookmarks);
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
-  const marker=(footnote:Footnote)=>`[^${html.noteNumber(footnote)}]`;
+  // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
+  // order of first use (HTML fallback markers are plain HTML to it); `githubNotes` tracks that count.
+  let githubNotes=0;
+  const marker=(footnote:Footnote)=>{githubNotes++;return `[^${html.noteNumber(footnote)}]`;};
+  // Every heading of the output with the text GitHub derives its id from (contents section only).
+  const githubHeadings:GithubHeadings=new Map();
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
   const sequence=(items:readonly Node[],depth:number):string=>{
     let last="",flip=false;
     return items.map(v=>{const kind=v.kind!=="element"?"":v.type==="breditor/ordered-list"?"ordered":v.type==="breditor/bullet-list"||v.type==="breditor/task-list"?"bullet":"";flip=kind!==""&&kind===last&&!flip;last=kind;return block(v,depth,flip);}).join("\n\n");
   };
   const block=(n:Node,depth:number,flip=false):string=>{
-    if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")fail("native-admission");
-    const fallback=()=>{b.loss("markdown-feature");return htmlBlock(html.blocks([n],depth));};
+    if(depth>limits.depth)failLimit("depth");if(n.kind!=="element")fail("native-admission");
+    const fallback=()=>{b.loss("markdown-feature");const out=html.blocks([n],depth);if(contents)recordFallbackHeadings(n,out,githubHeadings);return htmlBlock(out);};
     if(n.type==="breditor/paragraph"||n.type==="breditor/heading"){
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       if(bookmarks&&hasInternalLink(n.children))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
-      const inline=inlineMarkdown(n.children,b,marker);return n.type==="breditor/heading"?`${"#".repeat(Number(property(n,"level")))} ${inline}`:inline;
+      if(n.type!=="breditor/heading")return inlineMarkdown(n.children,b,marker);
+      let text="";
+      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=String(githubNotes);return value;},run=>{text+=run;});
+      githubHeadings.set(n,{text,html:false});
+      return `${"#".repeat(Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
     if(n.type==="breditor/code-block"){
@@ -307,6 +376,6 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     }
     return fallback();
   };
-  const body=sequence(nodes,0),notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
-  const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const content=sequence(nodes,0),section=contents?contentsSection(nodes,githubHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }

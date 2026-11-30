@@ -114,6 +114,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly #inputRules:boolean;readonly #inputRuleIds:readonly RichInputRuleId[]|null;readonly #typography:RichTypographyOptions|null;
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
+ /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
+ #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #external:RichExternalToolbar|undefined;
@@ -355,7 +357,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   }}finally{this.#busy=false;this.#notifySearch();}
   return first??"unchanged";
  }
- #notifySearch():void{this.#searchEvents.emit(error=>this.#report(error));this.#writingEvents.emit(error=>this.#report(error));}
+ #notifySearch():void{this.#writingMemo=undefined;this.#searchEvents.emit(error=>this.#report(error));this.#writingEvents.emit(error=>this.#report(error));}
  #refreshPlaceholder():void {if(!this.#placeholder)return;this.#placeholder.update(false);if(this.#disposed||this.#busy||this.#composition||this.#model.view.readOnly===true)return;try{this.#placeholder.update(this.#options.core.placeholderEmpty!(this.#model.view.revision));}catch(error){this.#report(error);}}
  /** Live UI label only. The native prompt mode must have been admitted at startup. */
  setPlaceholderLabel(label:string|null):void{this.#live();if(!this.#placeholder)throw Error("Admit a native placeholder at startup before changing its label");this.#placeholder.setLabel(label);}
@@ -368,7 +370,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  fullscreenState():import("./fullscreen_types.js").RichFullscreenHostState{return Object.freeze({revision:this.#model.view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition});}
  subscribeFullscreen(listener:()=>void):()=>void{this.#live();return this.#writingEvents.subscribe(listener);}
  focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
- readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");return this.#writingReads.retain(this.#options.core.writingTools!(revision),revision);}
+ readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");const memo=this.#writingMemo;if(memo&&memo.revision===revision&&revision===this.#model.view.revision)return memo;const read=this.#writingReads.retain(this.#options.core.writingTools!(revision),revision);if(revision===this.#model.view.revision)this.#writingMemo=read;return read;}
  selectWritingHeading(read:RichWritingToolsRead,index:number,revision=read.revision):Promise<void>{return new Promise((resolve,reject)=>{try{this.#live();const state=this.writingState();if(state.busy||state.composing||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Writing navigation waits for the current operation, composition or read notification");const entry=this.#writingReads.heading(read,index,revision),point={block:entry.block,offset:"0",affinity:"after" as const};if(this.#queue.length>=128)throw Error("Rich editor command queue is full");this.#queue.push({command:{kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}},revision,focus:true,completion:{resolve,reject}});this.#drain();}catch(error){reject(error);}});}
  #cancelQueue(error:unknown):void{const pending=this.#queue;this.#queue=[];for(const work of pending)work.completion?.reject(error);}
  #repeatWork(work:Work):void{if(this.#disposed){work.completion?.reject(Error("The rich DOM editor is disposed"));return;}if(this.#queue.length>=128){work.completion?.reject(Error("Rich editor command queue is full"));throw Error("Rich editor command queue is full");}this.#queue.push(work);this.#drain();}

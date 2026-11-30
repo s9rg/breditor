@@ -39,6 +39,7 @@ mod search;
 mod select_document;
 mod selection;
 mod selection_formatting;
+mod standard_script_state;
 mod trigger_composite;
 mod view;
 mod writing_tools;
