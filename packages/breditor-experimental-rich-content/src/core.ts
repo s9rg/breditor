@@ -23,7 +23,8 @@ export type RichTypographyQuotes="english"|"german"|"french"|"swiss"|"polish"|{r
 /** `typography-v1` selection: `include` (groups or rule names) replaces the default groups, `exclude` removes. */
 export interface RichTypographyOptions {readonly include?:readonly string[];readonly exclude?:readonly string[];readonly quotes?:RichTypographyQuotes}
 /** Explicit native matching intent; never a persisted editor command. */
-export interface RichSearchQuery {pattern:string;mode:"literal"|"regex";caseSensitive:boolean;wholeWords:boolean}
+/** `unicode:"canonical"` (literal mode only) matches canonically equivalent (NFD) whole grapheme clusters and, when case-insensitive, uses full Unicode case folding; absent or `"exact"` keeps code-point matching (docs/RICH_SEARCH.md). */
+export interface RichSearchQuery {pattern:string;mode:"literal"|"regex";caseSensitive:boolean;wholeWords:boolean;unicode?:"exact"|"canonical"}
 export interface RichSearchReplacement {text:string;mode:"literal"|"captures"}
 /** Read-only metadata is not an edit/navigation credential; retain the opaque result object. */
 export interface RichSearchMetadata {
