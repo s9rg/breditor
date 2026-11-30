@@ -562,6 +562,15 @@ sample under its ordinary workload. It supplies an installed fixture baseline
 for the supported size and latency review.
 [Source, archive hashes and measured results](qualification/2026-11-24-installed-chrome-local-input-latency.json)
 
+Run `node scripts/record-installed-input-latency.mjs --tables` to measure
+typing, paste, and Undo in 64-, 256-, and 1,024-cell tables. The command needs
+desktop Chrome and Playwright Firefox and WebKit. Each engine records 12
+samples per action at each size and verifies exact native Undo and matching
+document bytes across engines. It saves the browser and host details, canonical
+document hashes, and installed bundle provenance to
+`target/installed-table-input-latency.json`. The measured sizes are workload
+points for comparison across candidates and machines.
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by

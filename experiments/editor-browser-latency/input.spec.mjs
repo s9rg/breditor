@@ -1,9 +1,8 @@
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
+import {pasteText,workloads} from "./workloads.mjs";
 
-const format="breditor/installed-input-latency";
-const sampleCount=20;
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 function percentiles(values){
  const sorted=[...values].sort((a,b)=>a-b);
@@ -11,6 +10,8 @@ function percentiles(values){
 }
 
 test("measure installed local typing, paste and Undo through browser input",async({page,browser,baseURL},info)=>{
+ const {workload}=info.config.metadata;
+ const {format,sizes,samples:sampleCount,prepare}=workloads[workload];
  const observed=[];
  page.on("response",response=>{
   const url=new URL(response.url());
@@ -24,27 +25,24 @@ test("measure installed local typing, paste and Undo through browser input",asyn
  await expect(page.locator("#ready")).toHaveText("Ready");
  const pageReadyMs=performance.now()-started;
  const wasmSha256=sha256(await (await wasmResponse).body());
- const paste="Clipboard timing sample. ".repeat(40);
  const initial=await page.evaluate(()=>{
   const {sdk}=window,documentJson=sdk.editor.view().documentJson;
   sdk.dispose();
   return documentJson;
  });
  const rows=[];
- for(const paragraphs of [16,128]){
-  const fixture=await page.evaluate(async ({paragraphs,initial})=>{
+ for(const size of sizes){
+  const content=JSON.parse(initial);
+  const {dimensions,...target}=prepare(content,size);
+  const fixture=await page.evaluate(async ({documentJson,block,text,path})=>{
    const {sdk}=window;
    window.inputTiming?.editor.dispose();
-   const content=JSON.parse(initial);
-   const text="Mixed content still surrounds these measured edit paragraphs. ".repeat(4);
-   content.root.children.push(...Array.from({length:paragraphs},(_,index)=>({kind:"element",type:"breditor/paragraph",entityId:null,
-    properties:{"breditor/block-id":`input-latency-${index}`},children:[{kind:"text",text,formats:[]}]})));
-   const host=document.querySelector("#editor"),documentJson=JSON.stringify(content),errors=[];
+   const host=document.querySelector("#editor"),errors=[];
    const start=performance.now();
-   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},onError:error=>errors.push(String(error))});
+   const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},onError:error=>errors.push(String(error))})
+    .catch(error=>{throw Error(`Opening the input fixture at ${block}: ${error.code??error.message}`,{cause:error});});
    const openMs=performance.now()-start;
    const baseline=editor.view().documentJson;
-   const block=`input-latency-${Math.floor(paragraphs/2)}`;
    const selector=`[data-rich-text="${block}"]`;
    const arm=(event,expected,trusted)=>new Promise((resolve,reject)=>{
     let began;
@@ -62,11 +60,12 @@ test("measure installed local typing, paste and Undo through browser input",asyn
     editor.surface.addEventListener(event,begin,true);
     observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
    });
-   window.inputTiming={editor,errors,baseline,block,text,arm,select:()=>{
+   window.inputTiming={editor,errors,baseline,block,text,path,arm,select:()=>{
     editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0)});
    }};
-   return {baseline,openMs,topLevelBlocks:content.root.children.length};
-  },{paragraphs,initial});
+   return {baseline,openMs};
+  },{documentJson:JSON.stringify(content),...target});
+  if(workload==="tables")await expect(page.locator('#editor [data-rich-text^="probe-text-"]')).toHaveCount(dimensions.cells);
   const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
   const samples={typing:[],undoTyping:[],paste:[],undoPaste:[]};
   for(let index=0;index<=sampleCount;index++){
@@ -80,20 +79,23 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    await page.evaluate(text=>{
     const timing=window.inputTiming;timing.select();
     timing.pending=timing.arm("paste",text+timing.text,false);
-    const clipboardData=new DataTransfer();clipboardData.setData("text/plain",text);
-    if(timing.editor.surface.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData})))throw Error("Paste was not consumed");
-   },paste);
+    const event=new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
+    // Firefox copies the supplied DataTransfer when constructing a ClipboardEvent.
+    event.clipboardData.setData("text/plain",text);
+    if(timing.editor.surface.dispatchEvent(event))throw Error("Paste was not consumed");
+   },pasteText);
    const pasteMs=await page.evaluate(()=>window.inputTiming.pending);
-   const undoPaste=await undo(page,undoKey,paste);
+   const undoPaste=await undo(page,undoKey,pasteText);
    if(index>0){samples.typing.push(typing);samples.undoTyping.push(undoTyping);samples.paste.push(pasteMs);samples.undoPaste.push(undoPaste);}
   }
   expect(await page.evaluate(()=>window.inputTiming.errors)).toEqual([]);
-  rows.push({paragraphs,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
-   topLevelBlocks:fixture.topLevelBlocks,openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
+  rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
+   openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
+  ...(workload==="tables"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
-  pageReadyMs,pasteBytes:Buffer.byteLength(paste),wasmSha256,served:await Promise.all(observed),rows};
+  pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows};
  const body=JSON.stringify(report);
  await info.attach("installed-input-latency",{contentType:"application/json",body});
  console.log(body);
@@ -102,9 +104,10 @@ test("measure installed local typing, paste and Undo through browser input",asyn
 async function undo(page,key,inserted){
  await page.evaluate(inserted=>{
   const timing=window.inputTiming;
-  const blocks=JSON.parse(timing.editor.view().documentJson).root.children;
-  const edited=blocks.find(block=>block.properties["breditor/block-id"]===timing.block);
-  if(edited?.children.map(child=>child.text).join("")!==inserted+timing.text)throw Error("The observed DOM edit did not commit in the native document");
+  const root=JSON.parse(timing.editor.view().documentJson).root;
+  const edited=timing.path.reduce((node,index)=>node?.children[index],root);
+  if(edited?.properties["breditor/block-id"]!==timing.block||
+   edited.children.map(child=>child.text).join("")!==inserted+timing.text)throw Error("The observed DOM edit did not commit in the native document");
   timing.pending=timing.arm("keydown",timing.text,true);
  },inserted);
  await page.keyboard.press(key);
