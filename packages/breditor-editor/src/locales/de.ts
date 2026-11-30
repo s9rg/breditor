@@ -531,6 +531,18 @@ const strings:UiStrings={
  markdownPasteNotice:"Eingefügter Text wurde als Markdown formatiert.",
  markdownPasteUndo:"Zu reinem Text zurücksetzen",
  shortcutPastePlain:"Als reinen Text einfügen",
+ presenceRosterLabel:"Personen in diesem Dokument",
+ presenceRosterEmpty:"Niemand sonst ist hier.",
+ presencePeerUnnamed:"Unbenannte Person",
+ presencePeerHere:"{name} ist hier",
+ presencePeerEditing:"{name} bearbeitet",
+ presencePeerEditingIn:"{name} bearbeitet in „{section}“",
+ presencePeerSelecting:"{name} wählt aus",
+ presencePeerSelectingIn:"{name} wählt in „{section}“ aus",
+ presencePeerDocument:"{name} hat das gesamte Dokument ausgewählt",
+ presenceJoined:"Beigetreten: {names}.",
+ presenceLeft:"Verlassen: {names}.",
+ presenceMore:"+{count} weitere",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */

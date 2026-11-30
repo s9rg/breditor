@@ -531,6 +531,18 @@ const strings:UiStrings={
  markdownPasteNotice:"El texto pegado se formateó como Markdown.",
  markdownPasteUndo:"Deshacer a texto sin formato",
  shortcutPastePlain:"Pegar como texto sin formato",
+ presenceRosterLabel:"Personas en este documento",
+ presenceRosterEmpty:"No hay nadie más aquí.",
+ presencePeerUnnamed:"Participante sin nombre",
+ presencePeerHere:"{name} está aquí",
+ presencePeerEditing:"{name} está editando",
+ presencePeerEditingIn:"{name} está editando en “{section}”",
+ presencePeerSelecting:"{name} está seleccionando",
+ presencePeerSelectingIn:"{name} está seleccionando en “{section}”",
+ presencePeerDocument:"{name} seleccionó todo el documento",
+ presenceJoined:"Se incorporaron: {names}.",
+ presenceLeft:"Salieron: {names}.",
+ presenceMore:"{count} más",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -556,7 +568,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "column-right":{label:"Mover columna a la derecha"},
  "merge":{label:"Combinar celdas"},
  "split":{label:"Dividir celda"},
- "header":{label:"Celdas de encabezado"},
+ "header":{label:"Activar o desactivar celdas de encabezado"},
  "clear":{label:"Borrar contenido"},
  "column-width":{label:"Ancho de columna"},
  "delete-node":{label:"Eliminar el elemento seleccionado"},
