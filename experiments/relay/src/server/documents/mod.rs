@@ -647,7 +647,10 @@ async fn deliveries(State(server): State<DocumentServer>, headers: HeaderMap) ->
     if !server.inner.config.administrators.contains(&principal) {
         return failure(&Error::Permission);
     }
-    reply(StatusCode::OK, &server.inner.webhooks.deliveries())
+    match server.inner.webhooks.deliveries().await {
+        Ok(deliveries) => reply(StatusCode::OK, &deliveries),
+        Err(error) => failure(&error),
+    }
 }
 
 const MAX_DEAD_LETTER_ITEMS: usize = 256;

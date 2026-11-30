@@ -38,7 +38,7 @@ Every capability defaults to **off**:
   "limits": { "maxRooms": 64, "maxRequestBytes": 1048576, "maxCommands": 32,
               "concurrentOperations": 4, "deadlineMillis": 10000 },
   "webhooks": {
-    "debounceMillis": 2000, "maxAttempts": 5, "retryBaseMillis": 1000,
+    "debounceMillis": 2000, "maxAttempts": 300, "retryBaseMillis": 1000,
     "timeoutMillis": 5000, "queueCapacity": 256,
     "outbox": "durable", "outboxMaxBytes": 8388608, "maxAgeMillis": 86400000,
     "endpoints": [{ "id": "crm", "url": "http://127.0.0.1:9000/hooks/breditor",
@@ -50,7 +50,7 @@ Every capability defaults to **off**:
 ```
 
 Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands ≤ 64,
-concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–32 attempts per round,
+concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
 or `"memory"`).
@@ -249,6 +249,10 @@ Delivery is **at-least-once** across relay restarts and crashes.
   after the round is `maxAgeMillis` old (`"maxAge"`). Deliveries for an
   endpoint id that is no longer configured are dead-lettered at start-up
   (`"endpointRemoved"`). Dead letters are kept until an administrator acts.
+  By default age is the bound that applies. 300 attempts at the 300 s cap
+  take about 25 h, longer than the 24 h `maxAgeMillis`, so a receiver outage
+  of minutes or hours is retried rather than dead-lettered. A lower
+  `maxAttempts` makes the attempt count the bound instead.
 - **Bounds and overflow.** An endpoint holds at most `queueCapacity` live
   deliveries, pending or dead-lettered. The outbox holds at most
   `outboxMaxBytes` of live entries, measured by their encoded record size. A
@@ -310,9 +314,10 @@ Delivery is **at-least-once** across relay restarts and crashes.
   ephemeral or read-only storage can choose `"outbox": "memory"`. It uses the
   same bounds, ordering, dead letters and administration, but a restart loses
   everything queued (receivers can reconcile from the REST snapshot).
-  `maxAttempts` keeps its default of 5, about 15 s of retries with the default
-  base. For outage tolerance set it higher; 20 attempts covers about an hour
-  with the 5-minute cap.
+  The `maxAttempts` default rose from 5 (about 15 s of retries, so a
+  one-minute outage dead-lettered every delivery) to 300, with the allowed
+  range widened from 1–10 to 1–1000. An explicit value from an earlier
+  configuration keeps its meaning.
 
 ## Tests
 

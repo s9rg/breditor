@@ -130,7 +130,7 @@ pub(super) struct Workers {
 fn locked(outbox: &Mutex<Outbox>) -> Result<std::sync::MutexGuard<'_, Outbox>> {
     outbox.lock().map_err(|_| Error::NeedsRecovery)
 }
-async fn blocking<T: Send + 'static>(
+async fn with_outbox<T: Send + 'static>(
     outbox: &Arc<Mutex<Outbox>>,
     f: impl FnOnce(&mut Outbox) -> Result<T> + Send + 'static,
 ) -> Result<T> {
@@ -214,7 +214,7 @@ impl Webhooks {
         }))?;
         let (event_name, room_name, delivery) = (event.to_owned(), room.to_owned(), id.clone());
         let all = targets.clone();
-        let admission = blocking(&self.outbox, move |outbox| {
+        let admission = with_outbox(&self.outbox, move |outbox| {
             outbox.enqueue(&delivery, &event_name, &room_name, body, &all, now_millis())
         })
         .await;
@@ -241,15 +241,16 @@ impl Webhooks {
         }
     }
     /// The bounded attempt log, the outbox summary and the oldest dead letters.
-    pub(super) fn deliveries(&self) -> Value {
+    /// # Errors
+    /// A poisoned outbox or a failed blocking task.
+    pub(super) async fn deliveries(&self) -> Result<Value> {
+        let (status, dead) =
+            with_outbox(&self.outbox, |outbox| Ok((outbox.status(), outbox.dead_letters())))
+                .await?;
+        // The attempt log's mutex is never held across I/O.
         let log: Vec<DeliveryRecord> =
             self.log.lock().map(|log| log.iter().cloned().collect()).unwrap_or_default();
-        let (status, dead) = self
-            .outbox
-            .lock()
-            .map(|outbox| (outbox.status(), outbox.dead_letters()))
-            .unwrap_or_default();
-        json!({"kind":"deliveries","deliveries":log,"outbox":status,"deadLetters":dead})
+        Ok(json!({"kind":"deliveries","deliveries":log,"outbox":status,"deadLetters":dead}))
     }
     /// Durably retry or discard dead letters, then wake the affected workers.
     /// # Errors
@@ -259,9 +260,10 @@ impl Webhooks {
         action: Action,
         items: Vec<(String, String)>,
     ) -> Result<Vec<Value>> {
-        let results =
-            blocking(&self.outbox, move |outbox| outbox.administer(action, &items, now_millis()))
-                .await?;
+        let results = with_outbox(&self.outbox, move |outbox| {
+            outbox.administer(action, &items, now_millis())
+        })
+        .await?;
         let retried: Vec<String> = results
             .iter()
             .filter(|r| r["result"] == "retried")
@@ -305,7 +307,10 @@ async fn worker(
     mut stop: watch::Receiver<()>,
 ) {
     loop {
-        let Ok(next) = locked(&outbox).map(|o| o.next(&endpoint.id, now_millis())) else {
+        // Every outbox access, even this read, runs on the blocking pool: the mutex may be held
+        // across an fsync, which must never stall a runtime thread.
+        let id = endpoint.id.clone();
+        let Ok(next) = with_outbox(&outbox, move |o| Ok(o.next(&id, now_millis()))).await else {
             return;
         };
         let attempt = match next {
@@ -335,7 +340,7 @@ async fn worker(
         };
         let (sequence, id) = (attempt.sequence, endpoint.id.clone());
         let random = random_word();
-        let completed = blocking(&outbox, move |outbox| {
+        let completed = with_outbox(&outbox, move |outbox| {
             outbox.complete(sequence, &id, status, now_millis(), random)
         })
         .await;

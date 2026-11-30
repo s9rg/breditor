@@ -266,7 +266,7 @@ impl DocumentServerConfiguration {
                     0,
                     60_000,
                 )?),
-                max_attempts: bounded(w.max_attempts, 5, 1, 32)?,
+                max_attempts: bounded(w.max_attempts, 300, 1, 1000)?,
                 retry_base: std::time::Duration::from_millis(bounded(
                     w.retry_base_millis,
                     1_000,
@@ -316,9 +316,21 @@ mod tests {
         assert!(!config.injection && config.creators.is_empty());
         assert!(config.webhooks.endpoints.is_empty());
         assert!(config.webhooks.durable, "hosts that configure nothing get the durable outbox");
+        // Age is the primary bound: 300 attempts outlast 24 h at the 300 s backoff cap.
+        assert_eq!(config.webhooks.max_attempts, 300);
+        assert_eq!(config.webhooks.max_age.as_secs(), 86_400);
         let mut memory = base();
-        memory["webhooks"] = json!({"outbox":"memory","maxAttempts":32});
-        assert!(!DocumentServerConfiguration::from_json(&memory.to_string())?.webhooks.durable);
+        memory["webhooks"] = json!({"outbox":"memory","maxAttempts":1000});
+        let memory = DocumentServerConfiguration::from_json(&memory.to_string())?;
+        assert!(!memory.webhooks.durable);
+        assert_eq!(memory.webhooks.max_attempts, 1000);
+        // Explicit values from earlier configurations keep their meaning.
+        for attempts in [1, 5, 10] {
+            let mut explicit = base();
+            explicit["webhooks"] = json!({"maxAttempts":attempts});
+            let explicit = DocumentServerConfiguration::from_json(&explicit.to_string())?;
+            assert_eq!(explicit.webhooks.max_attempts, attempts);
+        }
         for variant in 0..11 {
             let mut c = base();
             match variant {
@@ -337,7 +349,7 @@ mod tests {
                 }
                 7 => c["webhooks"] = json!({"outbox":"disk"}),
                 8 => c["webhooks"] = json!({"outboxMaxBytes":1024}),
-                9 => c["webhooks"] = json!({"maxAttempts":33}),
+                9 => c["webhooks"] = json!({"maxAttempts":1001}),
                 _ => c["creators"] = json!(["a", "a"]),
             }
             assert!(DocumentServerConfiguration::from_json(&c.to_string()).is_err(), "{variant}");
