@@ -304,3 +304,93 @@ for(const reason of ["pointer capture is lost","the minimap is hidden"]){
   await page.mouse.up();
  });
 }
+
+/** A synthetic press from another pointer (a pen or a second finger) at container-relative `y`. */
+const pressOtherPointer=(minimap,y)=>minimap.evaluate((element,y)=>{
+ const map=element.getBoundingClientRect(),scroll=scrollY;
+ element.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,cancelable:true,pointerId:7,pointerType:"pen",isPrimary:true,button:0,buttons:1,clientX:map.left+map.width/2,clientY:map.top+y}));
+ return {before:scroll,after:scrollY};
+},y);
+
+test("a stale minimap drag does not swallow the next press, but a captured drag keeps its pointer",async({page})=>{
+ await page.setViewportSize({width:1000,height:300});
+ await mountMinimap(page);
+ const minimap=page.locator("[data-breditor-minimap]"),indicator=minimap.locator(".breditor-minimap-viewport");
+ await expect(indicator).toBeVisible();
+ await page.evaluate(()=>window.scrollTo(0,window.editor.surface.offsetTop+100));await settle(page);
+ const snapshot=()=>page.evaluate(()=>({selection:window.core.view().selection,doc:window.core.documentJson(),undo:window.core.view().undoDepth}));
+ const before=await snapshot();
+ // A held, captured mouse drag: a press from another pointer is ignored and the mouse keeps dragging.
+ let marker=await indicator.boundingBox();const x=marker.x+marker.width/2,y=marker.y+marker.height/2;
+ await page.mouse.move(x,y);await page.mouse.down();
+ await expect(minimap).toHaveAttribute("data-dragging","");
+ const ignored=await pressOtherPointer(minimap,2);expect(ignored.after).toBe(ignored.before);
+ await page.mouse.move(x,y+10,{steps:2});
+ await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(ignored.before);
+ await page.mouse.up();await expect(minimap).not.toHaveAttribute("data-dragging","");
+ // Without pointer capture (setPointerCapture refused) a release outside the minimap never reaches it: the drag
+ // goes stale. The next press, from a new pointer, ends it and starts its own drag.
+ await minimap.evaluate(element=>{element.setPointerCapture=()=>{throw new DOMException("refused","NotFoundError");};});
+ await page.evaluate(()=>window.scrollTo(0,window.editor.surface.offsetTop+100));await settle(page);
+ marker=await indicator.boundingBox();
+ await page.mouse.move(marker.x+marker.width/2,marker.y+marker.height/2);await page.mouse.down();
+ await expect(minimap).toHaveAttribute("data-dragging","");
+ await page.mouse.move(200,150,{steps:3});await page.mouse.up();
+ await expect(minimap).toHaveAttribute("data-dragging","");
+ const pressed=await pressOtherPointer(minimap,2);
+ expect(pressed.after).toBeLessThan(pressed.before);await expect(minimap).toHaveAttribute("data-dragging","");
+ // The new drag belongs to the pen, and the pen's release ends it.
+ await minimap.evaluate(element=>element.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:7,pointerType:"pen",button:0,buttons:0})));
+ await expect(minimap).not.toHaveAttribute("data-dragging","");
+ // A stale drag also ends when its pointer moves over the minimap with no button held, without scrolling.
+ marker=await indicator.boundingBox();
+ await page.mouse.move(marker.x+marker.width/2,marker.y+marker.height/2);await page.mouse.down();
+ await page.mouse.move(200,150,{steps:3});await page.mouse.up();
+ await expect(minimap).toHaveAttribute("data-dragging","");
+ const still=await page.evaluate(()=>scrollY),map=await minimap.boundingBox();
+ await page.mouse.move(map.x+map.width/2,map.y+map.height-4,{steps:3});
+ await expect(minimap).not.toHaveAttribute("data-dragging","");
+ expect(await page.evaluate(()=>scrollY)).toBe(still);
+ expect(await snapshot()).toEqual(before);expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+test("a long document is scaled to the minimap width and the overview scrolls with the editor",async({page})=>{
+ await page.setViewportSize({width:1000,height:300});
+ await mountMinimap(page);
+ const minimap=page.locator("[data-breditor-minimap]"),content=minimap.locator(".breditor-minimap-content");
+ // A 12000px-tall surface: fitting its height into the 300px minimap would shrink it 40×; scaling by the 120px
+ // width keeps it about 6× smaller, so the overview (about 2000px) is taller than the minimap and scrolls.
+ await page.evaluate(()=>{window.editor.surface.style.minHeight="12000px";window.scrollTo(0,0);window.aids.refresh();});
+ await expect.poll(async()=>(await content.boundingBox())?.height??0).toBeGreaterThan(1000);
+ const read=()=>page.evaluate(()=>{const box=selector=>document.querySelector(selector).getBoundingClientRect().toJSON();
+  return {map:box("[data-breditor-minimap]"),content:box(".breditor-minimap-content"),indicator:box(".breditor-minimap-viewport"),surface:window.editor.surface.getBoundingClientRect().toJSON(),scrollY};});
+ const near=(a,b,tolerance=1.5)=>Math.abs(a-b)<=tolerance;
+ let v=await read();
+ expect(near(v.content.width,v.map.width)).toBe(true);
+ expect(near(v.content.height,v.surface.height*v.map.width/v.surface.width,2)).toBe(true);
+ const block=await minimap.locator(".breditor-minimap-block").first().boundingBox();
+ expect(block.width).toBeGreaterThan(v.map.width/2);
+ expect(near(v.content.y,v.map.y)).toBe(true);
+ // Half way and at the end of the page the overview has moved up with the editor; at the end its bottom meets the
+ // minimap's bottom, and the indicator always stays inside the minimap.
+ for(const fraction of [0.5,1]){
+  await page.evaluate(fraction=>window.scrollTo(0,Math.round((document.scrollingElement.scrollHeight-innerHeight)*fraction)),fraction);await settle(page);
+  v=await read();
+  expect(v.content.y).toBeLessThan(v.map.y-100);
+  expect(v.indicator.y).toBeGreaterThanOrEqual(v.map.y-1);expect(v.indicator.y+v.indicator.height).toBeLessThanOrEqual(v.map.y+v.map.height+1);
+ }
+ expect(near(v.content.y+v.content.height,v.map.y+v.map.height)).toBe(true);
+ expect(near(v.indicator.y+v.indicator.height,v.map.y+v.map.height)).toBe(true);
+ // Dragging the indicator up keeps it under the pointer although the overview scrolls beneath it.
+ const x=v.indicator.x+v.indicator.width/2,start=v.indicator.y+v.indicator.height/2,grab=start-v.indicator.y;
+ await page.mouse.move(x,start);await page.mouse.down();
+ for(const step of [40,80,120]){
+  await page.mouse.move(x,start-step);await settle(page);
+  const now=await read();
+  expect(now.scrollY).toBeLessThan(v.scrollY);
+  expect(near(now.indicator.y+grab,start-step,2)).toBe(true);
+ }
+ await page.mouse.up();
+ await expect(minimap).not.toHaveAttribute("data-dragging","");
+ expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});

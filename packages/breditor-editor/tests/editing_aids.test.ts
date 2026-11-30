@@ -3,7 +3,7 @@ import {RichDomEditor} from "../../breditor-experimental-rich-content/src/contro
 import {render} from "../../breditor-experimental-rich-content/src/render.js";
 import {presentationModel} from "../../breditor-experimental-rich-content/src/model.js";
 import {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richFocusedBlockAttribute,type RichEditingAids} from "../../breditor-experimental-rich-content/src/editing_aids.js";
-import {richMinimapBlockKind,RICH_MINIMAP_REBUILD_INTERVAL} from "../../breditor-experimental-rich-content/src/editing_aids_minimap.js";
+import {richMinimapBlockKind,richMinimapScale,RICH_MINIMAP_REBUILD_INTERVAL} from "../../breditor-experimental-rich-content/src/editing_aids_minimap.js";
 import {resolveRichUi,richUiStringsEn} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import type {RichCoreEditor,RichView,RichSelection,RichCommand} from "../../breditor-experimental-rich-content/src/core.js";
 import {arabicUi} from "./ui_locale_ar.js";
@@ -205,7 +205,7 @@ describe("editing aids",()=>{
   const indicator=root.querySelector<HTMLElement>(".breditor-minimap-viewport")!;
   expect([indicator.style.top,indicator.style.height]).toEqual(["0px","75px"]);
   // Pointer down below the indicator centers the viewport there; dragging follows; nothing reaches the owner.
-  const pointer=(type:string,clientY:number,button=0)=>{const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientY,button});Object.defineProperty(event,"pointerId",{value:1});root.dispatchEvent(event);return event;};
+  const pointer=(type:string,clientY:number,button=0)=>{const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientY,button,buttons:type==="pointerup"||type==="pointercancel"?0:1});Object.defineProperty(event,"pointerId",{value:1});root.dispatchEvent(event);return event;};
   const down=pointer("pointerdown",200);expect(down.defaultPrevented).toBe(true);
   expect(scrollTop).toBe(1600-300);
   window.dispatchEvent(new Event("scroll"));flush();expect(indicator.style.top).toBe(`${1300*0.125}px`);
@@ -233,5 +233,76 @@ describe("editing aids",()=>{
   bounded.dispose();
   expect(f.contentCommands()).toEqual([]);expect(surface.innerHTML).toBe(before.html);
   expect([richMinimapBlockKind(document.createElement("table")),richMinimapBlockKind(document.createElement("figure")),richMinimapBlockKind(document.createElement("hr")),richMinimapBlockKind(document.createElement("blockquote"))]).toEqual(["table","image","rule","container"]);
+ });
+
+ it("scales the minimap by width and scrolls the overview with a long document",()=>{
+  const f=fixture(),surface=f.dom.surface,container=document.createElement("aside");document.body.append(container);
+  // Scale: the container width, capped so the indicator is at most half the container; short content fits whole.
+  expect(richMinimapScale(100,400,800,8000,600)).toBe(0.125);
+  expect(richMinimapScale(100,100,200,8000,600)).toBeCloseTo(100/1200);
+  expect(richMinimapScale(400,100,800,1000,600)).toBe(0.1);
+  expect(richMinimapScale(0,400,800,8000,600)).toBe(0);
+  // An 8000px-tall surface showing 600px in a 100×400 minimap: 0.125 by width (fitting the height would be 0.05),
+  // so the 1000px overview overflows the container by 600px and scrolls over the 7400px editor scroll range.
+  let scrollTop=0;
+  Object.defineProperties(surface,{scrollHeight:{configurable:true,get:()=>8000},clientHeight:{configurable:true,get:()=>600},clientWidth:{configurable:true,get:()=>800},scrollTop:{configurable:true,get:()=>scrollTop,set:(value:number)=>{scrollTop=Math.max(0,Math.min(7400,value));}}});
+  const before={html:surface.innerHTML,view:JSON.stringify(f.core.view())};
+  const aids=mountRichEditingAids(f.dom,{minimap:{container,scroller:surface}}),root=aids.minimap!;
+  Object.defineProperties(root,{clientWidth:{configurable:true,get:()=>100},clientHeight:{configurable:true,get:()=>400}});
+  Object.defineProperty(root,"getBoundingClientRect",{configurable:true,value:()=>rect(900,0,100,400)});
+  flush();
+  const content=root.querySelector<HTMLElement>(".breditor-minimap-content")!,indicator=root.querySelector<HTMLElement>(".breditor-minimap-viewport")!;
+  expect(root.querySelector<HTMLElement>(".breditor-minimap-block")!.style.cssText).toBe("left: 1.25px; top: 1.25px; width: 50px; height: 2.5px;");
+  expect([content.style.width,content.style.height,content.style.top]).toEqual(["100px","1000px","0px"]);
+  expect([indicator.style.top,indicator.style.height]).toEqual(["0px","75px"]);
+  const px=(value:string)=>Number.parseFloat(value);
+  // The overview offset is proportional to the scroll position: its bottom meets the container bottom at the end.
+  scrollTop=3700;window.dispatchEvent(new Event("scroll"));flush();
+  expect(content.style.top).toBe("-300px");expect(root.dataset["minimapOffset"]).toBe("300");expect(px(indicator.style.top)).toBeCloseTo(3700*0.125-300);
+  scrollTop=7400;window.dispatchEvent(new Event("scroll"));flush();
+  expect(content.style.top).toBe("-600px");expect(px(indicator.style.top)+px(indicator.style.height)).toBeCloseTo(400);
+  // A press maps through the offset: at container y 200 with the overview at -600, content y (200+600)/0.125.
+  const pointer=(type:string,clientY:number,id=1,buttons=type==="pointerup"?0:1)=>{const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientY,button:0,buttons});Object.defineProperty(event,"pointerId",{value:id});root.dispatchEvent(event);return event;};
+  pointer("pointerdown",200);expect(scrollTop).toBe(6400-300);
+  // Dragging keeps the indicator under the grab point although the overview scrolls under the pointer.
+  const grabbed=px(indicator.style.top);
+  pointer("pointermove",150);expect(px(indicator.style.top)).toBeCloseTo(grabbed-50);
+  pointer("pointermove",-1000);expect(scrollTop).toBe(0);expect(content.style.top).toBe("0px");
+  pointer("pointermove",1000);expect(scrollTop).toBe(7400);pointer("pointerup",1000);
+  expect(f.contentCommands()).toEqual([]);expect(surface.innerHTML).toBe(before.html);expect(JSON.stringify(f.core.view())).toBe(before.view);
+  aids.dispose();
+ });
+
+ it("ends a stale minimap drag on the next press or a buttonless move, but not while another pointer holds capture",()=>{
+  const f=fixture(),surface=f.dom.surface,container=document.createElement("aside");document.body.append(container);
+  let scrollTop=0;
+  Object.defineProperties(surface,{scrollHeight:{configurable:true,get:()=>2000},clientHeight:{configurable:true,get:()=>600},clientWidth:{configurable:true,get:()=>800},scrollTop:{configurable:true,get:()=>scrollTop,set:(value:number)=>{scrollTop=Math.max(0,Math.min(1400,value));}}});
+  const aids=mountRichEditingAids(f.dom,{minimap:{container,scroller:surface}}),root=aids.minimap!;
+  Object.defineProperties(root,{clientWidth:{configurable:true,get:()=>100},clientHeight:{configurable:true,get:()=>400}});
+  Object.defineProperty(root,"getBoundingClientRect",{configurable:true,value:()=>rect(900,0,100,400)});
+  // Pointer capture as the browser keeps it; `refuse` makes setPointerCapture fail as for an already released pointer.
+  const captured=new Set<number>();let refuse=false;
+  Object.assign(root,{setPointerCapture:(id:number)=>{if(refuse)throw new DOMException("gone","NotFoundError");captured.add(id);},hasPointerCapture:(id:number)=>captured.has(id),releasePointerCapture:(id:number)=>{captured.delete(id);}});
+  flush();
+  const pointer=(type:string,clientY:number,id:number,buttons=type==="pointerup"?0:1)=>{const event=new MouseEvent(type,{bubbles:true,cancelable:true,clientY,button:0,buttons});Object.defineProperty(event,"pointerId",{value:id});root.dispatchEvent(event);return event;};
+  // A second pointer cannot take over a drag whose pointer still holds capture.
+  pointer("pointerdown",200,1);expect(scrollTop).toBe(1300);expect(captured.has(1)).toBe(true);
+  const ignored=pointer("pointerdown",20,2);expect(ignored.defaultPrevented).toBe(true);expect(scrollTop).toBe(1300);
+  pointer("pointermove",20,2);expect(scrollTop).toBe(1300);
+  pointer("pointermove",100,1);expect(scrollTop).toBe(500);pointer("pointerup",100,1);
+  expect(root.hasAttribute("data-dragging")).toBe(false);expect(captured.size).toBe(0);
+  // Without capture the release happens outside the minimap and never reaches it: the next press, from a new
+  // pen or touch pointer, ends that drag and starts its own.
+  refuse=true;
+  pointer("pointerdown",300,3);expect(scrollTop).toBe(1400);expect(root.hasAttribute("data-dragging")).toBe(true);
+  pointer("pointerdown",40,4);expect(scrollTop).toBe(20);expect(root.hasAttribute("data-dragging")).toBe(true);
+  pointer("pointermove",300,3);expect(scrollTop).toBe(20);
+  pointer("pointermove",80,4);expect(scrollTop).toBe(340);
+  // The same pointer pressing again restarts too, and a move with no button held ends the missed drag.
+  pointer("pointerdown",200,4);expect(scrollTop).toBe(1300);
+  pointer("pointermove",100,4,0);expect(root.hasAttribute("data-dragging")).toBe(false);expect(scrollTop).toBe(1300);
+  pointer("pointermove",20,4);expect(scrollTop).toBe(1300);
+  expect(f.contentCommands()).toEqual([]);
+  aids.dispose();
  });
 });
