@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The standard **Subscript** and **Superscript** controls now read one combined
+  native value instead of combining two per-kind reads. `inspect_standard_script_v1`
+  is exposed over Wasm as `breditor/standard-script-state` version 1: local
+  observations add `standardScriptStateJson()` (SDK `supportsStandardScriptState`
+  and `standardScriptState`) and shared owners add guarded
+  `standard_script_state_json`. Its `mixed` state now also says which scripts
+  appear (`StandardScriptStateV1::Mixed` gains `subscript` and `superscript`), so
+  a selection partly subscript and partly plain still reads unpressed on
+  Superscript. Control states are unchanged; an older module keeps the two-read
+  path. See the
+  [standard profile](packages/breditor-experimental-rich-content/README.md#subscript-and-superscript).
+
 - **Inline `dir` on rich V4 language runs.** Live and static rendering and HTML
   export now write `dir` next to `lang` on `breditor/text-language` spans,
   derived from the tag (`languageTagDirectionV1` in
