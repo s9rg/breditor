@@ -166,11 +166,17 @@ elements.
 
 ## What the gate proves
 
-`npm run test:csp` (also the `csp-test-types`, `csp-runtimes` and `csp-matrix` checks of
-`scripts/verify-release.mjs`, which the candidate qualification workflow runs) builds the packages and the fixture pages, then runs
+`npm run test:csp` (also the `csp-test-types`, `csp-runtimes`, `csp-build` and `csp-matrix`
+checks of `scripts/verify-release.mjs`, which the candidate qualification workflow runs) builds
+the packages and the fixture pages, then runs
 [`tests/csp/strict-csp.spec.ts`](../tests/csp/strict-csp.spec.ts) in Chromium, Firefox and
 WebKit. Before that, build the Rust runtimes with `node scripts/build-rich-runtime.mjs` and
-`node scripts/build-collaboration-runtime.mjs`. The fixture is a Vite production build of
+`node scripts/build-collaboration-runtime.mjs`. The `csp-runtimes` check
+(`scripts/ensure-csp-runtimes.mjs`) reuses existing runtime outputs only when they are newer
+than every input that can change them: `rust-toolchain.toml`, the root `Cargo.toml`, the
+lockfile, the crate sources (including untracked files Git does not ignore, such as a new
+`.rs` module), and the build script with every local script it imports or runs. Otherwise it
+rebuilds through the same build scripts. The fixture is a Vite production build of
 the package roots, with no inline code. It is served with the exact header above and a
 fresh nonce for every response. Each test records `securitypolicyviolation` events, console
 errors and page errors from before the first script runs. The tests are:
