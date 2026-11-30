@@ -6,6 +6,26 @@ const socketSource=readFileSync(new URL("../shared-browser/socket-fixture.mjs",i
 async function route(page){await page.route("**/relay-bootstrap.json",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(bootstrap)}));}
 async function ready(page){await expect(page.locator("#ready")).toHaveText("Ready");await expect.poll(()=>page.evaluate(()=>Object.values(window.sharedV2Network.peers).every(p=>p.sync.state().status==="ready"))).toBe(true);}
 async function same(page){await expect.poll(()=>page.evaluate(()=>{const {a,b}=window.sharedV2Network.peers;return a.session.view().documentJson===b.session.view().documentJson;})).toBe(true);}
+async function typeHistoryUnits(page,text,delay=0){
+ await page.evaluate(()=>{
+  const peer=window.sharedV2Network.peers.a,core=peer.session.core,original=core.typeUser,clocks=[];
+  peer.typingObservation={clocks,original};
+  core.typeUser=(...args)=>{clocks.push(args[1]);return original.apply(core,args);};
+ });
+ await page.keyboard.type(text,{delay});
+ const clocks=await page.evaluate(()=>{
+  const peer=window.sharedV2Network.peers.a,{clocks,original}=peer.typingObservation;
+  peer.session.core.typeUser=original;
+  delete peer.typingObservation;
+  return clocks;
+ });
+ await test.info().attach(`network-typing-clock-${text}`,{body:JSON.stringify(clocks),contentType:"application/json"});
+ expect(clocks).toHaveLength(2);
+ // Browser dispatch can take longer than the native grouping window under load.
+ const gap=BigInt(clocks[1])-BigInt(clocks[0]);
+ expect(gap).toBeGreaterThanOrEqual(0n);
+ return gap<=750n?1:2;
+}
 test.beforeEach(async({page})=>{
  await page.goto("/shared-structural.html");await expect(page.locator("#ready")).toHaveText("Ready");
  const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));relay=await createRelay(input);
@@ -80,15 +100,20 @@ test("V2 network read-only receives edits assets presence and reconnect without 
  await page.evaluate(async()=>{const p=window.sharedV2Network.peers.a;p.session.setReadOnly(false);p.session.core.redo();p.session.core.undo();await p.sync.flush();});await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("Remote xy🙂");await expect(page.locator('#a [data-task-check="task-b"]')).toBeChecked();
 });
 
-test("V2 network grouped offline typing remains selective through reconnect relay restart assets and exact reload",async({page})=>{
- await page.goto("/shared-structural-network.html?history=typing");await ready(page);await page.evaluate(()=>{const t=window.sharedV2Network,p=t.peers.a;p.sync.disconnect();p.session.select(t.range("caption",1));p.session.focus();});await page.keyboard.type("AB");
- expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.view().undoDepth)).toBe(1);
+for(const {description,delay} of [{description:"typing burst",delay:0},{description:"typing with a pause",delay:800}]){
+ test(`V2 offline ${description} remains selective through reconnect relay restart assets and exact reload`,async({page})=>{
+ await page.goto("/shared-structural-network.html?history=typing");await ready(page);await page.evaluate(()=>{const t=window.sharedV2Network,p=t.peers.a;p.sync.disconnect();p.session.select(t.range("caption",1));p.session.focus();});
+ const offlineUnits=await typeHistoryUnits(page,"AB",delay);
+ if(delay)expect(offlineUnits).toBe(2);
+ expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.view().undoDepth)).toBe(offlineUnits);
  await page.evaluate(async()=>{const t=window.sharedV2Network,p=t.peers.b;p.session.execute({commands:[{kind:"set_task_checked",data:{block:"task-b",checked:true}},{kind:"insert_text",data:{block:"p",offset:0,text:"Foreign "}}]});await p.sync.flush();const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;canvas.getContext("2d").fillRect(0,0,1,1);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));await t.files("b",[new File([blob],"grouped-peer.png",{type:"image/png"})]);await p.sync.flush();await t.uploaded("b");await t.peers.a.sync.connect();await t.peers.a.sync.flush();});await ready(page);await same(page);await expect.poll(()=>page.locator('#a [data-rich-task="task-a"] figure img').evaluate(i=>i.naturalWidth)).toBe(1);
  const checkpoint=await page.evaluate(async()=>{const p=window.sharedV2Network.peers.a;p.session.closeTypingGroup();await p.session.flush();return p.session.checkpointJson();});await relay.offline();expect(await relay.online()).toBe(relay.url);await ready(page);await same(page);await page.evaluate(()=>window.sharedV2Network.close());await page.reload();await ready(page);await same(page);expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.checkpointJson())).toBe(checkpoint);
  // Online acknowledgement echoes must not split a same-context typing burst.
- await page.evaluate(()=>{const t=window.sharedV2Network,p=t.peers.a,original=p.session.core.typeUser.bind(p.session.core);p.onlineTypeClocks=[];p.session.core.typeUser=(...args)=>{p.onlineTypeClocks.push(args[1]);return original(...args);};p.session.select(t.range("caption",3));p.session.focus();});await page.keyboard.type("CD");await page.evaluate(()=>window.sharedV2Network.peers.a.sync.flush());await same(page);
- expect(await page.evaluate(()=>{const p=window.sharedV2Network.peers.a;if(p.onlineTypeClocks.length!==2)throw Error("Expected two native user input calls");p.onlineUnits=BigInt(p.onlineTypeClocks[1])-BigInt(p.onlineTypeClocks[0])<=750n?1:2;return p.session.view().undoDepth===1+p.onlineUnits;})).toBe(true);
- await page.evaluate(async()=>{const p=window.sharedV2Network.peers.a;for(let i=0;i<p.onlineUnits;i++)p.session.core.undo();await p.sync.flush();});await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xABy🙂");
- await page.evaluate(async()=>{const p=window.sharedV2Network.peers.a;p.session.core.undo();await p.sync.flush();});await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xy🙂");await expect(page.locator('#a [data-rich-text="p"]')).toHaveText("Foreign a🙂b");await expect(page.locator('#a [data-task-check="task-b"]')).toBeChecked();await expect(page.locator('#a [data-rich-task="task-a"] figure img')).toHaveCount(1);
- await page.evaluate(async()=>{const p=window.sharedV2Network.peers.a;for(let i=0;i<1+p.onlineUnits;i++)p.session.core.redo();await p.sync.flush();});await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xABCDy🙂");expect(await page.evaluate(()=>window.sharedV2Network.errors.filter(e=>!["connection_lost","connection_timeout"].includes(e)))).toEqual([]);
-});
+ await page.evaluate(()=>{const t=window.sharedV2Network,p=t.peers.a;p.session.select(t.range("caption",3));p.session.focus();});
+ const onlineUnits=await typeHistoryUnits(page,"CD");await page.evaluate(()=>window.sharedV2Network.peers.a.sync.flush());await same(page);
+ expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.view().undoDepth)).toBe(offlineUnits+onlineUnits);
+ await page.evaluate(async units=>{const p=window.sharedV2Network.peers.a;for(let i=0;i<units;i++)p.session.core.undo();await p.sync.flush();},onlineUnits);await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xABy🙂");
+ await page.evaluate(async units=>{const p=window.sharedV2Network.peers.a;for(let i=0;i<units;i++)p.session.core.undo();await p.sync.flush();},offlineUnits);await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xy🙂");await expect(page.locator('#a [data-rich-text="p"]')).toHaveText("Foreign a🙂b");await expect(page.locator('#a [data-task-check="task-b"]')).toBeChecked();await expect(page.locator('#a [data-rich-task="task-a"] figure img')).toHaveCount(1);
+ await page.evaluate(async units=>{const p=window.sharedV2Network.peers.a;for(let i=0;i<units;i++)p.session.core.redo();await p.sync.flush();},offlineUnits+onlineUnits);await same(page);await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xABCDy🙂");expect(await page.evaluate(()=>window.sharedV2Network.errors.filter(e=>!["connection_lost","connection_timeout"].includes(e)))).toEqual([]);
+ });
+}
