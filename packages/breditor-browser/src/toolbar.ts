@@ -1004,8 +1004,11 @@ export class BreditorToolbar {
     const view = nativeDocumentDefaultView(this.#ownerDocument);
     const Observer = view?.ResizeObserver;
     if (typeof Observer === "function") {
+      // The root reports width changes; the groups report their own size
+      // changes (for example web fonts arriving) while the width is unchanged.
       layout.observer = new Observer(this.#onResize);
       layout.observer.observe(this.#element);
+      for (const group of layout.groups) layout.observer.observe(group.element);
     } else if (view !== null && view !== undefined) {
       nativeAddEventListener(view, "resize", this.#onWindowResize);
     }
@@ -1013,7 +1016,7 @@ export class BreditorToolbar {
   }
 
   readonly #onResize = (): void => {
-    this.#guardEvent(() => this.#arrange(false));
+    this.#guardEvent(() => this.#arrange(true));
   };
 
   readonly #onWindowResize = (): void => {
@@ -1024,7 +1027,8 @@ export class BreditorToolbar {
    * One measurement pass: reads the row's content width, the gap and the
    * natural width of every visible group (overflowed groups keep their last
    * measured width), then applies the pure arrangement only when it differs.
-   * Applying never changes the root's inline size, so the observer settles.
+   * Applying never changes the root's inline size or a row group's natural
+   * width, so the next observation computes the same arrangement and stops.
    */
   #arrange(force: boolean): void {
     const layout = this.#layout;

@@ -433,7 +433,7 @@ host CSS on those selectors. `toolbar.layoutState` reports
 rows, groups, "More" button and popup like the buttons themselves.
 
 **Overflow mode.** Each declared row stays on one line. A `ResizeObserver` on
-the toolbar root runs one measurement pass per inline-size change: the first
+the toolbar root and its groups runs one measurement pass per size change: the first
 row's content width, its `column-gap`, every visible group's width (a group in
 the menu keeps its last measured width) and the "More" width. The pure
 `computeToolbarOverflow` (exported from `@breditor/browser/advanced`) then picks
@@ -469,9 +469,8 @@ moves to "More"; when it moves a focused control back into a row, focus stays
 on it and it becomes the tab stop.
 
 Limits: the popup is positioned under the toolbar's inline end and is not
-clamped to the viewport; group widths are re-measured on resize only, so a host
-style change that alters widths without resizing the toolbar takes effect on
-the next resize; the root must take its width from its container (a
+clamped to the viewport; a group already in the menu keeps the width it had in
+its row until it returns; the root must take its width from its container (a
 shrink-to-fit host is measured but can settle on a wider arrangement). The flat
 toolbar keeps its existing Left/Right behavior (no RTL mirroring). Verified with
 jsdom unit tests (`packages/breditor-browser/src/toolbar_layout.test.ts`) and
