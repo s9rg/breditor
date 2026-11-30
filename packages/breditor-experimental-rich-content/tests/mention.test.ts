@@ -9,11 +9,11 @@ import {createRichSlashCommands} from "../src/slash_command_items.js";
 import {mountRichSlashCommands} from "../src/slash_command_session.js";
 import {encodeMentionIntent,groupMentionRuns,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,requireRichMention} from "../src/mention.js";
 import {filterRichMentionSuggestions,mountRichMentions,requireRichMentionFeeds,requireRichMentionSuggestions,requireRichMentionTrigger,type RichMentionOptions,type RichMentionSuggestion} from "../src/mention_session.js";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,type RichMentionRenderer} from "../src/mention_presentation.js";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,type RichMentionRenderer} from "../src/mention_presentation.js";
 import {createStandardRichInlinePresentationV1} from "../src/standard_inline_v1.js";
 import type {FormatLiteral,RichCommand,RichCoreEditor,RichSelection,RichView,RichWasmModule} from "../src/core.js";
 import {compileStandardRichProfileV4} from "../index.js";
-import {staticInlineCatalogV4,staticMentionFormatV4,renderStaticDocument} from "../../breditor-editor/src/static_document.js";
+import {staticInlineCatalogV4,staticMentionFormatV4,staticMentionDisplayStyles,renderStaticDocument} from "../../breditor-editor/src/static_document.js";
 
 const fingerprint=`sha256:${"cd".repeat(32)}`;
 const mention=(kind:string,id:string,label:string):FormatLiteral=>({type:"breditor/mention",properties:{"breditor/mention-id":id,"breditor/mention-kind":kind,"breditor/mention-label":label}});
@@ -337,7 +337,7 @@ describe("mention presentation hook",()=>{
   // A fragment has no stylesheet (no `::before` name), so its stored pieces stay readable.
   const bare=document.createElement("div");bare.innerHTML=fragment;
   expect(bare.querySelector("[data-mention-text]")!.hasAttribute("aria-hidden")).toBe(false);expect(bare.querySelector(".breditor-mention")!.getAttribute("data-mention-display")).toBe("#bug");
-  expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${richMentionDisplayStyles}</style>`);
+  expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${staticMentionDisplayStyles}</style>`);
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:()=>({title:"x"})})).not.toContain("data-breditor-mentions");
   // Without a hook the output is byte-for-byte the original chip.
   expect(renderStaticDocument(documentJson(runs),{fragment:true})).toBe(renderStaticDocument(documentJson(runs),{fragment:true,mentionPresentation:()=>undefined}));

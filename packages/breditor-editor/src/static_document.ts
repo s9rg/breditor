@@ -94,7 +94,9 @@ export interface StaticRenderOptions {
   * `mentionPresentation` option (display text, title, class tokens, `data-mention-host-*`). The chip
   * text stays the stored `@label`; display text adds `data-mention-display` and wraps the stored
   * pieces in `<span data-mention-text>`, and the wrapper then carries a
-  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` (fragments carry no stylesheet).
+  * `<style data-breditor-mentions>` with `staticMentionDisplayStyles`: `richMentionDisplayStyles` scoped to
+  * the `.breditor-rich-surface[data-breditor-static]` wrapper, so it cannot style chips or other content
+  * outside a static surface (fragments carry no stylesheet).
   * A hook that throws or returns an invalid value leaves that chip at its default output.
   */
  mentionPresentation?:RichMentionRenderer;
@@ -121,6 +123,17 @@ export class StaticDocumentError extends Error {
 
 /** Wrapper attributes shared by the vanilla string and the React component. */
 export const staticSurfaceClass="breditor-rich-surface";
+/** The static surface wrapper (`renderStaticDocument` and the framework components) that scopes emitted mention rules. */
+const staticSurfaceSelector=`.${staticSurfaceClass}[data-breditor-static]`;
+/**
+ * `richMentionDisplayStyles` with every selector prefixed by the static surface wrapper, so the
+ * `<style data-breditor-mentions>` a full static document carries only restyles chips inside a static
+ * surface: never a live editor's chips, a fragment the host placed elsewhere, or other `.breditor-mention`
+ * content on the host page. The declarations are unchanged. The source is a constant of simple rules
+ * (no at-rules, nesting, or commas inside a selector), which the static mention tests pin.
+ */
+export const staticMentionDisplayStyles=richMentionDisplayStyles.replace(/(^|\})([^{}]+)\{/g,(_,close:string,selectors:string)=>
+ `${close}${selectors.split(",").map(selector=>`${staticSurfaceSelector} ${selector.trim()}`).join(",")}{`);
 /** Include this stylesheet with fragment output or apply an equivalent host theme. */
 export const staticCodeHighlightingStyles=Object.entries(codeSyntaxPalette).map(([kind,color])=>
  `[data-breditor-code-token="${kind}"]{color:var(--breditor-code-${kind},${color})}`
@@ -173,7 +186,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
   options.legalListNumbering===true?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
-  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${richMentionDisplayStyles}</style>`:"",
+  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }
