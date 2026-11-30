@@ -47,8 +47,8 @@ editors. A bare surface element also works. One mount per surface.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `showBlocks`, `invisibles`, `focus` | `false` | Initial state of each aid. |
-| `kinds` | all | Invisible-character kinds: `space`, `nbsp`, `tab`, `hardBreak`, `blockEnd`. |
-| `glyphs` | `· ° → ↵ ¶` | Replacement glyph per kind; one to four printable characters. |
+| `kinds` | all | Invisible-character kinds: `space`, `nbsp`, `tab`, `hardBreak`, `softBreak`, `zeroWidth`, `softHyphen`, `blockEnd`. |
+| `glyphs` | `· ° → ↵ ↲ ¦ ¬ ¶` | Replacement glyph per kind; one to four printable characters. |
 | `shortcuts` | `true` | Ctrl/Cmd+Alt+Shift+B toggles show blocks, Ctrl/Cmd+Alt+Shift+P invisible characters, while the surface has focus. |
 | `ui` | host `uiLocale()` | Catalog for block labels. |
 | `injectStyles`, `nonce` | `true`, none | Default stylesheet; hosts may style the classes below instead. |
@@ -62,6 +62,15 @@ Malformed options throw before anything is mounted.
 buttons (`aria-pressed`, `aria-keyshortcuts`, catalog labels and chrome
 `dir`/`lang`) to a host outside the editable surface, for example the editor's
 own toolbar. Buttons keep focus in the editor on pointer down.
+
+The toggles are commands in the presentation sense only: `setShowBlocks`,
+`toggleShowBlocks`, `setInvisibles` and `toggleInvisibles` on the returned
+object, the two buttons and the two chords all change the same per-viewer state,
+and none of them is an editor command. While `shortcuts` is on, the two chords
+are registered with the shortcut help registry (`ui:aids-show-blocks` and
+`ui:aids-invisibles` in the `interface` group, labelled `aidsShowBlocks` and
+`aidsInvisibles`), so a mounted shortcut help dialog lists them in the editor's
+language; `dispose()` removes them.
 
 ## What is painted
 
@@ -83,10 +92,33 @@ section, Section summary, Page break and a generic Block. Keys are `aid*`
 | `nbsp` | U+00A0, U+202F | `°` (distinct color) |
 | `tab` | U+0009, where the document contains one | `→` |
 | `hardBreak` | U+000A (Shift+Enter) | `↵` at the end of the broken line |
+| `softBreak` | U+2028 line separator, U+2029 paragraph separator (pasted text keeps them; browsers break the line there) | `↲` at the end of the broken line |
+| `zeroWidth` | U+200B zero-width space, U+200C ZWNJ, U+200D ZWJ, U+2060 word joiner, U+FEFF | `¦` (distinct color), a narrow glyph centered on the character's position |
+| `softHyphen` | U+00AD | `¬` (distinct color), centered on the position, or over the hyphen where the line breaks there |
 | `blockEnd` | end of each text block | `¶` after the last character; on the empty last line after a trailing hard break; at the start of an empty block |
 
-Text inside non-editable atoms (mention chips) is not marked. Glyph painting is
-suspended during IME composition and resumes at `compositionend`.
+A ZWJ inside an emoji sequence (after an emoji, a skin-tone modifier or VS16,
+for example 👩‍💻) renders as one glyph and is not marked; a ZWJ or ZWNJ
+between letters is. `richInvisibleKindAt(text, index)` exposes the same
+classification for custom painters. Automatic line wraps are not characters
+and are not marked. Text inside non-editable atoms (mention chips) is not
+marked. Glyph painting is suspended during IME composition and resumes at
+`compositionend`.
+
+**Colors and contrast.** The default palette meets WCAG contrast against the
+background behind the decorations: labels 4.5:1 (text), glyphs and outlines
+3:1 (non-text graphics). Each paint reads the surface's own background (the
+nearest mostly opaque `background-color` from the surface up, else a dark
+root `color-scheme`) and sets `data-aid-scheme="light"` or `"dark"` on the
+layer, which switches to a light-on-dark palette; a host dark theme that darkens
+the surface therefore needs no extra configuration. Hosts can retune either
+palette with custom properties (`--breditor-aid-ink`, `--breditor-aid-special-ink`,
+`--breditor-aid-outline`, `--breditor-aid-label-ink`,
+`--breditor-aid-label-background`, and the same names with `-dark-` after
+`aid`, for example `--breditor-aid-dark-ink`). Under `forced-colors: active`
+the layer uses system colors. A block with its own background that differs
+from the surface's (a light code block on a dark surface) is not detected
+separately.
 
 **Minimap** (`minimap: {container}`) appends one `aria-hidden` root
 (`[data-breditor-minimap]`, filling the container) to a host element outside
@@ -147,7 +179,7 @@ restyle `[data-breditor-focused]`.
 
 Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging),
 `.breditor-minimap-content`, `.breditor-minimap-block`, `.breditor-minimap-viewport`;
-`[data-breditor-editing-aids]` (layer, carries `data-show-blocks` and
+`[data-breditor-editing-aids]` (layer, carries `data-aid-scheme`, `data-show-blocks` and
 `data-invisibles`), `.breditor-aid-block` (`data-aid-block`),
 `.breditor-aid-label` (`data-aid-label`, `data-aid-side`), `.breditor-aid-char`
 (`data-aid-kind`).
@@ -169,6 +201,11 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
 - Static rendering (`renderStaticDocument`), interchange, print and export are
   untouched; the layer, the minimap and the focus style are hidden under
   `@media print`.
+- Screen readers never read a label or glyph: the layer is `aria-hidden`, has no
+  roles and no focusable element, and the page's accessibility tree is the same
+  with the aids on and off apart from the two toggle buttons' pressed state.
+  axe-core reports no violation with the aids on that it does not report with
+  them off.
 - The minimap only reads block boxes and writes the scroll container's
   `scrollTop`. It never reaches the owner, the selection or focus, and is per
   viewer in shared rooms. `dispose()` removes its root and listeners and leaves
@@ -192,14 +229,21 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   V4 grammar has no such node. A host can already require a leading heading.
 - Custom character builders with arbitrary predicates (Tiptap); the kinds and
   glyphs here are a closed, validated set.
+- Marks at automatic (wrap) line breaks, and other format or control
+  characters (bidi controls, variation selectors) beyond the kinds above.
 
 ## Tests
 
-- `packages/breditor-editor/tests/editing_aids.test.ts` (vitest, 11): toggling
+- `packages/breditor-editor/tests/editing_aids.test.ts` (vitest, 14): toggling
   never calls the owner, closes no typing group and leaves the editable DOM,
   view, undo depth and Copy unchanged; labels for every block kind and an
   Arabic catalog; marker kinds, configurable kinds/glyphs, composition and
-  limits; option validation; captured shortcuts; toolbar buttons; the focus
+  limits; zero-width characters, soft hyphens and line/paragraph separators
+  (with emoji ZWJ sequences left alone and zero-advance glyphs centered);
+  light/dark palette selection from the surface background and the palette's
+  custom properties; the two chords in the shortcut help registry (localized,
+  released on disposal, absent with `shortcuts: false`);
+  option validation; captured shortcuts; toolbar buttons; the focus
   attribute; the minimap's option validation, block boxes and scaling,
   width scaling with the scrolling overview of a long document and a drag that
   keeps the indicator under the pointer, stale-drag recovery (a new press or a
@@ -209,7 +253,26 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   changes, hiding, `maxBlocks` and disposal, with no owner call, editable DOM,
   view or Copy change.
 - `experiments/rich-browser/editing-aids.spec.mjs` (Chromium, Firefox, WebKit;
-  12 each) over the real Wasm V4 owner: box and label geometry for every block
+  17 each) over the real Wasm V4 owner. Byte-for-byte proof: one session of
+  real typing (plus, in Chromium, a real IME composition through the DevTools
+  protocol), a pasted run of every invisible kind, Shift+Enter, Enter,
+  Backspace and a selection replacement, run once with the aids off and once
+  with all three on, yields identical document JSON, selection, undo depth,
+  surface HTML and text, `Range.toString` and native selection text, native
+  find results for spaces, NBSP, ZWSP, soft hyphen, line separator, tab, the IME
+  text and an emoji sequence, writing counts, Copy flavors,
+  `renderStaticDocument`, interchange HTML and Markdown export of the whole
+  document, and Undo/Redo results. Zero-width, soft-hyphen and separator glyphs
+  sit on their characters without changing the document, surface or history.
+  Accessibility: axe-core (`@axe-core/playwright`) reports the same violations
+  with show blocks, invisible characters and focus on as with them off, the
+  page's ARIA snapshot is identical apart from the buttons' pressed state, and
+  the layer has no roles or focusable elements. Contrast: in an emulated light
+  and dark color scheme (a host dark theme on the surface) every painted label
+  measures at least 4.5:1 against its own background and every glyph and
+  outline at least 3:1 against the background behind it, the layer picks the
+  matching palette, and axe reports no new violation. Also: box and label
+  geometry for every block
   kind, glyph placement on spaces, no-break spaces and paragraph ends, clicks
   through labels, identical caret/selection traces, documents, undo depth and
   Undo results for one scripted keyboard session with the aids off and fully
