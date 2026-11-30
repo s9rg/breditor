@@ -3,6 +3,45 @@ const modes=[{name:"sdk",path:"/?history=typing",language:1},{name:"v2",path:"/s
 const paragraph=page=>page.locator('#editor [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
 async function caret(page,name,block="p",offset=1){await page.evaluate(({name,block,offset})=>{const t=window[name];t.editor.execute({kind:"setSelection",selection:t.range(block,offset)});t.editor.focus();},{name,block,offset});}
+
+test("local native views stay detached and follow publication in both selection families",async({page})=>{
+ await ready(page,"/");
+ const results=await page.evaluate(async()=>{
+  const {sdk}=window,profile=await sdk.createLocalProfile(),documentJson=sdk.editor.view().documentJson;
+  try{
+   return [false,true].map(documentScope=>{
+    const owner=documentScope?profile.createDocumentEditor(documentJson):profile.createEditor(documentJson);
+    try{
+     owner.execute({kind:"setSelection",selection:sdk.range("p",1)});
+     const initial=owner.view(),other=owner.view();
+     other.documentJson="discarded";
+     other.selection.anchor.offset="999";
+     const detached=JSON.stringify(owner.view())===JSON.stringify(initial);
+     owner.enableTypingHistory();
+     const grouping=owner.view().historyGrouping;
+     owner.execute({kind:"insertTypingText",data:{text:"X",clockMs:"1"}});
+     const edited=owner.view();
+     owner.closeTypingGroup(edited.revision);
+     const closedGroup=owner.view().revision!==edited.revision;
+     owner.setReadOnly(true);
+     const readOnly=owner.view().readOnly;
+     owner.setReadOnly(false);
+     owner.execute({kind:"undo"});
+     const restored=owner.view().documentJson===documentJson;
+     if(documentScope)owner.selectDocument();
+     return {format:initial.format,detached,grouping,closedGroup,readOnly,restored,
+      edited:edited.documentJson!==documentJson,selection:owner.view().selection?.kind};
+    }finally{owner.dispose();}
+   });
+  }finally{profile.dispose();}
+ });
+ const exact={detached:true,grouping:"typing-v1",closedGroup:true,readOnly:true,restored:true,edited:true};
+ expect(results).toEqual([
+  {...exact,format:"breditor/rich-view",selection:"text"},
+  {...exact,format:"breditor/rich-document-view",selection:"document"},
+ ]);
+});
+
 for(const mode of modes){
  test(`local V${mode.language} trusted typing and deletion bursts retain exact grouped future history after reload`,async({page})=>{
   await ready(page,mode.path);await caret(page,mode.name);const original=await page.evaluate(name=>window[name].editor.view().documentJson,mode.name);
