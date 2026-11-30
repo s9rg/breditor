@@ -676,6 +676,7 @@
         "imageLinkRenderAttributesV1",
         "isCanonicalLanguageTagV1",
         "isImageLinkHrefV1",
+        "languageTagDirectionV1",
         "resolveInlineFormatRenderAttributes"
       ],
       "typeOnly": [
@@ -690,7 +691,8 @@
         "InlineFormatRenderRecipe",
         "InlineFormatRenderSafeLanguageTagV1Policy",
         "InlineFormatRenderSafeRgb24V1Policy",
-        "InlineFormatRenderSafeTextSizeV1Policy"
+        "InlineFormatRenderSafeTextSizeV1Policy",
+        "LanguageTagDirectionV1"
       ]
     }
   },
