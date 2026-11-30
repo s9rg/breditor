@@ -12,6 +12,7 @@ import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
+import {bulletMarker,bulletMarkerKeyword} from "./bullet_markers.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const blocks=new Set(["p","div","h1","h2","h3","h4","h5","h6","ul","ol","li","pre","blockquote","table","figure","hr","section","article","main","header","footer"]);
@@ -92,6 +93,8 @@ function wordMarker(raw:string):{numbers:number[];styles:(number|undefined)[];ex
 export class HtmlConversion {
   #css=new WeakMap<HtmlElement,Map<string,string>>();#blockDescendant=new WeakMap<HtmlElement,boolean>();#word=new WeakMap<HtmlElement,FlatItem|null>();
   #markers=new WeakSet<HtmlElement>();#checkboxes=new WeakSet<HtmlElement>();
+  /** Ancestor lists of the list being converted; a bullet marker survives only as its depth's default. */
+  #listDepth=0;
   #preservedEnd=new WeakSet<Text>();#detailsDepth=0;
   /** V4: nodes whose forced-break declarations were consumed, and page breaks derived from block properties. */
   #breakConsumed=new WeakSet<HtmlElement>();#carrier=new WeakSet<HtmlElement>();#soft=new WeakSet<Element>();
@@ -531,9 +534,17 @@ export class HtmlConversion {
       if(attribute(node,"type")!==undefined&&attribute(node,"type")!=="1"||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
       // Formerly reported while styling; the count per list is unchanged.
       if(css!==undefined&&css!=="decimal"&&cssListStyles.has(css))this.b.loss("list-numbering");
-    }else if(!ordered&&(attribute(node,"type")!==undefined&&attribute(node,"type")!=="disc"||attribute(node,"reversed")!==undefined))this.b.loss("list-numbering");
+    }else if(!ordered){
+      // No rich language stores a bullet style: a marker is kept exactly only when it is the default of its
+      // depth (disc, circle, square, repeating). CSS wins over the `type` hint; other CSS values were reported while styling.
+      const css=this.css(node).get("list-style-type"),type=attribute(node,"type");
+      const marker=bulletMarkerKeyword(css??type);
+      if(marker!==undefined&&marker!==bulletMarker(this.#listDepth)||css===undefined&&type!==undefined&&marker===undefined||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
+    }
     // A continuation that a reversed count drove below 1 cannot be stored; it restarts at 1 and is reported.
     const listProps=():Record<string,unknown>=>{let start=ordinal;if(start<1){this.b.loss("list-numbering");start=1;}return {"breditor/start":start,...numbering?.props};};
+    this.#listDepth++;
+    try{
     for(const child of node.childNodes){
       if(!isElement(child)){if(plainText(child).trim())fail("unsupported-content");continue;}
       // Google Docs and Cocoa HTML Writer (Notes/TextEdit/Pages) place a nested list directly in its
@@ -554,6 +565,7 @@ export class HtmlConversion {
       if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
       current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":attribute(checkbox!,"checked")!==undefined}:{}));ordinal+=step;
     }
+    }finally{this.#listDepth--;}
     if(!output.length)this.b.loss("block-structure");return output;
   }
   #wordItem(node:HtmlElement):FlatItem|null {
