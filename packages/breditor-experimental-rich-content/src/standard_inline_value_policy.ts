@@ -14,6 +14,13 @@ import type {FormatLiteral,RichCommand} from "./commands.js";
 import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 
 export const standardInlineValuePolicyFormatV1="breditor/standard-inline-value-policy";
+/** Deepest command or clipboard JSON nesting the policy guards inspect; anything deeper is refused (fail closed). */
+export const standardInlineValueCommandMaxDepth=512;
+const standardKindNames=["breditor-inline/text-color","breditor-inline/background-color","breditor-inline/text-size","breditor-inline/font-family"];
+/** Cheap pre-scan: whether a command (or any string it carries) mentions a standard value format at all. */
+export function commandCarriesStandardInlineValues(command:unknown):boolean{
+ const text=JSON.stringify(command)??"";return standardKindNames.some(kind=>text.includes(kind));
+}
 export const standardInlineValuePolicyLimitsV1=Object.freeze({bytes:64*1024,families:4,stackNames:8,label:64,palette:32,matchNames:64});
 export type StandardFontPresetToken="system"|"sans"|"serif"|"mono";
 export type StandardColorSyntax="hex"|"rgb"|"hsl"|"named";
@@ -45,7 +52,7 @@ export class StandardInlineValuePolicyError extends StandardInlineValueError {
 /** An API command introduced a standard inline value the policy rejects; nothing was applied. */
 export class StandardInlineValueRejectedError extends StandardInlineValueError {
  declare readonly code:"rejected";
- constructor(readonly kind:StandardInlineValueKind,readonly value:unknown){super("rejected",`The configured ${kind} policy rejects this value`);this.name="StandardInlineValueRejectedError";}
+ constructor(readonly kind:StandardInlineValueKind,readonly value:unknown,reason:"value"|"depth"="value"){super("rejected",reason==="depth"?`The command nests deeper than ${standardInlineValueCommandMaxDepth} levels; the value policy refuses it`:`The configured ${kind} policy rejects this value`);this.name="StandardInlineValueRejectedError";}
 }
 /** Validated immutable policy. Construct only through `createStandardInlineValuePolicyV1`. */
 export interface StandardInlineValuePolicyV1 {
@@ -310,7 +317,8 @@ export function admitStandardInlineFormats(policy:StandardInlineValuePolicyV1,fo
 export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,clipboardJson:string):{readonly clipboardJson:string;readonly notices:readonly StandardInlineValueNotice[]}{
  const notices=new Notices();let changed=false;
  const walk=(value:unknown,depth:number):unknown=>{
-  if(depth>256||!value||typeof value!=="object")return value;
+  if(!value||typeof value!=="object")return value;
+  if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
   if(Array.isArray(value))return value.map(v=>walk(v,depth+1));
   const source=value as Record<string,unknown>,out:Record<string,unknown>={};
   for(const [key,v] of Object.entries(source)){
@@ -343,7 +351,9 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
  });
  const walk=(value:unknown,depth:number):unknown=>{
-  if(depth>64||!value||typeof value!=="object")return value;
+  if(!value||typeof value!=="object")return value;
+  // Fail closed: a command nested beyond the bound is refused rather than passed unchecked.
+  if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
   if(Array.isArray(value))return value.map(v=>walk(v,depth+1));
   const source=value as Record<string,unknown>;
   if(source["kind"]==="remove")return value;
@@ -351,6 +361,8 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   for(const [key,v] of Object.entries(source)){
    if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{out[key]=v;continue;}out[key]=Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[])):v;}
    else if(key==="formats"&&source["kind"]==="setPendingFormats"&&Array.isArray(v))out[key]=admitAll(v as FormatLiteral[]);
+   // Native clipboard payloads carried by paste commands are admitted like a paste: adjusted or dropped.
+   else if(key==="clipboardJson"&&typeof v==="string"){let admitted;try{admitted=admitStandardInlineClipboard(policy,v);}catch(error){if(error instanceof StandardInlineValueError)throw error;out[key]=v;continue;}for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);out[key]=admitted.clipboardJson;}
    else out[key]=walk(v,depth+1);
   }
   return out;
