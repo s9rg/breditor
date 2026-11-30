@@ -280,14 +280,16 @@ The two scripts are exclusive in conversion, matching the editor commands
 
 | Direction | Behavior |
 | --- | --- |
-| HTML import | `<sub>`/`<sup>` and `vertical-align: sub\|super` (inline style or a matched stylesheet rule, in cascade order) each set one script and remove the other. Nested scripts resolve innermost-wins: `<sup>a<sub>b</sub></sup>` is `a` superscript, `b` subscript. On one element the style beats the tag. `baseline`, `initial` and `unset` reset to no script; `inherit` restores the parent's script. Other values (`top`, `middle`, lengths) keep the inherited script and report `unsupported-style`. Word desktop `<sub>`/`<sup>` and `MsoFootnoteReference` class rules, Word Online `vertical-align` spans, and Google Docs `vertical-align:sub\|super\|baseline` spans use this same path. |
+| HTML import | `<sub>`/`<sup>` and `vertical-align: sub\|super` (inline style or a matched stylesheet rule, in cascade order) each set one script and remove the other. Nested scripts resolve innermost-wins: `<sup>a<sub>b</sub></sup>` is `a` superscript, `b` subscript. Browsers add a nested shift to its ancestor's, so a script that contradicts or resets an ancestor's script (`b` here, or a `baseline` span inside `<sup>`) reports `style-approximation`; same-script nesting and `inherit` do not. On one element the style beats the tag. `baseline`, `initial` and `unset` reset to no script; `inherit` restores the parent's script. Other values (`top`, `middle`, lengths) keep the inherited script and report `unsupported-style`. Word desktop `<sub>`/`<sup>` and `MsoFootnoteReference` class rules, Word Online `vertical-align` spans, and Google Docs `vertical-align:sub\|super\|baseline` spans use this same path. |
 | HTML export | `<sub>`/`<sup>`. A stored run carrying both literals exports as `<sup>` only, reporting `style-approximation`. A round trip then stays fixed. |
 | Markdown | CommonMark has no script syntax. Export keeps the block as sanitized raw HTML (`<sub>`/`<sup>`, `markdown-feature` compatibility notice). Import reads raw `<sub>`/`<sup>` through the HTML rules above. |
 | DOCX | `w:vertAlign w:val="subscript"\|"superscript"`. A stored conflict writes `superscript` and reports `style-approximation`. |
 | XML | Lossless: each stored literal, including both on one run, is a `breditor:format`. |
 
 Tests: `packages/breditor-interchange/tests/scripts.test.ts` (each direction,
-producer markup, HTML, Markdown and paste-to-DOCX round trips).
+producer markup, HTML, Markdown and paste-to-DOCX round trips, and a
+`vertical-align`-only source that imports as script formats, exports as
+`<sub>`/`<sup>` and re-imports to the same runs).
 
 ### Producer clipboard corpus
 
