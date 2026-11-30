@@ -1,4 +1,4 @@
-import type {LocalEditor,LocalEditorMount,LocalEditorOptions,MountLocalEditorOptions,RichView} from "@breditor/editor";
+import {isLocalEditorMountAbort,type LocalEditor,type LocalEditorMount,type LocalEditorOptions,type MountLocalEditorOptions,type RichView} from "@breditor/editor";
 /** The outcome type `onChange` receives (not re-exported by the package root). */
 type RichCommandOutcome=Parameters<NonNullable<LocalEditorOptions["onChange"]>>[1];
 
@@ -135,7 +135,8 @@ export function createBreditorEditorElement(options:BreditorEditorElementOptions
     this.#checkpoint=null;this.#setPhase("ready");
     this.#emit<BreditorReadyDetail>("breditor-ready",{editor});
    },(error:unknown)=>{
-    if(current.phase==="destroyed"||this.#mount!==current)return;// Cancellation is silent.
+    // A chain derived from ready must handle rejection; filter cancellation by destroy() out.
+    if(isLocalEditorMountAbort(error)||this.#mount!==current)return;
     this.#setPhase("failed");this.#report(error);
    });
   }

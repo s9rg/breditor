@@ -34,16 +34,35 @@ function setStatus(value:string):void{
  openButton.disabled=value==="Ready"||value==="Starting";closeButton.disabled=value==="Closed"||value==="Failed";
 }
 
-const seed=await seedDocument();
+/** The seed loads the Wasm profile, so it belongs to the opening path: a failure shows "Failed". */
+let seed:Promise<string>|null=null;
+function loadSeed():Promise<string>{
+ if(seed===null){const loading=seedDocument();seed=loading;loading.catch(()=>{if(seed===loading)seed=null;});}// Retry after a failure.
+ return seed;
+}
+/** The opening that is still preparing its initial document (before a mount exists). */
+let preparing:object|null=null;
 
 function open():void{
- if(mount!==null)return;
- const initial:LocalInitial=checkpoint!==null?{kind:"checkpoint",checkpointJson:checkpoint}:{kind:"document",documentJson:seed};
+ if(mount!==null||preparing!==null)return;
+ const token={},saved=checkpoint;preparing=token;setStatus("Starting");
+ const initial:Promise<LocalInitial>=saved!==null?Promise.resolve({kind:"checkpoint",checkpointJson:saved}):loadSeed().then(documentJson=>({kind:"document",documentJson}));
+ initial.then(value=>{
+  if(preparing!==token)return;// close() while the seed was loading.
+  preparing=null;mountWith(value);
+ },(error:unknown)=>{
+  if(preparing!==token)return;
+  preparing=null;setStatus("Failed");report(error);
+ });
+}
+
+function mountWith(initial:LocalInitial):void{
  // Mounting right after a close() is safe: the new mount waits for the cancelled opening.
  const current=mountLocalEditor(host,{initial,label:"Document",readOnly:readOnly.checked,
   onChange:()=>{demo.changes+=1;changes.value=String(demo.changes);},
   onError:report});
- mount=current;setStatus("Starting");
+ mount=current;
+ // Every chain derived from ready handles rejection and filters cancellation.
  current.ready.then(editor=>{
   if(mount!==current)return;// Closed in the same turn the owner became ready.
   demo.editor=editor;checkpoint=null;demo.ready+=1;setStatus("Ready");
@@ -55,6 +74,7 @@ function open():void{
 }
 
 function close():void{
+ preparing=null;
  const current=mount;mount=null;demo.editor=null;
  const editor=current?.editor;
  if(editor)checkpoint=editor.checkpointJson();// destroy() saves nothing by itself.

@@ -12,7 +12,9 @@ It shows the lifecycle API decision from the editor package README:
   `{kind: 'checkpoint'}`, so content and future Undo/Redo survive;
 - read-only as live policy through `mount.update({readOnly})`, also while starting;
 - startup failures shown as `Failed` and reported, and cancellation
-  (`isLocalEditorMountAbort`) never reported.
+  (`isLocalEditorMountAbort`) never reported. Building the seed document loads the
+  Wasm profile, so it is part of the opening: a failure there also shows `Failed`,
+  and `Open` retries it.
 
 The seed document is built from the compiled profile's `schema` and `schemaFingerprint`,
 so Rust admits it unchanged.

@@ -6,6 +6,8 @@ import {awaitInitialization,claimHost} from "../../../packages/breditor-editor/s
 const opener=vi.hoisted(()=>({current:null as null|((options:unknown)=>Promise<unknown>)}));
 vi.mock("../../../packages/breditor-editor/src/local.js",()=>({openLocalEditor:(options:unknown)=>opener.current!(options)}));
 import {mountLocalEditor} from "../../../packages/breditor-editor/src/mount.js";
+// The element imports isLocalEditorMountAbort from the package root; serve it from the same source.
+vi.mock("@breditor/editor",()=>import("../../../packages/breditor-editor/src/mount.js"));
 import {createBreditorEditorElement,type BreditorEditorElement} from "../src/breditor_editor_element.js";
 
 /** How the fake opener reacts to an abort while it waits for its runtime. */

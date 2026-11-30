@@ -1,5 +1,5 @@
 import {defineComponent,h,onBeforeUnmount,onMounted,ref,watch,type PropType} from "vue";
-import {mountLocalEditor,type LocalEditor,type LocalEditorMount,type LocalEditorOptions,type RichView} from "@breditor/editor";
+import {mountLocalEditor,isLocalEditorMountAbort,type LocalEditor,type LocalEditorMount,type LocalEditorOptions,type RichView} from "@breditor/editor";
 
 type RichCommandOutcome=Parameters<NonNullable<LocalEditorOptions["onChange"]>>[1];
 
@@ -48,7 +48,8 @@ export const BreditorVueEditor=defineComponent({
     if(mount!==current)return;
     phase.value="ready";emit("ready",editor);
    },(error:unknown)=>{
-    if(current.phase==="destroyed"||mount!==current)return;// Unmount is cancellation, not an error.
+    // A chain derived from ready must handle rejection; unmount (destroy) is cancellation, not an error.
+    if(isLocalEditorMountAbort(error)||mount!==current)return;
     phase.value="failed";emit("error",error);
    });
   };
