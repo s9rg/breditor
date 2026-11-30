@@ -95,6 +95,25 @@ describe("subscript/superscript export",()=>{
 });
 
 describe("subscript/superscript round trips",()=>{
+  it("vertical-align spans → script formats → HTML tags → the same script formats",()=>{
+    // No <sub>/<sup> in the source: only vertical-align, inline and through a matched stylesheet rule, innermost winning.
+    const adapter=staging(),first=adapter.importHtml('<style>.raise{vertical-align:super}.lower{vertical-align:sub}</style><p>'+
+      'x<span style="vertical-align:sub">2</span>·<span style="vertical-align: super">n</span>·<span class="raise">m</span>·'+
+      '<span class="lower">i</span>·<span style="vertical-align:sub"><span style="vertical-align:super">k</span></span>·'+
+      '<span style="vertical-align:super"><span style="vertical-align:baseline">b</span></span></p>');
+    if(!first.ok)throw Error(first.error);
+    expect(first.losses).toEqual([]);
+    // Each run carries exactly one script literal, never both.
+    expect(scripts(first)).toEqual(["x=","2=sub","n=sup","m=sup","i=sub","k=sup","b="]);
+    expect(runs(first).every(r=>r.formats.filter(f=>f.type===SUB||f.type===SUP).length<=1)).toBe(true);
+    const html=adapter.exportHtml(first.value.structuredJson);
+    expect(html).toEqual({ok:true,value:'<p style="white-space:pre-wrap">x<sub>2</sub>·<sup>n</sup>·<sup>m</sup>·<sub>i</sub>·<sup>k</sup>·b</p>',losses:[]});
+    if(!html.ok)throw Error(html.error);
+    const back=adapter.importHtml(html.value);
+    expect(runs(back)).toEqual(runs(first));
+    if(!back.ok)throw Error(back.error);
+    expect(adapter.exportHtml(back.value.structuredJson)).toEqual(html);
+  });
   it("HTML → native → HTML → native is stable",()=>{
     const adapter=staging(),first=adapter.importHtml('<p>H<sub>2</sub>O<sup>n</sup>·<span style="vertical-align:super">m</span></p>');
     if(!first.ok)throw Error(first.error);
