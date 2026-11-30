@@ -1,10 +1,13 @@
-import {
- createStructuralSharedProfileV2, openSharedDocumentEditor, openSharedDocumentSearchEditor, openSharedSearchEditor,
-} from "@breditor/editor/collaboration";
-import {SharedEditorOwner} from "@breditor/collaboration/wasm";
 import {structuralSeed,range} from "./structural-seed.mjs";
 import {createWasmTrap} from "./native-input-trap.mjs";
 
+// Keep the shared entry and Wasm glue out of the local page's eager chunk graph.
+const [{
+ createStructuralSharedProfileV2, openSharedDocumentEditor, openSharedDocumentSearchEditor, openSharedSearchEditor,
+}, {SharedEditorOwner}] = await Promise.all([
+ import("@breditor/editor/collaboration"),
+ import("@breditor/collaboration/wasm"),
+]);
 const profiles={document:openSharedDocumentEditor,search:openSharedSearchEditor,"document-search":openSharedDocumentSearchEditor};
 const name=new URL(location.href).searchParams.get("profile");
 if(!Object.hasOwn(profiles,name))throw Error("Select an installed shared recovery profile");
