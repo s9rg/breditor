@@ -72,12 +72,12 @@ function report(outcomes:Outcome[],exclusions:Exclusions):string {
 }
 describe("GFM spec conformance",()=>{
   const outcomes=run(),exclusions=JSON.parse(readFileSync(exclusionsUrl,"utf8")) as Exclusions;
-  if(process.env.GFM_CONFORMANCE_UPDATE){
+  if(process.env["GFM_CONFORMANCE_UPDATE"]){
     const list=(failing:(o:Outcome)=>boolean,old:Record<string,string>)=>Object.fromEntries(outcomes.filter(failing).map(o=>[String(o.example.number),old[String(o.example.number)]??"unclassified"]));
     exclusions.import=list(o=>!o.import,exclusions.import);exclusions.roundTrip=list(o=>o.roundTrip===false,exclusions.roundTrip);
     writeFileSync(exclusionsUrl,JSON.stringify(exclusions,null,2)+"\n");
   }
-  if(process.env.GFM_CONFORMANCE_REPORT)writeFileSync(process.env.GFM_CONFORMANCE_REPORT,report(outcomes,exclusions));
+  if(process.env["GFM_CONFORMANCE_REPORT"])writeFileSync(process.env["GFM_CONFORMANCE_REPORT"],report(outcomes,exclusions));
   it("parses the vendored spec's examples",()=>{
     expect(outcomes).toHaveLength(672);
     expect(outcomes.filter(o=>o.example.extension!=="").map(o=>o.example.extension).sort()).toEqual([...Array(11).fill("autolink"),"disabled","disabled","strikethrough","strikethrough",...Array(8).fill("table"),"tagfilter"]);
