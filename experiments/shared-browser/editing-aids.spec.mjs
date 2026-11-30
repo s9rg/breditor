@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import {test,expect} from "@playwright/test";
 // Opt-in editing aids (docs/EDITING_AIDS.md) on one writer of a real two-writer shared rich V4 room. The aids are
 // presentation only: they never produce a frame, a publication or an Undo step, the peer's view is unaffected, and
@@ -7,7 +8,7 @@ test.beforeEach(async({page})=>{
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{
   const {structureFixtureV4,paragraph,section,table}=await import("/v4-fixture-structure.mjs"),rich=await import("/rich.js");
-  const t=structureFixtureV4(window.sharedTools,{children:[paragraph("intro","Shared intro"),paragraph("one","one two three"),section("sec","More",[paragraph("inside","Inside text")]),table("tbl"),paragraph("tail","Tail")]});
+  const t=structureFixtureV4(window.sharedTools,{children:[paragraph("intro","Shared intro"),paragraph("one","one two\u00a0three"),section("sec","More",[paragraph("inside","Inside text")]),table("tbl"),paragraph("tail","Tail")]});
   const aids=rich.mountRichEditingAids(t.da,{focus:true}),controls=rich.mountRichEditingAidsControls(t.da.toolbar,aids);
   const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   window.v4={...t,aids,controls,frame};
@@ -93,4 +94,21 @@ test("a minimap on one writer is per viewer, scrolls only that page and follows 
  await expect.poll(boxes).toBe(count+1);
  await page.evaluate(()=>window.v4.aids.dispose());
  await expect(page.locator("[data-breditor-minimap]")).toHaveCount(0);
+});
+
+test("a peer's invisible characters are marked on A without a frame, and axe and the ARIA tree see no aid",async({page})=>{
+ const violations=async()=>(await new AxeBuilder({page}).analyze()).violations.flatMap(violation=>violation.nodes.map(node=>`${violation.id}: ${node.target.join(" ")}`)).sort();
+ const tree=()=>page.locator("body").ariaSnapshot().then(text=>text.replace(/ \[pressed\]/g,""));
+ // The peer pastes zero-width, soft-hyphen and separator characters; both replicas converge on the same text.
+ const text="a\u200bb\u00adc\u2028d\u2060e";
+ await page.evaluate(async text=>{const t=window.v4;t.b.dispatch({commands:[{kind:"insert_text",data:{block:"tail",offset:4,text}}]});await t.synchronize();await t.synchronize();await t.frame();},text);
+ const baseline=await violations(),plain=await tree(),before=await snapshot(page);
+ await page.locator('#a [data-aid-toggle="show-blocks"]').click();await page.locator('#a [data-aid-toggle="invisibles"]').click();await settle(page);
+ const kinds=await page.evaluate(()=>{const counts={};for(const mark of window.v4.aids.overlay.querySelectorAll(".breditor-aid-char"))counts[mark.dataset.aidKind]=(counts[mark.dataset.aidKind]??0)+1;return counts;});
+ expect(kinds).toMatchObject({zeroWidth:2,softHyphen:1,softBreak:1});
+ expect(await page.evaluate(async()=>{await window.v4.synchronize();return window.v4.errors;})).toEqual([]);
+ expect(await snapshot(page)).toEqual(before);
+ expect(JSON.parse(before.a).root.children.at(-1).children[0].text).toBe(`Tail${text}`);
+ expect(await violations()).toEqual(baseline);
+ expect(await tree()).toEqual(plain);
 });

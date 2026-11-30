@@ -199,6 +199,149 @@ describe("@ mention suggestion session",()=>{
  });
 });
 
+const settle=async()=>{for(let i=0;i<4;i++)await Promise.resolve();};
+interface Pending {query:string;token:number;session:number;signal:AbortSignal;resolve:(items:readonly RichMentionSuggestion[])=>void;reject:(error:unknown)=>void}
+/** Deferred provider: every call stays pending until the test settles it, in any order. */
+function deferred(){
+ const calls:Pending[]=[];
+ const items=(query:string,request:{signal:AbortSignal;token:number;session:number})=>new Promise<readonly RichMentionSuggestion[]>((resolve,reject)=>{calls.push({query,token:request.token,session:request.session,signal:request.signal,resolve,reject});});
+ return {calls,items};
+}
+const optionLabels=()=>[...menu().querySelectorAll("[role=option]")].map(option=>option.firstChild!.textContent);
+const status=()=>menu().querySelector("[role=status]")!;
+
+describe("suggestion request tokens and stale-result guard",()=>{
+ it("ignores a slow request that resolves after a newer, faster one (out-of-order resolution)",async()=>{
+  const p=deferred(),t=setup("",{items:p.items});
+  type(t.dom,"@a");type(t.dom,"n");
+  expect(p.calls.map(call=>call.query)).toEqual(["","a","an"]);
+  // Tokens are monotonic; every superseded request is aborted, only the newest is live.
+  const tokens=p.calls.map(call=>call.token);expect(tokens.every((token,index)=>index===0||token>tokens[index-1]!)).toBe(true);
+  expect(p.calls.map(call=>call.signal.aborted)).toEqual([true,true,false]);
+  const [,slow,fast]=p.calls;
+  fast!.resolve(filterRichMentionSuggestions(people,"an"));await settle();
+  expect(t.mentions.state().items.map(item=>item.label)).toEqual(["Ann Lee","Andrew","Annual plan"]);
+  // Request A (query "a") settles late with different options: dropped, the menu keeps B's result.
+  slow!.resolve([{kind:"tag",id:"stale",label:"Stale A"}]);p.calls[0]!.resolve(people);await settle();
+  expect(t.mentions.state().items.map(item=>item.label)).toEqual(["Ann Lee","Andrew","Annual plan"]);expect(optionLabels()).toEqual(["Ann Lee","Andrew","Annual plan"]);
+  expect(t.onError).not.toHaveBeenCalled();
+ });
+ it("shows no old results while a new query loads and announces loading and counts",async()=>{
+  const p=deferred(),t=setup("",{items:p.items});
+  type(t.dom,"@an");p.calls.at(-1)!.resolve(filterRichMentionSuggestions(people,"an"));await settle();
+  expect(optionLabels()).toEqual(["Ann Lee","Andrew","Annual plan"]);expect(status().textContent).toBe("3 suggestions available");
+  type(t.dom,"d");
+  // No flash of the previous query's options while "and" loads.
+  expect(t.mentions.state()).toMatchObject({loading:true,query:"and",items:[]});expect(optionLabels()).toEqual([]);
+  expect(menu().querySelector("[role=listbox]")!.getAttribute("aria-busy")).toBe("true");expect(t.dom.surface.hasAttribute("aria-activedescendant")).toBe(false);
+  expect(status().textContent).toBe("Loading suggestions…");expect(menu().hidden).toBe(false);
+  p.calls.at(-1)!.resolve([people[1]!]);await settle();
+  expect(optionLabels()).toEqual(["Andrew"]);expect(status().textContent).toBe("1 suggestion available");
+  expect(t.dom.surface.getAttribute("aria-activedescendant")).toBe(menu().querySelector("[role=option]")!.id);
+ });
+ it("aborts the outstanding request and drops its result when the session closes for any reason",async()=>{
+  const cases:{name:string;close:(t:ReturnType<typeof setup>)=>void;reason:string}[]=[
+   {name:"Escape",close:t=>{key(t.dom,"Escape");},reason:"dismissed"},
+   {name:"caret moved out of the trigger",close:t=>{t.dom.execute({kind:"setSelection",selection:caret("b",0)});},reason:"selection-left"},
+   {name:"document edited before the trigger",close:t=>{t.dom.execute({kind:"replaceTextRange",data:{selection:caret("a",0),text:"X"}});},reason:"trigger-invalidated"},
+   {name:"blur",close:t=>{t.dom.surface.dispatchEvent(new FocusEvent("focusout",{bubbles:true,relatedTarget:null}));},reason:"blur"},
+   {name:"menu disposed",close:t=>{t.mentions.dispose();},reason:"disposed"},
+  ];
+  for(const {name,close,reason} of cases){
+   const p=deferred(),t=setup("",{items:p.items});
+   type(t.dom,"@a");const live=p.calls.at(-1)!;expect(live.signal.aborted,name).toBe(false);
+   close(t);
+   expect(live.signal.aborted,name).toBe(true);expect(t.mentions.state().lastCancel,name).toBe(reason);expect(t.onCancel,name).toHaveBeenCalledWith(reason);
+   live.resolve(people);await settle();
+   expect(t.mentions.state(),name).toMatchObject({open:false,items:[],loading:false});expect(document.querySelectorAll("[data-breditor-mention] [role=option]").length,name).toBe(0);
+   expect(t.onError,name).not.toHaveBeenCalled();expect(t.log.some(command=>command.kind==="insertMention"),name).toBe(false);
+   for(const release of mounted.splice(0))release();document.body.replaceChildren();
+  }
+ });
+ it("aborts and drops results when the editor is destroyed",async()=>{
+  const p=deferred(),t=setup("",{items:p.items});
+  type(t.dom,"@a");const live=p.calls.at(-1)!;
+  t.dom.dispose();
+  live.resolve(people);await settle();
+  expect(live.signal.aborted).toBe(true);expect(t.mentions.state()).toMatchObject({open:false,items:[],lastCancel:"editor-closed"});
+  expect(t.onError).not.toHaveBeenCalled();
+ });
+ it("reports a current rejection, keeps the session usable and ignores rejections of superseded requests",async()=>{
+  const calls:{query:string;signal:AbortSignal;resolve:(items:readonly RichMentionSuggestion[])=>void;reject:(error:unknown)=>void}[]=[];
+  // A well-behaved host provider rejects with AbortError when its signal aborts.
+  const items=(query:string,request:{signal:AbortSignal})=>new Promise<readonly RichMentionSuggestion[]>((resolve,reject)=>{request.signal.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")));calls.push({query,signal:request.signal,resolve,reject});});
+  const t=setup("",{items});
+  type(t.dom,"@an");await settle();
+  // The aborted "", "a" requests rejected with AbortError: not reported.
+  expect(calls.map(call=>call.signal.aborted)).toEqual([true,true,false]);expect(t.onError).not.toHaveBeenCalled();
+  calls.at(-1)!.reject(Error("directory offline"));await settle();
+  expect(t.onError).toHaveBeenCalledOnce();expect((t.onError.mock.calls[0]![0] as Error).message).toBe("directory offline");
+  expect(t.mentions.state()).toMatchObject({open:true,loading:false,items:[],error:"directory offline"});expect(status().textContent).toBe("directory offline");
+  expect(key(t.dom,"Enter").defaultPrevented).toBe(false);
+  // The next keystroke requests again and recovers.
+  type(t.dom,"n");expect(t.mentions.state()).toMatchObject({loading:true,error:null});
+  calls.at(-1)!.resolve([people[0]!,people[2]!]);await settle();
+  expect(t.mentions.state().items.map(item=>item.label)).toEqual(["Ann Lee","Annual plan"]);expect(t.onError).toHaveBeenCalledOnce();
+  // A late rejection of an already superseded request is ignored too.
+  calls[1]!.reject(Error("late"));await settle();expect(t.onError).toHaveBeenCalledOnce();expect(t.mentions.state().error).toBeNull();
+ });
+ it("issues tokens that keep increasing across sessions",async()=>{
+  const p=deferred(),t=setup("",{items:p.items});
+  type(t.dom,"@");key(t.dom,"Escape");type(t.dom," @");
+  expect(p.calls.length).toBe(2);expect(p.calls[1]!.token).toBeGreaterThan(p.calls[0]!.token);expect(p.calls[1]!.session).not.toBe(p.calls[0]!.session);
+  // The first session's late result never reaches the second session.
+  p.calls[0]!.resolve(people);await settle();expect(t.mentions.state()).toMatchObject({open:true,loading:true,items:[]});
+ });
+});
+
+describe("suggestion menu keyboard accessibility",()=>{
+ it("wraps ArrowUp/ArrowDown, supports Home/End and mirrors the active option in ARIA",()=>{
+  const t=setup("Hi ");t.dom.surface.focus();const focused=document.activeElement;
+  type(t.dom,"@an");
+  const list=menu().querySelector("[role=listbox]")!,options=[...list.querySelectorAll("[role=option]")];
+  expect(options).toHaveLength(3);expect(menu().contains(t.dom.surface)).toBe(false);expect(t.dom.surface.contains(menu())).toBe(false);
+  expect(t.dom.surface.getAttribute("aria-expanded")).toBe("true");expect(t.dom.surface.getAttribute("aria-autocomplete")).toBe("list");expect(t.dom.surface.getAttribute("aria-controls")).toBe(list.id);
+  const active=()=>t.dom.surface.getAttribute("aria-activedescendant");
+  const option=(index:number)=>menu().querySelectorAll("[role=option]")[index]!;
+  const selected=()=>[...menu().querySelectorAll("[role=option]")].map(element=>element.getAttribute("aria-selected"));
+  expect(active()).toBe(option(0).id);expect(selected()).toEqual(["true","false","false"]);
+  const press=(name:string)=>{expect(key(t.dom,name).defaultPrevented,name).toBe(true);};
+  press("ArrowUp");expect(active()).toBe(option(2).id);expect(selected()).toEqual(["false","false","true"]);
+  press("ArrowDown");expect(active()).toBe(option(0).id);
+  press("ArrowDown");press("ArrowDown");expect(t.mentions.state().active).toBe(2);press("ArrowDown");expect(t.mentions.state().active).toBe(0);
+  press("End");expect(t.mentions.state().active).toBe(2);expect(active()).toBe(option(2).id);
+  press("Home");expect(t.mentions.state().active).toBe(0);expect(active()).toBe(option(0).id);
+  // Shift+Home/End keep their editing meaning (extend the selection).
+  expect(key(t.dom,"End").defaultPrevented).toBe(true);const shifted=new KeyboardEvent("keydown",{key:"Home",shiftKey:true,bubbles:true,cancelable:true});t.dom.surface.dispatchEvent(shifted);expect(t.mentions.state().active).toBe(2);
+  // Keys never move DOM focus into the menu, and options are not focusable.
+  expect(document.activeElement).toBe(focused);expect(menu().querySelector("[tabindex]")).toBeNull();
+  const pointer=new Event("pointerdown",{bubbles:true,cancelable:true}),mouse=new MouseEvent("mousedown",{bubbles:true,cancelable:true});
+  option(1).dispatchEvent(pointer);option(1).dispatchEvent(mouse);
+  expect(pointer.defaultPrevented).toBe(true);expect(mouse.defaultPrevented).toBe(true);expect(document.activeElement).toBe(focused);
+ });
+ it("announces result counts through a polite live region and lets Home/End through with no options",()=>{
+  const t=setup();type(t.dom,"@a");
+  expect(status().getAttribute("role")).toBe("status");expect(status().getAttribute("aria-live")).toBe("polite");
+  expect(status().textContent).toBe("3 suggestions available");
+  type(t.dom,"nnu");expect(status().textContent).toBe("1 suggestion available");
+  type(t.dom,"x");expect(status().textContent).toBe("No matching suggestions");expect(t.dom.surface.hasAttribute("aria-activedescendant")).toBe(false);
+  expect(key(t.dom,"Home").defaultPrevented).toBe(false);expect(key(t.dom,"End").defaultPrevented).toBe(false);expect(key(t.dom,"Tab").defaultPrevented).toBe(false);
+ });
+ it("accepts with Enter or Tab and closes with Escape keeping the typed text",()=>{
+  let t=setup("Hi ");type(t.dom,"@an");key(t.dom,"End");
+  expect(key(t.dom,"Tab").defaultPrevented).toBe(true);expect(t.blocks()[0]!.text).toBe("Hi @Annual plan ");expect(t.mentions.state().open).toBe(false);
+  t=setup("Hi ");type(t.dom,"@an");key(t.dom,"ArrowDown");
+  expect(key(t.dom,"Enter").defaultPrevented).toBe(true);expect(t.blocks()[0]!.text).toBe("Hi @Andrew ");
+  t=setup("Hi ");type(t.dom,"@an");const before=t.log.length;
+  expect(key(t.dom,"Escape").defaultPrevented).toBe(true);
+  expect(t.mentions.state()).toMatchObject({open:false,lastCancel:"dismissed"});expect(t.blocks()[0]!.text).toBe("Hi @an");expect(t.log.slice(before)).toEqual([]);
+  expect(t.dom.surface.hasAttribute("aria-expanded")).toBe(false);expect(t.dom.surface.hasAttribute("aria-activedescendant")).toBe(false);expect(t.dom.surface.hasAttribute("aria-controls")).toBe(false);
+  expect(menu().hidden).toBe(true);
+  // After the menu closed, the keys belong to the editor again.
+  expect(key(t.dom,"ArrowDown").defaultPrevented).toBe(false);expect(key(t.dom,"Escape").defaultPrevented).toBe(false);
+ });
+});
+
 describe("host-declared mention trigger feeds",()=>{
  const tags:readonly RichMentionSuggestion[]=[{kind:"tag",id:"t-1",label:"bug"},{kind:"tag",id:"t-2",label:"build"}];
  const users=people.filter(item=>item.kind!=="tag");

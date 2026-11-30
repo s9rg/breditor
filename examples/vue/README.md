@@ -1,6 +1,6 @@
 # Breditor Vue 3 example
 
-`src/BreditorVueEditor.ts` is a Vue 3 component around `openLocalEditor`. It is
+`src/BreditorVueEditor.ts` is a Vue 3 component around `mountLocalEditor`. It is
 written with `defineComponent` and render functions. The example then needs only
 the `vue` package, with no single-file-component compiler plugin. The same `setup()`
 body works unchanged inside a `.vue` file.
@@ -9,7 +9,7 @@ body works unchanged inside a `.vue` file.
 h(BreditorVueEditor, {
   key: documentId,                // A new key is the only way to open another document.
   documentJson: seed,             // Initial, read once per instance.
-  readOnly: readOnly.value,       // Live: applied with setReadOnly, never a re-mount.
+  readOnly: readOnly.value,       // Live: applied with mount.update, never a re-mount.
   onReady: editor => {},
   onChange: (view, outcome) => {},
   onError: error => {},
@@ -20,10 +20,10 @@ What the demo shows:
 
 - **Mount** opens on the component's own host `<div>`, which Vue never renders children
   into. `ready` is emitted once per owner.
-- **Prop updates.** `readOnly` goes through `setReadOnly` on the same owner. A value that
+- **Prop updates.** `readOnly` goes through `mount.update` on the same owner. A value that
   changes during startup is applied once the owner is ready. `documentJson` and `label`
   are initial, so the demo changes `:key` to open another document.
-- **Unmount** (`v-if`, a key change or app unmount) aborts a pending opening or disposes
+- **Unmount** (`v-if`, a key change or app unmount) calls `destroy()`, which aborts a pending opening or disposes
   the live owner. A late resolution after unmount is disposed and never emitted, and
   cancellation is never reported as an error.
 - **Dev double mount and HMR.** Vue does not double-invoke hooks the way React StrictMode

@@ -79,9 +79,36 @@ function footnoteRules(md:InstanceType<typeof MarkdownIt>):void {
     state.pos+=match[0].length;return true;
   });
 }
+/** `md.renderInline` with the tagfilter applied to the definition's raw inline HTML. */
+function filteredInline(md:InstanceType<typeof MarkdownIt>,content:string):string {
+  const tokens=md.parseInline(content,{});
+  for(const token of tokens[0]?.children??[])if(token.type==="html_inline")token.content=token.content.replace(tagFilter,"&lt;");
+  return md.renderer.render(tokens,md.options,{});
+}
 function footnoteSection(md:InstanceType<typeof MarkdownIt>,env:FootnoteEnv):string {
   const notes=env.breditorFootnotes;if(!notes?.size)return "";
-  return `<section class="footnotes" role="doc-endnotes"><ol>${[...notes].map(([label,content])=>`<li id="fn-${md.utils.escapeHtml(label)}"><p>${md.renderInline(content)}</p></li>`).join("")}</ol></section>`;
+  return `<section class="footnotes" role="doc-endnotes"><ol>${[...notes].map(([label,content])=>`<li id="fn-${md.utils.escapeHtml(label)}"><p>${filteredInline(md,content)}</p></li>`).join("")}</ol></section>`;
+}
+/**
+ * GFM tagfilter (spec section 6.11): raw HTML never opens one of these raw-text/RCDATA/plaintext
+ * elements; its `<` is written as `&lt;`, so the tag reads as literal text. Otherwise the HTML parser
+ * would read past the Markdown block that holds the tag: an unclosed `<style>` or `<title>` in a
+ * paragraph swallowed every later block, and `<xmp>`/`<plaintext>` turned later markup into text.
+ * CommonMark's own raw HTML blocks (start condition 1: `<script>`, `<style>`, `<textarea>`) keep
+ * their opening element raw, so the HTML rules still drop its content: `filterHtml` filters only what
+ * follows that element's own close tag (text after it on the closing line, say), and closes an
+ * element the block leaves open (CommonMark also ends the block at another raw close tag, or at
+ * the end of a container) so it cannot read into the next Markdown block.
+ */
+const tagFilter=/<(?=\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?:[\t\n\f\r />]|$))/gi;
+const rawTextBlock=/^ {0,3}<(script|style|textarea)(?=[\s>]|$)/i;
+function filterHtml(token:Token):string {
+  const raw=token.type==="html_block"?rawTextBlock.exec(token.content):null;
+  if(!raw)return token.content.replace(tagFilter,"&lt;");
+  const tag=raw[1]!.toLowerCase(),close=new RegExp(`</${tag}(?=[\\t\\n\\f\\r />])[^>]*>`,"i").exec(token.content.slice(raw[0].length));
+  if(!close)return `${token.content}</${tag}>`;
+  const end=raw[0].length+close.index+close[0].length;
+  return token.content.slice(0,end)+token.content.slice(end).replace(tagFilter,"&lt;");
 }
 export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false):string {
   sourceWithinBudget(source);
@@ -105,6 +132,7 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     // Fence info after the language word, and raw comments/declarations/CDATA, have no native field and no rendered HTML.
     if(token.type==="fence"&&/\S\s+\S/.test(token.info.trim()))b.loss("unsupported-attribute");
     if((token.type==="html_block"||token.type==="html_inline")&&/<!--|<\?|<![A-Za-z[]/.test(token.content))b.loss("removed-content");
+    if(token.type==="html_inline"||token.type==="html_block")token.content=filterHtml(token);
   }
   // Task state comes from a parsed item head, never a blanket replacement in source text/code.
   for(let i=0;i<tokens.length;i++){

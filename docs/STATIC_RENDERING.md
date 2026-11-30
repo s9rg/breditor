@@ -212,25 +212,27 @@ both `@breditor/editor` and `@breditor/editor/static`. Under a nonce-based `styl
 ## Adapter responsibility for other frameworks
 
 Breditor ships vanilla and React entry points. Vue, Svelte, Angular, Solid and similar hosts
-wrap the vanilla owner themselves. An adapter has four duties.
+wrap the vanilla owner with `mountLocalEditor`, whose lifecycle is fixed by the "Lifecycle
+API decision" in the editor package README. An adapter has four duties.
 
-1. **Own exactly one editor per host element.** Call `openLocalEditor({host, initial,
-   signal, ...})`, or the shared or document variant, after the element is attached. Do it
-   on the client only. Pass an `AbortSignal` so that an unmount during the asynchronous
-   Wasm start cancels cleanly, and call `editor.dispose()` on teardown. Never let the
-   framework render children into, or patch, the host element. The editor owns that
-   subtree.
+1. **Own exactly one editor per host element.** Call `mountLocalEditor(host, {initial, ...})`
+   after the element is attached, on the client only, and call `destroy()` on teardown.
+   The handle cancels a pending Wasm start, disposes an owner that resolves late, and makes
+   a destroy followed by a new mount on the same host safe. Never let the framework render
+   children into, or patch, the host element. The editor owns that subtree. (Shared and
+   document editors still use `openSharedEditor` / `openLocalDocumentEditor` with an
+   `AbortSignal`, as described in the README's lifecycle contract.)
 2. **Treat configuration as initial.** `initial`, `richLanguage`, `history` and the profile
    are applied once, like an uncontrolled input's default value. Recreate the editor, under
-   a new key, to change them. Live policy, such as `setReadOnly`, goes through editor
-   methods, not re-mounts.
+   a new key, to change them. Live policy goes through `mount.update({readOnly})`, not
+   re-mounts.
 3. **Forward events outward and never write the document back in.** Publish `onChange` /
    `view()` / `checkpointJson()` to framework state for saving. Do not feed that state back
    as new `initial` on every change, because that recreates the owner and drops undo history.
 4. **Use the static renderer for SSR and before the editor starts.** On the server, render
    `renderStaticDocument(documentJson, {fragment: true})` inside a wrapper element. On the
    client, mount the editor into a separate host element and remove the static preview once
-   `openLocalEditor` resolves. Do not hydrate the editor into the static markup: the static
+   `mount.ready` resolves. Do not hydrate the editor into the static markup: the static
    tree is a read-only placeholder, not editor state. Read-only pages can ship the static
    output alone, with no Wasm.
 
@@ -238,22 +240,19 @@ wrap the vanilla owner themselves. An adapter has four duties.
 
 ```vue
 <script setup lang="ts">
-import {onMounted,onBeforeUnmount,ref,shallowRef} from "vue";
-import {openLocalEditor,renderStaticDocument,type LocalEditor} from "@breditor/editor";
+import {onMounted,onBeforeUnmount,ref} from "vue";
+import {mountLocalEditor,isLocalEditorMountAbort,renderStaticDocument,type LocalEditorMount} from "@breditor/editor";
 const props=defineProps<{documentJson:string}>();
 const emit=defineEmits<{change:[documentJson:string]}>();
-const host=ref<HTMLElement>();const editor=shallowRef<LocalEditor>();const ready=ref(false);
+const host=ref<HTMLElement>();const ready=ref(false);
 const preview=renderStaticDocument(props.documentJson,{fragment:true}); // runs during SSR too
-const controller=new AbortController();
-onMounted(async()=>{
- try{
-  const opened=await openLocalEditor({host:host.value!,signal:controller.signal,initial:{kind:"document",documentJson:props.documentJson},
-   onChange:view=>emit("change",view.documentJson)});
-  if(controller.signal.aborted){opened.dispose();return;} // Unmounted while the owner was being created.
-  editor.value=opened;ready.value=true;
- }catch(error){if(!controller.signal.aborted)throw error;} // Cancellation is not an error.
+let mount:LocalEditorMount|undefined; // A plain variable, never a reactive proxy.
+onMounted(()=>{
+ mount=mountLocalEditor(host.value!,{initial:{kind:"document",documentJson:props.documentJson},
+  onChange:view=>emit("change",view.documentJson)});
+ mount.ready.then(()=>{ready.value=true;},error=>{if(!isLocalEditorMountAbort(error))throw error;}); // Cancellation is not an error.
 });
-onBeforeUnmount(()=>{controller.abort();editor.value?.dispose();});
+onBeforeUnmount(()=>mount?.destroy());
 </script>
 <template>
  <div v-if="!ready" class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="" v-html="preview"/>
@@ -269,16 +268,14 @@ Keep the editor host free of Vue children.
 ```svelte
 <script lang="ts">
  import {onMount} from "svelte";
- import {openLocalEditor,renderStaticDocument,type LocalEditor} from "@breditor/editor";
+ import {mountLocalEditor,isLocalEditorMountAbort,renderStaticDocument} from "@breditor/editor";
  let {documentJson,onchange}:{documentJson:string;onchange?:(json:string)=>void}=$props();
  let host:HTMLElement;let ready=$state(false);
  const preview=renderStaticDocument(documentJson,{fragment:true});
  onMount(()=>{
-  const controller=new AbortController();let editor:LocalEditor|undefined;
-  openLocalEditor({host,signal:controller.signal,initial:{kind:"document",documentJson},onChange:view=>onchange?.(view.documentJson)})
-   .then(value=>{if(controller.signal.aborted){value.dispose();return;}editor=value;ready=true;},
-    error=>{if(!controller.signal.aborted)throw error;});
-  return()=>{controller.abort();editor?.dispose();};
+  const mount=mountLocalEditor(host,{initial:{kind:"document",documentJson},onChange:view=>onchange?.(view.documentJson)});
+  mount.ready.then(()=>{ready=true;},error=>{if(!isLocalEditorMountAbort(error))throw error;});
+  return()=>mount.destroy();
  });
 </script>
 {#if !ready}<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">{@html preview}</div>{/if}
@@ -295,20 +292,17 @@ export class BreditorComponent implements AfterViewInit,OnDestroy {
  @Output() change=new EventEmitter<string>();
  @ViewChild("host") host!:ElementRef<HTMLElement>;
  ready=false;preview!:SafeHtml;
- #controller=new AbortController();#editor?:LocalEditor;
+ #mount?:LocalEditorMount;
  constructor(private sanitizer:DomSanitizer,private zone:NgZone,@Inject(PLATFORM_ID) private platform:object){}
  ngOnInit(){this.preview=this.sanitizer.bypassSecurityTrustHtml(renderStaticDocument(this.documentJson,{fragment:true}));}
- async ngAfterViewInit(){
+ ngAfterViewInit(){
   if(!isPlatformBrowser(this.platform))return;
-  const signal=this.#controller.signal;
-  try{
-   const editor=await this.zone.runOutsideAngular(()=>openLocalEditor({host:this.host.nativeElement,signal,
-    initial:{kind:"document",documentJson:this.documentJson},onChange:view=>this.zone.run(()=>this.change.emit(view.documentJson))}));
-   if(signal.aborted){editor.dispose();return;} // Destroyed while the owner was being created.
-   this.#editor=editor;this.ready=true;
-  }catch(error){if(!signal.aborted)throw error;}
+  const mount=this.zone.runOutsideAngular(()=>mountLocalEditor(this.host.nativeElement,{
+   initial:{kind:"document",documentJson:this.documentJson},onChange:view=>this.zone.run(()=>this.change.emit(view.documentJson))}));
+  this.#mount=mount;
+  mount.ready.then(()=>this.zone.run(()=>{this.ready=true;}),error=>{if(!isLocalEditorMountAbort(error))throw error;});
  }
- ngOnDestroy(){this.#controller.abort();this.#editor?.dispose();}
+ ngOnDestroy(){this.#mount?.destroy();}
 }
 ```
 
@@ -319,19 +313,20 @@ re-enters the zone only to emit.
 
 ### Checklist for any adapter
 
-- Start the editor on the client only, once per host element, with an abort signal.
-  Dispose it on unmount. After the opening resolves, dispose the owner instead of keeping
-  it if the signal was aborted meanwhile, and ignore the rejection your own abort causes.
-- If the adapter can reopen on the same host element (a Custom Element reconnect, a
-  retry), start the next opening only after the previous one has settled.
+- Start the editor on the client only, once per host element, with `mountLocalEditor`.
+  Call `destroy()` on unmount, and ignore the rejection of `ready` for which
+  `isLocalEditorMountAbort(error)` is true.
+- A new mount on the same host element after `destroy()` (a Custom Element reconnect, a
+  retry, StrictMode or HMR) is safe at once. Two active mounts on one host are an error.
 - Do not let the framework manage the host element's children or attributes.
-- Treat options as initial values. Change live policy through editor methods.
+- Treat options as initial values. Change live policy through `mount.update`.
 - Emit changes outward and never round-trip them into `initial`.
 - Render the SSR or no-JS fallback with `renderStaticDocument` in a separate element, and
   remove it once the editor is ready.
 - Include the editor CSS if the static output should look the same as the live editor.
 
-The full lifecycle contract (open, readiness, cancellation, idempotent disposal, error
-surfacing) is in the editor package README under "Lifecycle contract for adapters".
+The full lifecycle decision (create, mount, update, destroy, cancellation, StrictMode,
+detached hosts) and the underlying `openLocalEditor` contract are in the editor package
+README under "Lifecycle API decision" and "Lifecycle contract for adapters".
 Runnable, tested examples live in `examples/vanilla`, `examples/web-component` (a
 `<breditor-editor>` Custom Element) and `examples/vue`.

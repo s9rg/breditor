@@ -28,7 +28,8 @@ export interface RichSlashCommandHost {
 }
 export type RichSlashCancelReason=
  |"dismissed"|"composition"|"trigger-invalidated"|"selection-left"|"query-ended"|"blur"|"read-only"|"editor-closed"|"disposed";
-export interface RichSlashProviderRequest {readonly signal:AbortSignal;readonly revision:string;readonly session:number}
+/** See `RichSuggestionProviderRequest`: `token` is the monotonic request id; `signal` aborts superseded or ended requests. */
+export interface RichSlashProviderRequest {readonly signal:AbortSignal;readonly revision:string;readonly session:number;readonly token:number}
 /** Synchronous list (filtered locally) or a cancellable provider. Aborted/stale results are discarded. */
 export type RichSlashProvider=readonly RichSlashItem[]|((query:string,request:RichSlashProviderRequest)=>readonly RichSlashItem[]|Promise<readonly RichSlashItem[]>);
 /**
