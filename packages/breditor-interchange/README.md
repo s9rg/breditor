@@ -432,7 +432,11 @@ Markdown uses the explicit `interchangeContractV1` dialect: CommonMark parsing
 with table/strikethrough extensions, parsed task markers and sanitized raw HTML.
 Automatic URL linking and typography substitutions are disabled. This is not a
 claim of full GFM support: single-tilde strikethrough and bare URL/`www.`
-autolink literals stay literal text by default. Export uses ordinary Markdown where it
+autolink literals stay literal text by default, and raw HTML follows the GFM
+tagfilter (`<style>`, `<title>`, `<script>` and the other filtered tags import
+as literal text outside CommonMark's own raw script/style/textarea blocks).
+[docs/GFM_CONFORMANCE.md](../../docs/GFM_CONFORMANCE.md) tracks conformance with
+every GFM spec example. Export uses ordinary Markdown where it
 preserves the model, and safe HTML for layouts, captions, merged/source-partitioned
 tables or format combinations that basic Markdown cannot express. Ordinary
 Markdown output covers paragraph hard breaks (`\` line ends), uniform
@@ -619,6 +623,13 @@ the original document ID. Its outer element carries `version="1"`,
 `schema-fingerprint`. The same size limits and XML text-loss reporting apply.
 Use the native checkpoint to restore history and the host asset store to
 retrieve referenced image bytes.
+
+The package ships the W3C XML Schemas in `schema/`: `xml-1.xsd` for
+`exportXml`, `document-xml-1.xsd` for `exportDocumentXml` and the shared
+`nodes-1.xsd`. Output has no insignificant whitespace, sorted properties and
+canonical property JSON, so equal records give equal bytes. Checked-in golden
+files pin those bytes. [docs/XML_EXPORT.md](../../docs/XML_EXPORT.md) specifies
+the vocabulary, escaping policy, byte layout, losses and versioning rules.
 
 ## DOCX export (`@breditor/interchange/docx`)
 

@@ -24,6 +24,58 @@ its durable formats and Wasm transport.
   Rust source. Output with no catalog is unchanged. See
   [docs/UI_LOCALIZATION.md](docs/UI_LOCALIZATION.md#native-refusal-messages).
 
+- Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
+  non-React hosts. One call creates the owner and mounts it into a host element
+  with its toolbar and options. It returns a handle with `phase`, `editor`,
+  `ready`, `update({readOnly, onChange, onError})` (`null` clears a callback) and
+  a synchronous, idempotent `destroy()`. Destroying before Wasm is ready rejects
+  `ready` with an `AbortError`. Callers must handle that rejection on every chain
+  they derive from `ready` and filter it with `isLocalEditorMountAbort`. Startup
+  failures arrive only through `ready`, never `onError`. A mount after
+  `destroy()` on the same host waits for the cancelled opening, so React
+  StrictMode, HMR and key flips end with exactly one owner. Two active mounts on
+  one host are refused. `crashRecovery` is not a mount option: crash-recovery
+  hosts keep using `openLocalEditor`, which is unchanged. The decision record is
+  in the editor package README ("Lifecycle API decision"). The vanilla, Custom
+  Element and Vue examples and the Vue/Svelte/Angular snippets in
+  docs/STATIC_RENDERING.md now use it. The example `<breditor-editor>` factory
+  now takes `{mount: mountLocalEditor}` instead of `{open: openLocalEditor}`.
+- Add `npm run test:examples:frameworks:installed`
+  (`scripts/check-framework-examples-installed.mjs`). It packs the SDK archives,
+  installs them into temporary copies of the framework examples outside the
+  repository, then type-checks and builds each copy with its own TypeScript and
+  Vite. It asserts that no bundled module comes from outside the consumer and runs
+  the framework smoke spec against those builds.
+
+- Markdown import applies the **GFM tagfilter** to raw HTML: `<title>`,
+  `<textarea>`, `<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`,
+  `<script>` and `<plaintext>` tags import as literal text. Before, an unclosed
+  one in a paragraph silently dropped every later block, or turned later markup
+  into literal `</p> <p>` text. Raw `<script>`/`<style>` inside other HTML blocks
+  (a `<div>`, say) and inline now import as visible literal text, as on GitHub,
+  instead of being dropped. CommonMark's own raw `<script>`/`<style>`/`<textarea>`
+  blocks still drop their content; text after their close tag is filtered, and
+  one the Markdown block leaves open is closed at the block's end.
+  A new **GFM conformance harness** checks all 672 GFM spec examples (vendored
+  test data under CC-BY-SA 4.0) three ways: Markdown-to-HTML against the spec's
+  reference HTML (648/672, 647 before), imported document against the reference
+  HTML's import (654/672 plus 11 vacuous empty-on-both-sides, 653 before), and
+  Markdown round trip (661/672 plus 11 vacuous). A checked-in list classifies
+  every failure and pins the vacuous sets, failing on any regression or stale
+  exclusion. See [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
+
+- Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
+  the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
+  (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)
+  in the package. Property JSON is canonical: object keys are sorted at every
+  depth by Unicode code point, the order of the native record. Alpha-period
+  correction: v1 output changes only for property objects with integer-like keys
+  (such as `"9"` and `"10"`). The previous `JSON.stringify` of the parsed object
+  moved those keys first, out of native order. Unpaired surrogates in text become
+  U+FFFD with a `removed-content` loss, like the other XML-incompatible
+  characters. Golden fixtures pin the bytes, and `xmllint`
+  validates them against the schemas. See [docs/XML_EXPORT.md](docs/XML_EXPORT.md).
+
 - **Suggestion menus** (slash commands, mentions and emoji autocomplete) now
   pass a monotonic request `token` with each provider call's `AbortSignal`.
   Only the newest token's result is shown: a slow request that resolves after a
@@ -32,6 +84,17 @@ its durable formats and Wasm transport.
   the previous query's options are cleared instead of briefly shown. Home and
   End select the first and last option while options are shown. See
   [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
+- **Editing aids** mark more invisible characters and prove they stay out of the
+  document: new `softBreak` (U+2028/U+2029), `zeroWidth` (ZWSP, ZWNJ, ZWJ outside
+  emoji sequences, word joiner, BOM) and `softHyphen` kinds with `↲ ¦ ¬` glyphs;
+  a light or dark palette picked from the surface background, with WCAG contrast
+  (labels 4.5:1, glyphs and outlines 3:1), custom properties and forced-colors
+  styles; and the two toggle chords listed in the shortcut help dialog. Browser
+  tests show that edits, IME composition, find, writing counts, Copy, static
+  rendering, HTML/Markdown export and Undo are byte-identical with the aids on
+  and off, and that axe-core reports no new violation and the accessibility tree
+  is unchanged. See [docs/EDITING_AIDS.md](docs/EDITING_AIDS.md).
 
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
