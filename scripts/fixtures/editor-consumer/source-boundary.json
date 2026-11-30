@@ -718,8 +718,12 @@
         "agentToolsHost",
         "aiToolsHost",
         "aiUiStringsEn",
+        "applyEmojiSkinTone",
+        "checkImageUrlOptions",
         "checkRichAssetLimits",
         "createAgentTools",
+        "createEmojiCatalog",
+        "createEmojiToolbar",
         "createFlowNavigationControls",
         "createFormattingProductivityToolbar",
         "createFullscreen",
@@ -736,6 +740,8 @@
         "createStructuralLocalProfileV2",
         "createStructuralRichToolbarV2",
         "defaultAssetLimits",
+        "emojiShortcodeRuleId",
+        "emojiSkinTones",
         "emptyDocumentJson",
         "escapeHtmlAttribute",
         "escapeHtmlText",
@@ -755,6 +761,8 @@
         "mountContextMenu",
         "mountEditingAids",
         "mountEditingAidsControls",
+        "mountEmojiShortcodes",
+        "mountEmojiSuggestions",
         "mountExternalToolbar",
         "mountFloatingMenu",
         "mountFullscreenControls",
@@ -819,9 +827,29 @@
         "EditingAidsMinimapOptions",
         "EditingAidsOptions",
         "EditingAidsState",
+        "Emoji",
+        "EmojiCatalog",
+        "EmojiCatalogOptions",
+        "EmojiCategoryInput",
+        "EmojiDataset",
+        "EmojiExecution",
+        "EmojiInput",
+        "EmojiNames",
+        "EmojiPickerOptions",
+        "EmojiProvider",
+        "EmojiRecentStore",
+        "EmojiShortcodeOptions",
+        "EmojiShortcodeState",
+        "EmojiShortcodes",
+        "EmojiSkinTone",
+        "EmojiSkinToneOption",
+        "EmojiSuggestionOptions",
+        "EmojiSuggestionState",
+        "EmojiSuggestions",
         "FlowDraft",
         "FlowPosition",
         "FormatLiteral",
+        "ImageUrlOptions",
         "InvisibleKind",
         "LocalDocumentEditor",
         "LocalDocumentEditorOptions",
@@ -1215,6 +1243,7 @@
         "compileStandardSharedProfileV1",
         "compileStandardStructuralSharedProfileV2",
         "compileStructuralSharedProfileV2",
+        "createEmojiCatalog",
         "createFullscreen",
         "createLayoutSharedProfileV3",
         "createLayoutSharedToolbarV3",
@@ -1227,6 +1256,7 @@
         "createSharedDocumentEditor",
         "createSharedDocumentPresence",
         "createSharedDocumentRelaySync",
+        "createSharedEmojiToolbar",
         "createSharedFlowNavigationControls",
         "createSharedFormattingProductivityToolbar",
         "createSharedFullscreen",
@@ -1263,6 +1293,7 @@
         "initializeSharedReadOnly",
         "initializeSharedRuntime",
         "insertSharedImageFiles",
+        "insertSharedImageFromUrl",
         "inspectSharedRecoveredBranchReviewIntent",
         "invisibleGlyphs",
         "invisibleKinds",
@@ -1276,6 +1307,8 @@
         "mountContextMenu",
         "mountEditingAids",
         "mountEditingAidsControls",
+        "mountEmojiShortcodes",
+        "mountEmojiSuggestions",
         "mountExternalToolbar",
         "mountFloatingMenu",
         "mountFullscreenControls",
@@ -1288,6 +1321,8 @@
         "mountSharedContextMenu",
         "mountSharedDocumentEditor",
         "mountSharedEditor",
+        "mountSharedEmojiShortcodes",
+        "mountSharedEmojiSuggestions",
         "mountSharedExternalToolbar",
         "mountSharedFloatingMenu",
         "mountSharedFullscreenControls",
@@ -1376,9 +1411,11 @@
         "sharedBlockDropTargets",
         "sharedBookmarkTarget",
         "sharedDetailsInterval",
+        "sharedEmojiReplacement",
         "sharedHandleBlock",
         "sharedImageLinkInput",
         "sharedImageResizeCommit",
+        "sharedImageUrlControl",
         "sharedInlineControlsV4",
         "sharedJournalVersion",
         "sharedListNumberingCommands",
@@ -1478,6 +1515,12 @@
         "EditingAidsOptions",
         "EditingAidsState",
         "ElementNode",
+        "EmojiCatalog",
+        "EmojiDataset",
+        "EmojiPickerOptions",
+        "EmojiRecentStore",
+        "EmojiShortcodes",
+        "EmojiSkinTone",
         "FormatLiteral",
         "IndependentDocumentHistoryOptions",
         "IndependentReviewHistoryOptions",
@@ -1769,6 +1812,10 @@
         "SharedEditorSession",
         "SharedEditorSessionOptions",
         "SharedEditorView",
+        "SharedEmojiExecution",
+        "SharedEmojiShortcodeOptions",
+        "SharedEmojiSuggestionOptions",
+        "SharedEmojiSuggestions",
         "SharedFormatPropertyType",
         "SharedGenerationAssetCaptureOptions",
         "SharedGenerationAssetMetadata",
@@ -1793,6 +1840,7 @@
         "SharedHistoryPolicy",
         "SharedImageLinkIntent",
         "SharedImageResizeRequest",
+        "SharedImageUrlHost",
         "SharedIndependentDeliveryBinding",
         "SharedIndependentDeliveryBranchArchive",
         "SharedIndependentDeliveryBranchArchiveBuildOptions",
@@ -2303,6 +2351,72 @@
         "BreditorWritingToolsHandle",
         "BreditorWritingToolsProps"
       ]
+    },
+    "./emoji-data": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "emojiDataVersion",
+        "emojiDatasetEn"
+      ],
+      "typeOnly": []
+    },
+    "./locales/ar": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiAr"
+      ],
+      "typeOnly": []
+    },
+    "./locales/de": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiDe"
+      ],
+      "typeOnly": []
+    },
+    "./locales/es": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiEs"
+      ],
+      "typeOnly": []
+    },
+    "./locales/fr": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiFr"
+      ],
+      "typeOnly": []
+    },
+    "./locales/uk": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "default",
+        "uiUk"
+      ],
+      "typeOnly": []
     },
     "./react": {
       "conditions": [
