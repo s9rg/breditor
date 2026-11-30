@@ -62,6 +62,7 @@ describe("accessible presence roster",()=>{
   vi.useFakeTimers();const t=setup();vi.stubGlobal("ResizeObserver",class{observe(){}disconnect(){}});
   const overlay=new SharedPresenceOverlay({editor:t.editor,presence:t.registry}),roster=new SharedPresenceRoster({editor:t.editor,presence:t.registry,host:t.host,visible:true});
   try{expect(overlay.element.getAttribute("aria-hidden")).toBe("true");expect(roster.element.getAttribute("style")).toBeNull();
+   expect(roster.live.style.position).toBe("absolute");expect(roster.live.style.width).toBe("1px");expect(roster.live.style.overflow).toBe("hidden");
    const empty=roster.element.querySelector<HTMLElement>("[data-shared-presence-empty]")!;expect(empty.hidden).toBe(false);expect(empty.textContent).toBe("No one else is here.");expect(roster.list.hidden).toBe(true);
    t.join("202","Ada",caret("p-intro"));vi.advanceTimersByTime(0);expect(empty.hidden).toBe(true);expect(roster.list.hidden).toBe(false);
   }finally{roster.dispose();overlay.dispose();t.dispose();}
@@ -114,6 +115,31 @@ describe("accessible presence roster",()=>{
   const custom=setup(),own=new SharedPresenceRoster({editor:custom.editor,presence:custom.registry,host:custom.host,ui:{strings:{presenceJoined:"Arrived: {names}"}}});
   try{custom.join("202","Ada",caret("p-intro"));vi.advanceTimersByTime(0);expect(own.live.textContent).toBe("Arrived: Ada");}finally{own.dispose();custom.dispose();}
   expect(()=>resolveRichUi({strings:{presenceJoined:"{name} joined"}})).toThrow("unknown placeholder");
+ });
+ it("throttles surface-mutation repaints during local typing while registry changes stay fast",async()=>{
+  vi.useFakeTimers();const t=setup(),roster=new SharedPresenceRoster({editor:t.editor,presence:t.registry,host:t.host});
+  try{t.join("202","Ada",caret("p-intro"));t.join("303","Grace",caret("p-methods"));await vi.advanceTimersByTimeAsync(0);
+   const view=vi.spyOn(t.registry,"view"),text=t.surface.querySelector("[data-rich-text=p-methods]")!.firstChild as Text;
+   // 200 keystrokes over one second of local typing.
+   for(let i=0;i<200;i++){text.appendData("x");await vi.advanceTimersByTimeAsync(5);}
+   await vi.advanceTimersByTimeAsync(300);
+   expect(view.mock.calls.length).toBeGreaterThan(0);expect(view.mock.calls.length).toBeLessThanOrEqual(5);
+   // A heading edit still reaches the list after the trailing window.
+   t.surface.querySelector("[data-rich-text=h-intro]")!.textContent="Overview";await Promise.resolve();await vi.advanceTimersByTimeAsync(200);
+   expect(items(roster)[0]).toBe("Ada is editing in Introduction");await vi.advanceTimersByTimeAsync(100);expect(items(roster)[0]).toBe("Ada is editing in Overview");
+   // Registry changes are not throttled.
+   view.mockClear();t.registry.receive("202","s1","2",packet("original",caret("p-methods"),"202"));await vi.advanceTimersByTimeAsync(0);
+   expect(items(roster)[0]).toBe("Ada is editing in Methods");expect(view).toHaveBeenCalledTimes(1);
+  }finally{roster.dispose();t.dispose();}
+ });
+ it("finds blocks, nodes and tables whose ids need selector escaping",()=>{
+  vi.useFakeTimers();const t=setup(),odd='q"\\x] y';
+  const p=document.createElement("p");p.dataset["richText"]=odd;const rule=document.createElement("hr");rule.dataset["richBlock"]=`${odd}n`;t.surface.append(p,rule);
+  const cell=t.surface.querySelector("td")!;cell.dataset["richCell"]=JSON.stringify([odd,"r1","c1"]);
+  t.join("202","Ada",caret(odd));t.join("303","Grace",{kind:"node",block:`${odd}n`});t.join("404","Linus",{kind:"grid",anchor:{table:odd,row:"r1",column:"c1"},focus:{table:odd,row:"r1",column:"c1"}});
+  const roster=new SharedPresenceRoster({editor:t.editor,presence:t.registry,host:t.host});
+  // The cell is found through its JSON key prefix; the heading list is read once per paint.
+  try{expect(items(roster)).toEqual(["Ada is editing in Methods","Grace is selecting in Methods","Linus is selecting in Methods"]);}finally{roster.dispose();t.dispose();}
  });
  it("caps long name lists and can keep the list without announcing",()=>{
   vi.useFakeTimers();const t=setup(),roster=new SharedPresenceRoster({editor:t.editor,presence:t.registry,host:t.host}),quiet=new SharedPresenceRoster({editor:t.editor,presence:t.registry,host:t.host,announce:false});

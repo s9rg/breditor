@@ -61,7 +61,12 @@ same data for hosts that build their own view.
   content or reach the document model.
 - By default the section is visually hidden with the usual clip pattern. It is
   still a labelled region that screen-reader users can find through landmark
-  navigation. Pass `visible: true` to show it and style it yourself.
+  navigation. Pass `visible: true` to show the list and style it yourself. The
+  live region stays visually hidden in both modes.
+- Hosts that find the extra region landmark noisy can remove the section's
+  `aria-label` after mounting (`roster.element.removeAttribute("aria-label")`),
+  which makes it a plain unnamed section, or place `host` inside an existing
+  labelled region such as a sidebar `<aside>`.
 - Nothing in the roster is focusable, and it never calls `focus()`. The editor
   keeps focus and native selection while peers come and go.
 
@@ -72,7 +77,11 @@ typing, update the list silently.
 
 - The live region is `role="status"` with `aria-live="polite"`, so it never
   interrupts speech.
-- Registry and surface changes are coalesced into one paint per task.
+- Registry changes are coalesced into one paint per task. Surface mutations
+  (local typing, which can only change heading text) use a trailing 250 ms
+  throttle, so a burst of keystrokes costs a few paints, not one per key.
+  Each paint collects the heading list once and finds peer blocks with escaped
+  attribute selectors.
 - After an announcement, further ones wait for `announceIntervalMs`
   (default 2000, range 500–60000). The next announcement says the **net**
   difference since the last one. A peer who leaves and returns inside the

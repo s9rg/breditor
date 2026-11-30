@@ -1,7 +1,7 @@
 import {resolveRichUi,setRichChromeText,type RichUiLocale,type RichUiOptions,type RichUiStringKey} from "@breditor/experimental-rich-content/rendering";
 import type {SharedDomEditor} from "./controller.js";
 import type {SharedPresence,SharedPeerView} from "./presence.js";
-import {sharedPresencePlace,type SharedPresenceActivity} from "./presence_place.js";
+import {sharedPresencePlace,sharedPresenceSurface,type SharedPresenceActivity} from "./presence_place.js";
 import type {SharedSelectionPolicy} from "./types.js";
 
 export interface SharedPresenceRosterOptions<P extends SharedSelectionPolicy="original"> {
@@ -21,6 +21,8 @@ export interface SharedPresenceRosterEntry {readonly writer:string;readonly labe
 
 const hidden="position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap";
 const MAX_NAMES=5;
+/** Trailing throttle for surface mutations: local typing repaints the roster at most this often. */
+const SURFACE_REFRESH_MS=250;
 const lines:Readonly<Record<SharedPresenceActivity,[RichUiStringKey,RichUiStringKey]>>={
  editing:["presencePeerEditing","presencePeerEditingIn"],selecting:["presencePeerSelecting","presencePeerSelectingIn"],
  document:["presencePeerDocument","presencePeerDocument"],here:["presencePeerHere","presencePeerHere"],
@@ -39,7 +41,7 @@ export class SharedPresenceRoster<P extends SharedSelectionPolicy="original"> {
  #options:SharedPresenceRosterOptions<P>;#ui:RichUiLocale;#window:Window;#empty:HTMLParagraphElement;
  #unsubscribe:()=>void;#mutation:MutationObserver;#interval:number;#announce:boolean;
  #signature:string|null=null;#announced=new Map<string,string>();
- #render:ReturnType<typeof setTimeout>|undefined;#cooldown:ReturnType<typeof setTimeout>|undefined;
+ #render:ReturnType<typeof setTimeout>|undefined;#surfaceTimer:ReturnType<typeof setTimeout>|undefined;#cooldown:ReturnType<typeof setTimeout>|undefined;
  #pending=false;#closed=false;
  constructor(options:SharedPresenceRosterOptions<P>&(P extends "document-v1"?{selectionEditing:"document-v1"}:unknown)){
   const policy=options.selectionEditing??"original";
@@ -58,22 +60,30 @@ export class SharedPresenceRoster<P extends SharedSelectionPolicy="original"> {
   this.list=d.createElement("ul");this.list.dataset["sharedPresenceList"]="";
   this.#empty=d.createElement("p");this.#empty.dataset["sharedPresenceEmpty"]="";this.#empty.textContent=this.#ui.text("presenceRosterEmpty");
   this.live=d.createElement("p");this.live.dataset["sharedPresenceLive"]="";this.live.setAttribute("role","status");this.live.setAttribute("aria-live","polite");this.live.setAttribute("aria-atomic","true");
+  // The live region is for assistive technology only, also when the list itself is shown.
+  this.live.style.cssText=hidden;
   this.element.append(this.list,this.#empty,this.live);host.append(this.element);
   // Peers present at mount are the baseline: they are listed, not announced.
   for(const entry of this.#members()??[])this.#announced.set(entry.writer,entry.label);
   this.#paint();
   this.#unsubscribe=options.presence.subscribe(()=>this.refresh());
-  this.#mutation=new MutationObserver(()=>this.refresh());this.#mutation.observe(surface,{childList:true,subtree:true,characterData:true});
+  // Registry changes take the fast path; surface mutations (local typing) are throttled separately.
+  this.#mutation=new MutationObserver(()=>this.#surfaceChanged());this.#mutation.observe(surface,{childList:true,subtree:true,characterData:true});
  }
  /** Current entries, in the registry's writer order. Empty after disposal of either side. */
  entries():readonly SharedPresenceRosterEntry[]{return this.#closed?[]:this.#members()??[];}
  /** Coalesced re-read of the registry and the rendered headings. */
  refresh():void{if(this.#closed||this.#render!==undefined)return;this.#render=this.#window.setTimeout(()=>{this.#render=undefined;this.#paint();},0);}
+ #surfaceChanged():void{
+  if(this.#closed||this.#surfaceTimer!==undefined)return;
+  this.#surfaceTimer=this.#window.setTimeout(()=>{this.#surfaceTimer=undefined;this.refresh();},SURFACE_REFRESH_MS);
+ }
  /** Null when the borrowed registry is disposed: the roster then freezes instead of reporting everyone as gone. */
  #members():SharedPresenceRosterEntry[]|null{
   let peers:readonly SharedPeerView<P>[];try{peers=this.#options.presence.view();}catch{return null;}
-  const out:SharedPresenceRosterEntry[]=[];
-  for(const peer of peers){const place=sharedPresencePlace(this.#options.editor.surface,peer);if(!place)continue;
+  const out:SharedPresenceRosterEntry[]=[];if(!peers.some(peer=>peer.resolution!==null))return out;
+  const surface=sharedPresenceSurface(this.#options.editor.surface);
+  for(const peer of peers){const place=sharedPresencePlace(surface,peer);if(!place)continue;
    out.push(Object.freeze({writer:peer.writer,label:peer.label.trim()?peer.label:this.#ui.text("presencePeerUnnamed"),activity:place.activity,section:place.section}));}
   return out;
  }
@@ -116,7 +126,7 @@ export class SharedPresenceRoster<P extends SharedSelectionPolicy="original"> {
  }
  dispose():void{
   if(this.#closed)return;this.#closed=true;this.#unsubscribe();this.#mutation.disconnect();
-  for(const timer of [this.#render,this.#cooldown])if(timer!==undefined)this.#window.clearTimeout(timer);
+  for(const timer of [this.#render,this.#surfaceTimer,this.#cooldown])if(timer!==undefined)this.#window.clearTimeout(timer);
   this.element.remove();
  }
 }
