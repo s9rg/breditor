@@ -2,16 +2,78 @@
   "spec": "GFM 0.29-gfm (cmark-gfm 0.29.0.gfm.13)",
   "reasons": {
     "www-https": "Opt-in autolink literals follow the editor's typed autolink-v1 rule, which deliberately targets https://www. for a www. literal (docs/RICH_INTERCHANGE.md); the spec's reference HTML uses http://www.. Link text and extent match.",
-    "autolink-v1-grammar": "The literal grammar is a line-for-line mirror of the typed autolink-v1 rule (Rust rich_autolink_candidate is authoritative), so Markdown and typing link the same text: a candidate is a whitespace-delimited run. GFM instead ends a literal at '<' (627) and excludes an entity-like '&name;' suffix (626); autolink-v1 rejects the whole run or keeps '&name' and strips only ';'. Also targets https://www.."
+    "autolink-v1-grammar": "The literal grammar is a line-for-line mirror of the typed autolink-v1 rule (Rust rich_autolink_candidate is authoritative), so Markdown and typing link the same text: a candidate is a whitespace-delimited run. GFM instead ends a literal at '<' (627) and excludes an entity-like '&name;' suffix (626); autolink-v1 rejects the whole run or keeps '&name' and strips only ';'. Also targets https://www..",
+    "table-align-style": "HTML only. markdown-it writes column alignment as style=\"text-align:\u2026\"; the spec uses the obsolete align attribute. The HTML importer reads both as the same alignment (the document check passes).",
+    "task-marker-markup": "HTML only. Breditor's own task marker writes <input type=\"checkbox\" disabled> with no space before the item text; the spec's (disabled-extension) reference keeps a space. The document check passes.",
+    "nested-strong": "HTML only. markdown-it follows CommonMark 0.31, which nests <strong> for runs like ____foo____; the 0.29-gfm reference collapses them into one <strong>. Bold is one format in the schema, so the document check passes.",
+    "strike-element": "HTML only. markdown-it writes <s>, the spec <del>. Both import as the same strikethrough format (the document check passes).",
+    "autolink-v1-schemes": "Opt-in autolink literals follow the typed autolink-v1 rule: only http://, https:// and www. literals, with an empty path written as /. GFM also links ftp:// and email addresses (mailto:). The document check passes only because the HTML rules drop the reference ftp:/mailto: links as unsafe URLs too."
   },
-  "import": {
-    "621": "www-https",
-    "622": "www-https",
-    "623": "www-https",
-    "624": "www-https",
-    "625": "www-https",
-    "626": "autolink-v1-grammar",
-    "627": "autolink-v1-grammar"
+  "failing": {
+    "html": {
+      "199": "table-align-style",
+      "279": "task-marker-markup",
+      "280": "task-marker-markup",
+      "398": "nested-strong",
+      "426": "nested-strong",
+      "434": "nested-strong",
+      "435": "nested-strong",
+      "436": "nested-strong",
+      "473": "nested-strong",
+      "474": "nested-strong",
+      "475": "nested-strong",
+      "477": "nested-strong",
+      "491": "strike-element",
+      "621": "www-https",
+      "622": "www-https",
+      "623": "www-https",
+      "624": "www-https",
+      "625": "www-https",
+      "626": "autolink-v1-grammar",
+      "627": "autolink-v1-grammar",
+      "628": "autolink-v1-schemes",
+      "629": "autolink-v1-schemes",
+      "630": "autolink-v1-schemes",
+      "631": "autolink-v1-schemes"
+    },
+    "document": {
+      "621": "www-https",
+      "622": "www-https",
+      "623": "www-https",
+      "624": "www-https",
+      "625": "www-https",
+      "626": "autolink-v1-grammar",
+      "627": "autolink-v1-grammar"
+    },
+    "roundTrip": {}
   },
-  "roundTrip": {}
+  "vacuous": {
+    "html": [],
+    "document": [
+      123,
+      124,
+      126,
+      127,
+      128,
+      142,
+      150,
+      176,
+      188,
+      317,
+      327
+    ],
+    "roundTrip": [
+      123,
+      124,
+      126,
+      127,
+      128,
+      142,
+      150,
+      176,
+      188,
+      317,
+      327
+    ]
+  }
 }

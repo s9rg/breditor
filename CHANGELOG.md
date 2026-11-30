@@ -10,12 +10,18 @@ its durable formats and Wasm transport.
   `<textarea>`, `<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`,
   `<script>` and `<plaintext>` tags import as literal text. Before, an unclosed
   one in a paragraph silently dropped every later block, or turned later markup
-  into literal `</p> <p>` text. CommonMark's raw `<script>`/`<style>`/`<textarea>`
-  blocks keep their behavior. A new **GFM conformance harness** checks all 672
-  GFM spec examples (vendored, CC-BY-SA 4.0) for Markdown import and Markdown
-  round trip against a checked-in exclusion list, failing on any regression or
-  stale exclusion: 665/672 import and 661/661 round trip now (664/672 import before). See
-  [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
+  into literal `</p> <p>` text. Raw `<script>`/`<style>` inside other HTML blocks
+  (a `<div>`, say) and inline now import as visible literal text, as on GitHub,
+  instead of being dropped. CommonMark's own raw `<script>`/`<style>`/`<textarea>`
+  blocks still drop their content; text after their close tag is filtered, and
+  one the Markdown block leaves open is closed at the block's end.
+  A new **GFM conformance harness** checks all 672 GFM spec examples (vendored
+  test data under CC-BY-SA 4.0) three ways: Markdown-to-HTML against the spec's
+  reference HTML (648/672, 647 before), imported document against the reference
+  HTML's import (654/672 plus 11 vacuous empty-on-both-sides, 653 before), and
+  Markdown round trip (661/672 plus 11 vacuous). A checked-in list classifies
+  every failure and pins the vacuous sets, failing on any regression or stale
+  exclusion. See [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
 
 - Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
   the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
