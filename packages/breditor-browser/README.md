@@ -39,10 +39,10 @@ text-language format: it binds one required string property with the exact
 `2..=35` UTF-8 byte domain, requires the canonical `span.breditor-text-language`
 recipe and emits only `lang` followed by the derived inline `dir`, and only for a
 canonical bounded BCP 47 tag (`canonicalLanguageTagV1` / `isCanonicalLanguageTagV1`
-are exported from the same subpath). `languageTagDirectionV1` derives `dir`:
-`rtl` for a right-to-left script subtag or a language whose default script is
-right to left, `ltr` for any other explicit script, else `auto` (see
-docs/RICH_LANGUAGE_V4.md, "Inline direction"). Any other value renders an inert
+are exported from the same subpath). `languageTagDirectionV1` derives `dir`
+from the script subtag, a region that settles a two-direction language, or the
+language itself, else `auto` (see docs/RICH_LANGUAGE_V4.md, "Inline
+direction"). Any other value renders an inert
 span.
 
 Rich V4 image links reuse `safeLinkV1` unchanged:

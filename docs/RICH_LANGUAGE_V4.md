@@ -207,45 +207,6 @@ owns the whole selection (a nested bullet or task list is its own target). It
 reads the AST, offers Numbering style (Default plus the five styles), Counting
 order (Ascending/Reversed) and Start at, and sends only changed fields.
 
-### Inline direction
-
-V4 is frozen, so a run has no direction property of its own: the grammar is the
-single `breditor/language-tag`. Its `dir` is derived from the tag by one
-documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`,
-copied into `@breditor/interchange` with a shared test table):
-
-1. **Script subtag.** A right-to-left ISO 15924 script (`Arab`, `Aran`, `Hebr`,
-   `Syrc` and its variants, `Thaa`, `Nkoo`, `Adlm`, `Rohg`, `Mand`, `Samr`,
-   `Yezi` and the historic right-to-left scripts) gives `rtl`; any other real
-   script (`Latn`, `Cyrl`, `Hant`, …) gives `ltr`. The special and private-use
-   codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through.
-2. **Primary language.** Without a usable script, a language whose default
-   script (CLDR likely subtags) is right to left gives `rtl`: `ar` and the
-   Arabic varieties with their own codes, `fa`, `prs`, `ps`, `ur`, `pnb`, `skr`,
-   `sd`, `ks`, `ckb`, `sdh`, `lrc`, `mzn`, `glk`, `bqi`, `azb`, `bal`, `khw`,
-   `ug`, `dv`, `he`, `iw`, `yi`, `ji`, `lad`, `syr`, `arc` and `nqo`.
-3. **Otherwise `auto`.** Every other tag (`en`, `fr-CA`, `pa`, `ku`, `und`, …)
-   renders `dir="auto"`, so the browser takes the run's direction from its
-   first strong character. Languages written in several scripts are therefore
-   never guessed; add the script subtag (`pa-Arab`, `az-Latn`) to make it
-   explicit.
-
-Examples: `ar` → `rtl`, `he` → `rtl`, `az-Arab` → `rtl`, `ar-Latn` → `ltr`,
-`sr-Cyrl` → `ltr`, `en` → `auto`, `pa` → `auto`.
-
-Any `dir` attribute makes the span a bidi isolate (`unicode-bidi: isolate` in
-the HTML user-agent style sheet). A tagged run therefore no longer reorders
-with its neighbours: an English word with its trailing punctuation inside an
-Arabic paragraph keeps its own order. That is the W3C recommendation for
-language-tagged inline text and the reason the attribute is always written,
-including `auto`. Paragraph (block) direction is unchanged.
-
-Offsets stay logical. The browser keeps native bidi caret movement; the editor
-maps every native caret and range back to Rust offsets. The rich browser suite
-checks, in Chromium, Firefox and WebKit, that arrow and Shift+arrow steps across
-`ar`/`en` tagged runs in a right-to-left paragraph keep the Rust selection equal
-to the native selection.
-
 ### Interchange
 
 `@breditor/interchange` reads `supportsListNumbering()` from its owner once at
@@ -420,6 +381,59 @@ the selection carries a language). Both are owner-bound and send only
 per-control map (ids `text-language`, `reset-text-language`); no new string
 keys are needed.
 
+### Inline direction
+
+V4 is frozen, so a run has no direction property of its own: the grammar is the
+single `breditor/language-tag`. Its `dir` is derived from the tag by one
+documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`;
+`@breditor/interchange` keeps a byte-identical copy, checked by a test):
+
+1. **Script subtag.** A right-to-left ISO 15924 script (`RTL_SCRIPTS_V1`:
+   `Arab`, `Hebr`, `Syrc`, `Thaa`, `Nkoo`, `Adlm`, `Rohg`, `Gara`, `Mand`,
+   `Samr`, `Yezi` and the historic right-to-left scripts such as `Phlv`, `Sidt`)
+   gives `rtl`; a known left-to-right script (`LTR_SCRIPTS_V1`: `Latn`, `Cyrl`,
+   `Hant`, `Deva`, …) gives `ltr`; any other script gives `auto`. The special
+   and private-use codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through.
+2. **Region of a two-direction language.** For a language commonly written in
+   scripts of both directions, a region that settles its CLDR default script
+   decides (`REGION_DIRECTIONS_V1`): `pa-PK`, `sd-PK`, `az-IR`, `uz-AF`,
+   `ug-CN`, `kk-CN`, `ky-CN` are `rtl`; `pa-IN`, `sd-IN`, `az-AZ`, `uz-UZ`,
+   `ug-KZ`, `kk-KZ`, `ky-KG`, `ku-TR` are `ltr`.
+3. **Primary language.** A language written right to left in every script in
+   common use (`RTL_LANGUAGES_V1`: `ar` and the Arabic varieties with their own
+   codes such as `arb`, `fa`/`pes`/`prs`, `ps`/`pbu`, `ur`, `ckb`, `he`/`hbo`,
+   `yi`, `dv`, `syr`, `nqo`, `rhg`, `ota`, …) gives `rtl`; a language written
+   left to right in every script in common use (`LTR_LANGUAGES_V1`: `en`,
+   `fr`, `de`, `ru`, `hi`, `ja`, `zh`, `sr`, …) gives `ltr`. Serbian, Chinese and
+   Mongolian are written in several scripts, but all of them left to right.
+4. **Otherwise `auto`.** `und`, an unlisted language, and a language written in
+   scripts of both directions without a settling script or region (`az`, `ha`,
+   `kk`, `ks`, `ku`, `ky`, `ms`, `pa`, `sd`, `ug`, `uz`, Manding, Fula, Berber,
+   Ladino, …) render `dir="auto"`, so the browser takes the run's direction
+   from its first strong character. The policy never guesses a direction for
+   those; add the script subtag (`pa-Arab`, `az-Latn`) to make it explicit.
+
+Examples: `ar` → `rtl`, `he` → `rtl`, `az-Arab` → `rtl`, `pa-PK` → `rtl`,
+`ar-Latn` → `ltr`, `sr-Cyrl` → `ltr`, `en` → `ltr`, `pa` → `auto`, `und` → `auto`.
+
+`ltr` matters for left-to-right languages: in `He wrote <span lang="en">שלום is
+hello (1)</span>.` a `dir="auto"` run would resolve right to left from its first
+(Hebrew) letter and move "is hello (1)" before the Hebrew word; `dir="ltr"`
+keeps the English order. The rich browser suite checks this layout in
+Chromium, Firefox and WebKit.
+
+Any `dir` attribute makes the span a bidi isolate (`unicode-bidi: isolate` in
+the HTML user-agent style sheet). A tagged run therefore no longer reorders
+with its neighbours: an English word with its trailing punctuation inside an
+Arabic paragraph keeps its own order. That is the W3C recommendation for
+language-tagged inline text. Paragraph (block) direction is unchanged.
+
+Offsets stay logical. The browser keeps native bidi caret movement; the editor
+maps every native caret and range back to Rust offsets. The rich browser suite
+checks, in Chromium, Firefox and WebKit, that arrow and Shift+arrow steps across
+`ar`/`en` tagged runs in a right-to-left paragraph keep the Rust selection equal
+to the native selection.
+
 ### Interchange
 
 `@breditor/interchange` reads `supportsTextLanguage()` once at creation. Local and shared V4
@@ -438,11 +452,15 @@ owners report `true`; V1–V3 owners (local and shared) do not.
 - **HTML export:** `<span lang="…" dir="…">` from admitted canonical tags, with
   the [derived direction](#inline-direction); V4 HTML round trips exactly.
 - **HTML import of inline `dir`, V4 owner:** an inline element's `dir` is not
-  stored; export derives it again. A `dir` equal to the direction derived from
-  the language the element carries (its own or inherited `lang`) is accepted
-  silently, so a Breditor export reimports without notices. Any other inline
-  `dir` (`<span lang="en" dir="rtl">`, a bare `<span dir="rtl">`) reports
-  `unsupported-attribute`; the text is kept. Inline `dir` never becomes block
+  stored; export derives it again, so a Breditor export reimports without
+  notices. Only a conflict is reported (`unsupported-attribute`, text kept): an
+  element with its own `lang` whose explicit `ltr`/`rtl` is opposite to the
+  derived direction (`<span lang="en" dir="rtl">`). Agreeing values, `auto`, an
+  explicit value where the derived one is `auto`, and a `dir` on an element
+  without its own `lang` (an LTR phone number in Hebrew text, MediaWiki's
+  `<span dir="ltr">`) are dropped silently, as in V1–V3; a malformed tag is
+  reported once, not again for its `dir`. `dir` values are ASCII
+  case-insensitive (Word's `dir=RTL`). Inline `dir` never becomes block
   direction. V1–V3 owners still drop it silently.
 - **Markdown export:** Markdown has no language syntax, so a paragraph, heading
   or table with a tagged run falls back to safe HTML with a `markdown-feature`

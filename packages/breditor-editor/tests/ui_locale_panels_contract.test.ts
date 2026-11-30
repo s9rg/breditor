@@ -61,8 +61,8 @@ describe("panel catalog block",()=>{
   const unknown=refusal("breditor_wasm.unknown_intent");
   expect(defaultRichUi.describe(unknown,"x")).toBe("the rich editor request was rejected");
   expect(resolveRichUi({refusals:{}}).describe(unknown,"x")).toBe("The editor refused this request (breditor_wasm.unknown_intent).");
-  expect(arabic.describe(unknown,"x")).toBe("رفض المحرر هذا الطلب (breditor_wasm.unknown_intent).");
-  expect(arabic.describe(Error("breditor_rich.boundary"),"x")).toBe("رفض المحرر هذا الطلب (breditor_rich.boundary).");
+  expect(arabic.describe(unknown,"x")).toBe("رفض المحرر هذا الطلب (\u2068breditor_wasm.unknown_intent\u2069).");
+  expect(arabic.describe(Error("breditor_rich.boundary"),"x")).toBe("رفض المحرر هذا الطلب (\u2068breditor_rich.boundary\u2069).");
   expect(arabic.describe(Object.assign(Error("Relay said no"),{code:"relay_closed"}),"x")).toBe("Relay said no");
   expect(arabic.describe("not an error","fallback")).toBe("fallback");expect(arabic.describe(undefined,"fallback")).toBe("fallback");
   expect(arabic.describe({get code(){throw Error("freed");}},"fallback")).toBe("fallback");

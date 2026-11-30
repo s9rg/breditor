@@ -55,7 +55,7 @@ test("setting a word's language renders lang, matches :lang() and has one exact 
   t.editor.execute({kind:"setTextLanguage",data:{language:null}});const cleared=t.runs();
   return {set,undo,redo,restoredSame,replaced,cleared,errors:t.errors};
  });
- expect(result.set).toEqual({lang:"fr-CA",spanDir:"auto",isolate:"isolate",property:"fr-CA",text:"world",cls:"breditor-text-language",matches:true,color:"rgb(1, 2, 3)",plainColor:false,count:1,delta:1,runs:[plain("Hello "),tagged("world","fr-CA")],dir:null});
+ expect(result.set).toEqual({lang:"fr-CA",spanDir:"ltr",isolate:"isolate",property:"fr-CA",text:"world",cls:"breditor-text-language",matches:true,color:"rgb(1, 2, 3)",plainColor:false,count:1,delta:1,runs:[plain("Hello "),tagged("world","fr-CA")],dir:null});
  expect(result).toMatchObject({undo:true,redo:true,restoredSame:true,errors:[]});
  expect(result.replaced).toEqual([tagged("Hello world","de")]);expect(result.cleared).toEqual([plain("Hello world")]);
 });
@@ -106,8 +106,8 @@ test("interchange maps lang for the V4 owner only and native admission requires 
  });
  expect(result.v4).toEqual([["One ","en-GB"],["deux","fr"],[" ","en-GB"],["three",null]]);
  expect(result.v4losses).toEqual([["unsupported-attribute",1]]);
- expect(result.html).toBe('<p style="white-space:pre-wrap"><span lang="en-GB" dir="auto">One </span><span lang="fr" dir="auto">deux</span><span lang="en-GB" dir="auto"> </span>three</p>');
- expect(result.markdown[0]).toContain('<span lang="fr" dir="auto">deux</span>');expect(result.markdown[1]).toContain("markdown-feature");
+ expect(result.html).toBe('<p style="white-space:pre-wrap"><span lang="en-GB" dir="ltr">One </span><span lang="fr" dir="ltr">deux</span><span lang="en-GB" dir="ltr"> </span>three</p>');
+ expect(result.markdown[0]).toContain('<span lang="fr" dir="ltr">deux</span>');expect(result.markdown[1]).toContain("markdown-feature");
  expect(result.nonCanonical).toBe(true);
  expect(result.v3).toEqual([["One deux three",null]]);expect(result.v3losses).toEqual([]);
 });
@@ -124,7 +124,7 @@ test("language runs in an RTL paragraph render their dir and keep the Rust selec
   const q=t.host.querySelector('[data-rich-text="q"]');
   return {spans:[...q.querySelectorAll("[lang]")].map(e=>[e.getAttribute("lang"),e.getAttribute("dir"),e.textContent,getComputedStyle(e).direction,getComputedStyle(e).unicodeBidi]),block:getComputedStyle(q).direction,blockDir:q.getAttribute("dir"),errors:t.errors};
  });
- expect(spans).toEqual({spans:[["ar","rtl","مرحبا","rtl","isolate"],["en","auto","world","ltr","isolate"],["ar","rtl","سلام","rtl","isolate"]],block:"rtl",blockDir:null,errors:[]});
+ expect(spans).toEqual({spans:[["ar","rtl","مرحبا","rtl","isolate"],["en","ltr","world","ltr","isolate"],["ar","rtl","سلام","rtl","isolate"]],block:"rtl",blockDir:null,errors:[]});
  // DOM offsets of the native selection within the block, compared with the Rust selection after each key.
  const read=()=>page.evaluate(()=>{const block=document.querySelector('[data-rich-text="q"]'),selection=getSelection();
   const offset=(node,at)=>{const range=document.createRange();range.selectNodeContents(block);range.setEnd(node,at);return range.toString().length;};
@@ -155,5 +155,21 @@ test("language runs in an RTL paragraph render their dir and keep the Rust selec
  expect(await page.evaluate(()=>getSelection().toString())).toBe("world");
  await page.keyboard.type("earth");
  await expect.poll(()=>page.evaluate(()=>window.lang.runs("q"))).toEqual([plain("Second "),tagged("مرحبا","ar"),plain(" "),tagged("earth","en"),plain(" "),tagged("سلام","ar")]);
- await expect(page.locator('[data-rich-text="q"] [lang="en"]')).toHaveAttribute("dir","auto");
+ await expect(page.locator('[data-rich-text="q"] [lang="en"]')).toHaveAttribute("dir","ltr");
+});
+
+test("an English run that starts with Hebrew keeps left-to-right order",async({page})=>{
+ // `He wrote <span lang=en>שלום is hello (1)</span>.`: dir="auto" would resolve this run right to left from its
+ // first strong character and move "is hello (1)" before the Hebrew word; English is unambiguously ltr.
+ await page.evaluate(()=>{const t=window.lang;t.editor.execute(t.select("p",0,11));t.editor.focus();});
+ await page.keyboard.type("He wrote שלום is hello (1).");
+ await expect.poll(()=>page.evaluate(()=>window.lang.runs("p").map(r=>r.text).join(""))).toBe("He wrote שלום is hello (1).");
+ const layout=await page.evaluate(()=>{const t=window.lang;
+  t.editor.execute(t.select("p",9,26));t.editor.execute({kind:"setTextLanguage",data:{language:"en"}});
+  const span=t.host.querySelector('[data-rich-text="p"] [lang="en"]'),text=span.firstChild;
+  const box=(start,end)=>{const range=document.createRange();range.setStart(text,start);range.setEnd(text,end);return range.getBoundingClientRect().left;};
+  // Offsets inside the run: Hebrew 0-4, "is" 5-7, "(" 14, "1" 15, ")" 16.
+  return {dir:span.getAttribute("dir"),direction:getComputedStyle(span).direction,hebrewBeforeIs:box(0,4)<box(5,7),parens:box(14,15)<box(15,16)&&box(15,16)<box(16,17),errors:t.errors};
+ });
+ expect(layout).toMatchObject({dir:"ltr",direction:"ltr",hebrewBeforeIs:true,parens:true,errors:[]});
 });

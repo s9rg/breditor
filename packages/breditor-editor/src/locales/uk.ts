@@ -5,7 +5,7 @@
  * Opt-in and tree-shakable: nothing imports this module unless a host does, so English-only bundles are unchanged.
  * Pass it as the `ui` option (`openLocalEditor({…, ui: uiUk})`) or spread it to override single entries.
  * Chrome only: `lang`/`dir` apply to toolbars, menus and panels, never to the editing surface or blocks.
- * `refusals` translates every native (Rust/Wasm) refusal code; thrown developer errors stay English
+ * `refusals` translates every native (Rust/Wasm and wrapper) refusal code; thrown developer errors stay English
  * (see docs/UI_LOCALIZATION.md).
  */
 import type {UiOptions,UiStrings,UiControlStrings,UiSlashItemStrings,StandardSlashItemId,UiNoticeCode} from "../index.js";
@@ -743,8 +743,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
 };
 
 /**
- * End-user messages for every native (Rust/Wasm) refusal code, grouped by meaning. The shipped-locale contract
- * derives the code list from the Rust source, so a new native code needs an entry here in the same change.
+ * End-user messages for every native refusal code (Rust/Wasm and its JavaScript wrapper), grouped by meaning. The
+ * shipped-locale contract derives the code list from those sources, so a new native code needs an entry here in the same change.
  */
 const refusalText={
  readOnly:"Документ доступний лише для читання.",
@@ -767,6 +767,8 @@ const refusalText={
  section:"Цей розділ документа не можна змінити таким чином.",
  setup:"Конфігурація редактора не підтримується.",
  generic:"Редактору не вдалося застосувати цю зміну.",
+ unavailable:"Ця функція недоступна в цьому редакторі.",
+ closed:"Редактор закрито.",
 } as const;
 const refusals:Readonly<Record<string,string>>={
  "breditor_rich.read_only":refusalText.readOnly,
@@ -879,6 +881,39 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_wasm.unknown_action":refusalText.generic,
  "breditor_wasm.unknown_intent":refusalText.generic,
  "breditor_wasm.unsupported_action_input_shape":refusalText.generic,
+ "breditor_rich.abi":refusalText.setup,
+ "breditor_rich.module":refusalText.setup,
+ "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.details_runtime":refusalText.setup,
+ "breditor_rich.image_link_runtime":refusalText.setup,
+ "breditor_rich.layout_runtime":refusalText.setup,
+ "breditor_rich.list_numbering_runtime":refusalText.setup,
+ "breditor_rich.mention_runtime":refusalText.setup,
+ "breditor_rich.page_break_runtime":refusalText.setup,
+ "breditor_rich.structural_runtime":refusalText.setup,
+ "breditor_rich.table_caption_runtime":refusalText.setup,
+ "breditor_rich.text_language_runtime":refusalText.setup,
+ "breditor_rich.boundary":refusalText.generic,
+ "breditor_rich.placeholder_read":refusalText.generic,
+ "breditor_rich.search_disposed":refusalText.searchStale,
+ "breditor_rich.writing_tools_source":refusalText.writingTools,
+ "breditor_rich.asset_references_unavailable":refusalText.unavailable,
+ "breditor_rich.bookmark_unavailable":refusalText.unavailable,
+ "breditor_rich.clipboard_interchange_unavailable":refusalText.unavailable,
+ "breditor_rich.clipboard_text_policy_unavailable":refusalText.unavailable,
+ "breditor_rich.document_clipboard_unavailable":refusalText.unavailable,
+ "breditor_rich.document_navigation_unavailable":refusalText.unavailable,
+ "breditor_rich.document_selection_unavailable":refusalText.unavailable,
+ "breditor_rich.input_rules_unavailable":refusalText.unavailable,
+ "breditor_rich.layout_unavailable":refusalText.unavailable,
+ "breditor_rich.placeholder_unavailable":refusalText.unavailable,
+ "breditor_rich.read_only_unavailable":refusalText.unavailable,
+ "breditor_rich.restricted_editing_unavailable":refusalText.unavailable,
+ "breditor_rich.search_unavailable":refusalText.unavailable,
+ "breditor_rich.selection_formatting_unavailable":refusalText.unavailable,
+ "breditor_rich.typing_history_unavailable":refusalText.unavailable,
+ "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
+ "breditor_rich.disposed":refusalText.closed,
 };
 
 /** Ukrainian chrome catalog; validate with `resolveUiLocale(uiUk)` or pass it as `ui`. */

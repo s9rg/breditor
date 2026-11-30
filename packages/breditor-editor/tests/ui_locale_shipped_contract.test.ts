@@ -2,7 +2,7 @@
  * Contract for the shipped chrome translations (`@breditor/editor/locales/*`). Every shipped catalog must
  * translate every English key with exactly the English placeholders, label every standard toolbar control
  * (with all of its fields and select options), every standard slash item, every interchange notice code and
- * every built-in special-character category and every native (Rust/Wasm) refusal code, and validate through
+ * every built-in special-character category and every native (Rust/Wasm and wrapper) refusal code, and validate through
  * `resolveUiLocale`. Adding an English key, control, field, option, slash item, notice code or native refusal code
  * without translating it in every shipped locale fails here.
  */
@@ -52,25 +52,35 @@ function stringGaps(english:Readonly<Record<string,string>>,translated:Readonly<
 }
 
 /**
- * Every stable refusal code the Rust/Wasm boundary can return, read from the Rust source of `breditor-wasm` (the
- * crate whose `BreditorError` carries `code`), so the list cannot drift from the native implementation. Comment
- * lines are skipped; every remaining `"breditor_rich.*"` / `"breditor_wasm.*"` string literal is a code.
+ * Every stable native refusal code, read from the sources that mint them so the list cannot drift: the Rust source
+ * of `breditor-wasm` (the crate whose `BreditorError` carries `code`) and the package JavaScript/TypeScript that
+ * throws `RichCommandError` itself (for example `breditor_rich.boundary` in the rich-content wrapper). Comment lines
+ * are skipped; every remaining two-part `"breditor_rich.*"` / `"breditor_wasm.*"` string literal is a code. Tests
+ * and the locale catalogs themselves are not sources.
  */
 function nativeRefusalCodes():string[]{
  // Vitest runs this package from its own directory (see vitest.config.ts).
- const source=join(process.cwd(),"../../crates/breditor-wasm/src"),codes=new Set<string>();
- const walk=(directory:string):void=>{
-  for(const name of readdirSync(directory).sort()){
-   const path=join(directory,name);
-   if(statSync(path).isDirectory()){walk(path);continue;}
-   if(!name.endsWith(".rs"))continue;
-   for(const line of readFileSync(path,"utf8").split("\n")){
-    if(/^\s*\/\//.test(line))continue;
-    for(const match of line.matchAll(/"(breditor_(?:rich|wasm)\.[a-z0-9_]+)"/g))codes.add(match[1]!);
-   }
+ const repository=join(process.cwd(),"../.."),codes=new Set<string>();
+ const scan=(path:string):void=>{
+  for(const line of readFileSync(path,"utf8").split("\n")){
+   if(/^\s*(?:\/\/|\*|\/\*)/.test(line))continue;
+   for(const match of line.matchAll(/["'`](breditor_(?:rich|wasm)\.[a-z0-9_]+)["'`]/g))codes.add(match[1]!);
   }
  };
- walk(source);
+ const walk=(directory:string,accept:(name:string)=>boolean):void=>{
+  for(const name of readdirSync(directory).sort()){
+   const path=join(directory,name);
+   if(statSync(path).isDirectory()){if(name!=="locales"&&name!=="node_modules"&&name!=="dist")walk(path,accept);continue;}
+   if(accept(name))scan(path);
+  }
+ };
+ walk(join(repository,"crates/breditor-wasm/src"),name=>name.endsWith(".rs"));
+ for(const pkg of readdirSync(join(repository,"packages")).sort()){
+  const root=join(repository,"packages",pkg);
+  for(const entry of ["index.js","rendering.js"])try{scan(join(root,entry));}catch{/* not every package has a wrapper */}
+  try{statSync(join(root,"src"));}catch{continue;}
+  walk(join(root,"src"),name=>/\.(?:ts|tsx|js|mjs)$/.test(name)&&!/\.test\.|\.d\.ts$/.test(name));
+ }
  return [...codes].sort();
 }
 
@@ -102,11 +112,12 @@ describe("shipped UI translations",()=>{
   expect(stringGaps({...english,d:"New key"},{a:"Anwenden: {label}",b:"Elemente: {count}",c:"Einfach"})).toEqual(["missing d"]);
   expect(stringGaps(english,{a:"Anwenden",b:"Elemente: {count} {label}",c:"Einfach",z:"x"})).toEqual(["placeholders a: {} vs {label}","placeholders b: {count,label} vs {count}","unknown z"]);
  });
- it("reads the native refusal codes from the Rust source",()=>{
+ it("reads the native refusal codes from the Rust and wrapper sources",()=>{
   const codes=nativeRefusalCodes();
   // A broken extraction (moved crate, changed literal style) must not pass vacuously.
-  expect(codes.length).toBeGreaterThan(100);
-  for(const code of ["breditor_rich.read_only","breditor_rich.stale_observation","breditor_rich.search_query","breditor_wasm.unknown_action"])expect(codes).toContain(code);
+  expect(codes.length).toBeGreaterThan(130);
+  // Rust-minted and wrapper-minted codes are both found.
+  for(const code of ["breditor_rich.read_only","breditor_rich.stale_observation","breditor_rich.search_query","breditor_wasm.unknown_action","breditor_rich.boundary","breditor_rich.search_unavailable","breditor_rich.text_language_runtime"])expect(codes).toContain(code);
  });
  it("covers the toolbars this contract measures",()=>{
   for(const [name,list] of toolbars)expect(list.length,name).toBeGreaterThan(0);

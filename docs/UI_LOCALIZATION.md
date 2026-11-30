@@ -292,22 +292,29 @@ default output is unchanged.
 
 ### Native refusal messages
 
-Native (Rust/Wasm) refusals carry a stable `code` and a fixed, payload-free
-English message such as "the rich editor request was rejected". The codes are
-the `BreditorError` codes of `crates/breditor-wasm` (`breditor_rich.*` from the
-rich owner, `breditor_wasm.*` from the base engine). Every shipped catalog maps
-**every** one of them in `refusals`, grouped by meaning (read-only, protected
-part, document changed, request too large, clipboard, search text, stale search
-results, formatting, invalid value, selection, saved state, document section,
-configuration and a generic "could not apply this change"), and translates
-`refusalUnknown` for codes it does not know, for example a code from a newer
-runtime or the JavaScript wrapper's own `breditor_rich.boundary`.
+Native refusals carry a stable `code` and a fixed, payload-free English message
+such as "the rich editor request was rejected". Two sources mint them: the
+`BreditorError` codes of `crates/breditor-wasm` (`breditor_rich.*` from the rich
+owner, `breditor_wasm.*` from the base engine) and the rich-content JavaScript
+wrapper, which throws `RichCommandError` itself for runtime and capability
+checks (`breditor_rich.boundary`, `breditor_rich.module`,
+`breditor_rich.*_runtime`, `breditor_rich.*_unavailable`,
+`breditor_rich.disposed`, …). Every shipped catalog maps **every** one of them
+in `refusals`, grouped by meaning (read-only, protected part, document changed,
+request too large, clipboard, search text, stale search results, formatting,
+invalid value, selection, saved state, document section, configuration,
+feature unavailable, editor closed and a generic "could not apply this
+change"), and translates `refusalUnknown` for codes it does not know, for
+example a code from a newer runtime. The Arabic template isolates the code with
+U+2068/U+2069 so a Latin code keeps its order in right-to-left text.
 
-The contract test reads the code list from the Rust source (every
+The contract test reads the code list from those sources (every two-part
 `"breditor_rich.*"` / `"breditor_wasm.*"` string literal outside comments in
-`crates/breditor-wasm/src`) and requires each shipped `refusals` map to have
-exactly those keys, so the list cannot drift. A new native code therefore needs
-an entry in all five locales in the same change.
+`crates/breditor-wasm/src` and in the packages' non-test JavaScript and
+TypeScript) and requires each shipped `refusals` map to have exactly those
+keys, so the list cannot drift. A new native code therefore needs an entry in
+all five locales in the same change. Three-part feature codes with their own
+catalog strings (`breditor_rich.image_url.*`) are not in `refusals`.
 
 Shared (collaboration) owners report errors as display strings without a stable
 code, and relay or host-adapter codes (`permission_denied`, …) are open-ended;

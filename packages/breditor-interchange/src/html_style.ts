@@ -114,7 +114,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     if(target!==undefined&&!['_blank','_self'].includes(target)||rel.some(v=>!['noopener','noreferrer'].includes(v))||rel.includes("noreferrer")&&!newWindow)b.loss("unsupported-attribute");
     const raw=attribute(node,"href");if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
   }
-  const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir");
+  const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir")?.trim().toLowerCase();
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
   if(rawDir){if(typeof direction[rawDir]==="number")state.layout["breditor/block-direction"]=direction[rawDir];else b.loss("unsupported-attribute");}
   const centered=node.tagName==="center";

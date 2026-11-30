@@ -16,12 +16,13 @@ const format = (min = 2, max = 35, presence = "required"): BrowserProfileFormatD
 }) as unknown as BrowserProfileFormatDescriptor;
 
 /** Inline direction policy table; the same table is in packages/breditor-interchange/tests/text_language.test.ts. */
-const languageDirectionTable: readonly [unknown, "ltr" | "rtl" | "auto" | null][] = [["ar", "rtl"], ["ar-EG", "rtl"], ["he", "rtl"], ["fa-IR", "rtl"], ["ur", "rtl"], ["yi", "rtl"], ["ckb", "rtl"], ["dv", "rtl"],
-  ["az-Arab", "rtl"], ["pa-Arab-PK", "rtl"], ["und-Hebr", "rtl"], ["syr-Syrc", "rtl"], ["sr-Cyrl", "ltr"], ["ar-Latn", "ltr"], ["uz-Latn-UZ", "ltr"], ["en", "auto"], ["fr-CA", "auto"], ["pa", "auto"], ["und", "auto"], ["ku", "auto"],
-  ["ar-Zyyy", "rtl"], ["en-Zxxx", "auto"], ["he-Qaaa", "rtl"], ["de-CH-1996", "auto"], ["ar-1996", "rtl"], ["AR", null], ["fr-ca", null], ["x-none", null], ["", null], [7, null]];
+const languageDirectionTable: readonly [unknown, "ltr" | "rtl" | "auto" | null][] = [["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],["arb","rtl"],["pes","rtl"],["rhg","rtl"],["hbo","rtl"],
+ ["az-Arab","rtl"],["pa-Arab-PK","rtl"],["und-Hebr","rtl"],["syr-Syrc","rtl"],["und-Gara","rtl"],["und-Phlv","rtl"],["sr-Cyrl","ltr"],["ar-Latn","ltr"],["uz-Latn-UZ","ltr"],["en-Abcd","auto"],
+ ["en","ltr"],["fr-CA","ltr"],["zh-Hant-TW","ltr"],["sr","ltr"],["de-CH-1996","ltr"],["pa","auto"],["pa-PK","rtl"],["pa-IN","ltr"],["az-IR","rtl"],["ku","auto"],["ku-TR","ltr"],["ug","auto"],
+ ["ug-CN","rtl"],["sd","auto"],["ks","auto"],["ms","auto"],["und","auto"],["qya","auto"],["ar-Zyyy","rtl"],["en-Zxxx","ltr"],["he-Qaaa","rtl"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
 
 describe("safeLanguageTagV1", () => {
-  it("derives the inline dir from the script, else the language, else auto", () => {
+  it("derives the inline dir from the script, region-settled language or language, else auto", () => {
     for (const [tag, direction] of languageDirectionTable) expect(languageTagDirectionV1(tag)).toBe(direction);
   });
   it("canonicalizes the bounded grammar", () => {
@@ -36,19 +37,21 @@ describe("safeLanguageTagV1", () => {
     for (const other of [format(1), format(2, 36), format(2, 35, "optional")]) {
       expect(inlineFormatRenderAttributePolicyMatchesFormatDescriptor(policy, other)).toBe(false);
     }
-    expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: "fr-CA" }])).toEqual([{ name: "lang", value: "fr-CA" }, { name: "dir", value: "auto" }]);
+    expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: "fr-CA" }])).toEqual([{ name: "lang", value: "fr-CA" }, { name: "dir", value: "ltr" }]);
+    expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: "und" }])).toEqual([{ name: "lang", value: "und" }, { name: "dir", value: "auto" }]);
     expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: "ar" }])).toEqual([{ name: "lang", value: "ar" }, { name: "dir", value: "rtl" }]);
     expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: "sr-Latn" }])).toEqual([{ name: "lang", value: "sr-Latn" }, { name: "dir", value: "ltr" }]);
     for (const value of ["fr-ca", "x-none", "", 7, true]) {
       expect(resolveInlineFormatRenderAttributes(policy, [{ name: "breditor/language-tag", value: value as string }])).toEqual([]);
     }
     expect(resolveInlineFormatRenderAttributes(policy, [{ name: "other/tag", value: "en" }])).toEqual([]);
-    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-GB" }, { name: "dir", value: "auto" }])).toBe(true);
+    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-GB" }, { name: "dir", value: "ltr" }])).toBe(true);
     expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "he" }, { name: "dir", value: "rtl" }])).toBe(true);
     expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-GB" }])).toBe(false);
     expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "he" }, { name: "dir", value: "ltr" }])).toBe(false);
-    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "dir", value: "auto" }, { name: "lang", value: "en-GB" }])).toBe(false);
-    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-gb" }, { name: "dir", value: "auto" }])).toBe(false);
+    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "dir", value: "ltr" }, { name: "lang", value: "en-GB" }])).toBe(false);
+    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-gb" }, { name: "dir", value: "ltr" }])).toBe(false);
+    expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "lang", value: "en-GB" }, { name: "dir", value: "auto" }])).toBe(false);
     expect(inlineFormatRenderAttributesAreCanonicalForPolicy(policy, [{ name: "style", value: "x" }])).toBe(false);
     expect(() => createInlineFormatRenderAttributePolicy({ kind: "safeLanguageTagV1", propertyName: "bad" })).toThrow(TypeError);
     expect(() => createInlineFormatRenderAttributePolicy({ kind: "safeLanguageTagV1", propertyName: "a/b", extra: 1 })).toThrow(TypeError);

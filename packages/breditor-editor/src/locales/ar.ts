@@ -6,7 +6,7 @@
  * Pass it as the `ui` option (`openLocalEditor({…, ui: uiAr})`) or spread it to override single entries.
  * Chrome only: `lang`/`dir` apply to toolbars, menus and panels, never to the editing surface or blocks.
  * Right-to-left chrome: toolbars, menus and panels mirror; content direction still follows each block.
- * `refusals` translates every native (Rust/Wasm) refusal code; thrown developer errors stay English
+ * `refusals` translates every native (Rust/Wasm and wrapper) refusal code; thrown developer errors stay English
  * (see docs/UI_LOCALIZATION.md).
  */
 import type {UiOptions,UiStrings,UiControlStrings,UiSlashItemStrings,StandardSlashItemId,UiNoticeCode} from "../index.js";
@@ -19,7 +19,7 @@ const strings:UiStrings={
  richStatusOutcome:"{outcome} · المراجعة {revision}",
  richStatusReadOnlyOutcome:"للقراءة فقط · {outcome} · المراجعة {revision}",
  richOperationFailed:"تعذّر تنفيذ عملية المحرر",
- refusalUnknown:"رفض المحرر هذا الطلب ({code}).",
+ refusalUnknown:"رفض المحرر هذا الطلب (\u2068{code}\u2069).",
  sharedEditorLabel:"محرر النص المنسق المشترك",
  sharedToolbarLabel:"أدوات النص المنسق المشترك",
  sharedStatusReadOnly:"للقراءة فقط · المراجعة المشتركة {revision}",
@@ -744,8 +744,8 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
 };
 
 /**
- * End-user messages for every native (Rust/Wasm) refusal code, grouped by meaning. The shipped-locale contract
- * derives the code list from the Rust source, so a new native code needs an entry here in the same change.
+ * End-user messages for every native refusal code (Rust/Wasm and its JavaScript wrapper), grouped by meaning. The
+ * shipped-locale contract derives the code list from those sources, so a new native code needs an entry here in the same change.
  */
 const refusalText={
  readOnly:"المستند للقراءة فقط.",
@@ -768,6 +768,8 @@ const refusalText={
  section:"لا يمكن تغيير قسم المستند هذا بهذه الطريقة.",
  setup:"إعدادات المحرر غير مدعومة.",
  generic:"تعذّر على المحرر تطبيق هذا التغيير.",
+ unavailable:"هذه الميزة غير متاحة في هذا المحرر.",
+ closed:"المحرر مغلق.",
 } as const;
 const refusals:Readonly<Record<string,string>>={
  "breditor_rich.read_only":refusalText.readOnly,
@@ -880,6 +882,39 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_wasm.unknown_action":refusalText.generic,
  "breditor_wasm.unknown_intent":refusalText.generic,
  "breditor_wasm.unsupported_action_input_shape":refusalText.generic,
+ "breditor_rich.abi":refusalText.setup,
+ "breditor_rich.module":refusalText.setup,
+ "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.details_runtime":refusalText.setup,
+ "breditor_rich.image_link_runtime":refusalText.setup,
+ "breditor_rich.layout_runtime":refusalText.setup,
+ "breditor_rich.list_numbering_runtime":refusalText.setup,
+ "breditor_rich.mention_runtime":refusalText.setup,
+ "breditor_rich.page_break_runtime":refusalText.setup,
+ "breditor_rich.structural_runtime":refusalText.setup,
+ "breditor_rich.table_caption_runtime":refusalText.setup,
+ "breditor_rich.text_language_runtime":refusalText.setup,
+ "breditor_rich.boundary":refusalText.generic,
+ "breditor_rich.placeholder_read":refusalText.generic,
+ "breditor_rich.search_disposed":refusalText.searchStale,
+ "breditor_rich.writing_tools_source":refusalText.writingTools,
+ "breditor_rich.asset_references_unavailable":refusalText.unavailable,
+ "breditor_rich.bookmark_unavailable":refusalText.unavailable,
+ "breditor_rich.clipboard_interchange_unavailable":refusalText.unavailable,
+ "breditor_rich.clipboard_text_policy_unavailable":refusalText.unavailable,
+ "breditor_rich.document_clipboard_unavailable":refusalText.unavailable,
+ "breditor_rich.document_navigation_unavailable":refusalText.unavailable,
+ "breditor_rich.document_selection_unavailable":refusalText.unavailable,
+ "breditor_rich.input_rules_unavailable":refusalText.unavailable,
+ "breditor_rich.layout_unavailable":refusalText.unavailable,
+ "breditor_rich.placeholder_unavailable":refusalText.unavailable,
+ "breditor_rich.read_only_unavailable":refusalText.unavailable,
+ "breditor_rich.restricted_editing_unavailable":refusalText.unavailable,
+ "breditor_rich.search_unavailable":refusalText.unavailable,
+ "breditor_rich.selection_formatting_unavailable":refusalText.unavailable,
+ "breditor_rich.typing_history_unavailable":refusalText.unavailable,
+ "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
+ "breditor_rich.disposed":refusalText.closed,
 };
 
 /** Arabic chrome catalog; validate with `resolveUiLocale(uiAr)` or pass it as `ui`. */
