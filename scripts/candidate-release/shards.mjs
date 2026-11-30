@@ -18,13 +18,21 @@ const scriptContractBuilds = [
  ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
  "functional-native-fixtures", "sdk-native-publication-fixture",
 ];
-const jointProcessContractFiles = new Set([
- "scripts/joint-reassociation-complete-native.test.mjs",
- "scripts/joint-reassociation-repeated-native.test.mjs",
- "scripts/joint-reassociation-pending-repeated-native.test.mjs",
- "scripts/native-joint-process-recovery.test.mjs",
- "scripts/native-joint-process-refusal.test.mjs",
-]);
+const scriptContractFixtures = [
+ ["native-joint-process-fixture", [
+  "scripts/joint-reassociation-complete-native.test.mjs",
+  "scripts/joint-reassociation-repeated-native.test.mjs",
+  "scripts/joint-reassociation-pending-repeated-native.test.mjs",
+  "scripts/native-joint-process-recovery.test.mjs",
+  "scripts/native-joint-process-refusal.test.mjs",
+ ]],
+ ["native-recovery-raster-fixture", ["scripts/generation-recovery-raster-native.test.mjs"]],
+ ["native-process-recovery-fixture", [
+  "scripts/native-process-recovery-direct.test.mjs",
+  "scripts/native-process-recovery-failed-boot.test.mjs",
+  "scripts/native-process-recovery-coordinated.test.mjs",
+ ]],
+];
 const completeHistoryPairs = [
  "complete-history-provider",
  "room-record-cut",
@@ -143,11 +151,12 @@ const boundaries = [
  ["installed-archives-and-portable-relay", "portable-relay-legacy-handover"],
  ["installed-distribution", "installed-assets-comments-versions", ["installed-rich-interchange", "functional-native-fixtures"]],
  ["typescript-contracts", "typescript-diagnostics-tests", editorBuilds],
- ["script-contract-native-fixtures", "native-joint-process-fixture"],
+ ["script-contract-native-fixtures", "native-process-recovery-fixture"],
  ...candidateScriptContractGroups.map(({id,files},index)=>[
   id, index===candidateScriptContractGroups.length-1?"readiness-inventory":id,
   id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:[
-   ...scriptContractBuilds, ...(files.some(file=>jointProcessContractFiles.has(file))?["native-joint-process-fixture"]:[]),
+   ...scriptContractBuilds,
+   ...scriptContractFixtures.filter(([,consumers])=>consumers.some(file=>files.includes(file))).map(([stage])=>stage),
   ],
  ]),
 ];

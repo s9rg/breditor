@@ -18,6 +18,8 @@ import {metadataReconciliationHostReceipt} from "./metadata-reconciliation-hosts
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
+import {nativeProcessBuildReport} from "../native-process-recovery-plan.mjs";
+import {recoveryRasterBuildReport} from "../recovery-raster-plan.mjs";
 import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
 export const deferredFunctionalGates=Object.freeze([
@@ -882,6 +884,8 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("typescript-diagnostics-tests",npm,["run","test:diagnostics"]),
   script("sdk-native-publication-fixture","build-sdk-native-publication.mjs",["--release"],[{path:nativePublicationBuildReport,fresh:true}],2100000),
   script("native-joint-process-fixture","build-native-joint-process.mjs",[],[{path:"target/native-joint-process-native-build.json",fresh:true}],2100000),
+  script("native-recovery-raster-fixture","build-recovery-raster.mjs",[],[{path:recoveryRasterBuildReport,fresh:true}],2100000),
+  script("native-process-recovery-fixture","build-native-process-recovery.mjs",[],[{path:nativeProcessBuildReport,fresh:true}],2100000),
   withSharedRuntime(script("record-cut-snapshot-fixture","prepare-record-cut-snapshot.mjs",[recordCutSnapshotDirectory],
    ["cut.archive","selection.json"].map(file=>({path:recordCutSnapshotDirectory+"/"+file,fresh:true})))),
   // Script tests use the source-bound Native fixtures and paired compilation.
