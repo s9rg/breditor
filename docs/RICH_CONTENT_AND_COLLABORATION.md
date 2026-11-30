@@ -297,6 +297,8 @@ this channel independently from edits and assets, coalesces snapshots and sends
 one latest selection with a five-second heartbeat. `SharedPresenceOverlay` paints
 text, node and merge-aware grid selections in a separate pointer-transparent
 layer; it tracks layout/scrolling without replacing text or native selection.
+That layer is `aria-hidden`; the opt-in `SharedPresenceRoster` is its accessible
+equivalent ([PRESENCE_ACCESSIBILITY.md](PRESENCE_ACCESSIBILITY.md)).
 Fifteen focused real-process browser cases and three native presence contracts
 cover ordinary text/node/grid display, pending causal catchup, restart/reload,
 role loss, session replacement, exact sequences/expiry and read-only overlays.
