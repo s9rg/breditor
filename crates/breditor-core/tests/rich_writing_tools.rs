@@ -10,7 +10,8 @@ use breditor_core::{
     rich_content::{
         BlockId, RICH_WRITING_MAX_TEXT_BLOCKS, RICH_WRITING_MAX_TEXT_BYTES,
         RICH_WRITING_OUTLINE_LABEL_BYTES, RichDocument, RichLocalSession, RichSelectionKind,
-        RichTextPoint, RichWritingError, inspect_rich_writing_tools, standard_inline_extension_v1,
+        RichTextPoint, RichWritingError, RichWritingIndex, inspect_rich_writing_tools,
+        standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -28,12 +29,12 @@ fn writing_json_is_an_independent_exact_bound_read_with_decimal_revision_and_cou
     let input = breditor_core::codec::encode_rich_writing_tools(&document, u64::MAX)?;
     let read: Value = serde_json::from_str(&input)?;
     assert_eq!(read["format"], "breditor/rich-writing-tools");
-    assert_eq!(read["formatVersion"], 1);
+    assert_eq!(read["formatVersion"], 2);
     assert_eq!(read["document"], "room");
     assert_eq!(read["revision"], u64::MAX.to_string());
     assert_eq!(
         read["counts"],
-        json!({"words":"1","graphemes":"3","unicodeScalars":"3","utf16Units":"4","utf8Bytes":"6","textBlocks":"1"})
+        json!({"words":"1","graphemes":"3","unicodeScalars":"3","utf16Units":"4","utf8Bytes":"6","textBlocks":"1","paragraphs":"0"})
     );
     assert_eq!(
         read["outline"],
@@ -75,7 +76,8 @@ fn setup(
     let schema = match version {
         1 => CompiledSchema::try_compile_rich_content_profile(id, &extensions)?,
         2 => CompiledSchema::try_compile_rich_content_profile_v2(id, &extensions)?,
-        _ => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions)?,
+        3 => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions)?,
+        _ => CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions)?,
     };
     let context = EditorContext::new(schema, limits);
     let mut input = json!({"format":"breditor/document","formatVersion":2,"schema":{"name":"example/writing","version":1},"schemaFingerprint":context.schema().fingerprint().to_string(),"root":null});
@@ -376,5 +378,192 @@ proptest! {
         let (_, a) = setup(3,root(vec![split]),DocumentLimits::default()).map_err(|e|TestCaseError::fail(e.to_string()))?;
         let (_, b) = setup(3,root(vec![fixture::paragraph("body",&text)]),DocumentLimits::default()).map_err(|e|TestCaseError::fail(e.to_string()))?;
         prop_assert_eq!(inspect_rich_writing_tools(&a).map_err(|e|TestCaseError::fail(e.to_string()))?,inspect_rich_writing_tools(&b).map_err(|e|TestCaseError::fail(e.to_string()))?);
+    }
+}
+
+fn parity_block(block: &Value) -> Result<Value> {
+    let id = block["id"].as_str().ok_or("fixture block id")?;
+    let text = block["text"].as_str().unwrap_or_default();
+    Ok(match block["kind"].as_str().ok_or("fixture block kind")? {
+        "paragraph" => fixture::paragraph(id, text),
+        "heading" => heading(id, u8::try_from(block["level"].as_u64().ok_or("level")?)?, text),
+        "code-block" => code(id, text),
+        "image" => {
+            let caption = &block["caption"];
+            let mut image = fixture::element(
+                "image",
+                id,
+                vec![fixture::paragraph(
+                    caption["id"].as_str().ok_or("caption id")?,
+                    caption["text"].as_str().ok_or("caption text")?,
+                )],
+            );
+            image["properties"] = json!({"breditor/block-id":id,"breditor/image-id":format!("{id}-image"),"breditor/asset-id":"asset","breditor/asset-generation":"gen","breditor/decorative":false,"breditor/alt-text":block["alt"]});
+            image
+        }
+        kind @ ("horizontal-rule" | "page-break") => fixture::element(kind, id, vec![]),
+        other => return Err(format!("unknown fixture kind {other}").into()),
+    })
+}
+fn code(id: &str, text: &str) -> Value {
+    fixture::element(
+        "code-block",
+        id,
+        if text.is_empty() {
+            vec![]
+        } else {
+            vec![json!({"kind":"text","text":text,"formats":[]})]
+        },
+    )
+}
+
+#[test]
+fn native_counts_match_the_shared_dom_parity_fixture() -> Result {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/writing-counts-parity.json"))?;
+    for case in fixture["cases"].as_array().ok_or("cases")? {
+        let blocks = case["blocks"]
+            .as_array()
+            .ok_or("blocks")?
+            .iter()
+            .map(parity_block)
+            .collect::<Result<Vec<_>>>()?;
+        let (_, document) = setup(4, root(blocks), DocumentLimits::default())?;
+        let tools = inspect_rich_writing_tools(&document)?;
+        let counts = tools.counts();
+        assert_eq!(
+            json!({"words":counts.words(),"graphemes":counts.graphemes(),"unicodeScalars":counts.unicode_scalars(),"utf16Units":counts.utf16_units(),"utf8Bytes":counts.utf8_bytes(),"textBlocks":counts.text_blocks(),"paragraphs":counts.paragraphs()}),
+            case["counts"],
+            "{}",
+            case["name"]
+        );
+        let outline: Vec<Value> = tools
+            .outline()
+            .iter()
+            .map(|h| json!({"block":h.block().as_str(),"level":h.level(),"label":h.label()}))
+            .collect();
+        assert_eq!(Value::Array(outline), case["outline"], "{}", case["name"]);
+        // The memoized read is identical, cold and warm.
+        let mut index = RichWritingIndex::new();
+        assert_eq!(index.inspect(&document)?, tools);
+        assert_eq!(index.inspect(&document)?, tools);
+        assert_eq!(index.last_measured_blocks(), 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn paragraphs_exclude_headings_code_and_blank_text_but_include_nested_bodies() -> Result {
+    let (_, document) = setup(3, fixture::root(), DocumentLimits::default())?;
+    let tools = inspect_rich_writing_tools(&document)?;
+    // 21 text domains: the code block and the empty paragraph are not paragraphs.
+    assert_eq!((tools.counts().text_blocks(), tools.counts().paragraphs()), (21, 19));
+    let (_, document) = setup(
+        3,
+        root(vec![
+            fixture::paragraph("nbsp", "\u{a0}\u{3000}"),
+            fixture::paragraph("zwsp", "\u{200b}"),
+            heading("h", 1, "Heading"),
+        ]),
+        DocumentLimits::default(),
+    )?;
+    // NBSP and ideographic space are White_Space; ZERO WIDTH SPACE is not.
+    assert_eq!(inspect_rich_writing_tools(&document)?.counts().paragraphs(), 1);
+    Ok(())
+}
+
+#[test]
+fn indexed_reads_resegment_only_changed_blocks_and_equal_full_reads() -> Result {
+    let children =
+        (0..50).map(|i| fixture::paragraph(&format!("p-{i}"), "Some words 🙂")).collect();
+    let (context, document) = setup(3, root(children), DocumentLimits::default())?;
+    let point = RichTextPoint::new(BlockId::try_new("p-7")?, TextOffset::ZERO, Affinity::After);
+    let mut owner = RichLocalSession::try_new(
+        context,
+        document,
+        Some(RichSelectionKind::TextRange { anchor: point.clone(), focus: point }),
+        HistoryCapacity::default(),
+    )?;
+    let mut index = RichWritingIndex::new();
+    let first = index.inspect(owner.state().document())?;
+    assert_eq!((index.last_measured_blocks(), index.last_reused_blocks()), (50, 0));
+    for typed in ["Extra ", "word"] {
+        owner.insert_plain_text(&owner.snapshot(), typed)?;
+        let read = index.inspect(owner.state().document())?;
+        assert_eq!(read, inspect_rich_writing_tools(owner.state().document())?);
+        assert_eq!((index.last_measured_blocks(), index.last_reused_blocks()), (1, 49));
+    }
+    assert_eq!(
+        index.inspect(owner.state().document())?.counts().words(),
+        first.counts().words() + 1
+    );
+    // Undo both insertions (whether or not history merged them).
+    for _ in 0..2 {
+        if inspect_rich_writing_tools(owner.state().document())? != first {
+            owner.undo(&owner.snapshot())?;
+        }
+    }
+    assert_eq!(index.inspect(owner.state().document())?, first);
+    assert_eq!(index.last_measured_blocks(), 1);
+    // Same identity and text, different kind: kind-derived facts are never memoized.
+    let (_, as_heading) = setup(
+        3,
+        root(vec![heading("p-0", 2, "Some words 🙂"), fixture::paragraph("p-1", "Some words 🙂")]),
+        DocumentLimits::default(),
+    )?;
+    let read = index.inspect(&as_heading)?;
+    assert_eq!(read, inspect_rich_writing_tools(&as_heading)?);
+    assert_eq!((read.counts().paragraphs(), read.outline().len()), (1, 1));
+    assert_eq!((index.last_measured_blocks(), index.last_reused_blocks()), (0, 2));
+    assert!(!format!("{index:?}").contains("Some words"));
+    index.clear();
+    assert_eq!(index.inspect(&as_heading)?, read);
+    assert_eq!(index.last_measured_blocks(), 2);
+    Ok(())
+}
+#[test]
+fn failed_indexed_reads_keep_the_previous_exact_memo() -> Result {
+    let limits = DocumentLimits::default()
+        .with_max_text_bytes(RICH_WRITING_MAX_TEXT_BYTES + 1)
+        .with_max_total_text_bytes(8 * 1024 * 1024)
+        .with_max_json_bytes(16 * 1024 * 1024);
+    let (_, small) = setup(3, root(vec![fixture::paragraph("a", "alpha")]), limits.clone())?;
+    let (_, large) = setup(
+        3,
+        root(vec![
+            fixture::paragraph("a", "alpha"),
+            fixture::paragraph("b", &"x".repeat(RICH_WRITING_MAX_TEXT_BYTES)),
+        ]),
+        limits,
+    )?;
+    let mut index = RichWritingIndex::new();
+    let expected = index.inspect(&small)?;
+    assert_eq!(index.inspect(&large), Err(RichWritingError::DocumentLimit));
+    assert_eq!(index.inspect(&small)?, expected);
+    assert_eq!((index.last_measured_blocks(), index.last_reused_blocks()), (0, 1));
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+    #[test]
+    fn indexed_reads_equal_full_reads_across_arbitrary_publication_sequences(
+        documents in proptest::collection::vec(
+            proptest::collection::vec((0u8..3, "[a-c 🙂\u{301}日 ]{0,6}"), 1..8),
+            1..6,
+        )
+    ) {
+        let mut index = RichWritingIndex::new();
+        for blocks in documents {
+            let children = blocks.iter().enumerate().map(|(i, (kind, text))| match kind {
+                0 => fixture::paragraph(&format!("b-{i}"), text),
+                1 => heading(&format!("b-{i}"), 2, text),
+                _ => code(&format!("b-{i}"), text),
+            }).collect();
+            let (_, document) = setup(3, root(children), DocumentLimits::default()).map_err(|e| TestCaseError::fail(e.to_string()))?;
+            prop_assert_eq!(
+                index.inspect(&document).map_err(|e| TestCaseError::fail(e.to_string()))?,
+                inspect_rich_writing_tools(&document).map_err(|e| TestCaseError::fail(e.to_string()))?
+            );
+        }
     }
 }

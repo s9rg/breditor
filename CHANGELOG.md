@@ -6,6 +6,21 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Writing tools** read counts and the heading outline only from the admitted
+  Rust document, and add a **paragraph count** (`breditor/rich-writing-tools`
+  format version 2, `counts.paragraphs`; version 1 reads still parse). Local and
+  shared owners keep a per-owner `RichWritingIndex` memo, so a read after each
+  publication re-segments only the edited blocks and the panel, contents list and
+  status displays share one read per publication. Remote edits update counts the
+  same way as local ones. Characters are grapheme clusters, non-text atoms count
+  nothing, and unspaced-script (CJK, Thai) word counting is documented. A shared
+  fixture checks that the earlier DOM measurement and the native counts agree.
+  **Fullscreen** now keeps focus and a collapsed or non-collapsed selection when
+  entering and exiting (including after a peer edit during the transition),
+  restores the page scroll on exit, and reveals the caret only when it is off
+  screen, without disturbing composition. See
+  [docs/RICH_WRITING_TOOLS.md](docs/RICH_WRITING_TOOLS.md).
+
 - The standard **Subscript** and **Superscript** controls now read one combined
   native value instead of combining two per-kind reads. `inspect_standard_script_v1`
   is exposed over Wasm as `breditor/standard-script-state` version 1: local

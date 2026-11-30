@@ -1,6 +1,7 @@
 //! Read-only accepted-document counts and heading outline, not mutation authority.
 mod counts;
 mod error;
+mod index;
 mod inspect;
 mod outline;
 mod placeholder_empty;
@@ -8,6 +9,7 @@ mod result;
 
 pub use counts::RichWritingCounts;
 pub use error::RichWritingError;
+pub use index::RichWritingIndex;
 pub use inspect::inspect_rich_writing_tools;
 pub use outline::RichHeadingOutlineEntry;
 pub use placeholder_empty::is_rich_placeholder_empty;

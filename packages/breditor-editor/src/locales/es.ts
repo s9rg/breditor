@@ -113,6 +113,7 @@ const strings:UiStrings={
  writingCountUtf16:"Unidades UTF-16",
  writingCountUtf8:"Bytes UTF-8",
  writingCountBlocks:"Bloques de texto",
+ writingCountParagraphs:"Párrafos",
  writingHeading:"T{level} {label}",
  writingHeadingTruncated:"T{level} {label} …",
  writingHeadingOverBudget:"T{level} (el texto supera el espacio disponible) …",

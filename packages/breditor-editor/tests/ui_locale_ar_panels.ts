@@ -14,7 +14,7 @@ export const arabicPanelStrings:RichUiPanelStrings={
  searchErrorClosed:"أدوات البحث مغلقة",searchErrorBusy:"إجراءات البحث تنتظر انتهاء عملية المحرر الحالية أو الكتابة",searchErrorReplace:"الاستبدال يتطلب محررًا قابلًا للتحرير يدعم البحث",
  searchStartFailed:"تعذّر تشغيل أدوات البحث: {error}",
  writingLabel:"أدوات الكتابة",writingOutlineLabel:"مخطط العناوين",
- writingCountWords:"مقاطع الكلمات",writingCountGraphemes:"الأحرف (وحدات الكتابة)",writingCountScalars:"قيم يونيكود",writingCountUtf16:"وحدات UTF-16",writingCountUtf8:"بايتات UTF-8",writingCountBlocks:"كتل النص",
+ writingCountWords:"مقاطع الكلمات",writingCountGraphemes:"الأحرف (وحدات الكتابة)",writingCountScalars:"قيم يونيكود",writingCountUtf16:"وحدات UTF-16",writingCountUtf8:"بايتات UTF-8",writingCountBlocks:"كتل النص",writingCountParagraphs:"الفقرات",
  writingHeading:"ع{level} {label}",writingHeadingTruncated:"ع{level} {label} …",writingHeadingOverBudget:"ع{level} (العنوان أطول من حد العرض) …",writingHeadingEmpty:"ع{level} (عنوان فارغ)",
  writingPages:"العناوين {start}–{end} من {total}",writingNoHeadings:"لا توجد عناوين",writingPrevious:"العناوين السابقة",writingNext:"العناوين التالية",writingRefresh:"تحديث",
  writingCountsUnavailable:"الإحصاءات غير متاحة: {error}",writingComposing:"أنهِ الكتابة لتحديث أدوات الكتابة",writingPending:"جارٍ الانتقال إلى العنوان المعروض",
