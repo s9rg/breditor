@@ -84,8 +84,12 @@
         },
         {
           "name": "Install workspace dependencies and prepare the offline fixture cache",
-          "run": "npm ci --ignore-scripts --no-audit --no-fund\nnode scripts/prepare-candidate-npm-cache.mjs",
-          "id": "npm"
+          "run": "if [[ \"$CANDIDATE_PROFILE\" == functional || \"$CANDIDATE_PROFILE\" == default-matrix ||\n      ( \"$CANDIDATE_PROFILE\" == full && ( \"$CANDIDATE_SHARD\" == none || \"$CANDIDATE_SHARD\" == typescript-contracts ) ) ]]; then\n  sudo apt-get update\n  sudo apt-get install -y --no-install-recommends libxml2-utils\n  xmllint --version\nfi\nnpm ci --ignore-scripts --no-audit --no-fund\nnode scripts/prepare-candidate-npm-cache.mjs",
+          "id": "npm",
+          "env": {
+            "CANDIDATE_PROFILE": "${{ inputs.profile }}",
+            "CANDIDATE_SHARD": "${{ steps.selection.outputs.shard }}"
+          }
         },
         {
           "name": "Fetch locked Cargo graphs before offline qualification",

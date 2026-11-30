@@ -5,7 +5,8 @@ import test from "node:test";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {candidateReleasePlan} from "./candidate-release/plan.mjs";
+import {candidateCheckProfiles,candidateReleasePlan} from "./candidate-release/plan.mjs";
+import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
@@ -55,10 +56,42 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
  const bindgen=/name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];assert.equal(bindgen,"0.2.127");
  assert.equal(named("Install the paired Rust/Wasm toolchain").run,
   `rustup toolchain install ${release} --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown\ncargo install wasm-bindgen-cli --version ${bindgen} --locked`);
- assert.equal(named("Install workspace dependencies and prepare the offline fixture cache").run,
-  "npm ci --ignore-scripts --no-audit --no-fund\nnode scripts/prepare-candidate-npm-cache.mjs");
+ assert.deepEqual(named("Install workspace dependencies and prepare the offline fixture cache").run.split("\n").slice(-2),
+  ["npm ci --ignore-scripts --no-audit --no-fund","node scripts/prepare-candidate-npm-cache.mjs"]);
  assert.equal(named("Fetch locked Cargo graphs before offline qualification").run,
   "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/relay/Cargo.toml");
+});
+
+const xmlInstallCommands=[
+ "sudo apt-get update",
+ "sudo apt-get install -y --no-install-recommends libxml2-utils",
+];
+
+test("every hosted selection that runs the XML schema tests installs xmllint first",()=>{
+ const setup=named("Install workspace dependencies and prepare the offline fixture cache");
+ assert.deepEqual(setup.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}"});
+ const includesXml=plan=>plan.checks.some(({id})=>id==="typescript-workspace-tests"||id==="default-package-release-matrix");
+ assert.deepEqual(candidateCheckProfiles.filter(profile=>includesXml(candidateReleasePlan({profile}))),
+  ["full","functional","default-matrix"]);
+ const full=candidateReleasePlan({profile:"full"});
+ assert.deepEqual(candidateShardIds.filter(id=>includesXml(candidateShardPlan(full,id))),["typescript-contracts"]);
+ for(const [profile,shard,required] of [
+  ["default-matrix","none",true],["functional","none",true],["full","none",true],
+  ["full","typescript-contracts",true],["full","native",false],["editor-browser-matrix","none",false],
+ ]){
+  const result=spawnSync("bash",["-ec",[
+   'sudo() { printf "sudo %s\\n" "$*"; }',
+   'xmllint() { echo "xmllint $*"; }',
+   'npm() { echo "npm $*"; }',
+   'node() { echo "node $*"; }',
+   setup.run,
+  ].join("\n")],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard}});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(result.stdout.trimEnd().split("\n"),[
+   ...(required?[...xmlInstallCommands,"xmllint --version"]:[]),
+   "npm ci --ignore-scripts --no-audit --no-fund","node scripts/prepare-candidate-npm-cache.mjs",
+  ]);
+ }
 });
 
 test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
@@ -314,7 +347,8 @@ test("every CI command block passes Bash syntax without executing setup, publish
   const result=spawnSync("bash",["-n"],{input:step.run,encoding:"utf8",timeout:5000});
   assert.equal(result.status,0,step.name+": "+result.stderr);
   assert.equal(result.error,undefined);
-  assert.doesNotMatch(step.run,/\b(?:publish|deploy|gh|sudo)\b|git\s+(?:push|tag)|continue-on-error/);
+  const command=step.id==="npm"?step.run.split("\n").filter(line=>!xmlInstallCommands.includes(line.trim())).join("\n"):step.run;
+  assert.doesNotMatch(command,/\b(?:publish|deploy|gh|sudo)\b|git\s+(?:push|tag)|continue-on-error/);
  }
 });
 
