@@ -10,6 +10,7 @@ import {isCanonicalLanguageTagV1} from "../language_tag.js";
 import {isImageLinkHrefV1} from "../image_link_href.js";
 import {mentionUnits,mentionFormat} from "../mention.js";
 import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
+import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {relType,type AbstractKind,type NumInstance} from "./parts.js";
@@ -118,6 +119,8 @@ export class DocxWriter {
   readonly media:{name:string;data:Uint8Array;image:SniffedImage}[]=[];
   readonly abstracts:{id:number;kind:AbstractKind}[]=[];
   readonly nums:NumInstance[]=[];
+  /** Opt-in footnotes in document order; `w:footnote` id N is entry N-1 (ids -1 and 0 are the separators). */
+  readonly footnotes:string[]=[];
   #links=new Map<string,string>();#images=new Map<string,Media|null>();#imageBytes=0;
   #visited=0;#drawings=0;#chars=0;
   /** V4 bookmark names present in the document, and the next `w:bookmarkStart` id. */
@@ -127,6 +130,13 @@ export class DocxWriter {
   #visit():void{if(++this.#visited>docxLimits.nodes)fail("resource-limit");}
   #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>docxLimits.xmlChars)fail("resource-limit");return xml;}
   #rel(type:string,target:string,external:boolean):string{const id=`rId${this.rels.length+1}`;this.rels.push({id,type,target,external});return id;}
+  /** One superscript `w:footnoteReference` run; the note joins `word/footnotes.xml`. */
+  #footnoteReference(note:Footnote):string{
+    this.footnotes.push(note.text);if(this.footnotes.length===1)this.#rel(relType.footnotes,"footnotes.xml",false);
+    return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${this.footnotes.length}"/></w:r>`;
+  }
+  /** The note paragraphs of `word/footnotes.xml`: the reference mark, a space and the plain text. */
+  footnoteBodies():string[]{return this.footnotes.map(text=>`<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r>${this.#runContent(` ${text}`)}</w:r></w:p>`);}
   #linkRel(href:string):string{let id=this.#links.get(href);if(!id){id=this.#rel(relType.hyperlink,escAttr(href),true);this.#links.set(href,id);}return id;}
   #num(kind:AbstractKind,level:number,start:number|null):number {
     let abstract=this.abstracts.find(a=>a.kind===kind);
@@ -208,6 +218,16 @@ export class DocxWriter {
       const literal=piece.formats.find(f=>f.type===rubyFormat);if(!literal)return undefined;
       piece.formats=piece.formats.filter(f=>f.type!==rubyFormat);const value=rubyAnnotationOf(literal);if(value===undefined)this.losses.add("removed-content");return value;
     });
+    // Opt-in footnote extension: the literal leaves the run formats; a `w:footnoteReference` run follows each reference's last piece.
+    const notes=pieces.map(piece=>{
+      const literal=piece.formats.find(f=>f.type===footnoteFormat);if(!literal)return undefined;
+      piece.formats=piece.formats.filter(f=>f.type!==footnoteFormat);const value=footnoteOf(literal);if(value===undefined)this.losses.add("removed-content");return value;
+    });
+    const reference=(i:number):string=>{
+      const note=notes[i];if(!note)return "";
+      for(let j=i+1;j<pieces.length;j++){if(!pieces[j]!.text&&!pieces[j]!.pageBreak)continue;const next=notes[j];if(next&&next.id===note.id&&next.text===note.text)return "";break;}
+      return this.#footnoteReference(note);
+    };
     let out="",group:{key:string;href:string|null;anchor?:string;newWindow:boolean;runs:string}|null=null;
     const flush=()=>{if(!group)return;out+=group.anchor!==undefined?`<w:hyperlink w:anchor="${escAttr(group.anchor)}" w:history="1">${group.runs}</w:hyperlink>`:group.href!==null?`<w:hyperlink r:id="${this.#linkRel(group.href)}"${group.newWindow?' w:tgtFrame="_blank"':""} w:history="1">${group.runs}</w:hyperlink>`:group.runs;group=null;};
     for(let index=0;index<pieces.length;index++){
@@ -218,10 +238,11 @@ export class DocxWriter {
       // One `w:ruby` per contiguous base of one annotation inside one link group.
       let last=index;if(annotation!==undefined)while(last+1<pieces.length&&ruby[last+1]===annotation&&!pieces[last+1]!.pageBreak&&linkKey(pieces[last+1]!)===linkKey(piece))last++;
       const runs=(linked:boolean)=>{
-        const base=pieces.slice(index,last+1).filter(p=>p.text).map(p=>`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`).join("");
+        let base="",references="";
+        for(let j=index;j<=last;j++){const p=pieces[j]!;if(!p.text)continue;base+=`<w:r>${this.#rPr(p.formats,linked)}${this.#runContent(p.text)}</w:r>`;const marker=reference(j);if(annotation===undefined)base+=marker;else references+=marker;}
         if(annotation===undefined)return base;
         const tag=piece.formats.find(f=>f.type==="breditor/text-language")?.properties["breditor/language-tag"],lid=isCanonicalLanguageTagV1(tag)?tag:"ja-JP";
-        return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="distributeSpace"/><w:hps w:val="10"/><w:hpsRaise w:val="20"/><w:hpsBaseText w:val="21"/><w:lid w:val="${escAttr(lid)}"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="10"/><w:szCs w:val="10"/></w:rPr>${this.#runContent(annotation)}</w:r></w:rt><w:rubyBase>${base}</w:rubyBase></w:ruby></w:r>`;
+        return `<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="distributeSpace"/><w:hps w:val="10"/><w:hpsRaise w:val="20"/><w:hpsBaseText w:val="21"/><w:lid w:val="${escAttr(lid)}"/></w:rubyPr><w:rt><w:r><w:rPr><w:sz w:val="10"/><w:szCs w:val="10"/></w:rPr>${this.#runContent(annotation)}</w:r></w:rt><w:rubyBase>${base}</w:rubyBase></w:ruby></w:r>`+references;
       };
       const consumed=last;
       const link=piece.formats.find(f=>f.type==="breditor-inline/link"),key=link?JSON.stringify(link):"";
