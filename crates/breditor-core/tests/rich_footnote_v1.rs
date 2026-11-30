@@ -332,7 +332,7 @@ fn an_over_bound_note_is_refused_without_publication() -> Result {
             (QualifiedName::try_new(RICH_FOOTNOTE_ID_V1)?, PropertyValue::from_string("n")),
             (
                 QualifiedName::try_new(RICH_FOOTNOTE_TEXT_V1)?,
-                PropertyValue::from_string(&"x".repeat(4097)),
+                PropertyValue::from_string("x".repeat(4097)),
             ),
         ])?,
     );

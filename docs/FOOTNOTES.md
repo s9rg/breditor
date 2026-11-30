@@ -181,7 +181,7 @@ translated in every shipped locale.
 | --- | --- |
 | Live marker | anchor text, then `<sup class="breditor-footnote-ref" contenteditable="false" data-rich-footnote-ref="N" id="breditor-fnref-N"><a href="#breditor-fn-N" role="doc-noteref" aria-label="Footnote N" data-footnote-number="N"></a></sup>` |
 | Live notes list | a sibling right after the editing surface: `<section class="breditor-footnotes" data-rich-footnotes role="doc-endnotes" aria-label="Footnotes"><ol><li id="breditor-fn-N">note <a href="#breditor-fnref-N" role="doc-backlink" aria-label="Back to reference N">↩</a></li></ol></section>` |
-| Static (`renderStaticDocument`) | the same marker with the number as text, and the same section at the end of the document |
+| Static (`renderStaticDocument`) | the same marker with the number as text (no `contenteditable`), and the same section at the end of the document. `footnoteLabels: {notes, reference, back}` overrides the English labels (`{number}` is replaced). |
 
 The live marker's number is CSS generated content (`richFootnoteStyles`, added to the
 editor stylesheet only when the presentation includes footnotes). The marker is an empty,
@@ -190,7 +190,9 @@ copy see only the anchor text. This is the same technique as the ruby reading. T
 notes list is outside the editable surface (and outside the document's text). Notes are
 edited through the Footnote field, never inline. The section is removed when the
 document has no footnotes, and a document or presentation without footnotes renders
-exactly as before.
+exactly as before. While editing, the marker links are inert (`tabindex="-1"`, like image
+links). On a read-only surface they are ordinary focusable links. The back-links in the
+notes list always work.
 
 `id`s use the `breditor-fn-` / `breditor-fnref-` prefixes. Like bookmark ids, they are
 not unique if a page shows two documents that both have footnotes.
@@ -200,11 +202,13 @@ not unique if a page shows two documents that both have footnotes.
 | Path | Behaviour |
 | --- | --- |
 | HTML export | `<sup id="fnref-N"><a href="#fn-N" role="doc-noteref">N</a></sup>` after the anchor, and one `<section class="footnotes" role="doc-endnotes"><ol><li id="fn-N"><p>note <a href="#fnref-N" role="doc-backlink">↩</a></p></li></ol></section>` after the content. A fragment (clipboard) numbers its own references from 1. |
-| HTML import, footnote-capable owner (`supportsFootnotes()`) | A `<sup>` holding only `<a href="#id">` (or a bare `a[role=doc-noteref]`, `a.footnote-ref`, `a[data-footnote-ref]`) whose target id is a list item inside a notes container (`section.footnotes`, `[role=doc-endnotes]`, `div.footnotes`, `[data-footnotes]`) becomes a footnote on the character before the marker. The note text is the item's whitespace-collapsed text without its back-links. The notes container is dropped. This covers Breditor, Pandoc, markdown-it-footnote and GitHub output. A note outside the policy, a marker with no preceding text, and an unreferenced note report `removed-content`. |
+| HTML import, footnote-capable owner (`supportsFootnotes()`) | A `<sup>` holding only `<a href="#id">` (or a bare `a[role=doc-noteref]`, `a.footnote-ref`, `a[data-footnote-ref]`) whose target id is an `li` inside a notes container (`section`/`div`/`aside`/`footer`/`ol` with class `footnotes`, role `doc-endnotes`/`doc-footnotes` or `data-footnotes`) becomes a footnote on the grapheme before the marker, with a fresh identity (`fn-external-N`). The note text is the item's whitespace-collapsed text without its back-links. The notes container is dropped. This covers Breditor, Pandoc, markdown-it-footnote and GitHub output. A note outside the policy, a marker with no preceding text, and an unreferenced note report `removed-content`. |
 | HTML import, other owners | Unchanged. |
 | Markdown export | GFM syntax: `anchor[^N]` and `[^N]: note` definitions after the content. A block that falls back to HTML keeps the HTML marker, and its definition is still listed. |
-| Markdown import, footnote-capable owner | `[^label]` references and single-line `[^label]: note` definitions are recognized (a small built-in markdown-it rule, no new dependency). An undefined `[^label]` stays literal text. |
-| DOCX export | A superscript `w:footnoteReference` run after the anchor, and `word/footnotes.xml` with the separator and continuation-separator notes plus one `w:footnote` per reference (`w:footnoteRef` mark plus the note text), with its relationship and content type. |
+| Markdown import, footnote-capable owner | `[^label]` references and single-line `[^label]: note` definitions are recognized (a small built-in markdown-it rule, no new dependency): they become the standard HTML markers and notes list, which the HTML importer maps. An undefined `[^label]` stays literal text. Other owners keep the original CommonMark parse. |
+| DOCX export | A superscript `w:footnoteReference` run after the anchor, and `word/footnotes.xml` with the separator and continuation-separator notes plus one `w:footnote` per reference (`w:footnoteRef` mark plus the note text), with its relationship, content type and `w:footnotePr` in settings. A reference inside ruby base text is placed after the `w:ruby` run. |
+| EPUB export | Each content document lists its own notes (numbered from 1) after its content, with the same markup as HTML export. |
+| Email HTML export | The same markers, and the notes list as a decorated `div role="doc-endnotes"` with an `ol`. |
 
 `supportsFootnotes()` is true for local and shared owners whose schema declares the
 exact extension. The rule is the same as ruby: the owner's inline catalog contains the
@@ -230,4 +234,9 @@ exact footnote V1 declaration.
   live and static rendering, numbering, accessibility attributes, controls, shared
   adapters, slash item, localization) and
   `packages/breditor-interchange/tests/footnote.test.ts` (policy parity, HTML and
-  Markdown round trips, foreign HTML import, DOCX parts).
+  Markdown round trips, foreign HTML import, DOCX parts, EPUB). The shipped-locale
+  contract (`ui_locale_shipped_contract.test.ts`) covers both controls and the slash
+  item.
+- Not yet covered: a real-Wasm rich-browser or shared-browser Playwright spec (caret
+  placement around markers, IME next to a reference, paste between editors, and the
+  two-writer convergence in a real browser) and opening the DOCX in Word or LibreOffice.
