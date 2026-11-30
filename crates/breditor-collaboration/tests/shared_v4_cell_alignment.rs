@@ -1,4 +1,4 @@
-//! Shared V4 horizontal cell alignment (`advanced-tables`, docs/RICH_TABLES.md "Cell
+//! Shared V4 horizontal cell alignment (`advanced-tables`, `docs/RICH_TABLES.md` "Cell
 //! alignment and fill"): a multi-cell grid selection aligns the text blocks of every
 //! selected cell, including a merged cell's source bodies, as one causal step that peers
 //! converge on and selective Undo removes exactly. V4 cells have no vertical alignment or
