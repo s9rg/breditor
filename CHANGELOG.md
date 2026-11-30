@@ -6,6 +6,28 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an opt-in **Markdown contents section**:
+  `exportMarkdown(json, {contents: true | {title, minLevel, maxLevel, position}})`
+  in `@breditor/interchange`. It prepends a title paragraph and a nested list of
+  links to the heading ids GitHub generates. The slug algorithm is GitHub's:
+  lowercase, delete everything outside `[\p{Word}\- ]` (Alphabetic, marks,
+  decimal digits, `_`, joiners), replace each space with `-`, and
+  de-duplicate with `-1`, `-2`, … across every rendered heading, including
+  raw HTML headings that export keeps for headings it cannot write as Markdown.
+  Footnote numbers in heading ids follow GitHub's numbering. Headings and
+  labels match the static HTML and DOCX contents (a parity test checks this)
+  and the level range. Empty and emoji-only headings are listed unlinked
+  (`markdown-feature`). Bookmarked V4 HTML headings link to `#bm-<name>`.
+  Omitting the option leaves the output
+  unchanged, byte for byte. `importMarkdown` deliberately reads the section
+  back as an ordinary list and does not detect contents. See
+  docs/RICH_INTERCHANGE.md ("Markdown contents section").
+- Test the DOCX contents field with a conforming XML parser
+  (`tests/docx_contents_xml.test.ts`). The test checks the well-formedness of
+  every part, the balance and order of `w:fldChar`, the exact
+  `TOC \o "1-N" \h \z \u` instruction for every depth, and that hostile
+  heading text never leaks into `w:instrText`. It found no defect.
+
 - Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
   non-React hosts. One call creates the owner and mounts it into a host element
   with its toolbar and options. It returns a handle with `phase`, `editor`,
