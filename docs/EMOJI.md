@@ -55,8 +55,8 @@ do not import it ship none of its bytes. It is 32,428 bytes of JavaScript
 - **Names.** English CLDR short names as published in the Unicode emoji data
   files for Emoji 15.1 (`emoji-test.txt`), © Unicode, Inc., distributed under the
   [Unicode License v3](https://www.unicode.org/license.txt). No GPL or
-  proprietary emoji dataset was used. The names were transcribed for this
-  subset; a mechanical cross-check against `emoji-test.txt` 15.1 is still open
+  proprietary emoji dataset was used. The names were hand-written for this
+  subset and are unverified against `emoji-test.txt` 15.1
   (the RGI sequence check above is mechanical).
 - **Shortcodes and keywords.** Every name yields a shortcode (`thumbs up` →
   `:thumbs_up:`; the first entry wins a name collision). A small set of common
@@ -187,8 +187,15 @@ A separate block (`ui_locale_emoji.ts`, translated in all shipped catalogs):
   shared rule and picker). The owners there are snapshot-history stand-ins; the
   real native history of `replaceTextRange` and shared batches is covered by the
   existing slash-command and mention contracts.
-- Not yet run: a Playwright rich-browser spec, real IME/dead-key input, screen
-  readers and native emoji panels (the OS emoji picker inserts through ordinary
-  input and is unaffected).
+- Real browsers: `experiments/rich-browser/emoji.spec.mjs` runs over the actual
+  Rust/Wasm rich V4 owner in Chromium, Firefox and WebKit: real typing of `:smi`
+  opens the menu, Enter inserts 😃 and one Undo restores `Hi :smi`; typing
+  `:smile:` converts to 😄 and one Undo restores the literal; `:smi` typed inside
+  an inline code run opens no menu.
+- Not yet run: real IME/dead-key input, screen readers and native emoji panels
+  (the OS emoji picker inserts through ordinary input and is unaffected), and a
+  shared-browser spec.
+- The emoji names are unverified against Unicode's `emoji-test.txt`: they were
+  hand-written for this subset, and only the RGI sequences are checked mechanically.
 - Rendering depends on the platform's emoji font; the subset avoids emoji newer
   than Emoji 12.1 for that reason.
