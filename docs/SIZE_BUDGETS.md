@@ -541,6 +541,21 @@ peer renders the uploaded image. Relay restart starts when the stopped relay
 is relaunched and ends when both peers are ready and agree. Each sample names
 the browser version and host architecture. Both include test-runner polling.
 
+The four-peer case uses separate browser contexts and IndexedDB databases.
+Initial convergence starts before navigation. Offline replay starts when the
+reopened writer connects and ends when all four native documents agree and
+render the offline raster. The restart measurement includes bringing the
+local relay back online and waiting for all four peers to reconnect and agree.
+The test verifies exact offline recovery and selective Undo and Redo after
+restart, with the other three writers’ edits preserved.
+
+On an Apple M1 Pro, a focused run and the complete network matrix each
+exercised four peers in Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5.
+Across the six samples, initial convergence took 0.67–2.54 seconds, offline
+replay took 0.21–1.22 seconds, and relay restart took 0.18–0.62 seconds. The
+figures include browser and test-runner waits and describe this one room and
+workload.
+
 ## Installed local input latency
 
 Build the independent installed consumer with
@@ -576,6 +591,14 @@ measure both paragraph and table workloads with the locked Playwright Chromium,
 Firefox and WebKit from fresh installed SDK archives. The qualification run
 retains the combined measurements in `target/installed-input-performance.json`
 and the two Playwright reports.
+
+At `538869cf`, an installed Chromium edit and Undo in the 1,024-cell table
+skipped 8,252 calls to update selection and editing markers and restored the
+same canonical document. On the Apple M1 Pro, the paired typing p95 went from
+45.4 to 42.4 ms in Chromium and from 77 to 70 ms in WebKit. A Firefox repeat
+in reverse build order measured 122 to 121 ms for typing and 187 to 147 ms for
+paste Undo. Firefox timings at smaller table sizes were mixed. Both builds
+used the same browser versions, Wasm and canonical input documents.
 
 ## Installed shared editor memory sample
 

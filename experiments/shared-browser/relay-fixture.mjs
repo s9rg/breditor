@@ -11,11 +11,15 @@ const binary = process.env.BREDITOR_BROWSER_RELAY_EXE ??
   resolve(root, "target/relay-native/debug/breditor-collab-relay");
 const execute = promisify(execFile);
 
-export async function createRelay({configuration, input, origin,richLanguage=1,standardInline=false,assetRetention=false}) {
+export async function createRelay({configuration, input, origin,richLanguage=1,standardInline=false,assetRetention=false,additionalPrincipals=[]}) {
   if(richLanguage!==1&&richLanguage!==2&&richLanguage!==3)throw Error("Expected an explicit relay test language");
+  const accounts = ["owner", "alice", "bob", "reader", "ungranted", ...additionalPrincipals];
+  if(new Set(accounts).size!==accounts.length)throw Error("Duplicate relay test principal");
+  const tokens = Object.fromEntries(accounts.map((principal,i)=>[principal,
+    i<5?String(i+1).repeat(64):createHash("sha256").update(`fixture:${principal}`).digest("hex"),
+  ]));
   const directory = await mkdtemp(join(tmpdir(), "breditor-network-relay-"));
   const log = join(directory, "room.log"), profile = join(directory, "profile.json"), document = join(directory, "document.json"), auth = join(directory, "auth.json");
-  const tokens = Object.fromEntries(["owner", "alice", "bob", "reader", "ungranted"].map((principal,i) => [principal,String(i+1).repeat(64)]));
   await writeFile(profile, configuration, {mode:0o600}); await writeFile(document,input,{mode:0o600});
   await writeFile(auth, JSON.stringify({format:"breditor/relay-auth",formatVersion:1,origins:[origin],accounts:Object.entries(tokens).map(([principal,token])=>({principal,tokenHash:[...createHash("sha256").update(token).digest()]}))}),{mode:0o600});
   const operations = join(directory, "operations.json");

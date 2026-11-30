@@ -1,9 +1,12 @@
 import {test,expect} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
+import {cpus,release,totalmem} from "node:os";
 import {createRelay} from "../shared-browser/relay-fixture.mjs";
 let relay,bootstrap,other;
 const expiredRasterTest="restores an offline image after relay retention with one exact re-upload";
+const fourPeerTest="four independent browser peers retain offline edits and selective history across relay restart";
+const fourPeerAccounts=["alice","bob","charlie","diana"];
 const socketSource=readFileSync(new URL("../shared-browser/socket-fixture.mjs",import.meta.url),"utf8");
 async function route(page){await page.route("**/relay-bootstrap.json",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(bootstrap)}));}
 async function ready(page){await expect(page.locator("#ready")).toHaveText("Ready");await expect.poll(()=>page.evaluate(()=>Object.values(window.sharedV2Network.peers).every(p=>p.sync.state().status==="ready"))).toBe(true);}
@@ -30,10 +33,13 @@ async function typeHistoryUnits(page,text,delay=0){
 }
 test.beforeEach(async({page},testInfo)=>{
  await page.goto("/shared-structural.html");await expect(page.locator("#ready")).toHaveText("Ready");
- const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));relay=await createRelay({...input,assetRetention:testInfo.title===expiredRasterTest});
+ const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));
+ const principals=testInfo.title===fourPeerTest?fourPeerAccounts:["alice","bob"];
+ relay=await createRelay({...input,assetRetention:testInfo.title===expiredRasterTest,additionalPrincipals:principals.slice(2)});
  await page.addScriptTag({type:"module",content:socketSource});await page.waitForFunction(()=>window.relaySocketFixture);
- await page.evaluate(async({url,tokens})=>{const admin=await window.relaySocketFixture.connect(url,"owner",tokens.owner);try{for(const principal of ["alice","bob"]){const r=await admin.request({kind:"grant",principal,role:"editor"});if(r.kind!=="granted")throw Error("Provisioning failed");}}finally{await admin.close();}},{url:relay.url,tokens:relay.tokens});
- bootstrap={url:relay.url,tokens:{alice:relay.tokens.alice,bob:relay.tokens.bob}};await route(page);
+ await page.evaluate(async({url,tokens,principals})=>{const admin=await window.relaySocketFixture.connect(url,"owner",tokens.owner);try{for(const principal of principals){const r=await admin.request({kind:"grant",principal,role:"editor"});if(r.kind!=="granted")throw Error(`Provisioning failed for ${principal}`);}}finally{await admin.close();}},{url:relay.url,tokens:relay.tokens,principals});
+ bootstrap={url:relay.url,tokens:Object.fromEntries(principals.map(principal=>[principal,relay.tokens[principal]]))};
+ await route(page);
 });
 test.afterEach(async({page},testInfo)=>{
  // Preserve replayable fixture journals before teardown if a network/history
@@ -222,6 +228,146 @@ test("V2 network independent contexts exchange task completion code text assets 
  await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();await expect(peer.locator('#b [data-rich-text="code"]')).toHaveText("Peer code\nlet x = 1;\n\t🙂");await expect.poll(()=>peer.locator('#b [data-rich-task="task-a"] figure img').evaluate(i=>i.naturalWidth)).toBe(1);
  expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.cache.list().then(rows=>rows.map(r=>({status:r.status,attempts:r.attempts}))))).toEqual([{status:"uploaded",attempts:0}]);
  await page.evaluate(()=>window.sharedV2Network.close());await peer.evaluate(()=>window.sharedV2Network.close());await page.reload();await peer.reload();await ready(page);await ready(peer);await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.recovered)).toBe(true);expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.session.recovered)).toBe(true);
+});
+
+test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
+ const contexts=[];
+ try {
+  const pages=[page];
+  for(let index=1;index<fourPeerAccounts.length;index++){
+   const context=await browser.newContext();
+   contexts.push(context);
+   const client=await context.newPage();
+   await route(client);
+   pages.push(client);
+  }
+  const clientUrls=fourPeerAccounts.map(principal=>new URL(`/shared-structural-network.html?peer=${principal}`,page.url()).href);
+  const readDocument=client=>client.evaluate(()=>Object.values(window.sharedV2Network.peers)[0].session.view().documentJson);
+  const allDocuments=clients=>Promise.all(clients.map(readDocument));
+  const assertConverged=async(clients,expected)=>{
+   await expect.poll(()=>allDocuments(clients)).toEqual(clients.map(()=>expected));
+  };
+  const raster=client=>client.locator('[data-rich-task="task-a"] figure img');
+  const assertRaster=async clients=>{
+   await Promise.all(clients.map(async client=>{
+    await expect(raster(client)).toHaveCount(1);
+    await expect.poll(()=>raster(client).evaluate(image=>image.naturalWidth)).toBe(2);
+   }));
+  };
+
+  const started=performance.now();
+  await Promise.all(pages.map(async(client,index)=>{
+   await client.goto(clientUrls[index]);
+   await ready(client);
+  }));
+  const seed=await readDocument(page);
+  await assertConverged(pages,seed);
+  const initialConvergenceMs=performance.now()-started;
+  const writers=await Promise.all(pages.map(client=>client.evaluate(()=>Object.values(window.sharedV2Network.peers)[0].identity.writer)));
+  expect(new Set(writers).size).toBe(fourPeerAccounts.length);
+
+  const [alice,bob,charlie,diana]=pages;
+  const offline=await diana.evaluate(async()=>{
+   const fixture=window.sharedV2Network,peer=fixture.peers.diana;
+   peer.sync.disconnect();
+   peer.assets.setOnline(false);
+   peer.session.execute({commands:[{kind:"insert_text",data:{block:"caption",offset:0,text:"Offline "}}]});
+   const canvas=document.createElement("canvas");
+   canvas.width=2;canvas.height=1;
+   canvas.getContext("2d").fillRect(0,0,2,1);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+   await fixture.files("diana",[new File([blob],"four-peers.png",{type:"image/png"})]);
+   await peer.session.flush();
+   return {checkpoint:peer.session.checkpointJson(),history:peer.session.view().undoDepth};
+  });
+  expect(offline.history).toBe(2);
+
+  const connected=[alice,bob,charlie];
+  const edits=[{block:"p",text:"Alice "},{block:"quote-head",text:"Bob "},{block:"task-b-head",text:"Charlie "}];
+  const assertEdits=clients=>Promise.all(clients.map(async client=>{
+   for(const edit of edits)await expect(client.locator(`[data-rich-text="${edit.block}"]`)).toContainText(edit.text);
+  }));
+  await Promise.all(connected.map((client,index)=>client.evaluate(async data=>{
+   const peer=Object.values(window.sharedV2Network.peers)[0];
+   peer.session.execute({commands:[{kind:"insert_text",data:{...data,offset:0}}]});
+   await peer.sync.flush();
+  },edits[index])));
+  await assertEdits(connected);
+  await Promise.all(connected.map(async client=>{
+   await expect(client.locator('[data-rich-text="caption"]')).toHaveText("xy🙂");
+   await expect(raster(client)).toHaveCount(0);
+  }));
+  const connectedDocument=await readDocument(alice);
+  await assertConverged(connected,connectedDocument);
+
+  await diana.evaluate(()=>window.sharedV2Network.peers.diana.session.close());
+  const offlineUrl=new URL(clientUrls[3]);
+  offlineUrl.searchParams.set("offline","");
+  await diana.goto(offlineUrl.href);
+  await expect(diana.locator("#ready")).toHaveText("Ready");
+  const reopened=await diana.evaluate(()=>{
+   const peer=window.sharedV2Network.peers.diana;
+   return {checkpoint:peer.session.checkpointJson(),writer:peer.identity.writer,
+    recovered:peer.session.recovered,status:peer.sync.state().status};
+  });
+  expect(reopened).toEqual({checkpoint:offline.checkpoint,writer:writers[3],recovered:true,status:"offline"});
+
+  const reconnectStarted=performance.now();
+  await diana.evaluate(async()=>{
+   const fixture=window.sharedV2Network,peer=fixture.peers.diana;
+   peer.assets.setOnline(true);
+   await peer.sync.connect();
+   await peer.sync.flush();
+   await fixture.uploaded("diana");
+  });
+  await ready(diana);
+  const merged=await readDocument(diana);
+  await assertConverged(pages,merged);
+  await assertRaster(pages);
+  for(const client of pages)await expect(client.locator('[data-rich-text="caption"]')).toHaveText("Offline xy🙂");
+  const offlineReplayMs=performance.now()-reconnectStarted;
+  await assertEdits(pages);
+
+  await relay.offline();
+  await Promise.all(pages.map(client=>expect.poll(()=>client.evaluate(()=>Object.values(window.sharedV2Network.peers)[0].sync.state().status)).not.toBe("ready")));
+  const restartStarted=performance.now();
+  expect(await relay.online()).toBe(relay.url);
+  await Promise.all(pages.map(ready));
+  await assertConverged(pages,merged);
+  const relayRestartMs=performance.now()-restartStarted;
+
+  await diana.evaluate(async()=>{
+   const {session,sync}=window.sharedV2Network.peers.diana;
+   session.core.undo();
+   session.core.undo();
+   await sync.flush();
+  });
+  await assertConverged(pages,connectedDocument);
+  await Promise.all(pages.map(client=>expect(raster(client)).toHaveCount(0)));
+  await diana.evaluate(async()=>{
+   const {session,sync}=window.sharedV2Network.peers.diana;
+   session.core.redo();
+   session.core.redo();
+   await sync.flush();
+  });
+  await assertConverged(pages,merged);
+  await assertRaster(pages);
+  const errors=await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.errors.filter(error=>!["connection_lost","connection_timeout"].includes(error)))));
+  expect(errors.flat()).toEqual([]);
+  await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.close())));
+
+  const sample={
+   format:"breditor/installed-relay-four-peer-latency",formatVersion:1,browser:browserName,browserVersion:browser.version(),
+   platform:process.platform,arch:process.arch,round:testInfo.repeatEachIndex+1,peers:pages.length,
+   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
+   initialConvergenceMs,offlineReplayMs,relayRestartMs,exactOfflineReopen:true,selectiveUndoRedo:true,
+  };
+  const measurement=JSON.stringify(sample);
+  console.log(measurement);
+  await testInfo.attach("four-peer-relay-latency",{body:measurement,contentType:"application/json"});
+ } finally {
+  await Promise.all(contexts.map(context=>context.close()));
+ }
 });
 
 async function offlineRasterArchiveDigest(page){
