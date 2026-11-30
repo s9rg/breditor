@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Breditor XML v1: node vocabulary shared by xml-1.xsd and document-xml-1.xsd.
+  This schema has no target namespace on purpose. Each versioned schema includes
+  it, and its declarations take that schema's namespace (a "chameleon" include).
+  See docs/XML_EXPORT.md. Licensed MIT OR Apache-2.0.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" attributeFormDefault="unqualified">
+  <!-- A native qualified name: lowercase namespace/local, at most 128 bytes. -->
+  <xs:simpleType name="QualifiedName">
+    <xs:restriction base="xs:string">
+      <xs:pattern value="[a-z][a-z0-9._\-]*/[a-z][a-z0-9._\-]*"/>
+      <xs:maxLength value="128"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="NonEmptyString">
+    <xs:restriction base="xs:string">
+      <xs:minLength value="1"/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- One native property. The text is exactly one canonical JSON value. -->
+  <xs:element name="property">
+    <xs:complexType>
+      <xs:simpleContent>
+        <xs:extension base="NonEmptyString">
+          <xs:attribute name="name" type="QualifiedName" use="required"/>
+        </xs:extension>
+      </xs:simpleContent>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- One inline format (mark) on a run, in native order. -->
+  <xs:element name="format">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element ref="property" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="type" type="QualifiedName" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- The text of one run. Every character, including whitespace, is significant. -->
+  <xs:element name="value" type="xs:string"/>
+
+  <!-- One native text node: its formats, then its text. -->
+  <xs:element name="run">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element ref="format" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element ref="value"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Content of one native element: properties by name, then ordered children. -->
+  <xs:group name="ElementContent">
+    <xs:sequence>
+      <xs:element ref="property" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:choice minOccurs="0" maxOccurs="unbounded">
+        <xs:element ref="element"/>
+        <xs:element ref="run"/>
+      </xs:choice>
+    </xs:sequence>
+  </xs:group>
+
+  <!-- One native element node: block, atom, list, table part or extension node. -->
+  <xs:element name="element">
+    <xs:complexType>
+      <xs:group ref="ElementContent"/>
+      <xs:attribute name="type" type="QualifiedName" use="required"/>
+      <xs:attribute name="entity-id" type="NonEmptyString"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- The single node under document, always breditor/document. -->
+  <xs:complexType name="RootElement">
+    <xs:group ref="ElementContent"/>
+    <xs:attribute name="type" type="QualifiedName" use="required" fixed="breditor/document"/>
+    <xs:attribute name="entity-id" type="NonEmptyString"/>
+  </xs:complexType>
+</xs:schema>

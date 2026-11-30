@@ -1528,3 +1528,9 @@ npm run smoke:packages
 
 Breditor is available under either the MIT License or Apache License, Version
 2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.
+
+One test-data exception: the vendored GitHub Flavored Markdown spec in
+`packages/breditor-interchange/tests/fixtures/gfm/` is third-party text under
+CC-BY-SA 4.0, not MIT/Apache-2.0. It is used only by the GFM conformance test
+and is not shipped in any package; see
+[its notice](packages/breditor-interchange/tests/fixtures/gfm/NOTICE.md).

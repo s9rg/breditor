@@ -13,8 +13,9 @@ const code=(run:()=>unknown):string=>{try{run();}catch(error){expect(error).toBe
 const catalogJson=(formats:readonly {kind:string}[])=>JSON.stringify({format:"breditor/inline-format-catalog",formatVersion:1,schema:{name:"breditor/rich-test",version:1,fingerprint},formats:[...formats].sort((a,b)=>a.kind<b.kind?-1:1)});
 
 describe("static renderer: candidate rich V4 text language",()=>{
- it("emits an inert lang span from canonical admitted tags only",()=>{
-  expect(html([p("p",[text("Bonjour",[lang("fr-CA")])])])).toBe('<p data-rich-block="p" data-rich-text="p"><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="fr-CA">Bonjour</span></p>');
+ it("emits an inert lang span with its derived dir from canonical admitted tags only",()=>{
+  expect(html([p("p",[text("Bonjour",[lang("fr-CA")])])])).toBe('<p data-rich-block="p" data-rich-text="p"><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="fr-CA" dir="ltr">Bonjour</span></p>');
+  expect(html([p("p",[text("مرحبا",[lang("ar")]),text("Zdravo",[lang("sr-Latn")])])])).toBe('<p data-rich-block="p" data-rich-text="p"><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="ar" dir="rtl">مرحبا</span><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="sr-Latn" dir="ltr">Zdravo</span></p>');
   for(const bad of ["fr-ca","EN","en_US","x-private","zh-yue","a","abcdefgh-Abcd-123-abcde-abcdf-abcdgh",7,true])
    expect(code(()=>html([p("p",[text("x",[lang(bad)])])]))).toBe("format");
   expect(code(()=>html([p("p",[text("x",[f("breditor/text-language",{})])])]))).toBe("format");
@@ -24,17 +25,18 @@ describe("static renderer: candidate rich V4 text language",()=>{
   expect(staticInlineCatalogV1).toHaveLength(12);expect(staticInlineCatalogV4).toHaveLength(13);
   expect(staticInlineRecipesV4.filter(r=>r.formatKind!=="breditor/text-language").map(r=>r.formatKind)).toEqual(staticInlineRecipesV1.map(r=>r.formatKind));
   expect(staticInlineRecipesV4[0]!.formatKind).toBe("breditor-inline/link");
-  expect(html([p("p",[text("go",[link("https://example.test/"),lang("de")])])])).toContain('<a data-rich-format="breditor-inline/link" class="breditor-link" href="https://example.test/"><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="de">go</span></a>');
+  expect(html([p("p",[text("go",[link("https://example.test/"),lang("de")])])])).toContain('<a data-rich-format="breditor-inline/link" class="breditor-link" href="https://example.test/"><span data-rich-format="breditor/text-language" class="breditor-text-language" lang="de" dir="ltr">go</span></a>');
  });
  it("compiles the identical recipe table and DOM as the live V4 presentation",()=>{
   const presentation=createStandardRichInlinePresentationV1(catalogJson(staticInlineCatalogV4));
   expect(staticInlineRecipesV4).toEqual(presentation.recipesOuterToInner);
-  const document=envelope([p("p",[text("A",[lang("en-GB")]),text("B",[f("breditor/strong"),lang("zh-Hant-TW")]),text("C",[link("https://example.test/a",true),f("breditor-inline/italic"),lang("sr-Latn-RS")])])]);
+  const document=envelope([p("p",[text("A",[lang("en-GB")]),text("B",[f("breditor/strong"),lang("zh-Hant-TW")]),text("C",[link("https://example.test/a",true),f("breditor-inline/italic"),lang("sr-Latn-RS")]),text("D",[lang("he")])])]);
   const view={format:"breditor/rich-view",formatVersion:1,revision:"1",documentJson:JSON.stringify(document),readOnly:true,selection:null,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:0,grid:null,tables:[]} as unknown as RichView;
   const live=globalThis.document.createElement("div");render(live,presentationModel(view,"original"),{inlinePresentation:presentation});
   const host=globalThis.document.createElement("div");host.innerHTML=renderStaticDocument(document,{fragment:true});
-  const spans=(root:Element)=>[...root.querySelectorAll("[data-rich-format]")].map(e=>[e.tagName,e.getAttribute("data-rich-format"),e.getAttribute("lang"),e.className,e.textContent]);
+  const spans=(root:Element)=>[...root.querySelectorAll("[data-rich-format]")].map(e=>[e.tagName,e.getAttribute("data-rich-format"),e.getAttribute("lang"),e.getAttribute("dir"),e.className,e.textContent]);
   expect(spans(host)).toEqual(spans(live));
-  expect([...host.querySelectorAll("[lang]")].map(e=>e.getAttribute("lang"))).toEqual(["en-GB","zh-Hant-TW","sr-Latn-RS"]);
+  expect([...host.querySelectorAll("[lang]")].map(e=>e.getAttribute("lang"))).toEqual(["en-GB","zh-Hant-TW","sr-Latn-RS","he"]);
+  expect([...live.querySelectorAll("[lang]")].map(e=>e.getAttribute("dir"))).toEqual(["ltr","ltr","ltr","rtl"]);
  });
 });

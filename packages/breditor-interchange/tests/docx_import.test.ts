@@ -252,7 +252,7 @@ describe("DOCX import entry isolation",()=>{
     visit(entry);return[...seen].sort();
   };
   it("imports neither the HTML/Markdown parser graph nor the DOCX writer",()=>{
-    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_url.ts","types.ts","wire.ts"]);
+    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_link_href.ts","safe_url.ts","types.ts","wire.ts"]);
     // And no other entry reaches the importer.
     for(const entry of ["index.ts","docx.ts","epub.ts","xml.ts"])expect(graph(entry).some(path=>path.startsWith("docx_import")),entry).toBe(false);
     const manifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));

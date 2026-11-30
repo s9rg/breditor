@@ -15,8 +15,8 @@ use breditor_collaboration::{
 };
 use breditor_core::{
     rich_content::{
-        RICH_SEARCH_MAX_MATCHES, RICH_SEARCH_MAX_REPLACEMENT_BYTES, RichSearchMode,
-        RichSearchQuery, RichSearchReplacement, RichSearchReplacementMode,
+        RICH_SEARCH_MAX_MATCHES, RICH_SEARCH_MAX_REPLACEMENT_BYTES, RichSearchEquivalence,
+        RichSearchMode, RichSearchQuery, RichSearchReplacement, RichSearchReplacementMode,
         review::ReviewPrincipalId,
     },
     schema::DocumentLimits,
@@ -293,6 +293,38 @@ fn concurrent_insertion_inside_a_replaced_range_survives_selective_undo_and_redo
     }
     Ok(())
 }
+#[test]
+fn canonical_folded_replace_all_is_one_shared_undo_step_and_converges() -> Result {
+    let source = "Café cafe\u{301} STRASSE Straße e\u{301}";
+    let (profile, mut owner) = setup(prose(source))?;
+    let mut peer = profile.join_frame("room".into(), "102".into(), &owner.update_frame()?)?;
+    owner.enable_search_history_guarded(&observed(&owner)?)?;
+    for (pattern, insert) in [("CAFÉ", "tea"), ("strasse", "road")] {
+        let found = owner.find_text_guarded(
+            &observed(&owner)?,
+            &RichSearchQuery::try_new(pattern, RichSearchMode::Literal, false, false)?
+                .with_equivalence(RichSearchEquivalence::Canonical)?,
+        )?;
+        assert_eq!(found.results().matches().len(), 2);
+        assert!(owner.replace_search_all_guarded(
+            &observed(&owner)?,
+            &found,
+            &replacement(insert)?
+        )?);
+    }
+    assert_eq!(text(&owner, "body")?, "tea tea road road e\u{301}");
+    assert_eq!(owner.undo_count(), 2);
+    future(&profile, &mut owner)?;
+    sync(&mut owner, &mut peer)?;
+    owner.undo()?;
+    assert_eq!(text(&owner, "body")?, "tea tea STRASSE Straße e\u{301}");
+    owner.undo()?;
+    assert_eq!(text(&owner, "body")?, source);
+    sync(&mut owner, &mut peer)?;
+    assert_eq!(text(&peer, "body")?, source);
+    Ok(())
+}
+
 fn observed(owner: &RichReplica) -> Result<SharedObservation> {
     Ok(if owner.document_selection_enabled() {
         owner.observe_document()?

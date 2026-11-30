@@ -20,3 +20,24 @@ export function applyListNumbering(element:HTMLElement,node:ElementNode):void{
  if(value.style===undefined)element.removeAttribute("type");else element.setAttribute("type",listNumberHtmlTypes[value.style-1]!);
  element.toggleAttribute("reversed",value.reversed);
 }
+/** Default bullet markers by list nesting depth: disc, circle, square, then the cycle repeats (Word and
+ * Google Docs cycle the same three, and DOCX export writes `•`, `◦`, `▪` per level). Rich V1–V4 store no
+ * bullet marker style, so this is presentation derived from structure, never document data. */
+export const bulletListMarkers=["disc","circle","square"] as const;
+/** One default bullet marker (a CSS `list-style-type` keyword and HTML `<ul type>` token). */
+export type BulletListMarker=typeof bulletListMarkers[number];
+/** Default marker of a bullet list with `depth` ancestor lists (bullet, numbered or task). */
+export function bulletListMarker(depth:number):BulletListMarker{
+ if(!Number.isSafeInteger(depth)||depth<0)throw new TypeError("List depth must be a non-negative integer");
+ return bulletListMarkers[depth%3]!;
+}
+/** The default marker written explicitly, or `undefined` where HTML's user-agent stylesheet already
+ * draws it: disc, circle and square for depths 0–2. Browsers keep square below that while the cycle
+ * continues, so it is explicit from depth 3 on, and output for shallower lists stays exactly as before. */
+export function explicitBulletListMarker(depth:number):BulletListMarker|undefined{
+ const marker=bulletListMarker(depth);return depth<3?undefined:marker;
+}
+/** Native list containers that each count as one nesting level for bullet markers. */
+export function isListContainer(type:string):boolean{
+ return type==="breditor/bullet-list"||type==="breditor/ordered-list"||type==="breditor/task-list";
+}

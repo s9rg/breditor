@@ -1,5 +1,5 @@
 /** Existing native node-record DTOs used only during conversion, never an editing state model. */
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 export interface Literal {type:string;properties:Record<string,unknown>}
 export interface Text {kind:"text";text:string;formats:Literal[]}
 export interface Element {kind:"element";type:string;entityId:null;properties:Record<string,unknown>;children:Node[]}
@@ -20,7 +20,7 @@ export function rootJson(b:Budget,children:Element[]):string {
   // Existing native records require ascending unique property/object keys. This
   // orders only record objects; flow, text, axes and source-cell arrays never move.
   const encoded=JSON.stringify(root,(_key,value:unknown)=>value!==null&&typeof value==="object"&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).sort(([a],[c])=>a<c?-1:a>c?1:0)):value);
-  if(encoded.length>limits.outputBytes||bytes(encoded)>limits.outputBytes)fail("resource-limit");return encoded;
+  if(encoded.length>limits.outputBytes||bytes(encoded)>limits.outputBytes)failLimit("outputBytes");return encoded;
 }
 export function property(node:Element,name:string):unknown{return node.properties[`breditor/${name}`];}
 export function stringProperty(node:Element,name:string):string {const v=property(node,name);if(typeof v!=="string")fail("native-admission");return v;}

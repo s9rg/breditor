@@ -70,6 +70,12 @@ window.addEventListener("pagehide", event => {
 });
 ```
 
+In a component framework other than React, use `mountLocalEditor(host, options)`
+instead. It returns a handle whose `destroy()` is synchronous and idempotent and
+also cancels a pending start, so mount and unmount hooks map onto it directly.
+See "Lifecycle API decision" in the
+[editor package README](../packages/breditor-editor/README.md).
+
 Save the exact string from `editor.checkpointJson()` in your application
 storage. Dispose the editor when your application removes its host. On
 reopen, pass `initial: { kind: "checkpoint", checkpointJson }` and the same

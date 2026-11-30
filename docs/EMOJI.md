@@ -107,9 +107,10 @@ view and the caret lands after the whole sequence.
 The menu reuses the typed-trigger session of slash commands and mentions
 ([SLASH_COMMANDS.md](SLASH_COMMANDS.md)): an accessible listbox outside the
 editing surface that never takes focus (`aria-controls`, `aria-expanded`,
-`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Enter or Tab to
+`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Home/End, Enter or Tab to
 choose, Escape to dismiss, a polite status line, catalog `dir`/`lang`, and
-AbortSignal-cancelled providers whose stale results are discarded.
+AbortSignal-cancelled providers with monotonic request tokens whose stale results
+are discarded.
 
 - `:` opens a session only at a block start or after white space, in a
   paragraph or heading: never mid-word (`12:30`), never in a code block, never
@@ -144,6 +145,10 @@ from inside a publication listener). One Undo restores `:shortcode:`; Undo does
 not re-run recognition. Unknown codes, mid-word colons, paste, composition,
 remote edits and programmatic commands stay literal. A refused conversion keeps
 the literal text and is reported through `onError`, never retried.
+Backspace right after a conversion deletes the emoji; it never restores the
+literal shortcode (only Undo does). The exact composition, remote-edit and Undo
+policy shared with every other rule, and its matrix tests, are in
+[RICH_INPUT_RULES.md](RICH_INPUT_RULES.md#rule-matrix-composition-remote-edits-and-undo).
 
 It is not a value of the native `inputRules` option: emoji data stays out of the
 Rust core and the Wasm binary. Mount it next to any `inputRules` choice.
@@ -192,9 +197,15 @@ A separate block (`ui_locale_emoji.ts`, translated in all shipped catalogs):
   opens the menu, Enter inserts 😃 and one Undo restores `Hi :smi`; typing
   `:smile:` converts to 😄 and one Undo restores the literal; `:smi` typed inside
   an inline code run opens no menu.
-- Not yet run: real IME/dead-key input, screen readers and native emoji panels
-  (the OS emoji picker inserts through ordinary input and is unaffected), and a
-  shared-browser spec.
+- IME composition (Chromium CDP `Input.imeSetComposition`): the input-rule
+  matrix specs `experiments/{rich,shared}-browser/input-rules-ime.spec.mjs`
+  check that a composed `:smile:` or a composed closing `:` stays literal,
+  locally and on two shared writers. They also check that a peer's `:smile:`
+  never converts at the receiver, and that one Undo restores the literal
+  shortcode.
+- Not yet run: an OS input method or dead-key input, screen readers and native
+  emoji panels. The OS emoji picker inserts through ordinary input and is
+  unaffected.
 - The emoji names are unverified against Unicode's `emoji-test.txt`: they were
   hand-written for this subset, and only the RGI sequences are checked mechanically.
 - Rendering depends on the platform's emoji font; the subset avoids emoji newer

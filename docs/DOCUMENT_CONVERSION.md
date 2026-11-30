@@ -5,7 +5,9 @@ rich document into a Word (`.docx`) package in the page or in Node,
 `@breditor/interchange/docx-import` reads a `.docx` package back into a native
 clipboard transfer (see [DOCX import](#docx-import)), and
 `@breditor/interchange/epub` converts a document into an EPUB 3 publication (see
-[EPUB 3 export](#epub-3-export)). They add no
+[EPUB 3 export](#epub-3-export)). `@breditor/interchange/xml` writes the
+versioned XML export of the `xml-export` catalog case (see
+[Versioned XML export](#versioned-xml-export)). They add no
 document format, command, history family, saved setting or Rust capability, and
 nothing loads unless a host imports the entry point.
 
@@ -235,6 +237,21 @@ source text, URL or asset identifier is echoed.
   determinism and label-independent bookmark names, the entry/label bounds
   and loss counts, unchanged output without the option, and option
   validation before the document or images are read.
+- `packages/breditor-interchange/tests/docx_contents_xml.test.ts` re-checks the
+  contents field with a conforming, namespace-aware XML parser (jsdom's
+  `DOMParser`) instead of the test-only subset parser, for every `maxLevel`
+  from 1 to 6. Every `.xml`/`.rels` part must be well-formed. Field characters
+  must appear in document order as exactly begin, instruction, separate, end,
+  each alone in its run. The single `w:instrText` must be exactly
+  ` TOC \o "1-N" \h \z \u ` with `xml:space="preserve"` and one text node.
+  Headings and the title contain quotes, backslashes, field switches, `<`,
+  `&`, `]]>` and markup-like text, and none of it may leak into the
+  instruction. Each cached entry must hold one `_Toc` hyperlink with the
+  escaped label, and each entry style must exist. The field is deliberately
+  not wrapped in a `w:sdt` `docPartObj` content control. Word adds one when it
+  inserts a TOC from its gallery, but the field alone is a complete TOC that
+  Word, LibreOffice and other consumers update, so the test asserts that there
+  is none.
 - `experiments/rich-browser/docx-export.spec.mjs` exports the live Wasm-owned
   demo document in Chromium, Firefox and WebKit, validates the downloaded
   package structure, parses every part with the engine's own `DOMParser`,
@@ -381,9 +398,13 @@ The loss codes are the DOCX writer's vocabulary (`unsupported-element`,
 `unsupported-attribute`, `unsupported-style`, `style-approximation`,
 `unsafe-link`, `image-reference`, `image-format`, `block-structure`,
 `table-geometry`, `list-numbering`, `removed-content`) plus the interchange
-`image-alt` and `image-size`. Six import-only codes cover content that exists
+`image-alt` and `image-size`. Seven import-only codes cover content that exists
 only in a Word source: `tracked-change`, `comment`, `note`, `field`,
-`page-layout` and `nested-table`. As for export, losses are aggregated as
+`page-layout`, `nested-table` and `table-cell-style` (a cell `w:vAlign` other than
+`top`, or a `w:shd` fill other than `auto` or, on a cell that imports as a header
+cell, the export's own `F2F2F2` header shade: rich V4 cells have neither, see
+[RICH_TABLES.md](RICH_TABLES.md#cell-alignment-and-fill)). `table-cell-style` is
+also an HTML import code (cell `vertical-align`/`valign` and fills). As for export, losses are aggregated as
 `{code, count, effect:"loss"}` records sorted by code, and no source text, URL,
 part name or asset identifier is echoed.
 
@@ -551,3 +572,27 @@ entity as `data-mention-*` attributes, and collapsible sections stay native
 - No compression (STORE only, as for DOCX).
 - No WebP or SVG images. They are EPUB core media types, but this slice admits
   only the raster signatures the DOCX writer already sniffs.
+
+## Versioned XML export
+
+`@breditor/interchange/xml` closes the "versioned XML export" part of the
+`document-conversion` acceptance and the `xml-export@1` catalog case. It is
+specified in [XML_EXPORT.md](XML_EXPORT.md). In summary:
+
+- A generic, namespaced node vocabulary (`urn:breditor:interchange:xml:1` for
+  the clipboard projection, `urn:breditor:interchange:document-xml:1` for a
+  source-bound Document V2 snapshot) with `version="1"` on the root. Native
+  block, format, atom, table, list and extension names are attribute values,
+  and every property is one canonical JSON value. The export is lossless for
+  the model, and extension content is exported like built-in content.
+- Published W3C XML Schemas in `packages/breditor-interchange/schema/`.
+- XML 1.0 escaping for all five metacharacters and for tab, LF and CR. Text
+  characters XML 1.0 cannot carry (most C0 controls, unpaired surrogates,
+  U+FFFE, U+FFFF) become U+FFFD and are reported as `removed-content`.
+  Property JSON escapes them, so properties lose nothing. No DTD, CDATA or
+  comment is ever written.
+- Byte-stable output: no insignificant whitespace, fixed attribute order,
+  properties sorted by name, canonical JSON with object keys in native Unicode
+  code-point order, and no timestamps. Checked-in
+  golden fixtures pin the bytes, and the catalog test validates them against
+  the XSDs with `xmllint`.

@@ -1,0 +1,38 @@
+// @vitest-environment jsdom
+import {afterEach,describe,expect,it,vi} from "vitest";
+import {mountRichSearchPanel} from "../../breditor-experimental-rich-content/src/search_panel.js";
+import type {RichSearchQuery} from "../../breditor-experimental-rich-content/src/core.js";
+
+const settle=async()=>{for(let n=0;n<20;n++)await Promise.resolve();};
+function host(){
+ const surface=document.createElement("div"),root=document.createElement("div");document.body.append(surface,root);
+ const queries:RichSearchQuery[]=[];
+ const results={metadata:()=>({count:"0"}),navigate:()=>null,dispose:vi.fn()};
+ const value={surface,searchState:()=>({revision:"1",closed:false,busy:false,composing:false,available:true,readOnly:false,canReplace:true}),subscribeSearch:()=>()=>{},
+  findText:(query:RichSearchQuery)=>{queries.push(JSON.parse(JSON.stringify(query)) as RichSearchQuery);return results;},
+  checkSearchResults:()=>{},selectSearchMatch:async()=>{},replaceSearchOne:async()=>{},replaceSearchAll:async()=>{},focus:()=>{}};
+ return {root,value,queries};
+}
+afterEach(()=>{document.body.replaceChildren();});
+
+describe("search panel Unicode equivalence",()=>{
+ it("submits canonical equivalence for literal queries only",async()=>{
+  const {root,value,queries}=host();
+  const panel=mountRichSearchPanel(root,value as never,{initialQuery:{pattern:"café",mode:"literal",caseSensitive:false,wholeWords:false,unicode:"canonical"},decorations:false,debounceMs:0});
+  await settle();
+  expect(queries.at(-1)).toEqual({pattern:"café",mode:"literal",caseSensitive:false,wholeWords:false,unicode:"canonical"});
+  const regex=root.querySelector<HTMLInputElement>('[data-search-field="regex"]')!;regex.checked=true;regex.dispatchEvent(new Event("change",{bubbles:true}));
+  await settle();
+  expect(queries.at(-1)).toEqual({pattern:"café",mode:"regex",caseSensitive:false,wholeWords:false});
+  panel.dispose();
+ });
+ it("keeps exact matching by default and rejects unknown policies",async()=>{
+  const {root,value,queries}=host();
+  const panel=mountRichSearchPanel(root,value as never,{initialQuery:{pattern:"a",mode:"literal",caseSensitive:true,wholeWords:false},decorations:false,debounceMs:0});
+  await settle();
+  expect(queries.at(-1)).toEqual({pattern:"a",mode:"literal",caseSensitive:true,wholeWords:false});
+  panel.dispose();
+  const other=host();
+  expect(()=>mountRichSearchPanel(other.root,other.value as never,{initialQuery:{pattern:"a",mode:"literal",caseSensitive:true,wholeWords:false,unicode:"nfkc" as never},decorations:false})).toThrow(TypeError);
+ });
+});

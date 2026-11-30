@@ -1,5 +1,5 @@
 import {generate,lexer,parse,type Declaration} from "css-tree";
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {Budget,boundedBytes} from "./budget.js";
 import {attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
@@ -77,7 +77,9 @@ export function declarationValues({property,value}:Declaration): Array<[string,s
 }
 /** Parse CSS as inert data. Only individually recognized bounded values enter native literals. */
 export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):Map<string,string> {
-  const raw=attribute(node,"style");if(!raw)return new Map();if(raw.length>limits.styleBytes||bytes(raw)>limits.styleBytes)fail("resource-limit");
+  const raw=attribute(node,"style");if(!raw)return new Map();
+  // `htmlTree` already drops oversized style attributes; this guards trees built elsewhere.
+  if(boundedBytes(raw,b.html.styleAttributeBytes)>b.html.styleAttributeBytes){b.truncated("styleAttributeBytes");return new Map();}
   const values=new Map<string,{value:string;important:boolean}>();
   try{
     const tree=parse(raw,{context:"declarationList",positions:false,onParseError(){b.loss("unsupported-style");}});
@@ -92,6 +94,16 @@ export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):M
   for(const [key,value]of values)if(value.important)important?.add(key);
   return new Map([...values].map(([key,v])=>[key,v.value]));
 }
+/**
+ * Table structure. Rich V4 tables have no cell vertical alignment or fill (docs/RICH_TABLES.md): on these
+ * elements `vertical-align`/`valign` describe the cell box, never a sub/superscript run, and anything but
+ * `top` (how Breditor lays cells out) reports `table-cell-style`. A CSS cell/row/table background keeps the
+ * established approximation, a text highlight over the cell's runs, and reports `table-cell-style` too. The
+ * legacy `bgcolor` attribute is reported and dropped: layout tables in email and newsletter HTML set it on
+ * every table, and a highlight on every run would paint boxes (for example white ones in dark mode).
+ */
+export const tableStructure:ReadonlySet<string>=new Set(["table","thead","tbody","tfoot","tr","td","th"]);
+const cellVerticalAlign:ReadonlySet<string>=new Set(["top","middle","bottom","baseline"]);
 const olListStyles:ReadonlySet<string>=new Set(["lower-alpha","lower-latin","upper-alpha","upper-latin","lower-roman","upper-roman"]);
 const align:Readonly<Record<string,number>>={start:1,center:2,end:3,justify:4,left:5,right:6};
 const direction:Readonly<Record<string,number>>={ltr:1,rtl:2,auto:3};
@@ -112,11 +124,21 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   if(node.tagName==="a"){
     const target=attribute(node,"target")?.toLowerCase(),newWindow=target==="_blank",rel=(attribute(node,"rel")??"").toLowerCase().split(/\s+/).filter(Boolean);
     if(target!==undefined&&!['_blank','_self'].includes(target)||rel.some(v=>!['noopener','noreferrer'].includes(v))||rel.includes("noreferrer")&&!newWindow)b.loss("unsupported-attribute");
-    const raw=attribute(node,"href");if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
+    const raw=attribute(node,"href");
+    // URL length is a truncating limit, reported apart from scheme policy (`unsafe-link`).
+    if(raw!==undefined&&boundedBytes(raw,b.html.urlBytes)>b.html.urlBytes){remove("link");b.truncated("urlBytes");}
+    else if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
   }
-  const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir");
+  const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir")?.trim().toLowerCase();
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
   if(rawDir){if(typeof direction[rawDir]==="number")state.layout["breditor/block-direction"]=direction[rawDir];else b.loss("unsupported-attribute");}
+  const table=tableStructure.has(node.tagName);
+  if(table){
+    // Presentational hints lose to any CSS for the same property.
+    const valign=attribute(node,"valign")?.trim().toLowerCase(),bgcolor=attribute(node,"bgcolor")?.trim();
+    if(valign!==undefined&&!css.has("vertical-align")){if(!cellVerticalAlign.has(valign))b.loss("unsupported-attribute");else if(valign!=="top")b.loss("table-cell-style");}
+    if(bgcolor!==undefined&&!css.has("background-color"))b.loss(rgb(bgcolor)===null?"unsupported-attribute":"table-cell-style");
+  }
   const centered=node.tagName==="center";
   if(centered)state.layout["breditor/block-align"]=align["center"]!;
   let decorationLoss=false;
@@ -126,7 +148,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Font longhands override the element's intrinsic emphasis and weight.
       if(name==="font-weight"&&!parent.formats.has("breditor/strong"))remove("strong");
       if(name==="font-style"&&!parent.formats.has("breditor-inline/italic"))remove("italic");
-      if(name==="vertical-align")script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
+      if(name==="vertical-align"&&!table)script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
       if(centered&&name==="text-align"){
         const inherited=parent.layout["breditor/block-align"];
         if(inherited===undefined)delete state.layout["breditor/block-align"];
@@ -139,6 +161,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Initial/no-op values Office and Docs write on every run are not presentation loss.
       case "font-variant":case "font-stretch":if(value!=="normal")b.loss("unsupported-style");break;
       case "vertical-align":
+        if(table){if(value!=="top")b.loss("table-cell-style");break;}
         // `initial`/`unset` compute to `baseline` (vertical-align is not inherited).
         if(!script(value==="initial"||value==="unset"?"baseline":value))b.loss("unsupported-style");break;
       case "list-style-type":
@@ -161,7 +184,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
         break;
       }
       // Transparent paints nothing; an inherited highlight still shows through, so keep it.
-      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
+      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&table)b.loss("table-cell-style");else if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
       case "font-size":{
         const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):NaN;
         if(pixels>=8&&pixels<=96){if(!Number.isInteger(pixels))b.loss("style-approximation");set("text-size",{"breditor-inline/pixels":Math.round(pixels)});}else b.loss("unsupported-style");break;
@@ -186,5 +209,9 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     }
   }
   if(decorationLoss)b.loss("unsupported-style");
+  // Browsers add a nested element's shift to its ancestor's, so a reset or contradictory script inside
+  // a raised/lowered run still draws offset; the single-script run approximates it.
+  const shift=(f:Map<string,Literal>)=>f.has("breditor-inline/superscript")?"super":f.has("breditor-inline/subscript")?"sub":"";
+  const outer=shift(parent.formats);if(outer!==""&&shift(state.formats)!==outer)b.loss("style-approximation");
   return state;
 }

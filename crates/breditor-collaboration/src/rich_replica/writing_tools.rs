@@ -16,7 +16,11 @@ impl RichReplica {
         observed: &SharedObservation,
     ) -> Result<RichWritingTools, Error> {
         self.check(observed)?;
-        inspect_rich_writing_tools(self.document()).map_err(|error| match error {
+        match self.writing_index.try_lock() {
+            Ok(mut index) => index.inspect(self.document()),
+            Err(_) => inspect_rich_writing_tools(self.document()),
+        }
+        .map_err(|error| match error {
             RichWritingError::DocumentLimit => Error::Limit("writing tools document budget"),
             RichWritingError::Invariant => Error::Contract("writing tools admitted document"),
         })

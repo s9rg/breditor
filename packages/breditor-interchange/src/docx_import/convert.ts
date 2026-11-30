@@ -6,6 +6,7 @@
  */
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
+import {bulletMarker,bulletMarkerOfGlyph} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
 import {canonicalLanguageTagV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
@@ -17,8 +18,19 @@ import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,ty
 
 const W=NS.w;
 /** Interchange/DOCX-export codes plus import-only codes for review state and page furniture. */
-export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout"|"nested-table";
+export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout"|"nested-table"|"table-cell-style";
 export interface DocxImportLoss {readonly code:DocxImportLossCode;readonly count:number;readonly effect:"loss"}
+/**
+ * Rich V4 table cells have no vertical alignment or fill (docs/RICH_TABLES.md). Top alignment (Word's
+ * default, how Breditor lays cells out), no fill, and the export's own light header shade on a cell that
+ * imports as a header cell are not losses.
+ */
+function cellPresentationLost(tcPr:XmlElement|undefined,header:boolean):boolean {
+  const vAlign=wAttr(child(tcPr,W,"vAlign"),"val"),fill=wAttr(child(tcPr,W,"shd"),"fill")?.toUpperCase();
+  return vAlign!==undefined&&vAlign!=="top"||fill!==undefined&&fill!=="AUTO"&&!(header&&fill===breditorHeaderShade);
+}
+/** The fill `@breditor/interchange/docx` writes on header cells. */
+const breditorHeaderShade="F2F2F2";
 export class ImportLosses {
   #map=new Map<DocxImportLossCode,number>();
   add(code:DocxImportLossCode,count=1):void{this.#map.set(code,(this.#map.get(code)??0)+count);}
@@ -550,6 +562,8 @@ export class DocxConverter {
       for(const tc of cellsOf(row)){
         const tcPr=child(tc,W,"tcPr");
         if(child(tcPr,W,"cellIns")||child(tcPr,W,"cellDel")||child(tcPr,W,"cellMerge")||child(tcPr,W,"tcPrChange"))this.#tracked(true);
+        // After the leading-row update above, `headerOpen` means this row imports as header cells.
+        if(cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
         const span=Math.max(1,intAttr(child(tcPr,W,"gridSpan"),"val")??1),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
         if(c+span>limits.columns)fail("resource-limit");
         const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));
@@ -653,6 +667,8 @@ export class DocxConverter {
         if(parent&&info.ilvl>parent.level+1||!parent&&info.ilvl>0)this.losses.add("block-structure");
         const props:Record<string,unknown>={};
         if(shape.numberingLoss)this.losses.add("list-numbering");
+        // No rich language stores a bullet style: only the default glyph of the list's depth (•, ◦, ▪ cycling) is exact.
+        else if(shape.kind==="breditor/bullet-list"&&bulletMarkerOfGlyph(info.resolved.level.text)!==bulletMarker(stack.length))this.losses.add("list-numbering");
         if(shape.ordered){
           let start=number!;if(start<1){this.losses.add("list-numbering");start=1;}
           props["breditor/start"]=start;if(shape.style!==undefined)props["breditor/list-style"]=shape.style;

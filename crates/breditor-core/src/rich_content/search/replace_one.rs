@@ -12,5 +12,10 @@ pub fn plan_rich_search_replace_one(
     if index >= results.matches().len() {
         return Err(RichSearchError::Index);
     }
-    super::replacement_plan::build(results, std::iter::once(index), replacement)
+    super::replacement_plan::build(
+        results,
+        std::iter::once(index),
+        replacement,
+        super::replacement_plan::ProtectedHits::Refuse,
+    )
 }
