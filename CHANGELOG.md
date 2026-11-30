@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared `move_block` now enforces the list/task-item **lead-line rule** that the
+  local `moveBlock` already enforces: a live move that would leave a list or task item
+  without a leading paragraph or heading is refused with nothing published. Every
+  `move_block` refusal is now a typed `MoveBlockError` (`unknown_block`, `cyclic`,
+  `invalid_target`, `item_lead`, `grammar`) instead of an untyped contract violation, and
+  the shared block drag handle reports it as `onReject({reason: "native", native})`. Each
+  step of a batch is admitted on its own, as in the local command group. Remote merges
+  and journal replay are not re-judged: concurrent valid moves that together strip an
+  item converge on its projected fallback lead paragraph. No format change. See
+  [docs/SHARED_BLOCK_DRAG.md](docs/SHARED_BLOCK_DRAG.md#native-admission).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own
