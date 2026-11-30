@@ -28,6 +28,9 @@ npm run dev:example --workspace @breditor/example-vanilla
 
 `npm run test:examples:frameworks` builds everything and runs the Playwright smoke
 spec in `tests/framework-examples`. Type-check with
-`npm run typecheck:examples:frameworks`. The examples define no default `build` or
+`npm run typecheck:examples:frameworks`. `npm run verify:release` (the release gate the
+candidate qualification workflow runs) includes all three as the
+`framework-examples-build`, `framework-examples-types` and `framework-examples-smoke`
+checks. The examples define no default `build` or
 `typecheck` script, so the root `npm run build` and `npm run typecheck` do not need
 the candidate runtime.

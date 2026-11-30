@@ -22,7 +22,8 @@ test("the plan covers each release boundary in a safe build order", () => {
     "wasm-target-tests", "package-consumers", "typescript-tests", "diagnostics-tests", "rich-browser-build", "typescript-types",
     "browser-test-types", "demo-test-types", "wasm-abi",
     "demo-production", "production-size", "browser-matrix", "demo-matrix",
-    "csp-test-types", "csp-runtimes", "csp-build", "csp-matrix", "diff-whitespace",
+    "csp-test-types", "csp-runtimes", "csp-build", "csp-matrix",
+    "framework-examples-build", "framework-examples-types", "framework-examples-smoke", "diff-whitespace",
   ]);
   assert.equal(checks.find(check => check.id === "demo-matrix").env.BREDITOR_RELEASE_DEMO_PREVIEW, "1");
   for (const id of ["rust-lint", "rust-tests", "rust-docs"]) {
@@ -31,6 +32,22 @@ test("the plan covers each release boundary in a safe build order", () => {
   assert.ok(Object.isFrozen(checks));
   assert.ok(checks.every((check) => Object.isFrozen(check) && Object.isFrozen(check.args)));
   assert.equal(checks.some((check) => check.args.some((arg) => /^(publish|push|tag|install|ci)$/.test(arg))), false);
+});
+
+test("the framework examples run their documented build, type and smoke checks after the CSP build", () => {
+  const checks = releaseChecks({});
+  const {scripts} = JSON.parse(readFileSync(join(repository, "package.json"), "utf8"));
+  const ids = checks.map(({ id }) => id);
+  assert.deepEqual(checks.find(check => check.id === "framework-examples-build").args, ["run", "build:examples:frameworks"]);
+  assert.deepEqual(checks.find(check => check.id === "framework-examples-types").args, ["run", "typecheck:examples:frameworks"]);
+  assert.ok(scripts["build:examples:frameworks"] && scripts["typecheck:examples:frameworks"]);
+  const smoke = checks.find(check => check.id === "framework-examples-smoke");
+  assert.equal(smoke.command, process.execPath);
+  assert.deepEqual(smoke.args, [join(repository, "node_modules/@playwright/test/cli.js"), "test", "-c", "playwright.framework-examples.config.ts"]);
+  // The editor build inside build:examples:frameworks imports the collaboration package csp-build compiles.
+  assert.ok(ids.indexOf("csp-build") < ids.indexOf("framework-examples-build"));
+  assert.ok(ids.indexOf("framework-examples-build") < ids.indexOf("framework-examples-types"));
+  assert.ok(ids.indexOf("framework-examples-types") < ids.indexOf("framework-examples-smoke"));
 });
 
 test("executable overrides remain one argv item and docs retain strict warnings", () => {
