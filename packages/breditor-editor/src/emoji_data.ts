@@ -3,9 +3,10 @@
  * nothing else in the SDK imports this module, so hosts that do not import it ship none of its bytes.
  *
  * Data: a hand-picked subset of 1,228 commonly used, fully qualified RGI emoji introduced in Emoji 12.1
- * or earlier (for broad font coverage), grouped by the Unicode emoji groups. Names are the English CLDR short
- * names as published in the Unicode emoji data files for Emoji 15.1 (`emoji-test.txt`), which are
- * © Unicode, Inc. and distributed under the Unicode License v3 (https://www.unicode.org/license.txt).
+ * or earlier (for broad font coverage), grouped by the Unicode emoji groups. Names are intended to be the
+ * English CLDR short names of the Unicode emoji data files for Emoji 15.1 (`emoji-test.txt`, © Unicode, Inc.,
+ * Unicode License v3, https://www.unicode.org/license.txt); they were hand-written for this subset and are
+ * unverified against that file (only the RGI sequences are checked mechanically).
  * The selection, the extra shortcodes and the search keywords are original to Breditor (MIT OR Apache-2.0).
  * `tone` marks sequences that accept one Fitzpatrick skin-tone modifier after their first code point.
  *

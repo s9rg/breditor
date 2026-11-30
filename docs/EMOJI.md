@@ -52,7 +52,7 @@ do not import it ship none of its bytes. It is 32,428 bytes of JavaScript
   `food-drink`, `travel-places`, `activities`, `objects`, `symbols`, `flags`;
   component and most country flags are omitted). A test checks every entry and
   every skin-toned variant against `\p{RGI_Emoji}`.
-- **Names.** English CLDR short names as published in the Unicode emoji data
+- **Names.** Intended to be the English CLDR short names of the Unicode emoji data
   files for Emoji 15.1 (`emoji-test.txt`), © Unicode, Inc., distributed under the
   [Unicode License v3](https://www.unicode.org/license.txt). No GPL or
   proprietary emoji dataset was used. The names were hand-written for this
