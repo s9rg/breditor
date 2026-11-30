@@ -145,6 +145,95 @@ its exact target as `<url>` when that re-parses identically and escapes `://` in
 plain text, so export and reimport, with or without the option, are exact. See
 the [package guide](../packages/breditor-interchange/README.md#opt-in-gfm-autolink-literals).
 
+### Markdown contents section
+
+Breditor has no table-of-contents block in the document model. A contents
+list is generated navigation, declared by an export option, as with the
+static HTML `tableOfContents` option and the DOCX `contents` option
+([Document conversion](DOCUMENT_CONVERSION.md#table-of-contents-opt-in)).
+`exportMarkdown(json, {contents})` adds one to Markdown:
+
+```js
+const result = adapter.exportMarkdown(clipboardJson, {
+  contents: {title: 'Contents', minLevel: 2, maxLevel: 3}, // or `true`
+});
+```
+
+`title` defaults to "Table of contents" (1–256 characters, no controls,
+trimmed). `minLevel`/`maxLevel` default to 1 and 6, and `position` may only be
+`"start"`. A malformed value (an unknown key, a level outside 1–6,
+`minLevel > maxLevel`, a blank or over-long title) fails with
+`unsupported-content` before the source is read. Omitting the option or
+passing `false` leaves the output unchanged, byte for byte.
+
+The section comes before the content. It is the title as a plain paragraph,
+then a `*` bullet list with one `[label](#id)` link per heading in the level
+range. The title is not a heading, so it never shifts heading ids and is not
+listed again after a reimport. The `*` marker keeps the list separate from a
+leading `-` list in the body. A deeper heading nests one step under the
+nearest shallower listed heading, however many levels it skips (the static
+HTML and EPUB nesting). Heading selection and labels follow the static HTML
+contents. Headings are taken in document order, including headings inside
+quotes, lists, sections and table cells. Labels are the heading's direct text,
+trimmed, bounded to 512 UTF-16 units (`…` marks a cut), and "Untitled
+heading" when empty. Labels are escaped plain text, so inline formatting,
+links and code spans are not repeated in the list. At most 512 entries are
+listed. With no heading in range, nothing is added.
+
+The Markdown has no heading ids of its own. Each link targets the id that
+GFM renderers generate for the heading. GitHub does this, and so do pipelines
+built on `github-slugger` (remark/rehype, MDX, Docusaurus) and markdown-it-anchor
+with a GitHub slugify. The slug algorithm (`GithubSlugger` in
+`src/markdown_contents.ts`) is:
+
+1. Take the heading's rendered text: the text of all its runs, including
+   emphasis, link text (not the URL) and code span content, plus a footnote
+   marker's number, because GFM renders `[^1]` as `1` inside the heading.
+2. Lowercase it.
+3. Delete every character that is not a letter (`\p{L}`), mark (`\p{M}`),
+   decimal digit (`\p{Nd}`), connector punctuation (`\p{Pc}`, e.g. `_`), `-`
+   or a space. This is GitHub's `[^\p{Word}\- ]`. Unicode letters stay
+   (`Café déjà vu` → `café-déjà-vu`, `日本語` → `日本語`). Punctuation,
+   symbols and emoji go (`C++ & C#` → `c--c`, `🎉 Party!` → `-party`).
+4. Replace each space with `-`. Runs of spaces are not collapsed.
+5. De-duplicate across all Markdown headings in the document, listed or not:
+   the second `Notes` is `notes-1`, the third `notes-2`. A suffix that another
+   heading already produced is skipped, as `github-slugger` does: `Intro`,
+   `Intro`, `Intro-1` give `intro`, `intro-1`, `intro-1-1`.
+
+Link destinations hold the raw id. CommonMark renderers percent-encode
+non-ASCII characters in `href`, and browsers match the decoded fragment.
+GitHub prefixes generated ids with `user-content-` and resolves plain
+`#id` links to them.
+
+Some entries cannot be linked portably:
+
+- A heading that export keeps as HTML (empty or whitespace-only text, rich
+  formatting, a bookmark, a table-cell heading inside an HTML table) gets no
+  generated id. Raw HTML headings are not slugged and do not count for
+  de-duplication. With a V4 bookmark owner, a bookmarked heading's HTML
+  carries `id="bm-<name>"`, and its entry links to `#bm-<name>`.
+- A heading whose slug is empty (only emoji or symbols) has no usable
+  fragment.
+
+Those entries are listed as plain, unlinked text and each reports
+`markdown-feature`. A renderer that slugs differently (for example GitLab's
+own renderer, which collapses repeated hyphens, or a site with custom
+slugify) may need its own ids. In that case, leave the option off and let
+the renderer build its contents.
+
+**Import does not detect contents.** `importMarkdown` reads a generated
+section back as what it is: a paragraph and a nested bullet list. Nothing
+recognizes or rebuilds a contents block, so a hand-written list of links is
+never mistaken for one, and a document never gains a contents block it did
+not have. The `#id` links follow the ordinary rules. A V4 bookmark owner keeps
+ids in the ASCII bookmark grammar (`#intro`) as internal links, which stay
+unresolved because imported headings have no bookmarks. Every other fragment
+link (all fragment links for other owners, and non-ASCII ids such as
+`#café` for V4 owners) is dropped. Its text is kept and the link reports
+`unsafe-link`. To regenerate the section after
+editing, delete the imported list and export with `contents` again.
+
 HTML inline fragments retain text scope; explicit blocks use flow. Hosts may
 request flow or grid admission explicitly, but native kind/shape checks still
 reject incompatible content. HTML merged cells use relative, complete,

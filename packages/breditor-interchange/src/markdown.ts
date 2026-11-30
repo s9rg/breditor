@@ -1,13 +1,14 @@
 import MarkdownIt,{type Token} from "markdown-it";
 import {Budget,bytes,fail,limits,sourceWithinBudget} from "./budget.js";
 import {HtmlExport,imageLink} from "./html_export.js";
-import {hasInternalLink} from "./bookmark.js";
+import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
+import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
 const literalStarts:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_open","strong_open","s_open"]);
 const literalEnds:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_close","strong_close","s_close"]);
@@ -223,12 +224,14 @@ const alignMarkers:Readonly<Record<string,string>>={none:"---",5:":---",2:":---:
 const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}>`;
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */
 const htmlBlock=(html:string)=>html.replace(/\n(?=[ \t]*\n)/g,"&#10;");
-/** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification). */
-function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string):string {
+/** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification).
+ * `text` (optional) observes each run's text before its marker, in output order. */
+function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string,text?:(run:string)=>void):string {
   const literal=(n:Node|undefined)=>n?.kind==="text"?n.formats.find(f=>f.type===footnoteFormat):undefined;
   return nodes.map((n,index)=>{
     const note=marker&&literal(n),after=note&&JSON.stringify(literal(nodes[index+1]))!==JSON.stringify(note)?footnoteOf(note):undefined;
-    return markdownRun(n,b)+(after?marker!(after):"");
+    const run=markdownRun(n,b);if(n.kind==="text")text?.(n.text);
+    return run+(after?marker!(after):"");
   }).join("");
 }
 function markdownRun(n:Node,b:Budget):string {
@@ -251,10 +254,42 @@ function markdownRun(n:Node,b:Budget):string {
     return value;
   }).join("");
 }
-export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false):string {
+/**
+ * Opt-in contents section: a title paragraph and a nested list of links to the ids a GFM renderer
+ * generates for the headings written as Markdown (`markdown`, in document order, with their rendered
+ * text). A heading kept as HTML gets no generated id: it links to its V4 bookmark id when it has one
+ * and is otherwise listed as plain text (`markdown-feature`). Empty when no heading is in range.
+ */
+function contentsSection(nodes:readonly Node[],markdown:ReadonlyMap<Element,string>,options:ResolvedMarkdownContents,bookmarks:boolean,b:Budget):string {
+  // Every Markdown heading takes part in de-duplication, listed or not.
+  const slugger=new GithubSlugger(),slugs=new Map<Element,string>();
+  for(const [heading,text] of markdown)slugs.set(heading,slugger.slug(text));
+  const lines:string[]=[],open:number[]=[];
+  const visit=(n:Node,depth:number):void=>{
+    if(depth>limits.depth)fail("resource-limit");if(n.kind!=="element")return;
+    const headingLevel=Number(property(n,"level"));
+    if(n.type==="breditor/heading"&&headingLevel>=options.minLevel&&headingLevel<=options.maxLevel&&lines.length<markdownContentsLimits.entries){
+      // A deeper heading nests one step under the nearest shallower listed one, however deep it is.
+      while(open.length&&open.at(-1)!>=headingLevel)open.pop();
+      const label=escape(markdownContentsLabel(n.children.map(c=>c.kind==="text"?c.text:"")).replace(/[\t\n\r]/g," "));
+      const slug=slugs.get(n),name=property(n,"bookmark");
+      // An empty id (an emoji-only heading) cannot be linked portably.
+      const target=slug?`#${slug}`:slug===undefined&&bookmarks&&isBookmarkName(name)?`#${bookmarkIdPrefix}${name}`:undefined;
+      if(!target)b.loss("markdown-feature");
+      lines.push(`${"  ".repeat(open.length)}* ${target?`[${label}](${target})`:label}`);
+      open.push(headingLevel);
+    }
+    for(const child of n.children)visit(child,depth+1);
+  };
+  for(const n of nodes)visit(n,0);
+  return lines.length?`${escape(options.title)}\n\n${lines.join("\n")}`:"";
+}
+export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents):string {
   const html=new HtmlExport(b,options,bookmarks);
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   const marker=(footnote:Footnote)=>`[^${html.noteNumber(footnote)}]`;
+  // Headings written as Markdown, with the text a renderer derives their id from (a footnote marker renders as its number).
+  const markdownHeadings=new Map<Element,string>();
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
   const sequence=(items:readonly Node[],depth:number):string=>{
     let last="",flip=false;
@@ -267,7 +302,11 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       if(bookmarks&&hasInternalLink(n.children))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
-      const inline=inlineMarkdown(n.children,b,marker);return n.type==="breditor/heading"?`${"#".repeat(Number(property(n,"level")))} ${inline}`:inline;
+      if(n.type!=="breditor/heading")return inlineMarkdown(n.children,b,marker);
+      let text="";
+      const inline=inlineMarkdown(n.children,b,footnote=>{const value=marker(footnote);text+=value.slice(2,-1);return value;},run=>{text+=run;});
+      markdownHeadings.set(n,text);
+      return `${"#".repeat(Number(property(n,"level")))} ${inline}`;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
     if(n.type==="breditor/code-block"){
@@ -307,6 +346,6 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     }
     return fallback();
   };
-  const body=sequence(nodes,0),notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  const content=sequence(nodes,0),section=contents?contentsSection(nodes,markdownHeadings,contents,bookmarks,b):"",body=section&&content?`${section}\n\n${content}`:section||content,notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
   const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }

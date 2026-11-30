@@ -40,6 +40,17 @@ if (result.ok) {
 Rust, and return an escaped foreign string. All four return a closed
 `InterchangeResult`; errors and notices never echo source content.
 
+`exportMarkdown(json, {contents: true})` (or `{title, minLevel, maxLevel,
+position: "start"}`) adds a contents section at the start. It is a title
+paragraph and a nested `*` list of `[label](#id)` links to the heading ids that
+GitHub-compatible renderers generate (lowercase, punctuation and emoji
+removed, Unicode letters kept, spaces → `-`, duplicates `-1`, `-2`, …). It
+uses the static HTML contents' labels and 512-entry bound
+(`markdownContentsLimits`). Entries that cannot be linked are plain text and
+report `markdown-feature`. Invalid options fail with `unsupported-content`.
+`importMarkdown` reads the section back as an ordinary paragraph and list.
+See [Markdown contents section](../../docs/RICH_INTERCHANGE.md#markdown-contents-section).
+
 HTML inline fragments retain native `text` scope. Explicit block markup produces
 `flow`. Import options `{kind: "flow"}` or `{kind: "grid"}` let the host select
 a target policy; Rust still rejects an incompatible shape. Grid conversion does
