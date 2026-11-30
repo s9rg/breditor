@@ -1,8 +1,8 @@
-import {createLocalProfile,openLocalEditor,type LocalEditor,type LocalInitial} from "@breditor/editor";
+import {createLocalProfile,mountLocalEditor,isLocalEditorMountAbort,type LocalEditor,type LocalEditorMount,type LocalInitial} from "@breditor/editor";
 
-// A dependency-free host: one owner per host element, an AbortController per opening,
-// a serial lane so a new opening never races the cleanup of a cancelled one, and an
-// exact checkpoint carried across close/open so content and Undo/Redo survive.
+// A dependency-free host around `mountLocalEditor`: one mount handle per opening. The handle
+// owns cancellation, the late-owner check and serialized reopening on the same host, so this
+// page only carries an exact checkpoint across close/open to keep content and Undo/Redo.
 const element=<T extends HTMLElement>(selector:string):T=>{
  const found=document.querySelector<T>(selector);
  if(found===null)throw new Error(`Missing ${selector}`);
@@ -16,7 +16,7 @@ const demo={ready:0,changes:0,errors:[] as string[],editor:null as LocalEditor|n
 declare global {interface Window {vanillaDemo:typeof demo}}
 window.vanillaDemo=demo;
 
-let controller:AbortController|null=null,checkpoint:string|null=null,lane:Promise<void>=Promise.resolve();
+let mount:LocalEditorMount|null=null,checkpoint:string|null=null;
 
 /** Seed document built for the exact compiled schema, so Rust admits it unchanged. */
 async function seedDocument():Promise<string>{
@@ -34,41 +34,62 @@ function setStatus(value:string):void{
  openButton.disabled=value==="Ready"||value==="Starting";closeButton.disabled=value==="Closed"||value==="Failed";
 }
 
+/** The seed loads the Wasm profile, so it belongs to the opening path: a failure shows "Failed". */
+let seed:Promise<string>|null=null;
+function loadSeed():Promise<string>{
+ if(seed===null){const loading=seedDocument();seed=loading;loading.catch(()=>{if(seed===loading)seed=null;});}// Retry after a failure.
+ return seed;
+}
+/** The opening that is still preparing its initial document (before a mount exists). */
+let preparing:object|null=null;
+
 function open():void{
- if(controller!==null||demo.editor!==null)return;
- const current=new AbortController();controller=current;setStatus("Starting");
- lane=lane.then(async()=>{
-  try{
-   const initial:LocalInitial=checkpoint!==null?{kind:"checkpoint",checkpointJson:checkpoint}:{kind:"document",documentJson:await seedDocument()};
-   current.signal.throwIfAborted();
-   const policy=readOnly.checked;
-   const editor=await openLocalEditor({host,initial,label:"Document",readOnly:policy,signal:current.signal,
-    onChange:()=>{demo.changes+=1;changes.value=String(demo.changes);},
-    onError:report});
-   if(current.signal.aborted){editor.dispose();return;}// Late resolution after close().
-   if(readOnly.checked!==policy)editor.setReadOnly(readOnly.checked);// Policy changed during startup.
-   demo.editor=editor;checkpoint=null;controller=null;demo.ready+=1;setStatus("Ready");
-  }catch(error){
-   if(current.signal.aborted)return;// Cancellation is not a failure.
-   controller=null;setStatus("Failed");report(error);
-  }
+ if(mount!==null||preparing!==null)return;
+ const token={},saved=checkpoint;preparing=token;setStatus("Starting");
+ const initial:Promise<LocalInitial>=saved!==null?Promise.resolve({kind:"checkpoint",checkpointJson:saved}):loadSeed().then(documentJson=>({kind:"document",documentJson}));
+ initial.then(value=>{
+  if(preparing!==token)return;// close() while the seed was loading.
+  preparing=null;mountWith(value);
+ },(error:unknown)=>{
+  if(preparing!==token)return;
+  preparing=null;setStatus("Failed");report(error);
+ });
+}
+
+function mountWith(initial:LocalInitial):void{
+ // Mounting right after a close() is safe: the new mount waits for the cancelled opening.
+ const current=mountLocalEditor(host,{initial,label:"Document",readOnly:readOnly.checked,
+  onChange:()=>{demo.changes+=1;changes.value=String(demo.changes);},
+  onError:report});
+ mount=current;
+ // Every chain derived from ready handles rejection and filters cancellation.
+ current.ready.then(editor=>{
+  if(mount!==current)return;// Closed in the same turn the owner became ready.
+  demo.editor=editor;checkpoint=null;demo.ready+=1;setStatus("Ready");
+ },(error:unknown)=>{
+  if(isLocalEditorMountAbort(error))return;// close() before readiness is not a failure.
+  if(mount===current)mount=null;
+  setStatus("Failed");report(error);
  });
 }
 
 function close():void{
- controller?.abort();controller=null;
- const editor=demo.editor;demo.editor=null;
- if(editor!==null){checkpoint=editor.checkpointJson();editor.dispose();}// dispose() is idempotent.
+ preparing=null;
+ const current=mount;mount=null;demo.editor=null;
+ const editor=current?.editor;
+ if(editor)checkpoint=editor.checkpointJson();// destroy() saves nothing by itself.
+ current?.destroy();// Synchronous and idempotent: aborts a pending opening or disposes the owner.
  setStatus("Closed");
 }
 
+// Live while starting too: a pending mount applies the newest value once it is ready.
 readOnly.addEventListener("change",()=>{
- try{demo.editor?.setReadOnly(readOnly.checked);}catch(error){report(error);}
+ try{mount?.update({readOnly:readOnly.checked});}catch(error){report(error);}
 });
 openButton.addEventListener("click",open);
 closeButton.addEventListener("click",close);
 // Close and reopen in one task: the pending or live owner is cancelled first, then the
-// new opening waits on the lane until the old one has released the host.
+// new mount waits until the old opening has released the host.
 restartButton.addEventListener("click",()=>{close();open();});
 // Leaving the page is a teardown boundary too; persist checkpointJson() here if needed.
 addEventListener("pagehide",close);

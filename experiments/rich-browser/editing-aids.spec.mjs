@@ -1,16 +1,20 @@
+import AxeBuilder from "@axe-core/playwright";
 import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 // Opt-in editing aids (docs/EDITING_AIDS.md) over the real Rust/Wasm candidate V4 owner: show blocks, invisible
 // characters and the focused-block attribute are painted outside the editable DOM. Caret movement, typing, history
 // and Copy must be identical with the aids on and off, and toggling is never an Undo step.
-let statics="";
+let statics="",interchange="";
 test.beforeAll(async()=>{
  const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-editor/src/static_document.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
  statics=(await bundle.generate({format:"esm"})).output[0].code;await bundle.close();
+ const exporter=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
+ interchange=(await exporter.generate({format:"esm"})).output[0].code;await exporter.close();
 });
 test.beforeEach(async({page})=>{
  await page.route("**/static.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:statics}));
+ await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{
   const api=await import("/rich.js");
@@ -22,7 +26,7 @@ test.beforeEach(async({page})=>{
   const table=node("table","tbl",[row("r1"),row("r2"),paragraph("cap","Table caption")],{"table-id":"t",columns:[{id:"a",width:160},{id:"b",width:160}],merges:[],"retracted-merges":[]});
   const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[
    node("heading","h",text("Show blocks"),{level:2}),
-   paragraph("p","one two three\nfour five"),
+   paragraph("p","one two\u00a0three\nfour five"),
    node("bullet-list","L",[node("list-item","li",[paragraph("lp","Item one")])]),
    node("blockquote","Q",[paragraph("qp","Quoted words")]),
    node("code-block","code",text("let x = 1;")),
@@ -43,7 +47,7 @@ test.beforeEach(async({page})=>{
    aids=options?api.mountRichEditingAids(window.editor,options):undefined;controls=aids?api.mountRichEditingAidsControls(window.editor.toolbar,aids):undefined;window.aids=aids;
   };
   const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  window.dt={api,mount,frame};mount({});
+  window.dt={api,mount,frame,profile};mount({});
  });
 });
 const settle=page=>page.evaluate(()=>window.dt.frame());
@@ -91,7 +95,7 @@ test("invisible characters sit on their characters and paragraph ends after the 
   const block=surface.querySelector('[data-rich-text="p"]'),textNode=block.firstChild,range=document.createRange();
   const charRect=index=>{range.setStart(textNode,index);range.setEnd(textNode,index+1);return [...range.getClientRects()].find(rect=>rect.height>0);};
   const center=rect=>({x:rect.left+rect.width/2,y:rect.top+rect.height/2});
-  // "one two three\nfour five": the first space is index 3, the NBSP index 7.
+  // "one two\u00a0three\nfour five": the first space is index 3, the NBSP index 7.
   const space=charRect(3),nbsp=charRect(7);
   const hit=(rect,kind)=>marks.some(mark=>{if(mark.dataset.aidKind!==kind)return false;const m=center(mark.getBoundingClientRect()),c=center(rect);return Math.abs(m.x-c.x)<1.5&&Math.abs(m.y-c.y)<1.5;});
   // The paragraph mark of "qp" starts at the right edge of its last character.
@@ -393,4 +397,166 @@ test("a long document is scaled to the minimap width and the overview scrolls wi
  await page.mouse.up();
  await expect(minimap).not.toHaveAttribute("data-dragging","");
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
+});
+
+// ---- Byte-for-byte presentation-only proof, zero-width marks, accessibility and contrast ----
+
+/** Text with every invisible kind the aids mark: NBSP, ZWSP, soft hyphen, line separator, tab, ZWNJ, word joiner and an emoji ZWJ sequence. */
+const awkward=" a\u00a0b\u200bc\u00add\u2028e\tf\u200cg\u2060h 👩\u200d💻 i";
+const insertAwkward=page=>page.evaluate(text=>{window.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"qp",offset:"0",affinity:"after"},focus:{block:"qp",offset:"0",affinity:"after"}}});window.editor.execute({kind:"insertPlainText",text});},awkward);
+/**
+ * One scripted session: real typing (and, in Chromium, a real IME composition), a pasted run of invisible characters,
+ * Enter, Shift+Enter, Backspace and a selection replacement; then every read path: model text and offsets, DOM text,
+ * the native selection string, find, writing counts, Copy flavors, static rendering, HTML and Markdown export, and
+ * Undo/Redo results.
+ */
+async function workload(page,browserName){
+ await page.locator('[data-rich-text="qp"]').click();
+ await page.keyboard.press("End");await page.keyboard.type(" typed words");
+ if(browserName==="chromium"){
+  const cdp=await page.context().newCDPSession(page);
+  await page.keyboard.type(" ");
+  await cdp.send("Input.imeSetComposition",{text:"に",selectionStart:1,selectionEnd:1});
+  await cdp.send("Input.imeSetComposition",{text:"にほ",selectionStart:2,selectionEnd:2});
+  await cdp.send("Input.insertText",{text:"日本"});await cdp.detach();
+ }
+ await stable(page);
+ await page.evaluate(text=>window.editor.execute({kind:"insertPlainText",text}),awkward);
+ await page.keyboard.press("Shift+Enter");await page.keyboard.type("next line");
+ await page.keyboard.press("Enter");await page.keyboard.type("x  y");await page.keyboard.press("Backspace");
+ for(let i=0;i<3;i++)await page.keyboard.press("Shift+ArrowLeft");await page.keyboard.type("replaced");
+ await stable(page);
+ return page.evaluate(async()=>{
+  const {renderStaticDocument}=await import("/static.js"),{createRichInterchange}=await import("/interchange.js");
+  const core=window.core,editor=window.editor,surface=editor.surface,clean=value=>value.replace(/br:[0-9a-f-]{36}:/g,"br:*:");
+  const documentJson=clean(core.documentJson()),view=core.view();
+  const find=pattern=>{const results=editor.findText({pattern,mode:"literal",caseSensitive:false,wholeWords:false}),metadata=results.metadata();results.dispose();return {count:metadata.count,matches:metadata.matches};};
+  const search=Object.fromEntries([" ","\u00a0","\u200b","\u00ad","\u2028","\t","typed","日本","👩\u200d💻","d\u2028e"].map(pattern=>[JSON.stringify(pattern),find(pattern)]));
+  const counts=core.supportsWritingTools?.()===true?core.writingTools().counts:null;
+  // DOM reads: block text, a native range over the edited paragraph, and the browser's own selection string.
+  const block=surface.querySelector('[data-rich-text="qp"]'),range=document.createRange();range.selectNodeContents(block);
+  const native=document.getSelection();native.removeAllRanges();native.addRange(range);
+  const dom={text:surface.textContent,html:clean(surface.innerHTML.replace(/ data-breditor-focused=""/g,"")),range:range.toString(),selection:native.toString()};
+  // Copy of a model selection spanning the edit.
+  editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"qp",offset:"0",affinity:"after"},focus:{block:"qp",offset:"12",affinity:"after"}}});
+  const data=new DataTransfer(),event=new ClipboardEvent("copy",{bubbles:true,cancelable:true,clipboardData:data});surface.dispatchEvent(event);
+  const source=event.clipboardData??data,copy=Object.fromEntries(source.types.map(type=>[type,clean(source.getData(type))]));
+  // Export: static rendering and the interchange HTML/Markdown writers over a whole-document copy.
+  const exporter=window.dt.profile.createDocumentEditor(core.documentJson());let exported;
+  try{exporter.selectDocument();const transfer=exporter.copyDocument().structuredJson,io=createRichInterchange(exporter),html=io.exportHtml(transfer),markdown=io.exportMarkdown(transfer);
+   exported={html:html.ok?clean(html.value):`error ${html.error}`,markdown:markdown.ok?clean(markdown.value):`error ${markdown.error}`};}finally{exporter.dispose?.();}
+  const statics=clean(renderStaticDocument(core.documentJson(),{fragment:true}));
+  const history=[];
+  for(const step of ["undo","undo","redo"]){
+   editor.execute({kind:step});
+   history.push({document:clean(core.documentJson()),undo:core.view().undoDepth,redo:core.view().redoDepth});
+  }
+  return {documentJson,selection:clean(JSON.stringify(view.selection)),undo:view.undoDepth,search,counts,dom,copy,exported,statics,history,errors:window.errors};
+ });
+}
+
+test("edits, IME, find, counts, Copy, export and Undo are byte-identical with the aids on and off",async({page,browserName})=>{
+ await page.setViewportSize({width:1000,height:2000});
+ await page.evaluate(()=>window.dt.mount(undefined));
+ const off=await workload(page,browserName);
+ expect(off.errors).toEqual([]);
+ await page.evaluate(()=>window.dt.mount({showBlocks:true,invisibles:true,focus:true}));await settle(page);
+ const on=await workload(page,browserName);
+ // The aids really painted the awkward characters while the session ran.
+ await settle(page);
+ const kinds=await page.evaluate(()=>[...new Set([...document.querySelectorAll("[data-breditor-editing-aids] .breditor-aid-char")].map(mark=>mark.dataset.aidKind))].sort());
+ expect(kinds).toEqual(expect.arrayContaining(["blockEnd","hardBreak","nbsp","space"]));
+ expect(on).toEqual(off);
+ // The reads saw the real characters, so the comparison is meaningful.
+ expect(off.dom.text).toContain("\u200b");expect(off.search[JSON.stringify("\u200b")].count).toBe("1");
+ expect(off.exported.html).toContain("replaced");expect(off.exported.markdown).toContain("replaced");
+ expect(Object.keys(off.copy).length).toBeGreaterThan(0);
+ if(off.counts)expect(Number(off.counts.words)).toBeGreaterThan(10);
+ for(const glyph of ["¶","·","°","¦","¬","↲","↵"]){expect(off.dom.text).not.toContain(glyph);expect(off.statics).not.toContain(glyph);expect(off.exported.html).not.toContain(glyph);}
+});
+
+test("zero-width characters, soft hyphens and line separators are marked on their own positions",async({page})=>{
+ await page.setViewportSize({width:1000,height:2000});
+ await insertAwkward(page);
+ const before=await page.evaluate(()=>({doc:window.core.documentJson(),html:window.editor.surface.innerHTML,undo:window.core.view().undoDepth}));
+ await page.evaluate(()=>window.aids.setInvisibles(true));await settle(page);
+ const result=await page.evaluate(()=>{
+  const marks=[...document.querySelectorAll('[data-breditor-editing-aids] .breditor-aid-char')],block=window.editor.surface.querySelector('[data-rich-text="qp"]');
+  const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT),range=document.createRange(),positions={};
+  for(let node=walker.nextNode();node;node=walker.nextNode())for(let i=0;i<node.data.length;i++){
+   const unit=node.data[i];if(!["\u200b","\u00ad","\u2028","\u200c","\u2060"].includes(unit))continue;
+   range.setStart(node,i);range.setEnd(node,i+1);const rect=[...range.getClientRects()].find(r=>r.height>0);if(rect)(positions[unit]??=[]).push(rect);
+  }
+  const blockRect=block.getBoundingClientRect(),inBlock=marks.filter(mark=>{const r=mark.getBoundingClientRect();return r.top>=blockRect.top-1&&r.bottom<=blockRect.bottom+1;});
+  const kinds={};for(const mark of inBlock)kinds[mark.dataset.aidKind]=(kinds[mark.dataset.aidKind]??0)+1;
+  // Each zero-width mark is centered on its character's position.
+  const near=(unit,kind)=>(positions[unit]??[]).every(rect=>inBlock.some(mark=>{if(mark.dataset.aidKind!==kind)return false;const r=mark.getBoundingClientRect();return Math.abs((r.left+r.right)/2-(rect.left+rect.width/2))<2&&Math.abs(r.top-rect.top)<2;}));
+  return {kinds,zwsp:near("\u200b","zeroWidth"),wj:near("\u2060","zeroWidth"),zwnj:near("\u200c","zeroWidth"),measured:Object.keys(positions).length,
+   glyphs:Object.fromEntries(inBlock.map(mark=>[mark.dataset.aidKind,mark.textContent])),text:block.textContent};
+ });
+ // ZWSP, ZWNJ and WJ (the emoji ZWJ sequence is one glyph and is left alone), the soft hyphen and the line separator.
+ expect(result.kinds).toMatchObject({zeroWidth:3,softHyphen:1,softBreak:1,nbsp:1,tab:1,blockEnd:1});
+ expect(result.glyphs).toMatchObject({zeroWidth:"¦",softHyphen:"¬",softBreak:"↲"});
+ expect(result).toMatchObject({zwsp:true,wj:true,zwnj:true});expect(result.measured).toBeGreaterThanOrEqual(3);
+ expect(result.text.startsWith(awkward)).toBe(true);
+ expect(await page.evaluate(()=>({doc:window.core.documentJson(),html:window.editor.surface.innerHTML,undo:window.core.view().undoDepth}))).toEqual(before);
+});
+
+/** Axe violations as stable `rule: target` strings. */
+const violations=async page=>(await new AxeBuilder({page}).analyze()).violations.flatMap(violation=>violation.nodes.map(node=>`${violation.id}: ${node.target.join(" ")}`)).sort();
+/** The page's accessibility tree with the toggle buttons' pressed state normalized. */
+const tree=page=>page.locator("body").ariaSnapshot().then(text=>text.replace(/ \[pressed\]/g,""));
+
+test("axe finds no new violations with the aids on, and assistive technology never reads the decorations",async({page})=>{
+ await page.setViewportSize({width:1000,height:2000});
+ await insertAwkward(page);
+ await page.locator('[data-rich-text="dp"]').click();await stable(page);await settle(page);
+ const baseline=await violations(page),plain=await tree(page);
+ // The toolbar buttons keep the selection in the editor, so only presentation changes from here on.
+ await toggle(page,"Show blocks").click();await toggle(page,"Show invisible characters").click();
+ await page.evaluate(()=>window.aids.setFocus(true));await settle(page);
+ expect(await page.locator("[data-breditor-editing-aids] .breditor-aid-label").count()).toBeGreaterThan(10);
+ expect(await page.locator("[data-breditor-editing-aids] .breditor-aid-char").count()).toBeGreaterThan(10);
+ expect(await violations(page)).toEqual(baseline);
+ // The accessibility tree is identical apart from the two buttons' pressed state: no label or glyph is exposed.
+ const aided=await tree(page);expect(aided).toEqual(plain);
+ for(const text of ["¶","·","↵","¦","Section summary"])expect(aided.split(text).length).toBe(plain.split(text).length);
+ await expect(toggle(page,"Show blocks")).toHaveAttribute("aria-pressed","true");
+ // The layer and everything in it is hidden and unfocusable.
+ expect(await page.evaluate(()=>{const overlay=document.querySelector("[data-breditor-editing-aids]");return {hidden:overlay.getAttribute("aria-hidden"),focusable:overlay.querySelectorAll("[tabindex],a,button,input").length,roles:overlay.querySelectorAll("[role]").length};})).toEqual({hidden:"true",focusable:0,roles:0});
+});
+
+/** WCAG contrast of every painted label, glyph and outline against the background actually behind it. */
+const contrast=page=>page.evaluate(()=>{
+ const parse=value=>{const m=/rgba?\(([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/.exec(value);return m?{rgb:[+m[1],+m[2],+m[3]],alpha:m[4]===undefined?1:+m[4]}:undefined;};
+ const lum=([r,g,b])=>{const c=v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;};return 0.2126*c(r)+0.7152*c(g)+0.0722*c(b);};
+ const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+ const backdrop=element=>{for(let node=element;node;node=node.parentElement){const color=parse(getComputedStyle(node).backgroundColor);if(color&&color.alpha>=0.99)return color.rgb;}return getComputedStyle(document.documentElement).colorScheme.includes("dark")?[18,18,18]:[255,255,255];};
+ const overlay=document.querySelector("[data-breditor-editing-aids]"),surface=window.editor.surface,result={scheme:overlay.dataset.aidScheme,glyph:Infinity,special:Infinity,label:Infinity,outline:Infinity,count:0};
+ overlay.style.visibility="hidden";
+ const nodes=[...overlay.children].map(node=>{const r=node.getBoundingClientRect(),under=document.elementFromPoint(r.left+Math.min(2,r.width/2),r.top+Math.min(2,r.height/2));return {node,behind:backdrop(under&&surface.contains(under)?under:surface)};});
+ overlay.style.visibility="";
+ for(const {node,behind} of nodes){
+  const style=getComputedStyle(node);result.count++;
+  if(node.classList.contains("breditor-aid-label"))result.label=Math.min(result.label,ratio(parse(style.color).rgb,parse(style.backgroundColor).rgb));
+  else if(node.classList.contains("breditor-aid-block"))result.outline=Math.min(result.outline,ratio(parse(style.borderTopColor).rgb,behind));
+  else{const key=["nbsp","zeroWidth","softHyphen"].includes(node.dataset.aidKind)?"special":"glyph";result[key]=Math.min(result[key],ratio(parse(style.color).rgb,behind));}
+ }
+ return result;
+});
+
+for(const scheme of ["light","dark"])test(`aid labels, glyphs and outlines keep their contrast in a ${scheme} theme`,async({page})=>{
+ await page.setViewportSize({width:1000,height:2000});
+ await page.emulateMedia({colorScheme:scheme});
+ // A host dark theme: the page and the editor surface turn dark under prefers-color-scheme.
+ await page.addStyleTag({content:"@media (prefers-color-scheme: dark){html{color-scheme:dark;background:#121212;color:#e8e8e8}[data-breditor-rich] .breditor-rich-surface{background:#1e1e1e!important;color:#e8e8e8!important}[data-breditor-rich] .breditor-rich-surface *{background-color:transparent!important;color:inherit!important}}"});
+ await insertAwkward(page);
+ const baseline=await violations(page);
+ await page.evaluate(()=>{window.aids.setShowBlocks(true);window.aids.setInvisibles(true);});await settle(page);
+ const measured=await contrast(page);
+ expect(measured.scheme).toBe(scheme);expect(measured.count).toBeGreaterThan(30);
+ // Labels are text (WCAG 1.4.3, 4.5:1); glyphs and outlines are non-text graphics (1.4.11, 3:1).
+ expect(measured.label).toBeGreaterThanOrEqual(4.5);
+ expect(measured.glyph).toBeGreaterThanOrEqual(3);expect(measured.special).toBeGreaterThanOrEqual(3);expect(measured.outline).toBeGreaterThanOrEqual(3);
+ expect(await violations(page)).toEqual(baseline);
 });

@@ -2,7 +2,8 @@ import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
 import {render} from "../../breditor-experimental-rich-content/src/render.js";
 import {presentationModel} from "../../breditor-experimental-rich-content/src/model.js";
-import {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richFocusedBlockAttribute,type RichEditingAids} from "../../breditor-experimental-rich-content/src/editing_aids.js";
+import {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richColorLuminance,richEditingAidsScheme,richFocusedBlockAttribute,richInvisibleKindAt,type RichEditingAids} from "../../breditor-experimental-rich-content/src/editing_aids.js";
+import {richActiveShortcuts} from "../../breditor-experimental-rich-content/src/shortcut_registry.js";
 import {richMinimapBlockKind,richMinimapScale,RICH_MINIMAP_REBUILD_INTERVAL} from "../../breditor-experimental-rich-content/src/editing_aids_minimap.js";
 import {resolveRichUi,richUiStringsEn} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import type {RichCoreEditor,RichView,RichSelection,RichCommand} from "../../breditor-experimental-rich-content/src/core.js";
@@ -17,7 +18,7 @@ const t=(text:string)=>({kind:"text" as const,text,formats:[] as []});
 function tree():N{
  const root=el("document","root",[
   el("heading","h",[t("Title one")],{level:2}),
-  el("paragraph","p",[t("a b c\td\ne")]),
+  el("paragraph","p",[t("a b\u00a0c\td\ne")]),
   el("bullet-list","L",[el("list-item","li",[el("paragraph","lp",[t("Item")])])]),
   el("blockquote","Q",[el("paragraph","qp",[t("Quoted")])]),
   el("code-block","code",[t("x y")]),
@@ -109,6 +110,62 @@ describe("editing aids",()=>{
   f.dom.surface.dispatchEvent(new Event("compositionend"));flush();expect(markers(custom).length).toBe(8);
   custom.dispose();
   const bounded=mountRichEditingAids(f.dom,{invisibles:true,maxMarkers:4});flush();expect(markers(bounded)).toHaveLength(4);bounded.dispose();
+ });
+
+ it("marks zero-width characters, soft hyphens and Unicode line separators but not emoji joiners",()=>{
+  const surface=document.createElement("div"),p=document.createElement("p");
+  surface.className="breditor-rich-surface";p.dataset["richText"]="p";
+  // ZWSP, soft hyphen, line separator, an emoji ZWJ sequence (one glyph), a bare ZWJ, word joiner, BOM, paragraph separator, ZWNJ.
+  p.textContent="a\u200bb\u00adc\u2028d👩\u200d💻e\u200dx\u2060y\ufeffz\u2029w\u200cv";surface.append(p);document.body.append(surface);
+  const kindsAt=(text:string)=>Array.from({length:text.length},(_,index)=>richInvisibleKindAt(text,index)).filter(Boolean);
+  expect(kindsAt("a\u200bb")).toEqual(["zeroWidth"]);expect(richInvisibleKindAt("👩\u200d💻",2)).toBeUndefined();
+  expect(richInvisibleKindAt("👍🏽\u200d",4)).toBeUndefined();expect(richInvisibleKindAt("❤\ufe0f\u200d",2)).toBeUndefined();
+  expect(richInvisibleKindAt("e\u200d",1)).toBe("zeroWidth");expect(richInvisibleKindAt("\u200d",0)).toBe("zeroWidth");
+  expect([richInvisibleKindAt("\u00ad",0),richInvisibleKindAt("\u2028",0),richInvisibleKindAt("\u2029",0),richInvisibleKindAt("x",0)]).toEqual(["softHyphen","softBreak","softBreak",undefined]);
+  // Zero-advance characters get a narrow glyph centered on their position; others keep their own box.
+  vi.spyOn(Range.prototype,"getClientRects").mockImplementation(function(this:Range){const text=(this.startContainer as Text).data??"",unit=text[this.startOffset]??"";return [rect(20+this.startOffset*6,12,/[\u200b-\u200d\u2060\ufeff\u00ad]/.test(unit)?0:6,16)] as unknown as DOMRectList;});
+  const aids=mountRichEditingAids(surface,{invisibles:true});flush();
+  const count=(kind:string)=>markers(aids,kind).length;
+  expect([count("zeroWidth"),count("softHyphen"),count("softBreak"),count("blockEnd")]).toEqual([5,1,2,1]);
+  expect(markers(aids,"zeroWidth").map(marker=>marker.textContent)).toEqual(["¦","¦","¦","¦","¦"]);
+  expect([markers(aids,"softHyphen")[0]!.textContent,markers(aids,"softBreak")[0]!.textContent]).toEqual(["¬","↲"]);
+  const zwsp=markers(aids,"zeroWidth")[0]!.style,width=16*0.4;
+  expect([zwsp.left,zwsp.width]).toEqual([`${20+1*6-width/2}px`,`${width}px`]);
+  // The surface text, and so every offset, is untouched.
+  expect(p.textContent).toBe("a\u200bb\u00adc\u2028d👩\u200d💻e\u200dx\u2060y\ufeffz\u2029w\u200cv");expect(p.childNodes).toHaveLength(1);
+  aids.dispose();
+  const only=mountRichEditingAids(surface,{invisibles:true,kinds:["softHyphen"],glyphs:{softHyphen:"-"}});flush();
+  expect(markers(only).map(marker=>[marker.dataset["aidKind"],marker.textContent])).toEqual([["softHyphen","-"]]);only.dispose();
+ });
+
+ it("picks a light or dark palette from the surface background",()=>{
+  expect(richColorLuminance("rgb(255, 255, 255)")).toBeCloseTo(1);expect(richColorLuminance("rgb(0, 0, 0)")).toBe(0);
+  expect(richColorLuminance("rgba(0, 0, 0, 0)")).toBeUndefined();expect(richColorLuminance("transparent")).toBeUndefined();
+  expect(richColorLuminance("rgb(30 30 30 / 90%)")).toBeCloseTo(0.0129,3);
+  const f=fixture(),aids=mountRichEditingAids(f.dom,{invisibles:true});flush();
+  expect(aids.overlay.dataset["aidScheme"]).toBe("light");expect(richEditingAidsScheme(f.dom.surface)).toBe("light");
+  // A host dark theme restyles the (default white) surface.
+  f.dom.surface.style.backgroundColor="rgb(24, 26, 27)";aids.refresh();flush();
+  expect(aids.overlay.dataset["aidScheme"]).toBe("dark");
+  f.dom.surface.style.backgroundColor="rgb(250, 250, 250)";aids.refresh();flush();expect(aids.overlay.dataset["aidScheme"]).toBe("light");
+  // A transparent surface takes the nearest opaque ancestor background.
+  const outer=document.createElement("div"),bare=document.createElement("div");outer.style.backgroundColor="rgb(18, 18, 18)";outer.append(bare);document.body.append(outer);
+  expect(richEditingAidsScheme(bare)).toBe("dark");outer.style.backgroundColor="rgba(18, 18, 18, 0.2)";expect(richEditingAidsScheme(bare)).toBe("light");
+  const css=document.head.querySelector("[data-breditor-editing-aids-styles]")!.textContent!;
+  for(const variable of ["--breditor-aid-ink","--breditor-aid-dark-ink","--breditor-aid-label-background","--breditor-aid-dark-label-background","--breditor-aid-outline","--breditor-aid-special-ink"])expect(css).toContain(variable);
+  expect(css).toContain("forced-colors:active");expect(css).not.toContain("opacity");
+  aids.dispose();
+ });
+
+ it("lists its toggle chords in the shortcut help registry while mounted",()=>{
+  const f=fixture(),entries=()=>richActiveShortcuts({surface:f.dom.surface}).filter(entry=>entry.id.startsWith("ui:aids-"));
+  const aids=mountRichEditingAids(f.dom,{ui:arabicUi});
+  expect(entries().map(entry=>[entry.id,entry.group,entry.label,entry.keys])).toEqual([
+   ["ui:aids-show-blocks","interface","إظهار الكتل",[{key:"B",primary:true,alt:true,shift:true}]],
+   ["ui:aids-invisibles","interface",resolveRichUi(arabicUi).text("aidsInvisibles"),[{key:"P",primary:true,alt:true,shift:true}]],
+  ]);
+  aids.dispose();expect(entries()).toEqual([]);
+  const quiet=mountRichEditingAids(f.dom,{shortcuts:false});expect(entries()).toEqual([]);quiet.dispose();
  });
 
  it("charges ordinary visible text to the character scan budget",()=>{

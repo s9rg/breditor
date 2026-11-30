@@ -17,12 +17,14 @@
 import {createRichStyleElement} from "./style_element.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {createRichMinimap,validateRichMinimapOptions,type RichMinimapController,type RichMinimapOptions} from "./editing_aids_minimap.js";
+import {registerRichPresentationShortcut} from "./shortcut_registry.js";
 
-export type RichInvisibleKind="space"|"nbsp"|"tab"|"hardBreak"|"blockEnd";
+export type RichInvisibleKind="space"|"nbsp"|"tab"|"hardBreak"|"softBreak"|"zeroWidth"|"softHyphen"|"blockEnd";
 /** Every invisible-character kind, in painting order. */
-export const richInvisibleKinds:readonly RichInvisibleKind[]=Object.freeze(["space","nbsp","tab","hardBreak","blockEnd"]);
-/** Default glyphs: middle dot, degree sign (no-break space), arrow (tab), return symbol (hard break) and pilcrow. */
-export const richInvisibleGlyphs:Readonly<Record<RichInvisibleKind,string>>=Object.freeze({space:"·",nbsp:"°",tab:"→",hardBreak:"↵",blockEnd:"¶"});
+export const richInvisibleKinds:readonly RichInvisibleKind[]=Object.freeze(["space","nbsp","tab","hardBreak","softBreak","zeroWidth","softHyphen","blockEnd"]);
+/** Default glyphs: middle dot, degree sign (no-break space), arrow (tab), return symbol (hard break), down-left arrow
+ * (Unicode line or paragraph separator), broken bar (zero-width character), not sign (soft hyphen) and pilcrow. */
+export const richInvisibleGlyphs:Readonly<Record<RichInvisibleKind,string>>=Object.freeze({space:"·",nbsp:"°",tab:"→",hardBreak:"↵",softBreak:"↲",zeroWidth:"¦",softHyphen:"¬",blockEnd:"¶"});
 /** Attribute the optional focus aid sets on the innermost block holding the selection focus. */
 export const richFocusedBlockAttribute="data-breditor-focused";
 export const RICH_EDITING_AIDS_MAX_MARKERS=65536;
@@ -71,9 +73,37 @@ export interface RichEditingAids {
  uiLocale():RichUiLocale;
  dispose():void;
 }
-export const richEditingAidsStyles=`[data-breditor-editing-aids]{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10;contain:strict}[data-breditor-editing-aids] .breditor-aid-block{position:absolute;box-sizing:border-box;border:1px dashed #7c9a8f;border-radius:2px}[data-breditor-editing-aids] .breditor-aid-label{position:absolute;box-sizing:border-box;font:600 9px/12px system-ui,sans-serif;color:#fff;background:#5d7d72;padding:0 3px;white-space:nowrap;opacity:.85;border-radius:0 0 0 3px}[data-breditor-editing-aids] .breditor-aid-label[data-aid-side=start]{border-radius:0 0 3px 0}[data-breditor-editing-aids] .breditor-aid-char{position:absolute;display:flex;align-items:center;justify-content:center;color:#6f8c82;font-family:system-ui,sans-serif;line-height:1;white-space:pre}[data-breditor-minimap]{position:relative;width:100%;height:100%;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}[data-breditor-minimap][hidden]{display:none}[data-breditor-minimap][data-dragging]{cursor:grabbing}[data-breditor-minimap]>*{position:absolute;left:0;top:0;pointer-events:none}[data-breditor-minimap] .breditor-minimap-block{position:absolute;box-sizing:border-box;border-radius:1px;background:#c9d5d1}[data-breditor-minimap] .breditor-minimap-block[data-minimap-kind=heading]{background:#5d7d72}[data-breditor-minimap] .breditor-minimap-block:is([data-minimap-kind=container],[data-minimap-kind=table]){background:none;border:1px solid #d9e2df}[data-breditor-minimap] .breditor-minimap-block:is([data-minimap-kind=image],[data-minimap-kind=atom]){background:#e3d9c6}[data-breditor-minimap] .breditor-minimap-block[data-minimap-kind=rule]{background:#9aa9a4}[data-breditor-minimap] .breditor-minimap-viewport{box-sizing:border-box;background:rgba(93,125,114,.16);border:1px solid rgba(93,125,114,.6);border-radius:2px}[data-breditor-minimap] .breditor-minimap-viewport[hidden]{display:none}[data-breditor-editing-aids] .breditor-aid-char[data-aid-kind=nbsp]{color:#b05a1a}[data-breditor-editing-aids] .breditor-aid-char[data-aid-kind=blockEnd],[data-breditor-editing-aids] .breditor-aid-char[data-aid-kind=hardBreak]{justify-content:flex-start}:is([data-breditor-rich],[data-breditor-shared]) [${richFocusedBlockAttribute}]{box-shadow:inset 3px 0 0 #9cc9b9}@media print{[data-breditor-editing-aids],[data-breditor-minimap]{display:none!important}:is([data-breditor-rich],[data-breditor-shared]) [${richFocusedBlockAttribute}]{box-shadow:none!important}}`;
+export const richEditingAidsStyles=`[data-breditor-editing-aids]{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:10;contain:strict}[data-breditor-editing-aids] .breditor-aid-block{position:absolute;box-sizing:border-box;border:1px dashed var(--breditor-aid-outline,#688a7e);border-radius:2px}[data-breditor-editing-aids] .breditor-aid-label{position:absolute;box-sizing:border-box;font:600 9px/12px system-ui,sans-serif;color:var(--breditor-aid-label-ink,#fff);background:var(--breditor-aid-label-background,#4a685e);padding:0 3px;white-space:nowrap;border-radius:0 0 0 3px}[data-breditor-editing-aids] .breditor-aid-label[data-aid-side=start]{border-radius:0 0 3px 0}[data-breditor-editing-aids] .breditor-aid-char{position:absolute;display:flex;align-items:center;justify-content:center;color:var(--breditor-aid-ink,#5a786e);font-family:system-ui,sans-serif;line-height:1;white-space:pre}[data-breditor-minimap]{position:relative;width:100%;height:100%;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}[data-breditor-minimap][hidden]{display:none}[data-breditor-minimap][data-dragging]{cursor:grabbing}[data-breditor-minimap]>*{position:absolute;left:0;top:0;pointer-events:none}[data-breditor-minimap] .breditor-minimap-block{position:absolute;box-sizing:border-box;border-radius:1px;background:#c9d5d1}[data-breditor-minimap] .breditor-minimap-block[data-minimap-kind=heading]{background:#5d7d72}[data-breditor-minimap] .breditor-minimap-block:is([data-minimap-kind=container],[data-minimap-kind=table]){background:none;border:1px solid #d9e2df}[data-breditor-minimap] .breditor-minimap-block:is([data-minimap-kind=image],[data-minimap-kind=atom]){background:#e3d9c6}[data-breditor-minimap] .breditor-minimap-block[data-minimap-kind=rule]{background:#9aa9a4}[data-breditor-minimap] .breditor-minimap-viewport{box-sizing:border-box;background:rgba(93,125,114,.16);border:1px solid rgba(93,125,114,.6);border-radius:2px}[data-breditor-minimap] .breditor-minimap-viewport[hidden]{display:none}[data-breditor-editing-aids] .breditor-aid-char:is([data-aid-kind=nbsp],[data-aid-kind=zeroWidth],[data-aid-kind=softHyphen]){color:var(--breditor-aid-special-ink,#a3521a)}[data-breditor-editing-aids] .breditor-aid-char:is([data-aid-kind=blockEnd],[data-aid-kind=hardBreak],[data-aid-kind=softBreak]){justify-content:flex-start}[data-breditor-editing-aids][data-aid-scheme=dark] .breditor-aid-block{border-color:var(--breditor-aid-dark-outline,#86ab9e)}[data-breditor-editing-aids][data-aid-scheme=dark] .breditor-aid-label{color:var(--breditor-aid-dark-label-ink,#10241d);background:var(--breditor-aid-dark-label-background,#a9cfc1)}[data-breditor-editing-aids][data-aid-scheme=dark] .breditor-aid-char{color:var(--breditor-aid-dark-ink,#9dbfb3)}[data-breditor-editing-aids][data-aid-scheme=dark] .breditor-aid-char:is([data-aid-kind=nbsp],[data-aid-kind=zeroWidth],[data-aid-kind=softHyphen]){color:var(--breditor-aid-dark-special-ink,#f2a766)}@media (forced-colors:active){[data-breditor-editing-aids] .breditor-aid-block{border-color:CanvasText}[data-breditor-editing-aids] .breditor-aid-label{forced-color-adjust:none;color:Canvas;background:CanvasText}[data-breditor-editing-aids] .breditor-aid-char{color:GrayText}}:is([data-breditor-rich],[data-breditor-shared]) [${richFocusedBlockAttribute}]{box-shadow:inset 3px 0 0 #9cc9b9}@media print{[data-breditor-editing-aids],[data-breditor-minimap]{display:none!important}:is([data-breditor-rich],[data-breditor-shared]) [${richFocusedBlockAttribute}]{box-shadow:none!important}}`;
 
-const characters:Readonly<Record<string,RichInvisibleKind>>=Object.freeze({" ":"space"," ":"nbsp"," ":"nbsp","\t":"tab","\n":"hardBreak"});
+const characters:Readonly<Record<string,RichInvisibleKind>>=Object.freeze({" ":"space","\u00a0":"nbsp","\u202f":"nbsp","\t":"tab","\n":"hardBreak",
+ "\u2028":"softBreak","\u2029":"softBreak","\u200b":"zeroWidth","\u200c":"zeroWidth","\u200d":"zeroWidth","\u2060":"zeroWidth","\ufeff":"zeroWidth","\u00ad":"softHyphen"});
+/** A joiner after an emoji, a skin-tone modifier or VS16 is part of an emoji ZWJ sequence that renders as one glyph. */
+const emojiJoinerBase=/(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\ufe0f)$/u;
+/** The invisible-character kind of the UTF-16 unit at `index`, if any. Pure; exported for tests and custom painters. */
+export function richInvisibleKindAt(text:string,index:number):RichInvisibleKind|undefined{
+ const kind=characters[text[index]!];
+ if(kind==="zeroWidth"&&text[index]==="\u200d"&&emojiJoinerBase.test(text.slice(Math.max(0,index-2),index)))return undefined;
+ return kind;
+}
+/** Relative luminance (WCAG 2) of a computed `rgb()`/`rgba()` color, or undefined when transparent or unparsable. */
+export function richColorLuminance(color:string):number|undefined{
+ const match=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(color.trim());if(!match)return undefined;
+ const alpha=match[4]===undefined?1:match[4].endsWith("%")?Number.parseFloat(match[4])/100:Number(match[4]);if(!(alpha>=0.5))return undefined;
+ const channel=(value:string)=>{const c=Math.min(255,Number(value))/255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;};
+ return 0.2126*channel(match[1]!)+0.7152*channel(match[2]!)+0.0722*channel(match[3]!);
+}
+/** `dark` when the first mostly opaque background behind `element` is dark, else `light` (the default canvas). */
+export function richEditingAidsScheme(element:Element):"light"|"dark"{
+ const view=element.ownerDocument.defaultView;if(!view)return "light";
+ for(let node:Element|null=element;node;node=node.parentElement){
+  const luminance=richColorLuminance(view.getComputedStyle(node).backgroundColor);
+  if(luminance!==undefined)return luminance<0.18?"dark":"light";
+ }
+ // Every background is transparent: the canvas is dark only under a dark `color-scheme` on the root element.
+ const scheme=String(view.getComputedStyle(element.ownerDocument.documentElement).colorScheme??"");
+ if(!/\bdark\b/.test(scheme))return "light";
+ return !/\blight\b/.test(scheme)||view.matchMedia?.("(prefers-color-scheme: dark)").matches===true?"dark":"light";
+}
 /** UTF-16 units inspected per paint, independent of the marker limit. */
 const CHARACTER_SCAN_LIMIT=200_000;
 const mounted=new WeakSet<HTMLElement>();
@@ -148,6 +178,8 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   const bounds=surface.getBoundingClientRect();
   const clip={left:Math.max(0,bounds.left),top:Math.max(0,bounds.top),right:Math.min(window.innerWidth,bounds.right),bottom:Math.min(window.innerHeight,bounds.bottom)};
   if(clip.right<=clip.left||clip.bottom<=clip.top){overlay.replaceChildren();return;}
+  // Light or dark palette from the surface's own background, so glyphs keep their contrast in a dark host theme.
+  const scheme=richEditingAidsScheme(surface);if(overlay.dataset["aidScheme"]!==scheme)overlay.dataset["aidScheme"]=scheme;
   const visible=(r:{left:number;top:number;right:number;bottom:number}):boolean=>r.bottom>=clip.top&&r.top<=clip.bottom&&r.right>=clip.left&&r.left<=clip.right;
   const fragment=document.createDocumentFragment();let count=0;
   const box=(className:string,left:number,top:number,width:number,height:number):HTMLDivElement=>{const element=document.createElement("div");element.className=className;element.style.cssText=`left:${left}px;top:${top}px;width:${Math.max(0,width)}px;height:${Math.max(0,height)}px`;fragment.append(element);count++;return element;};
@@ -182,10 +214,12 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
       for(let index=0;index<text.length;index++){
        if(budget===0||count>=limit)break outer;
        budget--;
-       const kind=characters[text[index]!];if(!kind||!kinds.has(kind))continue;
+       const kind=richInvisibleKindAt(text,index);if(!kind||!kinds.has(kind))continue;
        range.setStart(node,index);range.setEnd(node,index+1);
        const rect=[...range.getClientRects()].find(item=>item.height>0);if(!rect)continue;
-       if(kind==="hardBreak"){const width=rect.height*0.7;glyph(kind,rtl?rect.right-width:rect.left,rect.top,width,rect.height);}
+       if(kind==="hardBreak"||kind==="softBreak"){const width=rect.height*0.7;glyph(kind,rtl?rect.right-width:rect.left,rect.top,width,rect.height);}
+       // A zero-width character (or an unbroken soft hyphen) has no advance: center a narrow glyph on its position.
+       else if(rect.width<1){const width=rect.height*0.4;glyph(kind,rect.left-width/2,rect.top,width,rect.height);}
        else glyph(kind,rect.left,rect.top,rect.width,rect.height);
       }
      }
@@ -238,6 +272,11 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   if(event.code==="KeyB")aids.toggleShowBlocks();else if(event.code==="KeyP")aids.toggleInvisibles();else return;
   event.preventDefault();event.stopPropagation();
  },{signal,capture:true});
+ // The shortcut help dialog (richActiveShortcuts) lists the two chords while the aids are mounted.
+ const releaseShortcuts=shortcuts?[
+  registerRichPresentationShortcut(surface,{id:"ui:aids-show-blocks",group:"interface",label:ui.text("aidsShowBlocks"),keys:[{key:"B",primary:true,alt:true,shift:true}]}),
+  registerRichPresentationShortcut(surface,{id:"ui:aids-invisibles",group:"interface",label:ui.text("aidsInvisibles"),keys:[{key:"P",primary:true,alt:true,shift:true}]}),
+ ]:[];
 
  const live=():void=>{if(closed)throw Error("The editing aids were disposed");};
  const aids:RichEditingAids={
@@ -252,7 +291,7 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   subscribe(listener){live();if(typeof listener!=="function")throw new TypeError("Expected a listener function");listeners.add(listener);return ()=>{listeners.delete(listener);};},
   refresh:()=>{refresh();minimap?.refresh();},uiLocale:()=>ui,
   dispose(){
-   if(closed)return;closed=true;abort.abort();minimap?.dispose();resize?.disconnect();mutation?.disconnect();if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
+   if(closed)return;closed=true;abort.abort();for(const release of releaseShortcuts)release();minimap?.dispose();resize?.disconnect();mutation?.disconnect();if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
    focused?.removeAttribute(richFocusedBlockAttribute);focused=undefined;overlay.remove();style?.remove();mounted.delete(surface);
    for(const listener of [...listeners])try{listener();}catch{/* Retirement notification only. */}
    listeners.clear();
