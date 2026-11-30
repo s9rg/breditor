@@ -1,5 +1,11 @@
 # Browser support and accessibility gate
 
+The [November 30 installed Safari trials](qualification/2026-11-30-installed-native-safari-repeated.md)
+repeated native Copy, Cut, Paste, save, reload and Undo/Redo in three tabs.
+A standard Safari window preserved the draft and writer exclusion across
+tabs. In Private Browsing each tested tab opened its own draft. A reload of
+the same private tab preserved its draft and history.
+
 The [November 24 installed Safari check](qualification/2026-11-24-installed-native-safari-typing-cycle.md)
 verified keyboard focus, system paste, repeated Undo and Redo, and retained
 typing history after saving and reloading the exact installed vanilla editor.

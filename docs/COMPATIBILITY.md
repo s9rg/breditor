@@ -296,6 +296,13 @@ One editor retains at most 1,024 concurrent `flushPersistence()` and
 `MAX_SESSION_CHECKPOINT_AUTOSAVE_FLUSH_WAITERS` constant exposes that ceiling;
 an additional call returns the stable rejected/capacity result.
 
+Cross-tab local checkpoint handoff requires the participating tabs to share
+an IndexedDB store and Web Lock namespace. Use a standard Safari window for
+this workflow. In Safari 26.6.2 Private Browsing, the installed autosave
+fixture opened independent drafts in two tabs on the same loopback origin.
+Reloading one private tab preserved its own draft and Undo/Redo.
+[Native Safari storage qualification](qualification/2026-11-30-installed-native-safari-repeated.md)
+
 The editor's accessible `label` is retained verbatim and must be well-formed
 UTF-16 containing at least one non-whitespace character and 1 through 256
 UTF-16 code units. One editor retains at most 64 distinct subscriber functions;
