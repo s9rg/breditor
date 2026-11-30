@@ -5,7 +5,7 @@ import {append,element,nodeText,rootJson,type Element,type Node,type Text} from 
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets} from "./html_stylesheet.js";
-import {canonicalLanguageTagV1} from "./language_tag.js";
+import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionFormat,mentionFromSpan} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
@@ -158,9 +158,24 @@ export class HtmlConversion {
    * block's runs. A well-formed tag is stored in canonical case. `lang=""` means unknown and
    * removes an inherited language without a notice. A malformed, private-use, extension or
    * over-long tag also removes it and reports `unsupported-attribute`. When both attributes are
-   * present `lang` is used and a disagreeing `xml:lang` is reported.
+   * present `lang` is used and a disagreeing `xml:lang` is reported. An inline element's explicit `ltr`/`rtl`
+   * opposite to the direction derived from its own language (`languageTagDirectionV1`) is reported.
    */
   #language(node:HtmlElement,state:StyleState):void {
+    this.#languageValue(node,state);
+    // Inline `dir` is not stored: export derives it from the run's language (docs/RICH_LANGUAGE_V4.md,
+    // "Inline direction"), so a Breditor export round trips. Only an element carrying its own language and an
+    // explicit direction opposite to the derived one is reported. A `dir` on an element without its own `lang`
+    // (an LTR phone number in Hebrew text, MediaWiki `<span dir>`) is dropped silently, as in V1-V3, and a tag
+    // already reported as malformed is not reported twice.
+    const dir=attribute(node,"dir")?.trim().toLowerCase();
+    const ownLanguage=attribute(node,"lang")!==undefined||attribute(node,"xml:lang")!==undefined;
+    if(ownLanguage&&inlineTags.has(node.tagName)&&(dir==="ltr"||dir==="rtl")){
+      const derived=languageTagDirectionV1(state.formats.get(textLanguageFormat)?.properties[textLanguageTag]);
+      if(derived!==null&&derived!=="auto"&&derived!==dir)this.b.loss("unsupported-attribute");
+    }
+  }
+  #languageValue(node:HtmlElement,state:StyleState):void {
     const plain=attribute(node,"lang"),xml=attribute(node,"xml:lang"),raw=plain??xml;
     if(raw===undefined)return;
     const value=raw.replace(htmlSpace,"");

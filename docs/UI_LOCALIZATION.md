@@ -185,22 +185,25 @@ Each catalog contains:
 - all standard `slashItems`, with localized keywords plus the short English
   tokens (`h1`, `ul`, `todo`, …) so those keep matching;
 - every interchange `notices` code and the built-in special-character
-  `categories`.
+  `categories`;
+- `refusals` for every native refusal code (see
+  [Native refusal messages](#native-refusal-messages)).
 
 Counts are phrased without number agreement ("Verfügbare Befehle: {count}"), because templates have
 no plural forms. Ukrainian and Arabic need this most.
 
 The locale modules contain data only. Their sole import is type-only, so the
 emitted JavaScript imports nothing. No other SDK module imports them, so an
-English-only application bundles none of their bytes (each is about 12–14 KB gzip
+English-only application bundles none of their bytes (each is about 15–17 KB gzip
 when imported). `npm run check:size` measures the browser package and the React
 reference application, and neither imports a locale.
 
 `packages/breditor-editor/tests/ui_locale_shipped_contract.test.ts` is the
 contract. It fails when English gains a string key, control, field, select
 option, slash item, notice code or special-character category that a shipped
-locale lacks, when a translated template's placeholders differ from English, or
-when a catalog fails `resolveUiLocale`. Because each module types `strings` as
+locale lacks, when the Rust/Wasm boundary gains (or drops) a native refusal code
+that a shipped locale does not map exactly, when a translated template's
+placeholders differ from English, or when a catalog fails `resolveUiLocale`. Because each module types `strings` as
 the complete `UiStrings`, `npm run typecheck:candidate` also fails on a missing
 key. A new English key therefore needs a translation in all five locales in the
 same change.
@@ -251,7 +254,10 @@ browser suite (`experiments/rich-browser/localization.spec.mjs`) checks in
 Chromium, Firefox and WebKit that after every arrow and Shift+arrow step in a
 paragraph mixing Latin and Arabic runs the Rust selection equals the native
 selection, and that a Rust selection over an Arabic run paints the exact native
-range and is replaced by typing.
+range and is replaced by typing. `experiments/rich-browser/text-language-v4.spec.mjs`
+repeats the arrow and Shift+arrow check across rich V4 language runs, which
+render as bidi isolates with a derived inline `dir`
+([Inline direction](RICH_LANGUAGE_V4.md#inline-direction)).
 
 The same suite mounts the search panel and writing tools under an Arabic RTL
 catalog and checks the mirrored layout, logical Tab order, catalog status lines
@@ -273,12 +279,47 @@ Breditor keeps two audiences apart:
      catalog text for its key; its thrown message is the English default;
   2. otherwise an error whose stable `code` (or whose message is itself a code)
      has a `refusals` entry shows that entry;
-  3. otherwise the English `Error.message` is shown, as before.
+  3. otherwise, when the catalog supplies `refusals` (even `{}`), an error whose
+     `code` (or message) is a native code (`breditor_rich.*`, `breditor_wasm.*`)
+     shows `refusalUnknown` ("The editor refused this request ({code})."), so the
+     code stays visible;
+  4. otherwise the English `Error.message` is shown, as before.
 - **Interchange notices** keep their stable codes in `onInterchange` reports;
   the status line labels them through `notices` (`RichUiLocale.notice(code)`).
 
-With no catalog, steps 1 and 2 reproduce the English text byte for byte, so the
-default output is unchanged. Locales and panel refusals are recognized across
+With no catalog, steps 1 to 3 reproduce the English text byte for byte, so the
+default output is unchanged.
+
+### Native refusal messages
+
+Native refusals carry a stable `code` and a fixed, payload-free English message
+such as "the rich editor request was rejected". Two sources mint them: the
+`BreditorError` codes of `crates/breditor-wasm` (`breditor_rich.*` from the rich
+owner, `breditor_wasm.*` from the base engine) and the rich-content JavaScript
+wrapper, which throws `RichCommandError` itself for runtime and capability
+checks (`breditor_rich.boundary`, `breditor_rich.module`,
+`breditor_rich.*_runtime`, `breditor_rich.*_unavailable`,
+`breditor_rich.disposed`, …). Every shipped catalog maps **every** one of them
+in `refusals`, grouped by meaning (read-only, protected part, document changed,
+request too large, clipboard, search text, stale search results, formatting,
+invalid value, selection, saved state, document section, configuration,
+feature unavailable, editor closed and a generic "could not apply this
+change"), and translates `refusalUnknown` for codes it does not know, for
+example a code from a newer runtime. The Arabic template isolates the code with
+U+2068/U+2069 so a Latin code keeps its order in right-to-left text.
+
+The contract test reads the code list from those sources (every two-part
+`"breditor_rich.*"` / `"breditor_wasm.*"` string literal outside comments in
+`crates/breditor-wasm/src` and in the packages' non-test JavaScript and
+TypeScript) and requires each shipped `refusals` map to have exactly those
+keys, so the list cannot drift. A new native code therefore needs an entry in
+all five locales in the same change. Three-part feature codes with their own
+catalog strings (`breditor_rich.image_url.*`) are not in `refusals`.
+
+Shared (collaboration) owners report errors as display strings without a stable
+code, and relay or host-adapter codes (`permission_denied`, …) are open-ended;
+neither is part of the shipped `refusals`. Hosts add their own entries by
+spreading: `{...uiDe, refusals: {...uiDe.refusals, permission_denied: "Keine Berechtigung."}}`. Locales and panel refusals are recognized across
 copies of the module (registered symbols), so a locale from one bundle works
 with panels from another.
 
@@ -286,19 +327,21 @@ with panels from another.
 
 - Text-part language in rich V1–V3: those languages have no inline `lang`
   format. Rich V4 adds the native
-  `breditor/text-language` format (`lang` on spans, a **Language** toolbar
-  control and HTML `lang` interchange), locally and in shared V4; see
+  `breditor/text-language` format (`lang` and a derived inline `dir` on spans, a
+  **Language** toolbar control and HTML `lang`/`dir` interchange), locally and in
+  shared V4; see
   [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md) and
   [SHARED_RICH_V4.md](SHARED_RICH_V4.md).
 - Translations beyond the five [shipped catalogs](#shipped-translations).
   Special-character *names* (as opposed to categories), host-supplied controls,
-  slash items and named presets, and `refusals` stay English in them. The
+  slash items and named presets, and non-native refusal codes stay English in
+  them. The
   separate Arabic fixture in `packages/breditor-editor/tests/ui_locale_ar.ts`
   remains test-only; tests that pin exact Arabic text use it.
-- Thrown `Error.message` text stays English by design (see above). Native
-  refusals without a `refusals` entry, and host-adapter errors without a stable
-  code, still show their English message in status lines; `refusals` has no
-  shipped translations because the code set is open-ended.
+- Thrown `Error.message` text stays English by design (see above). Without a
+  `refusals` map, native refusals still show their English message in status
+  lines; host-adapter and relay errors without a `refusals` entry show their
+  English message in every catalog.
 - Raw host data shown verbatim stays as supplied: JSON comparison/preview blocks
   in the review and suggestion panels (only their `notice` sentence is
   localized), revision outbox status strings, and identifiers.

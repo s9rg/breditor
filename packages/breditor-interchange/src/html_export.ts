@@ -2,7 +2,7 @@ import {Budget,bytes,fail,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
-import {isCanonicalLanguageTagV1} from "./language_tag.js";
+import {languageTagDirectionV1} from "./language_tag.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
@@ -87,10 +87,11 @@ export class HtmlExport {
       if(href!==source)this.b.loss("style-approximation");
       return `<a href="${a(href)}"${p["breditor-inline/new-window"]===true?' target="_blank" rel="noopener noreferrer"':""}${linkStyle}>${value}</a>`;
     }
-    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute.
+    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute plus its derived `dir`
+    // (docs/RICH_LANGUAGE_V4.md, "Inline direction"); import re-derives `dir`, so V4 HTML round trips exactly.
     // A ruby literal reaching here is outside the annotation policy: the base is kept, the annotation dropped.
     if(f.type===rubyFormat){this.b.loss("removed-content");return value;}
-    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"];if(isCanonicalLanguageTagV1(tag))return `<span lang="${a(tag)}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
+    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],dir=languageTagDirectionV1(tag);if(dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
     // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
     // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.

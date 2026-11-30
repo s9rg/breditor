@@ -239,12 +239,13 @@ describe("email HTML direction",()=>{
       expect(direction(page)).toEqual({losses:ordinary(0),direction:2});
     }
     // A case variant or an invalid value on both elements is never exact: the root dir is not removed
-    // silently but reaches ordinary conversion, which reports it as an unsupported attribute value.
+    // silently but reaches ordinary conversion. `dir` values are ASCII case-insensitive, so `RTL` is kept as
+    // the paragraph's rtl; an invalid value is reported as an unsupported attribute value.
     // (An invalid page dir is also reported once by page metadata; `RTL` is page metadata `rtl`.)
-    for(const [variant,notices] of [["RTL",1],["sideways",2]] as const){
+    for(const [variant,notices,kept] of [["RTL",0,2],["sideways",2,undefined]] as const){
       const page=html.replace('<html dir="rtl">',`<html dir="${variant}">`).replace(exactRoot,exactRoot.replace('dir="rtl"',`dir="${variant}"`));
       expect(page).not.toBe(html);
-      expect(direction(page)).toEqual({losses:ordinary(notices),direction:undefined});
+      expect(direction(page)).toEqual({losses:ordinary(notices),direction:kept});
     }
   });
 });
