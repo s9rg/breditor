@@ -1,25 +1,29 @@
-//! Signed, bounded, asynchronous webhook delivery. Emitting never awaits network I/O or a room
-//! lock: a full per-endpoint queue records a dropped delivery instead of applying backpressure.
-use super::config::{Endpoint, Webhooks as Settings};
-use crate::{Result, credentials};
+//! Signed, bounded, at-least-once webhook delivery. Emitting durably enqueues into the
+//! [`Outbox`] and never awaits network I/O or a room lock: a full endpoint refuses (and counts)
+//! the new event instead of applying backpressure or evicting an acknowledged one.
+use super::{
+    config::{Endpoint, Webhooks as Settings},
+    outbox::{self, Action, Attempt, Next, Outbox, Outcome},
+};
+use crate::{Error, Result, credentials};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,
     fmt::Write as _,
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    sync::mpsc,
+    sync::{Notify, watch},
 };
 
 /// Request header carrying `t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
 pub const WEBHOOK_SIGNATURE_HEADER: &str = "x-breditor-signature";
 const MAX_LOG: usize = 512;
-const MAX_BACKOFF: Duration = Duration::from_secs(300);
 
 fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     let mut block = [0_u8; 64];
@@ -87,6 +91,16 @@ pub fn verify_webhook_signature(
 pub(super) fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+/// Jitter only: an entropy failure degrades to the undithered upper delay, never to an error.
+fn random_word() -> u64 {
+    let mut bytes = [0_u8; 8];
+    getrandom::fill(&mut bytes).map_or(u64::MAX, |()| u64::from_le_bytes(bytes))
+}
 
 /// One retained delivery-log entry. Never contains the secret or the document content.
 #[derive(Clone, Debug, Serialize)]
@@ -100,28 +114,71 @@ pub(super) struct DeliveryRecord {
     status: Option<u16>,
     at: u64,
 }
-struct Delivery {
-    id: String,
-    event: String,
-    body: Arc<Vec<u8>>,
-}
+type Log = Arc<Mutex<VecDeque<DeliveryRecord>>>;
+
 #[derive(Clone)]
 pub(super) struct Webhooks {
-    endpoints: Arc<Vec<(Arc<Endpoint>, mpsc::Sender<Delivery>)>>,
-    log: Arc<Mutex<VecDeque<DeliveryRecord>>>,
+    endpoints: Arc<Vec<(Arc<Endpoint>, Arc<Notify>)>>,
+    outbox: Arc<Mutex<Outbox>>,
+    log: Log,
 }
+/// Owned by the document server: dropping it stops every endpoint worker, which releases the
+/// outbox lock once in-flight work unwinds.
+pub(super) struct Workers {
+    _stop: watch::Sender<()>,
+}
+fn locked(outbox: &Mutex<Outbox>) -> Result<std::sync::MutexGuard<'_, Outbox>> {
+    outbox.lock().map_err(|_| Error::NeedsRecovery)
+}
+async fn with_outbox<T: Send + 'static>(
+    outbox: &Arc<Mutex<Outbox>>,
+    f: impl FnOnce(&mut Outbox) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let outbox = outbox.clone();
+    tokio::task::spawn_blocking(move || f(&mut *locked(&outbox)?))
+        .await
+        .map_err(|_| Error::NeedsRecovery)?
+}
+
 impl Webhooks {
-    /// Start one sequential worker per endpoint. Must run inside a Tokio runtime.
-    pub(super) fn start(settings: &Settings) -> Self {
-        let log = Arc::new(Mutex::new(VecDeque::new()));
+    /// Open the outbox and start one sequential worker per endpoint. Must run inside a Tokio
+    /// runtime. A durable outbox lives in `directory/webhook-outbox`; it is created only when an
+    /// endpoint is configured, but an existing one is always reopened so that nothing it holds
+    /// is stranded unseen.
+    pub(super) fn start(settings: &Settings, directory: &Path) -> Result<(Self, Workers)> {
+        let durable = settings.durable
+            && (!settings.endpoints.is_empty()
+                || std::fs::symlink_metadata(directory.join(outbox::DIRECTORY)).is_ok());
+        let limits = outbox::Limits {
+            capacity: settings.queue_capacity,
+            max_bytes: settings.outbox_max_bytes,
+            max_attempts: settings.max_attempts,
+            max_age_millis: u64::try_from(settings.max_age.as_millis()).unwrap_or(u64::MAX),
+            retry_base_millis: u64::try_from(settings.retry_base.as_millis()).unwrap_or(u64::MAX),
+        };
+        let outbox = Arc::new(Mutex::new(Outbox::open(
+            durable.then_some(directory),
+            settings.endpoints.iter().map(|e| e.id.clone()),
+            limits,
+            now_millis(),
+        )?));
+        let log: Log = Arc::new(Mutex::new(VecDeque::new()));
+        let (stop, stopped) = watch::channel(());
         let mut endpoints = Vec::new();
         for endpoint in &settings.endpoints {
             let endpoint = Arc::new(endpoint.clone());
-            let (sender, receiver) = mpsc::channel(settings.queue_capacity);
-            tokio::spawn(worker(endpoint.clone(), settings.clone(), receiver, log.clone()));
-            endpoints.push((endpoint, sender));
+            let wake = Arc::new(Notify::new());
+            tokio::spawn(worker(
+                endpoint.clone(),
+                wake.clone(),
+                outbox.clone(),
+                settings.clone(),
+                log.clone(),
+                stopped.clone(),
+            ));
+            endpoints.push((endpoint, wake));
         }
-        Self { endpoints: Arc::new(endpoints), log }
+        Ok((Self { endpoints: Arc::new(endpoints), outbox, log }, Workers { _stop: stop }))
     }
     pub(super) fn active(&self) -> bool {
         !self.endpoints.is_empty()
@@ -129,13 +186,24 @@ impl Webhooks {
     pub(super) fn wants(&self, event: &str) -> bool {
         self.endpoints.iter().any(|(endpoint, _)| endpoint.events.contains(event))
     }
-    /// Queue one event without blocking. Payloads carry identifiers, never document content.
-    pub(super) fn emit(&self, event: &str, room: &str, data: &Value) -> Result<()> {
-        if !self.wants(event) {
+    /// Durably enqueue one event. Returns only after the outbox record is synced (or refused);
+    /// never awaits network I/O or a room lock. Payloads carry identifiers, never document
+    /// content. Refusals are counted in the outbox status and logged as `refused`.
+    /// # Errors
+    /// Entropy, serialization and storage failures; the event is then refused for every
+    /// endpoint.
+    pub(super) async fn emit(&self, event: &str, room: &str, data: &Value) -> Result<()> {
+        let targets: Vec<String> = self
+            .endpoints
+            .iter()
+            .filter(|(endpoint, _)| endpoint.events.contains(event))
+            .map(|(endpoint, _)| endpoint.id.clone())
+            .collect();
+        if targets.is_empty() {
             return Ok(());
         }
         let id = credentials::issue()?;
-        let body = Arc::new(serde_json::to_vec(&json!({
+        let body = serde_json::to_string(&json!({
             "format": "breditor/relay-webhook",
             "formatVersion": 1,
             "id": id,
@@ -143,20 +211,66 @@ impl Webhooks {
             "occurredAt": now_unix(),
             "room": room,
             "data": data,
-        }))?);
-        for (endpoint, sender) in self.endpoints.iter() {
-            if !endpoint.events.contains(event) {
-                continue;
+        }))?;
+        let (event_name, room_name, delivery) = (event.to_owned(), room.to_owned(), id.clone());
+        let all = targets.clone();
+        let admission = with_outbox(&self.outbox, move |outbox| {
+            outbox.enqueue(&delivery, &event_name, &room_name, body, &all, now_millis())
+        })
+        .await;
+        let admission = match admission {
+            Ok(admission) => admission,
+            Err(error) => {
+                for endpoint in &targets {
+                    record(&self.log, &id, endpoint, event, 0, "refused", None);
+                }
+                return Err(error);
             }
-            let delivery = Delivery { id: id.clone(), event: event.into(), body: body.clone() };
-            if sender.try_send(delivery).is_err() {
-                record(&self.log, &id, &endpoint.id, event, 0, "dropped", None);
-            }
+        };
+        for endpoint in &admission.refused {
+            record(&self.log, &id, endpoint, event, 0, "refused", None);
         }
+        self.wake(&admission.accepted);
         Ok(())
     }
-    pub(super) fn deliveries(&self) -> Vec<DeliveryRecord> {
-        self.log.lock().map(|log| log.iter().cloned().collect()).unwrap_or_default()
+    fn wake(&self, endpoints: &[String]) {
+        for (endpoint, wake) in self.endpoints.iter() {
+            if endpoints.contains(&endpoint.id) {
+                wake.notify_one();
+            }
+        }
+    }
+    /// The bounded attempt log, the outbox summary and the oldest dead letters.
+    /// # Errors
+    /// A poisoned outbox or a failed blocking task.
+    pub(super) async fn deliveries(&self) -> Result<Value> {
+        let (status, dead) =
+            with_outbox(&self.outbox, |outbox| Ok((outbox.status(), outbox.dead_letters())))
+                .await?;
+        // The attempt log's mutex is never held across I/O.
+        let log: Vec<DeliveryRecord> =
+            self.log.lock().map(|log| log.iter().cloned().collect()).unwrap_or_default();
+        Ok(json!({"kind":"deliveries","deliveries":log,"outbox":status,"deadLetters":dead}))
+    }
+    /// Durably retry or discard dead letters, then wake the affected workers.
+    /// # Errors
+    /// Storage failures; nothing is then changed.
+    pub(super) async fn administer(
+        &self,
+        action: Action,
+        items: Vec<(String, String)>,
+    ) -> Result<Vec<Value>> {
+        let results = with_outbox(&self.outbox, move |outbox| {
+            outbox.administer(action, &items, now_millis())
+        })
+        .await?;
+        let retried: Vec<String> = results
+            .iter()
+            .filter(|r| r["result"] == "retried")
+            .filter_map(|r| r["endpoint"].as_str().map(String::from))
+            .collect();
+        self.wake(&retried);
+        Ok(results)
     }
 }
 fn record(
@@ -183,57 +297,92 @@ fn record(
         });
     }
 }
+/// One endpoint, one attempt at a time, strictly in outbox sequence order.
 async fn worker(
     endpoint: Arc<Endpoint>,
+    wake: Arc<Notify>,
+    outbox: Arc<Mutex<Outbox>>,
     settings: Settings,
-    mut receiver: mpsc::Receiver<Delivery>,
-    log: Arc<Mutex<VecDeque<DeliveryRecord>>>,
+    log: Log,
+    mut stop: watch::Receiver<()>,
 ) {
-    while let Some(delivery) = receiver.recv().await {
-        for attempt in 1..=settings.max_attempts {
-            let status =
-                match tokio::time::timeout(settings.timeout, post(&endpoint, &delivery, attempt))
-                    .await
-                {
-                    Ok(Ok(status)) => Some(status),
-                    _ => None,
-                };
-            let delivered = status.is_some_and(|s| (200..300).contains(&s));
-            let outcome = if delivered {
-                "delivered"
-            } else if attempt == settings.max_attempts {
-                "abandoned"
-            } else {
-                "retrying"
-            };
-            record(&log, &delivery.id, &endpoint.id, &delivery.event, attempt, outcome, status);
-            if delivered || attempt == settings.max_attempts {
-                break;
+    loop {
+        // Every outbox access, even this read, runs on the blocking pool: the mutex may be held
+        // across an fsync, which must never stall a runtime thread.
+        let id = endpoint.id.clone();
+        let Ok(next) = with_outbox(&outbox, move |o| Ok(o.next(&id, now_millis()))).await else {
+            return;
+        };
+        let attempt = match next {
+            Next::Ready(attempt) => attempt,
+            Next::Wait(until) => {
+                let delay = Duration::from_millis(until.saturating_sub(now_millis()));
+                tokio::select! {
+                    _ = stop.changed() => return,
+                    () = wake.notified() => {}
+                    () = tokio::time::sleep(delay) => {}
+                }
+                continue;
             }
-            let backoff = settings.retry_base.saturating_mul(1_u32 << (attempt - 1).min(16));
-            tokio::time::sleep(backoff.min(MAX_BACKOFF)).await;
+            Next::Idle => {
+                tokio::select! {
+                    _ = stop.changed() => return,
+                    () = wake.notified() => {}
+                }
+                continue;
+            }
+        };
+        let status = tokio::select! {
+            _ = stop.changed() => return,
+            posted = tokio::time::timeout(settings.timeout, post(&endpoint, &attempt)) => {
+                posted.ok().and_then(std::result::Result::ok)
+            }
+        };
+        let (sequence, id) = (attempt.sequence, endpoint.id.clone());
+        let random = random_word();
+        let completed = with_outbox(&outbox, move |outbox| {
+            outbox.complete(sequence, &id, status, now_millis(), random)
+        })
+        .await;
+        let outcome = match completed {
+            Ok(Outcome::Delivered) => "delivered",
+            Ok(Outcome::Retrying { .. }) => "retrying",
+            Ok(Outcome::DeadLettered) => "abandoned",
+            Ok(Outcome::Gone) => "discarded",
+            Err(_) => "unrecorded",
+        };
+        record(&log, &attempt.id, &endpoint.id, &attempt.event, attempt.number, outcome, status);
+        if completed.is_err() {
+            // The outbox could not record the result: the delivery stays pending and is retried
+            // later (a possible duplicate with the same delivery id), never lost.
+            tokio::select! {
+                _ = stop.changed() => return,
+                () = tokio::time::sleep(settings.retry_base.max(Duration::from_secs(1))) => {}
+            }
         }
     }
 }
 /// Minimal HTTP/1.1 POST with `Connection: close`; only the status line is read (bounded).
-async fn post(endpoint: &Endpoint, delivery: &Delivery, attempt: u32) -> std::io::Result<u16> {
+async fn post(endpoint: &Endpoint, attempt: &Attempt) -> std::io::Result<u16> {
     let host = endpoint.host.trim_start_matches('[').trim_end_matches(']');
     let mut stream = tokio::net::TcpStream::connect((host, endpoint.port)).await?;
-    let signature = sign_webhook(&endpoint.secret, now_unix(), &delivery.body);
+    let body = attempt.body.as_bytes();
+    let signature = sign_webhook(&endpoint.secret, now_unix(), body);
     let head = format!(
         "POST {} HTTP/1.1\r\nhost: {}:{}\r\nuser-agent: breditor-relay-webhook/1\r\n\
          content-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\
          x-breditor-webhook-id: {}\r\nx-breditor-webhook-event: {}\r\n\
-         x-breditor-webhook-attempt: {attempt}\r\n{WEBHOOK_SIGNATURE_HEADER}: {signature}\r\n\r\n",
+         x-breditor-webhook-attempt: {}\r\n{WEBHOOK_SIGNATURE_HEADER}: {signature}\r\n\r\n",
         endpoint.path,
         endpoint.host,
         endpoint.port,
-        delivery.body.len(),
-        delivery.id,
-        delivery.event,
+        body.len(),
+        attempt.id,
+        attempt.event,
+        attempt.number,
     );
     stream.write_all(head.as_bytes()).await?;
-    stream.write_all(&delivery.body).await?;
+    stream.write_all(body).await?;
     stream.flush().await?;
     let mut response = Vec::with_capacity(256);
     let mut buffer = [0_u8; 512];

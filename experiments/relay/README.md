@@ -301,8 +301,13 @@ injection applies an allowlisted batch of native shared `Command`s at an exact
 that owns an ordinary registered writer: one native history group, admitted by
 `Room::admit` and delivered to connected editors as a normal remote change.
 HMAC-SHA256-signed webhooks (timestamped, replay window, debounced document
-changes, comment created/resolved, room created/deleted) use bounded queues,
-retries with backoff and an administrator-only delivery log, off the hot path.
+changes, comment created/resolved, room created/deleted) are delivered at least
+once from a crash-safe, bounded on-disk outbox (`ROOMS_DIR/webhook-outbox/`,
+synced before an event counts as enqueued, stable delivery ids across
+restarts, per-endpoint order). Failed deliveries retry with jittered
+exponential backoff, then become dead letters that an administrator can retry
+or discard. An administrator-only delivery log covers all of it, off the hot
+path.
 Every capability is off unless the `breditor/relay-document-api` V1 file names
 it; the existing `serve`, `router*` constructors and log formats are unchanged.
 See [DOCUMENT_SERVER_API.md](../../docs/DOCUMENT_SERVER_API.md).
