@@ -21,7 +21,9 @@ Embedders use `server::DocumentServer::open(directory, Authentication,
 DocumentServerConfiguration)` inside a Tokio runtime and serve
 `DocumentServer::router()`. `ROOMS_DIR` holds one room per `NAME.log`
 (`NAME`: `[a-z0-9][a-z0-9-]{0,63}`) with its raster store at
-`NAME.log.assets`; existing logs are opened at start-up.
+`NAME.log.assets`; existing logs are opened at start-up. When webhooks are
+configured, the durable delivery outbox lives in `ROOMS_DIR/webhook-outbox/`
+(see [Durable delivery](#durable-delivery)).
 
 `DOCUMENT_API_JSON` is `breditor/relay-document-api` V1. Unknown fields reject.
 Every capability defaults to **off**:
@@ -38,6 +40,7 @@ Every capability defaults to **off**:
   "webhooks": {
     "debounceMillis": 2000, "maxAttempts": 5, "retryBaseMillis": 1000,
     "timeoutMillis": 5000, "queueCapacity": 256,
+    "outbox": "durable", "outboxMaxBytes": 8388608, "maxAgeMillis": 86400000,
     "endpoints": [{ "id": "crm", "url": "http://127.0.0.1:9000/hooks/breditor",
                     "secret": "at least 32 bytes of host-private secret",
                     "events": ["document.changed", "comment.created",
@@ -47,7 +50,10 @@ Every capability defaults to **off**:
 ```
 
 Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands ≤ 64,
-concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–10 attempts).
+concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–32 attempts per round,
+`queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
+64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
+or `"memory"`).
 
 ## Authentication and authority
 
@@ -84,7 +90,8 @@ concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–10 attempts).
 | GET | `/documents/v1/rooms/{room}/threads` | Reader | materialized comment threads |
 | PUT | `/documents/v1/rooms/{room}/service-access` | owner | `{ "editor": bool }` grants/revokes the service principal |
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
-| GET | `/documents/v1/webhooks/deliveries` | `administrators` | bounded delivery log |
+| GET | `/documents/v1/webhooks/deliveries` | `administrators` | bounded delivery log, outbox summary and dead letters |
+| POST | `/documents/v1/webhooks/dead-letters` | `administrators` | retry or discard dead letters |
 
 Per-room WebSockets and assets keep their original protocol under
 `/rooms/{room}/ws` and `/rooms/{room}/assets/{sha256:…}`.
@@ -192,19 +199,120 @@ POST /documents/v1/rooms/notes/injections
   now, tolerance)` (constant-time; reject `|now − t| > tolerance`, e.g. 300 s)
   and drop repeated delivery ids within the window to defeat replay.
 - Delivery never blocks the relay: observers run off the hot path on the same
-  coalescing watch channels as sockets, emitting enqueues into a bounded
-  per-endpoint queue (`queueCapacity`; overflow is logged as `dropped`), and one
-  worker per endpoint posts sequentially with `timeoutMillis` per attempt and
-  exponential backoff `retryBaseMillis · 2^(attempt−1)` (capped at 5 min) up to
-  `maxAttempts`. 2xx is success.
+  coalescing watch channels as sockets. Emitting durably enqueues into the
+  outbox (below) and returns; one worker per endpoint posts sequentially with
+  `timeoutMillis` per attempt. 2xx is success.
 - Delivery log: the last 512 attempts (`delivery`, `endpoint`, `event`,
-  `attempt`, `outcome` = `delivered`/`retrying`/`abandoned`/`dropped`, `status`,
-  `at`), administrator-only. Secrets are never logged.
+  `attempt`, `outcome`, `status`, `at`), administrator-only, in memory only
+  (diagnostic, not the delivery state). Outcomes: `delivered`, `retrying`,
+  `abandoned` (the attempt that dead-lettered the delivery), `refused` (the
+  event was never enqueued for this endpoint, `attempt: 0`), `discarded` (an
+  administrator discarded it while the attempt was in flight) and `unrecorded`
+  (the outbox could not record the result; the delivery stays pending and is
+  repeated). `dropped` is no longer produced. Secrets are never logged.
 - Endpoints are host configuration, never caller input, and must be plain
   `http://host[:port]/path` (no credentials in URLs, no redirects followed).
   Use a local TLS-terminating forwarder for HTTPS receivers; outbound TLS is
-  part of the deployment gate. Delivery state is in memory: a restart loses
-  queued retries (receivers can reconcile from the REST snapshot).
+  part of the deployment gate. Outbox state is keyed by endpoint `id`, so an
+  endpoint's URL or secret can change across restarts. Each attempt is signed
+  with the secret configured at that time.
+
+### Durable delivery
+
+Delivery is **at-least-once** across relay restarts and crashes.
+
+- **Acknowledgement.** An event is enqueued once its outbox record is written
+  and synced. Only then does `POST /rooms` (for `room.created`) or `DELETE`
+  (for `room.deleted`) respond, and observers emit the next event only after
+  the previous one is synced. A crash before the sync loses only an event that
+  was never acknowledged. A crash after a receiver answered but before the
+  result was synced repeats the delivery.
+- **Stable identity.** The delivery id is chosen once at enqueue and stored
+  with the exact body bytes, so `x-breditor-webhook-id`, the body's `id` and
+  `occurredAt` are identical on every attempt and after any restart. Only the
+  signature timestamp is recomputed per attempt. `x-breditor-webhook-attempt`
+  counts attempts across rounds and restarts; a repeat after a crash can carry
+  the same attempt number as the lost attempt. Receivers **must** dedupe on the
+  delivery id. The wire format is unchanged.
+- **Ordering.** Each endpoint receives its events strictly in enqueue order.
+  While the oldest pending delivery backs off, later ones for that endpoint wait
+  behind it (head-of-line, as with the previous sequential worker). Endpoints
+  are independent. A dead letter steps aside, so later events overtake it, and
+  an administrator retry slots it back in by its original position. Receivers
+  that need total order should compare `occurredAt` or re-read the snapshot.
+- **Backoff.** After the *n*-th failure of a round the next attempt waits
+  `d/2 + U[0, d/2]` where `d = min(retryBaseMillis · 2^(n−1), 300 s)` (equal
+  jitter). `n` counts within the current round. The schedule is persisted, but a
+  restart resumes every pending delivery at once.
+- **Dead letters.** A delivery is dead-lettered when a round reaches
+  `maxAttempts` failures (`reason: "maxAttempts"`), or on the first failure
+  after the round is `maxAgeMillis` old (`"maxAge"`). Deliveries for an
+  endpoint id that is no longer configured are dead-lettered at start-up
+  (`"endpointRemoved"`). Dead letters are kept until an administrator acts.
+- **Bounds and overflow.** An endpoint holds at most `queueCapacity` live
+  deliveries, pending or dead-lettered. The outbox holds at most
+  `outboxMaxBytes` of live entries, measured by their encoded record size. A
+  body is at most 64 KiB. When a new event does not fit, it is **refused**:
+  for the full endpoints only (capacity), or for every endpoint (bytes). Each
+  refusal increments `outbox.refused` and is logged as `refused`. Acknowledged
+  deliveries are never evicted. If a smaller configuration finds more retained
+  state at start-up, that state is kept and new events are refused until it
+  drains.
+- **On-disk format.** `ROOMS_DIR/webhook-outbox/` (0700) holds `lock`
+  (exclusive advisory lock: a second relay on the same directory fails with
+  `Locked`), `outbox.wal` (0600) and, only while compacting,
+  `outbox.compacting`. The log is a sequence of frames: a 4-byte big-endian
+  length, the SHA-256 of the payload, then one JSON record (`header`,
+  `enqueued`, `updated` or `removed`). Each append is synced (`sync_data`)
+  before it returns. In-memory state changes only after the append succeeds.
+  After a failed write the next mutation first rewrites the file from the
+  acknowledged state. Open truncates and syncs a torn final frame. That is an
+  incomplete frame, a final frame with a bad checksum, or a zero-filled tail.
+  A damaged frame followed by other bytes, or a record that does not replay,
+  refuses to open. A log larger than 514 MiB also refuses.
+- **Compaction.** The log is rewritten as one snapshot record per live entry.
+  The snapshot is staged, synced, renamed over `outbox.wal` and the directory
+  is synced. A crash leaves the old or the new complete log, and a stale stage
+  is removed at open. This runs at start-up, whenever the log exceeds twice
+  the live bytes plus 256 KiB, and before an append would exceed the file
+  budget (`2 · outboxMaxBytes + 1 MiB`).
+- **Administration.** `GET /documents/v1/webhooks/deliveries` returns, in
+  addition to `deliveries`, an `outbox` summary and `deadLetters`:
+
+  ```json
+  { "kind": "deliveries", "deliveries": [ … ],
+    "outbox": { "durable": true, "pending": 0, "deadLetters": 1, "events": 1,
+                "bytes": 612, "maxBytes": 8388608, "capacityPerEndpoint": 256,
+                "fileBytes": 700, "refused": 0, "recovered": 0, "compactions": 3 },
+    "deadLetters": [ { "delivery": "…", "endpoint": "crm", "event": "room.created",
+                       "room": "notes", "enqueuedAt": 1764460800000, "attempts": 5,
+                       "lastStatus": 503, "deadAt": 1764460831000,
+                       "reason": "maxAttempts" } ] }
+  ```
+
+  It lists the oldest 256 dead letters. `outbox.deadLetters` is the total.
+  `POST /documents/v1/webhooks/dead-letters` takes `{ "action": "retry" |
+  "discard", "deliveries": [ { "delivery", "endpoint" } ] }`, with 1–256
+  items (otherwise `400 dead_letter_budget`; an unknown action is
+  `400 invalid_request`). The whole batch is applied with one sync before the
+  response `{ "kind": "deadLetters", "action", "results": [ { "delivery",
+  "endpoint", "result" } ] }`. `result` is `retried` (a new round starts now),
+  `discarded`, `not_found`, `not_dead_lettered`, or `unknown_endpoint` (the
+  endpoint is not configured, so the delivery can only be discarded). Only
+  `administrators` may call it, with the usual admission, body and deadline
+  limits.
+- **Default.** `outbox` defaults to `"durable"`. A host that configured
+  endpoints had asked for deliveries, and the in-memory queue silently lost
+  them on every restart. The durable outbox costs one fsync per event and per
+  attempt result, plus a private directory. That directory is created only
+  when an endpoint is configured; an existing one is always reopened, so
+  removing every endpoint cannot hide retained dead letters. Hosts on
+  ephemeral or read-only storage can choose `"outbox": "memory"`. It uses the
+  same bounds, ordering, dead letters and administration, but a restart loses
+  everything queued (receivers can reconcile from the REST snapshot).
+  `maxAttempts` keeps its default of 5, about 15 s of retries with the default
+  base. For outage tolerance set it higher; 20 attempts covers about an hour
+  with the 5-minute cap.
 
 ## Tests
 
@@ -215,13 +323,22 @@ concurrent edit), stale refusal and no double-apply on retry, Undo isolation;
 service-writer resume across restart, revocation, invalid native intent;
 signed, debounced, retried and logged webhooks to a local receiver, a dead
 endpoint abandoned without blocking, comment created/resolved through the
-native review lane, and archival. Unit tests cover configuration parsing, URL
-validation and HMAC (RFC 4231 vectors).
+native review lane, and archival. A restart test resumes a pending delivery
+after the first process stops. The same id, body bytes and next attempt number
+reach a receiver at a moved URL. The test also dead-letters an unreachable
+endpoint and exercises administrator-only, bounded retry and discard. Unit
+tests cover configuration parsing, URL validation, HMAC (RFC 4231 vectors) and
+the outbox (`src/server/documents/outbox/tests.rs`). Those tests cover a crash
+between append and send, a crash after send before the result is recorded
+(repeat with the same id), restart resumption, the exact backoff schedule with
+injected time and jitter, attempt- and age-bounded dead letters,
+administrator retry and discard across reopen, removed endpoints, head-of-line
+ordering, capacity and byte overflow, compaction bounds, torn-tail truncation,
+corruption refusal, the single-owner lock and memory mode.
 
 ## Not done
 
 No JWT/identity-provider integration, version endpoints over this API, bulk
 import/export, HTML/Markdown export in Rust, injection of suggestions (routing
-server edits into the review/suggestion lane), durable webhook queues, outbound
-TLS, or per-room injection idempotency keys beyond the stale-revision rule.
+server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.

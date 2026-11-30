@@ -9,6 +9,7 @@
 #![allow(clippy::result_large_err)]
 mod config;
 mod injection;
+mod outbox;
 mod watch;
 mod webhooks;
 
@@ -48,6 +49,7 @@ struct Inner {
     config: DocumentServerConfiguration,
     rooms: RwLock<BTreeMap<String, Entry>>,
     webhooks: webhooks::Webhooks,
+    _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
 }
 
@@ -55,7 +57,8 @@ struct Inner {
 ///
 /// Room `NAME` is stored as `NAME.log` with its raster store at `NAME.log.assets` and, once the
 /// service principal has injected, its service-writer state at `NAME.service.json`. Archival moves
-/// these files under `archive/`; nothing is deleted.
+/// these files under `archive/`; nothing is deleted. With webhooks configured, the durable
+/// delivery outbox lives in `webhook-outbox/`.
 #[derive(Clone)]
 pub struct DocumentServer {
     inner: Arc<Inner>,
@@ -86,7 +89,8 @@ impl DocumentServer {
     /// Must be called inside a Tokio runtime: webhook workers and room observers are spawned.
     /// # Errors
     /// Rejects a missing runtime, a service principal that is also a login account, invalid room
-    /// files, more rooms than the configured budget, and storage failures.
+    /// files, more rooms than the configured budget, a webhook outbox held by another server
+    /// (`Locked`) or failing to recover, and storage failures.
     pub fn open(
         directory: &FsPath,
         authentication: Authentication,
@@ -99,11 +103,13 @@ impl DocumentServer {
         {
             return Err(Error::Contract("service principal must not be a login account"));
         }
+        let (webhooks, workers) = webhooks::Webhooks::start(&config.webhooks, directory)?;
         let server = Self {
             inner: Arc::new(Inner {
                 directory: directory.to_path_buf(),
                 authentication: Arc::new(authentication),
-                webhooks: webhooks::Webhooks::start(&config.webhooks),
+                webhooks,
+                _workers: workers,
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
@@ -206,6 +212,7 @@ impl DocumentServer {
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
+            .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
             .with_state(self.clone())
     }
@@ -454,7 +461,9 @@ async fn create(
     if let Err(error) = server.insert(&name, room, store) {
         return failure(&error);
     }
-    let _ = server.inner.webhooks.emit("room.created", &name, &json!({"createdBy":principal}));
+    // A refused or failed enqueue is counted in the outbox status; the room itself was created.
+    let _ =
+        server.inner.webhooks.emit("room.created", &name, &json!({"createdBy":principal})).await;
     reply(StatusCode::CREATED, &json!({"kind":"created","room":name,"revision":revision}))
 }
 
@@ -506,7 +515,7 @@ async fn archive(
         Ok(Err(error)) => return failure(&error),
         Err(_) => return failure(&Error::NeedsRecovery),
     }
-    let _ = server.inner.webhooks.emit("room.deleted", &name, &json!({"archived":true}));
+    let _ = server.inner.webhooks.emit("room.deleted", &name, &json!({"archived":true})).await;
     reply(StatusCode::OK, &json!({"kind":"archived","room":name}))
 }
 
@@ -638,8 +647,55 @@ async fn deliveries(State(server): State<DocumentServer>, headers: HeaderMap) ->
     if !server.inner.config.administrators.contains(&principal) {
         return failure(&Error::Permission);
     }
-    reply(
-        StatusCode::OK,
-        &json!({"kind":"deliveries","deliveries":server.inner.webhooks.deliveries()}),
-    )
+    reply(StatusCode::OK, &server.inner.webhooks.deliveries())
+}
+
+const MAX_DEAD_LETTER_ITEMS: usize = 256;
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeadLetterRequest {
+    action: String,
+    deliveries: Vec<DeadLetterItem>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeadLetterItem {
+    delivery: String,
+    endpoint: String,
+}
+/// Administrator retry (a new attempt round, delivered in sequence order) or discard of dead
+/// letters. The change is durable before the response; results are per item.
+async fn dead_letters(
+    State(server): State<DocumentServer>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.administrators.contains(&principal) {
+        return failure(&Error::Permission);
+    }
+    let body = ran!(server.read_body(request).await);
+    let request: DeadLetterRequest = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => return failure(&error.into()),
+    };
+    let action = match request.action.as_str() {
+        "retry" => outbox::Action::Retry,
+        "discard" => outbox::Action::Discard,
+        _ => return code(StatusCode::BAD_REQUEST, "invalid_request"),
+    };
+    if request.deliveries.is_empty()
+        || request.deliveries.len() > MAX_DEAD_LETTER_ITEMS
+        || request.deliveries.iter().any(|d| d.delivery.len() > 128 || d.endpoint.len() > 64)
+    {
+        return code(StatusCode::BAD_REQUEST, "dead_letter_budget");
+    }
+    let items = request.deliveries.into_iter().map(|d| (d.delivery, d.endpoint)).collect();
+    match server.inner.webhooks.administer(action, items).await {
+        Ok(results) => reply(
+            StatusCode::OK,
+            &json!({"kind":"deadLetters","action":request.action,"results":results}),
+        ),
+        Err(error) => failure(&error),
+    }
 }
