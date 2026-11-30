@@ -390,6 +390,7 @@ const strings:UiStrings={
  tableScrollRegion:"Таблиця {number}",
  tableScrollLeft:"Прокрутити таблицю {number} ліворуч",
  tableScrollRight:"Прокрутити таблицю {number} праворуч",
+ taskCheckFallbackLabel:"Завдання виконано",
  aiPanelLabel:"Помічник із письма",
  aiInstructionLabel:"Інструкція",
  aiScopeLabel:"Застосувати до",

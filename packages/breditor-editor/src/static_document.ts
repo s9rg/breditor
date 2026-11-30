@@ -24,6 +24,7 @@ import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChi
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
+import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
 import {CodeSyntaxBudget,codeSyntaxPalette} from "@breditor/experimental-rich-content/rendering";
@@ -65,6 +66,12 @@ export interface StaticRenderOptions {
  limits?:StaticRenderLimits;
  /** Accessible label of V4 page-break elements (default the English catalog `pageBreakLabel`, "Page break"). */
  pageBreakLabel?:string;
+ /**
+  * Accessible label of a task checkbox whose task text is empty (default the English catalog
+  * `taskCheckFallbackLabel`, "Task completed"). Other task checkboxes are named by their task text, cut to
+  * `RICH_TASK_LABEL_MAX_CODE_POINTS` (120) code points exactly as the live renderer does.
+  */
+ taskCheckFallbackLabel?:string;
  /**
   * Print/export mode (default off, output unchanged). `true` or bounded `RichPrintOptions` including an
   * optional running header and page counters. The wrapper starts with a `<style data-breditor-print>`
@@ -402,7 +409,7 @@ class Renderer {
  readonly hiddenTables:string[]=[];
  readonly inactiveMerges:{table:string;merge:string;reason:StaticMergeConflictReason}[]=[];
  readonly #skip:boolean;readonly #ids:boolean;readonly #resolve:StaticRenderOptions["resolveAsset"];
- readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;
+ readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #taskFallback:string;
  /** Validated print layout, or undefined when print mode is off. */
  readonly print:RichPrintLayout|undefined;
  #nodes=0;#textBytes=0;#detailsDepth=0;
@@ -428,6 +435,9 @@ class Renderer {
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
   if(typeof label!=="string"||!label.trim()||label.length>512||/[\u0000-\u001F\u007F]/.test(label))throw new TypeError("pageBreakLabel must be a nonempty string of at most 512 characters without control characters");
   this.#pageBreak=label;
+  const fallback=options.taskCheckFallbackLabel??richUiStringsEn.taskCheckFallbackLabel;
+  if(typeof fallback!=="string"||!fallback.trim()||fallback.length>512||/[\u0000-\u001F\u007F]/.test(fallback))throw new TypeError("taskCheckFallbackLabel must be a nonempty string of at most 512 characters without control characters");
+  this.#taskFallback=fallback;
   if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a Boolean");
   this.#legal=options.legalListNumbering===true;
   this.#contentsOptions=contentsOptions(options.tableOfContents);
@@ -736,8 +746,8 @@ class Renderer {
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;
    case "breditor/task-item":{
     const value=this.#ids?escapeHtmlAttribute(String(p["block-id"])):"",id=this.#ids?` data-rich-task="${value}"`:"";
-    const lead=node.children[0],label=lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join("").trim():"";
-    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label||"Task completed")}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
+    const lead=node.children[0],label=richTaskCheckLabel(lead?.kind==="element"?lead.children.map(child=>child.kind==="text"?child.text:"").join(""):"",this.#taskFallback);
+    return `<li${this.#blockAttributes(node,false)}${id}><input type="checkbox" data-task-check="${value}" aria-label="${escapeHtmlAttribute(label)}" disabled=""${p["checked"]===true?' checked=""':""}><div data-task-body="">${inner()}</div></li>`;
    }
    case "breditor/blockquote":return `<blockquote${this.#blockAttributes(node,false)}>${inner()}</blockquote>`;
    case "breditor/horizontal-rule":return `<hr${this.#blockAttributes(node,false)}>`;

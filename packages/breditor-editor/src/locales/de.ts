@@ -390,6 +390,7 @@ const strings:UiStrings={
  tableScrollRegion:"Tabelle {number}",
  tableScrollLeft:"Tabelle {number} nach links scrollen",
  tableScrollRight:"Tabelle {number} nach rechts scrollen",
+ taskCheckFallbackLabel:"Aufgabe erledigt",
  aiPanelLabel:"Schreibassistent",
  aiInstructionLabel:"Anweisung",
  aiScopeLabel:"Anwenden auf",
