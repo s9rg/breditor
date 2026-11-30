@@ -1,0 +1,241 @@
+{
+  "format": "breditor/v1-normalization-dependency-refresh",
+  "formatVersion": 1,
+  "reviewedOn": "2026-11-30",
+  "scope": "Release dependency changes for the Unicode normalization library and its vector dependency. The final release candidate still requires a check of the actual distributed files.",
+  "previousReviews": [
+    "docs/qualification/2026-11-23-v1-archive-dependency-review.json",
+    "docs/qualification/2026-11-29-v1-relay-dependency-refresh.json"
+  ],
+  "source": {
+    "commit": "0721b1b52b842bc6b09a1ce8941ff51381540334",
+    "dirty": false,
+    "sha256": "8b016558091df852e74653d504a6ae26f9c215eef309ee3b5f09123f0c65602e",
+    "files": 10048,
+    "bytes": 87506232
+  },
+  "browserLockSha256": "87b76cd9f25837d1f23db9e370acd655cf88a78e164a9df110d1c2ca26215492",
+  "hostedBuilds": [
+    {
+      "source": {
+        "commit": "0f0d66b86f24d0f47946d5337ca06290ad116aa5",
+        "dirty": false,
+        "sha256": "5eba1fc6498da7f391864ece54bf6f5cf862729f09ae3877b6014433d9de04d4",
+        "files": 10048,
+        "bytes": 87505775
+      },
+      "run": "https://github.com/s9rg/breditor/actions/runs/46510334986",
+      "artifactId": 15423642490,
+      "archiveDigest": "sha256:1254e56ad3e5cf2511ff6686529a6638b791ef77cf44757d86c975ebcb77bca5",
+      "manifestSha256": "4e1e76fb93a7767b58b967d313050adf3fe1c77b75362cdd68ac4f4e22e902ea"
+    },
+    {
+      "source": {
+        "commit": "0721b1b52b842bc6b09a1ce8941ff51381540334",
+        "dirty": false,
+        "sha256": "8b016558091df852e74653d504a6ae26f9c215eef309ee3b5f09123f0c65602e",
+        "files": 10048,
+        "bytes": 87506232
+      },
+      "run": "https://github.com/s9rg/breditor/actions/runs/46511891268",
+      "artifactId": 15423713517,
+      "archiveDigest": "sha256:f1dcf99f20b1c44571a64a5fcf4cfa0152e3188ee32641b97abbaed8ae5cf346",
+      "manifestSha256": "2d5e95432f2459f5a0b2803e9f54222e6c6ac0b64fc2b6866b0b2c8b13203842"
+    }
+  ],
+  "runtimes": [
+    {
+      "kind": "rich",
+      "previousCargoLockSha256": "70458f69675aba0bfd61f89d8a2136a179a96f8c450c98255d108984171d484c",
+      "cargoLockSha256": "e614c16d2a443b04ccfc5aa3efe289265c739ec65d7796d69cee745599fd1bcf",
+      "linux": {
+        "packages": 36,
+        "inventorySha256": "235c062a95cc332e3a66862e899e8456373d1826a35db4d9dfb3a59e78754717",
+        "binarySha256": "32e09ed5f88ea61469e2df7cdbea676634a1208649d53c9f5b49e2dff87fe22e",
+        "files": [
+          {
+            "name": "breditor_dependency_inventory.json",
+            "bytes": 31247,
+            "sha256": "36d6f4a99b8f37f72a58d2001efe0c53578f5a53310dfcc172f81dc0883b2c05"
+          },
+          {
+            "name": "THIRD_PARTY_NOTICES.txt",
+            "bytes": 382509,
+            "sha256": "4e55038c203297469c8aea5e77cb81966bcf5a78c4ed4b6cc8494b9f7653e042"
+          },
+          {
+            "name": "RUST_COPYRIGHT-library.html",
+            "bytes": 1512520,
+            "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6"
+          }
+        ]
+      },
+      "macOS": {
+        "packages": 36,
+        "inventorySha256": "235c062a95cc332e3a66862e899e8456373d1826a35db4d9dfb3a59e78754717",
+        "noticeBundleSha256": "4e55038c203297469c8aea5e77cb81966bcf5a78c4ed4b6cc8494b9f7653e042",
+        "binarySha256": "274e90b12482de1b82605fe0bd0029a3535fd9c29d2742d844d8fdb735e08528"
+      },
+      "linuxOnly": [],
+      "missingNotices": []
+    },
+    {
+      "kind": "shared",
+      "previousCargoLockSha256": "3064fc56391f505018cd09b66c8f7ca4854357aad93a64f6543b8336050a13bc",
+      "cargoLockSha256": "a2c73ae1c69e5ed8d6eb228906ec951cb75f508c8a9260310d42a1065f552396",
+      "linux": {
+        "packages": 144,
+        "inventorySha256": "2c2e5ec25263f935a54e77ea2ea9035f7ff13a1014c38dd92ffb9f02bd1ed525",
+        "binarySha256": "83b490d778bff9e125501b258e4f00932f80eac6ac0d01fc6bd3f823bb92fda1",
+        "files": [
+          {
+            "name": "breditor_dependency_inventory.json",
+            "bytes": 127400,
+            "sha256": "3dd15df0b6cc0bce06df8c1ddef9a5ef9b92892f21362ca7258eb0a089c16d14"
+          },
+          {
+            "name": "THIRD_PARTY_NOTICES.txt",
+            "bytes": 1411272,
+            "sha256": "643c2bf5262e5a8d461a79b83674e8f7966141d6113adb9dba2a5638d45c3fc0"
+          },
+          {
+            "name": "RUST_COPYRIGHT-library.html",
+            "bytes": 1512520,
+            "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6"
+          }
+        ]
+      },
+      "macOS": {
+        "packages": 144,
+        "inventorySha256": "2c2e5ec25263f935a54e77ea2ea9035f7ff13a1014c38dd92ffb9f02bd1ed525",
+        "noticeBundleSha256": "643c2bf5262e5a8d461a79b83674e8f7966141d6113adb9dba2a5638d45c3fc0",
+        "binarySha256": "193a9bc798fa60a849c5c52e0d4a4f107f96662773c622907f0e8bc5229216c1"
+      },
+      "linuxOnly": [],
+      "missingNotices": []
+    },
+    {
+      "kind": "native",
+      "previousCargoLockSha256": "6572cd47233335492c1de4b52be557af5f2e1a4039d26093803a7ce6cb1928f5",
+      "cargoLockSha256": "3b43d4a307d650379374efac238613ae1e65ff7638a40223bde5851e58f5dc90",
+      "linux": {
+        "packages": 199,
+        "inventorySha256": "40a5595d1837423aea345b8501f5d57e390cc389575d5c3e9c5cefe695cde4e7",
+        "binarySha256": "8f90ecdc566b5fb40752782734d57ee448cc245f1754db04e35b35a5716b3c70",
+        "build": {
+          "target": "x86_64-unknown-linux-gnu",
+          "profile": "release",
+          "features": [
+            "server"
+          ],
+          "executableSha256": "8f90ecdc566b5fb40752782734d57ee448cc245f1754db04e35b35a5716b3c70"
+        },
+        "linkage": {
+          "format": "elf",
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "libraries": [
+            "ld-linux-x86-64.so.2",
+            "libc.so.6",
+            "libgcc_s.so.1",
+            "libm.so.6"
+          ],
+          "searchPaths": []
+        },
+        "files": [
+          {
+            "name": "breditor_dependency_inventory.json",
+            "bytes": 180678,
+            "sha256": "305a79643d54c1c12228555dfe8b7192b0092c459d2d45059fd38430a9325657"
+          },
+          {
+            "name": "THIRD_PARTY_NOTICES.txt",
+            "bytes": 1856372,
+            "sha256": "69dc4550f2745a6294bb8f3b843177757c3c8eb156b326b89a579f3a95ede6f7"
+          },
+          {
+            "name": "RUST_COPYRIGHT-library.html",
+            "bytes": 1512520,
+            "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6"
+          }
+        ]
+      },
+      "macOS": {
+        "packages": 198,
+        "inventorySha256": "c8e450539cf46948696b6a9dba3def2834a99cb9f17b2f95bafce813ef869719",
+        "noticeBundleSha256": "dabb5265083206e93834462fbda18b9826a99bbfe262c7aa101e44a7d851ab5d",
+        "binarySha256": "a68774ee1cda86c5080c146720297b6d8631ee6973717b98743332456291c27c"
+      },
+      "linuxOnly": [
+        "spin@0.9.9"
+      ],
+      "missingNotices": []
+    }
+  ],
+  "addedDependencies": [
+    {
+      "key": "tinyvec@1.13.3",
+      "name": "tinyvec",
+      "version": "1.13.3",
+      "source": "crates.io",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "sourceManifestSha256": "431976069fdb12e129521aa4c5c09d225d80a84afe678130d41bdd51ec361688",
+      "notices": [
+        {
+          "path": "LICENSE-APACHE.md",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "LICENSE-MIT.md",
+          "bytes": 1023,
+          "sha256": "fd80a26fbb3f644af1fa994134446702932968519797227e07a1368dea80f0bc"
+        },
+        {
+          "path": "LICENSE-ZLIB.md",
+          "bytes": 851,
+          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+        }
+      ],
+      "verifiedArchiveSha256": "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+    },
+    {
+      "key": "unicode-normalization@0.1.26",
+      "name": "unicode-normalization",
+      "version": "0.1.26",
+      "source": "crates.io",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "sourceManifestSha256": "3eff898f1f2e8596cdb2a9082e00874dbba105fdb5b12fc1458c435eac9fde7f",
+      "notices": [
+        {
+          "path": "COPYRIGHT",
+          "bytes": 321,
+          "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "bytes": 10847,
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "LICENSE-MIT",
+          "bytes": 1071,
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        },
+        {
+          "path": "LICENSE-UNICODE",
+          "bytes": 1995,
+          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+        }
+      ],
+      "verifiedArchiveSha256": "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+    }
+  ],
+  "advisoryIndex": {
+    "checkedOn": "2026-11-30",
+    "source": "https://rustsec.org/packages/",
+    "packagesWithListedAdvisories": []
+  },
+  "securityResponse": "SECURITY.md",
+  "publicationApproved": false,
+  "deploymentApproved": false
+}
