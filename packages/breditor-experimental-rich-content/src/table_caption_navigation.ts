@@ -10,7 +10,7 @@ type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
 const caret=(block:string,offset:number,affinity:"before"|"after"="after"):RichCommand=>{const point={block,offset:String(offset),affinity};return {kind:"setSelection",selection:{kind:"text",anchor:point,focus:{...point}}};};
 const blocks=(root:Element):HTMLElement[]=>[...root.querySelectorAll<HTMLElement>("[data-rich-text]")];
 /** Whether the native caret sits on the first or last rendered line of `block`. */
-function onEdgeLine(block:HTMLElement,edge:"first"|"last",offset:number,length:number):boolean{
+export function onEdgeLine(block:HTMLElement,edge:"first"|"last",offset:number,length:number):boolean{
  if(length===0)return true;
  const native=block.ownerDocument.getSelection();if(!native||native.rangeCount!==1)return edge==="first"?offset===0:offset===length;
  const range=native.getRangeAt(0),rects=range.getClientRects(),rect=rects[rects.length-1]??range.getBoundingClientRect();

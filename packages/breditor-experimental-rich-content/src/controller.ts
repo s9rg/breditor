@@ -23,6 +23,7 @@ import {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,t
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
+import {atomArrowCommands} from "./atom_arrow_navigation.js";
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
@@ -520,6 +521,13 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // editor owns the arrow keys at the four caption boundaries (see table_caption_navigation.ts).
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&this.#options.core.supportsTableCaptions?.()===true){
    this.#attempt(()=>{this.#sync();const commands=captionArrowCommands(this.surface,this.#model,event.key as "ArrowUp");if(commands){event.preventDefault();for(const command of commands)this.execute(command);}});
+   if(event.defaultPrevented)return;
+  }
+  // Atom blocks: a selected atom leaves through native flow navigation, and a text edge next to
+  // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
+  // which skips non-editable atoms and has no range to move from a node selection.
+  if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const commands=atomArrowCommands(this.surface,this.#model,event.key as "ArrowUp");if(commands){event.preventDefault();for(const command of commands)this.execute(command);}});
    if(event.defaultPrevented)return;
   }
   const alignment=blockLayoutShortcut(event);
