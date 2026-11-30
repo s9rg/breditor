@@ -746,7 +746,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "resource-limit-stylesheet-bytes":"Feuilles de style trop volumineuses",
  "resource-limit-css-rules":"Trop de règles CSS",
  "resource-limit-css-declarations":"Trop de déclarations CSS",
- "resource-limit-url-bytes":"URL de lien trop longues",
+ "resource-limit-url-bytes":"URL de liens trop longues",
 };
 
 /** French chrome catalog; validate with `resolveUiLocale(uiFr)` or pass it as `ui`. */

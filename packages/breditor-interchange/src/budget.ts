@@ -1,5 +1,5 @@
 import type {HtmlImportLimitName,HtmlImportLimits,InterchangeErrorCode,InterchangeLoss,InterchangeLossCode,InterchangeResourceLimit} from "./types.js";
-export const limits=Object.freeze({sourceBytes:1024*1024,parsedNodes:32768,treeMutations:131200,depth:48,outputNodes:16384,outputBytes:1024*1024,styleBytes:8192,rows:256,columns:128,cells:4096,markdownTokens:32768});
+export const limits=Object.freeze({sourceBytes:1024*1024,parsedNodes:32768,depth:48,outputNodes:16384,outputBytes:1024*1024,rows:256,columns:128,cells:4096,markdownTokens:32768});
 /**
  * Host-adjustable HTML import limits (package README, "HTML import resource limits"). `default`
  * applies when a host passes nothing; a host may choose any integer from 1 up to `max`. Where `max`
@@ -10,11 +10,11 @@ export const htmlImportLimitBounds:Readonly<Record<HtmlImportLimitName,Readonly<
   sourceBytes:Object.freeze({default:limits.sourceBytes,max:limits.sourceBytes}),
   nodes:Object.freeze({default:limits.parsedNodes,max:4*limits.parsedNodes}),
   depth:Object.freeze({default:limits.depth,max:limits.depth}),
-  textBytes:Object.freeze({default:512*1024,max:limits.sourceBytes}),
+  textBytes:Object.freeze({default:limits.sourceBytes,max:limits.sourceBytes}),
   attributes:Object.freeze({default:64,max:1024}),
   attributeBytes:Object.freeze({default:256*1024,max:limits.sourceBytes}),
   styleAttributes:Object.freeze({default:8192,max:4*limits.parsedNodes}),
-  styleAttributeBytes:Object.freeze({default:limits.styleBytes,max:64*1024}),
+  styleAttributeBytes:Object.freeze({default:8192,max:64*1024}),
   styleElements:Object.freeze({default:32,max:256}),
   stylesheetBytes:Object.freeze({default:64*1024,max:256*1024}),
   cssRules:Object.freeze({default:256,max:1024}),
@@ -45,10 +45,13 @@ export class ConversionFailure extends Error {constructor(readonly code:Intercha
 export function fail(code:InterchangeErrorCode):never{throw new ConversionFailure(code);}
 /** Refuse the whole conversion with `resource-limit`, naming the exceeded limit. */
 export function failLimit(limit:InterchangeResourceLimit):never{throw new ConversionFailure("resource-limit",limit);}
-/** The closed failure of an HTML entry point; `limit` is present only when a named limit refused it. */
-export function failureResult(error:unknown,losses:readonly InterchangeLoss[]):Readonly<{ok:false;error:InterchangeErrorCode;limit?:InterchangeResourceLimit;losses:readonly InterchangeLoss[]}> {
+/**
+ * The closed failure of an entry point. Only an import failure (`withLimit`) carries `limit`, and only
+ * when a named limit refused it; export failures keep the plain `{ok:false,error,losses}` shape.
+ */
+export function failureResult(error:unknown,losses:readonly InterchangeLoss[],withLimit=true):Readonly<{ok:false;error:InterchangeErrorCode;limit?:InterchangeResourceLimit;losses:readonly InterchangeLoss[]}> {
   if(!(error instanceof ConversionFailure))return Object.freeze({ok:false,error:"native-admission",losses});
-  return Object.freeze(error.limit===undefined?{ok:false,error:error.code,losses}:{ok:false,error:error.code,limit:error.limit,losses});
+  return Object.freeze(!withLimit||error.limit===undefined?{ok:false,error:error.code,losses}:{ok:false,error:error.code,limit:error.limit,losses});
 }
 /** Reject ill-formed UTF-16 rather than letting TextEncoder replace its source scalars. */
 export function bytes(source:string):number {
@@ -70,6 +73,9 @@ export function sourceWithinBudget(source:unknown,maxBytes:number=limits.sourceB
 }
 export class Budget {
   #nodes=0;#ids=0;#losses=new Map<InterchangeLossCode,number>();
+  /** Set by Markdown import: the HTML being parsed is rendered output, already bounded as `outputBytes`,
+   * so the host's `sourceBytes` (which applied to the Markdown source) does not apply to it again. */
+  renderedMarkdown=false;
   /** HTML import limits in force for this conversion: host-resolved, or the defaults. */
   constructor(readonly html:HtmlImportLimits=defaultHtmlImportLimits){}
   node():void{if(++this.#nodes>limits.outputNodes)failLimit("outputNodes");}

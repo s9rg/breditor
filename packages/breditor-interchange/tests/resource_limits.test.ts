@@ -37,7 +37,12 @@ describe("HTML import resource limits: refusing limits",()=>{
     }
   });
   it("refuses text past textBytes, counting decoded characters but not style text",()=>{
-    const t=staging(),r=timed(()=>t.adapter.importHtml("<p>"+"x".repeat(htmlImportLimitBounds.textBytes.default+1)+"</p>"));
+    // The default equals the source ceiling: text that fits the source imports (962 KB of Japanese),
+    // and only entity references that decode longer than they are written can pass it.
+    expect(htmlImportLimitBounds.textBytes.default).toBe(interchangeLimits.sourceBytes);
+    const japanese=timed(()=>staging().adapter.importHtml("<p>"+"日本語の文章。".repeat(45_800)+"</p>"));
+    expect(japanese.ok).toBe(true);
+    const t=staging(),r=timed(()=>t.adapter.importHtml("<p>"+"&nGt;".repeat(200_000)+"</p>"));
     expect(r).toMatchObject({ok:false,error:"resource-limit",limit:"textBytes"});expect(t.calls).toBe(0);
     const host=staging({htmlImportLimits:{textBytes:100}});
     expect(host.adapter.importHtml("<p>"+"é".repeat(51)+"</p>")).toMatchObject({ok:false,error:"resource-limit",limit:"textBytes"});
@@ -57,6 +62,8 @@ describe("HTML import resource limits: refusing limits",()=>{
     const source=staging({htmlImportLimits:{sourceBytes:16}});
     expect(source.adapter.importHtml("<p>seventeen b</p>")).toMatchObject({ok:false,limit:"sourceBytes"});
     expect(source.adapter.importMarkdown("seventeen bytes!!")).toMatchObject({ok:false,limit:"sourceBytes"});
+    // The limit applies to the Markdown source, not to the longer HTML it renders.
+    expect(source.adapter.importMarkdown("**fifteen b**").ok).toBe(true);
   });
 });
 
@@ -116,6 +123,55 @@ describe("HTML import resource limits: truncating limits",()=>{
     expect(long.ok&&long.value.structuredJson).not.toContain("example.org");expect(lossCount(long,"resource-limit-url-bytes")).toBe(1);
     // Scheme policy is unchanged: a short unsafe URL is still `unsafe-link`.
     expect(lossCount(host.adapter.importHtml('<a href="javascript:x">c</a>'),"unsafe-link")).toBe(1);
+  });
+});
+
+describe("HTML import resource limits: parser work stays linear",()=>{
+  // Tight bounds: each of these took tens of seconds before the fix and takes well under 1 s now.
+  const fast=2000;
+  function quick<T>(work:()=>T):T{const start=performance.now(),value=work();expect(performance.now()-start).toBeLessThan(fast);return value;}
+  it("measures a reconstructed formatting element's attributes once",()=>{
+    // parse5 re-creates `<b>` in every later `<p>` from the same token attributes.
+    const big=quick(()=>staging().adapter.importHtml(`<p><b title="${"t".repeat(250_000)}">x`+"<p>y".repeat(10_000)));
+    expect(big.losses).toEqual(expect.any(Array));
+    const t=staging({htmlImportLimits:{attributes:2}}),r=quick(()=>t.adapter.importHtml('<p><b a1="1" a2="2" a3="3" a4="4" a5="5" a6="6">x'+"<p>y".repeat(100)));
+    expect(texts(r)).toBe("x"+"y".repeat(100));
+    expect(lossCount(r,"resource-limit-attributes")).toBe(4);
+    const bytes=staging({htmlImportLimits:{attributeBytes:4}}).adapter.importHtml('<p><b title="too long">x'+"<p>y".repeat(100));
+    expect(lossCount(bytes,"resource-limit-attribute-bytes")).toBe(1);
+    const style=staging({htmlImportLimits:{styleAttributeBytes:4}}).adapter.importHtml('<p><b style="color:red">x'+"<p>y".repeat(100));
+    expect(lossCount(style,"resource-limit-style-attribute-bytes")).toBe(1);
+  });
+  it("tokenizes a tag with very many attributes in linear time",()=>{
+    for(const count of [50_000,140_000]){
+      const source="<p "+Array.from({length:count},(_,i)=>`a${i.toString(36)}`).join(" ")+">x</p>";
+      expect(source.length).toBeLessThan(interchangeLimits.sourceBytes);
+      const r=quick(()=>staging().adapter.importHtml(source));
+      expect(texts(r)).toBe("x");expect(lossCount(r,"resource-limit-attributes")).toBe(count-htmlImportLimitBounds.attributes.default);
+    }
+    // Duplicate names keep first-wins semantics and their parse error.
+    const dup=staging().adapter.importHtml('<a href="https://example.org/" href="https://example.com/">x</a>');
+    expect(dup.ok&&dup.value.structuredJson).toContain("example.org");expect(dup.ok&&dup.value.structuredJson).not.toContain("example.com");
+    expect(lossCount(dup,"html-repaired")).toBe(1);
+    expect(quick(()=>staging().adapter.importHtml("<p "+"a ".repeat(400_000)+">x</p>"))).toMatchObject({ok:false,limit:"nodes"});
+  });
+  it("does not count prose text runs as repair work",()=>{
+    const prose=quick(()=>staging().adapter.importHtml("<p>"+"word ".repeat(150_000)+"</p>"));
+    expect(prose.ok).toBe(true);
+    // Real repair work past its bound has its own name.
+    expect(staging({htmlImportLimits:{nodes:16}}).adapter.importHtml("<b><p>x</b>".repeat(20))).toMatchObject({ok:false,error:"resource-limit"});
+  });
+});
+
+describe("HTML import resource limits: failure shape",()=>{
+  it("names rendered Markdown output past the output budget as outputBytes",()=>{
+    const r=timed(()=>staging().adapter.importMarkdown("&".repeat(900_000)));
+    expect(r).toMatchObject({ok:false,error:"resource-limit",limit:"outputBytes"});
+  });
+  it("puts `limit` on import failures only",()=>{
+    const t=staging(),huge="x".repeat(interchangeLimits.sourceBytes+1);
+    expect(t.adapter.importHtml(huge)).toMatchObject({limit:"sourceBytes"});
+    for(const r of [t.adapter.exportHtml(huge),t.adapter.exportMarkdown(huge)]){expect(r).toMatchObject({ok:false,error:"resource-limit"});expect("limit" in r).toBe(false);}
   });
 });
 

@@ -66,14 +66,15 @@ export type HtmlImportLimitOptions=Readonly<Partial<Record<HtmlImportLimitName,n
 /** One loss code per truncating limit. */
 export type TruncatingLimitLossCode="resource-limit-attributes"|"resource-limit-attribute-bytes"|"resource-limit-style-attributes"|"resource-limit-style-attribute-bytes"|"resource-limit-style-elements"|"resource-limit-stylesheet-bytes"|"resource-limit-css-rules"|"resource-limit-css-declarations"|"resource-limit-url-bytes";
 /**
- * The limit named by a `resource-limit` failure: a refusing HTML import limit, or a fixed bound
- * (output size, CSS selector matching work, class tokens per element, table axes, Markdown tokens).
+ * The limit named by a `resource-limit` import failure: a refusing HTML import limit, or a fixed bound
+ * (HTML repair work, output size, CSS selector matching work, class tokens per element, table axes,
+ * Markdown tokens). Open-ended: a newer adapter may name another bound, so handle unknown names.
  */
-export type InterchangeResourceLimit="sourceBytes"|"nodes"|"depth"|"textBytes"|"outputNodes"|"outputBytes"|"selectorMatching"|"classTokens"|"tableRows"|"tableColumns"|"tableCells"|"markdownTokens";
+export type InterchangeResourceLimit="sourceBytes"|"nodes"|"depth"|"textBytes"|"treeMutations"|"outputNodes"|"outputBytes"|"selectorMatching"|"classTokens"|"tableRows"|"tableColumns"|"tableCells"|"markdownTokens"|(string&{});
 /** Counts are aggregated and bounded. No source text, URL, CSS, HTML or asset identifier is echoed. */
 export interface InterchangeLoss {readonly code:InterchangeLossCode;readonly count:number;readonly effect:"loss"|"compatibility"}
 export type InterchangeErrorCode="invalid-source"|"resource-limit"|"empty"|"unsupported-content"|"malformed-table"|"asset-policy"|"native-admission";
-/** A `resource-limit` failure of HTML or Markdown import names the exceeded `limit` when one applies. */
+/** A `resource-limit` failure of HTML or Markdown import names the exceeded `limit` when one applies; export failures never carry `limit`. */
 export type InterchangeResult<T>=Readonly<{ok:true;value:T;losses:readonly InterchangeLoss[]}>|Readonly<{ok:false;error:InterchangeErrorCode;limit?:InterchangeResourceLimit;losses:readonly InterchangeLoss[]}>;
 /** Resolving a source reference means the host already owns these immutable bytes. */
 export interface ImportedAsset {readonly asset:string;readonly generation:string}

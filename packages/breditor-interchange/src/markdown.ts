@@ -144,7 +144,7 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}>`;
     inline.children!.unshift(checkbox);
   }
-  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.sourceBytes||bytes(result)>limits.sourceBytes)failLimit("sourceBytes");return result;
+  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");b.renderedMarkdown=true;return result;
 }
 // Opt-in footnotes are not a Markdown format: `inlineMarkdown` appends their `[^N]` markers.
 const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat]);

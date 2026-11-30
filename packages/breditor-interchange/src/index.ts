@@ -27,19 +27,19 @@ function ownerCapabilities(owner:InterchangeOwner){
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
   const {admit,validate}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
-  const run=<T>(work:(b:Budget)=>T):InterchangeResult<T>=>{
-    const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses());}
+  const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
+    const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
   };
   const importSource=(source:string,b:Budget,target:InterchangeImportOptions={}):ClipboardTransfer=>{const content=importHtmlContent(source,b,policy,capabilities),kind=target.kind??"auto";if(!['auto','flow','grid'].includes(kind))fail("unsupported-content");return Object.freeze(admit.call(owner,kind==="auto"?content.kind:kind,content.root));};
   const exportSource=(source:string):{nodes:Node[];kind:ClipboardTransfer["kind"]}=>{
     sourceWithinBudget(source);const admitted=validate.call(owner,source),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};return{nodes:record.document.root.children,kind:admitted.kind};
   };
   return Object.freeze({
-    importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target)),
+    importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target),true),
     importMarkdown:(source:string,target?:InterchangeImportOptions)=>run(b=>{
       const autolinks=target?.autolinks;if(autolinks!==undefined&&typeof autolinks!=="boolean")fail("unsupported-content");
       return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes),b,target);
-    }),
+    },true),
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
     exportMarkdown:(source:string)=>run(b=>{const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks);}),
   });

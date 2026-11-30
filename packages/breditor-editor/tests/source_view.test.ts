@@ -114,9 +114,9 @@ describe("opt-in HTML source view (real interchange sanitizer, stubbed native ow
   view.setSource(`<p>${"日".repeat(Math.ceil(RICH_DOCUMENT_SOURCE_MAX_BYTES/3))}</p>`);
   expect(q(t.panelRoot,"[data-source-size]").hasAttribute("data-over")).toBe(true);
   expect(view.review()).toBeNull();expect(t.importHtml).not.toHaveBeenCalled();
-  expect(q(t.panelRoot,"[data-source-status]").textContent).toMatch(/Nothing can be applied: the source exceeds the interchange limits/);
+  expect(q(t.panelRoot,"[data-source-status]").textContent).toMatch(/Nothing can be applied: the source is larger than 1,048,576 UTF-8 bytes/);expect(view.state().preview).toBeNull();{const host=t.dom.documentSource();expect(host.previewDocumentSource("x".repeat(RICH_DOCUMENT_SOURCE_MAX_BYTES+1),host.readDocumentSource()).limit).toBe("sourceBytes");}
   expect(action(t.panelRoot,"apply").disabled).toBe(true);expect(()=>view.apply()).toThrow(/Review the source/);expect(t.calls).toEqual([]);
-  view.setSource("<div>".repeat(200)+"deep");expect(view.review()).toBeNull();expect(view.state().error).toMatch(/exceeds the interchange limits/);expect(t.calls).toEqual([]);
+  view.setSource("<div>".repeat(200)+"deep");expect(view.review()).toBeNull();expect(view.state().error).toBe("Nothing can be applied: the source is nested too deeply.");expect(t.calls).toEqual([]);
   view.dispose();t.dom.dispose();
  });
  it("treats unchanged source as a no-op and Cancel as a discard",()=>{

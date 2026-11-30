@@ -512,12 +512,23 @@ a bound, so time and memory stay proportional to the bound, not the input.
 A 5 MB string of `<div>` refuses on its UTF-16 length alone; 200,000 nested
 `<div>`s refuse at the 57th open element.
 
+Parser work is linear in the source. Each attribute name is checked for
+duplicates against a per-tag set, so one tag with 140,000 attributes (near the
+1 MiB source ceiling) tokenizes in a fraction of a second. parse5 itself compares
+each name against every earlier one. When parse5 reopens a formatting element
+(`<b title=…>` reopened in every later `<p>`), its attributes are measured, and
+any dropped attribute is reported, once.
+
+For `importMarkdown`, `sourceBytes` applies to the Markdown source. The HTML it
+renders is bounded by the fixed 1 MiB `outputBytes`; the other limits apply to
+that rendered HTML.
+
 | Limit | Default | Max | Exceeded |
 | --- | --- | --- | --- |
 | `sourceBytes`: UTF-8 source | 1 MiB | 1 MiB | refuse |
-| `nodes`: nodes the parser constructs (also bounds repair work and parse errors) | 32,768 | 131,072 | refuse |
+| `nodes`: nodes the parser constructs (also bounds parse errors) | 32,768 | 131,072 | refuse |
 | `depth`: element/text depth, `<html>` = 1 | 48 | 48 | refuse |
-| `textBytes`: decoded character data outside `<style>`/`<script>` | 512 KiB | 1 MiB | refuse |
+| `textBytes`: decoded character data outside `<style>`/`<script>` | 1 MiB | 1 MiB | refuse |
 | `attributes`: attributes per element | 64 | 1,024 | drop the rest |
 | `attributeBytes`: one attribute value | 256 KiB | 1 MiB | drop the attribute |
 | `styleAttributes`: `style` attributes read | 8,192 | 131,072 | drop later ones |
@@ -528,11 +539,16 @@ A 5 MB string of `<div>` refuses on its UTF-16 length alone; 200,000 nested
 | `cssDeclarations`: declarations in `<style>` rules | 8,192 | 32,768 | ignore later ones |
 | `urlBytes`: one link `href` | 2,048 | 2,048 | drop the link, keep its text |
 
-A refused import returns `{ok: false, error: "resource-limit", limit}`, where
-`limit` names the exceeded bound. Besides the refusing limits above, `limit` can
-name a fixed bound: `outputNodes`, `outputBytes`, `selectorMatching` (CSS
-matching work), `classTokens` (64 per element), `tableRows`, `tableColumns`,
-`tableCells` or `markdownTokens`. A truncated import succeeds and reports one
+A refused import (`importHtml`, `importMarkdown`, `importHtmlPage`) returns
+`{ok: false, error: "resource-limit", limit}`, where `limit` names the exceeded
+bound. Export failures never carry `limit`. Besides the refusing limits above,
+`limit` can name a fixed bound: `treeMutations` (HTML repair work: appends,
+moves and detaches, at most 4 × `nodes` + 128; appending text to the end of a
+text node does not count, so ordinary prose never reaches it), `outputNodes`,
+`outputBytes`, `selectorMatching` (CSS matching work), `classTokens` (64 per
+element), `tableRows`, `tableColumns`, `tableCells` or `markdownTokens`. The
+`InterchangeResourceLimit` type is open-ended: a newer adapter may name another
+bound, so treat an unknown name as a generic size limit. A truncated import succeeds and reports one
 loss notice per dropped item with the code `resource-limit-` plus the limit
 name in kebab case: `resource-limit-attributes`, `resource-limit-attribute-bytes`,
 `resource-limit-style-attributes`, `resource-limit-style-attribute-bytes`,
@@ -572,10 +588,12 @@ An unknown name throws `TypeError`. A value that is not an integer from 1 to the
 maximum throws `RangeError`. Both are thrown when the adapter is created, not
 during a paste. `importHtmlPage` takes the same `htmlImportLimits` option. A
 maximum equal to the default means the limit can only be lowered:
-`sourceBytes` is the package-wide source ceiling, `depth` is the bound that
+`sourceBytes` is the package-wide source ceiling (and `textBytes`, by default
+the same, only matters for entity references that decode longer than they are
+written, or when a host lowers it), `depth` is the bound that
 `exportEmailHtml` output is checked against, and `urlBytes` is the safe-link URL
-ceiling. Raising `nodes` does not raise the fixed `outputNodes` bound (16,384
-output nodes) or the CSS matching work bound.
+ceiling. Raising `nodes` raises the `treeMutations` bound with it, but not the
+fixed `outputNodes` bound (16,384 output nodes) or the CSS matching work bound.
 
 Active/foreign markup is removed with a notice. URLs are limited to absolute,
 credential-free HTTP(S), matching the existing safe-link scheme set. CSS
