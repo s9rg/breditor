@@ -108,6 +108,26 @@ async function recoverable(t,{kind='retained',readOnly=false,paired=true,owned=t
 }
 async function openDB(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function mutateDB(name,store,work){const db=await openDB(name);try{await new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');work(tx.objectStore(store));tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});}finally{db.close();}}
+test('generation recovery stores exact bytes and reopens a prior Blob row',async t=>{
+ const {backup,options}=await recoverable(t,{kind:'local'});
+ const attempt=await sdk.SharedGenerationParticipantRecovery.begin({...options,backup});
+ await attempt.close();
+ const original=backup.file(),expected=new Uint8Array(await original.arrayBuffer());
+ let stored;
+ await mutateDB(options.database,'generation_files',store=>{
+  const read=store.get('original');
+  read.onsuccess=()=>{
+   stored=read.result;
+   store.put(original,'original');
+  };
+ });
+ assert.ok(stored instanceof ArrayBuffer);
+ assert.deepEqual(new Uint8Array(stored),expected);
+ const reopened=await sdk.SharedGenerationParticipantRecovery.resume(options);
+ t.after(()=>reopened.close());
+ assert.deepEqual(await reopened.progress(),{phase:'preparing',source:'reserved',uploads:'reserved'});
+ assert.deepEqual(new Uint8Array(await reopened.file().arrayBuffer()),expected);
+});
 test('completed recovery never hands off a retired source after its native database changes version',async t=>{
  const {h,backup,options}=await recoverable(t,{kind:'local'}),attempt=await sdk.SharedGenerationParticipantRecovery.begin({...options,backup});t.after(()=>attempt.close());const ready=await attempt.finish();t.after(()=>ready.discardAndClose());await new Promise((resolve,reject)=>{const r=indexedDB.open(options.destinations.source,2);r.onsuccess=()=>{r.result.close();resolve();};r.onerror=()=>reject(r.error);});
  await assert.rejects(ready.intoParts().then(parts=>{h.session=parts.source.session;t.after(()=>parts.uploads.close());}),e=>['segmented_source_unavailable','segmented_versionchange','generation_operation_versionchange'].includes(e.code));
@@ -123,7 +143,7 @@ test('concurrent finish coalesces and close during recovery leaves a resumable o
 });
 test('changed coordinator markers or original files refuse before native recovery without overwriting evidence',async t=>{
  const {backup,options}=await recoverable(t);let calls=0;const session={...options.session,options:{...options.session.options,restoreSegmented(...args){calls++;return options.session.options.restoreSegmented(...args);}}},attempt=await sdk.SharedGenerationParticipantRecovery.begin({...options,session,backup});t.after(()=>attempt.close());await mutateDB(options.database,'generation_attempts',s=>{const r=s.get('attempt');r.onsuccess=()=>s.put({...r.result,unexpected:true},'attempt');});await assert.rejects(attempt.progress(),e=>e.code==='generation_participant_diverged');await assert.rejects(attempt.finish(),e=>e.code==='generation_participant_diverged');assert.equal(calls,0);assert.equal(attempt.file().size,backup.file().size);await attempt.close();await assert.rejects(sdk.SharedGenerationParticipantRecovery.resume({...options,session}),e=>e.code==='generation_participant_diverged');
- const fresh={...options,database:'corrupt-original-attempt-'+serial++,destinations:{source:'corrupt-original-source-'+serial++,uploads:'corrupt-original-uploads-'+serial++}},second=await sdk.SharedGenerationParticipantRecovery.begin({...fresh,session,backup});t.after(()=>second.close());const damaged=new Uint8Array(await backup.file().arrayBuffer());damaged[damaged.length-1]^=1;await mutateDB(fresh.database,'generation_files',s=>s.put(new Blob([damaged]),'original'));await assert.rejects(second.finish(),e=>e.code==='generation_participant_integrity');assert.equal(calls,0);assert.equal(second.file().size,backup.file().size);await second.close();await assert.rejects(sdk.SharedGenerationParticipantRecovery.resume({...fresh,session}),e=>e.code==='generation_participant_integrity');
+ const fresh={...options,database:'corrupt-original-attempt-'+serial++,destinations:{source:'corrupt-original-source-'+serial++,uploads:'corrupt-original-uploads-'+serial++}},second=await sdk.SharedGenerationParticipantRecovery.begin({...fresh,session,backup});t.after(()=>second.close());const damaged=new Uint8Array(await backup.file().arrayBuffer());damaged[damaged.length-1]^=1;await mutateDB(fresh.database,'generation_files',s=>s.put(damaged.buffer,'original'));await assert.rejects(second.finish(),e=>e.code==='generation_participant_integrity');assert.equal(calls,0);assert.equal(second.file().size,backup.file().size);await second.close();await assert.rejects(sdk.SharedGenerationParticipantRecovery.resume({...fresh,session}),e=>e.code==='generation_participant_integrity');
 });
 for(const kind of ['local','relay','retained'])for(const readOnly of [false,true])test(`durable generation participant recovery and cold ready adoption, ${kind}, readonly=${readOnly}`,async t=>{
  const {h,backup,options}=await recoverable(t,{kind,readOnly}),attempt=await sdk.SharedGenerationParticipantRecovery.begin({...options,backup});t.after(()=>attempt.close());assert.deepEqual(await attempt.progress(),{phase:'preparing',source:'reserved',uploads:'reserved'});await attempt.close();
