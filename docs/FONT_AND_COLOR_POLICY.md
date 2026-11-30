@@ -146,8 +146,10 @@ configured preset. `first` says whether that was the preferred (first) name.
 createStandardRichToolbarV1(core, presentation, {valuePolicy: policy});
 ```
 
-`StandardInlineControlOptions.valuePolicy` works the same for selection and
-shared toolbars. With it:
+`StandardInlineControlOptions.valuePolicy` narrows the controls of the local,
+selection and shared standard toolbars alike. This is control narrowing only:
+editor-level enforcement of `execute` and paste exists for `RichDomEditor` alone
+(see the scope note below). With it:
 
 - **Font family** lists only the configured families, by their labels.
 - **Text size** is a select of exactly `minimum + k·step`.
@@ -162,7 +164,14 @@ configured stacks comes from `standardInlineStylesForPolicyV1(policy)`, which
 replaces `standardInlineStylesV1`. Non-generic names are double-quoted, and the
 names are already restricted to safe identifiers.
 
-### Editor: API commands and paste
+### Editor: API commands and paste (`RichDomEditor` only)
+
+> **Scope.** The guarantees in this section apply to `RichDomEditor`
+> (`mountRichEditor` / `mountDocumentRichEditor`). `SharedDomEditor` (collaboration)
+> has no `valuePolicy` option yet. For shared editors only the toolbar narrowing
+> above and the interchange policy below apply. A shared editor's local paste
+> (including `application/x-breditor-rich+json`) and `execute` calls are **not**
+> filtered.
 
 ```ts
 mountRichEditor(root, {core, valuePolicy: policy, onValuePolicy: notices => …});
@@ -173,13 +182,29 @@ toolbars, named presets, `createRichInterchange` and `importDocx`.
 
 **`execute`.** The guard runs at the public `execute` boundary, which also
 carries toolbar and keyboard actions. Before a command is queued, every standard
-literal it carries is admitted: `formatsJson` strings at any depth, and
-`setPendingFormats` arrays. This covers set, patch, typed insertion and command
-groups. Only values the command *introduces* are admitted. A `kind:value`
-already present in the current document or in the caret formats is carried
-unchanged. So Ctrl+B or a toolbar change at a caret inside older off-policy text
-keeps that text's family or size, and the format painter can copy what is
-already there.
+literal it carries is admitted:
+- `formatsJson` strings at any depth, and `setPendingFormats` arrays. This
+  covers set, patch, typed insertion and command groups.
+- `clipboardJson` payloads of paste commands (`pasteInlineClipboard`,
+  `pasteFlowClipboard`, `pasteFlowAtText`, `pasteGridClipboard`,
+  `pasteGeneral*Clipboard`). These are admitted like a paste: adjusted or
+  dropped, never refused.
+
+A command whose JSON mentions no standard value format (typing, selection,
+undo, …) skips the guard entirely.
+
+Only values the command *introduces* are admitted. A `kind:value` is carried
+unchanged when it is already in the caret formats, or in the text the command
+acts on: the current text selection, explicit `targets` ranges, or the whole
+document under a document selection. So Ctrl+B or a toolbar change at a caret
+inside older off-policy text keeps that text's family or size. Copying a value
+from *elsewhere* is admitted like a new value. Format-painting an off-policy
+yellow from one paragraph onto another, through the API or the format painter,
+is refused under `offPalette: reject`.
+
+Commands or clipboard payloads nested deeper than
+`standardInlineValueCommandMaxDepth` (512) levels are refused (fail closed),
+not passed unchecked.
 
 - A new adjusted value is rewritten.
 - A new rejected value throws `StandardInlineValueRejectedError` (with `kind`
@@ -190,7 +215,9 @@ already there.
 **Paste and drop.** Every native rich fragment that reaches the editor is
 admitted run by run before its paste command is queued. This includes the
 `application/x-breditor-rich+json` type, which any page can write, and fragments
-that `clipboardInterchange` converted from HTML or Markdown. Adjusted values are
+that `clipboardInterchange` converted from HTML or Markdown. It also includes
+`pasteDocumentClipboard`, through which the HTML source view
+(`documentSource().applyDocumentSource`) applies its reviewed source. Adjusted values are
 rewritten and rejected formats are dropped; a paste is never refused. So the
 editor's `valuePolicy` is the single source of truth for pasted content, even
 when the host's interchange adapter was created without one.
@@ -245,8 +272,9 @@ The CSS grammar recognized under a policy:
 - **rgb**: `rgb()`/`rgba()` with comma or space syntax, all-number or
   all-percentage channels, optional `/ alpha`.
 - **hsl**: `hsl()`/`hsla()` with `deg`/`turn`/`rad`/`grad` or unitless hue.
-  Saturation and lightness are percentages, or plain numbers meaning percent
-  (CSS Color 4).
+  Saturation and lightness are percentages. Only the modern space syntax also
+  accepts plain numbers meaning percent (CSS Color 4): `hsl(0 100 50)` is red,
+  `hsl(0,100,50)` is malformed.
 - **named**: `black white red green blue yellow gray grey silver maroon purple
   fuchsia magenta lime olive navy teal aqua cyan orange`.
 - **font-size**: `px`/`pt` lengths with CSS number grammar, including exponents.
@@ -259,7 +287,8 @@ The CSS grammar recognized under a policy:
     admitted.
   - An unknown family (`Comic Sans MS` alone) is dropped (`unsupported-style`).
     It is not mapped to the default, so the text keeps the editor's base font.
-- **background-color**: `transparent` is a no-op.
+- **background-color**: `transparent` is a no-op. On a `<mark>` it leaves the
+  mark's default yellow, with or without a policy.
 - **`<mark>`**: its default yellow is admitted through the background policy
   like any other color. Under a palette with `offPalette: reject` it is dropped
   with `unsupported-style`. A `background-color` declaration on the mark replaces
@@ -288,9 +317,15 @@ and DOCX cases.
 - Stored documents, checkpoints, restored sessions and collaboration updates are
   not filtered. They are already schema-valid native content, and the editor
   keeps rendering their existing values.
+- Editor-level enforcement covers `RichDomEditor` only. `SharedDomEditor` gets
+  the toolbar narrowing and, through its interchange adapter, the import
+  policy. Its local paste (including native fragments) and `execute` are not
+  filtered.
 - Paste admission rewrites the fragment in TypeScript before the native paste
   command. A host that calls native paste methods on the core directly, rather
   than through `RichDomEditor`, must call `admitStandardInlineClipboard` itself.
+- A grid (table cell) or node selection contributes no exempt values. There,
+  only caret formats and explicit `targets` are carried over.
 - The TypeScript mirror reads JSON *text* with serde_json's integer rules
   (`10.0`, `1e0` and values outside i64 are `shape`). A plain-object input cannot
   tell `10.0` from `10`, so it accepts both.

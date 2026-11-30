@@ -15,10 +15,13 @@ its durable formats and Wasm transport.
   strictly, with typed error codes, and exposes it over the rich Wasm build
   (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
   `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
-  shared fixture. Toolbar controls then offer only configured values. API
-  commands and paste (`valuePolicy`), named presets, and HTML, Markdown and
-  DOCX imports clamp or reject values with `style-approximation` or
-  `unsupported-style` loss notices. Without a policy nothing changes. See
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
   [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
 
 - Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
