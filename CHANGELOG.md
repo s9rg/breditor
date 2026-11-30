@@ -9,10 +9,13 @@ its durable formats and Wasm transport.
 - Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
   the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
   (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)
-  in the package. Property JSON is canonical (keys sorted at every depth), so the
-  output no longer depends on the producer's key order, and unpaired surrogates
-  in text become U+FFFD with a `removed-content` loss like the other
-  XML-incompatible characters. Golden fixtures pin the bytes, and `xmllint`
+  in the package. Property JSON is canonical: object keys are sorted at every
+  depth by Unicode code point, the order of the native record. Alpha-period
+  correction: v1 output changes only for property objects with integer-like keys
+  (such as `"9"` and `"10"`). The previous `JSON.stringify` of the parsed object
+  moved those keys first, out of native order. Unpaired surrogates in text become
+  U+FFFD with a `removed-content` loss, like the other XML-incompatible
+  characters. Golden fixtures pin the bytes, and `xmllint`
   validates them against the schemas. See [docs/XML_EXPORT.md](docs/XML_EXPORT.md).
 
 - Add opt-in **footnotes** as a first-party typed inline extension

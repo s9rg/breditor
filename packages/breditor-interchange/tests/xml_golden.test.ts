@@ -22,7 +22,12 @@ type Node = Element | Text;
 const fixtures = fileURLToPath(new URL("./fixtures/xml/", import.meta.url));
 const schemas = fileURLToPath(new URL("../schema/", import.meta.url));
 const update = process.env["BREDITOR_UPDATE_XML_GOLDEN"] === "1";
-const xmllint = spawnSync("xmllint", ["--version"]).status === 0;
+/**
+ * The schema checks need libxml2's `xmllint`. A missing tool fails them, so a CI image cannot
+ * silently drop schema validation. Set `BREDITOR_SKIP_XMLLINT=1` to opt out explicitly.
+ */
+const skipXmllint = process.env["BREDITOR_SKIP_XMLLINT"] === "1";
+const xmllintAvailable = spawnSync("xmllint", ["--version"]).status === 0;
 
 let ids = 0;
 const el = (type: string, properties: Json = {}, children: Node[] = [], entityId: string | null = null): Element =>
@@ -79,9 +84,9 @@ function catalogBody(): Node[] {
     el("breditor/horizontal-rule"),
     el("breditor/page-break"),
     // An extension node with an entity, out-of-order keys and JSON-only characters in properties.
-    el("example-widget/card", {"example-widget/config": {z: 1, a: {y: [1.5, "\u0001￿\uD800"], b: null}}}, [t("extension text")], "entity-7"),
-    // XML 1.0 cannot carry these text scalars: three replacements, one removed-content loss each.
-    p(t("bell\u0007 nonchar￾ lone\uDC00 end")),
+    el("example-widget/card", {"example-widget/config": {z: 1, a: {y: [-9007199254740991, "\u0001\uFFFE\uFFFF"], b: null}}}, [t("extension text")], "entity-7"),
+    // XML 1.0 cannot carry these text scalars: two replacements, one removed-content loss each.
+    p(t("bell\u0007 nonchar\uFFFE end")),
   ];
 }
 
@@ -133,11 +138,12 @@ function nativeNode(xml: XmlElement): Node {
 
 /** The source tree as XML 1.0 can carry it: text scalars outside `Char` become U+FFFD. */
 function xmlVisible(node: Node): Node {
-  const clean = (value: string) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "�");
+  const clean = (value: string) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
   return node.kind === "text" ? {...node, text: clean(node.text)} : {...node, children: node.children.map(xmlVisible)};
 }
 
 function validate(xml: string, schema: string): {status: number | null; stderr: string} {
+  if (!xmllintAvailable) throw Error("xmllint (libxml2) is required for XSD validation; set BREDITOR_SKIP_XMLLINT=1 to skip explicitly");
   const dir = mkdtempSync(join(tmpdir(), "breditor-xml-"));
   try {
     const file = join(dir, "export.xml");
@@ -149,9 +155,43 @@ function validate(xml: string, schema: string): {status: number | null; stderr: 
   }
 }
 
-const expectedLosses = [{code: "removed-content", count: 3, effect: "loss"}];
+const expectedLosses = [{code: "removed-content", count: 2, effect: "loss"}];
+
+/**
+ * Keys in native order (Rust `BTreeMap<String, _>`, so Unicode code-point order). ECMAScript
+ * enumerates the integer-like "10" and "9" first, and a UTF-16 comparator would put the astral
+ * keys (lead surrogates D835 and D83D) before U+E000 and U+FFFD.
+ */
+const nativeKeyOrder = ["", "!a", "10", "9", "a", "\uE000", "\uFFFD", "\u{1D538}", "\u{1F600}"];
+
+function keyOrderFixture() {
+  const map = Object.fromEntries(nativeKeyOrder.map((key, index) => [key, index]));
+  const paragraph = {kind: "element", type: "breditor/paragraph", entityId: null, properties: {"example-keys/map": map}, children: [t("keys")]};
+  const root = {kind: "element", type: "breditor/document", entityId: null, properties: {"breditor/document-id": "breditor-clipboard"}, children: [paragraph]};
+  // Serialize the object exactly as the native record does: keys in code-point order.
+  const nativeMap = `{${nativeKeyOrder.map((key, index) => `${JSON.stringify(key)}:${index}`).join(",")}}`;
+  const structuredJson = JSON.stringify({document: {root}}).replace(JSON.stringify(map), nativeMap);
+  expect(structuredJson).toContain(nativeMap);
+  const owner = {
+    supportsClipboardInterchange: () => true,
+    validateClipboard: () => ({format: "breditor/rich-clipboard-transfer", formatVersion: 1, kind: "flow", structuredJson, plainText: ""} as const),
+  } satisfies InterchangeOwner;
+  return {owner, structuredJson, nativeMap};
+}
 
 describe("XML export catalog case (xml-export@1)", () => {
+  it("orders property object keys by Unicode code point, as the native record does", () => {
+    const {owner, structuredJson, nativeMap} = keyOrderFixture();
+    // JSON.parse hoists integer-like keys, so plain JSON.stringify would not keep native order.
+    expect(Object.keys(JSON.parse(nativeMap) as Json).slice(0, 2)).toEqual(["9", "10"]);
+    const output = exportXml(owner, structuredJson);
+    if (!output.ok) throw Error(output.error);
+    expect(output.losses).toEqual([]);
+    const paragraph = kids(kids(parseXml(output.value))[0]!, "breditor:element")[0]!;
+    expect(kids(paragraph, "breditor:property")[0]!.children).toEqual([nativeMap]);
+    golden("key-order.xml", output.value);
+  });
+
   it("matches the checked-in clipboard golden bytes and reports XML-incompatible text", () => {
     const {owner, structuredJson} = clipboardFixture();
     const output = exportXml(owner, structuredJson);
@@ -199,16 +239,18 @@ describe("XML export catalog case (xml-export@1)", () => {
     expect((nativeNode(only!) as Element).children.at(-2)).toEqual(card);
   });
 
-  it.skipIf(!xmllint)("validates both goldens against the published XSDs with xmllint", () => {
+  it.skipIf(skipXmllint)("validates both goldens against the published XSDs with xmllint", () => {
     expect(validate(readFileSync(join(fixtures, "catalog.xml"), "utf8"), "xml-1.xsd")).toMatchObject({status: 0});
     expect(validate(readFileSync(join(fixtures, "catalog-document.xml"), "utf8"), "document-xml-1.xsd")).toMatchObject({status: 0});
+    expect(validate(readFileSync(join(fixtures, "key-order.xml"), "utf8"), "xml-1.xsd")).toMatchObject({status: 0});
     // The independent parser reads the same text values in document order.
+    if (!xmllintAvailable) throw Error("xmllint (libxml2) is required; set BREDITOR_SKIP_XMLLINT=1 to skip explicitly");
     const values = execFileSync("xmllint", ["--nonet", "--xpath", "//*[local-name()='value']/text()", join(fixtures, "catalog.xml")], {encoding: "utf8"});
     expect(values).toContain("日本語 العربية Ελληνικά עברית हिन्दी 🙂 é ");
     expect(values).toContain("42 &amp; counting");
   });
 
-  it.skipIf(!xmllint)("rejects documents outside the published schema", () => {
+  it.skipIf(skipXmllint)("rejects documents outside the published schema", () => {
     const xml = readFileSync(join(fixtures, "catalog.xml"), "utf8");
     const broken = [
       xml.replace('version="1"', 'version="2"'),

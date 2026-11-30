@@ -43,15 +43,33 @@ const entities: Readonly<Record<string, string>> = Object.freeze({
 const invalidXml = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 /**
- * Canonical JSON: object keys in ascending UTF-16 code-unit order at every depth, arrays in
- * order, no insignificant whitespace, strings and numbers as `JSON.stringify` writes them.
- * The bytes therefore never depend on the key order the producer happened to use.
+ * Nesting bound for one property value. Native records are parsed by `serde_json`, whose default
+ * recursion limit is 128 for the whole record, so every natively admitted value fits.
+ */
+const propertyDepth = 128;
+
+/** Compare by Unicode code point (UTF-8 byte order), the order of the native `BTreeMap<String, _>`. */
+function compareCodePoints(a: string, b: string): number {
+  const left = a[Symbol.iterator](), right = b[Symbol.iterator]();
+  for (;;) {
+    const x = left.next(), y = right.next();
+    if (x.done || y.done) return x.done ? (y.done ? 0 : -1) : 1;
+    const delta = x.value.codePointAt(0)! - y.value.codePointAt(0)!;
+    if (delta !== 0) return delta;
+  }
+}
+
+/**
+ * Canonical JSON: object keys in ascending Unicode code-point order at every depth (the native
+ * wire order), arrays in order, no insignificant whitespace, strings and numbers as
+ * `JSON.stringify` writes them. The bytes never depend on the key order of the parsed object,
+ * including the integer-like keys that ECMAScript objects always enumerate first.
  */
 function canonicalJson(value: unknown, depth: number): string {
-  if (depth > limits.depth) fail("resource-limit");
+  if (depth > propertyDepth) fail("resource-limit");
   if (Array.isArray(value)) return `[${value.map(item => canonicalJson(item, depth + 1)).join(",")}]`;
   if (value !== null && typeof value === "object") {
-    const keys = Object.keys(value).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    const keys = Object.keys(value).sort(compareCodePoints);
     return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key], depth + 1)}`).join(",")}}`;
   }
   const json = JSON.stringify(value);
@@ -79,7 +97,7 @@ class XmlWriter {
   }
 
   properties(properties: Readonly<Record<string, unknown>>): void {
-    for (const name of Object.keys(properties).sort()) {
+    for (const name of Object.keys(properties).sort(compareCodePoints)) {
       // JSON can represent these scalars even though XML 1.0 text cannot. `JSON.stringify`
       // already escapes C0 controls and unpaired surrogates, so property values never lose data.
       const json = canonicalJson(properties[name], 0).replace(/\uFFFE/g, "\\ufffe").replace(/\uFFFF/g, "\\uffff");

@@ -19,7 +19,7 @@ The other exporters are described in [document conversion](DOCUMENT_CONVERSION.m
 
 | Question | Decision |
 | --- | --- |
-| Authority | The Rust core owns the document model and admits every record. The exporter serializes the native projection it is given. It does not interpret, normalize or reorder native content, so a new block, format or extension needs no exporter change. |
+| Authority | The Rust core owns the document model and admits every record. The exporter serializes the native projection it is given. It does not interpret or normalize native content, and it keeps native order: children, runs and formats as given, property names and JSON object keys in the native Unicode code-point order (see [Byte stability](#byte-stability)). A new block, format or extension needs no exporter change. |
 | Vocabulary | A generic node vocabulary: `element`, `property`, `run`, `format`, `value`. Native names (`breditor/paragraph`, `breditor-inline/link`, `breditor-footnote/footnote`, …) appear as attribute values, not element names. The schema stays stable while the native grammar grows, and an extension's content is exported with the same structure as built-in content. |
 | Versioning | The version is in the namespace URI and in a required `version` attribute on the root. Both name the same version. A consumer must check the namespace URI. Any change that alters the bytes written for an input, or the meaning of a construct, is a new version with a new namespace, a new XSD file and new golden fixtures. Version 1 remains readable and documented. |
 | Two documents | `exportXml` writes the **clipboard projection** (namespace `urn:breditor:interchange:xml:1`), which is what copy/paste and the other exporters use. `exportDocumentXml` writes a **source-bound snapshot** (namespace `urn:breditor:interchange:document-xml:1`) of one Document V2 view with its original document ID and schema binding. Both share one node vocabulary. |
@@ -32,7 +32,7 @@ All elements are in the version's namespace and use the `breditor` prefix.
 Attributes are unprefixed.
 
 ```xml
-<?xml version="1.0" encoding="UTF-8"?><breditor:document xmlns:breditor="urn:breditor:interchange:xml:1" version="1" kind="flow"><breditor:element type="breditor/document"><breditor:property name="breditor/document-id">"breditor-clipboard"</breditor:property><breditor:element type="breditor/paragraph"><breditor:property name="breditor/block-id">"b1"</breditor:property><breditor:run><breditor:format type="breditor/strong"/><breditor:value>Bold &amp; brave</breditor:value></breditor:run></breditor:element></breditor:element></breditor:document>
+<?xml version="1.0" encoding="UTF-8"?><breditor:document xmlns:breditor="urn:breditor:interchange:xml:1" version="1" kind="flow"><breditor:element type="breditor/document"><breditor:property name="breditor/document-id">&quot;breditor-clipboard&quot;</breditor:property><breditor:element type="breditor/paragraph"><breditor:property name="breditor/block-id">&quot;b1&quot;</breditor:property><breditor:run><breditor:format type="breditor/strong"></breditor:format><breditor:value>Bold &amp; brave</breditor:value></breditor:run></breditor:element></breditor:element></breditor:document>
 ```
 
 | Construct | Content | Attributes |
@@ -103,9 +103,9 @@ The output is UTF-8 XML 1.0 with the declaration
   exporters, except that they remove the character instead of replacing it.
 - Property values have no such loss. JSON already escapes controls and unpaired
   surrogates (`\u0001`, `\ud800`), and the exporter writes U+FFFE and U+FFFF as
-  the JSON escapes `￾` and `￿`. Every property therefore round-trips
+  the JSON escapes `\ufffe` and `\uffff`. Every property therefore round-trips
   exactly.
-- C1 controls (U+0080–U+009F) and other characters XML 1.0 allows but
+- C1 controls (U+0080 to U+009F) and other characters XML 1.0 allows but
   discourages are written unchanged.
 - No CDATA sections, comments, processing instructions (other than the
   declaration), DTD or entity declarations are written. The exporter only
@@ -122,13 +122,23 @@ timestamps, random values, host paths or environment data.
   text of `value`, so version 1 writes none.
 - Root attributes come in the order listed above. On every `element`, `type`
   comes before `entity-id`.
-- Properties are sorted by name in ascending UTF-16 code-unit order. Children,
-  runs and formats keep native document order.
-- Property JSON is canonical. Object keys are sorted in ascending UTF-16
-  code-unit order at every depth, arrays keep their order, and there is no
+- Properties are sorted by name in ascending Unicode code-point order (the same
+  as UTF-8 byte order). Children, runs and formats keep native document order.
+- Property JSON is canonical. Object keys are sorted in ascending Unicode
+  code-point order at every depth, which is the order of the native record
+  (a Rust `BTreeMap<String, _>`). Arrays keep their order, and there is no
   whitespace. Strings and numbers are written as ECMAScript `JSON.stringify`
-  writes them (the shortest round-trip number form). The output therefore does
-  not depend on the key order the producer used.
+  writes them. Native numbers are safe integers, so they are plain decimal
+  integers. The output therefore does not depend on the key order of the parsed
+  object. In particular, ECMAScript objects always list integer-like keys such
+  as `"9"` and `"10"` first, and a UTF-16 code-unit sort would put astral keys
+  (such as U+1F600) before U+E000 to U+FFFF. Neither affects the output.
+- Alpha-period correction: before this rule, v1 wrote property JSON with
+  `JSON.stringify` on the parsed object. Output differs from that only for
+  objects with integer-like keys, which were then hoisted out of native order.
+  All other native records give the same bytes as before. The namespace and
+  version stay `1`, because the corrected output now matches the native record,
+  which is the authority.
 
 Golden fixtures pin the bytes:
 [`catalog.xml`](../packages/breditor-interchange/tests/fixtures/xml/catalog.xml)
@@ -153,7 +163,7 @@ and the exporter does not count that as a loss.
 | Source record | 1 MiB (UTF-8 and UTF-16 length) | `resource-limit` before the owner validates it |
 | Output | 4 MiB of UTF-8 | `resource-limit`, no partial XML |
 | Nodes | 16,384 elements and runs | `resource-limit` |
-| Depth | 48 nested elements, and 48 nested JSON levels in a property | `resource-limit` |
+| Depth | 48 nested elements (the package-wide interchange depth limit), and 128 nested JSON levels in one property value. 128 is the `serde_json` recursion limit for a whole native record, so every value the native owner admits fits. | `resource-limit` |
 
 ## Validation
 
@@ -172,12 +182,22 @@ and the exporter does not count that as a loss.
   - It parses the output with the strict test parser, rebuilds the native tree
     and compares it with the source, with only the reported replacements
     differing.
-  - When `xmllint` (libxml2) is installed, it validates both goldens against
-    the XSDs with `--nonet` and reads the text values with XPath, as an
-    independent parser. It also checks that six schema violations are rejected:
-    a wrong version, kind, root type, malformed name, missing `value` and
-    foreign namespace. The `xmllint` cases are skipped when the tool is
-    missing.
+  - It pins the key-order rule with a third golden,
+    [`key-order.xml`](../packages/breditor-interchange/tests/fixtures/xml/key-order.xml).
+    The keys are `""`, `"!a"`, `"10"`, `"9"`, `"a"`, U+E000, U+FFFD, U+1D538
+    and U+1F600, in native order. A UTF-16 comparator, or `JSON.stringify` of
+    the parsed object, fails that test.
+  - With `xmllint` (libxml2), it validates the three goldens against the XSDs
+    with `--nonet` and reads the text values with XPath, as an independent
+    parser. It also checks that six schema violations are rejected: a wrong
+    version, kind, root type, malformed name, missing `value` and foreign
+    namespace. These tests **fail** when `xmllint` is not installed. Set
+    `BREDITOR_SKIP_XMLLINT=1` to skip them explicitly, for example on a machine
+    without libxml2.
+  - Every fixture value is valid native content: properties use safe integers,
+    strings, booleans, null, arrays and objects only. A unit test in
+    `xml.test.ts` covers the defensive replacement of unpaired surrogates,
+    which native strings cannot contain.
 - `packages/breditor-interchange/tests/xml.test.ts` covers owner admission,
   the source and output limits and the snapshot header.
 - `scripts/probe-browser-interchange.mjs` exports a document restored from a

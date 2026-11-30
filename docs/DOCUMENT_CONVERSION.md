@@ -573,6 +573,7 @@ specified in [XML_EXPORT.md](XML_EXPORT.md). In summary:
   Property JSON escapes them, so properties lose nothing. No DTD, CDATA or
   comment is ever written.
 - Byte-stable output: no insignificant whitespace, fixed attribute order,
-  properties sorted by name, canonical JSON, and no timestamps. Checked-in
+  properties sorted by name, canonical JSON with object keys in native Unicode
+  code-point order, and no timestamps. Checked-in
   golden fixtures pin the bytes, and the catalog test validates them against
   the XSDs with `xmllint`.
