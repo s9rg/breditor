@@ -60,7 +60,7 @@ function normalizeHtml(html:string):string {
   const walk=(node:DefaultTreeAdapterTypes.ParentNode,pre:boolean):void=>{
     for(const child of node.childNodes){
       if(child.nodeName==="#text"&&!pre)(child as DefaultTreeAdapterTypes.TextNode).value=(child as DefaultTreeAdapterTypes.TextNode).value.replace(/\s+/g," ");
-      if("tagName" in child){child.attrs.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);walk(child,pre||child.tagName==="pre");}
+      if("tagName" in child){child.attrs.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);walk(child,pre||child.tagName==="pre"||child.tagName==="code");}
     }
   };
   walk(fragment,false);
