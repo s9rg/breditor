@@ -110,6 +110,19 @@ writing the selected new storage record. They do not approximate a migration by
 loading only the visible AST. A failed durable write retains the prior record;
 keep the same language/profile and history options when reopening.
 
+For the shared `explicit` to `typing-v1` upgrade, save the exact legacy
+checkpoint before changing the opening options. If the first grouped write
+aborts, reopen the original store with `history: "explicit"`. Once the grouped
+record commits, an explicit open refuses it with `session_history`. To rehearse
+rollback, close the grouped editor and restore the saved checkpoint into a
+fresh offline database with `history: "explicit"` and the original room,
+writer and profile. That recovery starts at the saved cut.
+
+The [installed browser regression](../experiments/editor-browser/shared-typing-history.spec.mjs)
+aborts the IndexedDB transaction after its write request succeeds. It checks
+the exact legacy record, a peer's retained edit, selective Redo, successful
+retry and recovery into a fresh database across all four rich languages.
+
 Comments/review transport, suggestion queues and revisions, shared version
 catalogs, and asset caches retain their own identities and storage contracts.
 Enabling one does not silently enable the others. Pending suggestions leave the

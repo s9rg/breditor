@@ -73,6 +73,90 @@ for(const mode of modes){
  });
 }
 
+for(const language of [1,2,3,4]){
+ test(`shared V${language} aborting the grouped upgrade keeps the legacy journal and selective Redo`,async({page})=>{
+  await ready(page,"/shared-session.html");
+  const result=await page.evaluate(async richLanguage=>{
+   const t=window.durableSdk,host=document.querySelector("#a"),peerHost=document.querySelector("#b");
+   const database="aborted-history-upgrade";
+   const options={host,database,room:"upgrade-room",writer:"101",richLanguage,history:"explicit",
+    initial:{kind:"empty",blockId:"p"},onError:error=>t.errors.push(String(error))};
+   const resume={...options,initial:{kind:"resume"}},grouped={...resume,history:"typing-v1"};
+   const read=()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open(database,1);
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+     const db=request.result,tx=db.transaction("journals","readonly");
+     const stored=tx.objectStore("journals").get([options.room,options.writer]);
+     tx.oncomplete=()=>{db.close();resolve(stored.result);};
+     tx.onabort=()=>{db.close();reject(tx.error);};
+    };
+   });
+   await Promise.all([t.a.close(),t.b.close()]);
+   const source=await t.openSharedEditor(options);
+   const peer=await t.openSharedEditor({...options,host:peerHost,database:`${database}-peer`,writer:"202",
+    initial:{kind:"frame",frame:source.core.updateFrame()}});
+   source.select(t.range("p",0));
+   source.core.type("Legacy edit ");
+   peer.select(t.range("p",0));
+   peer.core.type("Peer edit ");
+   await source.core.receiveFrame(peer.core.updateFrame());
+   const edited=source.view().documentJson;
+   source.core.undo();
+   const legacy=source.checkpointJson(),undone=source.view().documentJson;
+   await Promise.all([source.close(),peer.close()]);
+   const storedLegacy=await read();
+
+   const sentinel=document.createElement("button"),put=IDBObjectStore.prototype.put;
+   host.replaceChildren(sentinel);
+   let aborted=0,failure;
+   IDBObjectStore.prototype.put=function(value,key){
+    const request=put.call(this,value,key),tx=this.transaction;
+    if(tx.db.name===database&&this.name==="journals"&&value?.format==="breditor/shared-typing-checkpoint-record"){
+     request.addEventListener("success",()=>{tx.abort();aborted++;},{once:true});
+    }
+    return request;
+   };
+   try{
+    const unexpected=await t.openSharedEditor({...grouped,onError:()=>{}});
+    await unexpected.close();
+   }catch(error){failure=error.code;}
+   finally{IDBObjectStore.prototype.put=put;}
+   const keptHost=host.firstChild===sentinel,keptRecord=await read()===legacy;
+
+   const original=await t.openSharedEditor(resume);
+   const reopenedLegacy=original.checkpointJson()===legacy&&original.view().redoDepth===1;
+   await original.close();
+   const promoted=await t.openSharedEditor(grouped);
+   const retainedRedo=promoted.view().redoDepth===1&&promoted.view().documentJson===undone;
+   promoted.core.redo();
+   const exactRedo=promoted.view().documentJson===edited;
+   promoted.core.undo();
+   const exactUndo=promoted.view().documentJson===undone;
+   const upgraded=promoted.checkpointJson();
+   await promoted.close();
+   let refused;
+   try{const unexpected=await t.openSharedEditor(resume);await unexpected.close();}catch(error){refused=error.code;}
+   const storedGrouped=await read(),reopened=await t.openSharedEditor(grouped);
+   const exactUpgrade=reopened.checkpointJson()===upgraded&&storedGrouped.checkpointJson===upgraded;
+   await reopened.close();
+   const rollback=await t.openSharedEditor({...options,database:`${database}-legacy-restore`,
+    initial:{kind:"checkpoint",checkpointJson:legacy}});
+   const exactRollback=rollback.checkpointJson()===legacy&&rollback.view().redoDepth===1;
+   rollback.core.redo();
+   const rollbackRedo=rollback.view().documentJson===edited;
+   await rollback.close();
+   const upgradedKept=(await read()).checkpointJson===upgraded;
+   return {aborted,failure,keptHost,keptRecord,reopenedLegacy,retainedRedo,exactRedo,exactUndo,refused,exactUpgrade,
+    exactRollback,rollbackRedo,upgradedKept,storedLegacy:storedLegacy===legacy,
+    peer:undone.includes("Peer edit ")&&!undone.includes("Legacy edit "),errors:t.errors};
+  },language);
+  expect(result).toEqual({aborted:1,failure:"session_write",keptHost:true,keptRecord:true,reopenedLegacy:true,
+   retainedRedo:true,exactRedo:true,exactUndo:true,refused:"session_history",exactUpgrade:true,
+   exactRollback:true,rollbackRedo:true,upgradedKept:true,storedLegacy:true,peer:true,errors:[]});
+ });
+}
+
 test("shared React typing policy stays with its owner across renders and exact durable reopen",async({page})=>{
  await ready(page,"/shared-react.html?history=typing");await page.evaluate(()=>{const t=window.sharedReactSdk;t.original=t.ref.current.getEditor();t.ref.current.focus();});await page.keyboard.type("ABC");
  const saved=await page.evaluate(async()=>{const t=window.sharedReactSdk;t.ref.current.closeTypingGroup();await t.ref.current.getEditor().flush();return t.ref.current.checkpointJson();});await page.locator("#rerender").click();await expect(page.locator("#render-count")).toHaveText("1");expect(await page.evaluate(()=>window.sharedReactSdk.original===window.sharedReactSdk.ref.current.getEditor())).toBe(true);
