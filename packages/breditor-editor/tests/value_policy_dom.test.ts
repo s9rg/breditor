@@ -97,9 +97,46 @@ describe("RichDomEditor valuePolicy",()=>{
   expect(other.dom.execute({kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:JSON.stringify([highlight(0xffff00)])},targets:[{block:"p",start:"3",end:"6"}]}} as never)).toBe("content");
   other.dom.dispose();
  });
- it("skips the guard for commands without standard values and fails closed past the depth bound",()=>{
+ it("refuses laundering a value through an extra target or a commandGroup step",()=>{
+  const f=mount(range("q",0,3),[]);
+  const yellow=JSON.stringify([highlight(0xffff00)]);
+  // p[3..6] carries yellow, q[0..3] does not: one change targeting both must not exempt it.
+  const both={kind:"changeInlineFormats",data:{changes:[{kind:"set",formatsJson:yellow}],targets:[{block:"p",start:"3",end:"6"},{block:"q",start:"0",end:"3"}]}};
+  expect(()=>f.dom.execute(both as never)).toThrow(StandardInlineValueRejectedError);
+  // A range only partly yellow (p[2..6] includes "c" without it) is not exempt either.
+  expect(()=>f.dom.execute({kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:yellow},targets:[{block:"p",start:"2",end:"6"}]}} as never)).toThrow(StandardInlineValueRejectedError);
+  // In a group, each step is judged by its own targets: the exempt first step cannot cover the second.
+  const group={kind:"commandGroup",data:{commands:[
+   {kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:yellow},targets:[{block:"p",start:"3",end:"6"}]}},
+   {kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:yellow},targets:[{block:"q",start:"0",end:"3"}]}}]}};
+  expect(()=>f.dom.execute(group as never)).toThrow(StandardInlineValueRejectedError);
+  expect(f.commands.some(c=>c.kind==="changeInlineFormats"||c.kind==="setInlineFormat"||c.kind==="commandGroup")).toBe(false);
+  // The first step alone is genuinely carried and passes.
+  expect(f.dom.execute({kind:"commandGroup",data:{commands:[group.data.commands[0]]}} as never)).toBe("content");
+  f.dom.dispose();
+ });
+ it("decodes JSON escapes before admission in formatsJson and clipboardJson",()=>{
+  const f=mount(range("q",0,3),[]);
+  // `\/` and `\u0062` are valid JSON escapes that hide the plain name from a substring search.
+  const escapedYellow='[{"type":"breditor-inline\\/background-color","properties":{"breditor-inline\\/rgb24":16776960}}]';
+  const escapedSize='[{"type":"\\u0062reditor-inline/text-size","properties":{"breditor-inline/pixels":1000}}]';
+  expect(JSON.parse(escapedYellow)).toEqual([highlight(0xffff00)]);
+  expect(()=>f.dom.execute({kind:"changeSelectionFormats",data:{changes:[{kind:"set",formatsJson:escapedYellow}]}} as never)).toThrow(StandardInlineValueRejectedError);
+  f.dom.execute({kind:"changeSelectionFormats",data:{changes:[{kind:"set",formatsJson:escapedSize}]}} as never);
+  const sent=f.commands.at(-1) as {data:{changes:{formatsJson:string}[]}};
+  expect(JSON.parse(sent.data.changes[0]!.formatsJson)).toEqual([size(40)]);
+  const clipboardJson='{"kind":"text","runs":[{"kind":"text","text":"x","formats":'+escapedYellow+'}]}';
+  f.dom.execute({kind:"pasteInlineClipboard",data:{clipboardJson}} as never);
+  const pasted=f.commands.at(-1) as {kind:string;data:{clipboardJson:string}};
+  expect(pasted.kind).toBe("pasteInlineClipboard");
+  expect(JSON.parse(pasted.data.clipboardJson).runs).toEqual([{kind:"text",text:"x",formats:[]}]);
+  expect(f.notices.at(-1)).toEqual([{code:"unsupported-style",count:1,effect:"loss",kind:"background-color",value:0xffff00,admitted:null}]);
+  f.dom.dispose();
+ });
+ it("runs plain commands unchanged and fails closed past the depth bound",()=>{
   const f=mount();
   expect(f.dom.execute({kind:"insertPlainText",text:"x"})).toBe("content");
+  expect(f.commands.at(-1)).toEqual({kind:"insertPlainText",text:"x"});
   // ~20 nested list drafts stay well inside the bound and are admitted.
   let draft:Record<string,unknown>={kind:"paragraph",block:"leaf",text:"t",formatsJson:JSON.stringify([size(11)])};
   for(let i=0;i<20;i++)draft={kind:"list",block:`l${i}`,items:[{block:`i${i}`,children:[draft]}]};

@@ -47,7 +47,7 @@ import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_regist
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
-import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,commandCarriesStandardInlineValues,standardInlineValueCommandMaxDepth,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
+import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -315,42 +315,51 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Commands prepared by asynchronous hosts should pass their observed revision. */
  execute(command:RichCommand,focus=true,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   if(isDocumentIntent(command))throw Error("Use the named document-selection DOM methods, not the original execute protocol");
-  // Commands that carry no standard value (typing, selection, undo, ...) pay nothing.
-  if(!this.#valuePolicy||!commandCarriesStandardInlineValues(command))return this.#executeIntent(command,focus,expectedRevision);
-  // Only values the command introduces are admitted; values already at the caret or in the ranges it targets pass.
-  const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#existingValues(command));
+  if(!this.#valuePolicy)return this.#executeIntent(command,focus,expectedRevision);
+  // Admission always runs on the decoded command; existing values are read only if a literal needs them.
+  const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#carriedValues());
   return this.#executeIntent(guarded.command,focus,expectedRevision,guarded.notices.length?()=>this.#valuePolicyNotices(guarded.notices):undefined);
  }
  /**
-  * `kind:value` keys a command may carry over without admission: the caret formats, and the standard literals of
-  * the text it acts on (the current text selection and any explicit `targets` ranges; a document selection is the
-  * whole document). Values copied from elsewhere (format painting from another range) are admitted like new ones.
+  * Lazy exemption test for one execute. A `kind:value` is carried over without admission only when the change
+  * that carries it acts on text that already has it everywhere it acts:
+  * - with explicit `targets`, every target range must contain a run with that value;
+  * - without targets, the caret formats or the current selection (the whole document under a document
+  *   selection) must contain it.
+  * Values copied from elsewhere (format painting another range, or adding an unrelated target) are admitted
+  * like new ones. Nothing is read unless a literal would otherwise be adjusted or refused.
   */
- #existingValues(command:RichCommand):ReadonlySet<string>{
-  const keys=new Set<string>(),add=(formats:readonly FormatLiteral[]|undefined)=>{for(const f of formats??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}};
-  const model=this.#model;
-  const runs=(block:string,from:number,to:number)=>{let offset=0;for(const run of model.nodes.get(block)?.children??[]){if(run.kind!=="text")continue;const start=offset;offset+=run.text.length;if(offset>=from&&start<=to)add(run.formats);}};
-  const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
-  try{add(this.#options.core.caretFormats?.());}catch{/* no caret format read */}
-  const selection=model.view.selection;
-  if(selection?.kind==="document")all(model.root as never,0);
-  else if(selection?.kind==="text"){
-   const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
-   const a={block:selection.anchor.block,offset:Number(selection.anchor.offset)},f={block:selection.focus.block,offset:Number(selection.focus.offset)};
-   if(a.block===f.block)runs(a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));
-   else{
-    const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
-    runs(first.block,first.offset,Infinity);runs(last.block,0,last.offset);
-    for(const block of order.slice(order.indexOf(first.block)+1,Math.max(order.indexOf(first.block)+1,order.indexOf(last.block))))runs(block,0,Infinity);
-   }
-  }
-  const targets=(value:unknown,depth:number):void=>{
-   if(!value||typeof value!=="object"||depth>standardInlineValueCommandMaxDepth)return;
-   if(Array.isArray(value)){for(const v of value)targets(v,depth+1);return;}
-   for(const [key,v] of Object.entries(value))if(key==="targets"&&Array.isArray(v)){for(const t of v as {block?:unknown;start?:unknown;end?:unknown}[])if(typeof t?.block==="string")runs(t.block,Number(t.start),Number(t.end));}else targets(v,depth+1);
+ #carriedValues():StandardInlineValueCarried{
+  const model=this.#model,ranges=new Map<string,ReadonlySet<string>>();let selection:ReadonlySet<string>|undefined;
+  const collect=(add:(formats:readonly FormatLiteral[]|undefined)=>void,block:string,from:number,to:number)=>{let offset=0;for(const run of model.nodes.get(block)?.children??[]){if(run.kind!=="text")continue;const start=offset;offset+=run.text.length;if(offset>from&&start<to||from===to&&offset>=from&&start<=to)add(run.formats);}};
+  // Keys every overlapping run carries: a value present on only part of the range is not exempt there.
+  const keysOf=(fill:(add:(formats:readonly FormatLiteral[]|undefined)=>void)=>void):Set<string>=>{let keys:Set<string>|undefined;fill(formats=>{const own=new Set<string>();for(const f of formats??[]){const key=standardInlineValueKey(f);if(key)own.add(key);}keys=keys?new Set([...keys].filter(k=>own.has(k))):own;});return keys??new Set();};
+  const range=(t:{block:string;start:string;end:string}):ReadonlySet<string>=>{
+   const id=`${t.block}\u0000${t.start}\u0000${t.end}`;let keys=ranges.get(id);
+   if(!keys){keys=keysOf(add=>collect(add,t.block,Number(t.start),Number(t.end)));ranges.set(id,keys);}return keys;
   };
-  targets(command,0);
-  return keys;
+  const selected=():ReadonlySet<string>=>selection??=(()=>{
+   const keys=new Set<string>();
+   try{for(const f of this.#options.core.caretFormats?.()??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}}catch{/* no caret format read */}
+   const current=model.view.selection;if(current?.kind!=="text"&&current?.kind!=="document")return keys;
+   if(current.kind==="text"&&current.anchor.block===current.focus.block&&current.anchor.offset===current.focus.offset)return keys;
+   for(const key of keysOf(add=>{
+   const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
+   if(current?.kind==="document")all(model.root as never,0);
+   else if(current?.kind==="text"){
+    const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
+    const a={block:current.anchor.block,offset:Number(current.anchor.offset)},f={block:current.focus.block,offset:Number(current.focus.offset)};
+    if(a.block===f.block)collect(add,a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));
+    else{
+     const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
+     collect(add,first.block,first.offset,Infinity);collect(add,last.block,0,last.offset);
+     for(const block of order.slice(order.indexOf(first.block)+1,Math.max(order.indexOf(first.block)+1,order.indexOf(last.block))))collect(add,block,0,Infinity);
+    }
+   }
+   }))keys.add(key);
+   return keys;
+  })();
+  return (key,targets)=>targets===null?selected().has(key):targets.length>0&&targets.every(t=>range(t).has(key));
  }
  #valuePolicyNotices(notices:readonly StandardInlineValueNotice[]):void{if(!notices.length||this.#disposed)return;try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
  /** Explicit extended scope entry point; original execute remains closed. */

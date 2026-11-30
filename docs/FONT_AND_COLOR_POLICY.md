@@ -190,17 +190,29 @@ literal it carries is admitted:
   `pasteGeneral*Clipboard`). These are admitted like a paste: adjusted or
   dropped, never refused.
 
-A command whose JSON mentions no standard value format (typing, selection,
-undo, …) skips the guard entirely.
+Admission always runs on the decoded content. Every `formatsJson` and
+`clipboardJson` string is parsed before its format names are compared, so JSON
+escapes such as `breditor-inline\/background-color` or `breditor-…` cannot
+hide a value. A command with no standard literal passes unchanged, and nothing
+else is read for it.
 
-Only values the command *introduces* are admitted. A `kind:value` is carried
-unchanged when it is already in the caret formats, or in the text the command
-acts on: the current text selection, explicit `targets` ranges, or the whole
-document under a document selection. So Ctrl+B or a toolbar change at a caret
-inside older off-policy text keeps that text's family or size. Copying a value
-from *elsewhere* is admitted like a new value. Format-painting an off-policy
-yellow from one paragraph onto another, through the API or the format painter,
-is refused under `offPalette: reject`.
+Only values the command *introduces* are admitted. The exemption is judged per
+change, and lazily: only for a literal the policy would otherwise adjust or
+refuse. A `kind:value` is carried unchanged when:
+
+- **the change has `targets`** (its nearest enclosing ones: per command, and per
+  step of a `commandGroup`): every target range already carries the value on
+  every run it overlaps. One already-yellow target cannot launder yellow onto
+  another target, and an earlier group step cannot cover a later one. A range
+  that is only partly yellow is not exempt.
+- **the change has no `targets`**: the value is in the caret formats, or every
+  run of the current non-empty text selection carries it (the whole document
+  under a document selection).
+
+So Ctrl+B or a toolbar change at a caret inside older off-policy text keeps that
+text's family or size. Copying a value from *elsewhere* is admitted like a new
+value. Format-painting an off-policy yellow from one paragraph onto another,
+through the API or the format painter, is refused under `offPalette: reject`.
 
 Commands or clipboard payloads nested deeper than
 `standardInlineValueCommandMaxDepth` (512) levels are refused (fail closed),

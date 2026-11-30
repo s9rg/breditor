@@ -16,11 +16,7 @@ import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./stan
 export const standardInlineValuePolicyFormatV1="breditor/standard-inline-value-policy";
 /** Deepest command or clipboard JSON nesting the policy guards inspect; anything deeper is refused (fail closed). */
 export const standardInlineValueCommandMaxDepth=512;
-const standardKindNames=["breditor-inline/text-color","breditor-inline/background-color","breditor-inline/text-size","breditor-inline/font-family"];
-/** Cheap pre-scan: whether a command (or any string it carries) mentions a standard value format at all. */
-export function commandCarriesStandardInlineValues(command:unknown):boolean{
- const text=JSON.stringify(command)??"";return standardKindNames.some(kind=>text.includes(kind));
-}
+
 export const standardInlineValuePolicyLimitsV1=Object.freeze({bytes:64*1024,families:4,stackNames:8,label:64,palette:32,matchNames:64});
 export type StandardFontPresetToken="system"|"sans"|"serif"|"mono";
 export type StandardColorSyntax="hex"|"rgb"|"hsl"|"named";
@@ -333,37 +329,48 @@ export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,
  const result=walk(JSON.parse(clipboardJson) as unknown,0);
  return {clipboardJson:changed?JSON.stringify(result):clipboardJson,notices:notices.list()};
 }
+/** Target ranges of one change (`null`: the change acts on the current selection or caret). */
+export type StandardInlineValueTargets=readonly Readonly<{block:string;start:string;end:string}>[]|null;
+/** Whether a `kind:value` key is already carried by every range a change acts on (then it is not re-admitted). */
+export type StandardInlineValueCarried=(key:string,targets:StandardInlineValueTargets)=>boolean;
 /**
- * The API guard of `RichEditorOptions.valuePolicy`: every standard literal a command carries (`formatsJson`
- * strings and `setPendingFormats` arrays, at any depth) that is **new** - not in `existing`, the `kind:value`
- * keys already present in the document and at the caret - is admitted. A clamped/snapped/nearest value is
- * rewritten and reported; a rejected new value throws `StandardInlineValueRejectedError` and the command is not
- * applied. Existing values (Bold at a caret inside older off-policy text, the format painter) pass unchanged.
- * Removals (`kind:"remove"`) carry placeholder literals and are never inspected.
+ * The API guard of `RichEditorOptions.valuePolicy`. Every standard literal a command carries is decoded and
+ * admitted: `formatsJson` strings and `setPendingFormats` arrays at any depth, and paste `clipboardJson` payloads
+ * (adjusted or dropped like a paste). Admission always runs on the parsed content, so JSON escapes cannot hide a
+ * format name. A literal the policy would adjust or refuse is still carried unchanged when `existing` says every
+ * range its own change acts on already has it: its nearest enclosing `targets` (per command and per
+ * `commandGroup` step), or the selection/caret when there are none. An adjusted value is rewritten and reported;
+ * a refused one throws `StandardInlineValueRejectedError` and nothing is applied. Removals (`kind:"remove"`)
+ * carry placeholder literals and are never inspected.
  */
-export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(policy:StandardInlineValuePolicyV1,command:C,existing:ReadonlySet<string>=new Set()):{readonly command:C;readonly notices:readonly StandardInlineValueNotice[]}{
+export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(policy:StandardInlineValuePolicyV1,command:C,existing:ReadonlySet<string>|StandardInlineValueCarried=new Set()):{readonly command:C;readonly notices:readonly StandardInlineValueNotice[]}{
  const notices=new Notices();
- const admitAll=(formats:readonly FormatLiteral[]):FormatLiteral[]=>formats.map(format=>{
-  const kind=standardInlineValueKindOf(format?.type);if(!kind||existing.has(standardInlineValueKey(format)!))return format;
+ const carried:StandardInlineValueCarried=typeof existing==="function"?existing:key=>existing.has(key);
+ // `carried` is consulted lazily: only for a literal the policy would otherwise adjust or refuse.
+ const admitAll=(formats:readonly FormatLiteral[],targets:StandardInlineValueTargets):FormatLiteral[]=>formats.map(format=>{
+  const kind=standardInlineValueKindOf(format?.type);if(!kind)return format;
   const name=propertyOf[kind],value=format.properties?.[name],admission=policy.admit(kind,value as number);
+  if(admission.kind==="kept"||carried(standardInlineValueKey(format)!,targets))return format;
   if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind,value);
-  if(admission.kind==="kept")return format;
   notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
  });
- const walk=(value:unknown,depth:number):unknown=>{
+ const rangesOf=(value:unknown):StandardInlineValueTargets=>Array.isArray(value)?Object.freeze(value.map(t=>{const r=t as {block?:unknown;start?:unknown;end?:unknown};return Object.freeze({block:String(r?.block),start:String(r?.start),end:String(r?.end)});})):null;
+ // The scope of a change is the nearest enclosing `targets` (per command, per commandGroup step); null is the selection.
+ const walk=(value:unknown,depth:number,targets:StandardInlineValueTargets=null):unknown=>{
   if(!value||typeof value!=="object")return value;
   // Fail closed: a command nested beyond the bound is refused rather than passed unchecked.
   if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
-  if(Array.isArray(value))return value.map(v=>walk(v,depth+1));
+  if(Array.isArray(value))return value.map(v=>walk(v,depth+1,targets));
   const source=value as Record<string,unknown>;
   if(source["kind"]==="remove")return value;
+  const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):targets;
   const out:Record<string,unknown>={};
   for(const [key,v] of Object.entries(source)){
-   if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{out[key]=v;continue;}out[key]=Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[])):v;}
-   else if(key==="formats"&&source["kind"]==="setPendingFormats"&&Array.isArray(v))out[key]=admitAll(v as FormatLiteral[]);
+   if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{out[key]=v;continue;}out[key]=Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[],scope)):v;}
+   else if(key==="formats"&&source["kind"]==="setPendingFormats"&&Array.isArray(v))out[key]=admitAll(v as FormatLiteral[],scope);
    // Native clipboard payloads carried by paste commands are admitted like a paste: adjusted or dropped.
    else if(key==="clipboardJson"&&typeof v==="string"){let admitted;try{admitted=admitStandardInlineClipboard(policy,v);}catch(error){if(error instanceof StandardInlineValueError)throw error;out[key]=v;continue;}for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);out[key]=admitted.clipboardJson;}
-   else out[key]=walk(v,depth+1);
+   else out[key]=walk(v,depth+1,scope);
   }
   return out;
  };
