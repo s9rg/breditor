@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Suggestion menus** (slash commands, mentions and emoji autocomplete) now
+  pass a monotonic request `token` with each provider call's `AbortSignal`.
+  Only the newest token's result is shown: a slow request that resolves after a
+  newer one is dropped, and every result is re-checked against the newest Rust
+  view (trigger range, caret and query) before display. While a new query loads
+  the previous query's options are cleared instead of briefly shown. Home and
+  End select the first and last option while options are shown. See
+  [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own

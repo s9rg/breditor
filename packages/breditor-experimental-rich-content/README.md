@@ -104,7 +104,9 @@ refuse other owners). The slash and mention menus share one typed-trigger
 session (`RichSuggestionSession`) and may both be mounted on one surface.
 `items` is a static list of `{kind: "user"|"page"|"tag", id, label,
 description?}` (filtered locally) or an async provider
-`(query, {signal, revision, session})`; aborted and stale results are discarded.
+`(query, {signal, revision, session, token})`; superseded requests are aborted,
+and results of an aborted, superseded (older `token`) or invalidated request
+are discarded.
 Choosing a suggestion runs **one** native `insertMention` that replaces the
 typed `@query` by the mention plus a space, so one Undo restores the trigger.
 Mentions render as inert `span.breditor-mention` chips
