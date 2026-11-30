@@ -57,3 +57,46 @@ export function canonicalLanguageTagV1(value: unknown): string | null {
 export function isCanonicalLanguageTagV1(value: unknown): value is string {
   return typeof value === "string" && canonicalLanguageTagV1(value) === value;
 }
+
+/** Inline base direction a text-language run renders with (`dir` attribute). */
+export type LanguageTagDirectionV1 = "ltr" | "rtl" | "auto";
+/**
+ * ISO 15924 scripts written right to left (Unicode `Bidi_Class` R/AL scripts,
+ * including historic ones).
+ */
+const RTL_SCRIPTS: ReadonlySet<string> = new Set([
+  "Adlm", "Arab", "Aran", "Armi", "Avst", "Chrs", "Cprt", "Elym", "Hatr", "Hebr",
+  "Hung", "Khar", "Lydi", "Mand", "Mani", "Mend", "Merc", "Mero", "Narb", "Nbat",
+  "Nkoo", "Orkh", "Ougr", "Palm", "Phli", "Phlp", "Phnx", "Prti", "Rohg", "Samr",
+  "Sarb", "Sogd", "Sogo", "Syrc", "Syre", "Syrj", "Syrn", "Thaa", "Yezi",
+]);
+/**
+ * Primary languages whose default script (CLDR likely subtags) is written right
+ * to left. A tag naming one of these without a script subtag renders `rtl`.
+ */
+const RTL_LANGUAGES: ReadonlySet<string> = new Set([
+  "ar", "arc", "arq", "ars", "ary", "arz", "acm", "aeb", "afb", "ajp", "apc", "apd",
+  "azb", "bal", "bqi", "ckb", "dv", "fa", "glk", "he", "iw", "ji", "khw", "ks",
+  "lad", "lrc", "mzn", "nqo", "pnb", "prs", "ps", "sd", "sdh", "skr", "syr", "ug",
+  "ur", "yi",
+]);
+
+/**
+ * The `dir` a canonical text-language tag renders with (docs/RICH_LANGUAGE_V4.md,
+ * "Inline direction"). A script subtag decides first: a right-to-left script is
+ * `rtl`, any other real script is `ltr`, and the special or private-use codes
+ * (`Zyyy`, `Zinh`, `Zxxx`, `Zzzz`, `Zmth`, `Zsym`, `Zsye`, `Qaaa`–`Qabx`) say
+ * nothing and fall through. Without a usable script, a primary language whose
+ * default script is right to left is `rtl`; every other tag (including `und`)
+ * is `auto`, so the browser takes the run's direction from its first strong
+ * character. Returns `null` for a value that is not a canonical tag.
+ */
+export function languageTagDirectionV1(value: unknown): LanguageTagDirectionV1 | null {
+  if (!isCanonicalLanguageTagV1(value)) return null;
+  const subtags = value.split("-");
+  const script = subtags[1];
+  if (script !== undefined && script.length === 4 && ALPHA.test(script) && !/^(?:Z|Qa)/u.test(script)) {
+    return RTL_SCRIPTS.has(script) ? "rtl" : "ltr";
+  }
+  return RTL_LANGUAGES.has(subtags[0]!) ? "rtl" : "auto";
+}

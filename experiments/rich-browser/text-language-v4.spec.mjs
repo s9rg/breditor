@@ -45,7 +45,7 @@ test("setting a word's language renders lang, matches :lang() and has one exact 
  const result=await page.evaluate(()=>{const t=window.lang,before=t.core.documentJson(),depth=t.core.view().undoDepth;
   t.editor.execute(t.select("p",6,11));t.editor.execute({kind:"setTextLanguage",data:{language:"fr-ca"}});
   const span=t.host.querySelector('span[lang]'),p=t.host.querySelector('[data-rich-text="p"]');
-  const set={lang:span?.getAttribute("lang"),property:span?.lang,text:span?.textContent,cls:span?.className,matches:span?.matches(":lang(fr)"),color:span&&getComputedStyle(span).color,plainColor:getComputedStyle(p).color===getComputedStyle(span).color,count:t.host.querySelectorAll("[lang]").length,delta:t.core.view().undoDepth-depth,runs:t.runs(),dir:p.getAttribute("dir")};
+  const set={lang:span?.getAttribute("lang"),spanDir:span?.getAttribute("dir"),isolate:span&&getComputedStyle(span).unicodeBidi,property:span?.lang,text:span?.textContent,cls:span?.className,matches:span?.matches(":lang(fr)"),color:span&&getComputedStyle(span).color,plainColor:getComputedStyle(p).color===getComputedStyle(span).color,count:t.host.querySelectorAll("[lang]").length,delta:t.core.view().undoDepth-depth,runs:t.runs(),dir:p.getAttribute("dir")};
   const after=t.core.documentJson();
   t.editor.execute({kind:"undo"});const undo=t.core.documentJson()===before&&t.host.querySelectorAll("[lang]").length===0;
   t.editor.execute({kind:"redo"});const redo=t.core.documentJson()===after&&t.host.querySelector('span[lang="fr-CA"]')?.textContent==="world";
@@ -55,7 +55,7 @@ test("setting a word's language renders lang, matches :lang() and has one exact 
   t.editor.execute({kind:"setTextLanguage",data:{language:null}});const cleared=t.runs();
   return {set,undo,redo,restoredSame,replaced,cleared,errors:t.errors};
  });
- expect(result.set).toEqual({lang:"fr-CA",property:"fr-CA",text:"world",cls:"breditor-text-language",matches:true,color:"rgb(1, 2, 3)",plainColor:false,count:1,delta:1,runs:[plain("Hello "),tagged("world","fr-CA")],dir:null});
+ expect(result.set).toEqual({lang:"fr-CA",spanDir:"auto",isolate:"isolate",property:"fr-CA",text:"world",cls:"breditor-text-language",matches:true,color:"rgb(1, 2, 3)",plainColor:false,count:1,delta:1,runs:[plain("Hello "),tagged("world","fr-CA")],dir:null});
  expect(result).toMatchObject({undo:true,redo:true,restoredSame:true,errors:[]});
  expect(result.replaced).toEqual([tagged("Hello world","de")]);expect(result.cleared).toEqual([plain("Hello world")]);
 });
@@ -106,8 +106,54 @@ test("interchange maps lang for the V4 owner only and native admission requires 
  });
  expect(result.v4).toEqual([["One ","en-GB"],["deux","fr"],[" ","en-GB"],["three",null]]);
  expect(result.v4losses).toEqual([["unsupported-attribute",1]]);
- expect(result.html).toBe('<p style="white-space:pre-wrap"><span lang="en-GB">One </span><span lang="fr">deux</span><span lang="en-GB"> </span>three</p>');
- expect(result.markdown[0]).toContain('<span lang="fr">deux</span>');expect(result.markdown[1]).toContain("markdown-feature");
+ expect(result.html).toBe('<p style="white-space:pre-wrap"><span lang="en-GB" dir="auto">One </span><span lang="fr" dir="auto">deux</span><span lang="en-GB" dir="auto"> </span>three</p>');
+ expect(result.markdown[0]).toContain('<span lang="fr" dir="auto">deux</span>');expect(result.markdown[1]).toContain("markdown-feature");
  expect(result.nonCanonical).toBe(true);
  expect(result.v3).toEqual([["One deux three",null]]);expect(result.v3losses).toEqual([]);
+});
+
+test("language runs in an RTL paragraph render their dir and keep the Rust selection on the native bidi caret",async({page})=>{
+ // Right-to-left sample: the host page direction makes paragraph q right to left; runs are tagged ar / en / ar.
+ const typed=" مرحبا world سلام";
+ await page.evaluate(()=>{const t=window.lang;t.host.dir="rtl";t.editor.execute(t.select("q",6));t.editor.focus();});
+ await page.keyboard.type(typed);
+ const total=6+typed.length;
+ await expect.poll(()=>page.evaluate(()=>window.lang.runs("q").map(r=>r.text).join(""))).toBe(`Second${typed}`);
+ const spans=await page.evaluate(()=>{const t=window.lang;
+  for(const [start,end,language] of [[7,12,"ar"],[13,18,"en"],[19,23,"ar"]]){t.editor.execute(t.select("q",start,end));t.editor.execute({kind:"setTextLanguage",data:{language}});}
+  const q=t.host.querySelector('[data-rich-text="q"]');
+  return {spans:[...q.querySelectorAll("[lang]")].map(e=>[e.getAttribute("lang"),e.getAttribute("dir"),e.textContent,getComputedStyle(e).direction,getComputedStyle(e).unicodeBidi]),block:getComputedStyle(q).direction,blockDir:q.getAttribute("dir"),errors:t.errors};
+ });
+ expect(spans).toEqual({spans:[["ar","rtl","مرحبا","rtl","isolate"],["en","auto","world","ltr","isolate"],["ar","rtl","سلام","rtl","isolate"]],block:"rtl",blockDir:null,errors:[]});
+ // DOM offsets of the native selection within the block, compared with the Rust selection after each key.
+ const read=()=>page.evaluate(()=>{const block=document.querySelector('[data-rich-text="q"]'),selection=getSelection();
+  const offset=(node,at)=>{const range=document.createRange();range.selectNodeContents(block);range.setEnd(node,at);return range.toString().length;};
+  const rust=window.lang.core.view().selection,inside=node=>block.contains(node)?"q":"elsewhere";
+  return {dom:[inside(selection.anchorNode),offset(selection.anchorNode,selection.anchorOffset),inside(selection.focusNode),offset(selection.focusNode,selection.focusOffset)],rust:[rust.anchor.block,Number(rust.anchor.offset),rust.focus.block,Number(rust.focus.offset)]};});
+ await page.evaluate(total=>{const t=window.lang;t.editor.execute(t.select("q",total));t.editor.focus();},total);
+ let state;
+ await expect.poll(async()=>{state=await read();return state;}).toEqual({rust:["q",total,"q",total],dom:["q",total,"q",total]});
+ const seen=new Set();
+ // In the right-to-left paragraph ArrowRight walks toward the logical start and ArrowLeft back to the end;
+ // the step counts stay inside paragraph q.
+ for(const key of ["ArrowRight","ArrowLeft"])for(let step=0;step<total;step++){
+  await page.keyboard.press(key);
+  await expect.poll(async()=>{state=await read();return JSON.stringify(state.rust)===JSON.stringify(state.dom);}).toBe(true);
+  seen.add(state.rust[3]);
+ }
+ // Native movement is visual; logical offsets still match and visit the inside of every tagged run.
+ for(const inside of [9,15,21])expect(seen.has(inside),`${inside} in ${[...seen].sort((a,b)=>a-b)}`).toBe(true);
+ // Extending from inside the English isolate: every Shift+arrow step keeps the Rust range on the native range.
+ await page.evaluate(()=>{const t=window.lang;t.editor.execute(t.select("q",15));t.editor.focus();});
+ for(const key of ["Shift+ArrowRight","Shift+ArrowRight","Shift+ArrowLeft","Shift+ArrowLeft","Shift+ArrowLeft"]){
+  await page.keyboard.press(key);
+  await expect.poll(async()=>{state=await read();return JSON.stringify(state.rust)===JSON.stringify(state.dom);}).toBe(true);
+ }
+ expect(state.rust.slice(0,3)).toEqual(["q",15,"q"]);expect(state.rust[3]).not.toBe(15);
+ // A Rust selection over the English run paints the exact native range, and typing replaces it inside the run.
+ await page.evaluate(()=>{const t=window.lang;t.editor.execute(t.select("q",13,18));t.editor.focus();});
+ expect(await page.evaluate(()=>getSelection().toString())).toBe("world");
+ await page.keyboard.type("earth");
+ await expect.poll(()=>page.evaluate(()=>window.lang.runs("q"))).toEqual([plain("Second "),tagged("مرحبا","ar"),plain(" "),tagged("earth","en"),plain(" "),tagged("سلام","ar")]);
+ await expect(page.locator('[data-rich-text="q"] [lang="en"]')).toHaveAttribute("dir","auto");
 });

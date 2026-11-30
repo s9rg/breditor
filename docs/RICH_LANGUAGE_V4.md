@@ -207,6 +207,45 @@ owns the whole selection (a nested bullet or task list is its own target). It
 reads the AST, offers Numbering style (Default plus the five styles), Counting
 order (Ascending/Reversed) and Start at, and sends only changed fields.
 
+### Inline direction
+
+V4 is frozen, so a run has no direction property of its own: the grammar is the
+single `breditor/language-tag`. Its `dir` is derived from the tag by one
+documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`,
+copied into `@breditor/interchange` with a shared test table):
+
+1. **Script subtag.** A right-to-left ISO 15924 script (`Arab`, `Aran`, `Hebr`,
+   `Syrc` and its variants, `Thaa`, `Nkoo`, `Adlm`, `Rohg`, `Mand`, `Samr`,
+   `Yezi` and the historic right-to-left scripts) gives `rtl`; any other real
+   script (`Latn`, `Cyrl`, `Hant`, …) gives `ltr`. The special and private-use
+   codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through.
+2. **Primary language.** Without a usable script, a language whose default
+   script (CLDR likely subtags) is right to left gives `rtl`: `ar` and the
+   Arabic varieties with their own codes, `fa`, `prs`, `ps`, `ur`, `pnb`, `skr`,
+   `sd`, `ks`, `ckb`, `sdh`, `lrc`, `mzn`, `glk`, `bqi`, `azb`, `bal`, `khw`,
+   `ug`, `dv`, `he`, `iw`, `yi`, `ji`, `lad`, `syr`, `arc` and `nqo`.
+3. **Otherwise `auto`.** Every other tag (`en`, `fr-CA`, `pa`, `ku`, `und`, …)
+   renders `dir="auto"`, so the browser takes the run's direction from its
+   first strong character. Languages written in several scripts are therefore
+   never guessed; add the script subtag (`pa-Arab`, `az-Latn`) to make it
+   explicit.
+
+Examples: `ar` → `rtl`, `he` → `rtl`, `az-Arab` → `rtl`, `ar-Latn` → `ltr`,
+`sr-Cyrl` → `ltr`, `en` → `auto`, `pa` → `auto`.
+
+Any `dir` attribute makes the span a bidi isolate (`unicode-bidi: isolate` in
+the HTML user-agent style sheet). A tagged run therefore no longer reorders
+with its neighbours: an English word with its trailing punctuation inside an
+Arabic paragraph keeps its own order. That is the W3C recommendation for
+language-tagged inline text and the reason the attribute is always written,
+including `auto`. Paragraph (block) direction is unchanged.
+
+Offsets stay logical. The browser keeps native bidi caret movement; the editor
+maps every native caret and range back to Rust offsets. The rich browser suite
+checks, in Chromium, Firefox and WebKit, that arrow and Shift+arrow steps across
+`ar`/`en` tagged runs in a right-to-left paragraph keep the Rust selection equal
+to the native selection.
+
 ### Interchange
 
 `@breditor/interchange` reads `supportsListNumbering()` from its owner once at
@@ -316,7 +355,10 @@ parity test) implement the same algorithm; the Rust owner is authoritative.
   it at the caret to stop that).
 - **Direction is independent.** Language never sets or changes block direction
   (`block-direction`), alignment or any other format. An Arabic tag inside a
-  left-to-right paragraph leaves the paragraph left to right.
+  left-to-right paragraph leaves the paragraph left to right. The run itself
+  renders with an inline `dir` derived from its tag (see
+  [Inline direction](#inline-direction)); that is presentation, not a stored
+  property.
 - **Clear formatting keeps language.** The rich toolbar's *Clear standard
   formatting* removes the standard inline V1 kinds only, so it does not remove
   language: language is metadata, not presentation. Use **Clear language**. (The
@@ -357,10 +399,12 @@ a V4 profile or owner without `textLanguageVersion` 1 is refused.
 ### Rendering
 
 The live renderer and the inert static renderer emit
-`<span data-rich-format="breditor/text-language" class="breditor-text-language" lang="…">`
+`<span data-rich-format="breditor/text-language" class="breditor-text-language" lang="…" dir="…">`
 through the shared presentation recipe system. The new closed attribute policy
-`safeLanguageTagV1` (`@breditor/browser/presentation`) emits only the `lang`
-attribute and only for a canonical tag; anything else renders an inert span. It
+`safeLanguageTagV1` (`@breditor/browser/presentation`) emits exactly `lang` and
+the derived `dir` (in that order) and only for a canonical tag; anything else
+renders an inert span. The renderers' DOM verification and composition
+reconciliation accept only that exact pair. It
 is bound to its exact `span` + `breditor-text-language` signature and to the
 2–35-byte required string property. `createStandardRichInlinePresentationV1`
 adds the recipe (`richTextLanguageRecipeV4`) automatically when the catalog
@@ -391,8 +435,15 @@ owners report `true`; V1–V3 owners (local and shared) do not.
   a disagreeing `xml:lang` is reported.
 - **HTML import, V1–V3 owners:** unchanged; `lang` and `xml:lang` are accepted
   and dropped silently.
-- **HTML export:** `<span lang="…">` from admitted canonical tags; V4 HTML round
-  trips exactly.
+- **HTML export:** `<span lang="…" dir="…">` from admitted canonical tags, with
+  the [derived direction](#inline-direction); V4 HTML round trips exactly.
+- **HTML import of inline `dir`, V4 owner:** an inline element's `dir` is not
+  stored; export derives it again. A `dir` equal to the direction derived from
+  the language the element carries (its own or inherited `lang`) is accepted
+  silently, so a Breditor export reimports without notices. Any other inline
+  `dir` (`<span lang="en" dir="rtl">`, a bare `<span dir="rtl">`) reports
+  `unsupported-attribute`; the text is kept. Inline `dir` never becomes block
+  direction. V1–V3 owners still drop it silently.
 - **Markdown export:** Markdown has no language syntax, so a paragraph, heading
   or table with a tagged run falls back to safe HTML with a `markdown-feature`
   notice; that HTML reimports exactly into a V4 owner.

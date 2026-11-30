@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
-import {canonicalLanguageTagV1} from "../src/language_tag.js";
+import {canonicalLanguageTagV1,languageTagDirectionV1} from "../src/language_tag.js";
 /** Parser-unit staging owner. Real native V4 admission is covered by the rich-browser Playwright spec. */
 function staging(language:boolean){
  const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:JSON.parse(source).kind??"flow",structuredJson:source,plainText:""};},...(language?{supportsTextLanguage:()=>true}:{})};
@@ -13,6 +13,10 @@ function runs(value:Result):{text:string;lang:string|undefined}[]{
  const walk=(node:any)=>{if(node.kind==="text")out.push({text:node.text,lang:node.formats.find((f:any)=>f.type==="breditor/text-language")?.properties["breditor/language-tag"]});else node.children.forEach(walk);};
  walk(JSON.parse(json(value)).document.root);return out;
 }
+/** Inline direction policy table; the same table is in packages/breditor-browser/src/language_tag.test.ts. */
+const languageDirectionTable:readonly [unknown,"ltr"|"rtl"|"auto"|null][]=[["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],
+ ["az-Arab","rtl"],["pa-Arab-PK","rtl"],["und-Hebr","rtl"],["syr-Syrc","rtl"],["sr-Cyrl","ltr"],["ar-Latn","ltr"],["uz-Latn-UZ","ltr"],["en","auto"],["fr-CA","auto"],["pa","auto"],["und","auto"],["ku","auto"],
+ ["ar-Zyyy","rtl"],["en-Zxxx","auto"],["he-Qaaa","rtl"],["de-CH-1996","auto"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
 const codes=(r:{readonly losses:readonly {readonly code:string;readonly count:number}[]})=>Object.fromEntries(r.losses.map(l=>[l.code,l.count]));
 const doc=(children:unknown[])=>JSON.stringify({kind:"flow",document:{root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children}}});
 const para=(runs:unknown[])=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},children:runs});
@@ -49,16 +53,39 @@ describe("candidate rich V4 text-language interchange",()=>{
  it("exports lang and round trips V4 HTML exactly",()=>{
   const source=doc([para([{kind:"text",text:"Hi ",formats:[]},lang("bonjour","fr-CA",[{type:"breditor/strong",properties:{}}])])]);
   const html=staging(true).exportHtml(source);if(!html.ok)throw Error(html.error);
-  expect(html.value).toBe('<p style="white-space:pre-wrap">Hi <strong><span lang="fr-CA">bonjour</span></strong></p>');expect(html.losses).toEqual([]);
+  expect(html.value).toBe('<p style="white-space:pre-wrap">Hi <strong><span lang="fr-CA" dir="auto">bonjour</span></strong></p>');expect(html.losses).toEqual([]);
   expect(runs(staging(true).importHtml(html.value))).toEqual([{text:"Hi ",lang:undefined},{text:"bonjour",lang:"fr-CA"}]);
   // A V3 owner reads the same HTML without language and without notices.
   const old=staging(false).importHtml(html.value);expect(runs(old)).toEqual([{text:"Hi ",lang:undefined},{text:"bonjour",lang:undefined}]);expect(old.losses).toEqual([]);
  });
  it("falls back to safe HTML in Markdown with a notice and reimports the language",()=>{
   const md=staging(true).exportMarkdown(doc([para([lang("Grüß Gott","de-AT")])]));if(!md.ok)throw Error(md.error);
-  expect(md.value).toBe('<p style="white-space:pre-wrap"><span lang="de-AT">Grüß Gott</span></p>');expect(codes(md)["markdown-feature"]).toBe(1);
+  expect(md.value).toBe('<p style="white-space:pre-wrap"><span lang="de-AT" dir="auto">Grüß Gott</span></p>');expect(codes(md)["markdown-feature"]).toBe(1);
   expect(runs(staging(true).importMarkdown(md.value))).toEqual([{text:"Grüß Gott",lang:"de-AT"}]);
   const plain=staging(true).exportMarkdown(doc([para([{kind:"text",text:"plain",formats:[]}])]));if(!plain.ok)throw Error(plain.error);
   expect(plain.value).toBe("plain");expect(plain.losses).toEqual([]);
+ });
+ it("derives inline dir exactly like the browser copy (same table)",()=>{
+  for(const [tag,direction] of languageDirectionTable)expect(languageTagDirectionV1(tag)).toBe(direction);
+ });
+ it("exports the derived dir for every run and round trips it without notices",()=>{
+  const source=doc([{...para([lang("مرحبا","ar"),{kind:"text",text:" ",formats:[]},lang("Hello","en"),{kind:"text",text:" ",formats:[]},lang("Привет","sr-Cyrl")]),properties:{"breditor/block-id":"p","breditor/block-direction":2}}]);
+  const html=staging(true).exportHtml(source);if(!html.ok)throw Error(html.error);
+  expect(html.value).toContain('<span lang="ar" dir="rtl">مرحبا</span> <span lang="en" dir="auto">Hello</span> <span lang="sr-Cyrl" dir="ltr">Привет</span>');
+  const back=staging(true).importHtml(html.value);expect(back.losses).toEqual([]);
+  expect(runs(back)).toEqual([{text:"مرحبا",lang:"ar"},{text:" ",lang:undefined},{text:"Hello",lang:"en"},{text:" ",lang:undefined},{text:"Привет",lang:"sr-Cyrl"}]);
+  const again=staging(true).exportHtml(json(back));if(!again.ok)throw Error(again.error);expect(again.value).toBe(html.value);
+ });
+ it("never turns an inline dir into block direction and reports an inline dir the language does not imply",()=>{
+  const block=(value:Result)=>JSON.parse(json(value)).document.root.children[0].properties["breditor/block-direction"];
+  const matching=staging(true).importHtml('<p>a <span lang="he" dir="rtl">שלום</span> <span lang="az-Latn" dir="ltr">salam</span> <b lang="und" dir="auto">x</b></p>');
+  expect(matching.losses).toEqual([]);expect(block(matching)).toBeUndefined();
+  for(const html of ['<p><span lang="en" dir="rtl">x</span></p>','<p><span lang="en" dir="ltr">x</span></p>','<p><span dir="rtl">x</span></p>','<p lang="ar"><i dir="ltr">x</i></p>']){
+   const value=staging(true).importHtml(html);expect(codes(value)["unsupported-attribute"],html).toBe(1);expect(block(value)).toBeUndefined();
+  }
+  // Inherited language: the span's own dir is checked against the language it carries.
+  expect(staging(true).importHtml('<p lang="ar"><span dir="rtl">x</span></p>').losses).toEqual([]);
+  // V1-V3 owners are unchanged: an inline dir is dropped silently, as before.
+  const old=staging(false).importHtml('<p><span lang="ar" dir="rtl">x</span><span dir="ltr">y</span></p>');expect(old.losses).toEqual([]);
  });
 });
