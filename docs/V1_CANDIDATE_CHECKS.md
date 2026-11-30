@@ -171,13 +171,13 @@ Installed workflows and browser behavior have their own qualification profiles.
 
 ## Candidate shards
 
-The manual full profile accepts an optional shard. The named shards cover the
-contiguous native, runtime, SDK and relay stages through installed metadata
-reconciliation. Each SDK or relay shard first runs the full plan's prerequisite
-builds in its own checkout. The joint handover source and installed checks run
-in separate jobs so each has its own time and evidence budget. The result
-identifies the shard, its prerequisites, its assigned stage IDs and the source
-digest, and retains its logs and reports.
+The manual full profile accepts an optional shard. The named shards partition
+the full plan through the readiness inventory, including native recovery,
+installed package workflows and workspace tests. Each SDK or relay shard runs
+its prerequisite builds in its own checkout. Longer source and installed
+checks have separate time and evidence budgets. The result identifies the
+shard, its prerequisites, its assigned stage IDs and the source digest, and
+retains its logs and reports.
 
 Native cold restart runs authentication and each of the four document and
 comment history pairs separately. Source and fresh-install jobs each verify
@@ -212,10 +212,15 @@ Wasm and glue before and after both runs. Both shards retain their reports.
 When either Native generation qualification fails, its stage log records a
 bounded summary of failing TAP test numbers and known source locations.
 
-Run a shard locally with `node scripts/verify-candidate.mjs --shard <name>`.
-Add `--dry-run` to inspect its checks. Run with the default shard selection
-`none` for the complete plan. Readiness review and the remaining full-profile
-stages are still required.
+List shard names with `node scripts/verify-candidate.mjs --help`. For a GitHub
+Actions dispatch, select `full` and enter the name in the `shard` field.
+Run it locally with `node scripts/verify-candidate.mjs --shard <name>` and
+add `--dry-run` to inspect its checks. The `typescript-contracts` shard runs
+the workspace and diagnostics tests. The `script-contracts-*` shards cover
+every script test file in groups of up to 24, with separate jobs for the
+long-running joint recovery checks. The record-cut snapshot shard captures a
+seven-family record cut before running its script tests. Use `none` to run
+the complete plan in one job.
 
 In the exact clean candidate checkout, run
 `node scripts/check-candidate-coverage.mjs <result.json>...` over downloaded
@@ -233,9 +238,9 @@ repository-relative path and uses the recorded tool paths for the plan’s tool
 roles. Candidate coverage requires directly executed stages.
 Use the separate activation shard verifier for adopted worker reports.
 Add `--require-complete` before the
-manifest paths to fail if any engineering stage is missing. The functional
-and focused profiles together can supply all engineering stage evidence
-before the readiness ledger passes.
+manifest paths to fail if any engineering stage is missing. Gather the
+engineering evidence with shards and focused profiles on the same immutable
+revision. Run the reviewed readiness gate after the V1 ledger is approved.
 
 For hosted receipts, verify each downloaded ZIP against its artifact digest
 in GitHub and confirm the corresponding workflow attempt succeeded. Add

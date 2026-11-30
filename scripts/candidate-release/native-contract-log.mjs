@@ -11,7 +11,8 @@ export function verifyNativeContractLog(path,assertions){
  assert.ok(stat.isFile()&&stat.size<=maximumLogBytes,"Native contract log exceeds its size bound");
  const output=readFileSync(path,"utf8");
  for(const [counter,expected] of [["tests",assertions],["pass",assertions],["fail",0],["skipped",0],["cancelled",0]]){
-  assert.ok(new RegExp(`^# ${counter} ${expected}$`,"m").test(output),`Unexpected Native contract ${counter} total`);
+  const observed=new RegExp(`^# ${counter} ([0-9]+)$`,"m").exec(output)?.[1];
+  assert.equal(observed,String(expected),`Unexpected Native contract ${counter} total`);
  }
 }
 

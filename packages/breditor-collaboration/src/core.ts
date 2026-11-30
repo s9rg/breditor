@@ -93,7 +93,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   const relayWork=reserveRelayRecoveryWork(members,()=>nativeRecoveryFailure('native_recovery_busy'));
   const token=Object.freeze({}),chosen=new Set<object>(members);let closed=false,applying=false;
   const current=()=>{if(closed)throw nativeRecoveryFailure('native_recovery_closed');for(const core of members){if(core.#nativeRecovery!==token||!core.#raw||core.#retired)throw nativeRecoveryFailure('native_recovery_closed');if(core.#holds||core.#queue.length||core.#bytes||core.#draining||core.#publishing)throw nativeRecoveryFailure('native_recovery_busy');}};
-  const check=()=>{if(applying)throw nativeRecoveryFailure('native_recovery_busy');relayWork.check();current();};
+  const check=()=>{if(applying)throw nativeRecoveryFailure('native_recovery_busy');current();relayWork.check();};
   const apply=<T>(core:object,work:()=>T):T=>{check();if(!chosen.has(core))throw nativeRecoveryFailure('native_recovery_member');applying=true;try{const result=work();current();return result;}finally{applying=false;}};
   const reservation:NativeRecoveryReservation=Object.freeze({check,
    receiveDocument<Q extends SharedSelectionPolicy>(core:SharedRichEditor<Q>,frame:string){return apply(core,()=>{const input=nativeRecoveryFrame(frame);if(input.bytes>core.#maxBytes)throw new SharedEditorError('remote_queue_full','Pending remote updates exceed their bounded queue');let before='';core.#run('remote',raw=>{before=core.#view;raw.receive_frame(input.value);},undefined,false,token);return before!==core.#view;});},

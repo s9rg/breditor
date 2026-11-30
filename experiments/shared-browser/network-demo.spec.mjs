@@ -103,6 +103,8 @@ test("independent offline writers keep exact journals across a relay and page re
    mounted.select({kind:"text",anchor:point,focus:point});
   },{key,block});
   await writer.keyboard.insertText(text);
+  await expect.poll(()=>writer.evaluate(
+   key=>window.breditorNetworkDemo.peers[key].session.core.documentJson(),key)).toContain(text);
  }
  await expect(page.locator('#a [data-rich-text="caption"]')).toHaveText("xy🙂");
  await expect(bob.locator('#b [data-rich-text="p"]')).toHaveText("a🙂b");
@@ -303,12 +305,18 @@ test("the first-party pilot opens independent participants and verifies an offli
  await expect(recovered.locator('[contenteditable="true"],button,form,img[src]')).toHaveCount(0);
  expect(await page.evaluate(()=>window.breditorNetworkDemo.peers.a.session.core.checkpointJson())).toBe(checkpoint);
 
- await restore.setInputFiles({name:"noncanonical.json",mimeType:"application/json",buffer:Buffer.from(checkpoint+"\n","utf8")});
- await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
- await expect(recovered).toBeHidden();
- await restore.setInputFiles({name:"invalid.json",mimeType:"application/json",buffer:Buffer.from([0xff,0x00])});
- await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
- await expect(recovered).toBeHidden();
+ const verifiedPreview=await recovered.innerHTML();
+ for(const rejected of [
+  {name:"noncanonical.json",mimeType:"application/json",buffer:Buffer.from(checkpoint+"\n","utf8")},
+  {name:"invalid.json",mimeType:"application/json",buffer:Buffer.from([0xff,0x00])},
+ ]){
+  await restore.setInputFiles(rejected);
+  await expect(restore).toBeEnabled();
+  await expect(page.locator("#pilot-verification")).toContainText("could not be recovered");
+  await expect(page.locator("#pilot-verification")).toContainText(`The last verified preview has SHA-256 ${expectedHash}.`);
+  await expect(recovered).toBeVisible();
+  expect(await recovered.innerHTML()).toBe(verifiedPreview);
+ }
 
  await page.unroute(externalHttp,blockRecoveryRequest);
  expect(recoveryRequests).toEqual([]);

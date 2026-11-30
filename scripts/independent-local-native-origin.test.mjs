@@ -38,10 +38,17 @@ for(const documentSegmented of[false,true])for(const reviewSegmented of[false,tr
  }finally{IDBObjectStore.prototype.put=put;await current?.discardAndClose();fresh?.dispose();origin?.dispose();await f.close();}
 });
 test('current authority loss inside a local write aborts it and exact readable work retries',async()=>{
- const f=await fixture(),get=IDBObjectStore.prototype.get;let origin,current,allowed=true,hits=0,armed=false;
+ const f=await fixture(),getAll=IDBObjectStore.prototype.getAll;let origin,current,allowed=true,hits=0,armed=false;
  try{origin=await localOperationOrigin(f,Origin,{checkAuthority(){if(!allowed)throw Error('Local grant ended');}});const options=localOperationOptions(f);current=await restore(options,f.recovery,'host-reacquired',origin);insertCleanupText(current.core,'Before transactional generation ');await current.flush();const before=await databaseValues(options.database);
-  IDBObjectStore.prototype.get=function(...args){const request=get.apply(this,args);if(armed&&this.transaction.db.name===options.database&&this.name==='history_heads'&&this.transaction.mode==='readwrite'){armed=false;request.addEventListener('success',()=>{hits++;allowed=false;},{once:true});}return request;};armed=true;await assert.rejects(current.sealDocumentGeneration('local-transaction'),error=>error.code==='participant_authority');assert.equal(hits,1);assert.deepEqual(await databaseValues(options.database),before);const unsaved=current.exportRecovery();assert.notDeepEqual(unsaved,f.recovery);allowed=true;await current.retry();assert.deepEqual(current.exportRecovery(),unsaved);await current.close();current=await open(options,origin);assert.deepEqual(current.exportRecovery(),unsaved);
- }finally{IDBObjectStore.prototype.get=get;allowed=true;await current?.discardAndClose();origin?.dispose();await f.close();}
+  IDBObjectStore.prototype.getAll=function(...args){
+   const request=getAll.apply(this,args);
+   if(armed&&this.transaction.db.name===options.database&&this.name==='history_heads'&&this.transaction.mode==='readwrite'){
+    armed=false;request.addEventListener('success',()=>{hits++;allowed=false;},{once:true});
+   }
+   return request;
+  };
+  armed=true;await assert.rejects(current.sealDocumentGeneration('local-transaction'),error=>error.code==='participant_authority');assert.equal(hits,1);assert.deepEqual(await databaseValues(options.database),before);const unsaved=current.exportRecovery();assert.notDeepEqual(unsaved,f.recovery);allowed=true;await current.retry();assert.deepEqual(current.exportRecovery(),unsaved);await current.close();current=await open(options,origin);assert.deepEqual(current.exportRecovery(),unsaved);
+ }finally{IDBObjectStore.prototype.getAll=getAll;allowed=true;await current?.discardAndClose();origin?.dispose();await f.close();}
 });
 for(const kind of['lost-ack','authority-after-commit'])test(`committed local ${kind} retry does not rewrite the acknowledged native cut`,async()=>{
  const f=await fixture(),faults=recoveryFaults(),methods=['add','put'],saved=new Map(methods.map(key=>[key,IDBObjectStore.prototype[key]]));let origin,current,allowed=true,writes=0;

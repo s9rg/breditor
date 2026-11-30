@@ -29,6 +29,8 @@ failed authority still prevents every hash and prevents a returned file.
 The focused test needs an independently selected complete seven-family cut at
 `target/record-cut-snapshot-fixture/cut.archive` and its `selection.json`, or the
 directory selected by `BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE`. Missing inputs fail.
+Candidate qualification prepares a separate fixture from its live seven-family
+native owners and passes that directory to the snapshot contracts.
 The retained qualification proof supplies the actual input and its origin record.
 
 ```sh

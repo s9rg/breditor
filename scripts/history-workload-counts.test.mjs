@@ -10,12 +10,12 @@ for(const profile of ['full','functional'])test(profile+' checks approved histor
 
 // Descendants retain the complete reader domain and derive totals from it.
 const descendants=[
- ['complete-history-provider-workload.mjs','completeHistoryProviderWorkload',1426],
- ['room-record-cut-workload.mjs','roomRecordCutWorkload',1487],
- ['room-asset-approval-workload.mjs','roomAssetApprovalWorkload',1559],
- ['retained-native-continuation-workload.mjs','retainedNativeContinuationWorkload',1577],
- ['selected-owner-workload.mjs','selectedOwnerWorkload',1964],
- ['selected-reconciliation-workload.mjs','selectedReconciliationWorkload',1991],
+ ['complete-history-provider-workload.mjs','completeHistoryProviderWorkload',1427],
+ ['room-record-cut-workload.mjs','roomRecordCutWorkload',1488],
+ ['room-asset-approval-workload.mjs','roomAssetApprovalWorkload',1560],
+ ['retained-native-continuation-workload.mjs','retainedNativeContinuationWorkload',1578],
+ ['selected-owner-workload.mjs','selectedOwnerWorkload',1965],
+ ['selected-reconciliation-workload.mjs','selectedReconciliationWorkload',1992],
 ];
 for(const [file,key,total] of descendants)test('complete inherited history count '+file,async()=>{
  const workload=(await import('./'+file))[key];

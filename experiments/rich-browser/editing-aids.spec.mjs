@@ -117,7 +117,10 @@ async function session(page){
  await page.evaluate(()=>window.editor.execute({kind:"setSelection",selection:{kind:"text",anchor:{block:"p",offset:"0",affinity:"after"},focus:{block:"p",offset:"0",affinity:"after"}}}));
  const trace=[];const step=async(action,value)=>{if(action==="press")await page.keyboard.press(value);else await page.keyboard.type(value);trace.push(await stable(page));};
  for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowRight","End","ArrowLeft","ArrowDown","ArrowUp","Home","Shift+ArrowRight","Shift+ArrowRight"])await step("press",key);
- await step("type","XY ");await step("press","ArrowRight");await step("type"," z");
+ await step("type","XY ");await step("press","ArrowRight");
+ // Firefox sends the nonbreaking space through composition. Settle it before the next key
+ // so the history comparison receives the same input sequence with and without the overlay.
+ await step("type","\u00a0");await step("type","z");
  await step("press","Enter");await step("type","new words");await step("press","Backspace");await step("press","Shift+Enter");await step("type","q");
  await page.locator('[data-rich-text="qp"]').click({position:{x:4,y:4}});trace.push(await stable(page));
  await step("press","End");await step("type"," more");await step("press","ArrowDown");await step("press","ArrowDown");
@@ -225,8 +228,10 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  await page.setViewportSize({width:1000,height:300});
  await mountMinimap(page);
  await page.locator('[data-rich-text="p"]').click();
- const selection=()=>page.evaluate(()=>JSON.stringify(window.core.view().selection));
- const before={selection:await selection(),doc:await page.evaluate(()=>window.core.documentJson()),undo:await page.evaluate(()=>window.core.view().undoDepth)};
+ // Chromium can deliver selectionchange after the click has returned.
+ await expect.poll(()=>page.evaluate(()=>window.core.view().selection?.focus?.block)).toBe("p");
+ const snapshot=()=>page.evaluate(()=>({selection:window.core.view().selection,doc:window.core.documentJson(),undo:window.core.view().undoDepth}));
+ const before=await snapshot();
  await page.evaluate(()=>window.scrollTo(0,0));await settle(page);
  const view=()=>page.evaluate(()=>{const indicator=document.querySelector(".breditor-minimap-viewport"),surface=window.editor.surface.getBoundingClientRect();
   return {top:Number(indicator.dataset.viewTop),bottom:Number(indicator.dataset.viewBottom),expectedTop:Math.min(Math.max(0,-surface.top),surface.height),expectedBottom:Math.min(Math.max(0,innerHeight-surface.top),surface.height),surfaceTop:surface.top+scrollY,scrollY,box:indicator.getBoundingClientRect().toJSON(),map:document.querySelector("[data-breditor-minimap]").getBoundingClientRect().toJSON()};});
@@ -246,7 +251,7 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  v=await view();expect(v.scrollY).toBeLessThan(clicked.scrollY);expect(v.top).toBe(0);
  // Focus, selection, document and history are untouched by minimap use.
  expect(await page.evaluate(()=>window.editor.surface.contains(document.activeElement)||document.activeElement===window.editor.surface)).toBe(true);
- expect({selection:await selection(),doc:await page.evaluate(()=>window.core.documentJson()),undo:await page.evaluate(()=>window.core.view().undoDepth)}).toEqual(before);
+ expect(await snapshot()).toEqual(before);
  // Local edits rebuild the overview: a new paragraph adds a box.
  const boxes=()=>page.locator("[data-breditor-minimap] .breditor-minimap-block").count();
  const count=await boxes();
@@ -264,3 +269,38 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  await expect(page.locator("[data-breditor-minimap]")).toHaveCount(0);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });
+
+for(const reason of ["pointer capture is lost","the minimap is hidden"]){
+ test(`a minimap drag ends when ${reason}`,async({page})=>{
+  await page.setViewportSize({width:1000,height:300});
+  await mountMinimap(page);
+  const minimap=page.locator("[data-breditor-minimap]");
+  const indicator=minimap.locator(".breditor-minimap-viewport");
+  const viewport=()=>indicator.evaluate(element=>element.dataset.viewTop);
+  const dragMarker="data-dragging";
+  await expect(indicator).toBeVisible();
+  await page.evaluate(()=>window.scrollTo(0,window.editor.surface.offsetTop+100));
+  await expect.poll(async()=>Number(await viewport())).toBeGreaterThan(0);
+  await minimap.evaluate(element=>{
+   element.addEventListener("pointerdown",event=>{window.minimapPointer=event.pointerId;},{once:true});
+  });
+  const marker=await indicator.boundingBox(),map=await minimap.boundingBox();
+  const x=marker.x+marker.width/2,y=marker.y+marker.height/2;
+  await page.mouse.move(x,y);
+  await page.mouse.down();
+  await expect(minimap).toHaveAttribute(dragMarker,"");
+  await page.mouse.move(x+1,y);
+  const before=await viewport();
+  expect(await minimap.evaluate(element=>element.hasPointerCapture(window.minimapPointer))).toBe(true);
+  if(reason==="pointer capture is lost"){
+   await minimap.evaluate(element=>element.releasePointerCapture(window.minimapPointer));
+  }else{
+   await page.evaluate(()=>{window.aids.setMinimap(false);window.aids.setMinimap(true);});
+   await expect(indicator).toBeVisible();
+  }
+  await page.mouse.move(x,map.y+2);
+  await expect(minimap).not.toHaveAttribute(dragMarker,"");
+  expect(await viewport()).toBe(before);
+  await page.mouse.up();
+ });
+}
