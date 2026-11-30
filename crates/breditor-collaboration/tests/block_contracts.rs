@@ -334,7 +334,7 @@ fn concurrent_language_changes_converge_to_the_highest_causal_stamp() -> Result 
 /// deleted wrapper as its parent and is hidden until the unwrap is undone. This pins the
 /// convergent behavior so a future protocol change to lift such blocks is deliberate.
 #[test]
-fn unwrapping_a_quote_while_a_peer_edits_inside_converges_and_undo_reveals_peer_births() -> Result {
+fn concurrent_unwrap_known_gap_peer_births_hidden_until_undo() -> Result {
     let (profile, mut r) = room(
         vec![
             prose("before", "B"),
@@ -385,6 +385,43 @@ fn unwrapping_a_quote_while_a_peer_edits_inside_converges_and_undo_reveals_peer_
     replay(&profile, b)
 }
 
+/// Desired outcome for the gap above: a concurrent unwrap should lift blocks a peer
+/// created inside the quote, just like the blocks the unwrapping writer observed.
+#[test]
+#[ignore = "known gap: concurrent unwrap hides peer births; see docs/BLOCK_CONTRACTS.md"]
+fn concurrent_unwrap_should_lift_peer_births_into_the_parent() -> Result {
+    let (_profile, mut r) = room(
+        vec![
+            prose("before", "B"),
+            quote("quote", vec![prose("q1", "One"), prose("q2", "Two")]),
+            prose("after", "A"),
+        ],
+        &["202"],
+    )?;
+    apply(
+        &mut r[0],
+        vec![Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "quote".into() })],
+    )?;
+    apply(
+        &mut r[1],
+        vec![
+            split("q2", 1, "q3"),
+            Command::InsertHorizontalRule(InsertHorizontalRule {
+                block: "peer-rule".into(),
+                parent: Some("quote".into()),
+                before: None,
+            }),
+        ],
+    )?;
+    converge(&mut r)?;
+    let doc = ast(&r[0])?;
+    assert!(find(&doc["root"], "quote").is_none());
+    assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "q3", "peer-rule", "after"]);
+    assert_eq!(text(&r[0], "q2")?, "T");
+    assert_eq!(text(&r[0], "q3")?, "wo");
+    Ok(())
+}
+
 #[test]
 fn deleting_a_rule_while_a_peer_inserts_after_it_keeps_the_peer_block_in_place() -> Result {
     let (profile, mut r) =
@@ -401,7 +438,7 @@ fn deleting_a_rule_while_a_peer_inserts_after_it_keeps_the_peer_block_in_place()
     let b = &mut r[1];
     assert!(b.insert_paragraph_adjacent_guarded(&b.observe()?, "fresh", FlowMove::After)?);
     assert!(b.insert_plain_text_guarded(&b.observe()?, "peer")?);
-    // Peer 303: another rule explicitly positioned after the deleted one.
+    // Peer 303: another rule anchored before `q`, i.e. in the slot right after the deleted rule.
     apply(
         &mut r[2],
         vec![Command::InsertHorizontalRule(InsertHorizontalRule {
