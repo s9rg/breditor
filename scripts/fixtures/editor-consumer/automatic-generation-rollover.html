@@ -6,7 +6,9 @@
 <script type="module">
 import {verifyAutomaticGenerationRollover} from "./automatic-generation-rollover.mjs";
 
-const result=await verifyAutomaticGenerationRollover().catch(error=>({passed:false,reason:String(error)}));
-document.querySelector("#result").textContent=JSON.stringify(result);
+const output=document.querySelector("#result");
+const result=await verifyAutomaticGenerationRollover(phase=>{output.textContent=phase;})
+ .catch(error=>({passed:false,reason:`${output.textContent}: ${error}`}));
+output.textContent=JSON.stringify(result);
 </script>
 </html>
