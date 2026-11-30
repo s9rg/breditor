@@ -16,7 +16,7 @@ its durable formats and Wasm transport.
   (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
   `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
   shared fixture. Toolbar controls then offer only configured values. API
-  commands (`standardInlineValuePolicy`), named presets, and HTML, Markdown and
+  commands and paste (`valuePolicy`), named presets, and HTML, Markdown and
   DOCX imports clamp or reject values with `style-approximation` or
   `unsupported-style` loss notices. Without a policy nothing changes. See
   [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).

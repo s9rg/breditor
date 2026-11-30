@@ -162,28 +162,54 @@ configured stacks comes from `standardInlineStylesForPolicyV1(policy)`, which
 replaces `standardInlineStylesV1`. Non-generic names are double-quoted, and the
 names are already restricted to safe identifiers.
 
-### API commands
+### Editor: API commands and paste
 
 ```ts
-mountRichEditor(root, {core, standardInlineValuePolicy: policy, onValuePolicy: notices => …});
+mountRichEditor(root, {core, valuePolicy: policy, onValuePolicy: notices => …});
 ```
 
-Before an `execute` command is queued, every format literal it carries is
-admitted: `formatsJson` strings at any depth, and `setPendingFormats` arrays.
-This covers set, patch, typed insertion and command groups.
+One option name is used everywhere: `valuePolicy` on the editor, the standard
+toolbars, named presets, `createRichInterchange` and `importDocx`.
 
-- An adjusted value is rewritten. Its aggregated
-  `{code:"style-approximation",count,effect:"loss"}` notice goes to
-  `onValuePolicy`.
-- Any rejected value throws `StandardInlineValueRejectedError`, and nothing is
-  queued.
+**`execute`.** The guard runs at the public `execute` boundary, which also
+carries toolbar and keyboard actions. Before a command is queued, every standard
+literal it carries is admitted: `formatsJson` strings at any depth, and
+`setPendingFormats` arrays. This covers set, patch, typed insertion and command
+groups. Only values the command *introduces* are admitted. A `kind:value`
+already present in the current document or in the caret formats is carried
+unchanged. So Ctrl+B or a toolbar change at a caret inside older off-policy text
+keeps that text's family or size, and the format painter can copy what is
+already there.
+
+- A new adjusted value is rewritten.
+- A new rejected value throws `StandardInlineValueRejectedError` (with `kind`
+  and `value`), and nothing is queued.
 - Removals (`kind:"remove"`) carry placeholder literals and are never
   inspected.
 
-`applyStandardInlineValuePolicyToCommand` and `admitStandardInlineFormats` are
-the same guard for hosts with their own command path. Named format presets
-accept `valuePolicy` too: a preset value the policy does not keep is a
-`TypeError` when the registry is built.
+**Paste and drop.** Every native rich fragment that reaches the editor is
+admitted run by run before its paste command is queued. This includes the
+`application/x-breditor-rich+json` type, which any page can write, and fragments
+that `clipboardInterchange` converted from HTML or Markdown. Adjusted values are
+rewritten and rejected formats are dropped; a paste is never refused. So the
+editor's `valuePolicy` is the single source of truth for pasted content, even
+when the host's interchange adapter was created without one.
+
+Each `onValuePolicy` call carries aggregated notices of the form
+`{code, count, effect:"loss", kind, value, admitted}`. `code` is
+`style-approximation` for a value replaced by `admitted`, or `unsupported-style`
+for a dropped value, where `admitted` is `null`. The callback fires after the
+edit is applied (published), never for a refused or failed command.
+
+`applyStandardInlineValuePolicyToCommand(policy, command, existingKeys)`,
+`admitStandardInlineClipboard` and `admitStandardInlineFormats` are the same
+guards for hosts with their own command path. All policy failures extend
+`StandardInlineValueError` (a `TypeError`): `StandardInlineValuePolicyError`
+(`code` is a record error code) and `StandardInlineValueRejectedError`
+(`code: "rejected"`).
+
+Named format presets accept `valuePolicy` too: a preset value the policy does
+not keep is a `TypeError` when the registry is built.
 
 ### Foreign imports
 
@@ -195,7 +221,11 @@ importDocx(owner, bytes, {valuePolicy: policy});               // DOCX
 `@breditor/interchange` takes the policy structurally, with no runtime
 dependency on the rich package. It checks the policy object once: a malformed
 one is a `TypeError`, or `invalid-source` for DOCX. It re-checks every answer
-before the answer enters a native literal. Each value produces one loss
+before the answer enters a native literal. Pass the same policy to the
+interchange and to the editor. If an editor with `valuePolicy` uses an adapter
+without one, pasted results are still admitted by the editor (see above). The
+CSS-level loss notices (malformed values, disallowed syntaxes) then do not
+appear; only the editor's `onValuePolicy` notices do. Each value produces one loss
 notice through the existing aggregated diagnostics:
 
 - **Malformed** CSS, or a syntax the channel does not allow, reports
@@ -214,19 +244,26 @@ The CSS grammar recognized under a policy:
 - **hex**: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`.
 - **rgb**: `rgb()`/`rgba()` with comma or space syntax, all-number or
   all-percentage channels, optional `/ alpha`.
-- **hsl**: `hsl()`/`hsla()` with `deg`/`turn`/`rad`/`grad` or unitless hue, and
-  percentage saturation and lightness.
+- **hsl**: `hsl()`/`hsla()` with `deg`/`turn`/`rad`/`grad` or unitless hue.
+  Saturation and lightness are percentages, or plain numbers meaning percent
+  (CSS Color 4).
 - **named**: `black white red green blue yellow gray grey silver maroon purple
   fuchsia magenta lime olive navy teal aqua cyan orange`.
 - **font-size**: `px`/`pt` lengths with CSS number grammar, including exponents.
   `font-size: 1e9px` is a valid huge size, so it is clamped or rejected.
-- **font-family**: a comma list of quoted strings or identifier sequences.
+- **font-family**: a comma list of quoted strings or identifier sequences. A
+  quoted name that itself contains a comma, quote or backslash is not supported,
+  and the whole declaration reports `unsupported-style`.
   - A name the policy does not match falls back to the built-in table
     (`Arial`, `Times New Roman`, `Courier New`, …). The resulting preset is then
     admitted.
   - An unknown family (`Comic Sans MS` alone) is dropped (`unsupported-style`).
     It is not mapped to the default, so the text keeps the editor's base font.
 - **background-color**: `transparent` is a no-op.
+- **`<mark>`**: its default yellow is admitted through the background policy
+  like any other color. Under a palette with `offPalette: reject` it is dropped
+  with `unsupported-style`. A `background-color` declaration on the mark replaces
+  the default and is admitted instead.
 
 DOCX run properties (`w:color`, `w:highlight`, `w:shd`, `w:sz`, `w:rFonts`) are
 admitted the same way. DOCX colors are always hexadecimal, so `syntaxes` does
@@ -248,11 +285,14 @@ and DOCX cases.
 - The policy narrows four fixed presets. It cannot add a fifth family or change
   the schema. Each family's `stack` is presentation and import matching only;
   the document still stores the preset integer.
-- Native Breditor clipboard paste (`breditor/rich-clipboard-transfer`) and
-  stored documents, checkpoints and collaboration updates are not filtered.
-  They are already schema-valid native content. Only foreign imports and API
-  commands are.
-- `onValuePolicy` fires when a command is queued. A later stale-revision
-  refusal of that command does not retract the notice.
+- Stored documents, checkpoints, restored sessions and collaboration updates are
+  not filtered. They are already schema-valid native content, and the editor
+  keeps rendering their existing values.
+- Paste admission rewrites the fragment in TypeScript before the native paste
+  command. A host that calls native paste methods on the core directly, rather
+  than through `RichDomEditor`, must call `admitStandardInlineClipboard` itself.
+- The TypeScript mirror reads JSON *text* with serde_json's integer rules
+  (`10.0`, `1e0` and values outside i64 are `shape`). A plain-object input cannot
+  tell `10.0` from `10`, so it accepts both.
 - Breditor does not check text/background contrast. Accessible palettes remain
   the host's responsibility.
