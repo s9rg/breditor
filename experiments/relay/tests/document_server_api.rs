@@ -54,7 +54,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
 };
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
@@ -156,14 +156,11 @@ impl Client<'_> {
             "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}{extra}content-type: application/json\r\ncontent-length: {}\r\n\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).await?;
-        stream.write_all(body).await?;
-        let mut response = Vec::new();
-        stream.read_to_end(&mut response).await?;
-        let text = String::from_utf8_lossy(&response);
-        let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
-        let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
-        Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+        let request = [head.as_bytes(), body].concat();
+        stream.write_all(&request).await.map_err(|e| format!("{method} {path} request: {e}"))?;
+        read_http_response(stream)
+            .await
+            .map_err(|e| format!("{method} {path} response: {e}").into())
     }
     async fn call(
         &self,
@@ -175,6 +172,34 @@ impl Client<'_> {
         let bytes = if body.is_null() { Vec::new() } else { serde_json::to_vec(body)? };
         self.raw(method, path, Some(principal), "", &bytes).await
     }
+}
+
+async fn read_http_response(stream: TcpStream) -> Result<(u16, Value)> {
+    let mut stream = BufReader::new(stream);
+    let mut head = String::new();
+    while !head.ends_with("\r\n\r\n") {
+        if stream.read_line(&mut head).await? == 0 {
+            return Err("response ended before complete headers".into());
+        }
+    }
+    let status = head.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .map(|(_, length)| length.trim().parse::<usize>())
+        .transpose()?;
+    let body = if let Some(length) = length {
+        // A complete length-delimited response needs no subsequent EOF from the peer.
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).await?;
+        body
+    } else {
+        let mut body = Vec::new();
+        stream.read_to_end(&mut body).await?;
+        body
+    };
+    Ok((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
 fn configuration() -> String {
