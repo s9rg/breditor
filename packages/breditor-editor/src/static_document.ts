@@ -20,7 +20,7 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStylesWithin,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
@@ -94,7 +94,9 @@ export interface StaticRenderOptions {
   * `mentionPresentation` option (display text, title, class tokens, `data-mention-host-*`). The chip
   * text stays the stored `@label`; display text adds `data-mention-display` and wraps the stored
   * pieces in `<span data-mention-text>`, and the wrapper then carries a
-  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` (fragments carry no stylesheet).
+  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` scoped to the
+  * `.breditor-rich-surface[data-breditor-static]` wrapper (inside `:where()`, so specificity is unchanged),
+  * so it cannot style chips or other content outside a static surface (fragments carry no stylesheet).
   * A hook that throws or returns an invalid value leaves that chip at its default output.
   */
  mentionPresentation?:RichMentionRenderer;
@@ -121,6 +123,15 @@ export class StaticDocumentError extends Error {
 
 /** Wrapper attributes shared by the vanilla string and the React component. */
 export const staticSurfaceClass="breditor-rich-surface";
+/**
+ * `richMentionDisplayStyles` with every selector starting at the static surface wrapper
+ * (`renderStaticDocument` and the framework components), so the `<style data-breditor-mentions>` a full
+ * static document carries only restyles chips inside a static surface: never a live editor's chips, a
+ * fragment the host placed elsewhere, or other `.breditor-mention` content on the host page. The scope is
+ * inside `:where()`, so the rules keep the specificity of the unscoped sheet and host overrides still win
+ * as before. The declarations are unchanged. Module-private: not part of the `./static` route.
+ */
+const staticMentionDisplayStyles=richMentionDisplayStylesWithin(`:where(.${staticSurfaceClass}[data-breditor-static]) `);
 /** Include this stylesheet with fragment output or apply an equivalent host theme. */
 export const staticCodeHighlightingStyles=Object.entries(codeSyntaxPalette).map(([kind,color])=>
  `[data-breditor-code-token="${kind}"]{color:var(--breditor-code-${kind},${color})}`
@@ -138,7 +149,12 @@ export function renderStaticDocumentWithReport(document:unknown,options:StaticRe
  return {...rendered,html:`<div class="${staticSurfaceClass}" data-breditor-rich="" data-breditor-static="">${rendered.html}</div>`};
 }
 
-/** @internal Render the same contents and styles into a framework-owned wrapper. */
+/**
+ * @internal Render the same contents and styles into a framework-owned wrapper. The caller must place
+ * the markup inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`:
+ * the embedded mention display stylesheet is scoped to that wrapper, so without it decorated chips show
+ * no display text and their stored `@label` stays `aria-hidden`.
+ */
 export function renderStaticDocumentContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):string {
  return renderContents(document,options,true).html;
 }
@@ -155,6 +171,9 @@ function staticStyleNonce(nonce:unknown):string {
  * from the `breditor-static-html` policy when the realm enforces Trusted Types, otherwise as the same
  * string (server rendering, older engines, or a host policy that refuses the name and handles strings
  * with its own `default` policy). In a browser, `nonce` defaults to `<meta property="csp-nonce">`.
+ * Insert it inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`,
+ * the wrapper `renderStaticDocument` emits: the embedded mention display stylesheet is scoped to it, so
+ * outside it decorated chips show no display text and their stored `@label` stays `aria-hidden`.
  */
 export function renderStaticDocumentTrustedContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):StaticTrustedHtml|string {
  // An empty explicit nonce means "none given", like the live stylesheets: the meta carrier still applies.
@@ -173,7 +192,7 @@ function renderContents(document:unknown,options:StaticRenderOptions,includeStyl
   renderer.print?`<style data-breditor-print=""${nonce}>${richPrintStyles(renderer.print)}</style>`:"",
   options.legalListNumbering===true?`<style data-breditor-legal-lists=""${nonce}>${richLegalListStyles}</style>`:"",
   renderer.hasCodeColors?`<style data-breditor-code-highlighting=""${nonce}>${staticCodeHighlightingStyles}</style>`:"",
-  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${richMentionDisplayStyles}</style>`:"",
+  renderer.hasMentionDisplay?`<style data-breditor-mentions=""${nonce}>${staticMentionDisplayStyles}</style>`:"",
  ].join(""):"";
  return {html:style+body,report:Object.freeze({skipped:Object.freeze(renderer.skipped),images:Object.freeze(renderer.images),hiddenTables:Object.freeze(renderer.hiddenTables),inactiveMerges:Object.freeze(renderer.inactiveMerges)})};
 }

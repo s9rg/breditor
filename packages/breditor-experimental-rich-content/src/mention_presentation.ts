@@ -35,10 +35,19 @@ export interface RichMentionChipPresentation {readonly attributes:readonly {read
 export const richMentionDisplayAttribute="data-mention-display";
 export const richMentionTextAttribute="data-mention-text";
 /**
+ * The mention display rules with every selector starting at `scope`: "" for the page-global sheet, or a
+ * selector plus a descendant combinator (for example `:where(.surface) `) that confines the rules to
+ * chips inside it. The declarations do not depend on the scope.
+ */
+export function richMentionDisplayStylesWithin(scope:string):string {
+ const chip=`${scope}.${richMentionClass}[${richMentionDisplayAttribute}]`,stored=`${chip}>[${richMentionTextAttribute}]`;
+ return `${chip}::before{content:attr(${richMentionDisplayAttribute})}${stored},${stored} *{font-size:0!important;letter-spacing:0!important}`;
+}
+/**
  * Shows the display text of decorated chips and collapses their stored pieces to zero font size
  * (also overriding inline absolute sizes inside them), so the stored text stays laid out.
  */
-export const richMentionDisplayStyles=`.${richMentionClass}[${richMentionDisplayAttribute}]::before{content:attr(${richMentionDisplayAttribute})}.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}],.${richMentionClass}[${richMentionDisplayAttribute}]>[${richMentionTextAttribute}] *{font-size:0!important;letter-spacing:0!important}`;
+export const richMentionDisplayStyles=richMentionDisplayStylesWithin("");
 
 const classToken=/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/,dataKey=/^[a-z][a-z0-9-]{0,31}$/;
 const forbidden=/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
