@@ -2,11 +2,12 @@
  * Contract for the shipped chrome translations (`@breditor/editor/locales/*`). Every shipped catalog must
  * translate every English key with exactly the English placeholders, label every standard toolbar control
  * (with all of its fields and select options), every standard slash item, every interchange notice code and
- * every built-in special-character category, and validate through `resolveUiLocale`. Adding an English key,
- * control, field, option, slash item or notice code without translating it in every shipped locale fails here.
+ * every built-in special-character category and every native (Rust/Wasm) refusal code, and validate through
+ * `resolveUiLocale`. Adding an English key, control, field, option, slash item, notice code or native refusal code
+ * without translating it in every shipped locale fails here.
  */
 import {describe,expect,it} from "vitest";
-import {readFileSync,readdirSync} from "node:fs";
+import {readFileSync,readdirSync,statSync} from "node:fs";
 import {join} from "node:path";
 import {richUiStringsEn,resolveRichUi,richUiNoticeCodes,type RichUiOptions,type RichUiStrings} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {standardRichSlashPicks} from "../../breditor-experimental-rich-content/src/slash_command_items.js";
@@ -50,6 +51,29 @@ function stringGaps(english:Readonly<Record<string,string>>,translated:Readonly<
  return gaps;
 }
 
+/**
+ * Every stable refusal code the Rust/Wasm boundary can return, read from the Rust source of `breditor-wasm` (the
+ * crate whose `BreditorError` carries `code`), so the list cannot drift from the native implementation. Comment
+ * lines are skipped; every remaining `"breditor_rich.*"` / `"breditor_wasm.*"` string literal is a code.
+ */
+function nativeRefusalCodes():string[]{
+ // Vitest runs this package from its own directory (see vitest.config.ts).
+ const source=join(process.cwd(),"../../crates/breditor-wasm/src"),codes=new Set<string>();
+ const walk=(directory:string):void=>{
+  for(const name of readdirSync(directory).sort()){
+   const path=join(directory,name);
+   if(statSync(path).isDirectory()){walk(path);continue;}
+   if(!name.endsWith(".rs"))continue;
+   for(const line of readFileSync(path,"utf8").split("\n")){
+    if(/^\s*\/\//.test(line))continue;
+    for(const match of line.matchAll(/"(breditor_(?:rich|wasm)\.[a-z0-9_]+)"/g))codes.add(match[1]!);
+   }
+  }
+ };
+ walk(source);
+ return [...codes].sort();
+}
+
 // Presentation-only owner stub: the toolbar factories read capabilities and labels, never run commands here.
 const fingerprint=`sha256:${"ef".repeat(32)}`;
 const catalogJson=JSON.stringify({format:"breditor/inline-format-catalog",formatVersion:1,schema:{name:"breditor/rich-test",version:1,fingerprint},formats:[...staticInlineCatalogV4].sort((a,b)=>a.kind<b.kind?-1:1)});
@@ -77,6 +101,12 @@ describe("shipped UI translations",()=>{
   expect(stringGaps(english,{a:"Anwenden: {label}",b:"Elemente: {count}",c:"Einfach"})).toEqual([]);
   expect(stringGaps({...english,d:"New key"},{a:"Anwenden: {label}",b:"Elemente: {count}",c:"Einfach"})).toEqual(["missing d"]);
   expect(stringGaps(english,{a:"Anwenden",b:"Elemente: {count} {label}",c:"Einfach",z:"x"})).toEqual(["placeholders a: {} vs {label}","placeholders b: {count,label} vs {count}","unknown z"]);
+ });
+ it("reads the native refusal codes from the Rust source",()=>{
+  const codes=nativeRefusalCodes();
+  // A broken extraction (moved crate, changed literal style) must not pass vacuously.
+  expect(codes.length).toBeGreaterThan(100);
+  for(const code of ["breditor_rich.read_only","breditor_rich.stale_observation","breditor_rich.search_query","breditor_wasm.unknown_action"])expect(codes).toContain(code);
  });
  it("covers the toolbars this contract measures",()=>{
   for(const [name,list] of toolbars)expect(list.length,name).toBeGreaterThan(0);
@@ -122,6 +152,21 @@ describe("shipped UI translations",()=>{
    expect(Object.keys(ui.notices??{}).sort()).toEqual([...richUiNoticeCodes].sort());
    for(const code of richUiNoticeCodes)expect(locale.notice(code)).toBe(ui.notices![code]);
    for(const category of richSpecialCharacterCategories)expect(locale.specialCharacterLabel!("category",category.id,"\u0000")).toBe(ui.specialCharacters!.categories![category.id]);
+  });
+  it("translates every native refusal code and keeps unknown native codes visible",()=>{
+   const locale=resolveRichUi(ui),codes=nativeRefusalCodes();
+   // Exactly the native codes: a missing one fails, and so does an entry for a code Rust no longer returns.
+   expect(Object.keys(ui.refusals??{}).sort()).toEqual(codes);
+   const english="the rich editor request was rejected";
+   for(const code of codes){
+    const text=locale.describe(Object.assign(Error(english),{code}),"x");
+    expect(text,code).toBe(ui.refusals![code]);expect(text,code).not.toBe(english);
+   }
+   const unknown=locale.describe(Object.assign(Error(english),{code:"breditor_rich.from_a_newer_runtime"}),"x");
+   expect(unknown).toBe(locale.text("refusalUnknown",{code:"breditor_rich.from_a_newer_runtime"}));expect(unknown).toContain("breditor_rich.from_a_newer_runtime");
+   // Non-native codes and plain errors keep their developer message, as before.
+   expect(locale.describe(Object.assign(Error("Relay said no"),{code:"permission_denied"}),"x")).toBe("Relay said no");
+   expect(locale.describe(Error("plain developer text"),"x")).toBe("plain developer text");
   });
  });
  it("are separate type-only modules that nothing else in the SDK imports",()=>{

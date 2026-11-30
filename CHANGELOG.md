@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Inline `dir` on rich V4 language runs.** Live and static rendering and HTML
+  export now write `dir` next to `lang` on `breditor/text-language` spans,
+  derived from the tag (`languageTagDirectionV1` in
+  `@breditor/browser/presentation`): a right-to-left script or a language whose
+  default script is right to left gives `rtl`, another explicit script `ltr`,
+  everything else `auto`. Each tagged run is therefore a bidi isolate. The frozen
+  V4 grammar and fingerprints are unchanged. V4 HTML import re-derives `dir` and
+  reports an inline `dir` the language does not imply (`unsupported-attribute`).
+  See [docs/RICH_LANGUAGE_V4.md](docs/RICH_LANGUAGE_V4.md#inline-direction).
+
+- **Translated native refusals.** The shipped `de`, `fr`, `es`, `uk` and `ar`
+  catalogs map every Rust/Wasm refusal code (`breditor_rich.*`,
+  `breditor_wasm.*`) in `refusals`. A catalog that supplies `refusals` shows a
+  native code without an entry through the new `refusalUnknown` template, so the
+  code stays visible. The shipped-locale contract reads the code list from the
+  Rust source. Output with no catalog is unchanged. See
+  [docs/UI_LOCALIZATION.md](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
 - **Suggestion menus** (slash commands, mentions and emoji autocomplete) now
   pass a monotonic request `token` with each provider call's `AbortSignal`.
   Only the newest token's result is shown: a slow request that resolves after a

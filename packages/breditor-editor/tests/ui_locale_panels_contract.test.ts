@@ -57,6 +57,13 @@ describe("panel catalog block",()=>{
   const code=refusal("breditor_rich.read_only");expect(defaultRichUi.describe(code,"x")).toBe("the rich editor request was rejected");expect(arabic.describe(code,"x")).toBe("المستند للقراءة فقط.");
   expect(arabic.describe(Error("breditor_rich.read_only"),"x")).toBe("المستند للقراءة فقط.");
   expect(arabic.describe(Error("plain developer text"),"x")).toBe("plain developer text");
+  // A native code without an entry: unchanged English without `refusals`, the code-bearing fallback with it.
+  const unknown=refusal("breditor_wasm.unknown_intent");
+  expect(defaultRichUi.describe(unknown,"x")).toBe("the rich editor request was rejected");
+  expect(resolveRichUi({refusals:{}}).describe(unknown,"x")).toBe("The editor refused this request (breditor_wasm.unknown_intent).");
+  expect(arabic.describe(unknown,"x")).toBe("رفض المحرر هذا الطلب (breditor_wasm.unknown_intent).");
+  expect(arabic.describe(Error("breditor_rich.boundary"),"x")).toBe("رفض المحرر هذا الطلب (breditor_rich.boundary).");
+  expect(arabic.describe(Object.assign(Error("Relay said no"),{code:"relay_closed"}),"x")).toBe("Relay said no");
   expect(arabic.describe("not an error","fallback")).toBe("fallback");expect(arabic.describe(undefined,"fallback")).toBe("fallback");
   expect(arabic.describe({get code(){throw Error("freed");}},"fallback")).toBe("fallback");
   // A locale or refusal from another copy of the module (for example a second bundle) is still recognized.

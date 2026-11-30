@@ -9,7 +9,7 @@ export const arabicStrings:RichUiStrings={
  richEditorLabel:"محرر النص المنسق",richToolbarLabel:"تنسيق النص",
  richStatusReadOnly:"للقراءة فقط · المراجعة {revision}",richStatusEditable:"قابل للتحرير · المراجعة {revision}",
  richStatusOutcome:"{outcome} · المراجعة {revision}",richStatusReadOnlyOutcome:"للقراءة فقط · {outcome} · المراجعة {revision}",
- richOperationFailed:"تعذّرت عملية المحرر",
+ richOperationFailed:"تعذّرت عملية المحرر",refusalUnknown:"رفض المحرر هذا الطلب ({code}).",
  sharedEditorLabel:"محرر النص المشترك",sharedToolbarLabel:"أدوات النص المشترك",
  sharedStatusReadOnly:"للقراءة فقط · المراجعة المشتركة {revision}",
  sharedStatus:"المراجعة المشتركة {revision} · تراجع {undo} · {pending} بانتظار الاستلام",
