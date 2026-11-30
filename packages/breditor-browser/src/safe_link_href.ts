@@ -20,6 +20,12 @@
  * non-ASCII label; a raw Unicode host is rejected rather than converted, so a
  * homograph-prone host is always stored and shown as visible `xn--` text.
  *
+ * Two levels mirror Rust: {@link isSafeLinkHrefV1} is the frozen stored-value
+ * subset (V4 document admission; never tightened), and
+ * {@link isNewSafeLinkHrefV1} adds the real-punycode check that every new input
+ * and every render goes through ({@link canonicalSafeLinkHrefV1} uses it), so a
+ * stored value that passes only the first check loads but renders inert.
+ *
  * This module is self-contained (no imports) so the interchange copy stays
  * byte-identical, and it captures `URL` and its getters at load time.
  */
@@ -47,9 +53,12 @@ const URL_HREF_GETTER = urlGetter("href");
  * WHATWG parser repair (tab/newline stripping, slash and backslash fixing,
  * credentials, Unicode-to-punycode host conversion) can never change what the
  * user wrote into something else. The WHATWG serialization must then be
- * credential-free HTTP(S), fit 2,048 UTF-8 bytes, and belong to the native
- * subset ({@link isSafeLinkHrefV1}), so every admitted result is a value the
- * Rust owner admits byte for byte.
+ * credential-free HTTP(S). Characters a WHATWG parser leaves raw in the path,
+ * query or fragment but the native subset excludes (`|`, `^`, `[`, `]`, a
+ * backtick, `{`, `}`, and `#` inside the fragment) are percent-encoded, which
+ * servers decode to the same bytes, so links such as `?var-x=a|b` keep working.
+ * The result must fit 2,048 UTF-8 bytes and pass {@link isNewSafeLinkHrefV1},
+ * so every admitted result is a value the Rust owner admits byte for byte.
  */
 export function canonicalSafeLinkHrefV1(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -82,7 +91,28 @@ export function canonicalSafeLinkHrefV1(value: unknown): string | null {
   ) {
     return null;
   }
-  return isSafeLinkHrefV1(canonical) ? canonical : null;
+  const encoded = encodeOutsideSubset(canonical);
+  return isNewSafeLinkHrefV1(encoded) ? encoded : null;
+}
+
+const SUBSET_ESCAPES: Readonly<Record<string, string>> = Object.freeze({
+  "|": "%7C", "^": "%5E", "[": "%5B", "]": "%5D", "`": "%60", "{": "%7B", "}": "%7D",
+});
+
+/** Percent-encodes subset-excluded ASCII after the authority (the host is untouched). */
+function encodeOutsideSubset(canonical: string): string {
+  const scheme = canonical.indexOf("://") + 3;
+  const slash = canonical.indexOf("/", scheme);
+  if (scheme < 3 || slash < 0) return canonical;
+  let out = canonical.slice(0, slash), fragment = false;
+  for (let index = slash; index < canonical.length; index += 1) {
+    const c = canonical[index]!;
+    if (c === "#") {
+      out += fragment ? "%23" : c;
+      fragment = true;
+    } else out += SUBSET_ESCAPES[c] ?? c;
+  }
+  return out;
 }
 
 const PCHAR = /^[A-Za-z0-9\-._~!$&'()*+,;=:@]$/u;
@@ -117,7 +147,6 @@ function validHost(host: string): boolean {
   if (host === "") return false;
   const labels = host.split(".");
   if (labels.some(label => !/^[a-z0-9_-]+$/u.test(label))) return false;
-  if (labels.some(label => label.startsWith("xn--") && !validPunycode(label.slice(4)))) return false;
   const last = labels[labels.length - 1]!;
   const numeric = /^[0-9]+$/u.test(last) || last.startsWith("0x");
   if (!numeric) return true;
@@ -172,8 +201,21 @@ function admissibleIdnScalar(value: number): boolean {
 }
 
 /**
- * Whether `value` is an admitted canonical link target: exactly the Rust
- * `is_canonical_href` subset. Every admitted value is its own WHATWG URL
+ * New-input admission (Rust `is_new_canonical_href`): {@link isSafeLinkHrefV1}
+ * plus valid punycode for every `xn--` host label. Inputs, renders, exports and
+ * autolink use this; stored-document admission uses {@link isSafeLinkHrefV1}.
+ */
+export function isNewSafeLinkHrefV1(value: unknown): value is string {
+  if (!isSafeLinkHrefV1(value)) return false;
+  const rest = value.slice(value.indexOf("://") + 3), end = rest.search(/[/?#]/u);
+  const authority = end < 0 ? rest : rest.slice(0, end), colon = authority.indexOf(":");
+  const host = colon < 0 ? authority : authority.slice(0, colon);
+  return host.split(".").every(label => !label.startsWith("xn--") || validPunycode(label.slice(4)));
+}
+
+/**
+ * Whether `value` is an admitted stored link target: exactly the frozen Rust
+ * `is_canonical_href` subset (V4 document admission; no punycode check). Every admitted value is its own WHATWG URL
  * serialization (all ASCII, at most 2,048 bytes, lowercase host, no default
  * port, no dot segments, no quotes, angle brackets, backticks, braces, pipes
  * or carets). No canonicalization is attempted.

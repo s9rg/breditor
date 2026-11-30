@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import SAFE_LINK_HREF_TABLE from "../../../crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json" with { type: "json" };
 import {
   canonicalSafeLinkHrefV1,
+  isNewSafeLinkHrefV1,
   isSafeLinkHrefV1,
   MAX_SAFE_LINK_HREF_V1_BYTES,
 } from "./safe_link_href.js";
@@ -23,6 +24,8 @@ interface Case {
   readonly input: string;
   readonly html?: string;
   readonly admitted: string | null;
+  /** Frozen stored-document admission, when it differs from new-input admission. */
+  readonly stored?: boolean;
   readonly autolink: string | null;
   readonly note: string;
 }
@@ -50,9 +53,11 @@ describe("one link URL policy (safeLinkV1)", () => {
     for (const row of CASES) {
       expect(canonicalSafeLinkHrefV1(row.input), label(row)).toBe(row.admitted);
       // Mirror of Rust `is_canonical_href`: only the canonical spelling itself is admitted natively.
-      expect(isSafeLinkHrefV1(row.input), label(row)).toBe(row.admitted === row.input);
+      expect(isNewSafeLinkHrefV1(row.input), label(row)).toBe(row.admitted === row.input);
+      // Mirror of the frozen Rust stored-value admission: never narrower than new input.
+      expect(isSafeLinkHrefV1(row.input), label(row)).toBe(row.stored ?? row.admitted === row.input);
       if (row.admitted !== null) {
-        expect(isSafeLinkHrefV1(row.admitted), label(row)).toBe(true);
+        expect(isNewSafeLinkHrefV1(row.admitted), label(row)).toBe(true);
         expect(canonicalSafeLinkHrefV1(row.admitted), label(row)).toBe(row.admitted);
         expect(new URL(row.admitted).href, label(row)).toBe(row.admitted);
       }
@@ -87,7 +92,7 @@ describe("one link URL policy (safeLinkV1)", () => {
   it("image links use the same policy for canonicalization, admission and rendering", () => {
     for (const row of CASES) {
       expect(canonicalImageLinkHrefV1(row.input), label(row)).toBe(row.admitted);
-      expect(isImageLinkHrefV1(row.input), label(row)).toBe(row.admitted === row.input);
+      expect(isImageLinkHrefV1(row.input), label(row)).toBe(row.stored ?? row.admitted === row.input);
       expect(imageLinkRenderAttributesV1(row.input, false), label(row))
         .toEqual(row.admitted === null ? [] : [{ name: "href", value: row.admitted }]);
     }
@@ -97,6 +102,7 @@ describe("one link URL policy (safeLinkV1)", () => {
     for (const value of [undefined, null, 1, {}, ["https://example.com/"], "https://example.com/\ud800"]) {
       expect(canonicalSafeLinkHrefV1(value)).toBeNull();
       expect(isSafeLinkHrefV1(value)).toBe(false);
+      expect(isNewSafeLinkHrefV1(value)).toBe(false);
     }
   });
 });

@@ -233,7 +233,7 @@ describe("inline-format render attributes", () => {
       "https://éxample.test/",
       // Canonical WHATWG output outside the native Rust subset (shared link URL policy).
       "https://[::1]/path",
-      "https://example.test/a|b",
+      "https://example.test/%zz",
       "https://xn--a.test/",
       "https://exa\u00admple.test/",
       "https://exa\u034fmple.test/",

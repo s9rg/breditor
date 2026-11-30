@@ -100,7 +100,7 @@ describe("link editor: the shared link URL policy table (docs/LINK_URL_POLICY.md
   for(const row of cases){
    if(row.input==="")continue; // An empty URL field means "keep the existing target", not a target.
    const link=spec(owner({}),"link"),apply=()=>link.changes({href:row.input,target:"same"});
-   if(row.admitted===null)expect(apply,row.note).toThrow("Enter an absolute HTTP(S) URL without credentials or whitespace");
+   if(row.admitted===null)expect(apply,row.note).toThrow("Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
    else expect(apply(),row.note).toEqual([{kind:"set",format:{type:k.link,properties:{[p.href]:row.admitted,[p.newWindow]:false}}}]);
   }
  });
