@@ -9,6 +9,13 @@
  * the selection or the document, and is not a command, publication or Undo step. Keyboard users scroll the same
  * container with the editor's own caret movement and the browser's scrolling keys, which is why the minimap itself
  * is not focusable.
+ *
+ * Scale: the overview is scaled to the container width, so a long document stays readable instead of shrinking to
+ * fit the container height. When the scaled document is taller than the container, the overview scrolls with the
+ * editor (`overviewOffset`): it is offset in proportion to the editor's scroll position, so the overview's top meets
+ * the container's top at the start of the document and its bottom meets the container's bottom at the end. The scale
+ * is capped so the viewport indicator is at most half the container height (`richMinimapScale`); a document shorter
+ * than twice the viewport is therefore fitted whole, as before.
  */
 
 /** Default and maximum number of block boxes painted per rebuild. */
@@ -19,7 +26,8 @@ export const RICH_MINIMAP_REBUILD_INTERVAL=100;
 
 export interface RichMinimapOptions {
  /** Host element that receives the minimap; it must not be inside the editable surface. Give it a width and a
-  * height (for example a sticky sidebar): the overview is scaled to fit inside it. */
+  * height (for example a sticky sidebar): the overview is scaled to its width and scrolls with the editor when the
+  * scaled document is taller than it. */
  readonly container:HTMLElement;
  /** The element whose scroll position the minimap follows and changes. Default: the surface itself or its
   * nearest scrollable ancestor, else the document's scrolling element. */
@@ -43,6 +51,16 @@ export interface RichMinimapController {
 }
 
 interface Geometry {scroller:Element;contentTop:number;contentLeft:number;contentWidth:number;contentHeight:number;viewTop:number;viewHeight:number}
+
+/**
+ * Overview scale for content `contentWidth`×`contentHeight` with an editor viewport `viewHeight` tall, painted in a
+ * `width`×`height` container: the container width, capped so the scaled viewport is at most half the container
+ * height (and so a content shorter than two viewports fits whole). 0 when nothing can be painted.
+ */
+export function richMinimapScale(width:number,height:number,contentWidth:number,contentHeight:number,viewHeight:number):number{
+ if(!(width>0&&height>0&&contentWidth>0&&contentHeight>0))return 0;
+ return Math.min(width/contentWidth,height/Math.min(contentHeight,2*Math.max(viewHeight,1)));
+}
 
 /** The overview kind for one rendered block. Pure DOM reading. */
 export function richMinimapBlockKind(element:Element):RichMinimapBlockKind{
@@ -79,7 +97,10 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
  root.append(content,indicator);root.hidden=!options.visible;options.container.append(root);
  let visible=options.visible,closed=false,scale=0,built:Geometry|undefined,lastBuild=-Infinity;
  let buildFrame:number|undefined,buildTimer:number|undefined,trackFrame:number|undefined;
- let drag:{pointer:number;offset:number}|undefined;
+ /** `grab`: container pixels between the pointer and the indicator top while dragging. */
+ let drag:{pointer:number;grab:number}|undefined;
+ /** Container pixels the overview is scrolled by (0 when the scaled document fits the container). */
+ let offset=0;
 
  const scrollerFor=():Element=>{
   if(options.scroller)return options.scroller;
@@ -99,10 +120,22 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
   return {scroller,contentTop,contentLeft,contentWidth,contentHeight,viewTop:viewTop-contentTop,viewHeight};
  };
  const place=(element:HTMLElement,left:number,top:number,width:number,height:number):void=>{element.style.cssText=`left:${left}px;top:${top}px;width:${Math.max(1,width)}px;height:${Math.max(1,height)}px`;};
+ /** Container pixels the scaled document overflows the container by, and the editor's scroll range. */
+ const overflowOf=(geometry:Geometry):number=>Math.max(0,geometry.contentHeight*scale-root.clientHeight);
+ const rangeOf=(geometry:Geometry):number=>Math.max(0,geometry.contentHeight-geometry.viewHeight);
+ /** The overview offset for an editor viewport starting at content offset `viewTop`. */
+ const overviewOffset=(geometry:Geometry,viewTop:number):number=>{
+  const overflow=overflowOf(geometry),range=rangeOf(geometry);
+  return overflow>0&&range>0?overflow*Math.min(Math.max(viewTop/range,0),1):0;
+ };
+ /** The indicator's top in container pixels for viewport start `viewTop`, and container pixels per content pixel. */
+ const indicatorTop=(geometry:Geometry,viewTop:number):number=>Math.min(Math.max(viewTop,0),geometry.contentHeight)*scale-overviewOffset(geometry,viewTop);
+ const indicatorRate=(geometry:Geometry):number=>{const overflow=overflowOf(geometry),range=rangeOf(geometry);return overflow>0&&range>0?scale-overflow/range:scale;};
  const paintIndicator=(geometry:Geometry):void=>{
   if(!scale){indicator.hidden=true;return;}
   const top=Math.min(Math.max(geometry.viewTop,0),geometry.contentHeight),bottom=Math.min(Math.max(geometry.viewTop+geometry.viewHeight,0),geometry.contentHeight);
-  indicator.hidden=false;place(indicator,0,top*scale,geometry.contentWidth*scale,Math.max(2,(bottom-top)*scale));
+  offset=overviewOffset(geometry,geometry.viewTop);content.style.top=`${-offset}px`;root.dataset["minimapOffset"]=String(Math.round(offset));
+  indicator.hidden=false;place(indicator,0,top*scale-offset,geometry.contentWidth*scale,Math.max(2,(bottom-top)*scale));
   indicator.dataset["viewTop"]=String(Math.round(top));indicator.dataset["viewBottom"]=String(Math.round(bottom));
  };
  const build=():void=>{
@@ -110,7 +143,7 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
   lastBuild=window.performance?.now?.()??Date.now();
   if(!visible||!surface.isConnected){content.replaceChildren();scale=0;built=undefined;indicator.hidden=true;return;}
   const geometry=measure(),width=root.clientWidth,height=root.clientHeight;
-  scale=width>0&&height>0?Math.min(width/geometry.contentWidth,height/geometry.contentHeight):0;built=geometry;
+  scale=richMinimapScale(width,height,geometry.contentWidth,geometry.contentHeight,geometry.viewHeight);built=geometry;
   if(!scale){content.replaceChildren();indicator.hidden=true;return;}
   const fragment=document.createDocumentFragment();let count=0;
   for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-block]")){
@@ -141,7 +174,9 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
   const delta=target-geometry.viewTop;if(Math.abs(delta)<0.5)return;
   geometry.scroller.scrollTop=geometry.scroller.scrollTop+delta;paintIndicator(measure());
  };
- const contentY=(event:MouseEvent):number=>(event.clientY-content.getBoundingClientRect().top)/scale;
+ /** The pointer's offset from the container top in container pixels, and the content offset under it. */
+ const rootY=(event:MouseEvent):number=>event.clientY-root.getBoundingClientRect().top;
+ const contentY=(event:MouseEvent):number=>(rootY(event)+offset)/scale;
  const stopDrag=():void=>{
   const active=drag;
   if(!active)return;
@@ -152,13 +187,30 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
  root.addEventListener("mousedown",event=>event.preventDefault(),{signal});
  root.addEventListener("pointerdown",event=>{
   // Keep focus and the selection in the editor: the minimap only scrolls.
-  event.preventDefault();if(closed||drag||!scale||!built||event.button!==0)return;
+  event.preventDefault();if(closed||!scale||!built||event.button!==0)return;
+  if(drag){
+   // A second pointer cannot steal a drag whose pointer is still captured. Any other drag is stale (its release
+   // happened outside the minimap without capture): end it and start over with this press.
+   if(event.pointerId!==drag.pointer&&root.hasPointerCapture?.(drag.pointer))return;
+   stopDrag();
+  }
   const geometry=measure(),y=contentY(event),inside=y>=geometry.viewTop&&y<=geometry.viewTop+geometry.viewHeight;
-  drag={pointer:event.pointerId,offset:inside?y-geometry.viewTop:Math.min(geometry.viewHeight,geometry.contentHeight)/2};
+  if(!inside)scrollTo(y-Math.min(geometry.viewHeight,geometry.contentHeight)/2);
+  const after=inside?geometry:measure();
+  drag={pointer:event.pointerId,grab:rootY(event)-indicatorTop(after,after.viewTop)};
   try{root.setPointerCapture?.(event.pointerId);}catch{/* Synthetic or already released pointer. */}
-  root.toggleAttribute("data-dragging",true);if(!inside)scrollTo(y-drag.offset);
+  root.toggleAttribute("data-dragging",true);
  },{signal});
- root.addEventListener("pointermove",event=>{if(!drag||event.pointerId!==drag.pointer||!scale)return;event.preventDefault();scrollTo(contentY(event)-drag.offset);},{signal});
+ root.addEventListener("pointermove",event=>{
+  if(!drag||event.pointerId!==drag.pointer||!scale)return;
+  // No button held: the release was missed (outside the minimap without capture), so the drag is over.
+  if((event.buttons&1)===0){stopDrag();return;}
+  event.preventDefault();
+  // Keep the indicator under the grab point. The indicator moves `indicatorRate` container pixels per content pixel,
+  // which also accounts for the overview scrolling under the pointer.
+  const geometry=measure(),rate=indicatorRate(geometry);
+  if(rate>0)scrollTo((rootY(event)-drag.grab)/rate);
+ },{signal});
  const end=(event:PointerEvent):void=>{if(event.pointerId===drag?.pointer)stopDrag();};
  root.addEventListener("pointerup",end,{signal});
  root.addEventListener("pointercancel",end,{signal});
