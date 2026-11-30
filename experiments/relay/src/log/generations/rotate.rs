@@ -146,9 +146,10 @@ impl Generations {
         };
         let marker =
             publication::insert(&self.directory, ".rotation.json", &format::encode(&intent)?)?;
-        // The directory lease remains held. Cold/live resume reacquires only this exact inode.
-        drop(marker);
-        drop(file);
+        // The directory lease stays held while resume reopens these exact inodes.
+        // Explicit release also clears a lock on a descriptor inherited before exec.
+        marker.unlock()?;
+        file.unlock()?;
         #[cfg(test)]
         self.interrupt(super::RotationPoint::IntentSynced)?;
         Ok(())

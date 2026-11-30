@@ -109,6 +109,9 @@ impl ServerLogGenerationRecovery {
         files::insert(&self.directory, &ledger(name), &files::encode(&part)?)?;
         #[cfg(test)]
         self.interrupt(super::interruption::RestorePoint::PartSelected)?;
+        // The coordinator still owns the recovery. Release the staging file lock even if
+        // a concurrently starting child briefly holds a copy of the descriptor.
+        file.unlock()?;
         Ok(part)
     }
     pub(super) fn restore_part(
@@ -170,6 +173,8 @@ impl ServerLogGenerationRecovery {
             #[cfg(test)]
             self.interrupt(super::interruption::RestorePoint::StageRetired)?;
         }
+        // Native replay opens the exact published file under the held directory lease.
+        file.unlock()?;
         Ok(())
     }
 }

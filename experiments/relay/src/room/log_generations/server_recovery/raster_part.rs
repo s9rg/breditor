@@ -86,6 +86,8 @@ impl ServerLogGenerationRoomRecovery {
         files::insert(&self.directory, &ledger(name), &files::encode(&part)?)?;
         #[cfg(test)]
         self.interrupt(super::interruption::JoinedPoint::RasterPartSelected)?;
+        // Keep the directory owner, and release the staging file lock before reopening its inode.
+        file.unlock()?;
         Ok(part)
     }
     pub(super) fn raster_part_progress(
