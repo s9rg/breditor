@@ -242,9 +242,10 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide="bottom";caption.append(flow(captionNode));element.append(caption);}
   const cols=document.createElement("colgroup");for(const column of geometry.columns){const col=document.createElement("col");col.style.width=`${column.width}px`;cols.append(col);}element.append(cols);
   const body=document.createElement("tbody");
+  const cells=new Map(geometry.cells.map(cell=>[cellKey(cell.base),cell] as const));
   for(const row of geometry.rows){const tr=document.createElement("tr");
-   for(const column of geometry.columns){const cell=geometry.cells.find(cell=>cell.base.row===row&&cell.base.column===column.id);if(!cell||cellKey(cell.base)!==cellKey(cell.master))continue;
-    const base=bodies.get(cellKey(cell.base)),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=cellKey(cell.base);
+   for(const column of geometry.columns){const key=cellKey({table:tableId,row,column:column.id}),cell=cells.get(key);if(!cell||key!==cellKey(cell.master))continue;
+    const base=bodies.get(key),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=key;
     const pick=document.createElement("button");pick.type="button";pick.contentEditable="false";pick.dataset["selectCell"]=JSON.stringify(cell.base);pick.textContent="Select cell";td.append(pick);
     for(const source of cell.sources){const original=bodies.get(cellKey(source));if(!original)continue;const partition=document.createElement("div");partition.dataset["sourceCell"]=JSON.stringify(source);for(const child of original.children)partition.append(flow(child));td.append(partition);}
     tr.append(td);

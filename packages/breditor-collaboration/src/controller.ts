@@ -199,7 +199,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#borrowed.add(entry);abort.signal.addEventListener("abort",()=>{this.#borrowed.delete(entry);element.remove();},{once:true});this.#refreshControls(entry);
   return Object.freeze({id,element,button:view.button,activate:()=>{if(!abort.signal.aborted)view.activate();}});
  }
- #refreshControls(only?:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void{const context=this.#context(),stamp=JSON.stringify(this.#options.core.view());for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true||control.readOnlySafe===true),stamp);this.#layout?.update();}
+ #refreshControls(only?:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void{
+  const context=this.#context();
+  // Undo the presentation-only format change for comparison with the live shared view on submit.
+  const stamp=JSON.stringify({...context.model.view,format:this.#document?"breditor/shared-document-view":"breditor/shared-rich-view"});
+  for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true||control.readOnlySafe===true),stamp);
+  this.#layout?.update();
+ }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #refresh(focus:boolean,force=false):void{
