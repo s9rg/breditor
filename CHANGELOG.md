@@ -6,6 +6,21 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Toolbar controls then offer only configured values. API
+  commands (`standardInlineValuePolicy`), named presets, and HTML, Markdown and
+  DOCX imports clamp or reject values with `style-approximation` or
+  `unsupported-style` loss notices. Without a policy nothing changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
 - Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
   the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
   (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)

@@ -1,0 +1,258 @@
+# Font, size and color policy
+
+Status: opt-in host configuration for the standard inline V1 formats.
+
+The standard inline V1 schema (`breditor-inline/standard@1`, see
+[`FORMATTING_PRODUCTIVITY.md`](FORMATTING_PRODUCTIVITY.md)) admits:
+
+| Format | Property | Schema domain |
+| --- | --- | --- |
+| `breditor-inline/font-family` | `breditor-inline/family` | integer 1–4: `system`, `sans`, `serif`, `mono` |
+| `breditor-inline/text-size` | `breditor-inline/pixels` | integer CSS pixels 8–96 |
+| `breditor-inline/text-color` | `breditor-inline/rgb24` | integer `0x000000`–`0xffffff` |
+| `breditor-inline/background-color` (highlight) | `breditor-inline/rgb24` | integer `0x000000`–`0xffffff` |
+
+These domains are fixed by the schema and its fingerprint. A host that wants
+fewer values sets a **standard inline value policy**. It is a strict, versioned
+host record. It is not a document, schema or history value: it never changes
+the compiled schema, the fingerprint, stored documents, replay or collaboration.
+Documents that already carry other values stay valid and render unchanged. The
+policy decides only what the host's own entry points admit:
+
+- toolbar controls (only configured values are offered);
+- API commands sent through `RichDomEditor.execute`;
+- named format presets;
+- foreign imports: HTML, Markdown with inline HTML, and DOCX.
+
+## Record (version 1)
+
+```json
+{
+  "format": "breditor/standard-inline-value-policy",
+  "formatVersion": 1,
+  "fontFamily": {
+    "families": [
+      {"preset": "sans", "label": "Inter", "stack": ["Inter", "Helvetica Neue", "Arial", "sans-serif"]},
+      {"preset": "serif", "label": "Source Serif", "stack": ["Source Serif 4", "Georgia", "serif"]},
+      {"preset": "mono", "label": "Code", "stack": ["JetBrains Mono", "ui-monospace", "monospace"]}
+    ],
+    "unlisted": "default"
+  },
+  "textSize": {"unit": "px", "minimum": 10, "maximum": 40, "step": 2, "outOfRange": "clamp"},
+  "textColor": {
+    "syntaxes": ["hex", "rgb", "hsl", "named"],
+    "values": {"kind": "palette", "entries": [{"label": "Ink", "color": "#1f2933"}, {"label": "Red", "color": "#d92d20"}], "offPalette": "nearest"}
+  },
+  "backgroundColor": {"syntaxes": ["hex", "rgb"], "values": {"kind": "free"}}
+}
+```
+
+Every key is required and no other key is allowed.
+
+- **`fontFamily.families`**: 1–4 entries with distinct `preset`s; the first is
+  the default. `label` is 1–64 Unicode scalars, not blank, without control
+  characters. `stack` lists 1–8 CSS family names. Each name is one or more ASCII
+  words (`-?[A-Za-z][A-Za-z0-9_-]*`, later words may start with a digit),
+  separated by single spaces, at most 64 bytes. So quotes, `;`, `(`, `var()`
+  and `expression()` cannot occur. Names are distinct within a stack, ignoring
+  ASCII case. The last name is one of the four canonical generics (`system-ui`,
+  `sans-serif`, `serif`, `monospace`), and the stack contains its own preset's
+  generic. Two families may not list the same non-generic name.
+- **`fontFamily.unlisted`**: `default` replaces a valid preset that is not
+  configured with the first family; `reject` drops it.
+- **`textSize`**: `unit` is `px`. 8 ≤ `minimum` ≤ `maximum` ≤ 96. `step` is
+  1–88 and divides `maximum - minimum`. Admitted sizes are `minimum + k·step`.
+  An in-range size that is off the step always snaps to the nearest step (a
+  half rounds up). `outOfRange` is `clamp` or `reject`.
+- **`textColor`/`backgroundColor`**: `syntaxes` is a non-empty, ordered subset of
+  `hex`, `rgb`, `hsl`, `named`. It applies only to foreign CSS. `values` is
+  `{"kind":"free"}` or `{"kind":"palette","entries":[…],"offPalette":…}` with
+  1–32 distinct `#rrggbb` entries. `offPalette: "nearest"` picks the entry with
+  the smallest squared RGB distance (the first on a tie); `reject` drops the
+  color.
+
+The canonical form (`toJSON()` / Wasm output) uses this key order and lowercase
+palette colors. `standardInlineValuePolicySchemaDefaultV1()` (Rust
+`StandardInlineValuePolicyV1::schema_default`) is the permissive policy equal to
+the schema domains, with the reference stacks.
+
+### Errors
+
+A malformed record throws `StandardInlineValuePolicyError` (a `TypeError`) with
+a stable `code`. The code is the same in Rust
+(`StandardInlineValuePolicyErrorV1::code`):
+
+| Code | Meaning |
+| --- | --- |
+| `shape` | Not JSON or over 64 KiB, wrong type, missing or unknown key, unknown token, non-integer number |
+| `format` | Wrong `format` or `formatVersion` |
+| `font-families` | Empty, more than four, or repeated preset |
+| `label` | Invalid family or palette label |
+| `font-stack` | Empty or too long, unsafe or repeated name, no final generic, own generic missing |
+| `font-name-conflict` | Two families list the same non-generic name |
+| `text-size-range` | Unit not `px`, or range empty or outside 8–96 |
+| `text-size-step` | Step outside 1–88 or not dividing the range |
+| `color-syntaxes` | Empty, unordered or repeated syntax list |
+| `color-palette` | Empty or over 32 entries, non-`#rrggbb` color, repeated color |
+
+Checks run in a fixed order (root keys, `format`, `fontFamily`, `textSize`,
+`textColor`, `backgroundColor`). Rust and TypeScript therefore report the same
+first error.
+
+## Ownership
+
+Rust is authoritative:
+`crates/breditor-core/src/rich_content/standard_inline_value_policy_v1.rs`.
+The rich Wasm build (`experimental-rich-content`) exposes it as two stateless
+string calls:
+
+- `richStandardInlineValuePolicyJson(policyJson)` returns the canonical JSON, or
+  the error `breditor_rich.value_policy_<code>` (with `-` as `_`).
+- `richStandardInlineValueAdmissionJson(policyJson, requestJson)` admits
+  `{"kind":"text-size"|"text-color"|"background-color"|"font-family","value":n}`.
+  It returns `{"kind":"kept"|"adjusted","value":n}` or `{"kind":"rejected"}`.
+  `{"kind":"font-stack","names":[…]}` returns
+  `{"kind":"matched","preset":…,"first":bool}` or `{"kind":"unmatched"}`.
+
+The default Wasm ABI and its checked-in declaration are unchanged.
+
+`@breditor/experimental-rich-content` has a line-for-line TypeScript mirror:
+`createStandardInlineValuePolicyV1(jsonTextOrPlainData)`. It needs no Wasm
+round trip, as with the `autolink-v1` candidate mirror. Both implementations
+run the same fixture file,
+`crates/breditor-core/tests/fixtures/standard-inline-value-policy-v1.json`. It
+holds valid policies and their canonical forms, about 50 malformed records with
+their codes, admissions, and font matches. The record and its answers cannot
+drift between the two.
+
+## Admission
+
+| Kind | Kept | Adjusted (`style-approximation`) | Rejected (`unsupported-style`) |
+| --- | --- | --- | --- |
+| text size | in range and on step | off step (snap); out of range with `clamp` | out of range with `reject`; non-integer |
+| color | free, or in the palette | off palette with `nearest` | off palette with `reject`; outside RGB24 |
+| font family | configured preset | unconfigured preset with `unlisted: default` | unconfigured with `reject`; not 1–4 |
+
+Font matching (`matchFontFamily(names)`) walks the foreign names in source
+order, comparing ASCII case-insensitively. The first name decides if a family
+lists it as a non-generic stack name, or if it is the canonical generic of a
+configured preset. `first` says whether that was the preferred (first) name.
+
+## Entry points
+
+### Toolbar
+
+```ts
+createStandardRichToolbarV1(core, presentation, {valuePolicy: policy});
+```
+
+`StandardInlineControlOptions.valuePolicy` works the same for selection and
+shared toolbars. With it:
+
+- **Font family** lists only the configured families, by their labels.
+- **Text size** is a select of exactly `minimum + k·step`.
+- A palette channel is a select of its entries.
+- Apply refuses any other value.
+- A current value outside the policy reads as blank, never as a wrong entry.
+
+The one-click **Highlight** colour must be kept by the background policy. An
+explicit `highlight.color` or `highlight.colors` outside it is a `TypeError`. The
+implicit yellow default falls back to the first palette entry. CSS for the
+configured stacks comes from `standardInlineStylesForPolicyV1(policy)`, which
+replaces `standardInlineStylesV1`. Non-generic names are double-quoted, and the
+names are already restricted to safe identifiers.
+
+### API commands
+
+```ts
+mountRichEditor(root, {core, standardInlineValuePolicy: policy, onValuePolicy: notices => …});
+```
+
+Before an `execute` command is queued, every format literal it carries is
+admitted: `formatsJson` strings at any depth, and `setPendingFormats` arrays.
+This covers set, patch, typed insertion and command groups.
+
+- An adjusted value is rewritten. Its aggregated
+  `{code:"style-approximation",count,effect:"loss"}` notice goes to
+  `onValuePolicy`.
+- Any rejected value throws `StandardInlineValueRejectedError`, and nothing is
+  queued.
+- Removals (`kind:"remove"`) carry placeholder literals and are never
+  inspected.
+
+`applyStandardInlineValuePolicyToCommand` and `admitStandardInlineFormats` are
+the same guard for hosts with their own command path. Named format presets
+accept `valuePolicy` too: a preset value the policy does not keep is a
+`TypeError` when the registry is built.
+
+### Foreign imports
+
+```ts
+createRichInterchange(owner, {valuePolicy: policy});           // HTML and Markdown
+importDocx(owner, bytes, {valuePolicy: policy});               // DOCX
+```
+
+`@breditor/interchange` takes the policy structurally, with no runtime
+dependency on the rich package. It checks the policy object once: a malformed
+one is a `TypeError`, or `invalid-source` for DOCX. It re-checks every answer
+before the answer enters a native literal. Each value produces one loss
+notice through the existing aggregated diagnostics:
+
+- **Malformed** CSS, or a syntax the channel does not allow, reports
+  `unsupported-style`. Examples: `color: expression(…)`, `var(--x)`,
+  `currentcolor`, a named color outside the subset, a negative or relative
+  `font-size`, `calc()`, an unquoted font name with punctuation. Non-opaque
+  alpha also reports `unsupported-style`, because RGB24 has no alpha.
+- A value the policy **adjusts** is stored adjusted and reports
+  `style-approximation`.
+- A value the policy **rejects** is dropped and reports `unsupported-style`.
+- Rounding a fractional pixel size, or matching a font only through a fallback
+  name, reports `style-approximation`, as before.
+
+The CSS grammar recognized under a policy:
+
+- **hex**: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`.
+- **rgb**: `rgb()`/`rgba()` with comma or space syntax, all-number or
+  all-percentage channels, optional `/ alpha`.
+- **hsl**: `hsl()`/`hsla()` with `deg`/`turn`/`rad`/`grad` or unitless hue, and
+  percentage saturation and lightness.
+- **named**: `black white red green blue yellow gray grey silver maroon purple
+  fuchsia magenta lime olive navy teal aqua cyan orange`.
+- **font-size**: `px`/`pt` lengths with CSS number grammar, including exponents.
+  `font-size: 1e9px` is a valid huge size, so it is clamped or rejected.
+- **font-family**: a comma list of quoted strings or identifier sequences.
+  - A name the policy does not match falls back to the built-in table
+    (`Arial`, `Times New Roman`, `Courier New`, …). The resulting preset is then
+    admitted.
+  - An unknown family (`Comic Sans MS` alone) is dropped (`unsupported-style`).
+    It is not mapped to the default, so the text keeps the editor's base font.
+- **background-color**: `transparent` is a no-op.
+
+DOCX run properties (`w:color`, `w:highlight`, `w:shd`, `w:sz`, `w:rFonts`) are
+admitted the same way. DOCX colors are always hexadecimal, so `syntaxes` does
+not apply to them. Built-in monospace names still become inline code.
+
+Without a policy, every path above keeps its original schema-wide behavior.
+
+The CSS subset is pinned by
+`packages/breditor-interchange/tests/fixtures/font-color-policy-css.json`
+(in-range, out-of-range, malformed, named, `rgb()`/`hsl()`/hex short, long and
+alpha, quoted font stacks). It runs in
+`packages/breditor-interchange/tests/value_policy.test.ts` with HTML, Markdown
+and DOCX cases.
+
+## Limitations
+
+- Font names in stacks are ASCII identifiers only. Non-ASCII family names, such
+  as CJK font names, cannot be configured or matched.
+- The policy narrows four fixed presets. It cannot add a fifth family or change
+  the schema. Each family's `stack` is presentation and import matching only;
+  the document still stores the preset integer.
+- Native Breditor clipboard paste (`breditor/rich-clipboard-transfer`) and
+  stored documents, checkpoints and collaboration updates are not filtered.
+  They are already schema-valid native content. Only foreign imports and API
+  commands are.
+- `onValuePolicy` fires when a command is queued. A later stale-revision
+  refusal of that command does not retract the notice.
+- Breditor does not check text/background contrast. Accessible palettes remain
+  the host's responsibility.
