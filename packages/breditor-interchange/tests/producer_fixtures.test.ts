@@ -88,7 +88,7 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(marks(root,"Release “Aurora” plan")).toEqual(["font-family=2","text-color=#2f5496","text-size=21"]);
     // file:// clip companions are producer-local: never offered to the host registry, reported, alt kept as text.
     expect(images.seen).toEqual([]);
-    expect(notices).toEqual(losses({"image-reference":1,"list-numbering":3,"style-approximation":31,"table-width":1,"unsupported-attribute":9,"unsupported-style":211}));
+    expect(notices).toEqual(losses({"image-reference":1,"list-numbering":3,"style-approximation":31,"table-width":1,"unsupported-attribute":6,"unsupported-style":211}));
     expect(JSON.stringify(notices)).not.toMatch(/file:|Users|clip_/);
   });
   it("Word for the web: flat data-aria-level list runs rebuild nesting and EOP marks vanish",()=>{
@@ -154,7 +154,7 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(paragraphWith(root,"1,204").properties["breditor/block-align"]).toBe(6);
     expect(images.seen).toEqual([{src:"https://lh7-rt.googleusercontent.com/docsz/AD_4nXexampleImageToken?key=exampleKey",alt:null}]);
     // lower-alpha nested numbering is approximated; the lone image is lifted out of its styled paragraph.
-    expect(notices).toEqual(losses({"block-structure":1,"image-alt":1,"list-numbering":1,"style-approximation":50,"unsupported-style":76}));
+    expect(notices).toEqual(losses({"block-structure":1,"image-alt":1,"list-numbering":1,"style-approximation":50,"unsupported-style":73}));
   });
   it("Google Sheets: origin wrapper, merges, same-cell breaks and displayed values with reported cell metadata",()=>{
     const {root,losses:notices}=load("google-sheets.html");
@@ -170,7 +170,8 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(paragraphWith(root,"1,234.50").properties["breditor/block-align"]).toBe(6);
     // data-sheets-value/numberformat/formula are reported (displayed text wins); the formula is never imported.
     expect(JSON.stringify(root)).not.toContain("R[-1]C");
-    expect(notices).toEqual(losses({"style-approximation":3,"unsupported-attribute":19,"unsupported-style":43}));
+    // Cell fill (kept as a highlight) and non-top vertical alignment: V4 cells have neither (`table-cell-style`).
+    expect(notices).toEqual(losses({"style-approximation":2,"table-cell-style":10,"unsupported-attribute":19,"unsupported-style":34}));
   });
   it("Excel desktop: bare cols, class number formats, x:num/x:fmla and merges keep displayed values",()=>{
     const {root,losses:notices}=load("excel-desktop.html");
@@ -184,7 +185,7 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(paragraphWith(root,"Pipeline ‘FY24’").properties["breditor/block-align"]).toBe(2);
     expect(paragraphWith(root,"$1,234.50").properties["breditor/block-align"]).toBe(6);
     expect(JSON.stringify(root)).not.toMatch(/=B2\*2|45231|Short Date/);
-    expect(notices).toEqual(losses({"style-approximation":18,"table-width":1,"unsupported-attribute":10,"unsupported-style":97}));
+    expect(notices).toEqual(losses({"style-approximation":18,"table-cell-style":6,"table-width":1,"unsupported-attribute":10,"unsupported-style":91}));
   });
   it("LibreOffice Writer: element/class rules, nested ol, relative widths and a temporary file image",()=>{
     const images=registry(),{root,losses:notices}=load("libreoffice-writer.html",{resolveImage:images.resolveImage});
@@ -208,7 +209,7 @@ describe("reconstructed producer clipboard corpus",()=>{
     expect(marks(root,"link")).toEqual(["link=https://example.org/minutes"]);
     expect(images.seen).toEqual([]);
     // The td p selector matches both cell paragraphs, whose orphans and widows are unsupported.
-    expect(notices).toEqual(losses({"image-reference":1,"list-numbering":1,"style-approximation":1,"table-width":5,"unsupported-attribute":8,"unsupported-style":33}));
+    expect(notices).toEqual(losses({"image-reference":1,"list-numbering":1,"style-approximation":1,"table-width":5,"unsupported-attribute":7,"unsupported-style":33}));
   });
   it("Cocoa HTML Writer (Notes/TextEdit/Pages): br paragraphs, converted spaces, tab spans and ul-in-ul nesting",()=>{
     const {root,losses:notices}=load("apple-cocoa.html");

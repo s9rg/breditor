@@ -6,6 +6,28 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
+  only horizontal alignment can be stored: it is the existing `block-align` on a
+  cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
+  field or Control/Command+Shift+L/E/R/J aligns every selected cell (merged source
+  bodies included) in one Undo step, locally and in shared rooms. V4 cells admit no
+  other field, so vertical alignment and a cell fill need a V5. The V5 design
+  (closed fields and a named, dark-mode-aware palette) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#cell-alignment-and-fill). Interchange
+  changes:
+  - HTML import reports cell `vertical-align`/`valign` other than `top` and cell,
+    row or table `background-color`/`bgcolor` with a new `table-cell-style` notice.
+    A CSS fill is still approximated as a text highlight and now reports
+    `table-cell-style` instead of `style-approximation`. A legacy `bgcolor` is
+    still dropped, now reported as `table-cell-style` instead of
+    `unsupported-attribute`. `vertical-align:super`
+    or `sub` on a cell no longer turns the whole cell into superscript or subscript
+    text, and `vertical-align:top`/`valign="top"` is no longer reported, because
+    Breditor lays cells out top-aligned.
+  - HTML export repeats a cell's uniform center, justify, left or right alignment
+    as `text-align` on the `<td>`/`<th>`.
+  - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
+  - The editor's notice catalog and its five locales gain the new code.
 - Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
   The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
   mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that

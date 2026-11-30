@@ -736,6 +736,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "block-structure":"Структура блоків",
  "table-geometry":"Форма таблиці",
  "table-width":"Ширина таблиці",
+ "table-cell-style":"Оформлення клітинок",
  "list-numbering":"Нумерація списку",
  "markdown-feature":"Функція Markdown",
  "inline-formatting":"Вбудоване форматування",
