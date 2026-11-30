@@ -167,10 +167,45 @@ export interface ToolbarInlineFormatFormDeclaration {
 export type ToolbarControlDeclaration =
   ToolbarButtonDeclaration | ToolbarInlineFormatFormDeclaration;
 
+/** Maximum number of layout groups declared by one toolbar layout. */
+export const MAX_TOOLBAR_LAYOUT_GROUPS = 32;
+
+/** Highest layout group priority; higher priorities stay visible longer. */
+export const MAX_TOOLBAR_LAYOUT_PRIORITY = 1_000;
+
+/**
+ * One contiguous run of controls in a laid-out toolbar.
+ *
+ * Controls join a group through their `group` field. `priority` decides which
+ * groups leave for the overflow menu first (lowest first; on a tie the later
+ * group leaves first). `rowBreakBefore` starts a new toolbar row.
+ */
+export interface ToolbarLayoutGroupDeclaration {
+  readonly id: string;
+  readonly label: string;
+  readonly priority: number;
+  readonly rowBreakBefore: boolean;
+}
+
+/**
+ * Optional, presentation-only toolbar arrangement.
+ *
+ * `overflow` keeps every declared row on one line and moves the lowest-priority
+ * groups into a "More" menu when a row does not fit. `wrap` lets groups wrap
+ * onto further lines at group boundaries and never hides a control.
+ */
+export interface ToolbarLayoutDeclaration {
+  readonly mode: "overflow" | "wrap";
+  readonly overflowLabel: string;
+  readonly groups: readonly ToolbarLayoutGroupDeclaration[];
+}
+
 /** Immutable, bounded toolbar presentation data with no executable members. */
 export interface ToolbarManifest {
   readonly label: string;
   readonly controls: readonly ToolbarControlDeclaration[];
+  /** Optional grouped layout; absent keeps the flat single-run toolbar. */
+  readonly layout?: ToolbarLayoutDeclaration;
 }
 
 const OWNED_MANIFESTS = new WeakSet<object>();
@@ -318,12 +353,133 @@ export function createToolbarManifest(value: unknown): ToolbarManifest {
     );
   }
 
+  const rawLayout = optionalOwnDataProperty(
+    manifest,
+    "layout",
+    "toolbar layout",
+  );
+  const layout =
+    rawLayout === undefined
+      ? undefined
+      : snapshotToolbarLayout(rawLayout, safeControls);
   const safeManifest: ToolbarManifest = Object.freeze({
     label,
     controls: Object.freeze(safeControls),
+    ...(layout === undefined ? {} : { layout }),
   });
   OWNED_MANIFESTS.add(safeManifest);
   return safeManifest;
+}
+
+const LAYOUT_GROUP_ID = /^[a-z][a-z0-9-]{0,63}$/u;
+
+function snapshotToolbarLayout(
+  value: unknown,
+  controls: readonly ToolbarControlDeclaration[],
+): ToolbarLayoutDeclaration {
+  const layout = snapshotRecord(value, "toolbar layout");
+  const mode = requiredOwnDataProperty(layout, "mode", "toolbar layout mode");
+  const overflowLabel =
+    optionalOwnDataProperty(
+      layout,
+      "overflowLabel",
+      "toolbar layout overflow label",
+    ) ?? "More";
+  const groups = requiredOwnDataProperty(
+    layout,
+    "groups",
+    "toolbar layout groups",
+  );
+  if (mode !== "overflow" && mode !== "wrap") {
+    throw new TypeError("toolbar layout mode is invalid");
+  }
+  if (!validLabel(overflowLabel)) {
+    throw new TypeError("toolbar layout overflow label is invalid");
+  }
+  if (!arrayIsArray(groups)) {
+    throw new TypeError("toolbar layout groups must be an array");
+  }
+  const groupCount = requiredOwnDataProperty(
+    groups,
+    "length",
+    "toolbar layout group count",
+  );
+  if (
+    typeof groupCount !== "number" ||
+    !numberIsSafeInteger(groupCount) ||
+    groupCount < 1 ||
+    groupCount > MAX_TOOLBAR_LAYOUT_GROUPS
+  ) {
+    throw new RangeError("toolbar layout group count is outside its fixed bounds");
+  }
+  const safeGroups: ToolbarLayoutGroupDeclaration[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < groupCount; index += 1) {
+    const group = snapshotRecord(
+      requiredOwnDataProperty(groups, String(index), `toolbar layout group ${index}`),
+      "toolbar layout group",
+    );
+    const id = requiredOwnDataProperty(group, "id", "toolbar layout group id");
+    const label = requiredOwnDataProperty(
+      group,
+      "label",
+      "toolbar layout group label",
+    );
+    const priority =
+      optionalOwnDataProperty(group, "priority", "toolbar layout priority") ??
+      0;
+    const rowBreakBefore =
+      optionalOwnDataProperty(
+        group,
+        "rowBreakBefore",
+        "toolbar layout row break",
+      ) ?? false;
+    if (typeof id !== "string" || !LAYOUT_GROUP_ID.test(id) || seen.has(id)) {
+      throw new TypeError("toolbar layout group id is invalid or duplicated");
+    }
+    if (!validLabel(label)) {
+      throw new TypeError("toolbar layout group label is invalid");
+    }
+    if (
+      typeof priority !== "number" ||
+      !numberIsSafeInteger(priority) ||
+      priority < 0 ||
+      priority > MAX_TOOLBAR_LAYOUT_PRIORITY
+    ) {
+      throw new RangeError("toolbar layout priority is outside its fixed bounds");
+    }
+    if (typeof rowBreakBefore !== "boolean") {
+      throw new TypeError("toolbar layout row break is invalid");
+    }
+    if (rowBreakBefore && index === 0) {
+      throw new TypeError("toolbar layout cannot start with a row break");
+    }
+    seen.add(id);
+    safeGroups.push(Object.freeze({ id, label, priority, rowBreakBefore }));
+  }
+  // Every control belongs to one declared group, groups are contiguous runs,
+  // and the runs appear in declared group order. DOM order therefore always
+  // equals manifest control order, and no declared group is empty.
+  let groupIndex = -1;
+  for (const control of controls) {
+    const current = safeGroups[groupIndex];
+    if (current !== undefined && control.group === current.id) continue;
+    const next = safeGroups[groupIndex + 1];
+    if (next === undefined || control.group !== next.id) {
+      throw new TypeError(
+        "toolbar layout requires every control in a declared group, in declared group order",
+      );
+    }
+    groupIndex += 1;
+  }
+  if (groupIndex !== safeGroups.length - 1) {
+    throw new TypeError("toolbar layout group is empty");
+  }
+  return Object.freeze({
+    mode,
+    overflowLabel,
+    groups: Object.freeze(safeGroups),
+  });
 }
 
 function snapshotInlineFormatForm(

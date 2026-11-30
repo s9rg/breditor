@@ -4,8 +4,11 @@ import {
   snapshotToolbarCommandDeclaration,
   type ToolbarCommandDeclaration,
   type ToolbarControlDeclaration,
+  type ToolbarLayoutDeclaration,
+  type ToolbarLayoutGroupDeclaration,
   type ToolbarManifest,
 } from "./toolbar_manifest.js";
+import { computeToolbarOverflow } from "./toolbar_layout.js";
 import {
   browserCommandJsonIsAdmissible,
   preserveSelectionSync,
@@ -23,7 +26,9 @@ import {
   nativeAppendChild,
   nativeAttributeNames,
   nativeChildNodes,
+  nativeContainsNode,
   nativeCreateHtmlElement,
+  nativeDocumentDefaultView,
   nativeFocusHtmlElement,
   nativeGetAttribute,
   nativeHasAttribute,
@@ -39,6 +44,7 @@ import {
   nativeSetAttribute,
   nativeTreeRoot,
   nativeTreeRootActiveElement,
+  nativeTreeRootGetElementById,
 } from "./html_host.js";
 import {
   preventDomEventDefault,
@@ -358,7 +364,36 @@ interface NormalizedShortcutPresentation {
   readonly primaryModifier: "control" | "meta";
 }
 
+interface LayoutGroupView {
+  readonly declaration: ToolbarLayoutGroupDeclaration;
+  readonly element: HTMLDivElement;
+  readonly row: number;
+  /** First button index (inclusive) and last button index (exclusive). */
+  readonly start: number;
+  readonly end: number;
+}
+
+interface LayoutState {
+  readonly declaration: ToolbarLayoutDeclaration;
+  readonly rows: readonly HTMLDivElement[];
+  readonly groups: readonly LayoutGroupView[];
+  /** Button index to group index. */
+  readonly groupOf: readonly number[];
+  readonly more: HTMLButtonElement | undefined;
+  readonly popup: HTMLDivElement | undefined;
+  readonly popupId: string | undefined;
+  /** Group indices currently in the overflow menu. */
+  overflow: ReadonlySet<number>;
+  open: boolean;
+  readonly widths: number[];
+  moreWidth: number | undefined;
+  lastAvailable: number | undefined;
+  observer: ResizeObserver | undefined;
+  focusTimer: ReturnType<typeof setTimeout> | undefined;
+}
+
 const TOOLBAR_HOSTS = new WeakMap<HTMLElement, BreditorToolbar>();
+let nextOverflowIdentity = 1;
 const NOOP_UNSUBSCRIBE = Object.freeze((): void => {});
 
 function nodeSequenceHasPrefix(
@@ -471,6 +506,9 @@ export class BreditorToolbar {
   readonly #subscribers: ToolbarSubscriberSlot[] = [];
   #unsubscribe: (() => void) | undefined;
   #activeIndex = 0;
+  /** The roving tab stop is the overflow "More" button. */
+  #moreActive = false;
+  #layout: LayoutState | undefined;
   #formDispatching = false;
   #state: BreditorToolbarState = "live";
 
@@ -558,6 +596,7 @@ export class BreditorToolbar {
         if (this.#state === "live" && !this.validateCanonicalDom()) {
           throw new TypeError("toolbar host changed during construction");
         }
+        if (this.#state === "live") this.#startLayout();
       } else {
         this.#releaseSubscription();
       }
@@ -614,34 +653,48 @@ export class BreditorToolbar {
           this.#baselineChildren.length + 1 + this.#forms.length &&
         nodeSequenceHasPrefix(hostChildren, this.#baselineChildren) &&
         hostChildren[this.#baselineChildren.length] === this.#element &&
-        rootAttributeNames.length === 4 &&
+        rootAttributeNames.length === (this.#layout === undefined ? 4 : 5) &&
         nativeHasAttribute(this.#element, "data-breditor-toolbar-root") &&
         nativeGetAttribute(this.#element, "data-breditor-toolbar-root") === "" &&
         nativeGetAttribute(this.#element, "role") === "toolbar" &&
         nativeGetAttribute(this.#element, "aria-label") === this.#manifest.label &&
         nativeGetAttribute(this.#element, "aria-orientation") === "horizontal" &&
-        rootChildren.length === this.#buttons.length &&
-        this.#buttons.every(
-          (record, index) =>
-            rootChildren[index] === record.button &&
-            isCanonicalToolbarButton(
-              record,
-              this.#element,
-              this.#ownerDocument,
-              index,
-              this.#activeIndex,
-            ),
+        (this.#layout === undefined
+          ? rootChildren.length === this.#buttons.length &&
+            this.#buttons.every(
+              (record, index) => rootChildren[index] === record.button,
+            )
+          : this.#validLayoutDom(rootChildren)) &&
+        this.#buttons.every((record, index) =>
+          isCanonicalToolbarButton(
+            record,
+            this.#buttonParent(index),
+            this.#ownerDocument,
+            !this.#moreActive && index === this.#activeIndex,
+          ),
         ) &&
         this.#forms.every(
           (form, index) =>
             hostChildren[this.#baselineChildren.length + index + 1] ===
               form.panel &&
-            form.validateCanonicalDom(this.#element),
+            form.validateCanonicalDom(this.#launcherParent(form)),
         )
       );
     } catch {
       return false;
     }
+  }
+
+  /** The element that owns one generated button: the root or its group. */
+  #buttonParent(index: number): HTMLElement {
+    const group = this.#layout?.groupOf[index];
+    if (group === undefined) return this.#element;
+    return this.#layout?.groups[group]?.element ?? this.#element;
+  }
+
+  #launcherParent(form: BreditorToolbarInlineFormatForm): HTMLElement {
+    const index = this.#buttons.findIndex((record) => record.form === form);
+    return this.#buttonParent(index);
   }
 
   /**
@@ -695,6 +748,7 @@ export class BreditorToolbar {
   }
 
   #installButtons(): void {
+    const groupElements = this.#installLayoutContainers();
     for (let index = 0; index < this.#manifest.controls.length; index += 1) {
       const declaration = this.#manifest.controls[index];
       if (declaration === undefined) continue;
@@ -769,7 +823,13 @@ export class BreditorToolbar {
       nativeAddEventListener(button, "focus", onFocus);
       nativeAddEventListener(button, "keydown", onKeyDown);
       nativeAddEventListener(button, "click", onClick);
-      nativeAppendChild(this.#element, button);
+      const groupIndex = this.#layout?.groupOf[index];
+      nativeAppendChild(
+        groupIndex === undefined
+          ? this.#element
+          : (groupElements[groupIndex] ?? this.#element),
+        button,
+      );
       if (declaration.kind === "inlineFormatForm") {
         const form = new BreditorToolbarInlineFormatForm(
           this.#ownerDocument,
@@ -785,6 +845,704 @@ export class BreditorToolbar {
         record.form = form;
         this.#forms.push(form);
       }
+    }
+    this.#installOverflowControls();
+  }
+
+  /**
+   * Builds rows and group containers for a manifest layout. Layout-critical
+   * properties use CSSOM (not style attributes), so a strict `style-src` CSP
+   * still applies them; colors, gaps and padding stay host CSS.
+   */
+  #installLayoutContainers(): HTMLDivElement[] {
+    const declaration = this.#manifest.layout;
+    if (declaration === undefined) return [];
+    const wrap = declaration.mode === "wrap";
+    const rows: HTMLDivElement[] = [];
+    const groups: LayoutGroupView[] = [];
+    const groupOf: number[] = [];
+    let controlIndex = 0;
+    for (const group of declaration.groups) {
+      if (rows.length === 0 || group.rowBreakBefore) {
+        const row = nativeCreateHtmlElement(this.#ownerDocument, "div");
+        nativeSetAttribute(row, "data-breditor-toolbar-row", "");
+        setLayoutStyle(row, {
+          display: "flex",
+          "flex-wrap": wrap ? "wrap" : "nowrap",
+          "align-items": "center",
+          "min-width": "0",
+        });
+        nativeAppendChild(this.#element, row);
+        rows.push(row);
+      }
+      const element = nativeCreateHtmlElement(this.#ownerDocument, "div");
+      nativeSetAttribute(element, "role", "group");
+      nativeSetAttribute(element, "aria-label", group.label);
+      nativeSetAttribute(element, "data-breditor-toolbar-group", group.id);
+      setLayoutStyle(element, {
+        display: "flex",
+        "flex-wrap": "wrap",
+        "align-items": "center",
+        flex: wrap ? "0 1 auto" : "none",
+        "min-width": "0",
+      });
+      nativeAppendChild(rows[rows.length - 1]!, element);
+      const start = controlIndex;
+      while (
+        controlIndex < this.#manifest.controls.length &&
+        this.#manifest.controls[controlIndex]?.group === group.id
+      ) {
+        groupOf.push(groups.length);
+        controlIndex += 1;
+      }
+      groups.push({
+        declaration: group,
+        element,
+        row: rows.length - 1,
+        start,
+        end: controlIndex,
+      });
+    }
+    setLayoutStyle(this.#element, { position: "relative" });
+    this.#layout = {
+      declaration,
+      rows,
+      groups,
+      groupOf,
+      more: undefined,
+      popup: undefined,
+      popupId: undefined,
+      overflow: new Set(),
+      open: false,
+      widths: groups.map(() => 0),
+      moreWidth: undefined,
+      lastAvailable: undefined,
+      observer: undefined,
+      focusTimer: undefined,
+    };
+    return groups.map((group) => group.element);
+  }
+
+  #installOverflowControls(): void {
+    const layout = this.#layout;
+    if (layout === undefined || layout.declaration.mode !== "overflow") return;
+    const label = layout.declaration.overflowLabel;
+    const more = nativeCreateHtmlElement(this.#ownerDocument, "button");
+    nativeSetAttribute(more, "type", "button");
+    nativeReplaceChildren(more, label);
+    nativeSetAttribute(more, "aria-label", label);
+    nativeSetAttribute(more, "aria-expanded", "false");
+    nativeSetAttribute(more, "tabindex", "-1");
+    nativeSetAttribute(more, "data-breditor-toolbar-more", "");
+    setLayoutStyle(more, { flex: "none" });
+    setShown(more, false);
+    const popup = nativeCreateHtmlElement(this.#ownerDocument, "div");
+    const popupId = nextAvailableOverflowId(nativeTreeRoot(this.#host));
+    nativeSetAttribute(popup, "id", popupId);
+    nativeSetAttribute(popup, "role", "group");
+    nativeSetAttribute(popup, "aria-label", label);
+    nativeSetAttribute(popup, "data-breditor-toolbar-overflow", "");
+    nativeSetAttribute(more, "aria-controls", popupId);
+    setLayoutStyle(popup, {
+      position: "absolute",
+      top: "100%",
+      "inset-inline-end": "0",
+      "z-index": "1",
+      "flex-direction": "column",
+      "align-items": "flex-start",
+      "max-width": "100%",
+      "box-sizing": "border-box",
+    });
+    setShown(popup, false, "flex");
+    nativeAppendChild(layout.rows[layout.rows.length - 1]!, more);
+    nativeAppendChild(this.#element, popup);
+    Object.assign(layout, { more, popup, popupId });
+    nativeAddEventListener(more, "pointerdown", this.#onMorePointerDown);
+    nativeAddEventListener(more, "mousedown", this.#onMorePointerDown);
+    nativeAddEventListener(more, "focus", this.#onMoreFocus);
+    nativeAddEventListener(more, "keydown", this.#onMoreKeyDown);
+    nativeAddEventListener(more, "click", this.#onMoreClick);
+    nativeAddEventListener(this.#ownerDocument, "pointerdown", this.#onDocumentPointerDown);
+    nativeAddEventListener(this.#host, "focusout", this.#onHostFocusOut);
+  }
+
+  /** Current layout arrangement, or `undefined` without a manifest layout. */
+  get layoutState():
+    | Readonly<{
+        mode: "overflow" | "wrap";
+        rows: readonly (readonly string[])[];
+        overflow: readonly string[];
+        open: boolean;
+      }>
+    | undefined {
+    const layout = this.#layout;
+    if (layout === undefined) return undefined;
+    const rows = layout.rows.map((_, row) =>
+      Object.freeze(
+        layout.groups
+          .filter(
+            (group, index) => group.row === row && !layout.overflow.has(index),
+          )
+          .map((group) => group.declaration.id),
+      ),
+    );
+    return Object.freeze({
+      mode: layout.declaration.mode,
+      rows: Object.freeze(rows),
+      overflow: Object.freeze(
+        layout.groups
+          .filter((_, index) => layout.overflow.has(index))
+          .map((group) => group.declaration.id),
+      ),
+      open: layout.open,
+    });
+  }
+
+  #startLayout(): void {
+    const layout = this.#layout;
+    if (layout === undefined || layout.declaration.mode !== "overflow") return;
+    const view = nativeDocumentDefaultView(this.#ownerDocument);
+    const Observer = view?.ResizeObserver;
+    if (typeof Observer === "function") {
+      layout.observer = new Observer(this.#onResize);
+      layout.observer.observe(this.#element);
+    } else if (view !== null && view !== undefined) {
+      nativeAddEventListener(view, "resize", this.#onWindowResize);
+    }
+    this.#arrange(true);
+  }
+
+  readonly #onResize = (): void => {
+    this.#guardEvent(() => this.#arrange(false));
+  };
+
+  readonly #onWindowResize = (): void => {
+    this.#guardEvent(() => this.#arrange(false));
+  };
+
+  /**
+   * One measurement pass: reads the row's content width, the gap and the
+   * natural width of every visible group (overflowed groups keep their last
+   * measured width), then applies the pure arrangement only when it differs.
+   * Applying never changes the root's inline size, so the observer settles.
+   */
+  #arrange(force: boolean): void {
+    const layout = this.#layout;
+    if (layout === undefined || layout.declaration.mode !== "overflow") return;
+    if (this.#state !== "live") return;
+    const view = nativeDocumentDefaultView(this.#ownerDocument);
+    const firstRow = layout.rows[0];
+    if (view === null || view === undefined || firstRow === undefined) return;
+    // A toolbar that is not rendered (display: none) has nothing to measure.
+    if (firstRow.getClientRects().length === 0) return;
+    const style = view.getComputedStyle(firstRow);
+    const available =
+      firstRow.clientWidth -
+      cssPixels(style.paddingLeft) -
+      cssPixels(style.paddingRight);
+    if (!force && layout.lastAvailable === available) return;
+    layout.lastAvailable = available;
+    const gap = cssPixels(style.columnGap);
+    layout.groups.forEach((group, index) => {
+      if (!layout.overflow.has(index)) {
+        layout.widths[index] = group.element.getBoundingClientRect().width;
+      }
+    });
+    const more = layout.more;
+    if (more !== undefined) {
+      if (layout.overflow.size > 0) {
+        layout.moreWidth = more.getBoundingClientRect().width;
+      } else if (layout.moreWidth === undefined || layout.moreWidth === 0) {
+        setShown(more, true);
+        layout.moreWidth = more.getBoundingClientRect().width;
+        setShown(more, false);
+      }
+    }
+    const arrangement = computeToolbarOverflow({
+      groups: layout.groups.map((group, index) => ({
+        id: group.declaration.id,
+        row: group.row,
+        priority: group.declaration.priority,
+        width: layout.widths[index] ?? 0,
+      })),
+      available,
+      gap,
+      moreWidth: layout.moreWidth ?? 0,
+    });
+    const next = new Set<number>();
+    for (const id of arrangement.overflow) {
+      const index = layout.groups.findIndex(
+        (group) => group.declaration.id === id,
+      );
+      if (index !== -1) next.add(index);
+    }
+    if (
+      next.size === layout.overflow.size &&
+      [...next].every((index) => layout.overflow.has(index))
+    ) {
+      return;
+    }
+    this.#applyOverflow(next);
+  }
+
+  #applyOverflow(next: ReadonlySet<number>): void {
+    const layout = this.#layout;
+    if (layout === undefined) return;
+    const active = nativeTreeRootActiveElement(nativeTreeRoot(this.#element));
+    const focusedIndex = this.#buttons.findIndex(
+      (record) => record.button === active,
+    );
+    const moreFocused = layout.more !== undefined && active === layout.more;
+    if (layout.open) this.#closeOverflow(false);
+    // Forms launched from a control that is about to move into the closed
+    // menu close first, so a later focus restore never targets a hidden button.
+    this.#buttons.forEach((record, index) => {
+      const group = layout.groupOf[index];
+      if (
+        group !== undefined &&
+        next.has(group) &&
+        !layout.overflow.has(group) &&
+        record.form?.isOpen === true
+      ) {
+        record.form.close(false, true);
+      }
+    });
+    layout.overflow = next;
+    layout.rows.forEach((row, rowIndex) => {
+      const children: Node[] = layout.groups
+        .filter((group, index) => group.row === rowIndex && !next.has(index))
+        .map((group) => group.element);
+      if (rowIndex === layout.rows.length - 1 && layout.more !== undefined) {
+        children.push(layout.more);
+      }
+      replaceChildrenIfChanged(row, children);
+    });
+    if (layout.popup !== undefined) {
+      replaceChildrenIfChanged(
+        layout.popup,
+        layout.groups
+          .filter((_, index) => next.has(index))
+          .map((group) => group.element),
+      );
+    }
+    if (layout.more !== undefined) setShown(layout.more, next.size > 0);
+    if (this.#moreActive && next.size === 0) this.#moreActive = false;
+    if (!this.#moreActive && this.#isOverflowed(this.#activeIndex)) {
+      this.#moreActive = true;
+    }
+    this.#writeTabStops();
+    // Moving nodes blurs them. Focus that was on a control that stayed in a row
+    // returns to it; focus on a control that left for the menu, or on a "More"
+    // button that disappeared, moves to the current roving stop.
+    if (focusedIndex !== -1 || moreFocused) {
+      if (focusedIndex !== -1 && !this.#isOverflowed(focusedIndex)) {
+        this.#focusElement(this.#buttons[focusedIndex]!.button);
+      } else {
+        this.#focusRovingStop();
+      }
+    }
+  }
+
+  #isOverflowed(index: number): boolean {
+    const layout = this.#layout;
+    if (layout === undefined) return false;
+    const group = layout.groupOf[index];
+    return group !== undefined && layout.overflow.has(group);
+  }
+
+  #writeTabStops(): void {
+    for (let candidate = 0; candidate < this.#buttons.length; candidate += 1) {
+      const button = this.#buttons[candidate]?.button;
+      if (button !== undefined) {
+        nativeSetAttribute(
+          button,
+          "tabindex",
+          !this.#moreActive && candidate === this.#activeIndex ? "0" : "-1",
+        );
+      }
+    }
+    const more = this.#layout?.more;
+    if (more !== undefined) {
+      nativeSetAttribute(more, "tabindex", this.#moreActive ? "0" : "-1");
+    }
+  }
+
+  #focusElement(element: HTMLElement): void {
+    if (this.#state !== "live") return;
+    if (!nativeContainsNode(this.#element, element)) {
+      this.#fault();
+      return;
+    }
+    nativeFocusHtmlElement(element, PREVENT_SCROLL_FOCUS_OPTIONS);
+    if (nativeTreeRootActiveElement(nativeTreeRoot(element)) !== element) {
+      this.#fault();
+    }
+  }
+
+  #focusRovingStop(): void {
+    const more = this.#layout?.more;
+    if (this.#moreActive && more !== undefined) {
+      this.#focusElement(more);
+      return;
+    }
+    const button = this.#buttons[this.#activeIndex]?.button;
+    if (button !== undefined) this.#focusElement(button);
+  }
+
+  /** Top-level roving order: visible controls, then "More" when shown. */
+  #topLevelStops(): (number | "more")[] {
+    const stops: (number | "more")[] = [];
+    for (let index = 0; index < this.#buttons.length; index += 1) {
+      if (!this.#isOverflowed(index)) stops.push(index);
+    }
+    if ((this.#layout?.overflow.size ?? 0) > 0) stops.push("more");
+    return stops;
+  }
+
+  #overflowStops(): number[] {
+    const stops: number[] = [];
+    for (let index = 0; index < this.#buttons.length; index += 1) {
+      if (this.#isOverflowed(index)) stops.push(index);
+    }
+    return stops;
+  }
+
+  #moveToStop(stop: number | "more"): void {
+    if (stop === "more") {
+      this.#moreActive = true;
+      this.#writeTabStops();
+      const more = this.#layout?.more;
+      if (more !== undefined) this.#focusElement(more);
+      return;
+    }
+    this.#setActiveIndex(stop, true);
+  }
+
+  #isRightToLeft(): boolean {
+    try {
+      const view = nativeDocumentDefaultView(this.#ownerDocument);
+      return view?.getComputedStyle(this.#element).direction === "rtl";
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * WAI-ARIA toolbar keys for a laid-out toolbar. Returns false for keys it
+   * does not own, which then keep their native behavior.
+   */
+  #handleLayoutKey(current: number | "more", key: string): boolean {
+    const layout = this.#layout;
+    if (layout === undefined) return false;
+    const rtl = this.#isRightToLeft();
+    const forward = rtl ? "ArrowLeft" : "ArrowRight";
+    const backward = rtl ? "ArrowRight" : "ArrowLeft";
+    if (current !== "more" && this.#isOverflowed(current)) {
+      const stops = this.#overflowStops();
+      const position = stops.indexOf(current);
+      let target: number | undefined;
+      if (key === "ArrowDown" || key === forward) {
+        target = stops[(position + 1) % stops.length];
+      } else if (key === "ArrowUp" || key === backward) {
+        target = stops[(position - 1 + stops.length) % stops.length];
+      } else if (key === "Home") {
+        target = stops[0];
+      } else if (key === "End") {
+        target = stops[stops.length - 1];
+      } else if (key === "Escape") {
+        this.#closeOverflow(true);
+        return true;
+      } else {
+        return false;
+      }
+      if (target !== undefined) {
+        this.#focusElement(this.#buttons[target]!.button);
+      }
+      return true;
+    }
+    if (current === "more") {
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        this.#openOverflow();
+        const stops = this.#overflowStops();
+        const target =
+          key === "ArrowDown" ? stops[0] : stops[stops.length - 1];
+        if (target !== undefined) {
+          this.#focusElement(this.#buttons[target]!.button);
+        }
+        return true;
+      }
+      if (key === "Escape" && layout.open) {
+        this.#closeOverflow(true);
+        return true;
+      }
+    }
+    const stops = this.#topLevelStops();
+    const position = stops.indexOf(current);
+    let target: number | "more" | undefined;
+    if (key === forward || (current !== "more" && key === "ArrowDown")) {
+      target = stops[(position + 1) % stops.length];
+    } else if (key === backward || (current !== "more" && key === "ArrowUp")) {
+      target = stops[(position - 1 + stops.length) % stops.length];
+    } else if (key === "Home") {
+      target = stops[0];
+    } else if (key === "End") {
+      target = stops[stops.length - 1];
+    } else {
+      return false;
+    }
+    if (layout.open) this.#closeOverflow(false);
+    if (target !== undefined) this.#moveToStop(target);
+    return true;
+  }
+
+  #openOverflow(): void {
+    const layout = this.#layout;
+    if (
+      layout?.popup === undefined ||
+      layout.more === undefined ||
+      layout.open ||
+      layout.overflow.size === 0
+    ) {
+      return;
+    }
+    layout.open = true;
+    setShown(layout.popup, true, "flex");
+    nativeSetAttribute(layout.more, "aria-expanded", "true");
+  }
+
+  #closeOverflow(focusMore: boolean): void {
+    const layout = this.#layout;
+    if (layout?.popup === undefined || layout.more === undefined) return;
+    if (layout.open) {
+      this.#buttons.forEach((record, index) => {
+        if (this.#isOverflowed(index) && record.form?.isOpen === true) {
+          record.form.close(false, true);
+        }
+      });
+    }
+    layout.open = false;
+    setShown(layout.popup, false, "flex");
+    nativeSetAttribute(layout.more, "aria-expanded", "false");
+    if (focusMore && layout.overflow.size > 0) {
+      this.#moreActive = true;
+      this.#writeTabStops();
+      this.#focusElement(layout.more);
+    }
+  }
+
+  readonly #onMorePointerDown = (event: Event): void => {
+    this.#guardEvent(() => {
+      const snapshot = readDomMouseEvent(event);
+      if (
+        snapshot === null ||
+        snapshot.button !== 0 ||
+        snapshot.base.defaultPrevented
+      ) {
+        return;
+      }
+      if (!preventDomEventDefault(event).ok) this.#fault();
+    });
+  };
+
+  readonly #onMoreFocus = (): void => {
+    this.#guardEvent(() => {
+      this.#moreActive = true;
+      this.#writeTabStops();
+    });
+  };
+
+  readonly #onMoreKeyDown = (event: KeyboardEvent): void => {
+    this.#guardEvent(() => {
+      const base = readDomEventBase(event);
+      const key = readDomKeyboardEvent(event);
+      if (
+        base?.type !== "keydown" ||
+        key === null ||
+        base.defaultPrevented ||
+        key.altKey ||
+        key.ctrlKey ||
+        key.metaKey ||
+        key.shiftKey
+      ) {
+        return;
+      }
+      if (this.#handleLayoutKey("more", key.key)) {
+        if (!preventDomEventDefault(event).ok) this.#fault();
+      }
+    });
+  };
+
+  readonly #onMoreClick = (event: MouseEvent): void => {
+    this.#guardEvent(() => {
+      const layout = this.#layout;
+      const snapshot = readDomMouseEvent(event);
+      if (layout?.more === undefined || snapshot?.base.type !== "click") return;
+      if (!preventDomEventDefault(event).ok) {
+        this.#fault();
+        return;
+      }
+      if (layout.open) {
+        this.#closeOverflow(false);
+        return;
+      }
+      // A keyboard activation (the button has focus) moves into the menu; a
+      // pointer activation leaves focus, and the editor selection, in place.
+      const keyboard =
+        nativeTreeRootActiveElement(nativeTreeRoot(layout.more)) ===
+        layout.more;
+      this.#openOverflow();
+      const first = this.#overflowStops()[0];
+      if (keyboard && first !== undefined) {
+        this.#focusElement(this.#buttons[first]!.button);
+      }
+    });
+  };
+
+  #insideToolbarOrForms(node: unknown): boolean {
+    if (typeof node !== "object" || node === null) return false;
+    try {
+      if (nativeContainsNode(this.#element, node as Node)) return true;
+      return this.#forms.some((form) =>
+        nativeContainsNode(form.panel, node as Node),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  readonly #onDocumentPointerDown = (event: Event): void => {
+    this.#guardEvent(() => {
+      if (this.#layout?.open !== true) return;
+      const target = readDomEventBase(event)?.target;
+      if (!this.#insideToolbarOrForms(target)) this.#closeOverflow(false);
+    });
+  };
+
+  readonly #onHostFocusOut = (): void => {
+    const layout = this.#layout;
+    const view = nativeDocumentDefaultView(this.#ownerDocument);
+    if (layout === undefined || !layout.open || view === null || view === undefined) {
+      return;
+    }
+    // Focus lands after focusout (and microtasks run between listeners), so
+    // check on the next task whether it left the toolbar and its forms.
+    if (layout.focusTimer !== undefined) view.clearTimeout(layout.focusTimer);
+    layout.focusTimer = view.setTimeout(() => {
+      layout.focusTimer = undefined;
+      this.#guardEvent(() => {
+        if (!layout.open) return;
+        const active = nativeTreeRootActiveElement(
+          nativeTreeRoot(this.#element),
+        );
+        if (!this.#insideToolbarOrForms(active)) this.#closeOverflow(false);
+      });
+    }, 0);
+  };
+
+  #validLayoutDom(rootChildren: readonly ChildNode[]): boolean {
+    const layout = this.#layout;
+    if (layout === undefined) return false;
+    const expectedRoot: Node[] = [...layout.rows];
+    if (layout.popup !== undefined) expectedRoot.push(layout.popup);
+    if (
+      nativeAttributeNames(this.#element).length !== 5 ||
+      !sameNodes(rootChildren, expectedRoot)
+    ) {
+      return false;
+    }
+    const rowsValid = layout.rows.every((row, rowIndex) => {
+      const expected: Node[] = layout.groups
+        .filter(
+          (group, index) =>
+            group.row === rowIndex && !layout.overflow.has(index),
+        )
+        .map((group) => group.element);
+      if (rowIndex === layout.rows.length - 1 && layout.more !== undefined) {
+        expected.push(layout.more);
+      }
+      return (
+        nativeHasAttribute(row, "data-breditor-toolbar-row") &&
+        sameNodes(nativeChildNodes(row), expected)
+      );
+    });
+    const groupsValid = layout.groups.every(
+      (group, index) =>
+        nativeParentElement(group.element) ===
+          (layout.overflow.has(index)
+            ? layout.popup
+            : layout.rows[group.row]) &&
+        nativeGetAttribute(group.element, "role") === "group" &&
+        nativeGetAttribute(group.element, "aria-label") ===
+          group.declaration.label &&
+        nativeGetAttribute(group.element, "data-breditor-toolbar-group") ===
+          group.declaration.id &&
+        sameNodes(
+          nativeChildNodes(group.element),
+          this.#buttons
+            .slice(group.start, group.end)
+            .map((record) => record.button),
+        ),
+    );
+    const more = layout.more;
+    const popup = layout.popup;
+    const popupId = layout.popupId;
+    const overflowValid =
+      more === undefined || popup === undefined || popupId === undefined
+        ? layout.declaration.mode === "wrap"
+        : nativeGetAttribute(more, "aria-expanded") ===
+            (layout.open ? "true" : "false") &&
+          nativeGetAttribute(more, "aria-controls") === popupId &&
+          nativeGetAttribute(more, "tabindex") ===
+            (this.#moreActive ? "0" : "-1") &&
+          nativeHasAttribute(more, "hidden") === (layout.overflow.size === 0) &&
+          nativeHasAttribute(popup, "hidden") === !layout.open &&
+          nativeGetAttribute(popup, "id") === popupId &&
+          nativeTreeRootGetElementById(nativeTreeRoot(popup), popupId) ===
+            popup;
+    return rowsValid && groupsValid && overflowValid;
+  }
+
+  #disposeLayout(): void {
+    const layout = this.#layout;
+    if (layout === undefined) return;
+    bestEffort(() => layout.observer?.disconnect());
+    layout.observer = undefined;
+    const view = nativeDocumentDefaultView(this.#ownerDocument);
+    if (view !== null && view !== undefined) {
+      bestEffort(() =>
+        nativeRemoveEventListener(view, "resize", this.#onWindowResize),
+      );
+      const timer = layout.focusTimer;
+      if (timer !== undefined) bestEffort(() => view.clearTimeout(timer));
+    }
+    layout.focusTimer = undefined;
+    bestEffort(() =>
+      nativeRemoveEventListener(
+        this.#ownerDocument,
+        "pointerdown",
+        this.#onDocumentPointerDown,
+      ),
+    );
+    bestEffort(() =>
+      nativeRemoveEventListener(this.#host, "focusout", this.#onHostFocusOut),
+    );
+    const more = layout.more;
+    if (more !== undefined) {
+      bestEffort(() =>
+        nativeRemoveEventListener(more, "pointerdown", this.#onMorePointerDown),
+      );
+      bestEffort(() =>
+        nativeRemoveEventListener(more, "mousedown", this.#onMorePointerDown),
+      );
+      bestEffort(() =>
+        nativeRemoveEventListener(more, "focus", this.#onMoreFocus),
+      );
+      bestEffort(() =>
+        nativeRemoveEventListener(more, "keydown", this.#onMoreKeyDown),
+      );
+      bestEffort(() =>
+        nativeRemoveEventListener(more, "click", this.#onMoreClick),
+      );
     }
   }
 
@@ -925,6 +1683,12 @@ export class BreditorToolbar {
     ) {
       return;
     }
+    if (this.#layout !== undefined) {
+      if (this.#handleLayoutKey(index, key.key)) {
+        if (!preventDomEventDefault(event).ok) this.#fault();
+      }
+      return;
+    }
     let next: number | undefined;
     switch (key.key) {
       case "ArrowRight":
@@ -953,21 +1717,19 @@ export class BreditorToolbar {
 
   #setActiveIndex(index: number, focus: boolean): void {
     if (index < 0 || index >= this.#buttons.length) return;
-    this.#activeIndex = index;
-    for (let candidate = 0; candidate < this.#buttons.length; candidate += 1) {
-      const button = this.#buttons[candidate]?.button;
-      if (button !== undefined) {
-        nativeSetAttribute(
-          button,
-          "tabindex",
-          candidate === this.#activeIndex ? "0" : "-1",
-        );
-      }
+    // A control inside the overflow menu keeps the "More" button as the
+    // toolbar's single tab stop.
+    if (this.#isOverflowed(index)) {
+      this.#moreActive = true;
+    } else {
+      this.#activeIndex = index;
+      this.#moreActive = false;
     }
+    this.#writeTabStops();
     if (focus && this.#state === "live") {
       const button = this.#buttons[index]?.button;
       if (button === undefined) return;
-      if (!isMountedToolbarButton(button, this.#element)) {
+      if (!isMountedToolbarButton(button, this.#buttonParent(index))) {
         this.#fault();
         return;
       }
@@ -996,9 +1758,10 @@ export class BreditorToolbar {
       this.#fault();
       return;
     }
+    const recordIndex = this.#buttons.indexOf(record);
     if (
       this.#state !== "live" ||
-      !isMountedToolbarButton(record.button, this.#element)
+      !isMountedToolbarButton(record.button, this.#buttonParent(recordIndex))
     ) {
       return;
     }
@@ -1033,8 +1796,16 @@ export class BreditorToolbar {
         this.#fault();
         return;
       }
+      if (this.#isOverflowed(recordIndex) && this.#state === "live") {
+        // A command run from the overflow menu closes it; keyboard focus
+        // returns to "More", the toolbar's tab stop.
+        this.#closeOverflow(restoreToolbarFocus);
+        return;
+      }
       if (restoreToolbarFocus && this.#state === "live") {
-        if (!isMountedToolbarButton(record.button, this.#element)) {
+        if (
+          !isMountedToolbarButton(record.button, this.#buttonParent(recordIndex))
+        ) {
           this.#fault();
           return;
         }
@@ -1124,6 +1895,7 @@ export class BreditorToolbar {
     if (this.#state !== "live") return;
     this.#state = "faulted";
     this.#releaseSubscription();
+    bestEffort(() => this.#disposeLayout());
     for (const record of this.#buttons) {
       record.enabled = false;
       if (record.form !== undefined) {
@@ -1151,6 +1923,7 @@ export class BreditorToolbar {
   }
 
   #disposeInstalledDom(): void {
+    this.#disposeLayout();
     for (const form of this.#forms) bestEffort(() => form.dispose());
     this.#forms.splice(0, this.#forms.length);
     for (const record of this.#buttons) {
@@ -1212,8 +1985,7 @@ function isCanonicalToolbarButton(
   record: ButtonRecord,
   toolbarRoot: HTMLElement,
   ownerDocument: Document,
-  index: number,
-  activeIndex: number,
+  tabStop: boolean,
 ): boolean {
   const { button, declaration } = record;
   const facts = nativeHtmlHostFacts(button);
@@ -1245,8 +2017,7 @@ function isCanonicalToolbarButton(
     nativeGetAttribute(button, "aria-label") === declaration.label &&
     nativeGetAttribute(button, "aria-disabled") ===
       (record.enabled ? "false" : "true") &&
-    nativeGetAttribute(button, "tabindex") ===
-      (index === activeIndex ? "0" : "-1") &&
+    nativeGetAttribute(button, "tabindex") === (tabStop ? "0" : "-1") &&
     nativeGetAttribute(button, "data-breditor-state-id") ===
       declaration.stateId &&
     (record.keyShortcuts === undefined
@@ -1275,6 +2046,64 @@ function isCanonicalToolbarButton(
         !nativeHasAttribute(button, "aria-controls") &&
         !nativeHasAttribute(button, "aria-expanded"))
   );
+}
+
+/** Applies layout-critical CSS through CSSOM, which `style-src` does not govern. */
+function setLayoutStyle(
+  element: HTMLElement,
+  properties: Readonly<Record<string, string>>,
+): void {
+  for (const [name, value] of Object.entries(properties)) {
+    element.style.setProperty(name, value);
+  }
+}
+
+/**
+ * Shows or hides a layout element. The inline `display` keeps host CSS such
+ * as `button { display: inline-flex }` from overriding the `hidden` attribute.
+ */
+function setShown(element: HTMLElement, shown: boolean, display = ""): void {
+  if (shown) {
+    nativeRemoveAttribute(element, "hidden");
+    if (display === "") element.style.removeProperty("display");
+    else element.style.setProperty("display", display);
+  } else {
+    nativeSetAttribute(element, "hidden", "");
+    element.style.setProperty("display", "none");
+  }
+}
+
+function cssPixels(value: string): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function sameNodes(actual: readonly Node[], expected: readonly Node[]): boolean {
+  return (
+    actual.length === expected.length &&
+    actual.every((node, index) => node === expected[index])
+  );
+}
+
+/** Rewrites children only when they differ: moving a node blurs it. */
+function replaceChildrenIfChanged(
+  parent: HTMLElement,
+  children: readonly Node[],
+): void {
+  if (sameNodes(nativeChildNodes(parent), children)) return;
+  nativeReplaceChildren(parent, ...children);
+}
+
+function nextAvailableOverflowId(treeRoot: Document | ShadowRoot): string {
+  for (let attempt = 0; attempt < 1_024; attempt += 1) {
+    if (nextOverflowIdentity >= Number.MAX_SAFE_INTEGER) {
+      nextOverflowIdentity = 1;
+    }
+    const id = `breditor-toolbar-overflow-${nextOverflowIdentity}`;
+    nextOverflowIdentity += 1;
+    if (nativeTreeRootGetElementById(treeRoot, id) === null) return id;
+  }
+  throw new RangeError("toolbar overflow identity capacity is exhausted");
 }
 
 function toolbarButtonHasFocus(button: HTMLButtonElement): boolean {
