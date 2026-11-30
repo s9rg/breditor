@@ -393,6 +393,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"فاصل صفحة",
  printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
+ footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
  tableScrollRight:"تمرير الجدول {number} إلى اليمين",
@@ -696,6 +697,8 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"إزالة العنصر"},
  "ruby":{label:"روبي",mixedHint:"روبي مختلط: يعيّن التطبيق قراءة واحدة على التحديد بأكمله.",fields:{annotation:{label:"نص روبي"}}},
  "remove-ruby":{label:"إزالة روبي"},
+ "footnote":{label:"حاشية سفلية",fields:{text:{label:"نص الحاشية"}}},
+ "remove-footnote":{label:"إزالة الحاشية"},
  "image-url":{label:"صورة من عنوان URL",fields:{url:{label:"عنوان الصورة"},presentation:{label:"وصف الصورة",options:{description:"صِف الصورة",decorative:"زخرفية (بلا وصف)"}},alt:{label:"النص البديل"}}},
 };
 
@@ -714,6 +717,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "details":{label:"قسم قابل للطي",keywords:["تفاصيل","ملخص","طي","توسيع","إظهار وإخفاء","details"]},
  "page-break":{label:"فاصل صفحة",keywords:["صفحة","فاصل","طباعة","صفحة جديدة","page break"]},
  "image-url":{label:"صورة من عنوان URL",keywords:["صورة", "رابط", "عنوان", "ويب", "url", "image"]},
+ "footnote":{label:"حاشية سفلية",keywords:["حاشية", "هامش", "مرجع", "اقتباس", "footnote"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

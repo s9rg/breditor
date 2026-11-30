@@ -6,7 +6,7 @@
 import {ConversionFailure} from "./budget.js";
 import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {collectImageBindings,documentRoot,docxLimits,DocxWriter,esc,LossLedger,type DocxImageBinding,type DocxLoss} from "./docx/convert.js";
-import {appXml,contentTypes,coreXml,documentRels,documentXml,docxContentType,numberingXml,packageRels,pageMargin,pageSizes,settingsXml,stylesXml} from "./docx/parts.js";
+import {appXml,contentTypes,coreXml,documentRels,documentXml,docxContentType,footnotesXml,numberingXml,packageRels,pageMargin,pageSizes,settingsXml,stylesXml} from "./docx/parts.js";
 import {zipStore,type ZipEntry} from "./docx/zip.js";
 import {ContentsCollector,docxContentsLimits,resolveContents,type DocxContentsOptions,type ResolvedContents} from "./docx/contents.js";
 export type {DocxImageBinding,DocxLoss,DocxLossCode} from "./docx/convert.js";
@@ -72,15 +72,17 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
     const encoder=new TextEncoder(),xml=(name:string,text:string):ZipEntry=>({name,data:encoder.encode(text)});
     const extensions=new Map<string,string>();for(const m of writer.media)extensions.set(m.image.extension,m.image.contentType);
     const titleXml=title!==undefined?esc(title.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"")):undefined;
+    const footnotes=writer.footnotes.length>0;
     const entries:ZipEntry[]=[
-      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})))),
+      xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes)),
       xml("_rels/.rels",packageRels),
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
       xml("word/document.xml",documentXml(body,page)),
       xml("word/styles.xml",stylesXml(lang,contents!==undefined)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),
-      xml("word/settings.xml",settingsXml(resolved?.updateFields===true)),
+      xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes)),
+      ...(footnotes?[xml("word/footnotes.xml",footnotesXml(writer.footnoteBodies()))]:[]),
       xml("word/_rels/document.xml.rels",documentRels(writer.rels)),
       ...writer.media.map(m=>({name:`word/media/${m.name}`,data:m.data})),
     ];

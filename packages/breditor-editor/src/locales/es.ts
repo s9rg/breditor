@@ -392,6 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Salto de página",
  printPreviewLabel:"Vista previa de impresión: los límites de página son aproximados",
+ footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",
  tableScrollRegion:"Tabla {number}",
  tableScrollLeft:"Desplazar la tabla {number} a la izquierda",
  tableScrollRight:"Desplazar la tabla {number} a la derecha",
@@ -695,6 +696,8 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Quitar elemento"},
  "ruby":{label:"Ruby",mixedHint:"Ruby mixto: al aplicar se establece una sola lectura en toda la selección.",fields:{annotation:{label:"Texto ruby"}}},
  "remove-ruby":{label:"Quitar ruby"},
+ "footnote":{label:"Nota al pie",fields:{text:{label:"Texto de la nota"}}},
+ "remove-footnote":{label:"Quitar nota al pie"},
  "image-url":{label:"Imagen desde URL",fields:{url:{label:"Dirección de la imagen"},presentation:{label:"Descripción de la imagen",options:{description:"Describir la imagen",decorative:"Decorativa (sin descripción)"}},alt:{label:"Texto alternativo"}}},
 };
 
@@ -713,6 +716,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "details":{label:"Sección contraíble",keywords:["detalles","resumen","contraer","desplegable","plegable","details"]},
  "page-break":{label:"Salto de página",keywords:["pagina","página","salto","imprimir","nueva pagina","nueva página"]},
  "image-url":{label:"Imagen desde URL",keywords:["imagen", "foto", "url", "web", "enlace", "direccion", "dirección"]},
+ "footnote":{label:"Nota al pie",keywords:["nota", "nota al pie", "referencia", "cita", "footnote"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

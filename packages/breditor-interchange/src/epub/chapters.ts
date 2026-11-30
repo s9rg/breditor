@@ -58,7 +58,8 @@ export function renderFlow(chapters:readonly Node[][],budget:Budget,bookmarks:bo
       }
       return html;
     });
-    const body=htmlToXhtml(parts.join(""));
+    // Opt-in footnotes: each content document lists its own notes (numbered from 1) after its content.
+    const body=htmlToXhtml(parts.join("")+writer.notesSection());
     for(const id of anchorIds(body))if(!anchors.has(id))anchors.set(id,file);
     rendered.push({file,body});
   });

@@ -392,6 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Розрив сторінки",
  printPreviewLabel:"Попередній перегляд друку: межі сторінок приблизні",
+ footnotesLabel:"Виноски",footnoteReferenceLabel:"Виноска {number}",footnoteBackLabel:"Повернутися до посилання {number}",footnoteSelected:"Виноску {number} виділено; натисніть ще раз, щоб видалити її",footnoteDeleted:"Виноску {number} видалено",footnotesDeleted:"Видалено виносок: {count}",
  tableScrollRegion:"Таблиця {number}",
  tableScrollLeft:"Прокрутити таблицю {number} ліворуч",
  tableScrollRight:"Прокрутити таблицю {number} праворуч",
@@ -695,6 +696,8 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Видалити об'єкт"},
  "ruby":{label:"Рубі",mixedHint:"Різні рубі: застосування встановить одне читання для всього виділення.",fields:{annotation:{label:"Текст рубі"}}},
  "remove-ruby":{label:"Вилучити рубі"},
+ "footnote":{label:"Виноска",fields:{text:{label:"Текст виноски"}}},
+ "remove-footnote":{label:"Вилучити виноску"},
  "image-url":{label:"Зображення за URL",fields:{url:{label:"Адреса зображення"},presentation:{label:"Опис зображення",options:{description:"Описати зображення",decorative:"Декоративне (без опису)"}},alt:{label:"Альтернативний текст"}}},
 };
 
@@ -713,6 +716,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "details":{label:"Розгортуваний розділ",keywords:["розділ","згорнути","розгорнути","спойлер","details"]},
  "page-break":{label:"Розрив сторінки",keywords:["сторінка","розрив","друк","нова сторінка"]},
  "image-url":{label:"Зображення за URL",keywords:["зображення", "фото", "картинка", "url", "веб", "посилання", "адреса"]},
+ "footnote":{label:"Виноска",keywords:["виноска", "примітка", "посилання", "цитата", "footnote"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

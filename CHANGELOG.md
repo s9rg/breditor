@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add opt-in **footnotes** as a first-party typed inline extension
+  (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
+  and fingerprints are unchanged, and a profile with the extension has its own
+  fingerprint (`footnoteProfileBootstrapJsonV4`, `footnoteSchemaFingerprintV4`,
+  `footnoteSharedProfileConfigurationV4`). A reference is a format on one anchor
+  grapheme that carries a plain-text note (1–4096 bytes). Numbers are derived in
+  document order, and deleting the anchor deletes the note. **Footnote** /
+  **Remove footnote** controls (`footnoteToolbarControls`,
+  `sharedFootnoteToolbarControls`) and a **Footnote** slash item make each insert,
+  edit or remove one Undo step, locally and in shared editors. Live and static
+  rendering show accessible linked markers and a notes list with back-links. HTML
+  export writes `<sup><a>` plus a notes section, and HTML import reads Breditor,
+  Pandoc, markdown-it-footnote and GitHub markup. Markdown uses GFM `[^N]`
+  references and definitions, DOCX uses `w:footnoteReference` and
+  `word/footnotes.xml`, and EPUB lists the notes of each content document. Rich
+  note bodies and endnotes are recorded as future work. New chrome strings are
+  translated in every shipped catalog. See [docs/FOOTNOTES.md](docs/FOOTNOTES.md).
+
 - Add opt-in **emoji input** for local and shared rich editors: a `:` autocomplete
   menu (`mountEmojiSuggestions`; one guarded text replacement and one Undo step),
   the `emoji-shortcode-v1` rule (`mountEmojiShortcodes`; `:tada:` → 🎉, one Undo

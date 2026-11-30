@@ -56,7 +56,9 @@ const ui: RichUiOptions = {
   option an admitted control does not have rejects. Single-value controls
   (`type: "text" | "number"`) take only `label`. Hosts that build their own
   controls pass their own labels instead. The opt-in ruby controls are `ruby`
-  (field `annotation`) and `remove-ruby` ([RUBY_ANNOTATIONS.md](RUBY_ANNOTATIONS.md)).
+  (field `annotation`) and `remove-ruby` ([RUBY_ANNOTATIONS.md](RUBY_ANNOTATIONS.md)); the opt-in
+  footnote controls are `footnote` (field `text`) and `remove-footnote`, with the
+  `footnote` slash item ([FOOTNOTES.md](FOOTNOTES.md)).
 - `slashItems` relabels the standard slash items (`standardRichSlashPicks` ids)
   with `label`, `description` and `keywords`. Filtering uses the localized label
   and keywords; the stable id still matches, so `"hea"` finds the heading items in

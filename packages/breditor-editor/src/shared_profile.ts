@@ -1,5 +1,5 @@
 import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedRustProfile,type SharedProfileModule} from "@breditor/collaboration";
-import {withRichRubySharedConfigurationV1} from "@breditor/experimental-rich-content/rendering";
+import {withRichRubySharedConfigurationV1,withRichFootnoteSharedConfigurationV1} from "@breditor/experimental-rich-content/rendering";
 import {runtimeLoader,type RuntimeInput} from "./runtime_loader.js";
 
 const load=runtimeLoader(()=>import("@breditor/collaboration/wasm"));
@@ -11,6 +11,9 @@ export const richSharedProfileConfigurationV4:SharedProfileConfigurationV4=Objec
 /** Opt-in ruby (furigana): the stock shared V4 configuration plus the `breditor-ruby/ruby` extension; the same
  * fingerprint as `rubyProfileBootstrapJsonV4` (docs/RUBY_ANNOTATIONS.md). */
 export const rubySharedProfileConfigurationV4:SharedProfileConfigurationV4=Object.freeze(withRichRubySharedConfigurationV1(richSharedProfileConfigurationV4));
+/** Opt-in footnotes: the stock shared V4 configuration plus the `breditor-footnote/footnote` extension; the same
+ * fingerprint as `footnoteProfileBootstrapJsonV4` (docs/FOOTNOTES.md). */
+export const footnoteSharedProfileConfigurationV4:SharedProfileConfigurationV4=Object.freeze(withRichFootnoteSharedConfigurationV1(richSharedProfileConfigurationV4));
 /** Returns the original compiled native factory. Acquire a writer lease before create/join/restore. */
 export async function createSharedProfile(configuration:SharedProfileConfiguration=standardSharedProfileConfiguration,input?:RuntimeInput):Promise<SharedRustProfile>{
  const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfiguration;

@@ -501,7 +501,9 @@ built-in presentation: pass `profileBootstrapJson: rubyProfileBootstrapJsonV4`
 (shared: `configuration: rubySharedProfileConfigurationV4`) and append
 `rubyToolbarControls(core, presentation)` / `sharedRubyToolbarControls(core,
 presentation)` in the `toolbar` factory, whose third argument is the editor's
-inline presentation (see `docs/RUBY_ANNOTATIONS.md`). Ordinary set-format commands still replace complete
+inline presentation (see `docs/RUBY_ANNOTATIONS.md`). Footnotes work the same way:
+`footnoteProfileBootstrapJsonV4` / `footnoteSharedProfileConfigurationV4` with
+`footnoteToolbarControls` / `sharedFootnoteToolbarControls` (see `docs/FOOTNOTES.md`). Ordinary set-format commands still replace complete
 property maps. The separate compound command also accepts an explicit property
 patch. In the Link form, leave one field blank to preserve that field on each
 existing link; enter both fields to replace or create complete links. Partial

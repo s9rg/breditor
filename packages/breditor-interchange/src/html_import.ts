@@ -9,6 +9,7 @@ import {canonicalLanguageTagV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionFormat,mentionFromSpan} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
+import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 /** Attributes consumed by a recognized V4 mention span. */
@@ -28,7 +29,7 @@ const structuralRoles=new Set(["presentation","none","list","listitem"]);
 const flatListAttributes:ReadonlySet<string>=new Set(["data-aria-level","data-aria-posinset","data-listid","aria-setsize"]);
 const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Øüvqnl]$/;
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly textLanguage?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly textLanguage?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 const htmlSpace=/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
@@ -98,6 +99,42 @@ export class HtmlConversion {
   #listStyleConsumed=new WeakSet<HtmlElement>();
   /** V4: `<a name|id>` anchors already adopted or reported, and every adopted bookmark name. */
   #anchors=new WeakSet<HtmlElement>();#bookmarkNames=new Set<string>();
+  /** Opt-in footnotes: note text by target id (`undefined` outside the policy), the dropped notes
+   * containers and the ids a marker referenced. */
+  #notes=new Map<string,string|undefined>();#noteContainers=new WeakSet<HtmlElement>();#usedNotes=new Set<string>();
+  /**
+   * Footnote-capable owners: find standard notes lists (Breditor, Pandoc, markdown-it-footnote, GitHub):
+   * a `section`/`div`/`aside`/`footer`/`ol` with class `footnotes`, role `doc-endnotes`/`doc-footnotes` or
+   * `data-footnotes`. Each `li[id]` inside is one note; its text is whitespace-collapsed without back-links.
+   */
+  collectFootnotes(nodes:readonly HtmlNode[]):void {
+    if(!this.capabilities.footnotes)return;
+    const tokens=(node:HtmlElement,name:string)=>(attribute(node,name)??"").split(/[\t\n\f\r ]+/);
+    const container=(node:HtmlElement)=>["section","div","aside","footer","ol"].includes(node.tagName)&&(tokens(node,"class").includes("footnotes")||["doc-endnotes","doc-footnotes"].includes(attribute(node,"role")??"")||attribute(node,"data-footnotes")!==undefined);
+    const backlink=(node:HtmlElement)=>node.tagName==="a"&&(attribute(node,"href")??"").startsWith("#")&&(attribute(node,"role")==="doc-backlink"||tokens(node,"class").some(c=>c==="footnote-back"||c==="footnote-backref"||c==="data-footnote-backref")||attribute(node,"data-footnote-backref")!==undefined||/^[\u21a9\u2191\ufe0e\s]+$/u.test(plainText(node)));
+    const note=(node:HtmlNode):string=>!isElement(node)?plainText(node):backlink(node)?"":node.tagName==="br"?" ":node.childNodes.map(note).join("")+(["p","div","li","h1","h2","h3","h4","h5","h6"].includes(node.tagName)?" ":"");
+    const items=(node:HtmlElement)=>{for(const child of node.childNodes){if(!isElement(child))continue;const key=child.tagName==="li"?attribute(child,"id"):undefined;if(key){const value=note(child).replace(/[\t\n\f\r ]+/g," ").replace(htmlSpace,"");this.#notes.set(key,isFootnoteText(value)?value:undefined);}else items(child);}};
+    const visit=(node:HtmlNode)=>{if(!isElement(node))return;if(container(node)){this.#noteContainers.add(node);items(node);return;}for(const child of node.childNodes)visit(child);};
+    for(const node of nodes)visit(node);
+  }
+  /** Notes no marker referenced are dropped: one `removed-content` each. */
+  reportUnreferencedFootnotes():void {const unused=[...this.#notes.keys()].filter(key=>!this.#usedNotes.has(key)).length;if(unused)this.b.loss("removed-content",unused);}
+  /** The note id a reference marker points at: `<sup><a href="#id"></a></sup>` or a marked bare `<a>`. */
+  #noteRef(node:HtmlElement):string|undefined {
+    if(!this.#notes.size)return undefined;
+    const target=(a:HtmlElement)=>{const href=attribute(a,"href");return href?.startsWith("#")&&this.#notes.has(href.slice(1))?href.slice(1):undefined;};
+    if(node.tagName==="sup"){const significant=node.childNodes.filter(n=>isElement(n)||plainText(n).trim()!=="");const only=significant[0];return significant.length===1&&only&&isElement(only)&&only.tagName==="a"?target(only):undefined;}
+    if(node.tagName==="a"&&(["doc-noteref"].includes(attribute(node,"role")??"")||(attribute(node,"class")??"").split(/[\t\n\f\r ]+/).includes("footnote-ref")||attribute(node,"data-footnote-ref")!==undefined))return target(node);
+    return undefined;
+  }
+  /** Attach one note to the grapheme before its marker; refused (reported) when there is none. */
+  #attachNote(output:Node[],key:string):void {
+    const value=this.#notes.get(key),last=output.at(-1);this.#usedNotes.add(key);
+    if(value===undefined||last?.kind!=="text"||!last.text||last.text.endsWith("\n")||last.formats.some(f=>f.type===footnoteFormat)){this.b.loss("removed-content");return;}
+    const length=lastGraphemeLength(last.text),anchor=last.text.slice(-length);
+    last.text=last.text.slice(0,-length);if(!last.text)output.pop();
+    this.b.node();output.push({kind:"text",text:anchor,formats:[...last.formats,footnoteLiteral({id:`fn-${this.b.id()}`,text:value})].sort((a,c)=>a.type<c.type?-1:a.type>c.type?1:0)});
+  }
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
     private readonly interchangeNewline?:HtmlElement){}
   css(node:HtmlElement):Map<string,string>{let value=this.#css.get(node);if(!value){const important=new Set<string>();value=this.sheets.apply(node,declarations(node,this.b,important),important);this.#css.set(node,value);}return value;}
@@ -209,7 +246,9 @@ export class HtmlConversion {
     const walk=(items:readonly HtmlNode[],parent:StyleState)=>{
       for(const node of items){
         if(!isElement(node)){if(node.nodeName==="#text")this.#inlineText(output,plainText(node),parent);continue;}
-        if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline)continue;
+        if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline||this.#noteContainers.has(node))continue;
+        // Opt-in footnote extension: a reference marker attaches its note to the preceding grapheme.
+        const noteRef=this.#noteRef(node);if(noteRef!==undefined){this.#attachNote(output,noteRef);continue;}
         // V4: Word's `<br clear=all style='page-break-before:always'>` splits the paragraph at a page break.
         if(node.tagName==="br"&&this.#breakCarrier(node)){this.style(node,parent);output.push(this.#pageBreak(false));continue;}
         // Opt-in ruby extension: each base/`<rt>` pair becomes base text carrying the annotation.
@@ -283,6 +322,7 @@ export class HtmlConversion {
     for(let i=0;i<nodes.length;i++){
       const node=nodes[i]!;
       if(!isElement(node)){pending.push(node);continue;}
+      if(this.#noteContainers.has(node))continue;
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
@@ -631,7 +671,9 @@ export function importHtmlContent(source:string,b:Budget,options:InterchangeOpti
   return importHtmlTree(nodes,b,options,capabilities);
 }
 export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:InterchangeOptions,capabilities:ImportCapabilities):{root:string;kind:"text"|"flow"} {
-  const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes)),body=converter.pageBreakRoot(converter.flow(sourceNodes));
+  const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
+  converter.collectFootnotes(sourceNodes);
+  const body=converter.pageBreakRoot(converter.flow(sourceNodes));converter.reportUnreferencedFootnotes();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(blocks.has(n.tagName)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};

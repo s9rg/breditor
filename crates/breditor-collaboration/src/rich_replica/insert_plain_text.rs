@@ -93,10 +93,12 @@ impl RichReplica {
     }
     /// Effective caret formats for new text. The opt-in ruby extension's annotation
     /// (`breditor-ruby/ruby`) is never inherited, exactly like the local core: a reading
-    /// belongs to its exact base. Only profiles that admit the kind can contain it.
+    /// belongs to its exact base. The opt-in footnote extension's reference
+    /// (`breditor-footnote/footnote`) is never inherited either: a note belongs to its exact anchor.
+    /// Only profiles that admit those kinds can contain them.
     pub(super) fn effective_formats(&self, selection: &Selection) -> Result<Vec<Value>, Error> {
         let mut formats = self.inherited_formats(selection)?;
-        formats.retain(|format| format["type"] != RUBY_FORMAT);
+        formats.retain(|format| format["type"] != RUBY_FORMAT && format["type"] != FOOTNOTE_FORMAT);
         Ok(formats)
     }
     fn inherited_formats(&self, selection: &Selection) -> Result<Vec<Value>, Error> {
@@ -170,6 +172,8 @@ impl RichReplica {
 }
 /// The opt-in ruby V1 extension format kind (`breditor_core::rich_content::RICH_RUBY_FORMAT_V1`).
 const RUBY_FORMAT: &str = breditor_core::rich_content::RICH_RUBY_FORMAT_V1;
+/// The opt-in footnote V1 extension format kind (`breditor_core::rich_content::RICH_FOOTNOTE_FORMAT_V1`).
+const FOOTNOTE_FORMAT: &str = breditor_core::rich_content::RICH_FOOTNOTE_FORMAT_V1;
 
 fn mark(point: &TextPoint, length: u32, format: Value, enabled: bool) -> Command {
     Command::SetFormat(SetFormat {

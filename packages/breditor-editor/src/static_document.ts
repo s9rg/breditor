@@ -23,6 +23,7 @@ import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richM
 import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStylesWithin,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
+import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
 import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
@@ -66,6 +67,9 @@ export interface StaticRenderOptions {
  limits?:StaticRenderLimits;
  /** Accessible label of V4 page-break elements (default the English catalog `pageBreakLabel`, "Page break"). */
  pageBreakLabel?:string;
+ /** Opt-in footnote extension chrome (default the English catalog `footnotesLabel`, `footnoteReferenceLabel`
+  * and `footnoteBackLabel`; `{number}` is replaced by the derived note number). */
+ footnoteLabels?:{readonly notes?:string;readonly reference?:string;readonly back?:string};
  /**
   * Accessible label of a task checkbox whose task text is empty (default the English catalog
   * `taskCheckFallbackLabel`, "Task completed"). Other task checkboxes are named by their task text, cut to
@@ -270,7 +274,16 @@ export const staticMentionFormatV4:BrowserProfileFormatDescriptor=Object.freeze(
 export const staticRubyFormatV1:BrowserProfileFormatDescriptor=Object.freeze({kind:richRubyFormat,revision:1,properties:Object.freeze([
  {name:richRubyAnnotationProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richRubyAnnotationMaxBytes}},
 ])} as BrowserProfileFormatDescriptor);
-const catalogByKind=new Map([...staticInlineCatalogV4,staticMentionFormatV4,staticRubyFormatV1].map(format=>[format.kind,format]));
+/**
+ * @internal The opt-in footnote V1 extension format (`breditor-footnote/footnote`, docs/FOOTNOTES.md). It has
+ * no recipe: each reference renders its anchor, then a numbered `<sup><a>` marker, and the notes list follows
+ * the document. A literal outside the authoring policy renders as plain anchor text.
+ */
+export const staticFootnoteFormatV1:BrowserProfileFormatDescriptor=Object.freeze({kind:richFootnoteFormat,revision:1,properties:Object.freeze([
+ {name:richFootnoteIdProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteIdMaxBytes}},
+ {name:richFootnoteTextProperty,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:1,maximumUtf8Bytes:richFootnoteTextMaxBytes}},
+])} as BrowserProfileFormatDescriptor);
+const catalogByKind=new Map([...staticInlineCatalogV4,staticMentionFormatV4,staticRubyFormatV1,staticFootnoteFormatV1].map(format=>[format.kind,format]));
 const linkPolicy=staticInlineRecipesV1.find(recipe=>recipe.formatKind===K.link)!.attributes!;
 
 /** Block layout codes, identical to `applyBlockLayout` and Rust `block_layout.rs`. */
@@ -410,6 +423,8 @@ class Renderer {
  readonly inactiveMerges:{table:string;merge:string;reason:StaticMergeConflictReason}[]=[];
  readonly #skip:boolean;readonly #ids:boolean;readonly #resolve:StaticRenderOptions["resolveAsset"];
  readonly #maxBytes:number;readonly #maxDepth:number;readonly #maxNodes:number;readonly #pageBreak:string;readonly #taskFallback:string;
+ /** Opt-in footnotes: labels and the notes collected in output (document) order. */
+ readonly #footnoteLabels:{readonly notes:string;readonly reference:string;readonly back:string};readonly #notes:string[]=[];
  /** Validated print layout, or undefined when print mode is off. */
  readonly print:RichPrintLayout|undefined;
  #nodes=0;#textBytes=0;#detailsDepth=0;
@@ -438,6 +453,10 @@ class Renderer {
   const fallback=options.taskCheckFallbackLabel??richUiStringsEn.taskCheckFallbackLabel;
   if(typeof fallback!=="string"||!fallback.trim()||fallback.length>512||/[\u0000-\u001F\u007F]/.test(fallback))throw new TypeError("taskCheckFallbackLabel must be a nonempty string of at most 512 characters without control characters");
   this.#taskFallback=fallback;
+  const labels=options.footnoteLabels??{};
+  if(typeof labels!=="object"||labels===null||Array.isArray(labels)||Object.keys(labels).some(key=>!["notes","reference","back"].includes(key)))throw new TypeError("footnoteLabels must be an object with notes, reference and back");
+  const label_=(value:unknown,fallback:string,name:string)=>{const text=value??fallback;if(typeof text!=="string"||!text.trim()||text.length>512||/[\u0000-\u001F\u007F]/.test(text))throw new TypeError(`footnoteLabels.${name} must be a nonempty string of at most 512 characters without control characters`);return text;};
+  this.#footnoteLabels=Object.freeze({notes:label_(labels.notes,richUiStringsEn.footnotesLabel,"notes"),reference:label_(labels.reference,richUiStringsEn.footnoteReferenceLabel,"reference"),back:label_(labels.back,richUiStringsEn.footnoteBackLabel,"back")});
   if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a Boolean");
   this.#legal=options.legalListNumbering===true;
   this.#contentsOptions=contentsOptions(options.tableOfContents);
@@ -613,7 +632,19 @@ class Renderer {
  // ---- output -----------------------------------------------------------------------
  children(element:Element):string {return element.children.map(child=>this.#flow(child)).join("");}
  /** Collect contents while rendering headings, so both links and targets use displayed order. */
- render(root:Element):string {
+ render(root:Element):string {return this.#withFootnotes(this.#body(root));}
+ /** Opt-in footnotes: the notes list after the document, numbered like the markers. */
+ #withFootnotes(body:string):string {
+  if(!this.#notes.length)return body;
+  const label=(template:string,number:number)=>escapeHtmlAttribute(template.replaceAll("{number}",String(number)));
+  const items=this.#notes.map((text,index)=>{const n=index+1;return `<li id="${richFootnoteIdPrefix}${n}" data-rich-footnote="${n}">${escapeHtmlText(text)} <a href="#${richFootnoteRefIdPrefix}${n}" role="doc-backlink" aria-label="${label(this.#footnoteLabels.back,n)}">\u21a9</a></li>`;}).join("");
+  return `${body}<section class="${richFootnotesClass}" data-rich-footnotes="" role="doc-endnotes" aria-label="${escapeHtmlAttribute(this.#footnoteLabels.notes)}"><ol>${items}</ol></section>`;
+ }
+ #footnoteMarker(text:string):string {
+  this.#notes.push(text);const n=this.#notes.length;
+  return `<sup class="${richFootnoteRefClass}" data-rich-footnote-ref="${n}" id="${richFootnoteRefIdPrefix}${n}"><a href="#${richFootnoteIdPrefix}${n}" role="doc-noteref" aria-label="${escapeHtmlAttribute(this.#footnoteLabels.reference.replaceAll("{number}",String(n)))}">${n}</a></sup>`;
+ }
+ #body(root:Element):string {
   if(!this.#contentsOptions)return this.children(root);
   this.#contentsScope=this.#contentsOptions.idPrefix??String(root.properties["document-id"]);
   const body=this.children(root);
@@ -718,11 +749,16 @@ class Renderer {
    return `<span${open}><span ${richMentionTextAttribute}=""${this.#mentionStyles?' aria-hidden="true"':""}>${pieces}</span></span>`;
   }).join("");
   // Opt-in ruby extension: group equal annotations; mentions are grouped within each segment.
-  if(!runs.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(items);
-  return groupRubyRuns(runs,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>{
-   const body=mentions(groupMentionRuns(segment.runs,rebuild));
-   return segment.kind==="plain"?body:`<ruby class="${richRubyClass}" data-rich-ruby="">${body}<rp>(</rp><rt>${escapeHtmlText(segment.annotation)}</rt><rp>)</rp></ruby>`;
-  }).join("");
+  const ruby=(list:readonly Text[],grouped?:ReturnType<typeof groupMentionRuns<Text>>)=>{
+   if(!list.some(run=>run.formats.some(format=>format.type===richRubyFormat)))return mentions(grouped??groupMentionRuns(list,rebuild));
+   return groupRubyRuns(list,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>{
+    const body=mentions(groupMentionRuns(segment.runs,rebuild));
+    return segment.kind==="plain"?body:`<ruby class="${richRubyClass}" data-rich-ruby="">${body}<rp>(</rp><rt>${escapeHtmlText(segment.annotation)}</rt><rp>)</rp></ruby>`;
+   }).join("");
+  };
+  // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
+  if(!hasFootnoteRuns(runs))return ruby(runs,items);
+  return groupFootnoteRuns(runs,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>ruby(segment.runs)+(segment.kind==="footnote"?this.#footnoteMarker(segment.footnote.text):"")).join("");
  }
  #flow(node:Node):string {
   if(node.kind==="text")return this.#inline(node);
