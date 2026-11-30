@@ -380,10 +380,11 @@ fn crash_mid_sweep_keeps_every_reference_and_a_rerun_finishes_deterministically(
     }
     let now = SystemTime::now();
     let mut removals = 0;
-    let interrupted = sweep_room(&mut room, &mut store, &provider, &policy(true), now, &mut |_| {
-        removals += 1;
-        if removals == 3 { Err(Error::Contract("injected crash")) } else { Ok(()) }
-    });
+    let interrupted =
+        sweep_room(&mut room, &mut store, &provider, &policy(true), now, &|_| false, &mut |_| {
+            removals += 1;
+            if removals == 3 { Err(Error::Contract("injected crash")) } else { Ok(()) }
+        });
     assert!(interrupted.is_err());
     assert!(matches!(store.get(&referenced[0]), Err(Error::NeedsRecovery)), "owner is fenced");
     // Process death: drop both owners without any cleanup, then cold reopen.

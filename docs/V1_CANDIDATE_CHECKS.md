@@ -68,6 +68,11 @@ browser distributions and the native relay before testing fresh installed
 SDK archives. It uses the same three desktop browser engines, relay hash
 check and archive evidence as the full plan.
 
+The authenticated hosted editor matrix for `761e31c1` passed all 735 cases,
+including the read-only footnote keyboard scenarios in Chromium, Firefox,
+and WebKit. Its artifact covers the three stages selected by this profile.
+[Hosted editor qualification for 761e31c1](https://github.com/s9rg/breditor/actions/runs/46368322027)
+
 Locally, use `node scripts/verify-candidate.mjs --default-matrix` or
 `node scripts/verify-candidate.mjs --editor-browser-matrix`. The results carry
 the selected profile and leave full candidate qualification outstanding.

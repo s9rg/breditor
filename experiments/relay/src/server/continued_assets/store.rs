@@ -1,10 +1,19 @@
 //! Dispatch both storage families through the same authenticated HTTP handlers.
-use super::super::Host;
+use super::super::{
+    Host, ServerRecoveryAssetProvider,
+    asset_retention::{check_retention_binding, sweep_recorded},
+};
 use crate::{
     ContinuedAssetStore, Error, Result, Room,
-    assets::{AssetReceipt, AssetStore, PreparedAsset, StoredAsset},
+    assets::{
+        AssetReceipt, AssetRetentionPolicy, AssetRetentionReport, AssetStore, PreparedAsset,
+        StoredAsset,
+    },
 };
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::SystemTime,
+};
 pub(crate) enum HttpRasterStore {
     Original(Arc<Mutex<AssetStore>>),
     Continued(Arc<Mutex<ContinuedAssetStore>>),
@@ -51,6 +60,29 @@ impl HttpRasterStore {
             Self::Continued(store) => {
                 let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
                 room.put_continued_asset(principal, &mut store, asset)
+            }
+        }
+    }
+
+    pub(in crate::server) fn sweep(
+        self,
+        room: &mut Room,
+        provider: &dyn ServerRecoveryAssetProvider,
+        policy: &AssetRetentionPolicy,
+        now: SystemTime,
+    ) -> Result<AssetRetentionReport> {
+        match self {
+            Self::Original(store) => {
+                let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
+                check_retention_binding(room, store.binding())?;
+                sweep_recorded(room, &mut store, provider, policy, now, &|_| false)
+            }
+            Self::Continued(store) => {
+                let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
+                check_retention_binding(room, store.binding())?;
+                store.with_active_retention(|active, archived| {
+                    sweep_recorded(room, active, provider, policy, now, archived)
+                })
             }
         }
     }

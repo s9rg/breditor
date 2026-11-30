@@ -204,6 +204,7 @@ impl ContinuedRasterRoomBackupFiles {
             rollover: rolled_active,
         };
         self.check_target(&room, &assets, &clients, &completed)?;
+        self.rasters.protect_active_restore_cut(&mut assets, completed.staged_ids(), rollover)?;
         let bytes = files::encode(&completed)?;
         let identity = completion_identity(&bytes);
         files::insert(&directory, COMPLETE, &bytes)?;
@@ -294,7 +295,7 @@ impl ContinuedRasterRoomBackupFiles {
             Room::replay_relay_segment(log, recovery, state, false)?.0
         };
         let raster_path = directory.path.join("rasters");
-        let assets = match mode {
+        let mut assets = match mode {
             ReplayMode::Unserved => ContinuedAssetStore::open(&raster_path, &completed.rasters)?,
             ReplayMode::PendingRaster(_) => {
                 ContinuedAssetStore::open_for_raster_repair(&raster_path, &completed.rasters)?
@@ -319,6 +320,11 @@ impl ContinuedRasterRoomBackupFiles {
                 pending.as_ref().map(|file| file.file_name.as_str()),
             )?;
         }
+        self.rasters.protect_active_restore_cut(
+            &mut assets,
+            completed.staged_ids(),
+            completed.rollover.is_some(),
+        )?;
         directory.guard_witness(&completed.directory)?;
         Ok((
             RecoveredContinuedRasterRoom {

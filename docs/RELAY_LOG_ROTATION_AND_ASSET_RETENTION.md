@@ -180,6 +180,19 @@ admission grace has elapsed. Cold reopen restores the protection from the
 same backup and client selection. Enable admission recording before serving
 each reopened instance.
 
+For a continued raster store, call `ContinuedAssetStore::with_asset_retention`
+before building the fenced router, or use
+`RecoveredContinuedRasterRoom::with_asset_retention` before activation.
+`ContinuedRasterRoomBackupFiles::restart_activated_room_with_asset_retention`
+enables recording when bringing an approved room back online. Obtain the
+sweep capability from `ContinuedAssetServerHandle::asset_retention`.
+
+For this storage family the report counts the active raster generation.
+Immutable generations satisfy their references and remain available.
+The active records and staged client rasters needed to reopen the approved
+restore are pinned. If the restore rolled the previously active generation
+into an immutable archive, its records are already protected there.
+
 An upload received by a previous host without admission recording may have an
 older file time. Before enabling deletion on such a store, serve and record
 admissions for a full grace period or otherwise verify the last admission
@@ -253,8 +266,8 @@ uncommitted stages.
   because it holds its own bytes. A later `seal_for_handover` that expects the
   pre-sweep cut refuses as a changed cut and must be re-captured. The
   generation retention router and backup handle use the same serving lease.
-- **Other serving paths.** Continued-raster stores and `serve-documents`
-  rooms still need a live retention handle.
+- **Document-server rooms.** `serve-documents` rooms still need a live
+  retention handle.
 
 ## Evidence
 

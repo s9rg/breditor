@@ -44,6 +44,13 @@ impl ContinuedServingCustody {
 }
 
 impl RecoveredContinuedRasterRoom {
+    /// Record active raster admissions from the start of serving this recovered room.
+    #[must_use]
+    pub fn with_asset_retention(mut self) -> Self {
+        self.assets = self.assets.with_asset_retention();
+        self
+    }
+
     pub(crate) fn activation_backup(&self) -> &ContinuedRasterRoomBackupIdentity {
         &self.completed.backup
     }
