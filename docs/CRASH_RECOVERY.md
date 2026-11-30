@@ -210,3 +210,13 @@ boundary during trusted keyboard input exercises the watchdog, the durable
 checkpoint, focus restoration and native Undo/Redo. A second case checks that
 startup refuses a truncated IndexedDB checkpoint, preserves its bytes and host
 controls, and reopens from an intact checkpoint.
+
+[`experiments/rich-browser/crash-recovery.spec.mjs`](../experiments/rich-browser/crash-recovery.spec.mjs)
+adds three cases over the same generated owner, run from the package source
+in Chromium, Firefox and WebKit after `node scripts/build-rich-runtime.mjs`.
+It wraps the generated `BreditorRichEditor.prototype.execute` once, with no
+product hook. One case cuts the owner's Rust pointer, so the generated shim
+refuses the next keyboard edit (`poisoned-owner`, `source: "input"`). Another
+calls an inline `unreachable` Wasm export from that wrapper during an API call,
+a genuine engine trap (`wasm-trap`, `source: "api"`). A third sets a zero restart budget and checks
+that the first trap ends in the frozen failed state.
