@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
+  live and static renderers and HTML export now make the cycle explicit from the
+  fourth level (browsers stay on square there), matching DOCX export. Shallower
+  output is unchanged. HTML and DOCX import keep a bullet marker that is its
+  depth's default silently and now report any other marker (previously a
+  `<ul style="list-style-type:square">` was dropped silently) with
+  `list-numbering`; `decimal-leading-zero` (CSS, Markdown `01.`, DOCX
+  `decimalZero`) imports as decimal with `list-numbering`. Choosing a bullet
+  style or `decimal-leading-zero` needs a grammar change: frozen V1–V4 do not
+  admit it, so there is no command yet; the V5 design is in
+  docs/LIST_STRUCTURE.md.
 - Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
   non-React hosts. One call creates the owner and mounts it into a host element
   with its toolbar and options. It returns a handle with `phase`, `editor`,
