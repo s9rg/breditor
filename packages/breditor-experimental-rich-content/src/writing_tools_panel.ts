@@ -155,7 +155,7 @@ class WritingPanel implements RichWritingToolsPanel {
   if(repaint){
    const d=this.#root.ownerDocument,active=d.activeElement,focused=active instanceof d.defaultView!.HTMLElement&&this.#list.contains(active)?active.dataset["writingBlock"]:undefined;
    this.#counts.replaceChildren();const counts=this.#display?.counts;
-   if(counts&&!this.#contents)for(const [key,label]of [["words","writingCountWords"],["graphemes","writingCountGraphemes"],["unicodeScalars","writingCountScalars"],["utf16Units","writingCountUtf16"],["utf8Bytes","writingCountUtf8"],["textBlocks","writingCountBlocks"]] as const){const term=d.createElement("dt"),value=d.createElement("dd");term.textContent=this.#ui.text(label);value.textContent=counts[key];value.dataset["writingCount"]=key;this.#counts.append(term,value);}
+   if(counts&&!this.#contents)for(const [key,label]of [["words","writingCountWords"],["graphemes","writingCountGraphemes"],["unicodeScalars","writingCountScalars"],["utf16Units","writingCountUtf16"],["utf8Bytes","writingCountUtf8"],["textBlocks","writingCountBlocks"],["paragraphs","writingCountParagraphs"]] as const){const count=counts[key];if(count===undefined)continue;const term=d.createElement("dt"),value=d.createElement("dd");term.textContent=this.#ui.text(label);value.textContent=count;value.dataset["writingCount"]=key;this.#counts.append(term,value);}
    this.#renderOutline();
    this.#scheduleCurrentHeading();
    if(focused){const replacement=[...this.#list.querySelectorAll<HTMLButtonElement>("button")].find(node=>node.dataset["writingBlock"]===focused);replacement?.focus({preventScroll:true});}

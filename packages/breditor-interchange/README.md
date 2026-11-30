@@ -40,6 +40,19 @@ if (result.ok) {
 Rust, and return an escaped foreign string. All four return a closed
 `InterchangeResult`; errors and notices never echo source content.
 
+`exportMarkdown(json, {contents: true})` (or `{title, minLevel, maxLevel,
+position: "start"}`) adds a contents section at the start. It is a title
+paragraph and a nested `*` list of `[label](#id)` links to the heading ids that
+GitHub generates. Ids are lowercase. Characters outside `[\p{Word}\- ]` are
+removed, so Unicode letters stay and punctuation and emoji go. Each space
+becomes `-`. Duplicates get `-1`, `-2`, …, counted across every rendered
+heading, including the raw HTML headings export keeps. It
+uses the static HTML contents' labels and 512-entry bound
+(`markdownContentsLimits`). Entries that cannot be linked are plain text and
+report `markdown-feature`. Invalid options fail with `unsupported-content`.
+`importMarkdown` reads the section back as an ordinary paragraph and list.
+See [Markdown contents section](../../docs/RICH_INTERCHANGE.md#markdown-contents-section).
+
 HTML inline fragments retain native `text` scope. Explicit block markup produces
 `flow`. Import options `{kind: "flow"}` or `{kind: "grid"}` let the host select
 a target policy; Rust still rejects an incompatible shape. Grid conversion does
@@ -306,6 +319,35 @@ original behavior and notices are unchanged. With a V4 owner:
 - Markdown export keeps decimal lists as `N.` lists. Letter, roman and reversed
   lists are exported as safe HTML with a `markdown-feature` notice.
 
+### Bullet markers and zero-padded numbers (all owners)
+
+No rich language (V1–V4) stores a bullet marker style or `decimal-leading-zero`
+(the V4 `list-style` property is closed to ordered lists and codes 1–5; see
+[LIST_STRUCTURE.md](../../docs/LIST_STRUCTURE.md)). Bullet markers are derived
+presentation: disc, circle, square by list depth (bullet, numbered and task
+lists each count as a level; quotes, sections and cells do not), repeating.
+
+- **HTML export** writes `list-style-type` on a bullet `<ul>` only from depth 3
+  (`disc`, `circle`, `square`, …), where browsers stop cycling. Shallower lists
+  are byte-identical to before.
+- **HTML import** keeps a `<ul>` whose `list-style-type` (or, without CSS, its
+  `type` hint, case-insensitive) is the default of its depth without a notice.
+  Any other bullet marker, an unknown `type` and `reversed` report
+  `list-numbering`; the list stays a plain bullet list.
+  `list-style-type: decimal-leading-zero` on an `<ol>` reports `list-numbering`
+  and keeps a default decimal list with its start.
+- **Markdown** writes `-` at every level (no loss: the cycle is not stored);
+  `*` and `+` import as the same lists. A list whose first marker is zero-padded
+  (`01.`) imports as ordinary decimal numbering and reports `list-numbering`
+  once. `01.` is never exported.
+- **DOCX export** writes the cycle as `•`, `◦`, `▪` per `w:ilvl` (unchanged);
+  there is no `decimalZero` source to write.
+- **DOCX import** accepts the default glyph of the list's depth (Unicode
+  `•`/`●`/`·`, `◦`/`○`, `▪`/`■`, Word's Symbol `U+F0B7`, Courier New `o`,
+  Wingdings `U+F0A7`) silently; any other bullet glyph reports `list-numbering`.
+  `w:numFmt decimalZero` (like every unknown format) imports as decimal with
+  `list-numbering`.
+
 ### Image links (rich V4 owners)
 
 The adapter also reads the owner's optional `supportsImageLinks()` once. Only a
@@ -432,7 +474,11 @@ Markdown uses the explicit `interchangeContractV1` dialect: CommonMark parsing
 with table/strikethrough extensions, parsed task markers and sanitized raw HTML.
 Automatic URL linking and typography substitutions are disabled. This is not a
 claim of full GFM support: single-tilde strikethrough and bare URL/`www.`
-autolink literals stay literal text by default. Export uses ordinary Markdown where it
+autolink literals stay literal text by default, and raw HTML follows the GFM
+tagfilter (`<style>`, `<title>`, `<script>` and the other filtered tags import
+as literal text outside CommonMark's own raw script/style/textarea blocks).
+[docs/GFM_CONFORMANCE.md](../../docs/GFM_CONFORMANCE.md) tracks conformance with
+every GFM spec example. Export uses ordinary Markdown where it
 preserves the model, and safe HTML for layouts, captions, merged/source-partitioned
 tables or format combinations that basic Markdown cannot express. Ordinary
 Markdown output covers paragraph hard breaks (`\` line ends), uniform

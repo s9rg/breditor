@@ -1,13 +1,13 @@
 /** DOM-free standard control semantics. Rust supplies state and effective caret formats. */
 import {resolveInlineFormatRenderAttributes} from "@breditor/browser/presentation";
-import type {FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead,RichSelectionFormatStateRead,RichSelectionFormatChange} from "./core.js";
+import type {FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead,RichSelectionFormatStateRead,RichSelectionFormatChange,RichStandardScriptState,RichStandardScriptStateRead} from "./core.js";
 import {requireRichInlinePresentation,richInlineFormatDescriptor,type RichInlinePresentation} from "./inline_presentation.js";
 import {createStandardRichInlinePresentationV1,standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 import {richTextLanguageFormat} from "./text_language.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {createStandardInlineValuePolicyV1,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 export type StandardInlineChange={kind:"set";format:FormatLiteral}|{kind:"remove";format:string}|{kind:"patch";format:FormatLiteral;properties:readonly string[]};
-export interface StandardInlineReader {inlineFormatState(kind:string):RichInlineFormatStateRead;caretFormats?():readonly FormatLiteral[];supportsStandardInlineControls?():boolean;supportsInlinePropertyPatches?():boolean}
+export interface StandardInlineReader {inlineFormatState(kind:string):RichInlineFormatStateRead;caretFormats?():readonly FormatLiteral[];supportsStandardInlineControls?():boolean;supportsInlinePropertyPatches?():boolean;supportsStandardScriptState?():boolean;standardScriptState?():RichStandardScriptStateRead}
 export interface StandardSelectionInlineReader extends Omit<StandardInlineReader,"inlineFormatState"> {supportsSelectionFormatting?():boolean;selectionFormatState?(kind:string):RichSelectionFormatStateRead}
 /** One host-configured highlight choice, `#rrggbb`. */
 export interface StandardHighlightColor {readonly label:string;readonly color:string}
@@ -86,8 +86,9 @@ export function standardInlineControls(core:StandardInlineReader,presentation:Ri
 /** Explicit native selection-state controls; never widen the original read-family contract. */
 export function standardSelectionInlineControls(core:StandardSelectionInlineReader,presentation:RichInlinePresentation,options:StandardInlineControlOptions={}):readonly StandardInlineControl[]{
  if(core.supportsSelectionFormatting?.()!==true||!core.selectionFormatState)throw Error("Use a matching native selection-formatting owner");
- const read=core.selectionFormatState.bind(core);
- return compileControls({inlineFormatState:read,supportsStandardInlineControls:()=>core.supportsStandardInlineControls?.()===true,caretFormats:()=>{if(!core.caretFormats)throw Error("Caret format capability is unavailable");return core.caretFormats();},supportsInlinePropertyPatches:()=>true},presentation,"breditor/rich-selection-format-state",options);
+ const read=core.selectionFormatState.bind(core),script=core.standardScriptState?.bind(core);
+ return compileControls({inlineFormatState:read,supportsStandardInlineControls:()=>core.supportsStandardInlineControls?.()===true,caretFormats:()=>{if(!core.caretFormats)throw Error("Caret format capability is unavailable");return core.caretFormats();},supportsInlinePropertyPatches:()=>true,
+  ...(script?{supportsStandardScriptState:()=>core.supportsStandardScriptState?.()===true,standardScriptState:script}:{})},presentation,"breditor/rich-selection-format-state",options);
 }
 function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{inlineFormatState(kind:string):RichInlineFormatStateRead|RichSelectionFormatStateRead},presentation:RichInlinePresentation,expected:RichInlineFormatStateRead["format"]|RichSelectionFormatStateRead["format"],options:StandardInlineControlOptions):readonly StandardInlineControl[]{
  const policy=resolvePolicy(options),highlight=resolveHighlight(options as unknown as Record<string,unknown>,policy);
@@ -103,13 +104,25 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
  const removals=(kind:string):readonly StandardInlineChange[]=>{const s=state(kind);return s.kind==="uniform"||s.kind==="mixed"?[remove(kind)]:[];};
  const active=(s:RichInlineFormatState)=>s.kind==="uniform"||(s.kind==="mixed"&&s.presentEverywhere);
  const reading=(kind:string,value:(format:FormatLiteral)=>Readonly<Record<string,string>>):RichToolbarReading=>{const s=state(kind);return {kind:s.kind,values:s.kind==="uniform"?value(s.format):{}};};
- const free:readonly [string,string,string,string?][]=[["bold","Bold",k.strong,"b"],["italic","Italic",k.italic,"i"],["underline","Underline",k.underline,"u"],["strike","Strike",k.strike,"shift+x"],["code","Inline code",k.code],["subscript","Subscript",k.subscript],["superscript","Superscript",k.superscript]];
+ const free:readonly [string,string,string,string?][]=[["bold","Bold",k.strong,"b"],["italic","Italic",k.italic,"i"],["underline","Underline",k.underline,"u"],["strike","Strike",k.strike,"shift+x"],["code","Inline code",k.code]];
+ const controls:StandardInlineControl[]=free.map(([id,label,kind,shortcut])=>({id,label,...(shortcut?{shortcut}:{}),read(){const s=state(kind);return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){return active(state(kind))?[remove(kind)]:[set(literal(kind))];}}));
  // Subscript and superscript are mutually exclusive at command level (README "Subscript and superscript"):
  // applying one removes the other in the same intent (one Undo group; the same rule for caret
  // pending formats). A stored conflict, or any selection where both appear, reads as mixed.
- const oppositeScript=(kind:string)=>kind===k.subscript?k.superscript:kind===k.superscript?k.subscript:null;
+ // Both controls read the one combined Rust state (inspect_standard_script_v1) when the owner exposes it.
+ const combined=core.supportsStandardScriptState?.()===true&&typeof core.standardScriptState==="function";
+ const scriptState=():RichStandardScriptState=>{const r=core.standardScriptState!(),s=presentation.schema;if(r.format!=="breditor/standard-script-state"||r.formatVersion!==1||r.schema.name!==s.name||r.schema.version!==s.version||r.schema.fingerprint!==s.fingerprint)throw Error("Toolbar and Rust schema bindings differ");return r.state;};
  const present=(s:RichInlineFormatState)=>s.kind==="uniform"||s.kind==="mixed";
- const controls:StandardInlineControl[]=free.map(([id,label,kind,shortcut])=>({id,label,...(shortcut?{shortcut}:{}),read(){const s=state(kind),opposite=oppositeScript(kind);if(opposite&&present(s)&&present(state(opposite)))return {kind:"mixed",pressed:"mixed"};return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){const opposite=oppositeScript(kind),other=opposite?removals(opposite):[];if(active(state(kind))&&!other.length)return [remove(kind)];return [...other,set(literal(kind))];}}));
+ for(const [id,label,kind,opposite]of [["subscript","Subscript",k.subscript,k.superscript],["superscript","Superscript",k.superscript,k.subscript]] as const){
+  const name=id,other=id==="subscript"?"superscript":"subscript";
+  // The combined read has selection-format applicability; the original inline family stays unavailable on node/grid selections.
+  const script=():RichStandardScriptState=>{const s=scriptState();return s.kind!=="unavailable"&&expected==="breditor/rich-inline-format-state"&&state(kind).kind==="unavailable"?{kind:"unavailable"}:s;};
+  const has=(s:RichStandardScriptState,which:"subscript"|"superscript")=>s.kind===which||(s.kind==="mixed"&&s[which]);
+  controls.push(combined?{id,label,read(){const s=script();return s.kind==="unavailable"?{kind:"unavailable",pressed:false}:s.kind===name?{kind:"uniform",pressed:true}:has(s,name)?{kind:"mixed",pressed:"mixed"}:{kind:"unset",pressed:false};},
+   changes(){const s=script();if(s.kind===name)return [remove(kind)];return [...(has(s,other)?[remove(opposite)]:[]),set(literal(kind))];}}
+   // An older owner without the combined read: the two per-kind reads give the same result.
+   :{id,label,read(){const s=state(kind);if(present(s)&&present(state(opposite)))return {kind:"mixed",pressed:"mixed"};return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){const others=removals(opposite);if(active(state(kind))&&!others.length)return [remove(kind)];return [...others,set(literal(kind))];}});
+ }
  // One-click highlight: a toggle over the typed background colour. Any present highlight colour counts as on,
  // so pressing it on a uniformly highlighted range removes the highlight; a partial range is "mixed" and applies.
  controls.push({id:"highlight",label:"Highlight",shortcut:"shift+h",read(){const s=state(k.backgroundColor);return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){return active(state(k.backgroundColor))?[remove(k.backgroundColor)]:[set(literal(k.backgroundColor,{[p.rgb24]:highlight.rgb}))];}});

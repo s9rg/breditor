@@ -1,7 +1,13 @@
-import {afterEach,describe,expect,it} from "vitest";
+import {afterEach,describe,expect,it,vi} from "vitest";
 import type {LocalEditor,LocalEditorOptions} from "@breditor/editor";
 // The real SDK host-claim guard: a second claim on a host with a pending or live owner throws.
 import {awaitInitialization,claimHost} from "../../../packages/breditor-editor/src/host.js";
+// The real SDK mount helper, running over the fake opener below instead of the Wasm owner.
+const opener=vi.hoisted(()=>({current:null as null|((options:unknown)=>Promise<unknown>)}));
+vi.mock("../../../packages/breditor-editor/src/local.js",()=>({openLocalEditor:(options:unknown)=>opener.current!(options)}));
+import {mountLocalEditor} from "../../../packages/breditor-editor/src/mount.js";
+// The element imports isLocalEditorMountAbort from the package root; serve it from the same source.
+vi.mock("@breditor/editor",()=>import("../../../packages/breditor-editor/src/mount.js"));
 import {createBreditorEditorElement,type BreditorEditorElement} from "../src/breditor_editor_element.js";
 
 /** How the fake opener reacts to an abort while it waits for its runtime. */
@@ -39,7 +45,8 @@ function harness(mode:Mode="cooperative"){
 let sequence=0;
 const defined:HTMLElement[]=[];
 function define(open:(options:LocalEditorOptions)=>Promise<LocalEditor>,name=`breditor-editor-test-${++sequence}`):string{
- customElements.define(name,createBreditorEditorElement({open}));return name;
+ opener.current=open as (options:unknown)=>Promise<unknown>;
+ customElements.define(name,createBreditorEditorElement({mount:mountLocalEditor}));return name;
 }
 function create(name:string):{element:BreditorEditorElement;events:{type:string;detail:unknown}[]}{
  const element=document.createElement(name) as BreditorEditorElement,events:{type:string;detail:unknown}[]=[];

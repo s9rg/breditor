@@ -1,6 +1,7 @@
 export type * from "./types.js";
 export {htmlPageMetadataLimits,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 export {limits as interchangeLimits} from "./budget.js";
+export {markdownContentsLimits} from "./markdown_contents.js";
 export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "./html_email.js";
 /** Conversion grammar revision, independent of native document/history/synchronization protocols. */
 export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",cellPartitionVersion:1} as const);
@@ -12,9 +13,10 @@ import {emailBodyStyle,emailContent,emailLayout,emailViewport,resolveEmailPreset
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {htmlPageOpening,readHtmlPageMetadata,type HtmlPageMetadata,type ImportedHtmlPage} from "./html_page.js";
 import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
+import {resolveMarkdownExport} from "./markdown_contents.js";
 import type {Node} from "./wire.js";
 import {checkValuePolicy} from "./value_policy.js";
-import type {ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
+import type {MarkdownExportOptions,ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
 function nativeInterchange(owner:InterchangeOwner){
   const admit=owner.admitClipboardRoot,validate=owner.validateClipboard;
   if(owner.supportsClipboardInterchange?.()!==true||typeof admit!=="function"||typeof validate!=="function")throw new TypeError("Matching native clipboard interchange version 1 is required");
@@ -42,7 +44,10 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
       return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes),b,target);
     }),
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
-    exportMarkdown:(source:string)=>run(b=>{const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks);}),
+    exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{
+      const contents=resolveMarkdownExport(target);
+      const content=exportSource(source);if(content.kind==="text")b.loss("block-structure");return exportMarkdownRoot(content.nodes,b,policy,capabilities.bookmarks,contents);
+    }),
   });
 }
 

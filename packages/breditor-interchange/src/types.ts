@@ -76,11 +76,29 @@ export interface InterchangeImportOptions {
    * keeps the version-one dialect, where those literals stay text. Anything but a boolean rejects. */
   readonly autolinks?:boolean;
 }
+/** Opt-in Markdown contents section (docs/RICH_INTERCHANGE.md#markdown-contents-section). */
+export interface MarkdownContentsOptions {
+  /** Paragraph shown above the list. Nonempty after trimming, at most 256 characters, no control
+   * characters or lone surrogates. Defaults to "Table of contents". */
+  readonly title?:string;
+  /** Shallowest heading level listed (1–6, default 1). */
+  readonly minLevel?:number;
+  /** Deepest heading level listed (1–6, default 6, at least `minLevel`). */
+  readonly maxLevel?:number;
+  /** Placement; only `"start"` (before the first block) is defined. */
+  readonly position?:"start";
+}
+export interface MarkdownExportOptions {
+  /** `true` or options: prepend a contents section linking every listed heading. Omitted or `false`
+   * keeps the output byte for byte. Any malformed value fails with `unsupported-content`. */
+  readonly contents?:boolean|MarkdownContentsOptions;
+}
 export interface RichInterchange {
   importHtml(source:string,options?:InterchangeImportOptions):InterchangeResult<ClipboardTransfer>;
   importMarkdown(source:string,options?:InterchangeImportOptions):InterchangeResult<ClipboardTransfer>;
   exportHtml(clipboardJson:string):InterchangeResult<string>;
-  exportMarkdown(clipboardJson:string):InterchangeResult<string>;
+  /** `options.contents` prepends a contents section linking GFM heading ids (docs/RICH_INTERCHANGE.md). */
+  exportMarkdown(clipboardJson:string,options?:MarkdownExportOptions):InterchangeResult<string>;
 }
 
 /** Standard inline value kinds a host value policy governs (docs/FONT_AND_COLOR_POLICY.md). */
