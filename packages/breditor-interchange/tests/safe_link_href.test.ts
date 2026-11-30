@@ -59,7 +59,9 @@ describe("one link URL policy across interchange paths",()=>{
    if(row.input.includes("\u0000"))continue; // HTML decodes NUL to U+FFFD, so the attribute cannot carry it.
    const value=staging().importHtml(`<p><a href="${row.html??escapeAttribute(row.input)}">x</a></p>`);
    expect(hrefs(value),label(row)).toEqual(row.admitted===null?[]:[row.admitted]);
-   if(row.admitted===null&&value.ok)expect(value.losses.map(l=>l.code),label(row)).toContain("unsafe-link");
+   // An over-long URL is dropped first by the HTML import resource limit (#422), before the policy runs.
+   const oversize=new TextEncoder().encode(row.input).length>2048;
+   if(row.admitted===null&&value.ok)expect(value.losses.map(l=>l.code),label(row)).toContain(oversize?"resource-limit-url-bytes":"unsafe-link");
   }
  });
  it("Markdown import: link destinations keep exactly the admitted href (no Unicode-host conversion)",()=>{

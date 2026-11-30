@@ -44,8 +44,19 @@ function notices(value:readonly RichInterchangeNotice[]):readonly RichInterchang
  if(!Array.isArray(value)||value.length>64)throw Error("Clipboard interchange report was invalid");
  return Object.freeze(value.map(n=>{if(!n||typeof n.code!=="string"||!/^[a-z][a-z0-9-]{0,63}$/.test(n.code)||!Number.isSafeInteger(n.count)||n.count<1||n.count>4*maximum||!['loss','compatibility'].includes(n.effect))throw Error("Clipboard interchange report was invalid");return Object.freeze({code:n.code,count:n.count,effect:n.effect});}));
 }
+/**
+ * The user-facing refusal. Only the closed adapter codes `empty` and `resource-limit` get their own
+ * wording; any other value (including an arbitrary string) stays the generic refusal, so adapter error
+ * details are never echoed. `empty` is not a rejection of the content: every element was hidden
+ * (`display:none`, `hidden`, a stylesheet hiding `body`) or removed, so there is nothing to insert.
+ */
+function conversionRefusal(error:unknown,kind:string):string {
+ if(error==="empty")return `Clipboard ${kind} had nothing to insert: all of its content is hidden or removed`;
+ if(error==="resource-limit")return `Clipboard ${kind} exceeded an import size limit`;
+ return `Clipboard ${kind} conversion was rejected`;
+}
 function result<T>(value:RichInterchangeResult<T>,kind:string):Readonly<{value:T;losses:readonly RichInterchangeNotice[]}>{
- if(value?.ok!==true)throw Error(`Clipboard ${kind} conversion was rejected`);
+ if(value?.ok!==true)throw Error(conversionRefusal(value?.error,kind));
  return{value:value.value,losses:notices(value.losses)};
 }
 function convertInput(source:string,kind:"html"|"markdown",adapter:RichClipboardInterchange,grid:boolean,imported?:RichInterchangeResult<RichClipboardTransfer>):ClipboardInput {
