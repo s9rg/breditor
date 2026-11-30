@@ -90,7 +90,9 @@ test("grid selection merge header resize split navigation and clearing retain al
  await page.getByRole("spinbutton",{name:"Column width",exact:true}).fill("240");await page.getByRole("button",{name:"Apply Column width",exact:true}).click();expect(await page.evaluate(()=>window.dom.view().tables[0].columns[1].width)).toBe(240);
  await page.getByRole("button",{name:"Split cell",exact:true}).click();await expect(page.locator("th[data-rich-cell]")).toHaveCount(4);
  await page.keyboard.press("Home");await page.keyboard.press("Tab");expect(await page.evaluate(()=>window.dom.view().selection.focus.column)).toBe("c2");
- await page.keyboard.press("Enter");await page.keyboard.type("X");await expect(block(page,"p22")).toContainText("X");
+ await page.keyboard.press("Enter");
+ await expect(page.locator("[data-rich-cell][data-selected]")).toHaveCount(0);
+ await page.keyboard.type("X");await expect(block(page,"p22")).toContainText("X");
  await page.keyboard.press("Meta+z");
  await cells.nth(0).click();await cells.nth(3).click({modifiers:["Shift"]});await page.getByRole("button",{name:"Clear cells",exact:true}).click();await expect(block(page,"p22")).toHaveCount(0);
  await page.getByRole("button",{name:"Undo",exact:true}).click();await expect(block(page,"p22")).toHaveText("fourth");
@@ -104,6 +106,10 @@ test("image node controls edit alt caption size asset and delete with exact undo
  await page.getByRole("textbox",{name:"Image asset",exact:true}).fill("new-asset");await page.getByRole("button",{name:"Apply Image asset",exact:true}).click();expect(await page.evaluate(()=>window.core.documentJson())).toContain('"breditor/asset-id":"new-asset"');
  await page.getByRole("button",{name:"Delete selected node",exact:true}).click();await expect(page.locator("figure")).toHaveCount(0);
  await page.getByRole("button",{name:"Undo",exact:true}).click();await expect(page.locator("figure img")).toHaveAttribute("alt","Updated diagram");await expect(page.locator("figcaption")).toHaveText("Updated caption");
+ await page.getByRole("button",{name:"Select image",exact:true}).click();
+ await expect(page.locator("figure[data-node-selected]")).toHaveCount(1);
+ await page.evaluate(()=>window.dom.execute(window.caret("intro",0)));
+ await expect(page.locator("figure[data-node-selected]")).toHaveCount(0);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });
 
