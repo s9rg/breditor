@@ -107,6 +107,11 @@ immediately after exactly `http://` or `https://`; excess authority slashes,
 non-visible-ASCII authority scalars, authority percent escapes, backslashes,
 and a raw authority `@` are rejected before the repairing URL parser runs.
 Internationalized host names use their explicit `xn--` ASCII spelling.
+The parser's canonical result must also lie in the native Rust subset
+(`rich_content/safe_link_href.rs`), so the renderer, the link editor,
+clipboard, interchange and autolink all admit exactly the same targets. The
+complete policy, its IDN rules and the shared case table that every path runs
+are in [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md).
 
 Alpha.12's only other attribute-bearing wrapper is exactly
 `<span class="breditor-text-color">` with

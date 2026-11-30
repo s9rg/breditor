@@ -48,6 +48,7 @@ mod rich_selection_mapping;
 mod rich_text_mapping;
 pub mod root_set;
 mod ruby_v1;
+pub(crate) mod safe_link_href;
 mod search;
 mod selection_coverage;
 mod selection_format_change;

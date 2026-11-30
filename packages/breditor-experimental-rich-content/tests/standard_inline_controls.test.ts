@@ -2,6 +2,7 @@
 // the DOM-free control specs that every local, shared and selection toolbar adapts. Rust state is stubbed here;
 // the browser specs run the same controls against real Wasm owners.
 import {describe,expect,it} from "vitest";
+import {readFileSync} from "node:fs";
 import {createStandardRichInlinePresentationV1,standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "../src/standard_inline_v1.js";
 import {pendingStandardFormats,selectionFormatChanges,standardDefaultHighlightColor,standardInlineControls,standardSelectionInlineControls,type StandardInlineControlOptions} from "../src/standard_inline_controls.js";
 import {richControlShortcutChord,richCoordinatorShortcuts} from "../src/shortcut_registry.js";
@@ -89,5 +90,18 @@ describe("inline-highlight-mark@1: Highlight",()=>{
   expect(entries.find(e=>e.id==="control:highlight")).toEqual({id:"control:highlight",group:"formatting",label:"Highlight",keys:[{key:"H",primary:true,shift:true}]});
   expect(new Set(entries.flatMap(e=>e.keys.map(key=>`${key.primary}${key.shift}${key.alt}${key.key}`))).size).toBe(entries.flatMap(e=>e.keys).length);
   const format=richMenuBarDefaults.find(m=>m.id==="format")!.controls;expect(format.indexOf("highlight")).toBe(format.indexOf("superscript")+1);
+ });
+});
+
+describe("link editor: the shared link URL policy table (docs/LINK_URL_POLICY.md)",()=>{
+ it("admits exactly the table's targets and stores their canonical form",()=>{
+  const cases:{input:string;admitted:string|null;note:string}[]=JSON.parse(readFileSync(new URL("../../../crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json",import.meta.url),"utf8")).cases;
+  expect(cases.length).toBeGreaterThan(60);
+  for(const row of cases){
+   if(row.input==="")continue; // An empty URL field means "keep the existing target", not a target.
+   const link=spec(owner({}),"link"),apply=()=>link.changes({href:row.input,target:"same"});
+   if(row.admitted===null)expect(apply,row.note).toThrow("Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
+   else expect(apply(),row.note).toEqual([{kind:"set",format:{type:k.link,properties:{[p.href]:row.admitted,[p.newWindow]:false}}}]);
+  }
  });
 });
