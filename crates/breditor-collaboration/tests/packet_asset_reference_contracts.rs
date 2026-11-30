@@ -256,12 +256,7 @@ fn packet_reads_are_pure_in_all_grammars_selection_scopes_and_history_policies()
                         revision_assets,
                     ),
                 ] {
-                    let value: Value = serde_json::from_str(&text)?;
-                    assert_eq!(value["format"], "breditor/shared-packet-asset-references");
-                    assert_eq!(value["formatVersion"], 1);
-                    assert_eq!(value["document"], "room");
-                    assert_eq!(value["outcome"]["kind"], "ready");
-                    assert_eq!(value["outcome"]["references"], serde_json::to_value(assets)?);
+                    check_ready_packet_report(&text, &serde_json::to_value(assets)?)?;
                 }
                 a.check(&observed)?;
                 assert_eq!((saved(&a, scope, typing)?, a.update_frame()?), exact);
@@ -288,6 +283,16 @@ fn packet_reads_are_pure_in_all_grammars_selection_scopes_and_history_policies()
             }
         }
     }
+    Ok(())
+}
+
+fn check_ready_packet_report(text: &str, references: &Value) -> Result {
+    let value: Value = serde_json::from_str(text)?;
+    assert_eq!(value["format"], "breditor/shared-packet-asset-references");
+    assert_eq!(value["formatVersion"], 1);
+    assert_eq!(value["document"], "room");
+    assert_eq!(value["outcome"]["kind"], "ready");
+    assert_eq!(&value["outcome"]["references"], references);
     Ok(())
 }
 
