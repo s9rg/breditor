@@ -1,16 +1,18 @@
-# Document conversion (DOCX and EPUB export)
+# Document conversion (DOCX export and import, EPUB export)
 
-Status: opt-in, **export only**. `@breditor/interchange/docx` converts a native
-rich document into a Word (`.docx`) package in the page or in Node, and
-`@breditor/interchange/epub` converts it into an EPUB 3 publication (see
-[EPUB 3 export](#epub-3-export)). It adds no
+Status: opt-in. `@breditor/interchange/docx` converts a native
+rich document into a Word (`.docx`) package in the page or in Node,
+`@breditor/interchange/docx-import` reads a `.docx` package back into a native
+clipboard transfer (see [DOCX import](#docx-import)), and
+`@breditor/interchange/epub` converts a document into an EPUB 3 publication (see
+[EPUB 3 export](#epub-3-export)). They add no
 document format, command, history family, saved setting or Rust capability, and
 nothing loads unless a host imports the entry point.
 
 This closes the first slice of the `document-conversion` audit gap: a
 self-hostable adapter with explicit licensing and fidelity targets that keeps
 document/asset bindings and reports unsupported content instead of silently
-dropping it. DOCX import, PDF and ODT remain non-goals (see the end).
+dropping it. PDF and ODT remain non-goals (see the end).
 
 ## Decisions
 
@@ -247,9 +249,8 @@ source text, URL or asset identifier is echoed.
 
 ## Non-goals (this slice)
 
-- **No DOCX import.** Importing Word documents needs a ZIP reader with inflate
-  and a WordprocessingML → native mapping with its own bounds; today Word content
-  enters through clipboard HTML (`@breditor/interchange`).
+- **Import is a separate entry.** The writer never reads DOCX; see
+  [DOCX import](#docx-import) for `@breditor/interchange/docx-import`.
 - **No PDF or ODT.** Hosts can convert the DOCX with a self-hosted tool.
 - **No tracked changes, comments or suggestions export.** Shared review state
   is not part of the document JSON this adapter reads.
@@ -258,6 +259,185 @@ source text, URL or asset identifier is echoed.
   opt-in contents `TOC` field, whose cached result carries no page numbers.
 - **No compression.** STORE only (see above); a deterministic deflater could be
   added later without changing the API.
+
+## DOCX import
+
+`@breditor/interchange/docx-import` (`dist/docx_import.js`) is a third opt-in
+entry point of the same package. It reads an ECMA-376 transitional
+WordprocessingML package and builds the same neutral node records the HTML
+importer builds. The owner's native `admitClipboardRoot("flow", …)` then admits
+them, which is the same Rust admission boundary used by HTML and Markdown import. The
+result is a `breditor/rich-clipboard-transfer` that the host pastes or uses to
+replace the document. Nothing is published by the importer. Like the other
+entries, it imports none of the HTML/Markdown parser graph. It also does not
+import the DOCX writer. A unit test pins its module graph, and checks that no
+other entry reaches it.
+
+### Decisions
+
+| Question | Decision |
+| --- | --- |
+| Adapter | In-repo reader, no new dependency. It reuses the CRC-32 (`src/docx/zip.ts`) and the PNG/JPEG/GIF signature sniffing (`src/docx/image.ts`) of the writer, and the shared safe-URL, bookmark, language-tag, image-link and ruby grammars. |
+| ZIP | `src/docx_import/zip.ts` reads the central directory (authoritative) and cross-checks each local header: name, method, flags, CRC and sizes. Only STORE and DEFLATE are read. DEFLATE uses the platform `DecompressionStream("deflate-raw")` (current browsers and Node; tested on Node 22), and no inflater is bundled. Without it, a DEFLATE entry fails with `unsupported-content`. The reader refuses encrypted entries (traditional and strong), ZIP64 (markers, locator and extra field), multi-disk archives, unknown methods, overlapping or out-of-range entries, and directory entries with data. |
+| Zip-bomb defence | Before anything is inflated, the reader checks the archive size, the entry count, each entry's declared size, the total declared size and the compression ratio (above 64 KiB). Inflation stops as soon as the output passes the declared size (`resource-limit`), and the inflated bytes must match the declared size and CRC-32. Only the parts that are needed are inflated. Comments, footnotes, headers and unused media are never decompressed. |
+| Paths | Entry names must be relative `/`-separated names without `..`, `.` or empty segments, backslashes, drive letters or controls. Names that collide case-insensitively are refused (OPC part names are case-insensitive). Relationship targets are resolved against their source part and must stay inside the archive. External targets reach only the link policy. |
+| XML | `src/docx_import/xml.ts` is non-validating and namespace-aware. `<!DOCTYPE` (and so every entity declaration) is refused with `unsupported-content` before any other parsing, so internal entity expansion ("billion laughs") and external entities (XXE) cannot happen. Only the five predefined entities and numeric character references are decoded. Well-formedness is enforced: one root, balanced tags, unique expanded attribute names, declared prefixes and XML characters only. UTF-8 (with or without a BOM) and UTF-16 with a BOM are decoded fatally. |
+| Parts read | `[Content_Types].xml`, `_rels/.rels`, the main document part (document, template and macro-enabled types, whose macros are never run), its relationships, `styles.xml`, `numbering.xml` and embedded media used by the body. ISO strict packages (the `purl.oclc.org` namespaces) are refused with `unsupported-content`. |
+| Images | Each distinct embedded media part used by the body is offered once, in document order, to the host's `image` callback. The callback gets a private copy of the bytes, the content type from the signature (PNG, JPEG or GIF, never the declared type) and the intrinsic size. The host returns the `{asset, generation}` binding it stored the bytes under, or `undefined`. The library never stores, fetches or embeds bytes itself. Without a callback, no image bytes are read. |
+| Track changes | `trackedChanges: "accept"` (default) keeps insertions and drops deletions. `"reject"` does the reverse, including rejected run and paragraph property changes and inserted or deleted table rows. `"refuse"` fails with `unsupported-content` before admission. Both kept forms report one `tracked-change` per revision. |
+| Comments, notes | Comments are reported (`comment`, one per comment id). Their ranges and references are removed, and `comments.xml` is not read. Footnote and endnote references are reported (`note`), and their text is not imported. Breditor has no comment or note import. |
+| Determinism | Identical bytes, options and host bindings give identical output. Identifiers come from the shared conversion budget in document order (`external-N`), and STORE and DEFLATE archives of the same parts give the same result. |
+| Nested tables | The native grammar has no nested tables ([nested-table policy](RICH_TABLES.md#nested-table-policy)). Nested tables are common in Word files, so DOCX import flattens them instead of rejecting the document. A table inside a table cell is replaced by its cells' blocks, in row-major order, inside the outer cell. This applies recursively, and each flattened table reports `nested-table` once. Covered cells of a merge (`vMerge`/`hMerge` continuations) add nothing unless they have content. Nesting deeper than the interchange depth bound (48) fails with `resource-limit`. |
+
+### API
+
+```ts
+import {importDocx,docxImportLimits,docxImportContractV1} from "@breditor/interchange/docx-import";
+
+const result = await importDocx(owner, bytes /* Uint8Array | ArrayBuffer | Blob */, {
+  image: async ({bytes, contentType, width, height}) => host.storeImage(bytes, contentType), // → {asset, generation} | undefined
+  trackedChanges: "accept",
+});
+if (result.ok) {
+  // result.value: {format:"breditor/rich-clipboard-transfer", formatVersion:1, kind:"flow", structuredJson, plainText}
+}
+```
+
+`owner` is the same `InterchangeOwner` that `createRichInterchange` takes, so its
+`supportsClipboardInterchange`, `admitClipboardRoot` and capability probes are
+used in the same way. V4-only mappings (list marker styles, text language, image links,
+table captions, page breaks, bookmarks and ruby) are applied only when the owner
+reports the matching capability. Otherwise the importer keeps the original conversion and
+reports the loss. Results are `{ok:true, value, losses}` or
+`{ok:false, error, losses}`, and `error` is one of `invalid-source` (not a ZIP or not a
+WordprocessingML package, malformed ZIP or XML, bad options), `resource-limit`
+(any bound, including table nesting deeper than 48), `unsupported-content` (DTD,
+encryption, ZIP64, multi-disk, unknown method, strict OOXML, refused tracked
+changes, missing `DecompressionStream`), `asset-policy` (`image` is not a function, or the
+callback threw or returned something other than a binding or `undefined`), `empty` or `native-admission`
+(no matching native interchange, or Rust refused the root).
+
+### Bounds
+
+| Bound | Value |
+| --- | --- |
+| Archive | 128 MiB, 4,096 entries, entry names ≤ 512 bytes |
+| Inflated bytes | 32 MiB per entry, 160 MiB in total; ratio ≤ 200:1 for entries over 64 KiB |
+| XML | 16 Mi UTF-16 units per part, 1,000,000 elements across parts, depth 256, 64 attributes per element |
+| Images | 256 distinct, 10 MiB each, 64 MiB in total (the DOCX export bounds) |
+| Native output | the interchange bounds: 16,384 nodes, 1 MiB of root JSON, 256 rows / 128 columns / 4,096 cells per table |
+
+### Fidelity map
+
+| DOCX source | Native result | Loss code when not exact |
+| --- | --- | --- |
+| Paragraph | `breditor/paragraph`. Text outside a run is ignored, as Word does. | — |
+| `Heading 1`–`Heading 9` (built-in style name or `HeadingN` id, through `w:basedOn`), or a paragraph/style outline level 0–8 | heading 1–6 | levels 7–9 → heading 6, `style-approximation` |
+| `Title` | heading 1 | `style-approximation` |
+| `w:b`, `w:i`, `w:u`, `w:strike`, `w:vertAlign` (direct, character style or non-semantic paragraph style) | strong, italic, underline, strike, subscript/superscript | non-single underline or `w:dstrike` → `style-approximation` |
+| Monospace font (Courier New exactly; Consolas, Menlo, Liberation Mono and others) or a code character style (`HTML Code`, `Source Text`, `Verbatim Char`) | inline code. The DOCX export writes both inline code and the native monospace font family as Courier New, so an exported `font-family: monospace` run comes back as inline code. | approximate fonts → `style-approximation` |
+| `w:color`, `w:shd` fill, `w:highlight` | text colour, background colour | unknown highlight name → `unsupported-style` |
+| `w:sz` (half-points) | text size, px = half-points ÷ 1.5 within 8–96 | a size the export would not write back exactly → `style-approximation`; out of range → `unsupported-style` |
+| `w:rFonts` | font family: Segoe UI, Arial and Times New Roman exactly, other common sans/serif fonts approximately | approximation → `style-approximation`; unknown font → `unsupported-style` |
+| `w:lang` (V4 text language) | `breditor/text-language` in canonical case | malformed tag → `unsupported-attribute` |
+| `w:vanish` (hidden text) | removed | `removed-content` |
+| Other run properties (character spacing, caps, effects, borders, …) | not kept | `unsupported-style` |
+| Document defaults (`w:docDefaults`, default paragraph style) and values equal to them | no format: they are the document's baseline, like page size | — |
+| `w:hyperlink r:id` (external relationship), complex or simple `HYPERLINK` field | link through the shared safe-URL policy; `w:tgtFrame="_blank"` / `\t "_blank"` → new window | unsafe or non-HTTP(S) target → `unsafe-link`, text kept |
+| Link styling inside links (`Hyperlink` style, single underline, common link colours) | the link's own presentation | — |
+| `w:bookmarkStart` + `w:hyperlink w:anchor` / `HYPERLINK \l` (V4) | `breditor/bookmark` on the paragraph, heading or code block, and `#name` internal links. A name outside the native grammar is sanitized consistently on both sides. A paragraph with several bookmarks keeps the linked or first visible one, and the other linked names point to it. | dangling link → `unsafe-link`; extra or renamed visible bookmark → `unsupported-attribute` / `style-approximation`. Hidden Word bookmarks (`_GoBack`, `_Toc…`) are ignored. |
+| Bullet / numbered paragraphs (`w:numPr`, direct or from the paragraph style) | nested bullet/ordered lists from `ilvl`. Word's counters per abstract definition (continued numbering, `w:startOverride` restarts and deeper levels restarting) give each list's start. A start below 1 is raised to 1 (`list-numbering`). | — |
+| Numbering formats `decimal`, `lowerLetter`, `upperLetter`, `lowerRoman`, `upperRoman` (V4 list styles) | `breditor/list-style` | other formats, multi-level or decorated level text (`%1.%2.`, `(%1)`) and non-V4 owners → `list-numbering` (once per list) |
+| Bullet level text `☐` / `☒` `☑` (the export's task markers) | task list, unchecked / checked | — |
+| Descending restarts at one level (the export's reversed lists, V4) | `breditor/list-reversed` | — |
+| Unnumbered paragraph or table indented to an open list item's text | continuation block of that item | — |
+| Style-numbered heading | heading, without the number | `list-numbering` |
+| `Quote`, `Intense Quote`, `Quotations`, `Block Text` styles | consecutive paragraphs → one blockquote | — |
+| `BreditorCodeBlock` (one block per paragraph, `w:br` → lines); `HTML Preformatted`, `Preformatted Text`, `Source Code`, `Plain Text` (consecutive paragraphs merge) | code block | run formatting inside → `unsupported-style` |
+| `BreditorHorizontalRule`/`Horizontal Line` style, VML `o:hr` rule | horizontal rule | an empty paragraph with only a bottom border → `style-approximation` |
+| `w:jc`, `w:bidi`, `w:ind`, `w:spacing w:line` (auto) | block align (left/start → start, right/end → end, both/distribute → justify), RTL direction, indent (720 twips per level, after the list/quote base), line height 100–300 % | `distribute`, non-multiple indents, > 12 levels → `style-approximation`; first-line/hanging/right indents, exact line rules, paragraph borders/shading, frames → `unsupported-style` |
+| Spacing before/after, keep-with-next, widow control, tab stops | not kept (layout is the editor's) | — |
+| `w:br` / `w:cr`, `w:tab` / `w:ptab`, `w:noBreakHyphen`, `w:softHyphen`, `w:sym` | `\n`, `\t`, U+2011, U+00AD, the symbol character | private-use symbol-font characters → `unsupported-element` |
+| `w:br w:type="page"`, `w:pageBreakBefore` (V4) | root-level `breditor/page-break`, splitting the paragraph. A break between list items or quote paragraphs ends that list or quote. | non-V4 owner → `removed-content`; inside a table cell → `block-structure` |
+| Column break, section break in a paragraph, headers/footers, multiple columns | not imported | `page-layout` |
+| Table (`w:tbl`) | `breditor/table`: `w:tblGrid` widths (twips ÷ 15, 32–4,096 px), `w:gridSpan`, `w:vMerge` restart/continue and legacy `w:hMerge` as merges, leading `w:tblHeader` rows as header cells | missing or clamped widths, `gridBefore`/`gridAfter`, ragged rows, unmatched or non-empty continued merges (content appended to the merged cell) → `table-geometry`; header rows after body rows → `style-approximation`; `w:tblCaption` → `unsupported-attribute` |
+| Table inside a table cell, at any depth | its cells' blocks in row-major order inside the outer cell | `nested-table`, once per flattened table |
+| `Caption` paragraph after an image / before a table (V4) | the image's caption / the table's caption | — |
+| Inline or anchored DrawingML picture, VML `v:imagedata` | `breditor/image` with the host binding. The alt text comes from `descr`, then `title`. The size comes from `wp:extent` (EMU ÷ 9,525) or the VML style. Decorative pictures (`adec:decorative`) are kept, and an enclosing link or `a:hlinkClick` becomes the image link (V4). A paragraph with text and an image is split. | anchored → `style-approximation`; no alt text → "Image", `image-alt`; out-of-range size → `image-size`; split → `block-structure`; unsafe/internal image link or non-V4 owner → `unsafe-link` |
+| Missing media part, external (`r:link`) image, host returned `undefined`, no `image` callback | the alt text as text | `image-reference` |
+| Embedded EMF/WMF/SVG/TIFF/WebP and other formats | the alt text as text, no host call | `image-format` |
+| Charts, SmartArt, shapes, text boxes, OLE objects, `w:altChunk`, `w:subDoc` | not imported | `unsupported-element` |
+| Office Math | its linear text | `unsupported-element` |
+| `w:ruby` (opt-in ruby) | base text with the annotation | non-ruby owner → `unsupported-element`; invalid annotation → `removed-content` |
+| `TOC` field | removed (generated content), with its cached entries | `field` |
+| Other fields (`PAGE`, `DATE`, `REF`, …) | the cached result text | `field` |
+| Content controls, smart tags, custom XML, `mc:AlternateContent` | unwrapped (the `mc:Fallback` branch) | `unsupported-element` if there is no fallback |
+| Tracked revisions | per `trackedChanges` | `tracked-change` |
+| Comments / footnotes and endnotes | removed | `comment` / `note` |
+
+### Losses
+
+The loss codes are the DOCX writer's vocabulary (`unsupported-element`,
+`unsupported-attribute`, `unsupported-style`, `style-approximation`,
+`unsafe-link`, `image-reference`, `image-format`, `block-structure`,
+`table-geometry`, `list-numbering`, `removed-content`) plus the interchange
+`image-alt` and `image-size`. Six import-only codes cover content that exists
+only in a Word source: `tracked-change`, `comment`, `note`, `field`,
+`page-layout` and `nested-table`. As for export, losses are aggregated as
+`{code, count, effect:"loss"}` records sorted by code, and no source text, URL,
+part name or asset identifier is echoed.
+
+### Validation
+
+- `packages/breditor-interchange/tests/docx_import_reader.test.ts` covers the
+  ZIP reader with STORE and DEFLATE entries, archive comments,
+  traversal/absolute/backslash/drive-letter/case-colliding names, encrypted,
+  ZIP64, multi-disk and unknown-method archives, truncation at every 7th byte,
+  inconsistent offsets, overlapped entries, ratio, size and entry-count bombs, a
+  lying declared size (inflation stops at the bound), CRC mismatches and
+  invalid DEFLATE data. It covers the XML reader with namespaces, CDATA,
+  references, XXE and billion-laughs DTDs, unknown entities, 14 malformed
+  documents, depth, attribute, element and part-size bounds, and encodings. It
+  also covers relationship target resolution.
+- `packages/breditor-interchange/tests/docx_import.test.ts` exports a fixture
+  covering every exactly-representable feature with the DOCX writer and imports
+  it back: headings, every inline format, external, new-window and internal
+  links, a bookmark, breaks and tabs, alignment, direction, indent and line
+  height, nested bullet/ordered lists with V4 styles and starts, a continuation
+  block, task lists, a quote, a code block, a rule, a page break, a table with
+  merges, header row, widths and caption, captioned, linked and decorative
+  images, and ruby. It asserts semantic equality without losses, with
+  generated ids and table axes normalized. It also checks determinism (three
+  input types and STORE/DEFLATE), non-V4 owners, reversed lists, the opt-in
+  contents field, tracked-change policies (runs, properties, rows), host image
+  handling (one call per part, formats, missing parts, refusals), the safe-URL
+  policy, outline levels, symbols, hidden text, comments, notes, math, section
+  layout, nested-table flattening (two and three levels, inside a merged outer
+  cell and with merged inner cells, and the depth bound), refusals before native
+  admission (not a ZIP, DTD, strict OOXML), native admission failures, option validation, table and output
+  bounds, and the isolated module graph.
+- `packages/breditor-interchange/tests/docx_import_producers.test.ts` builds
+  three small packages from XML strings in the shape of Microsoft Word desktop,
+  LibreOffice Writer and Google Docs output (theme fonts, rsids, `w14`
+  attributes, Symbol/OpenSymbol/● bullets, named styles, TOC and
+  `HYPERLINK` fields, a text box with a VML fallback, a VML image, Google's
+  per-run link styling), and asserts the exact block structure, formats, lists,
+  table geometry, images and loss report. These are hand-written imitations,
+  not files saved by those applications.
+- **Not run:** import was verified **only against the parser-unit staging
+  owner** (as the other interchange unit tests are), which echoes the root it is
+  given. It has **not** been run against the real Wasm `admitClipboardRoot`, in a
+  browser or in the installed-package check, so native admission of the mapped
+  roots is unverified. The producer fixtures are **hand-built imitations**, not
+  files saved by Word, LibreOffice or Google Docs; no real producer file has
+  been imported.
+
+### Non-goals (this slice)
+
+- No footnote/endnote, comment, header/footer or text-box import (all reported).
+- No ISO strict OOXML, `.doc`, `.rtf`, `.odt` or `w:altChunk` content.
+- No WebP/SVG/EMF image handoff (reported as `image-format`).
+- No document metadata (`docProps/core.xml`) or page geometry.
 
 ## EPUB 3 export
 
