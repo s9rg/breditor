@@ -41,6 +41,13 @@ it. Triggers, queries and item enablement come from admitted Rust views
 (`view().documentJson` and `view().selection`). Edits go through the
 coordinator's guarded queue as existing typed `RichCommand`s.
 
+The same typed-trigger session also serves mentions and the `:` emoji menu
+([EMOJI.md](EMOJI.md)). The emoji menu uses three optional session hooks that
+slash commands and mentions leave unset: a query alphabet (`queryPattern`), a
+dormant minimum query length (`minQuery`: menu hidden, `aria-expanded="false"`,
+no provider call and no consumed keys) and a Rust-view trigger veto
+(`admitTrigger`, used to refuse inline code).
+
 ## Session lifecycle
 
 1. **Arming.** A `beforeinput` of type `insertText` whose data ends in `/`, aimed at

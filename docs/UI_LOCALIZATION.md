@@ -389,3 +389,20 @@ a leave in one announcement are joined with `panelSentences`. The roster
 defaults to the editor's `uiLocale()`. `{name}` and `{section}` are isolated in
 `<bdi>` under a catalog direction. Their English defaults are new keys; existing
 keys and defaults are unchanged.
+
+## Emoji
+
+The opt-in emoji tools ([Emoji](EMOJI.md)) add a separate string block
+(`ui_locale_emoji.ts`): the `:` menu's `emojiLabel`, `emojiLoading`,
+`emojiCountOne`, `emojiCount` (`{count}`) and `emojiEmpty` (also the picker's
+status line), the picker's `emojiSearch`, `emojiCategory`, `emojiAll`,
+`emojiGrid` and `emojiSkinTone`, the tone names `emojiToneDefault`,
+`emojiToneLight`, `emojiToneMediumLight`, `emojiToneMedium`,
+`emojiToneMediumDark` and `emojiToneDark`, and the built-in category labels
+`emojiCategoryRecent`, `emojiCategorySmileys`, `emojiCategoryPeople`,
+`emojiCategoryAnimals`, `emojiCategoryFood`, `emojiCategoryTravel`,
+`emojiCategoryActivities`, `emojiCategoryObjects`, `emojiCategorySymbols` and
+`emojiCategoryFlags`. The picker control label is `controls.emoji.label`. Emoji
+names are data, not chrome: localize them with
+`createEmojiCatalog({dataset, names})`. Their English defaults are new keys;
+existing keys and defaults are unchanged.

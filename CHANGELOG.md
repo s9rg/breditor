@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add opt-in **emoji input** for local and shared rich editors: a `:` autocomplete
+  menu (`mountEmojiSuggestions`; one guarded text replacement and one Undo step),
+  the `emoji-shortcode-v1` rule (`mountEmojiShortcodes`; `:tada:` → 🎉, one Undo
+  restores the literal) and an emoji picker toolbar control (`createEmojiToolbar`,
+  shared `createSharedEmojiToolbar`) with categories, search, skin tones and a
+  host-owned recently-used list. Emoji are plain text; no grammar changes. The
+  English data (1,228 RGI emoji, CLDR short names, Unicode License v3) is the
+  separate `@breditor/editor/emoji-data` entry, with a hook for localized names.
+  New chrome strings are translated in every shipped catalog. See
+  [docs/EMOJI.md](docs/EMOJI.md).
+
 - Add an opt-in **crash watchdog for shared editors** (`crashRecovery` on
   `openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor` and
   `openSharedDocumentSearchEditor`). The recommended `crashRecovery.relay`

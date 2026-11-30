@@ -27,8 +27,11 @@ export type {RichImageUrlUiStrings} from "./ui_locale_image_url.js";
 // Opt-in accessible peer-presence roster (participant list, join/leave announcements) lives in ui_locale_presence.ts.
 import {richPresenceUiStringsEn,richPresenceUiParameters,type RichPresenceUiStrings} from "./ui_locale_presence.js";
 export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
+// Opt-in emoji autocomplete and picker chrome lives in ui_locale_emoji.ts.
+import {richEmojiUiStringsEn,richEmojiUiParameters,type RichEmojiUiStrings} from "./ui_locale_emoji.js";
+export type {RichEmojiUiStrings} from "./ui_locale_emoji.js";
 /** Every built-in chrome string. Templates use `{name}` placeholders only; there are no plural or select forms. */
-export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings {
+export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings, RichEmojiUiStrings {
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
@@ -113,6 +116,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  ...richPresenceUiStringsEn,
  // Image from URL (separate block).
  ...richImageUrlUiStringsEn,
+ // Emoji autocomplete and picker (separate block).
+ ...richEmojiUiStringsEn,
 });
 /** Placeholders each template may use. Anything else in braces is rejected. */
 const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
@@ -135,6 +140,8 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  ...richProductivityUiParameters,
  // Accessible peer-presence roster (separate block).
  ...richPresenceUiParameters,
+ // Emoji autocomplete and picker (separate block).
+ ...richEmojiUiParameters,
 };
 /** Ids of `standardRichSlashPicks`; other provider items carry their own labels. */
 export type RichStandardSlashItemId="paragraph"|"heading-1"|"heading-2"|"heading-3"|"bullet-list"|"numbered-list"|"task-list"|"blockquote"|"code-block"|"horizontal-rule"|"table"|"details"|"page-break"|"image-url";

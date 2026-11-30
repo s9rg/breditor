@@ -432,6 +432,17 @@ validates the same names and quote rules at mount (`TYPOGRAPHY_RULE_GROUPS`
 mirrors the native table) and requires the typography capability; native code
 validates again.
 
+## Optional emoji shortcodes (`emoji-shortcode-v1`)
+
+`emoji-shortcode-v1` converts a completed `:shortcode:` to its emoji with the
+same literal-first contract: the closing colon is accepted as ordinary typing,
+then one separately guarded replacement creates an isolated Undo group, so one
+Undo restores the literal `:shortcode:`. It is a browser rule mounted with
+`mountEmojiShortcodes(editor, {catalog})`, not a value of `inputRules`, because
+its data is an opt-in host catalog that never enters the Rust core or the Wasm
+binary. Paste, composition, remote edits and programmatic commands never
+trigger it. See [EMOJI.md](EMOJI.md).
+
 ## Planning and admission
 
 `plan_rich_markdown_input_rule(context, document, selection, trigger, namespace)`

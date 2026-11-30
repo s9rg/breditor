@@ -62,6 +62,15 @@ export interface RichSuggestionSpec<I extends {readonly id:string;readonly label
  readonly rootData?:Readonly<Record<string,string>>;
  /** Optional coordination with sibling sessions on the same surface. */
  readonly coordination?:RichSuggestionCoordination;
+ /** Optional query alphabet: a query outside it ends the session (`query-ended`), e.g. `:)` never opens emoji. */
+ readonly queryPattern?:RegExp;
+ /**
+  * Optional minimum query length before the menu shows (default 0). Below it the session is dormant: the menu
+  * is hidden, the surface reports `aria-expanded="false"`, no provider runs and no key is consumed.
+  */
+ readonly minQuery?:number;
+ /** Optional trigger veto read from the Rust view (for example: not inside an inline code mark). */
+ admitTrigger?(model:RichPresentationModel,block:Readonly<{id:string;text:string}>,start:number):boolean;
  /** Dataset keys: menu root, status line, option index and option identity. */
  readonly attributes:{readonly root:string;readonly status:string;readonly index:string;readonly item:string};
  /** DOM id prefix of the listbox and its options. */
@@ -156,7 +165,8 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   const selection=view.selection;
   if(selection?.kind!=="text"||selection.anchor.block!==trigger.block||selection.focus.block!==trigger.block||selection.anchor.offset!==selection.focus.offset)return {ok:false,reason:"selection-left"};
   const caret=Number(selection.focus.offset);if(!Number.isSafeInteger(caret)||caret<after||caret>value.length)return {ok:false,reason:"selection-left"};
-  const query=value.slice(after,caret);if(query.length>this.#maxQuery||space.test(query)||query.includes(mark))return {ok:false,reason:"query-ended"};
+  if(this.#spec.admitTrigger&&!this.#spec.admitTrigger(model,{id:trigger.block,text:value},trigger.start))return {ok:false,reason:"trigger-invalidated"};
+  const query=value.slice(after,caret);if(query.length>this.#maxQuery||space.test(query)||query.includes(mark)||this.#spec.queryPattern&&!this.#spec.queryPattern.test(query))return {ok:false,reason:"query-ended"};
   return {ok:true,view,model,caret,affinity:selection.focus.affinity,query};
  }
  #published():void{
@@ -182,6 +192,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   if(!node||!isProse(node)||model.parents.get(id(node))?.type==="breditor/image")return;
   const mark=this.#spec.trigger,value=text(node),caret=Number(selection.focus.offset),start=caret-mark.length;
   if(!Number.isSafeInteger(caret)||start<0||value.slice(start,caret)!==mark||start>0&&!space.test(value[start-1]!))return;
+  if(this.#spec.admitTrigger&&!this.#spec.admitTrigger(model,{id:id(node),text:value},start))return;
   const session:Session<I>={id:this.#spec.coordination?this.#spec.coordination.nextSession():++this.#counter,trigger:Object.freeze({block:id(node),start,prefix:value.slice(0,start)}),query:"",items:[],active:0,loading:false,error:null,generation:0,abort:undefined};
   this.#session=session;this.#lastCancel=null;this.#setAria(true);
   const check=this.#check(session.trigger);if(!check.ok){this.cancel(check.reason);return;}
@@ -191,6 +202,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  #request(session:Session<I>,check:Extract<Check,{ok:true}>):void{
   session.abort?.abort();session.query=check.query;session.error=null;
   const generation=++session.generation,provider=this.#options.items,spec=this.#spec;
+  if(this.#dormant(session)){session.abort=undefined;session.items=[];session.active=0;session.loading=false;this.#render();return;}
   const realm=this.#host.surface.ownerDocument.defaultView as unknown as {AbortController:typeof AbortController};const abort=new realm.AbortController();session.abort=abort;
   const live=():boolean=>this.#session===session&&session.generation===generation&&!abort.signal.aborted&&!this.#disposed;
   // Provider output is admitted here; a static list was admitted before local filtering.
@@ -214,12 +226,15 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  }
  #key(event:KeyboardEvent):void{
   const session=this.#session,surface=this.#host.surface;
-  if(!session||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||!(event.target instanceof surface.ownerDocument.defaultView!.Node)||!(event.target===surface||surface.contains(event.target)))return;
+  if(!session||this.#dormant(session)||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||!(event.target instanceof surface.ownerDocument.defaultView!.Node)||!(event.target===surface||surface.contains(event.target)))return;
   const consume=():void=>{event.preventDefault();event.stopImmediatePropagation();};
   if(event.key==="ArrowDown"||event.key==="ArrowUp"){consume();this.move(event.key==="ArrowDown"?1:-1);return;}
   if(event.key==="Escape"){consume();this.cancel("dismissed");return;}
   if((event.key==="Enter"&&!event.shiftKey||event.key==="Tab"&&!event.shiftKey)&&session.items.length&&!session.loading){consume();this.#attempt(()=>{this.choose();});}
  }
+ #dormant(session:Session<I>):boolean{return session.query.length<(this.#spec.minQuery??0);}
+ /** True while a session is open and its menu is shown (not dormant below `minQuery`). */
+ visible():boolean{return !!this.#session&&!this.#disposed&&!this.#dormant(this.#session);}
  move(delta:number):void{
   const session=this.#session;if(!session||!session.items.length)return;
   const size=session.items.length;session.active=((session.active+Math.trunc(delta))%size+size)%size;this.#render();
@@ -262,6 +277,10 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  #render():void{
   const session=this.#session;if(!session||this.#disposed)return;
   const document=this.#list.ownerDocument,surface=this.#host.surface,{attributes,strings}=this.#spec;
+  if(this.#spec.minQuery!==undefined){
+   const dormant=this.#dormant(session);surface.setAttribute("aria-expanded",String(!dormant));
+   if(dormant){this.#root.hidden=true;this.#list.replaceChildren();this.#status.textContent="";surface.removeAttribute("aria-activedescendant");return;}
+  }
   const options=session.items.map((item,index)=>{const option=document.createElement("div");option.id=`${this.#prefix}-option-${index}`;option.setAttribute("role","option");option.dataset[attributes.index]=String(index);option.dataset[attributes.item]=item.id;option.setAttribute("aria-selected",String(index===session.active));option.textContent=item.label;option.style.cssText=`padding:6px 8px;border-radius:4px;cursor:pointer;${index===session.active?"background:#dcebe5;":""}`;if(item.description){const detail=document.createElement("span");detail.textContent=` ${item.description}`;detail.style.cssText="color:#4a615b;font-size:12px";option.append(detail);}return option;});
   this.#list.replaceChildren(...options);this.#list.setAttribute("aria-busy",String(session.loading));
   const active=options[session.active];if(active&&!session.loading)surface.setAttribute("aria-activedescendant",active.id);else surface.removeAttribute("aria-activedescendant");
