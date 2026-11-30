@@ -3,6 +3,7 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {cpus,release,totalmem} from "node:os";
 import {createRelay} from "../shared-browser/relay-fixture.mjs";
+import {relayRasterWorkload} from "./relay-raster-workload.mjs";
 let relay,bootstrap,other;
 const expiredRasterTest="restores an offline image after relay retention with one exact re-upload";
 const fourPeerTest="four independent browser peers retain offline edits and selective history across relay restart";
@@ -230,8 +231,11 @@ test("V2 network independent contexts exchange task completion code text assets 
  await page.evaluate(()=>window.sharedV2Network.close());await peer.evaluate(()=>window.sharedV2Network.close());await page.reload();await peer.reload();await ready(page);await ready(peer);await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.recovered)).toBe(true);expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.session.recovered)).toBe(true);
 });
 
-test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
+test(fourPeerTest, async ({page,browser,browserName,request},testInfo) => {
  const contexts=[];
+ const {bytes:image,metadata:imageMetadata}=relayRasterWorkload();
+ expect(imageMetadata.encodedBytes).toBeGreaterThan(9*1024*1024);
+ expect(imageMetadata.encodedBytes).toBeLessThanOrEqual(10*1024*1024);
  try {
   const pages=[page];
   for(let index=1;index<fourPeerAccounts.length;index++){
@@ -251,7 +255,16 @@ test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
   const assertRaster=async clients=>{
    await Promise.all(clients.map(async client=>{
     await expect(raster(client)).toHaveCount(1);
-    await expect.poll(()=>raster(client).evaluate(image=>image.naturalWidth)).toBe(2);
+    await expect.poll(()=>raster(client).evaluate(image=>[image.naturalWidth,image.naturalHeight]))
+     .toEqual([imageMetadata.width,imageMetadata.height]);
+    const observed=await raster(client).evaluate(async image=>{
+     const response=await fetch(image.currentSrc);
+     if(!response.ok)throw Error(`Rendered raster could not be read (${response.status})`);
+     const bytes=await response.arrayBuffer();
+     const digest=await crypto.subtle.digest("SHA-256",bytes);
+     return {encodedBytes:bytes.byteLength,sha256:Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("")};
+    });
+    expect(observed).toEqual({encodedBytes:imageMetadata.encodedBytes,sha256:imageMetadata.sha256});
    }));
   };
 
@@ -267,20 +280,21 @@ test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
   expect(new Set(writers).size).toBe(fourPeerAccounts.length);
 
   const [alice,bob,charlie,diana]=pages;
+  await diana.route("**/four-peer-raster.png",route=>route.fulfill({contentType:"image/png",body:image}));
   const offline=await diana.evaluate(async()=>{
    const fixture=window.sharedV2Network,peer=fixture.peers.diana;
    peer.sync.disconnect();
    peer.assets.setOnline(false);
    peer.session.execute({commands:[{kind:"insert_text",data:{block:"caption",offset:0,text:"Offline "}}]});
-   const canvas=document.createElement("canvas");
-   canvas.width=2;canvas.height=1;
-   canvas.getContext("2d").fillRect(0,0,2,1);
-   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+   const response=await fetch("/four-peer-raster.png");
+   if(!response.ok)throw Error(`Could not load raster fixture (${response.status})`);
+   const blob=await response.blob(),started=performance.now();
    await fixture.files("diana",[new File([blob],"four-peers.png",{type:"image/png"})]);
    await peer.session.flush();
-   return {checkpoint:peer.session.checkpointJson(),history:peer.session.view().undoDepth};
+   return {checkpoint:peer.session.checkpointJson(),history:peer.session.view().undoDepth,rasterCommitMs:performance.now()-started};
   });
   expect(offline.history).toBe(2);
+  await assertRaster([diana]);
 
   const connected=[alice,bob,charlie];
   const edits=[{block:"p",text:"Alice "},{block:"quote-head",text:"Bob "},{block:"task-b-head",text:"Charlie "}];
@@ -311,6 +325,7 @@ test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
     recovered:peer.session.recovered,status:peer.sync.state().status};
   });
   expect(reopened).toEqual({checkpoint:offline.checkpoint,writer:writers[3],recovered:true,status:"offline"});
+  await assertRaster([diana]);
 
   const reconnectStarted=performance.now();
   await diana.evaluate(async()=>{
@@ -336,6 +351,21 @@ test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
   await assertConverged(pages,merged);
   const relayRestartMs=performance.now()-restartStarted;
 
+  // Ask the restarted native relay for the encoded bytes independently of the browser caches.
+  const assetKey=`sha256:${imageMetadata.sha256}`,address=new URL(relay.url);
+  const assetUrl=`http://${address.host}/assets/${encodeURIComponent(assetKey)}`;
+  const response=await request.get(assetUrl,{headers:{
+   Origin:new URL(page.url()).origin,Authorization:`Bearer ${relay.tokens.alice}`,"X-Breditor-Principal":"alice",
+  }});
+  try {
+   expect(response.status()).toBe(200);
+   const payload=await response.body();
+   expect(payload.byteLength).toBe(imageMetadata.encodedBytes);
+   expect(createHash("sha256").update(payload).digest("hex")).toBe(imageMetadata.sha256);
+  } finally {
+   await response.dispose();
+  }
+
   await diana.evaluate(async()=>{
    const {session,sync}=window.sharedV2Network.peers.diana;
    session.core.undo();
@@ -357,10 +387,11 @@ test(fourPeerTest, async ({page,browser,browserName},testInfo) => {
   await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.close())));
 
   const sample={
-   format:"breditor/installed-relay-four-peer-latency",formatVersion:1,browser:browserName,browserVersion:browser.version(),
+   format:"breditor/installed-relay-four-peer-latency",formatVersion:2,browser:browserName,browserVersion:browser.version(),
    platform:process.platform,arch:process.arch,round:testInfo.repeatEachIndex+1,peers:pages.length,
    host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
-   initialConvergenceMs,offlineReplayMs,relayRestartMs,exactOfflineReopen:true,selectiveUndoRedo:true,
+   raster:imageMetadata,offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,offlineReplayMs,relayRestartMs,
+   exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
   };
   const measurement=JSON.stringify(sample);
   console.log(measurement);

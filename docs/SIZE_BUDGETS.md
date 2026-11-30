@@ -556,6 +556,20 @@ replay took 0.21–1.22 seconds, and relay restart took 0.18–0.62 seconds. The
 figures include browser and test-runner waits and describe this one room and
 workload.
 
+The four-peer workload now uses a deterministic 2,048 × 1,536 PNG encoded in
+9,441,668 bytes. The offline writer inserts the image and flushes IndexedDB,
+then reopens the exact checkpoint and verifies the rendered image hash. All
+four peers verify dimensions and encoded bytes after replay and selective Redo.
+After the relay process restarts, an authenticated read checks the same hash
+directly against the persisted relay copy.
+
+A focused Apple M1 Pro run in Chromium 151.0.7922.34, Firefox 153.0 and WebKit
+26.5 measured 62–170 ms from local image admission through the IndexedDB flush.
+Offline replay with four peers took 0.74–1.69 seconds, including native document
+convergence, browser rendering and the image hash checks. Relay restart through
+document convergence took 0.19–0.48 seconds. These are observed times for one
+four-peer room and one encoded PNG.
+
 ## Installed local input latency
 
 Build the independent installed consumer with
