@@ -26,6 +26,9 @@ Shift+Tab `liftListItem`).
 | Legal multi-level numbering (`1.2.3.`) as a presentation of nested ordered lists | Derivable, no stored data | Opt-in render/static option, local and shared | nothing (presentation only) |
 | Legal numbering stored in the document | No | — | V5 property (below) |
 | Skip-level nesting (an item that only holds a deeper list) | **No**, in any rich language | — | V5 grammar change (below) |
+| Default bullet cycle disc → circle → square by depth | Derivable, no stored data | Live/static rendering, HTML/DOCX export, import notices (below) | nothing (presentation only) |
+| Chosen bullet marker (disc/circle/square) per list | **No**, in any rich language | Import reports it as `list-numbering` | V5 property (Slice C) |
+| `decimal-leading-zero` ordered lists | **No** (V4 `list-style` is closed at codes 1–5) | Import reports it as `list-numbering` | V5 value (Slice C) |
 
 V4 stays frozen: no grammar, fingerprint, rule revision or golden checkpoint
 changed. Every new behaviour is either a new native edit over shapes V1–V4
@@ -163,6 +166,54 @@ DOCX exports carry ordinary nested ordered lists (each list numbered on its
 own). Generated content is exposed differently by screen readers; spoken
 qualification is not done.
 
+## Bullet marker styles and `decimal-leading-zero` (audit row `list-properties`)
+
+**Why there is no command or control.** The only marker field V4 has is
+`breditor/list-style`: an integer admitted **only on `breditor/ordered-list`**
+with the closed domain 1–5 (decimal, lower/upper alpha, lower/upper roman). The
+domain and the "ordered lists only" rule are part of V4's sealed rich
+validation (`list_numbering::validate` / `allows_property`), which V4's frozen
+rule revision and fingerprint stand for. Admitting code 6
+(`decimal-leading-zero`) or the property on a bullet list would make a runtime
+accept documents that every existing runtime with the *same* V4 fingerprint
+rejects — a silent grammar change. No other V1–V4 field on a bullet list
+(block layout, ids) can carry a marker. So choosing a bullet marker, and
+`decimal-leading-zero`, need a new language version; neither local/shared
+commands nor toolbar controls are added, and V1–V4 grammar, fingerprints, rule
+revisions and golden checkpoints are unchanged.
+
+**What is delivered without a grammar change: the default cycle.** A bullet
+list's marker is a pure function of structure — its depth, counted as the
+number of ancestor `bullet-list`, `ordered-list` and `task-list` containers
+(quotes, sections and table cells are not levels; a table inside a list item
+keeps counting) — cycling `disc`, `circle`, `square`, `disc`, … This is what
+Word and Google Docs do and what DOCX export already wrote (`•`, `◦`, `▪` per
+`w:ilvl`). Browsers' user-agent stylesheet draws disc, circle, square for
+depths 0–2 but then stays on square, so the cycle is made explicit only from
+depth 3:
+
+- Live renderer (local and shared editors, same `render`) and the static
+  renderer put `type="disc|circle|square"` on a bullet `<ul>` at depth ≥ 3
+  (presentational hint: no stylesheet, CSP-neutral, overridden by any host
+  CSS). Shallower output is byte-identical to before; a parity test compares
+  live and static attributes. Recomputed on every render, so it follows Tab,
+  Shift+Tab, remote edits and Undo. Helpers: `bulletListMarker(depth)`,
+  `explicitBulletListMarker(depth)`, `bulletListMarkers`, `isListContainer`
+  from `@breditor/experimental-rich-content/rendering`.
+- HTML export writes `style="list-style-type:…"` on the same lists; HTML import
+  accepts a marker that equals its depth's default silently and reports any
+  other as `list-numbering` (previously `list-style-type` disc/circle/square on a
+  `<ul>` was dropped *silently*, and a correct nested `type="circle"` was
+  reported). DOCX import does the same for bullet glyphs. Markdown has a single
+  bullet form (`-`), so `-`/`*`/`+` cannot carry a style round-trip; since no
+  style is stored nothing is lost on export.
+- `decimal-leading-zero` (HTML CSS, Markdown `01.`, DOCX `decimalZero`) imports
+  as a default decimal list with a `list-numbering` notice. Export never writes
+  zero padding.
+
+Details per format: interchange package guide, "Bullet markers and
+zero-padded numbers".
+
 ## V5 candidate (not started; a decision for the owner)
 
 Both remaining items change sealed rules, so they belong to a new rich language
@@ -222,7 +273,45 @@ because of shared normalization.
 - **Shared encoding.** One owned field like `list-style` (`property:breditor/list-legal`
   in the list's `effects` map), merged last-writer-wins per field.
 
+### Slice C: marker styles
+
+- **Property delta.** `breditor/list-style` on `breditor/ordered-list` gains
+  code 6 `decimal-leading-zero` (HTML has no `type` token: CSS
+  `list-style-type` only). New optional `breditor/bullet-style` on
+  `breditor/bullet-list`: 1 disc, 2 circle, 3 square; absence keeps the derived
+  depth cycle above. Task lists unchanged.
+- **Commands.** `setListNumbering` accepts `style: "decimal-leading-zero"`;
+  new `setBulletStyle {list, style: "disc"|"circle"|"square"|null}` (local
+  Wasm/TS and shared `set_bullet_style`), a guarded node patch with exact
+  inverse like `SetListNumbering`. A bullet→numbered kind change drops it,
+  split tails keep it, a list created by indentation starts without it. Toolbar:
+  a **Bullet style** control next to List numbering (Default, Disc, Circle,
+  Square).
+- **Rendering.** `<ul type>` from the stored value (else the derived cycle);
+  `decimal-leading-zero` as `style="list-style-type:decimal-leading-zero"`
+  (CSSOM in the live editor, CSP-safe).
+- **Interchange.** HTML `list-style-type`/`type` round trip. Markdown: bullet
+  styles cannot round-trip through `-`/`*`/`+` (CommonMark gives them no
+  meaning and a marker change starts a new list), so a non-default bullet style
+  reports `markdown-feature` and falls back to safe HTML; `decimal-leading-zero`
+  writes `01.` (width = digits of the last ordinal) and imports `0`-padded
+  markers to code 6. DOCX: bullet levels get a per-list abstractNum with the
+  chosen glyph (`•`/`◦`/`▪`), `decimalZero` maps both ways.
+- **Shared encoding.** Owned fields `property:breditor/bullet-style` and the
+  widened `list-style` value in the list's `effects` map; new shared protocol
+  revision.
+
 ## Tests
+
+- Bullet markers: rich-content `tests/list_structure.test.ts` ("default
+  bullet marker cycle": cycle, explicit-from-depth-3, live render through a
+  numbered level and a quote, live/static parity), interchange
+  `tests/bullet_markers.test.ts` (HTML export/round trip, depth counting,
+  default vs non-default import notices, `decimal-leading-zero`, Markdown
+  `-`/`*`/`+` and `01.`, DOCX cycle export/re-import, glyph notices,
+  `decimalZero`), Playwright `experiments/rich-browser/bullet-markers.spec.mjs`
+  (Chromium, Firefox, WebKit, real Wasm V4 owner: computed `list-style-type`
+  at five levels, Tab to a sixth level and Undo, document unchanged).
 
 - Rust core `tests/rich_flow_actions.rs`: block join keeps the right head and
   maps the caret; block split is its exact inverse, keeps the ordered start,

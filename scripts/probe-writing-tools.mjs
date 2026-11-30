@@ -19,7 +19,7 @@ export function writingSeed(binding,language){
  const root=element("document","unused",[heading("z-title",2,"One"),body,heading("a-title",6,"<b>Literal</b>"),heading("empty",1,"")]);root.properties={"breditor/document-id":"room"};
  return JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root});
 }
-export const writingExpected=language=>language===1?{words:"5",graphemes:"22",unicodeScalars:"26",utf16Units:"30",utf8Bytes:"41",textBlocks:"4"}:{words:"34",graphemes:"75",unicodeScalars:"75",utf16Units:"89",utf8Bytes:"117",textBlocks:"21"};
+export const writingExpected=language=>language===1?{words:"5",graphemes:"22",unicodeScalars:"26",utf16Units:"30",utf8Bytes:"41",textBlocks:"4",paragraphs:"1"}:{words:"34",graphemes:"75",unicodeScalars:"75",utf16Units:"89",utf8Bytes:"117",textBlocks:"21",paragraphs:"1"};
 async function load(directory,name){const bytes=readFileSync(resolve(directory,`${name}_bg.wasm`)),module=await import(pathToFileURL(resolve(directory,`${name}.js`)));await module.default({module_or_path:bytes});return{module,sha256:sha(bytes)};}
 export async function probeWritingTools(localDirectory,sharedDirectory,earlierLocalDirectory,earlierSharedDirectory){
  if((earlierLocalDirectory===undefined)!==(earlierSharedDirectory===undefined))throw Error("Supply both independent earlier runtimes or neither");

@@ -163,7 +163,9 @@ name or an arbitrary string.
   the same rule (a reversed copy whose first ordinal would be below 1 is an
   unsupported range). A numbered-to-numbered `setListKind` start change keeps
   style and reversal; converting to bullets removes them.
-- **Not in V4:** legal multilevel counters (`1.2.3`) as a stored property,
+- **Not in V4:** bullet marker styles (disc/circle/square are only the
+  derived depth cycle) and `decimal-leading-zero` (see
+  [LIST_STRUCTURE.md](LIST_STRUCTURE.md), V5 Slice C), legal multilevel counters (`1.2.3`) as a stored property,
   per-item `value` overrides, custom counter styles, marker suffix/prefix text
   and per-item marker styles. A nested list is numbered independently. Legal
   counters are available as an opt-in, presentation-only `legalListNumbering`
@@ -316,7 +318,10 @@ parity test) implement the same algorithm; the Rust owner is authoritative.
   it at the caret to stop that).
 - **Direction is independent.** Language never sets or changes block direction
   (`block-direction`), alignment or any other format. An Arabic tag inside a
-  left-to-right paragraph leaves the paragraph left to right.
+  left-to-right paragraph leaves the paragraph left to right. The run itself
+  renders with an inline `dir` derived from its tag (see
+  [Inline direction](#inline-direction)); that is presentation, not a stored
+  property.
 - **Clear formatting keeps language.** The rich toolbar's *Clear standard
   formatting* removes the standard inline V1 kinds only, so it does not remove
   language: language is metadata, not presentation. Use **Clear language**. (The
@@ -357,10 +362,12 @@ a V4 profile or owner without `textLanguageVersion` 1 is refused.
 ### Rendering
 
 The live renderer and the inert static renderer emit
-`<span data-rich-format="breditor/text-language" class="breditor-text-language" lang="…">`
+`<span data-rich-format="breditor/text-language" class="breditor-text-language" lang="…" dir="…">`
 through the shared presentation recipe system. The new closed attribute policy
-`safeLanguageTagV1` (`@breditor/browser/presentation`) emits only the `lang`
-attribute and only for a canonical tag; anything else renders an inert span. It
+`safeLanguageTagV1` (`@breditor/browser/presentation`) emits exactly `lang` and
+the derived `dir` (in that order) and only for a canonical tag; anything else
+renders an inert span. The renderers' DOM verification and composition
+reconciliation accept only that exact pair. It
 is bound to its exact `span` + `breditor-text-language` signature and to the
 2–35-byte required string property. `createStandardRichInlinePresentationV1`
 adds the recipe (`richTextLanguageRecipeV4`) automatically when the catalog
@@ -375,6 +382,59 @@ the selection carries a language). Both are owner-bound and send only
 `setTextLanguage`. The UI catalog localizes them through the existing
 per-control map (ids `text-language`, `reset-text-language`); no new string
 keys are needed.
+
+### Inline direction
+
+V4 is frozen, so a run has no direction property of its own: the grammar is the
+single `breditor/language-tag`. Its `dir` is derived from the tag by one
+documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`;
+`@breditor/interchange` keeps a byte-identical copy, checked by a test):
+
+1. **Script subtag.** A right-to-left ISO 15924 script (`RTL_SCRIPTS_V1`:
+   `Arab`, `Hebr`, `Syrc`, `Thaa`, `Nkoo`, `Adlm`, `Rohg`, `Gara`, `Mand`,
+   `Samr`, `Yezi` and the historic right-to-left scripts such as `Phlv`, `Sidt`)
+   gives `rtl`; a known left-to-right script (`LTR_SCRIPTS_V1`: `Latn`, `Cyrl`,
+   `Hant`, `Deva`, …) gives `ltr`; any other script gives `auto`. The special
+   and private-use codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through.
+2. **Region of a two-direction language.** For a language commonly written in
+   scripts of both directions, a region that settles its CLDR default script
+   decides (`REGION_DIRECTIONS_V1`): `pa-PK`, `sd-PK`, `az-IR`, `uz-AF`,
+   `ug-CN`, `kk-CN`, `ky-CN` are `rtl`; `pa-IN`, `sd-IN`, `az-AZ`, `uz-UZ`,
+   `ug-KZ`, `kk-KZ`, `ky-KG`, `ku-TR` are `ltr`.
+3. **Primary language.** A language written right to left in every script in
+   common use (`RTL_LANGUAGES_V1`: `ar` and the Arabic varieties with their own
+   codes such as `arb`, `fa`/`pes`/`prs`, `ps`/`pbu`, `ur`, `ckb`, `he`/`hbo`,
+   `yi`, `dv`, `syr`, `nqo`, `rhg`, `ota`, …) gives `rtl`; a language written
+   left to right in every script in common use (`LTR_LANGUAGES_V1`: `en`,
+   `fr`, `de`, `ru`, `hi`, `ja`, `zh`, `sr`, …) gives `ltr`. Serbian, Chinese and
+   Mongolian are written in several scripts, but all of them left to right.
+4. **Otherwise `auto`.** `und`, an unlisted language, and a language written in
+   scripts of both directions without a settling script or region (`az`, `ha`,
+   `kk`, `ks`, `ku`, `ky`, `ms`, `pa`, `sd`, `ug`, `uz`, Manding, Fula, Berber,
+   Ladino, …) render `dir="auto"`, so the browser takes the run's direction
+   from its first strong character. The policy never guesses a direction for
+   those; add the script subtag (`pa-Arab`, `az-Latn`) to make it explicit.
+
+Examples: `ar` → `rtl`, `he` → `rtl`, `az-Arab` → `rtl`, `pa-PK` → `rtl`,
+`ar-Latn` → `ltr`, `sr-Cyrl` → `ltr`, `en` → `ltr`, `pa` → `auto`, `und` → `auto`.
+
+`ltr` matters for left-to-right languages: in `He wrote <span lang="en">שלום is
+hello (1)</span>.` a `dir="auto"` run would resolve right to left from its first
+(Hebrew) letter and move "is hello (1)" before the Hebrew word; `dir="ltr"`
+keeps the English order. The rich browser suite checks this layout in
+Chromium, Firefox and WebKit.
+
+Any `dir` attribute makes the span a bidi isolate (`unicode-bidi: isolate` in
+the HTML user-agent style sheet). A tagged run therefore no longer reorders
+with its neighbours: an English word with its trailing punctuation inside an
+Arabic paragraph keeps its own order. That is the W3C recommendation for
+language-tagged inline text. Paragraph (block) direction is unchanged.
+
+Offsets stay logical. The browser keeps native bidi caret movement; the editor
+maps every native caret and range back to Rust offsets. The rich browser suite
+checks, in Chromium, Firefox and WebKit, that arrow and Shift+arrow steps across
+`ar`/`en` tagged runs in a right-to-left paragraph keep the Rust selection equal
+to the native selection.
 
 ### Interchange
 
@@ -391,8 +451,19 @@ owners report `true`; V1–V3 owners (local and shared) do not.
   a disagreeing `xml:lang` is reported.
 - **HTML import, V1–V3 owners:** unchanged; `lang` and `xml:lang` are accepted
   and dropped silently.
-- **HTML export:** `<span lang="…">` from admitted canonical tags; V4 HTML round
-  trips exactly.
+- **HTML export:** `<span lang="…" dir="…">` from admitted canonical tags, with
+  the [derived direction](#inline-direction); V4 HTML round trips exactly.
+- **HTML import of inline `dir`, V4 owner:** an inline element's `dir` is not
+  stored; export derives it again, so a Breditor export reimports without
+  notices. Only a conflict is reported (`unsupported-attribute`, text kept): an
+  element with its own `lang` whose explicit `ltr`/`rtl` is opposite to the
+  derived direction (`<span lang="en" dir="rtl">`). Agreeing values, `auto`, an
+  explicit value where the derived one is `auto`, and a `dir` on an element
+  without its own `lang` (an LTR phone number in Hebrew text, MediaWiki's
+  `<span dir="ltr">`) are dropped silently, as in V1–V3; a malformed tag is
+  reported once, not again for its `dir`. `dir` values are ASCII
+  case-insensitive (Word's `dir=RTL`). Inline `dir` never becomes block
+  direction. V1–V3 owners still drop it silently.
 - **Markdown export:** Markdown has no language syntax, so a paragraph, heading
   or table with a tagged run falls back to safe HTML with a `markdown-feature`
   notice; that HTML reimports exactly into a V4 owner.
@@ -893,10 +964,15 @@ session:
   trigger and query from admitted Rust views (the query ends at white space or a
   second `@`, or after `maxQueryLength`);
 - takes a static suggestion list (filtered locally) or a host provider
-  `(query, {signal, revision, session})`; superseded requests are aborted through
-  the `AbortSignal` and stale results are discarded;
+  `(query, {signal, revision, session, token})`; superseded requests are aborted
+  through the `AbortSignal`, only the newest monotonic `token` is ever shown
+  (a slow request resolving after a newer one is dropped), and results are
+  re-checked against the newest Rust view before display (see
+  [SLASH_COMMANDS.md](SLASH_COMMANDS.md#async-item-providers));
 - renders an accessible listbox outside the surface (`aria-controls`,
   `aria-expanded`, `aria-activedescendant`, live status) and never takes focus;
+  ArrowUp/ArrowDown wrap, Home/End pick the first/last option, Enter/Tab accept
+  and Escape closes keeping the typed text;
 - on choose runs exactly one `insertMention` replacing the typed trigger.
 
 Suggestions are `{kind, id, label, description?}`; `(kind, id)` must be unique
@@ -921,7 +997,7 @@ mountMentions(editor, {feeds: [
 
 - **Feed** `{trigger, kinds, items, label?}`: `kinds` is a non-empty, duplicate-free
   subset of the closed kinds `user`, `page`, `tag`; `items` is that feed's own
-  static list or cancellable provider `(query, {signal, revision, session})`;
+  static list or cancellable provider `(query, {signal, revision, session, token})`;
   `label` names its listbox (default the `label` option or catalog `mentionLabel`).
 - **Mount-time validation** (`requireRichMentionFeeds`, `requireRichMentionTrigger`,
   `TypeError` before any listener or menu exists): 1–8 feeds; each trigger is

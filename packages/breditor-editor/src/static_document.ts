@@ -24,7 +24,7 @@ import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChi
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
-import {legalListMarkersWith,richLegalListStyles} from "@breditor/experimental-rich-content/rendering";
+import {legalListMarkersWith,richLegalListStyles,explicitBulletListMarker,isListContainer} from "@breditor/experimental-rich-content/rendering";
 import {richTaskCheckLabel} from "@breditor/experimental-rich-content/rendering";
 import {pageBreakAttributes,richPrintStyles,resolveRichPrintLayout,richUiStringsEn,type RichPrintOptions,type RichPrintLayout} from "@breditor/experimental-rich-content/rendering";
 import {headingHierarchy,type HeadingBranch} from "@breditor/experimental-rich-content/rendering";
@@ -760,9 +760,15 @@ class Renderer {
   if(!hasFootnoteRuns(runs))return ruby(runs,items);
   return groupFootnoteRuns(runs,(run,formats)=>rebuild(run,run.text,formats)).map(segment=>ruby(segment.runs)+(segment.kind==="footnote"?this.#footnoteMarker(segment.footnote.text):"")).join("");
  }
+ /** Ancestor list containers of the node being rendered (bullet markers cycle by this depth). */
+ #listDepth=0;
+ #flowChildren(node:Element):string {
+  const list=isListContainer(node.type);if(list)this.#listDepth++;
+  try{return node.children.map(child=>this.#flow(child)).join("");}finally{if(list)this.#listDepth--;}
+ }
  #flow(node:Node):string {
   if(node.kind==="text")return this.#inline(node);
-  const p=node.properties,inner=()=>node.type==="breditor/paragraph"||node.type==="breditor/heading"||node.type==="breditor/details-summary"?this.#inlineChildren(node):node.children.map(child=>this.#flow(child)).join("");
+  const p=node.properties,inner=()=>node.type==="breditor/paragraph"||node.type==="breditor/heading"||node.type==="breditor/details-summary"?this.#inlineChildren(node):this.#flowChildren(node);
   switch(node.type){
    case "breditor/paragraph":case "breditor/heading":{
     const tag=node.type==="breditor/paragraph"?"p":`h${String(p["level"])}`;
@@ -776,7 +782,8 @@ class Renderer {
     const code=label?this.#highlightCode(node,label):undefined;
     return `<pre${this.#blockAttributes(node,true)}${this.#layout(node)}${this.#bookmark(node)}${language}><code>${code??(node.children.length?inner():"<br>")}</code></pre>`;
    }
-   case "breditor/bullet-list":return `<ul${this.#blockAttributes(node,false)}>${inner()}</ul>`;
+   // Default bullet cycle (disc, circle, square): explicit only where the user agent stops cycling (live parity).
+   case "breditor/bullet-list":{const marker=explicitBulletListMarker(this.#listDepth);return `<ul${this.#blockAttributes(node,false)}${marker!==undefined?` type="${marker}"`:""}>${inner()}</ul>`;}
    case "breditor/ordered-list":return `<ol${this.#blockAttributes(node,false)} start="${String(p["start"])}"${p["list-style"]!==undefined?` type="${listTypes[(p["list-style"] as number)-1]!}"`:""}${p["list-reversed"]===true?" reversed":""}${this.#legal?' data-rich-legal="" role="list"':""}>${inner()}</ol>`;
    case "breditor/list-item":{const marker=this.#markers.get(node);return `<li${this.#blockAttributes(node,false)}${marker!==undefined?` data-rich-legal-marker="${escapeHtmlAttribute(marker)}"`:""}>${inner()}</li>`;}
    case "breditor/task-list":return `<ul${this.#blockAttributes(node,false)} data-task-list="" role="list">${inner()}</ul>`;

@@ -65,6 +65,13 @@ export type RichInlineFormatState = {kind:"unavailable"}|{kind:"unset"}|{kind:"u
 export interface RichInlineFormatStateRead {format:"breditor/rich-inline-format-state";formatVersion:1;schema:{name:string;version:number;fingerprint:string};formatKind:string;state:RichInlineFormatState}
 /** Distinct coverage-aware state; the original node/grid-unavailable family is not widened. */
 export interface RichSelectionFormatStateRead extends Omit<RichInlineFormatStateRead,"format"> {format:"breditor/rich-selection-format-state"}
+/**
+ * Combined standard subscript/superscript state (Rust `inspect_standard_script_v1`), with the applicability of
+ * the selection-format read. `mixed` reports whether any character carries each script and whether one carries
+ * both (a stored conflict). Read binding only, never a mutation observation token.
+ */
+export type RichStandardScriptState={kind:"unavailable"}|{kind:"baseline"}|{kind:"subscript"}|{kind:"superscript"}|{kind:"mixed";conflicting:boolean;subscript:boolean;superscript:boolean};
+export interface RichStandardScriptStateRead {format:"breditor/standard-script-state";formatVersion:1;schema:{name:string;version:number;fingerprint:string};state:RichStandardScriptState}
 export type RichCoverageDomain={kind:"document"}|{kind:"cell";table:string;row:string;column:string}|{kind:"caption";image:string};
 /** Native explicit conversion read; host reporting is separate from the guarded content edit. */
 export interface RichClipboardTextProjection {format:"breditor/rich-clipboard-text-projection";formatVersion:1;target:"caption"|"code";text:string;losses:readonly ("block-structure"|"inline-formatting"|"block-properties"|"table-geometry"|"embedded-content")[]}
@@ -197,6 +204,9 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   bookmarkIndex?():import("./bookmark.js").RichBookmarkIndex;
   selectionCoverage?(scope?:"selection"|"document"):RichSelectionCoverageRead;
   selectionFormatState?(kind:string):RichSelectionFormatStateRead;
+  /** Combined native subscript/superscript read; an older module may omit it. */
+  supportsStandardScriptState?():boolean;
+  standardScriptState?():RichStandardScriptStateRead;
   enableTypingHistory?(expectedRevision?:string):boolean;
   closeTypingGroup?(expectedRevision?:string):boolean;
   setReadOnly?(value:boolean,expectedRevision?:string):boolean;

@@ -94,17 +94,27 @@ surface's previous ARIA attributes. `onCancel(reason)` is called once per sessio
 `items` is either a fixed array or a provider:
 
 ```ts
-(query, {signal, revision, session}) => RichSlashItem[] | Promise<RichSlashItem[]>
+(query, {signal, revision, session, token}) => RichSlashItem[] | Promise<RichSlashItem[]>
 ```
 
 - A fixed array is ranked locally with `filterRichSlashItems`. The order is: label
   prefix, then word prefix, then id or keyword prefix, then substring. Ties keep
   their original order.
-- Each request gets a fresh `AbortController`. A new query, an execution, any
-  cancellation or disposal aborts the previous request.
-- A result is applied only if its session is still current, its request
-  generation is still the latest, and its signal was not aborted. Anything else is
-  stale and discarded, including late resolutions that ignore `signal`.
+- Each request gets a fresh `AbortController` and a request `token`: a monotonic
+  id, strictly increasing per menu across sessions. A new query supersedes the
+  previous request and aborts it. An execution, any cancellation (Escape, the
+  caret leaving the trigger, an edit of the trigger or the text before it,
+  including a remote one, blur, composition, read-only), the editor closing or
+  disposal also abort the outstanding request.
+- A result is applied only if its session is still current, its token is still
+  the latest, and its signal was not aborted. It is then re-checked against the
+  newest Rust view: if the trigger range or caret is no longer valid the session
+  ends with the matching reason, and if the query read from that view differs
+  from the one the result answers, the result is dropped and a fresh request is
+  made. Anything else is stale and discarded, including late resolutions that
+  ignore `signal` (a slow request A that settles after a faster, newer request B
+  never replaces B's options). Edits elsewhere in the document (for example a
+  remote edit in another block) do not invalidate a result.
 - Results are validated before use. Ids must be unique and match
   `[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`. Labels must be non-empty, and `enabled` and
   `command` must be functions. `enabled()` is then evaluated against the newest
@@ -112,8 +122,14 @@ surface's previous ARIA attributes. `onCancel(reason)` is called once per sessio
   `maxItems` (default 10, maximum 50).
 - Rejections and invalid results go to `onError` and the menu status. Nothing
   falls back to DOM matching.
-- While a request is loading, the listbox has `aria-busy="true"`, Enter and Tab
-  are not intercepted, and `choose()` throws.
+- While a request is loading, the previous query's options are removed (no
+  flash of old results), the status line announces the loading string, the
+  listbox has `aria-busy="true"`, the surface has no `aria-activedescendant`,
+  Enter and Tab are not intercepted, and `choose()` throws.
+- A rejection that is still current clears the options, ends loading, shows the
+  error in the status line and goes to `onError`; the session stays open, so the
+  next keystroke requests again. Rejections of superseded or aborted requests
+  (typically an `AbortError`) are ignored.
 
 ## Command execution path
 
@@ -276,8 +292,14 @@ The controller's document-capture `keydown` listener handles keys only while a
 session is open and the key is not composing or modified:
 
 - ArrowDown and ArrowUp wrap through the options.
+- Home and End select the first and last option while options are shown;
+  otherwise they move the caret as usual.
 - Enter and Tab choose the active option.
-- Escape dismisses the menu.
+- Escape dismisses the menu and keeps the typed trigger and query as text.
+
+The status line (`role="status"`, `aria-live="polite"`) announces the loading
+string, the result count from the catalog (for slash commands `1 command
+available` / `N commands available` / `No matching commands`) or an error.
 
 Each handled key is `preventDefault`ed and `stopImmediatePropagation`ed, so the
 coordinator never sees it. Enter with no options passes through as a normal

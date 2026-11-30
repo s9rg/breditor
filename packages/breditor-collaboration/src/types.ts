@@ -195,6 +195,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  selection_formatting_version?():string;
  selection_coverage_json?(observation:unknown,scope:string):string;
  selection_format_state_json?(observation:unknown,kind:string):string;
+ standard_script_state_json?(observation:unknown):string;
  change_selection_formats?(observation:unknown,input:string):boolean;
  block_layout_version?():string;
  rich_language_version?():string;

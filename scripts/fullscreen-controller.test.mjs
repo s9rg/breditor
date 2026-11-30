@@ -51,9 +51,10 @@ test("cleanup never exits a foreign nested session and resumes only when its own
 test("external fullscreen on the same element is not adopted or exited by this controller",async()=>{
  const t=world(),h=t.host(),controller=createRichFullscreen(h.port);try{t.push(h.root);assert.equal(controller.state().active,false);assert.equal(controller.state().foreign,true);await assert.rejects(controller.exit(),/another fullscreen/);await controller.dispose();assert.equal(t.d.fullscreenElement,h.root);assert.equal(t.trace.filter(x=>x==="exit").length,0);}finally{t.pop();await controller.dispose();t.close();}
 });
-test("remote publication can proceed during entry and invalidates the old focus bookmark",async()=>{
- const t=world(),h=t.host(),controller=createRichFullscreen(h.port),gate=deferred();t.setEnter(root=>gate.promise.then(()=>t.push(root)));h.surface.focus();
- try{const entering=controller.enter();h.set({revision:"2"});gate.resolve();await entering;assert.deepEqual(h.focuses,[]);assert.equal(controller.state().revision,"2");await controller.exit();assert.deepEqual(h.focuses,["2"]);}finally{await controller.dispose();t.close();}
+test("remote publication during either transition keeps focus at the owner's current (remapped) selection",async()=>{
+ const t=world(),h=t.host(),controller=createRichFullscreen(h.port),gate=deferred(),exitGate=deferred();t.setEnter(root=>gate.promise.then(()=>t.push(root)));h.surface.focus();
+ try{const entering=controller.enter();h.set({revision:"2"});gate.resolve();await entering;assert.deepEqual(h.focuses,["2"]);assert.equal(t.d.activeElement,h.surface);assert.equal(controller.state().revision,"2");
+  t.setExit(()=>exitGate.promise.then(()=>t.pop()));const exiting=controller.exit();h.set({revision:"3"});exitGate.resolve();await exiting;assert.deepEqual(h.focuses,["2","3"]);assert.equal(t.d.activeElement,h.surface);}finally{t.setExit(undefined);await controller.dispose();t.close();}
 });
 test("interaction or focus moved while awaiting the browser is never undone",async()=>{
  for(const move of ["interaction","outside"]){const t=world(),h=t.host(),other=t.host(),controller=createRichFullscreen(h.port),gate=deferred();t.setEnter(root=>gate.promise.then(()=>t.push(root)));h.surface.focus();try{const entering=controller.enter();if(move==="interaction")h.surface.dispatchEvent(new t.w.KeyboardEvent("keydown",{key:"ArrowLeft",bubbles:true}));else other.surface.focus();gate.resolve();await entering;assert.deepEqual(h.focuses,[]);if(move==="outside")assert.equal(t.d.activeElement,other.surface);}finally{await controller.dispose();t.close();}}
@@ -85,4 +86,54 @@ test("adopting a target into another document cannot transfer the original docum
 });
 test("native ownership follows closed-shadow retargeting without exiting a different topmost element",async()=>{
  const t=world(),h=t.host(),shadowHost=t.d.createElement("div");t.d.body.append(shadowHost);const shadow=shadowHost.attachShadow({mode:"closed"});shadow.append(h.root);Object.defineProperty(shadow,"fullscreenElement",{get:()=>t.flags.has(h.root)?h.root:null});Object.defineProperty(t.d,"fullscreenElement",{get:()=>shadow.fullscreenElement?shadowHost:null,configurable:true});const controller=createRichFullscreen(h.port);try{await controller.enter();assert.equal(controller.state().active,true);assert.equal(shadow.querySelectorAll("style").length,1);await controller.exit();assert.equal(controller.state().active,false);await controller.dispose();assert.equal(shadow.querySelectorAll("style").length,0);}finally{await controller.dispose();t.close();}
+});
+
+/** Surface text plus a backward, non-collapsed DOM selection inside it. */
+function selectBackward(t,h){
+ h.surface.innerHTML='<p data-rich-text="body">Accepted <strong>rich</strong> text</p>';
+ const first=h.surface.querySelector("p").firstChild,last=h.surface.querySelector("p").lastChild,selection=t.d.getSelection();
+ h.surface.focus();selection.setBaseAndExtent(last,3,first,2);
+ return ()=>({anchor:[selection.anchorNode,selection.anchorOffset],focus:[selection.focusNode,selection.focusOffset],collapsed:selection.isCollapsed});
+}
+test("focus and a non-collapsed backward selection survive entering and exiting, in both directions and repeatedly",async()=>{
+ const t=world(),h=t.host(),controller=createRichFullscreen(h.port,t.options),read=selectBackward(t,h),before=read();
+ try{assert.equal(before.collapsed,false);
+  for(let round=0;round<2;round++){
+   await controller.enter();assert.equal(controller.state().active,true);assert.equal(t.d.activeElement,h.surface);assert.deepEqual(read(),before);
+   await controller.exit();assert.equal(controller.state().active,false);assert.equal(t.d.activeElement,h.surface);assert.deepEqual(read(),before);
+  }
+  assert.deepEqual(h.focuses,["1","1","1","1"]);assert.deepEqual(t.errors,[]);}finally{await controller.dispose();t.close();}
+});
+function scrolling(t){
+ const calls=[];let x=0,y=640;
+ Object.defineProperty(t.w,"scrollX",{get:()=>x,configurable:true});Object.defineProperty(t.w,"scrollY",{get:()=>y,configurable:true});
+ t.w.scrollTo=(left,top)=>{calls.push([left,top]);x=left;y=top;};
+ return{calls,move:(left,top)=>{x=left;y=top;}};
+}
+test("exit restores the page scroll and scrolled ancestors from before entry without moving the selection",async()=>{
+ const t=world(),h=t.host(),pane=t.d.createElement("section"),page=scrolling(t);t.d.body.append(pane);pane.append(h.root);pane.scrollTop=120;pane.scrollLeft=8;
+ const read=selectBackward(t,h),before=read(),controller=createRichFullscreen(h.port,t.options);
+ try{await controller.enter();
+  // The browser (or reading inside fullscreen) changes the page offsets behind the fullscreen element.
+  page.move(0,0);pane.scrollTop=0;pane.scrollLeft=0;h.root.scrollTop=900;
+  await controller.exit();assert.deepEqual(page.calls,[[0,640]]);assert.equal(pane.scrollTop,120);assert.equal(pane.scrollLeft,8);assert.deepEqual(read(),before);assert.equal(t.d.activeElement,h.surface);
+  // A second session records afresh.
+  page.move(0,50);await controller.enter();page.move(0,0);await controller.exit();assert.deepEqual(page.calls,[[0,640],[0,50]]);}finally{await controller.dispose();t.close();}
+});
+test("a browser-initiated exit (Escape) restores the page scroll once",async()=>{
+ const t=world(),h=t.host(),page=scrolling(t),controller=createRichFullscreen(h.port,t.options);h.surface.focus();
+ try{await controller.enter();page.move(0,0);t.pop();assert.equal(controller.state().active,false);assert.deepEqual(page.calls,[[0,640]]);t.change();assert.deepEqual(page.calls,[[0,640]]);
+  // An unchanged offset is left alone; a moved one is restored by the next session.
+  await controller.enter();await controller.exit();assert.equal(page.calls.length,1);await controller.enter();page.move(0,0);await controller.exit();assert.deepEqual(page.calls,[[0,640],[0,640]]);}finally{await controller.dispose();t.close();}
+});
+test("the caret is revealed only when it is outside the viewport after a transition",async()=>{
+ const t=world(),h=t.host(),read=selectBackward(t,h),before=read(),controller=createRichFullscreen(h.port,t.options),reveals=[];let caretTop=100;
+ t.w.Range.prototype.getBoundingClientRect=function(){return{top:caretTop,bottom:caretTop+18,left:10,right:11,width:1,height:18};};
+ t.w.Element.prototype.scrollIntoView=function(options){reveals.push([this.localName,options]);};
+ Object.defineProperty(t.w,"innerHeight",{value:800,configurable:true});Object.defineProperty(t.w,"innerWidth",{value:1000,configurable:true});
+ try{await controller.enter();assert.deepEqual(reveals,[]);
+  caretTop=4000;await controller.exit();assert.deepEqual(reveals,[["p",{block:"nearest",inline:"nearest"}]]);assert.deepEqual(read(),before);
+  await controller.enter();assert.equal(reveals.length,2);
+  // Composition: exit stays available, but neither focus nor caret scrolling touches the input method.
+  h.set({composing:true});await controller.exit();assert.equal(reveals.length,2);assert.deepEqual(h.focuses,["1","1","1"]);assert.deepEqual(read(),before);}finally{await controller.dispose();t.close();}
 });

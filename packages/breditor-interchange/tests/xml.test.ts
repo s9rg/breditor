@@ -37,6 +37,17 @@ describe("versioned XML export", () => {
     expect(JSON.parse(String(all(parsed, "breditor:property")[0]?.children[0]))).toEqual({value: "\uFFFF&"});
   });
 
+  it("replaces unpaired surrogates in text defensively (native strings cannot contain them)", () => {
+    const paragraph = element("breditor/paragraph", [
+      {kind: "text", text: "a\uD800b\uDC00c\uD83D\uDE00", formats: []},
+    ]);
+    const {owner, structuredJson} = fixture([paragraph]);
+    const output = exportXml(owner, structuredJson);
+    if (!output.ok) throw Error(output.error);
+    expect(output.losses).toEqual([{code: "removed-content", count: 2, effect: "loss"}]);
+    expect(all(parseXml(output.value), "breditor:value")[0]?.children).toEqual(["a\uFFFDb\uFFFDc\u{1F600}"]);
+  });
+
   it("rejects inputs refused by the native owner or beyond the source limit", () => {
     const {owner} = fixture([]);
     expect(exportXml(owner, "{}")).toMatchObject({ok: false, error: "native-admission"});

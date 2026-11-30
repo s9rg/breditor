@@ -26,9 +26,17 @@ pub enum StandardScriptStateV1 {
     /// Every observed character carries superscript only.
     Superscript,
     /// Characters differ, or at least one carries both scripts.
+    ///
+    /// The presence flags keep each control's own partial state exact: a selection
+    /// that is partly subscript and partly baseline is `Mixed` with `subscript`
+    /// true and `superscript` false. `conflicting` implies both flags.
     Mixed {
         /// True when at least one observed character carries both literals.
         conflicting: bool,
+        /// True when at least one observed character carries subscript.
+        subscript: bool,
+        /// True when at least one observed character carries superscript.
+        superscript: bool,
     },
 }
 
@@ -57,7 +65,7 @@ fn present(state: &RichInlineFormatState) -> bool {
 /// Applicability, caret affinity, pending overrides, node/grid coverage and the
 /// code-block rule are exactly those of [`inspect_selection_format`], which this
 /// query runs for both kinds before scanning. Stored conflicts are reported as
-/// `Mixed { conflicting: true }`; rendering keeps the canonical recipe nesting
+/// `Mixed { conflicting: true, .. }`; rendering keeps the canonical recipe nesting
 /// (`sub` outside `sup`) and single-valued exports resolve such a run to superscript.
 ///
 /// # Errors
@@ -89,11 +97,16 @@ pub fn inspect_standard_script_v1(
             (false, false) => StandardScriptStateV1::Baseline,
             (true, false) => StandardScriptStateV1::Subscript,
             (false, true) => StandardScriptStateV1::Superscript,
-            (true, true) => StandardScriptStateV1::Mixed { conflicting: true },
+            (true, true) => StandardScriptStateV1::Mixed {
+                conflicting: true,
+                subscript: true,
+                superscript: true,
+            },
         });
     }
     let coverage = RichSelectionCoverage::capture(document, selection)?;
     let (mut first, mut different, mut conflicting) = (None, false, false);
+    let (mut subscript, mut superscript) = (false, false);
     for span in coverage.text() {
         let node = super::rich_selection::block(document, span.block())?;
         let mut at = 0u64;
@@ -105,6 +118,8 @@ pub fn inspect_standard_script_v1(
             if span.start().get() < end && span.end().get() > at {
                 let value = script(text.formats());
                 conflicting |= value == Script::Both;
+                subscript |= matches!(value, Script::Subscript | Script::Both);
+                superscript |= matches!(value, Script::Superscript | Script::Both);
                 different |= first.is_some_and(|seen| seen != value);
                 first.get_or_insert(value);
             }
@@ -112,7 +127,9 @@ pub fn inspect_standard_script_v1(
         }
     }
     Ok(match first {
-        _ if different || conflicting => StandardScriptStateV1::Mixed { conflicting },
+        _ if different || conflicting => {
+            StandardScriptStateV1::Mixed { conflicting, subscript, superscript }
+        }
         Some(Script::Baseline) => StandardScriptStateV1::Baseline,
         Some(Script::Subscript) => StandardScriptStateV1::Subscript,
         Some(Script::Superscript) => StandardScriptStateV1::Superscript,
