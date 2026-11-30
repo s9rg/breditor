@@ -98,7 +98,7 @@ export interface LocalEditor {
   * Load one image URL through the configured `imageUrl` policy and insert it at `position` as one Undo step.
   * Refused with a typed `RichImageUrlError` (`breditor_rich.image_url.policy`) when no policy is configured.
   */
- insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition,revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
+ insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
  /** Open the "Image from URL" form (for example from a slash-command item); a no-op when it is not configured. */
  openImageUrlForm():void;
  dispose():void;
@@ -142,10 +142,10 @@ class LocalEditorOwner implements LocalEditor {
  setPlaceholderLabel(label:string|null):void{this.#dom.setPlaceholderLabel(label);}
  uiLocale():import("@breditor/experimental-rich-content").RichUiLocale{this.#dom.view();return this.#dom.uiLocale();}
  insertImageFiles(store:RichAssetStore,files:readonly File[],position:FlowPosition):Promise<readonly AssetInfo[]>{return insertImageFiles(this.#dom,store,files,position);}
- async insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition,revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>{
+ async insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>{
   this.#dom.view();const configured=this.#imageUrl;
   if(!configured)throw new RichImageUrlError("policy","No image URL policy is configured");
-  return insertImageFromUrl(this.#dom,configured.store,configured.policy,request,position,revision);
+  return insertImageFromUrl(this.#dom,configured.store,configured.policy,request,position);
  }
  openImageUrlForm():void{this.#dom.view();this.#imageUrl?.open();}
  dispose():void{if(this.#disposed)return;this.#disposed=true;try{this.#dom.dispose();}finally{this.#release();}}

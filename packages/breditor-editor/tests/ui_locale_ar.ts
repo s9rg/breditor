@@ -95,7 +95,11 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  imageUrlRefusedLoad:"تعذّر تحميل الصورة.",imageUrlRefusedRedirect:"أعاد عنوان الصورة التوجيه إلى مكان آخر، فلم تُدرج.",
  imageUrlRefusedType:"لا يمكن إدراج إلا صور PNG وJPEG وWebP.",imageUrlRefusedSize:"الصورة فارغة أو أكبر من الحجم المسموح.",
  imageUrlRefusedRaster:"تعذّر فك ترميز الصورة أو تخزينها.",imageUrlRefusedAlt:"صِف الصورة، أو اجعلها زخرفية.",
- imageUrlRefusedReadOnly:"المستند للقراءة فقط.",imageUrlRefusedStale:"تغيّر المستند أثناء تحميل الصورة. حاول مرة أخرى.",imageUrlRefusedBusy:"لا تزال صورة أخرى قيد التحميل.",
+ imageUrlRefusedReadOnly:"المستند للقراءة فقط.",imageUrlRefusedStale:"لم يعد موضع إدراج الصورة موجودًا. حاول مرة أخرى.",imageUrlRefusedBusy:"لا تزال صورة أخرى قيد التحميل.",
+ presenceRosterLabel:"الحاضرون في هذا المستند",presenceRosterEmpty:"لا يوجد أحد آخر هنا.",presencePeerUnnamed:"مشارك بلا اسم",
+ presencePeerHere:"{name} موجود هنا",presencePeerEditing:"{name} يحرّر",presencePeerEditingIn:"{name} يحرّر في {section}",
+ presencePeerSelecting:"{name} يحدّد",presencePeerSelectingIn:"{name} يحدّد في {section}",presencePeerDocument:"{name} حدّد المستند كله",
+ presenceJoined:"انضم {names}.",presenceLeft:"غادر {names}.",presenceMore:"{count} آخرون",
 };
 export const arabicUi:RichUiOptions={
  lang:"ar",direction:"rtl",strings:arabicStrings,notices:arabicNotices,refusals:arabicRefusals,

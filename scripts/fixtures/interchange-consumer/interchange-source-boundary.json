@@ -41,6 +41,7 @@
       ],
       "values": [
         "docxContentType",
+        "docxContentsLimits",
         "docxContractV1",
         "docxImageBindings",
         "docxLimits",
@@ -49,6 +50,7 @@
       ],
       "typeOnly": [
         "DocxAsyncExportOptions",
+        "DocxContentsOptions",
         "DocxErrorCode",
         "DocxExportOptions",
         "DocxImageBinding",

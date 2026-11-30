@@ -90,9 +90,10 @@ export interface SharedEditorSession extends SharedEditorRecovery {
  toolbarControls():readonly SharedToolbarControl[];
  rangePolicy():SharedRangePolicy;
  /**
-  * Load one image URL through the configured `imageUrl` policy and publish it at `position` as one guarded batch
-  * (one Undo step) at `revision` (default: the current one). Refused with a typed `RichImageUrlError` when no
-  * policy is configured, or as `stale` when this replica published anything else while the image loaded.
+  * Load one image URL through the configured `imageUrl` policy and publish it at `position` (retained block ids,
+  * read at `revision`, default the current one) as one guarded batch (one Undo step). Edits during the load,
+  * local or remote, do not refuse it. Refused with a typed `RichImageUrlError` when no policy is configured, or
+  * as `stale` when `position`'s anchor blocks were deleted or moved out before the image was ready.
   */
  insertImageFromUrl(request:RichImageUrlRequest,position:{parent:string|null;before:string|null},revision?:string):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
  /** Open the "Image from URL" form (for example from a slash-command item); a no-op when it is not configured. */

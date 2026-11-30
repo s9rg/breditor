@@ -23,9 +23,11 @@ export function scriptResolved(formats:readonly Literal[],b:Budget):readonly Lit
 export class HtmlExport {
   /** `bookmarks`: the source owner is bookmark-capable (V4), so anchors and internal links are
    * exported; otherwise output is the original one. `email`: every element also carries the fixed
-   * inline decoration of `html_email.ts` (see `exportEmailRoot`). */
+   * inline decoration of `html_email.ts` (see `exportEmailRoot`). `emailDirection`: the direction an
+   * email block without its own direction inherits from the page, for physical alignment fallbacks. */
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly bookmarks=false,
-    readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false){}
+    readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
+    readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
   /** Paragraph nesting inside list items, cells and captions: email uses the compact paragraph. */
   #compact=0;
@@ -85,13 +87,18 @@ export class HtmlExport {
     const style=["white-space:pre-wrap"],align=property(node,"block-align"),dir=property(node,"block-direction"),indent=property(node,"block-indent"),height=property(node,"line-height-percent");
     if(typeof align==="number"&&Number.isInteger(align)&&align>=1&&align<=6){
       // Email: a physical fallback precedes logical `start`/`end` for clients without logical values.
-      if(this.email&&(align===1||align===3)&&dir!==3)style.push(`text-align:${(align===1)===(dir!==2)?"left":"right"}`);
+      // It follows the block's own direction, else the inherited page direction; an `auto` direction
+      // is resolved only by the client, so it gets no fallback.
+      const direction=dir===1?"ltr":dir===2?"rtl":dir===3?"auto":this.emailDirection;
+      if(this.email&&(align===1||align===3)&&direction!=="auto")style.push(`text-align:${(align===1)===(direction==="ltr")?"left":"right"}`);
       style.push(`text-align:${["","start","center","end","justify","left","right"][align]}`);
     }
     if(typeof dir==="number"&&Number.isInteger(dir)&&dir>=1&&dir<=3){if(dir!==3)style.push(`direction:${dir===1?"ltr":"rtl"}`);}
     if(typeof indent==="number"&&Number.isInteger(indent)&&indent>=0&&indent<=12)style.push(`margin-inline-start:${indent*2}em`);
     if(typeof height==="number"&&Number.isInteger(height)&&height>=100&&height<=300)style.push(`line-height:${height}%`);
-    return `${this.#style(tag,style,variant)}${dir===3?' dir="auto"':""}`;
+    // Email also repeats an explicit direction as `dir`, which clients that drop CSS `direction` keep.
+    const dirAttribute=dir===3?' dir="auto"':this.email&&(dir===1||dir===2)?` dir="${dir===1?"ltr":"rtl"}"`:"";
+    return `${this.#style(tag,style,variant)}${dirAttribute}`;
   }
   blocks(nodes:readonly Node[],depth=0):string {
     if(depth>limits.depth)fail("resource-limit");return nodes.map(node=>{
@@ -180,9 +187,10 @@ export function imageBinding(node:Element):ImportedAsset {
 const families=["","system-ui","sans-serif","serif","monospace"] as const;
 const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif","sans-serif","serif","monospace"] as const;
 /** Email body: block content with fixed inline decoration only; inline-only transfers become one paragraph. */
-export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false):string {
+export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
+  direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
-  const result=new HtmlExport(b,options,bookmarks,undefined,true).blocks(nodes);
+  const result=new HtmlExport(b,options,bookmarks,undefined,true,direction).blocks(nodes);
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,

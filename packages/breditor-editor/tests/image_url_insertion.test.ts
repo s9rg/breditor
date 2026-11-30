@@ -1,11 +1,11 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {checkRichImageUrl,checkRichImageUrlPolicy,loadRichImageUrl,sniffRichRasterMime,RichImageUrlError,type RichImageUrlFetchPolicy} from "../../breditor-experimental-rich-content/src/assets/image_url.js";
+import {checkRichImageUrl,checkRichImageUrlPolicy,loadRichImageUrl,richImageUrlAnchorHolds,sniffRichRasterMime,RichImageUrlError,type RichImageUrlFetchPolicy} from "../../breditor-experimental-rich-content/src/assets/image_url.js";
 import {insertImageFromUrl} from "../../breditor-experimental-rich-content/src/assets/insert_image_url.js";
 import {richLocalImageUrlControl,richImageUrlFormRequest} from "../../breditor-experimental-rich-content/src/image_url_control.js";
 import {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
 import {createRichSlashCommands,standardRichSlashPicks} from "../../breditor-experimental-rich-content/src/slash_command_items.js";
 import {mountRichSlashCommands} from "../../breditor-experimental-rich-content/src/slash_command_session.js";
-import {resolveRichUi,defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
+import {resolveRichUi,defaultRichUi,type RichUiOptions} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import type {RichCommand,RichCoreEditor,RichSelection,RichView} from "../../breditor-experimental-rich-content/src/core.js";
 import {SharedRichEditor} from "../../breditor-collaboration/src/core.js";
 import {insertSharedImageFromUrl,sharedImageUrlControl} from "../../breditor-collaboration/src/insert_image_url.js";
@@ -101,18 +101,36 @@ describe("image URL loading",()=>{
  });
 });
 
-const view=(revision:number,extra:Partial<RichView>={})=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson:"{}",selection:null,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[],...extra}) as RichView;
+/** A document of top-level paragraphs, as the owners' views serialize it. */
+const docJson=(blocks:readonly string[])=>JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/image-url",version:1},schemaFingerprint:"fixture",root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"doc"},children:blocks.map(block=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":block},children:[]}))}});
+const view=(revision:number,extra:Partial<RichView>={})=>({format:"breditor/rich-view",formatVersion:1,revision:String(revision),documentJson:docJson(["a","b"]),selection:null,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:100,grid:null,tables:[],...extra}) as RichView;
+describe("insertion anchors",()=>{
+ it("re-resolve retained block ids: deleted or moved-out anchors fail, edits elsewhere do not",()=>{
+  const nested=JSON.stringify({root:{kind:"element",properties:{},children:[{kind:"element",properties:{"breditor/block-id":"q"},children:[{kind:"element",properties:{"breditor/block-id":"x"},children:[]}]},{kind:"element",properties:{"breditor/block-id":"y"},children:[]}]}});
+  expect(richImageUrlAnchorHolds(docJson(["a","b"]),null,"b")).toBe(true);expect(richImageUrlAnchorHolds(docJson(["a","b"]),null,null)).toBe(true);
+  expect(richImageUrlAnchorHolds(docJson(["a"]),null,"b")).toBe(false);
+  expect(richImageUrlAnchorHolds(nested,"q","x")).toBe(true);expect(richImageUrlAnchorHolds(nested,null,"x")).toBe(false);expect(richImageUrlAnchorHolds(nested,"q","y")).toBe(false);
+  expect(richImageUrlAnchorHolds(nested,"gone",null)).toBe(false);expect(richImageUrlAnchorHolds(nested,"any","x")).toBe(true);expect(richImageUrlAnchorHolds("{}",null,null)).toBe(false);
+ });
+});
 describe("local insertion",()=>{
  const position={parent:{kind:"document" as const},before:null};
- it("ingests the verified bytes and runs exactly one insertBlocks that stores the asset, never the URL",async()=>{
+ it("ingests the verified bytes and runs exactly one insertBlocks, guarded at the current revision, that stores the asset, never the URL",async()=>{
   const {checked}=policy(),execute=vi.fn(()=>"content" as const),editor={view:()=>view(3),execute};
   const store={ingest:vi.fn(async(blob:Blob)=>{expect(blob.type).toBe("image/png");return {asset:"sha256:"+"a".repeat(64),width:640,height:480};})};
   const result=await insertImageFromUrl(editor as never,store,checked,{url:URL_OK,alt:{kind:"description",text:"A cat"}},position);
   expect(result).toMatchObject({asset:"sha256:"+"a".repeat(64),url:URL_OK});expect(store.ingest).toHaveBeenCalledOnce();expect(execute).toHaveBeenCalledOnce();
   const [command,focus,revision]=execute.mock.calls[0] as unknown as [RichCommand,boolean,string|undefined];
-  expect(focus).toBe(false);expect(revision).toBeUndefined();
+  expect(focus).toBe(false);expect(revision).toBe("3");
   expect(command).toMatchObject({kind:"insertBlocks",data:{position,blocks:[{kind:"image",asset:"sha256:"+"a".repeat(64),alt:{kind:"description",text:"A cat"},size:{width:640,height:480},caption:null}]}});
   expect(JSON.stringify(command)).not.toContain("images.example.com");
+ });
+ it("inserts at the latest revision when other edits published during the load",async()=>{
+  let finish!:(value:Loaded)=>void,revision=1;const {checked}=policy({},()=>new Promise<Loaded>(resolve=>{finish=resolve;}));
+  const execute=vi.fn(()=>"content" as const),store={ingest:vi.fn(async()=>({asset:"a1",width:1,height:1}))};
+  const inserting=insertImageFromUrl({view:()=>view(revision),execute} as never,store,checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:{kind:"document"},before:"b"});
+  revision=7;finish({url:URL_OK,blob:new Blob([png],{type:"image/png"})});await inserting;
+  expect(execute).toHaveBeenCalledOnce();expect((execute.mock.calls[0] as unknown as [RichCommand,boolean,string])[2]).toBe("7");
  });
  it("supports decorative images and refuses blank descriptions before loading",async()=>{
   const {checked,load}=policy(),execute=vi.fn(()=>"content" as const),store={ingest:vi.fn(async()=>({asset:"a1",width:1,height:1}))};
@@ -122,42 +140,61 @@ describe("local insertion",()=>{
   expect(await rejection(insertImageFromUrl({view:()=>view(1),execute} as never,store,checked,{url:URL_OK,alt:{kind:"description",text:"  "}},position))).toBe("alt");
   expect(load).not.toHaveBeenCalled();
  });
- it("refuses read-only, policy changes, stale revisions and failed admission without editing",async()=>{
+ it("refuses read-only, policy changes, a deleted anchor and failed admission without editing",async()=>{
   const {checked}=policy(),execute=vi.fn(),store={ingest:vi.fn(async()=>({asset:"a1",width:1,height:1}))},request={url:URL_OK,alt:{kind:"description" as const,text:"x"}};
   expect(await rejection(insertImageFromUrl({view:()=>view(1,{readOnly:true,readOnlyRevision:"1"}),execute} as never,store,checked,request,position))).toBe("read_only");
   let n=0;const flipping={view:()=>view(1,n++?{readOnly:true,readOnlyRevision:"2"}:{}),execute};
   expect(await rejection(insertImageFromUrl(flipping as never,store,checked,request,position))).toBe("read_only");
-  let r=5;const moving={view:()=>view(r++),execute};
-  expect(await rejection(insertImageFromUrl(moving as never,store,checked,request,position,"5"))).toBe("stale");
+  let m=0;const deleting={view:()=>view(1+m,m++?{documentJson:docJson(["a"])}:{}),execute};
+  expect(await rejection(insertImageFromUrl(deleting as never,store,checked,request,{parent:{kind:"document"},before:"b"}))).toBe("stale");
+  expect(await rejection(insertImageFromUrl({view:()=>view(1),execute} as never,store,checked,request,{parent:{kind:"blockquote",block:"gone"},before:null}))).toBe("stale");
   const failing={ingest:vi.fn(async()=>{throw Error("quota");})};
   expect(await rejection(insertImageFromUrl({view:()=>view(1),execute} as never,failing,checked,request,position))).toBe("raster");
   expect(execute).not.toHaveBeenCalled();
  });
 });
 
+/** A shared owner stub with a revision guard, a top-level block list, local typing and remote frames that edit it. */
 function sharedSetup(){
- let revision=0;const events:string[]=[];
- const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:()=>({view_json:()=>JSON.stringify({format:"breditor/shared-rich-view",formatVersion:1,revision:String(revision)}),free:()=>{}}),dispatch:vi.fn((_o:unknown,_json:string)=>{events.push("image batch");revision++;return true;}),set_selection:()=>{revision++;return true;},receive_frame:vi.fn(()=>{events.push("remote publication");revision++;}),free:()=>{}};
+ let revision=0,blocks=["a","b"];const events:string[]=[];
+ const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:()=>{const frozen=JSON.stringify({format:"breditor/shared-rich-view",formatVersion:1,revision:String(revision),documentJson:docJson(blocks)});return {view_json:()=>frozen,free:()=>{}};},
+  dispatch:vi.fn((_o:unknown,json:string)=>{const request=JSON.parse(json) as {commands:{kind:string;data:{block?:string}}[]};events.push(request.commands[0]!.kind);if(request.commands[0]!.kind==="delete_block")blocks=blocks.filter(block=>block!==request.commands[0]!.data.block);revision++;return true;}),
+  insert_plain_text:vi.fn(()=>{events.push("typed");revision++;return true;}),
+  set_selection:()=>{revision++;return true;},receive_frame:vi.fn((frame:string)=>{events.push(`remote ${frame}`);if(frame.startsWith("delete:"))blocks=blocks.filter(block=>block!==frame.slice(7));revision++;}),free:()=>{}};
  const core=new SharedRichEditor(raw as unknown as SharedRustOwner);
  const store={ingest:vi.fn(async()=>{events.push("ingest");return {asset:"sha256:"+"b".repeat(64),width:2,height:3};})};
- return {core,raw,events,store};
+ return {core,raw,events,store,images:()=>raw.dispatch.mock.calls.filter(call=>(call[1] as string).includes("insert_blocks"))};
 }
+const gate=()=>{let finish!:(value:Loaded)=>void;const {checked,load}=policy({},()=>new Promise<Loaded>(resolve=>{finish=resolve;}));return {checked,load,release:()=>finish({url:URL_OK,blob:new Blob([png],{type:"image/png"})})};};
 describe("shared insertion",()=>{
- it("holds remote publications and publishes one guarded insert_blocks batch with a host asset",async()=>{
-  let finish!:(value:Loaded)=>void;const {checked}=policy({},()=>new Promise<Loaded>(resolve=>{finish=resolve;}));
-  const t=sharedSetup(),inserting=insertSharedImageFromUrl(t.core,t.store,checked,{url:URL_OK,alt:{kind:"description",text:"Chart"}},{parent:null,before:null}),remote=t.core.receiveFrame("remote");
-  expect(t.core.pendingRemote().frames).toBe(1);await Promise.resolve();finish({url:URL_OK,blob:new Blob([png],{type:"image/png"})});await inserting;await remote;
-  expect(t.events).toEqual(["ingest","image batch","remote publication"]);expect(t.raw.dispatch).toHaveBeenCalledOnce();
-  const request=JSON.parse(t.raw.dispatch.mock.calls[0]![1]) as {commands:{kind:string;data:{nodes:{properties:Record<string,unknown>}[]}}[]};
-  expect(request.commands).toHaveLength(1);expect(request.commands[0]!.kind).toBe("insert_blocks");
+ it("delivers remote publications during the load and still publishes one guarded insert_blocks batch with a host asset",async()=>{
+  const g=gate(),t=sharedSetup(),inserting=insertSharedImageFromUrl(t.core,t.store,g.checked,{url:URL_OK,alt:{kind:"description",text:"Chart"}},{parent:null,before:"b"});
+  await t.core.receiveFrame("remote-edit");
+  expect(t.raw.receive_frame).toHaveBeenCalledOnce();expect(t.core.pendingRemote().frames).toBe(0);
+  g.release();await inserting;
+  expect(t.events).toEqual(["remote remote-edit","ingest","insert_blocks"]);expect(t.raw.dispatch).toHaveBeenCalledOnce();
+  const request=JSON.parse(t.raw.dispatch.mock.calls[0]![1]) as {commands:{kind:string;data:{parent:string|null;before:string|null;nodes:{properties:Record<string,unknown>}[]}}[]};
+  expect(request.commands).toHaveLength(1);expect(request.commands[0]!.data).toMatchObject({parent:null,before:"b"});
   expect(request.commands[0]!.data.nodes[0]!.properties).toMatchObject({"breditor/asset-id":"sha256:"+"b".repeat(64),"breditor/alt-text":"Chart","breditor/decorative":false,"breditor/width":2,"breditor/height":3});
   expect(JSON.stringify(request)).not.toContain("images.example.com");t.core.dispose();
  });
- it("refuses stale intent before loading, and a concurrent local edit as stale without publishing",async()=>{
+ it("keeps the insertion when the user types during the load",async()=>{
+  const g=gate(),t=sharedSetup(),inserting=insertSharedImageFromUrl(t.core,t.store,g.checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:null});
+  t.core.type("x");t.core.type("y");g.release();await inserting;
+  expect(t.events).toEqual(["typed","typed","ingest","insert_blocks"]);expect(t.images()).toHaveLength(1);t.core.dispose();
+ });
+ it("refuses as stale, publishing nothing, when the anchor block was deleted remotely or locally during the load",async()=>{
+  const g=gate(),t=sharedSetup(),inserting=insertSharedImageFromUrl(t.core,t.store,g.checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:"b"});
+  await t.core.receiveFrame("delete:b");g.release();
+  expect(await rejection(inserting)).toBe("stale");expect(t.raw.dispatch).not.toHaveBeenCalled();
+  const h=gate(),later=insertSharedImageFromUrl(t.core,t.store,h.checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:"a"});
+  t.core.dispatch({commands:[{kind:"delete_block",data:{block:"a"}}]} as never);h.release();
+  expect(await rejection(later)).toBe("stale");expect(t.images()).toHaveLength(0);t.core.dispose();
+ });
+ it("refuses intent already stale when called, before loading",async()=>{
   const t=sharedSetup(),{checked,load}=policy();
-  expect(await rejection(insertSharedImageFromUrl(t.core,t.store,checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:null},"old"))).toBe("stale");expect(load).not.toHaveBeenCalled();
-  const inserting=insertSharedImageFromUrl(t.core,t.store,checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:null});t.core.select(null);
-  expect(await rejection(inserting)).toBe("stale");expect(t.raw.dispatch).not.toHaveBeenCalled();expect(t.core.pendingRemote().frames).toBe(0);t.core.dispose();
+  expect(await rejection(insertSharedImageFromUrl(t.core,t.store,checked,{url:URL_OK,alt:{kind:"decorative"}},{parent:null,before:null},"old"))).toBe("stale");
+  expect(load).not.toHaveBeenCalled();expect(t.raw.dispatch).not.toHaveBeenCalled();t.core.dispose();
  });
  it("publishes decorative images with empty alt text, and refuses without a policy",async()=>{
   const t=sharedSetup(),{checked}=policy();
@@ -170,7 +207,7 @@ describe("shared insertion",()=>{
 
 const caret=(block:string,offset:number):Extract<RichSelection,{kind:"text"}>=>({kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}});
 /** A minimal local owner: one paragraph, a revision guard, and a log of commands. */
-function localSetup(options:{ui?:Parameters<typeof resolveRichUi>[0];response?:(url:string)=>Loaded|Promise<Loaded>}={}){
+function localSetup(options:{ui?:RichUiOptions;response?:(url:string)=>Loaded|Promise<Loaded>}={}){
  let revision=1,text="",selection:RichSelection|null=caret("a",0);const log:RichCommand[]=[];
  const documentJson=()=>JSON.stringify({format:"breditor/document",formatVersion:2,schema:{name:"test/image-url",version:1},schemaFingerprint:"fixture",root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/block-id":"root"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"a"},children:text?[{kind:"text",text,formats:[]}]:[]}]}});
  const core={view:()=>({...view(revision),documentJson:documentJson(),selection}),execute:vi.fn((command:RichCommand,expected?:string)=>{
@@ -204,6 +241,16 @@ describe("Image from URL form",()=>{
   expect(t.dom.status.textContent).toBe("Loading image…");await settle();
   const inserts=t.log.filter(command=>command.kind==="insertBlocks");expect(inserts).toHaveLength(1);
   expect(inserts[0]).toMatchObject({data:{blocks:[{asset:"sha256:"+"c".repeat(64),alt:{kind:"description",text:"A cat on a mat"}}]}});
+  expect(t.dom.status.textContent).toBe("Image inserted.");expect(t.onError).not.toHaveBeenCalled();
+ });
+ it("keeps typing during the load and still inserts exactly one image afterwards",async()=>{
+  let finish!:(value:Loaded)=>void;
+  const t=localSetup({response:()=>new Promise<Loaded>(resolve=>{finish=resolve;})});
+  t.fill({url:URL_OK,presentation:"decorative"});t.apply();
+  t.dom.execute({kind:"insertPlainText",text:"typed while loading"});
+  finish({url:URL_OK,blob:new Blob([png],{type:"image/png"})});await settle();
+  expect(t.text()).toBe("typed while loading");
+  expect(t.log.map(command=>command.kind).filter(kind=>kind!=="setSelection")).toEqual(["insertPlainText","insertBlocks"]);
   expect(t.dom.status.textContent).toBe("Image inserted.");expect(t.onError).not.toHaveBeenCalled();
  });
  it("keeps the form open with its values on a synchronous refusal, shown in the catalog language",()=>{

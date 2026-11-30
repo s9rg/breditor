@@ -23,6 +23,7 @@ run(cargo,["clippy","-p","breditor-wasm","--locked","--features","experimental-r
 run(process.execPath,["scripts/build-rich-runtime.mjs"]);
 run("npm",["run","build","--workspace","@breditor/browser"]);
 run(resolve(root,"node_modules/.bin/tsc"),["-p","packages/breditor-experimental-rich-content/tsconfig.json"]);
+run("npm",["run","build","--workspace","@breditor/interchange"]);
 run(resolve(root,"node_modules/.bin/tsc"),["--noEmit","--strict","--target","ES2022","--lib","ES2022,DOM,ESNext.Disposable","--module","NodeNext","experiments/rich-browser/types.ts"]);
 run(resolve(root,"node_modules/.bin/playwright"),["test","--config","experiments/rich-browser/playwright.config.mjs"]);
 const bytes=readFileSync(resolve(web,"breditor_wasm_bg.wasm"));

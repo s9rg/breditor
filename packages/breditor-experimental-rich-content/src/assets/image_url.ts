@@ -151,3 +151,22 @@ export async function loadRichImageUrl(url:string,policy:RichCheckedImageUrlPoli
  if(sniffRichRasterMime(new Uint8Array(bytes))!==declared)throw new RichImageUrlError("type","The image bytes do not match their declared type");
  return new Blob([bytes],{type:declared});
 }
+/**
+ * Re-resolve a retained insertion anchor in the current document, after the asynchronous load:
+ * `before` (when given) must still exist and, unless `parent` is `"any"`, still be a direct child of `parent`
+ * (`null` is the document root); a block `parent` must still exist. Edits elsewhere, local or remote, never
+ * invalidate it. A `false` result is refused as `stale` before anything is published; Rust stays authoritative.
+ */
+export function richImageUrlAnchorHolds(documentJson:string,parent:string|null|"any",before:string|null):boolean{
+ type Node={kind?:string;properties?:Record<string,unknown>;children?:Node[]};
+ let root:Node|undefined;try{root=(JSON.parse(documentJson) as {root?:Node}).root;}catch{return false;}
+ if(!root||typeof root!=="object")return false;
+ const parents=new Map<string,Node>(),blocks=new Map<string,Node>();
+ const walk=(node:Node)=>{for(const child of node.children??[]){if(child?.kind!=="element")continue;const id=child.properties?.["breditor/block-id"];if(typeof id==="string"){blocks.set(id,child);parents.set(id,node);}walk(child);}};
+ walk(root);
+ const container=parent===null?root:parent==="any"?undefined:blocks.get(parent);
+ if(parent!=="any"&&!container)return false;
+ if(before===null)return true;
+ if(!blocks.has(before))return false;
+ return container===undefined||parents.get(before)===container;
+}

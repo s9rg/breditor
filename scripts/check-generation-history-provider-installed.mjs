@@ -1,4 +1,5 @@
 import {NORMAL_SHARED_WASM_SHA256} from "./fixtures/native-runtime/normal-shared-identity.mjs";
+import {copySharedRuntimeForActivation} from "./candidate-release/shared-runtime-evidence.mjs";
 /** Identical history/provider and cold-recovery laws from actual offline archives
  * Only reversible fixture/module locations change; implementation is never copied in. */
 import assert from 'node:assert/strict';
@@ -13,6 +14,7 @@ import {generationHistoryProviderWorkload as workload} from './generation-histor
 import {homedir,tmpdir} from 'node:os';
 if(process.argv.length!==2)throw Error('No substituted source, native data or reduced laws');
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),source=sourceEvidence(root),directory=mkdtempSync(join(realpathSync(tmpdir()),'breditor-generation-history-provider-installed-')),consumer=join(directory,'consumer'),archives=join(directory,'archives'),npm=process.env.BREDITOR_NPM??process.env.NPM_BIN??'npm',sha=bytes=>createHash('sha256').update(bytes).digest('hex');mkdirSync(consumer);mkdirSync(archives);
+copySharedRuntimeForActivation(root,directory,source);
 const cargo=process.env.BREDITOR_CARGO??process.env.CARGO_BIN??join(homedir(),'.cargo/bin/cargo'),target=join(root,'target/owned-history-relay-native'),examples=['generation_complete_control_functional','complete_cohort_control_functional'];
 for(const name of examples)execFileSync(cargo,['build','--manifest-path','experiments/relay/Cargo.toml','--locked','--offline','--release','--features','server','--example',name],{cwd:root,env:{...process.env,CARGO_TARGET_DIR:target},stdio:'inherit'});
 const binaries=examples.map(name=>({path:join(target,'release/examples',name),sha256:sha(readFileSync(join(target,'release/examples',name)))}));

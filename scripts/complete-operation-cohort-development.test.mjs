@@ -2,16 +2,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
 import {IDBDatabase} from 'fake-indexeddb';
-import * as api from '../packages/breditor-collaboration/dist/index.js';
 import * as rich from '@breditor/experimental-rich-content';
 import {fixture as fiveFixture} from './delivery-operation-cohort.test.mjs';
 import {originalOperation} from './fixtures/operation-cohort/original-participant.mjs';
 import {generationParticipant} from './fixtures/room-participant-inventory/generation-participant.mjs';
 import {insertCleanupText} from './fixtures/owned-core-cleanup/session.mjs';
-import {prepareCompleteOperationParticipants as prepare} from '../packages/breditor-collaboration/dist/complete_operation_cohort/cohort.js';
 import {RecoveryLease} from '../packages/breditor-collaboration/dist/participant_recovery/lease.js';
+// The fixture installs its observer before these imports load the native owner factories.
+const api=await import('../packages/breditor-collaboration/dist/index.js');
+const {prepareCompleteOperationParticipants:prepare}=await import('../packages/breditor-collaboration/dist/complete_operation_cohort/cohort.js');
 const report=JSON.parse(readFileSync(new URL('../target/room-participant-inventory-native.json',import.meta.url)));
 assert.equal(report.passed,true);
 const fixtures=JSON.parse(readFileSync(report.manifest)),seed=JSON.parse(readFileSync(fixtures.cases[0].path));
@@ -19,7 +19,7 @@ let sequence=0;
 async function complete({policy=()=>{},oldPolicy=()=>{}}={}){
  let f,original,generation,profile;const counts={networkCalls:0,restoredParticipants:0,restoredComponents:0};
  try{
-  f=await fiveFixture({policy});const native=await import(pathToFileURL(new URL('../target/promoted-shared-web/breditor_shared.js',import.meta.url).pathname));await native.default({module_or_path:readFileSync(new URL('../target/promoted-shared-web/breditor_shared_bg.wasm',import.meta.url))});profile=native.SharedRichProfile.from_configuration_json(seed.configuration);
+  f=await fiveFixture({policy});const native=await import(new URL('../target/promoted-shared-web/breditor_shared.js',import.meta.url).href);await native.default({module_or_path:readFileSync(new URL('../target/promoted-shared-web/breditor_shared_bg.wasm',import.meta.url))});profile=native.SharedRichProfile.from_configuration_json(seed.configuration);
   original=await originalOperation({api,rich,profile,fixture:seed,client:seed.clients[0],tag:'complete-original-'+sequence++,counts},oldPolicy);
   generation=await generationParticipant({api,rich,profile,fixture:seed,client:seed.clients[1],kind:'local',tag:'complete-generation-'+sequence++,counts});await generation.holdOperation(oldPolicy);
   const rows=()=>[{id:'original',family:'original',operation:original.operation},...f.rows.map(r=>({id:r.id,family:r.family,operation:r.parent})),{id:'generation',family:'generation',operation:generation.operation}];

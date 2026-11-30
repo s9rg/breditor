@@ -122,6 +122,11 @@ const editor = await openLocalEditor({host, ui: {lang: "ar", direction: "rtl", s
 mountSlashCommands(editor, {items});   // menu strings and standard item labels follow editor.uiLocale()
 ```
 
+Complete German, French, Spanish, Ukrainian and Arabic catalogs ship as separate
+opt-in entry points (`import {uiDe} from "@breditor/editor/locales/de"`, likewise
+`fr`, `es`, `uk`, `ar`). English-only bundles include none of them. See
+[docs/UI_LOCALIZATION.md](../../docs/UI_LOCALIZATION.md#shipped-translations).
+
 The search, writing-tools and fullscreen panels read the editor's catalog
 through `editor.search()`, `editor.writing()` and `editor.fullscreen()`; review
 and suggestion panels take it as `initialOptions.ui` (pass `editor.uiLocale()`).
@@ -433,6 +438,11 @@ session. Presence is optional; when requested, the separate document capability
 must be confirmed. Older modules never fall back to an original packet or fake
 absence. `SharedPresenceOverlay` accepts the same document registry/controller
 with an explicit `selectionEditing: 'document-v1'` option.
+`SharedPresenceRoster` is the overlay's accessible equivalent: a visually
+hidden (or `visible: true`) list of who is here and under which heading, with a
+rate-limited polite live region for joins and leaves. It takes the same
+options plus a `host` element outside the editing surface; see
+[docs/PRESENCE_ACCESSIBILITY.md](../../docs/PRESENCE_ACCESSIBILITY.md).
 
 Document presence includes whole-document scope, normal text/node/grid ranges,
 genuine absence and causal-pending results. It never enters document history or

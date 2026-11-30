@@ -1,9 +1,9 @@
 /**
  * Shared "Image from URL" (docs/IMAGE_URL_INSERTION.md): the same host fetch policy and verification as the
- * local editor, then one guarded `insert_blocks` batch at the revision the user's intent observed. No new
+ * local editor, then one guarded `insert_blocks` batch at the revision current when the bytes are ready. No new
  * replicated command: the document receives an ordinary image node with a host asset reference.
  */
-import {checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichUiLocale} from "@breditor/experimental-rich-content";
+import {checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,richImageUrlControlSpec,RichImageUrlError,defaultRichUi,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlControlSpec,type RichUiLocale} from "@breditor/experimental-rich-content";
 import type {SharedRichEditor} from "./core.js";
 import {imageNode,positionAfter,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {SharedEditorError} from "./shared_editor_error.js";
@@ -12,33 +12,36 @@ import type {SharedSelectionPolicy} from "./types.js";
 
 const signalAborted=(signal:AbortSignal|undefined)=>{if(signal?.aborted)throw new DOMException("Image URL insertion was cancelled","AbortError");};
 /**
- * Check, load, verify and ingest one image URL, then publish one guarded batch (one Undo step) at `revision`.
- * Remote publications are held, exactly like image file insertion, so only this replica's own edits can make
- * the intent stale; a stale or refused insertion publishes nothing. Ingested bytes are never deleted.
+ * Check, load, verify and ingest one image URL, then publish one guarded batch (one Undo step).
+ *
+ * The intent is the position's retained block identities (`positionAfter` ids), read at `revision`: an intent
+ * already stale when called is refused before loading. Loading and storage hold nothing, so remote publications
+ * keep arriving and local typing continues. When the bytes are stored, the anchor is re-resolved in the current
+ * document and the batch is dispatched synchronously, guarded at the current revision. A deleted or moved-out
+ * anchor is refused as `stale` and publishes nothing. Ingested bytes are never deleted.
  */
 export async function insertSharedImageFromUrl<P extends SharedSelectionPolicy>(core:SharedRichEditor<P>,store:SharedAssetStore,policy:RichCheckedImageUrlPolicy|undefined,
  request:RichImageUrlRequest,position:{parent:string|null;before:string|null},revision=core.view().revision):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>{
  const {url:source,alt:input,signal}={...request},url=checkRichImageUrl(source,policy),alt=checkRichImageUrlAlt(input),checked=policy!,target=structuredClone(position);
  if(core.view().revision!==revision)throw new RichImageUrlError("stale","The image request was prepared from an older shared publication");
  if(core.view().readOnly===true)throw new RichImageUrlError("read_only","The shared editor is read-only");
- // Loading, decoding and durable storage are asynchronous. Keep the bounded remote queue behind this
- // intent; local UI/history changes still invalidate its exact guard.
- const release=core.holdRemotes();
- try{
-  const blob=await loadRichImageUrl(url,checked,signal);
-  let stored:{asset:string;width:number;height:number};
-  try{stored=await store.ingest(blob);}
-  catch(error){signalAborted(signal);throw new RichImageUrlError("raster","The image failed admission or storage",{cause:error});}
-  signalAborted(signal);
-  const now=core.view();
-  if(now.readOnly===true)throw new RichImageUrlError("read_only","The shared editor became read-only");
-  if(now.revision!==revision)throw new RichImageUrlError("stale","The shared document changed while the image loaded");
-  const prefix=`url:${crypto.randomUUID()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,{width:stored.width,height:stored.height});
-  const node=alt.kind==="decorative"?{...described,properties:{...described.properties,"breditor/decorative":true}}:described;
-  try{core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes:[node]}}]},revision);}
-  catch(error){if(error instanceof SharedEditorError&&error.code==="stale_observation")throw new RichImageUrlError("stale","The shared document changed while the image loaded",{cause:error});throw error;}
-  return Object.freeze({asset:stored.asset,width:stored.width,height:stored.height,url});
- }finally{release();}
+ const blob=await loadRichImageUrl(url,checked,signal);
+ let stored:{asset:string;width:number;height:number};
+ try{stored=await store.ingest(blob);}
+ catch(error){signalAborted(signal);throw new RichImageUrlError("raster","The image failed admission or storage",{cause:error});}
+ signalAborted(signal);
+ const now=core.view();
+ if(now.readOnly===true)throw new RichImageUrlError("read_only","The shared editor became read-only");
+ if(!richImageUrlAnchorHolds(now.documentJson,target.parent,target.before))throw new RichImageUrlError("stale","The image insertion point was deleted or moved while the image loaded");
+ const prefix=`url:${crypto.randomUUID()}`,described=imageNode(`${prefix}:b`,`${prefix}:i`,stored.asset,`${prefix}:g`,alt.kind==="description"?alt.text:"",undefined,{width:stored.width,height:stored.height});
+ const node=alt.kind==="decorative"?{...described,properties:{...described.properties,"breditor/decorative":true}}:described;
+ // Synchronous: nothing can publish between this observation and the guarded dispatch.
+ try{core.dispatch({commands:[{kind:"insert_blocks",data:{...target,nodes:[node]}}]},now.revision);}
+ catch(error){
+  if(error instanceof SharedEditorError&&error.code==="stale_observation"||!richImageUrlAnchorHolds(core.view().documentJson,target.parent,target.before))throw new RichImageUrlError("stale","The image insertion point no longer accepts the image",{cause:error});
+  throw error;
+ }
+ return Object.freeze({asset:stored.asset,width:stored.width,height:stored.height,url});
 }
 /** What a shared session lends its "Image from URL" control; the intent itself always uses the context's own core. */
 export interface SharedImageUrlHost<P extends SharedSelectionPolicy> {

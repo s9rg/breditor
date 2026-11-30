@@ -81,12 +81,19 @@ test('canonical native/origin guards cannot be replaced by late public facades',
  finally{for(const[name,value]of before)api.SharedRichEditor.prototype[name]=value;for(const[name,value]of originMethods)IndependentNativeOperationOrigin.prototype[name]=value;await current?.discardAndClose();await f.close();}
 });
 test('revocation inside the actual head transaction aborts all writes but keeps readable unsaved recovery',async()=>{
- const f=await fixture(),get=IDBObjectStore.prototype.get;let current,armed=false,revocations=0;
+ const f=await fixture(),getAll=IDBObjectStore.prototype.getAll;let current,armed=false,revocations=0;
  try{await f.source.close();current=await openNativeOriginVerifiedIndependentDelivery(f.selected.options,f.origin);insertCleanupText(current.core,'Before transactional seal ');await current.flush();const before=await databaseValues(f.selected.options.database),saved=current.exportRecovery();
-  IDBObjectStore.prototype.get=function(...args){const request=get.apply(this,args);if(armed&&this.name==='delivery_history_heads'&&this.transaction.mode==='readwrite'&&this.transaction.db.name===f.selected.options.database){armed=false;request.addEventListener('success',()=>{revocations++;f.setAllowed(false);},{once:true});}return request;};armed=true;
+  IDBObjectStore.prototype.getAll=function(...args){
+   const request=getAll.apply(this,args);
+   if(armed&&this.name==='delivery_history_heads'&&this.transaction.mode==='readwrite'&&this.transaction.db.name===f.selected.options.database){
+    armed=false;request.addEventListener('success',()=>{revocations++;f.setAllowed(false);},{once:true});
+   }
+   return request;
+  };
+  armed=true;
   await assert.rejects(current.sealDocumentGeneration('transaction-boundary'),e=>{assert.equal(e.code,'participant_authority',String(e));return true;});assert.equal(revocations,1);assert.deepEqual(await databaseValues(f.selected.options.database),before);const unsaved=current.exportRecovery();assert.notDeepEqual(unsaved.source,saved.source);assert.deepEqual(unsaved.retained,f.recovery.retained);assert.equal(current.state().status,'failed');
-  IDBObjectStore.prototype.get=get;f.setAllowed(true);await current.retry();assert.deepEqual(current.exportRecovery(),unsaved);assert.equal(current.state().status,'saved');await current.close();current=await openNativeOriginVerifiedIndependentDelivery(f.selected.options,f.origin);assert.deepEqual(current.exportRecovery(),unsaved);
- }finally{IDBObjectStore.prototype.get=get;f.setAllowed(true);await current?.discardAndClose();await f.close();}
+  IDBObjectStore.prototype.getAll=getAll;f.setAllowed(true);await current.retry();assert.deepEqual(current.exportRecovery(),unsaved);assert.equal(current.state().status,'saved');await current.close();current=await openNativeOriginVerifiedIndependentDelivery(f.selected.options,f.origin);assert.deepEqual(current.exportRecovery(),unsaved);
+ }finally{IDBObjectStore.prototype.getAll=getAll;f.setAllowed(true);await current?.discardAndClose();await f.close();}
 });
 test('a closed native origin refuses writes without hiding the current readable source',async()=>{
  const f=await fixture();let current;

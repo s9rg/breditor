@@ -3,7 +3,7 @@ import {SharedRichEditor} from "../../breditor-collaboration/src/core.js";
 import type {SharedRustOwner} from "../../breditor-collaboration/src/types.js";
 const storage=vi.hoisted(()=>({open:vi.fn(),read:vi.fn(),write:vi.fn()}));
 vi.mock("../../breditor-collaboration/src/persistence/session_database.js",async importOriginal=>({
- ...await importOriginal<object>(),openSessionDatabase:storage.open,readSessionCheckpoint:storage.read,writeSessionCheckpoint:storage.write
+ ...await importOriginal<object>(),openSessionDatabase:storage.open,readSessionCheckpoint:storage.read,writeAdmittedSessionRecord:storage.write
 }));
 // The writer lease is not mocked: SharedWriterLease rejects look-alike objects (private-field brand checks,
 // prototype methods captured at module load), so sessions acquire a real lease over a stubbed Web Locks API.
@@ -54,7 +54,7 @@ describe("shared writer retirement and durability",()=>{
  });
  it("failed close preserves its exact journal and lease for retry, without reopening authoring",async()=>{
   const t=setup(),session=await SharedPersistentSession.open(t.options);storage.write.mockRejectedValue(Error("Quota"));session.core.type("Retain this");const checkpoint=session.core.checkpointJson();await expect(session.close()).rejects.toThrow("Quota");expect(session.core.checkpointJson()).toBe(checkpoint);expect(t.raw.free).not.toHaveBeenCalled();expect(t.lease.close).not.toHaveBeenCalled();expect(()=>session.core.type("No new edits")).toThrow("retired");
-  storage.write.mockResolvedValue(undefined);await session.close();expect(storage.write.mock.calls.at(-1)![2]).toBe(checkpoint);expect(t.lease.close).toHaveBeenCalledTimes(1);expect(t.raw.free).toHaveBeenCalledTimes(1);
+  storage.write.mockResolvedValue(undefined);await session.close();expect(storage.write).toHaveBeenLastCalledWith(t.db,["room","101"],checkpoint,false,"original");expect(t.lease.close).toHaveBeenCalledTimes(1);expect(t.raw.free).toHaveBeenCalledTimes(1);
  });
  it("explicit discard waits for an already-started transaction before releasing the identity",async()=>{
   const t=setup(),session=await SharedPersistentSession.open(t.options);let commit!:()=>void;storage.write.mockImplementationOnce(()=>new Promise<void>(resolve=>{commit=resolve;}));session.core.type("In flight");const discarded=session.discardAndClose();expect(t.raw.free).toHaveBeenCalledTimes(1);expect(t.db.close).toHaveBeenCalledTimes(1);expect(t.lease.close).not.toHaveBeenCalled();commit();await discarded;expect(t.lease.close).toHaveBeenCalledTimes(1);await session.discardAndClose();expect(t.lease.close).toHaveBeenCalledTimes(1);

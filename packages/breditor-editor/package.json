@@ -10,7 +10,12 @@
   "./static":{"types":"./dist/static_document.d.ts","import":"./dist/static_document.js"},
   "./autosave":{"types":"./dist/local_autosave.d.ts","import":"./dist/local_autosave.js"},
   "./collaboration":{"types":"./dist/collaboration.d.ts","import":"./dist/collaboration.js"},
-  "./collaboration/react":{"types":"./dist/shared_react.d.ts","import":"./dist/shared_react.js"}
+  "./collaboration/react":{"types":"./dist/shared_react.d.ts","import":"./dist/shared_react.js"},
+  "./locales/ar":{"types":"./dist/locales/ar.d.ts","import":"./dist/locales/ar.js"},
+  "./locales/de":{"types":"./dist/locales/de.d.ts","import":"./dist/locales/de.js"},
+  "./locales/es":{"types":"./dist/locales/es.d.ts","import":"./dist/locales/es.js"},
+  "./locales/fr":{"types":"./dist/locales/fr.d.ts","import":"./dist/locales/fr.js"},
+  "./locales/uk":{"types":"./dist/locales/uk.d.ts","import":"./dist/locales/uk.js"}
  },
  "dependencies":{"@breditor/experimental-rich-content":"0.3.0-alpha.22"},
  "peerDependencies":{"@breditor/collaboration":"0.3.0-alpha.22","react":"^19.2.8"},

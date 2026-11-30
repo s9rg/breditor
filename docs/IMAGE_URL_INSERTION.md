@@ -86,7 +86,7 @@ status line.
 | `raster` | the asset store refused the bytes (decode or dimension budget, or storage quota) | `imageUrlRefusedRaster` |
 | `alt` | neither a nonblank description (at most 4096 UTF-8 bytes) nor decorative | `imageUrlRefusedAlt` |
 | `read_only` | the editor is read-only, or its editing policy changed during the load | `imageUrlRefusedReadOnly` |
-| `stale` | shared: this replica published another edit while the image loaded | `imageUrlRefusedStale` |
+| `stale` | the insertion point's anchor block was deleted or moved out (local or remote) before the image was ready; or, shared, `revision` was already old when called | `imageUrlRefusedStale` |
 | `busy` | the form already has a load in flight | `imageUrlRefusedBusy` |
 
 GIF is not admitted. The existing raster admission (`admitRaster`) only
@@ -121,22 +121,28 @@ trigger is its own Undo step. Hosts can also call `editor.openImageUrlForm()`.
 
 ## One command, one Undo step
 
-- **Local:** `editor.insertImageFromUrl({url, alt}, position, revision?)` runs
-  exactly one `insertBlocks` command, so one Undo step, after the bytes are
-  stored. Rust revalidates the position, which is identified by block, not by
-  offset. An optional `revision` also refuses as `stale` if anything else
-  published in the meantime. The form inserts after the current selection,
-  exactly like image file insertion.
-- **Shared:** `session.insertImageFromUrl({url, alt}, position, revision?)`
-  captures the revision when the form is submitted. It holds remote publications
-  for the whole load and store, exactly like `insertSharedImageFiles`, and then
-  publishes one guarded `insert_blocks` batch at that revision. A local edit
-  during the load makes it `stale` and publishes nothing. No new replicated
-  command is added.
+The insertion intent is the **position's retained block identities**, captured
+when the form is submitted. It is the same `{parent, before}` block ids as image
+file insertion, not a revision. Loading and storing hold nothing. Typing goes on,
+and remote publications keep arriving while the image loads. When the bytes are
+stored, the editor checks the anchor again in the current document. `before`
+must still exist and still be a direct child of `parent`, and a block `parent`
+must still exist. Then it runs one command guarded at the *current* revision:
 
-The hold uses the bounded remote queue (64 frames or 8 MiB by default; beyond
-that, incoming frames are refused with `remote_queue_full`). Keep your loader
-time-bounded, for example with `AbortSignal.timeout`.
+- **Local:** `editor.insertImageFromUrl({url, alt}, position)` runs exactly one
+  `insertBlocks` command, which is one Undo step. Rust checks the position again
+  as part of the same command.
+- **Shared:** `session.insertImageFromUrl({url, alt}, position, revision?)`
+  publishes one guarded `insert_blocks` batch, which is one Undo step, from a
+  synchronous dispatch at the current revision. Nothing can publish between
+  that check and the dispatch, so no remote hold is needed. `revision`, when
+  given, is the revision the position was read from. An intent that is already
+  stale when called is refused before loading. No new replicated command is
+  added.
+
+If the anchor block was deleted or moved out during the load, by this user or a
+remote peer, the insertion is refused as `stale` and nothing is published.
+Edits anywhere else do not affect it.
 
 Bytes already stored are never deleted by a later refusal. They stay
 exportable like any other admitted asset, and the existing asset reconciliation
@@ -149,7 +155,8 @@ All of these are exported from `@breditor/experimental-rich-content`:
 - `checkRichImageUrlPolicy(policy)`: validate a policy once.
 - `checkRichImageUrl(url, policy)`: returns the canonical URL, or throws a refusal.
 - `loadRichImageUrl(url, policy, signal?)`: returns the verified `Blob`.
-- `insertImageFromUrl(editor, store, policy, request, position, revision?)`.
+- `insertImageFromUrl(editor, store, policy, request, position)`.
+- `richImageUrlAnchorHolds(documentJson, parent, before)`: the anchor check.
 - `richLocalImageUrlControl(...)`, `richImageUrlControlSpec(...)`: build the
   control for your own toolbar.
 
@@ -167,9 +174,12 @@ already allows.
 
 - `packages/breditor-editor/tests/image_url_insertion.test.ts` (jsdom) covers:
   - policy and URL refusals, loader verification and localization;
-  - local and shared insertion as one command, the shared hold and stale guard;
+  - local and shared insertion as one command at the current revision;
+  - typing and remote publications during the load still insert;
+  - a deleted anchor is refused as `stale` with nothing published;
   - the form and the slash items.
 - `experiments/rich-browser/image-url-insert.spec.mjs` runs the local workflow in
   a real browser against the Rust/Wasm owner, with a routed HTTPS image. It checks:
   - one Undo step, and that the asset reference is stored rather than the URL;
+  - text typed while a held load is pending is kept, and the image is still its own single Undo step;
   - that a refused URL makes no network request.

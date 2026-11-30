@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {basename,dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
+import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
 import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
@@ -599,18 +601,86 @@ test("dry run is cwd-independent and explicitly cannot imply V1 readiness",()=>{
  for(const args of [["--skip-tests"],["--functional","--functional"],["--help","--functional"]]){const bad=spawnSync(process.execPath,[script,...args],{encoding:"utf8"});assert.equal(bad.status,2);assert.equal(bad.stdout,"");}
  const help=spawnSync(process.execPath,[script,"--help"],{encoding:"utf8"});assert.equal(help.status,0);assert.match(help.stdout,/not V1 readiness/);
 });
-test("the full workspace script suite follows the Native producer stages",()=>{
- for(const profile of ["full","functional"]){
-  const {checks}=candidateReleasePlan({profile});
+test("bounded jobs execute every workspace script test after its required producers",()=>{
+ const full=candidateReleasePlan();
+ const profiles=[full,candidateReleasePlan({profile:"functional"})];
+ const testFiles=readdirSync(join(repository,"scripts")).filter(name=>name.endsWith(".test.mjs"))
+  .map(name=>"scripts/"+name).sort();
+ const scriptStageIds=new Set(candidateScriptContractGroups.map(group=>group.id));
+ for(const {checks} of profiles){
   const index=id=>checks.findIndex(check=>check.id===id);
-  const suite=checks[index("typescript-tests-and-script-contracts")];
-  assert.deepEqual(suite.args,["test"]);
-  assert.equal(suite.requiresSharedRuntime,true);
-  for(const id of ["paired-shared-runtime","editor-build","native-room-participant-inventory",
-   "native-complete-image-cohort","selected-delivery-native-host","server-packet-inspection-native-host","functional-native-fixtures"]){
-   assert.ok(index(id)>=0&&index(id)<index(suite.id),id);
+  assert.deepEqual(checks[index("typescript-workspace-tests")].args,["run","test","--workspaces","--if-present"]);
+  assert.deepEqual(checks[index("typescript-diagnostics-tests")].args,["run","test:diagnostics"]);
+  const scriptStages=checks.filter(check=>scriptStageIds.has(check.id));
+  assert.equal(scriptStages.length,scriptStageIds.size);
+  assert.deepEqual(scriptStages.flatMap(check=>check.args.slice(2)).sort(),testFiles);
+  for(const suite of scriptStages){
+   assert.deepEqual(suite.args.slice(0,2),["--test","--test-concurrency=2"]);
+   assert.ok(suite.args.length>=3&&suite.args.length<=26,suite.id);
+   assert.equal(suite.requiresSharedRuntime,true,suite.id);
+   assert.ok(index("typescript-diagnostics-tests")<index(suite.id));
+   assert.ok(index(suite.id)<index("readiness-inventory"));
   }
-  assert.ok(index(suite.id)<index("readiness-inventory"));
+ }
+ assert.deepEqual(candidateShardPlan(full,"typescript-contracts").shard.stages,[
+  "typescript-workspace-tests","typescript-diagnostics-tests",
+ ]);
+ const scriptFixtures=[
+  ["native-joint-process-fixture","native-joint-process",["joint-reassociation-complete-native.test.mjs",
+   "joint-reassociation-repeated-native.test.mjs","joint-reassociation-pending-repeated-native.test.mjs",
+   "native-joint-process-recovery.test.mjs","native-joint-process-refusal.test.mjs"]],
+  ["native-recovery-raster-fixture","recovery-raster",["generation-recovery-raster-native.test.mjs"]],
+  ["native-process-recovery-fixture","native-process-recovery",["native-process-recovery-direct.test.mjs",
+   "native-process-recovery-failed-boot.test.mjs","native-process-recovery-coordinated.test.mjs"]],
+ ];
+ for(const [stage,build,consumers] of scriptFixtures)for(const file of consumers){
+  const group=candidateScriptContractGroups.find(({files})=>files.includes("scripts/"+file));
+  assert.ok(group,file);
+  const {checks}=candidateShardPlan(full,group.id);
+  const producer=checks.findIndex(check=>check.id===stage);
+  assert.ok(producer>=0&&producer<checks.findIndex(check=>check.id===group.id),file);
+  assert.deepEqual(checks[producer].args,[`scripts/build-${build}.mjs`]);
+  assert.deepEqual(checks[producer].artifacts,[{path:`target/${build}-native-build.json`,fresh:true}]);
+ }
+ for(const {id} of candidateScriptContractGroups){
+  const {checks,shard}=candidateShardPlan(full,id);
+  const index=stageId=>checks.findIndex(check=>check.id===stageId);
+  const suite=checks[index(id)];
+  if(id!=="script-contracts-record-cut-snapshot"){
+   for(const producer of ["paired-shared-runtime","editor-build","native-room-participant-inventory",
+    "native-complete-image-cohort","selected-delivery-native-host","server-packet-inspection-native-host",
+    "functional-native-fixtures","sdk-native-publication-fixture"]){
+    assert.ok(index(producer)>=0&&index(producer)<index(id),producer);
+   }
+   assert.equal(checks[index("sdk-native-publication-fixture")].args[0],"scripts/build-sdk-native-publication.mjs");
+   assert.equal(shard.stages.filter(stageId=>scriptStageIds.has(stageId)).length,1);
+   continue;
+  }
+  const snapshot=checks[index("record-cut-snapshot-fixture")];
+  assert.equal(snapshot.requiresSharedRuntime,true);
+  assert.equal(index(snapshot.id)+1,index(suite.id));
+  assert.ok(index("native-complete-image-cohort")>=0&&index("native-complete-image-cohort")<index(snapshot.id));
+  const fixtureDirectory=snapshot.args[1];
+  assert.equal(suite.env.BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE,join(repository,fixtureDirectory));
+  assert.deepEqual(suite.args.slice(2),["scripts/record-cut-snapshot.test.mjs"]);
+  assert.deepEqual(snapshot.artifacts,["cut.archive","selection.json"].map(file=>({
+   path:fixtureDirectory+"/"+file,fresh:true,
+  })));
+ }
+});
+test("candidate commands that pin normal shared Wasm receive the current paired build receipt",()=>{
+ const full=candidateReleasePlan();
+ const runtimeChecks=full.checks.filter(check=>check.args.some(path=>
+  /^scripts\/.*\.mjs$/.test(path)&&/import\s*\{\s*NORMAL_SHARED_WASM_SHA256\s*\}/.test(readFileSync(join(repository,path),"utf8"))));
+ assert.ok(runtimeChecks.some(check=>check.id==="room-record-cut"));
+ for(const check of runtimeChecks)assert.equal(candidateStageReceipts(check).sharedRuntime,true,check.id);
+ const runtimeIds=new Set(runtimeChecks.map(check=>check.id));
+ for(const id of candidateShardIds){
+  const {checks}=candidateShardPlan(full,id);
+  const build=checks.findIndex(check=>check.id==="paired-shared-runtime");
+  for(const [index,check] of checks.entries()){
+   if(runtimeIds.has(check.id))assert.ok(build>=0&&build<index,check.id);
+  }
  }
 });
 test("isolated release matrices preserve the full plan's commands and report their narrower scope",()=>{
@@ -682,11 +752,15 @@ test("isolated release matrices preserve the full plan's commands and report the
   assert.equal(run.stdout,"");
  }
 });
-test("candidate engineering coverage can be collected before reviewed readiness",()=>{
- const covered=new Set(candidateCheckProfiles
-  .filter(profile=>profile!=="full")
-  .flatMap(profile=>candidateReleasePlan({profile}).checks.map(check=>check.id)));
- assert.deepEqual(candidateReleasePlan().checks
+test("bounded candidate jobs cover every engineering stage before reviewed readiness",()=>{
+ const full=candidateReleasePlan();
+ const bounded=[
+  ...candidateShardIds.map(id=>candidateShardPlan(full,id)),
+  ...candidateCheckProfiles.filter(profile=>!["full","functional"].includes(profile))
+   .map(profile=>candidateReleasePlan({profile})),
+ ];
+ const covered=new Set(bounded.flatMap(plan=>plan.checks.map(check=>check.id)));
+ assert.deepEqual(full.checks
   .map(check=>check.id)
   .filter(id=>!covered.has(id)),["reviewed-v1-readiness"]);
  const {checks}=candidateReleasePlan({profile:"installed-feature-browser"});
@@ -709,8 +783,8 @@ test("candidate engineering coverage can be collected before reviewed readiness"
  }
 });
 
-test("candidate shards partition the full plan through installed Native generation execution",()=>{
- const full=candidateReleasePlan(),end=full.checks.findIndex(check=>check.id==="installed-generation-native-execution");
+test("candidate shards partition the full plan through the readiness inventory",()=>{
+ const full=candidateReleasePlan(),end=full.checks.findIndex(check=>check.id==="readiness-inventory");
  const byId=new Map(full.checks.map(check=>[check.id,check]));
  const covered=[];
  for(const name of candidateShardIds){

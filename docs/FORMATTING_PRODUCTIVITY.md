@@ -215,10 +215,13 @@ field and option labels (including `remove`) are localized through
 **State** is derived from Rust: each preset kind is read with the native
 `selectionFormatState` (covering a range, node and grid selection, or the
 caret's effective formats). A preset is *active* when every format it sets is
-uniform with exactly its value; *mixed* when it is not active but every kind it
-sets is present somewhere in the selection: a flag (bold, italic, ...) when it is
-uniform or natively mixed, a value kind (color, size, font) when it matches the
-preset uniformly or is natively mixed. A uniform different value, or unset, means
+uniform with exactly its value (a flag such as bold also counts when the native
+read is mixed but reports it present on every covered piece); *mixed* when it is
+not active but every kind it sets is present somewhere in the selection: a flag
+(bold, italic, ...) when it is uniform or natively mixed, a value kind (color,
+size, font) when it matches the preset uniformly or is natively mixed. A preset
+therefore reads active or mixed only when **every** kind it sets is present; one
+absent kind is enough to make it inactive. A uniform different value, or unset, means
 that kind is absent, and a preset with an absent kind is *inactive*. Under a
 bold + red + 24px preset, text that is only bold, "**Bold** plain words", the
 author's own blue on part of the selection, or uniform red with partial bold but
@@ -257,6 +260,21 @@ is active or mixed.
 > present flag of a mixed preset is removed across the selection as well. Narrow
 > the selection, or use the individual
 > standard controls, to keep such formats.
+
+> **Coincidental author formatting can read as a preset.** State is read per
+> kind, never from where a format came from: Rust stores ordinary typed
+> formats, not a record that a preset applied them. When the author's own
+> formatting happens to carry every kind a preset sets, the dropdown reads that
+> preset as active (exact values everywhere) or mixed, and Remove clears those
+> kinds. Because a natively mixed value kind counts as present without saying
+> which values it holds, a mixed reading can come from unrelated values: a
+> `pen-red` (red text color) preset reads mixed over text that is partly blue
+> and otherwise uncolored, and a bold + red preset reads mixed over
+> "**Bold** and blue" where only part is bold and the color is mixed. The mixed
+> hint then means "every kind of this preset is present somewhere", not "this
+> preset was applied here". Remove in that case clears the author's formats of
+> those kinds as one Undo step, which Undo restores; to keep them, narrow the
+> selection or use the individual standard controls.
 
 **Interchange.** The result is ordinary typed formats, so it exports, reopens,
 replays from a checkpoint and merges exactly like formats applied with the

@@ -1,5 +1,5 @@
 import {describe,expect,it} from "vitest";
-import {createRichInterchange,exportEmailHtml,importHtmlPage,type InterchangeOwner} from "../src/index.js";
+import {createRichInterchange,exportEmailHtml,importHtmlPage,interchangeLimits,type InterchangeOwner} from "../src/index.js";
 import {emailDecoration} from "../src/html_email.js";
 
 /** Parser-unit staging owner with every V4 conversion capability. Native admission is covered by the rich-browser spec. */
@@ -165,5 +165,127 @@ describe("email HTML export",()=>{
       expect(email).toEqual({width:600,background:"#f4f4f5",contentBackground:"#ffffff"});
       expect(value(adapter.exportHtml(body.structuredJson))).toBe(value(adapter.exportHtml(source)));
     }
+  });
+});
+
+describe("email HTML direction",()=>{
+  const blocks='<p style="text-align:start">s</p><p style="text-align:end">e</p><p dir="ltr" style="text-align:start">l</p>'+
+    '<p dir="rtl" style="text-align:start">r</p><p dir="auto" style="text-align:end">a</p><p style="text-align:center">c</p>';
+  const p=(text:string,semantic:string,dir="")=>`<p style="margin:0 0 16px;white-space:pre-wrap;${semantic}"${dir}>${text}</p>`;
+  // Blocks with their own direction are the same on every page; `dir` repeats an explicit ltr/rtl.
+  const explicit=p("l","text-align:left;text-align:start;direction:ltr",' dir="ltr"')+p("r","text-align:right;text-align:start;direction:rtl",' dir="rtl"')+
+    p("a","text-align:end",' dir="auto"')+p("c","text-align:center");
+  const cases=[
+    // No page and an ltr page: inherited start is left and end is right.
+    {page:undefined,root:"",body:p("s","text-align:left;text-align:start")+p("e","text-align:right;text-align:end")},
+    {page:"ltr",root:' dir="ltr"',body:p("s","text-align:left;text-align:start")+p("e","text-align:right;text-align:end")},
+    // An rtl page flips the inherited fallback.
+    {page:"rtl",root:' dir="rtl"',body:p("s","text-align:right;text-align:start")+p("e","text-align:left;text-align:end")},
+    // An auto page is resolved only by the client, so inheriting blocks get no physical fallback.
+    {page:"auto",root:' dir="auto"',body:p("s","text-align:start")+p("e","text-align:end")},
+  ] as const;
+
+  for(const {page,root,body} of cases)it(`writes physical alignment fallbacks for ${page??"a fragment"} and re-imports exactly`,()=>{
+    const {owner,adapter,options,transfer}=staging(),source=transfer(blocks);
+    const metadata=page===undefined?undefined:{title:"T",direction:page};
+    const html=value(exportEmailHtml(owner,source,metadata?{page:metadata}:{}));
+    const contentRoot=`<div data-breditor-email="content" style="${emailDecoration["div"]![0]}"${root}>`;
+    expect(html).toContain(contentRoot+body+explicit+"</div>");
+    if(metadata){
+      const imported=importHtmlPage(owner,html,options);
+      expect(imported.losses).toEqual([]);
+      expect(value(imported).metadata).toEqual(metadata);
+      const reimported=value(imported).body.structuredJson;
+      expect(value(adapter.exportHtml(reimported))).toBe(value(adapter.exportHtml(source)));
+      expect(value(exportEmailHtml(owner,reimported,{page:metadata}))).toBe(html);
+      // The preset keeps the same blocks; its column alignment follows the page direction.
+      const preset=value(exportEmailHtml(owner,source,{page:metadata,preset:{}}));
+      expect(preset).toContain(`<td style="padding:24px;text-align:${page==="rtl"?"right":"left"}">`+contentRoot+body);
+      const again=importHtmlPage(owner,preset,options);
+      expect(again.losses).toEqual([]);
+      expect(value(adapter.exportHtml(value(again).body.structuredJson))).toBe(value(adapter.exportHtml(source)));
+    }else{
+      const again=adapter.importHtml(html);
+      expect(again.losses).toEqual([]);
+      expect(value(exportEmailHtml(owner,value(again).structuredJson))).toBe(html);
+    }
+  });
+
+  it("recognizes a content root dir only when it repeats the page dir",()=>{
+    const {owner,options,transfer}=staging(),source=transfer("<p>x</p>");
+    const html=value(exportEmailHtml(owner,source,{page:{title:"T",direction:"rtl"}}));
+    const fixed=`style="${emailDecoration["div"]![0]}"`,exactRoot=`<div data-breditor-email="content" ${fixed} dir="rtl">`;
+    expect(html).toContain(exactRoot);
+    /** The imported paragraph's own direction (the page dir becomes host metadata, not a block property). */
+    const direction=(page:string)=>{
+      const result=importHtmlPage(owner,page,options);
+      return {losses:result.losses,direction:JSON.parse(value(result).body.structuredJson).document.root.children[0].properties["breditor/block-direction"]};
+    };
+    // Exact: the root dir repeats the page dir, so removing it loses nothing and nothing is reported.
+    expect(direction(html)).toEqual({losses:[],direction:undefined});
+    // Inexact roots are not stripped: they convert as ordinary HTML, so the marker (unsupported-attribute)
+    // and fixed root style (unsupported-style) are reported, and the root's own dir is kept.
+    const ordinary=(dirNotices:number)=>[{code:"style-approximation",count:1,effect:"loss"},
+      {code:"unsupported-attribute",count:1+dirNotices,effect:"loss"},{code:"unsupported-style",count:1,effect:"loss"}];
+    const kept=[
+      // The page dir disagrees with the root dir.
+      html.replace('<html dir="rtl">','<html dir="ltr">'),
+      // An ancestor between <html> and the root carries its own dir.
+      html.replace(exactRoot,'<div dir="ltr">'+exactRoot).replace("</div></body>","</div></div></body>"),
+    ];
+    for(const page of kept){
+      expect(page).not.toBe(html);
+      // The root's rtl survives as the paragraph's block direction (rtl = 2).
+      expect(direction(page)).toEqual({losses:ordinary(0),direction:2});
+    }
+    // A case variant or an invalid value on both elements is never exact: the root dir is not removed
+    // silently but reaches ordinary conversion, which reports it as an unsupported attribute value.
+    // (An invalid page dir is also reported once by page metadata; `RTL` is page metadata `rtl`.)
+    for(const [variant,notices] of [["RTL",1],["sideways",2]] as const){
+      const page=html.replace('<html dir="rtl">',`<html dir="${variant}">`).replace(exactRoot,exactRoot.replace('dir="rtl"',`dir="${variant}"`));
+      expect(page).not.toBe(html);
+      expect(direction(page)).toEqual({losses:ordinary(notices),direction:undefined});
+    }
+  });
+});
+
+describe("email HTML depth",()=>{
+  const nested=(levels:number)=>"<blockquote>".repeat(levels)+"<p>x</p>"+"</blockquote>".repeat(levels);
+
+  it("fails deeply nested email markup with resource-limit instead of recursing",()=>{
+    const {owner,adapter,options,transfer}=staging();
+    const root=`<div data-breditor-email="content" style="${emailDecoration["div"]![0]}">`;
+    const page=value(exportEmailHtml(owner,transfer("<p>x</p>"),{page:{title:"T"},preset:{}}));
+    expect(page.match(/<p /g)).toHaveLength(1);
+    for(const levels of [interchangeLimits.depth,5000,100000]){
+      expect(adapter.importHtml(root+nested(levels)+"</div>")).toMatchObject({ok:false,error:"resource-limit"});
+      const deep=page.replace("<p ","<blockquote>".repeat(levels)+"<p ").replace("</p>","</p>"+"</blockquote>".repeat(levels));
+      expect(importHtmlPage(owner,deep,options)).toMatchObject({ok:false,error:"resource-limit"});
+      expect(adapter.importHtml(deep)).toMatchObject({ok:false,error:"resource-limit"});
+    }
+  });
+
+  it("fails resource-limit on export when output would exceed the import depth bound",()=>{
+    const {owner,adapter,options}=staging();
+    const deepest:Record<string,number>={};
+    for(let levels=30;levels<=interchangeLimits.depth;levels++){
+      const imported=adapter.importHtml(nested(levels));
+      if(!imported.ok){expect(imported.error).toBe("resource-limit");continue;}
+      const source=imported.value.structuredJson;
+      // Ordinary export of the same content is unchanged by the email bound.
+      expect(adapter.exportHtml(source).ok).toBe(true);
+      for(const [name,choice] of [["fragment",{}],["preset",{page:{title:"T"},preset:{}}]] as const){
+        const result=exportEmailHtml(owner,source,choice);
+        if(!result.ok){expect(result.error).toBe("resource-limit");continue;}
+        deepest[name]=levels;
+        const again=name==="fragment"?adapter.importHtml(result.value):importHtmlPage(owner,result.value,options);
+        expect(again.ok,`${name} ${levels}`).toBe(true);
+        expect(again.losses).toEqual([]);
+      }
+    }
+    // The text under N quotes sits at N+4 in ordinary HTML (`<html><body>`, quotes, `<p>`), one level
+    // deeper under the email content root and eight more under the preset tables.
+    expect(adapter.importHtml(nested(interchangeLimits.depth-4)).ok).toBe(true);
+    expect(deepest).toEqual({fragment:interchangeLimits.depth-5,preset:interchangeLimits.depth-13});
   });
 });

@@ -5,7 +5,6 @@ import test from "node:test";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {candidateShardIds} from "./candidate-release/shards.mjs";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
@@ -25,8 +24,8 @@ test("candidate qualification is manual-only, read-only and does not supersede e
  assert.equal(profile.required,true);assert.equal(profile.default,"full");
  assert.equal(profile.type,"choice");assert.deepEqual(profile.options,["full","functional","default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","installed-application-network","portable-relay-recovery","dependency-inventories","installed-distribution-workflows","input-writing-workflows","installed-feature-browser","sdk-types"]);
  const shard=workflow.on.workflow_dispatch.inputs.shard;
- assert.equal(shard.default,"none");assert.equal(shard.type,"choice");
- assert.deepEqual(shard.options,["none",...candidateShardIds]);
+ assert.equal(shard.default,"none");assert.equal(shard.type,"string");
+ assert.equal(shard.required,false);assert.equal(shard.options,undefined);
  assert.equal(job["runs-on"],"ubuntu-24.04");assert.equal(job["timeout-minutes"],360);
  assert.equal(job.environment,undefined);assert.equal(job.secrets,undefined);
  assert.ok(steps.every(step=>step["continue-on-error"]===undefined));
@@ -63,11 +62,40 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
 
 test("full qualification installs all three engines and the explicit functional profile does not imply readiness",()=>{
  const browsers=named("Install all three test engines for browser qualification");
- assert.equal(browsers.if,"${{ (inputs.profile == 'full' && inputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' }}");
+ assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' }}");
  assert.equal(browsers.run,"node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit");
  const candidate=named("Qualify the selected candidate profile");
- assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",CARGO_NET_OFFLINE:"true"});
+ assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}",CARGO_NET_OFFLINE:"true"});
  assert.ok(steps.filter(step=>step.run).every(step=>!step.run.includes("${{")));
+});
+
+test("hosted shard selection resolves names before setup and rejects malformed inputs",()=>{
+ const selection=named("Validate the selected candidate shard");
+ assert.equal(steps[steps.indexOf(selection)-1].id,"node");
+ assert.equal(steps[steps.indexOf(selection)+1].id,"rust");
+ assert.deepEqual(selection.env,{
+  CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",
+ });
+ const directory=mkdtempSync(join(tmpdir(),"breditor-ci-shard-"));
+ try{
+  const output=join(directory,"output");
+  const run=(profile,shard)=>{
+   writeFileSync(output,"");
+   const result=spawnSync("bash",["-c",selection.run],{encoding:"utf8",env:{
+    ...process.env,CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard,GITHUB_OUTPUT:output,
+   }});
+   return {status:result.status,stderr:result.stderr,output:readFileSync(output,"utf8")};
+  };
+  for(const [profile,shard,expected] of [
+   ["functional","","none"],["full","none","none"],["full","restored-history","restored-history"],
+   ["full","typescript-contracts","typescript-contracts"],
+  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:"shard="+expected+"\n"});
+  for(const [profile,shard] of [
+   ["functional","typescript-contracts"],["full","unknown"],["full","typescript-contracts\nshard=none"],
+  ])assert.deepEqual(run(profile,shard),{
+   status:2,stderr:"Choose a known shard of the full candidate profile\n",output:"",
+  });
+ }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
 test("candidate logs are retained on failure without uploading unrelated target data or hidden files",()=>{
@@ -78,7 +106,7 @@ test("candidate logs are retained on failure without uploading unrelated target 
  assert.equal(upload.with["retention-days"],14);
  assert.equal(upload.with["include-hidden-files"],false);
  assert.equal(upload.with.overwrite,false);assert.equal(upload.with.archive,true);
- assert.equal(upload.with.name,"candidate-${{ github.sha }}-${{ inputs.profile }}${{ inputs.shard != 'none' && format('-{0}', inputs.shard) || '' }}-${{ github.run_attempt }}");
+ assert.equal(upload.with.name,"candidate-${{ github.sha }}-${{ inputs.profile }}${{ steps.selection.outputs.shard && steps.selection.outputs.shard != 'none' && format('-{0}', steps.selection.outputs.shard) || '' }}-${{ github.run_attempt }}");
 });
 
 const browserStageStarted=Date.parse("2026-10-01T01:00:00.000Z"),browserStageFinished=browserStageStarted+10_000;
@@ -314,8 +342,9 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
 test("a setup failure still has a retained commit and runner outcome report",()=>{
  const row=named("Record qualification setup and stage outcomes");
  const ids=["checkout","node","rust","npm","cargo","browsers","candidate"];
- assert.deepEqual(steps.slice(1,ids.length+1).map(step=>step.id),ids);
+ assert.deepEqual(steps.slice(1,steps.indexOf(row)).filter(step=>step.id!=="selection").map(step=>step.id),ids);
  assert.equal(row.if,"${{ always() }}");
+ assert.equal(row.env.CANDIDATE_SHARD,"${{ steps.selection.outputs.shard }}");
  const diagnostics=named("Copy structured browser diagnostics after qualification failure");
  assert.equal(steps.indexOf(row)+1,steps.indexOf(diagnostics));
  assert.equal(steps.indexOf(diagnostics)+1,steps.indexOf(named("Retain candidate results and failure logs")));
@@ -329,7 +358,7 @@ test("a setup failure still has a retained commit and runner outcome report",()=
   copyFileSync(new URL("./summarize-candidate-run.mjs",import.meta.url),join(cwd,"scripts/summarize-candidate-run.mjs"));
   const summary=join(cwd,"summary.md");
   const result=spawnSync("bash",["-ec",row.run],{
-   cwd,encoding:"utf8",env:{...process.env,GITHUB_SHA:sha,CANDIDATE_PROFILE:"full",RUNNER_OS:"Linux",RUNNER_ARCH:"X64",
+   cwd,encoding:"utf8",env:{...process.env,GITHUB_SHA:sha,CANDIDATE_PROFILE:"full",CANDIDATE_SHARD:"none",RUNNER_OS:"Linux",RUNNER_ARCH:"X64",
     GITHUB_STEP_SUMMARY:summary,GITHUB_REPOSITORY:"s9rg/breditor",GITHUB_EVENT_NAME:"workflow_dispatch",
     GITHUB_WORKFLOW_REF:"s9rg/breditor/.github/workflows/candidate-qualification.yml@refs/heads/main",
     GITHUB_RUN_ID:"1234",GITHUB_RUN_ATTEMPT:"2",

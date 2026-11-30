@@ -50,13 +50,26 @@ const expectConverted=async page=>{
  expect(JSON.stringify(blocks)).toContain("Release notes");expect(JSON.stringify(blocks)).not.toContain("## ");expect(JSON.stringify(blocks)).not.toContain("**");
 };
 
-test("a real Ctrl/Cmd+V of Markdown converts as one Undo step, and the notice restores plain text",async({page,context,browserName})=>{
- test.skip(browserName!=="chromium","Playwright grants system clipboard access only in Chromium; other engines run the dispatched contract below");
+async function preparePaste(page,context,browserName){
+ if(browserName!=="chromium"){
+  // Playwright cannot seed the system clipboard in these engines. Dispatch the shortcut and its paste event in the same task.
+  return async (literal=false)=>{
+   const handled=await page.evaluate(({literal,markdown})=>{
+    if(literal)window.mp.editor.surface.dispatchEvent(new KeyboardEvent("keydown",{key:"V",code:"KeyV",ctrlKey:true,shiftKey:true,bubbles:true}));
+    return window.mp.dispatchPaste({"text/plain":markdown});
+   },{literal,markdown:MARKDOWN});
+   expect(handled).toBe(true);
+  };
+ }
  await context.grantPermissions(["clipboard-read","clipboard-write"]);
- const before=await top(page);
  await page.evaluate(text=>navigator.clipboard.writeText(text),MARKDOWN);
  await page.locator(".breditor-rich-surface").focus();
- await page.keyboard.press("ControlOrMeta+V");
+ return (literal=false)=>page.keyboard.press(literal?"ControlOrMeta+Shift+V":"ControlOrMeta+V");
+}
+
+test("Markdown paste converts as one Undo step, and the notice restores plain text",async({page,context,browserName})=>{
+ const paste=await preparePaste(page,context,browserName),before=await top(page);
+ await paste();
  await expectConverted(page);
  expect(await page.evaluate(()=>window.mp.reports())).toEqual([expect.objectContaining({format:"breditor/markdown-paste-report",detector:"markdown-paste-detect-v1",signals:["heading","bullet-list","strong"]})]);
  const notice=page.locator(".breditor-markdown-paste-notice");
@@ -68,23 +81,20 @@ test("a real Ctrl/Cmd+V of Markdown converts as one Undo step, and the notice re
  await page.keyboard.press("ControlOrMeta+y");expect(await top(page)).toEqual(converted);
  // A fresh paste offers the notice again; its button swaps the conversion for the literal clipboard text.
  await page.keyboard.press("ControlOrMeta+z");
- await page.keyboard.press("ControlOrMeta+V");await expectConverted(page);
+ await paste();await expectConverted(page);
  await notice.getByRole("button",{name:"Undo to plain text"}).click();
  expect(await top(page)).toEqual(literalTop);await expect(notice).toBeHidden();
  await page.keyboard.press("ControlOrMeta+z");expect(await top(page)).toEqual(before);
  expect(await page.evaluate(()=>window.mp.errors)).toEqual([]);
 });
 
-test("Ctrl/Cmd+Shift+V pastes the system clipboard literally once",async({page,context,browserName})=>{
- test.skip(browserName!=="chromium","Playwright grants system clipboard access only in Chromium");
- await context.grantPermissions(["clipboard-read","clipboard-write"]);
- await page.evaluate(text=>navigator.clipboard.writeText(text),MARKDOWN);
- await page.locator(".breditor-rich-surface").focus();
- await page.keyboard.press("ControlOrMeta+Shift+V");
+test("the paste-as-plain-text shortcut applies to one paste only",async({page,context,browserName})=>{
+ const paste=await preparePaste(page,context,browserName);
+ await paste(true);
  await expect.poll(()=>top(page)).toEqual(literalTop);
  expect(await page.evaluate(()=>window.mp.events.length)).toBe(0);
  // The escape is one-shot: the next ordinary paste detects again.
- await page.keyboard.press("ControlOrMeta+z");await page.keyboard.press("ControlOrMeta+V");await expectConverted(page);
+ await page.keyboard.press("ControlOrMeta+z");await paste();await expectConverted(page);
  expect(await page.evaluate(()=>window.mp.errors)).toEqual([]);
 });
 

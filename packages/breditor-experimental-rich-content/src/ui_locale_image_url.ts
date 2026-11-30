@@ -28,6 +28,6 @@ export const richImageUrlUiStringsEn:Readonly<RichImageUrlUiStrings>=Object.free
  imageUrlRefusedRaster:"The image could not be decoded or stored.",
  imageUrlRefusedAlt:"Describe the image, or mark it as decorative.",
  imageUrlRefusedReadOnly:"The document is read-only.",
- imageUrlRefusedStale:"The document changed while the image was loading. Try again.",
+ imageUrlRefusedStale:"The place for the image no longer exists. Try again.",
  imageUrlRefusedBusy:"Another image is still loading.",
 });

@@ -1,12 +1,63 @@
 /** Qualification ranges and their build dependencies from the full candidate plan. */
 import {nativeColdCaseIds} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds} from "../reconciled-packet-recovery-plan.mjs";
+import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
 const activationHostedBuilds = ["native-suggestion-room-host", "native-handover-activation-host-build"];
 const jointHandoverBuilds = [...activationHostedBuilds, "joint-handover-cohort-host"];
 const localMetadataBuilds = ["native-suggestion-room-host"];
 const localRecoveryBuilds = ["selected-delivery-native-host", ...localMetadataBuilds];
 const serverMetadataBuilds = ["server-metadata-native-host", "server-native-dependencies-host"];
 const serverPacketBuilds = [...serverMetadataBuilds, "server-packet-inspection-native-host"];
+const completeHistoryBuilds = ["native-complete-cohort", "native-complete-image-cohort"];
+const roomInventoryBuilds = ["native-room-participant-inventory"];
+const serverInventoryBuilds = ["native-server-generation-inventory"];
+const segmentedHistoryBuilds = ["segmented-relay-native-host", "segmented-retained-native-host"];
+const editorBuilds = ["editor-build"];
+const scriptContractBuilds = [
+ ...editorBuilds, ...segmentedHistoryBuilds, ...roomInventoryBuilds, ...serverInventoryBuilds, ...completeHistoryBuilds,
+ ...localRecoveryBuilds, ...jointHandoverBuilds.slice(1), "metadata-reconciliation-root-host", ...serverPacketBuilds,
+ "functional-native-fixtures", "sdk-native-publication-fixture",
+];
+const scriptContractFixtures = [
+ ["native-joint-process-fixture", [
+  "scripts/joint-reassociation-complete-native.test.mjs",
+  "scripts/joint-reassociation-repeated-native.test.mjs",
+  "scripts/joint-reassociation-pending-repeated-native.test.mjs",
+  "scripts/native-joint-process-recovery.test.mjs",
+  "scripts/native-joint-process-refusal.test.mjs",
+ ]],
+ ["native-recovery-raster-fixture", ["scripts/generation-recovery-raster-native.test.mjs"]],
+ ["native-process-recovery-fixture", [
+  "scripts/native-process-recovery-direct.test.mjs",
+  "scripts/native-process-recovery-failed-boot.test.mjs",
+  "scripts/native-process-recovery-coordinated.test.mjs",
+ ]],
+];
+const completeHistoryPairs = [
+ "complete-history-provider",
+ "room-record-cut",
+ "room-asset-approval",
+ "retained-native-continuation",
+ "selected-owner",
+ "selected-reconciliation",
+];
+const nativeRoomPairs = [
+ "native-room-execution",
+ "native-room-actor-routes",
+ "native-actor-transfer-intrinsics",
+ "native-room-run",
+ "native-room-promotion",
+ "cold-room-recovery",
+ "completed-room-inspection",
+ "journal-source-opening",
+ "cold-room-execution",
+];
+function sourceAndInstalledShards(ids, prerequisites) {
+ return ids.flatMap(id=>[
+  [id+"-source", id, prerequisites],
+  [id+"-installed", "installed-"+id, prerequisites],
+ ]);
+}
 const boundaries = [
  ["native", "independent-native-consumer"],
  ["runtime-packages", "collaboration-build"],
@@ -68,6 +119,46 @@ const boundaries = [
  ["generation-native-reconstruction-installed","installed-generation-native-reconstruction",["native-complete-cohort","native-complete-image-cohort"]],
  ["generation-native-execution-source","generation-native-execution"],
  ["generation-native-execution-installed","installed-generation-native-execution"],
+ ...sourceAndInstalledShards(["selected-generation-reconciliation", "generation-history-provider"], []),
+ ...sourceAndInstalledShards(completeHistoryPairs, completeHistoryBuilds),
+ ["accepted-native", "installed-accepted-native", completeHistoryBuilds],
+ ["native-recovery", "installed-native-recovery", completeHistoryBuilds],
+ ["native-import-input", "installed-native-import-input", completeHistoryBuilds],
+ ["native-execution", "installed-native-execution", completeHistoryBuilds],
+ ...sourceAndInstalledShards(["native-reconstruction"], completeHistoryBuilds),
+ ["native-actor-root", "installed-native-actor-root", completeHistoryBuilds],
+ ["native-actor-retirement", "installed-native-actor-retirement", completeHistoryBuilds],
+ ...sourceAndInstalledShards(nativeRoomPairs, completeHistoryBuilds),
+ ["physical-room-catalog-and-staging", "physical-room-stage", serverInventoryBuilds],
+ ["physical-room-operation", "physical-room-operation", serverInventoryBuilds],
+ ["physical-room-recovery-control", "physical-recovery-control", completeHistoryBuilds],
+ ["physical-room-recovery-assets", "physical-recovery-assets", completeHistoryBuilds],
+ ["room-custody-and-startup", "initial-read-only-recovery", roomInventoryBuilds],
+ ["room-catalog-and-owner-handoffs", "retained-room-owner-handoffs", roomInventoryBuilds],
+ ["room-replay-and-catalog", "room-recovery-catalog", roomInventoryBuilds],
+ ["room-catalog-v2", "room-operational-recovery-v2", roomInventoryBuilds],
+ ["editor-session-and-search", "search-managed-startup", editorBuilds],
+ ["editor-source-controls", "fullscreen-sdk-and-controls", editorBuilds],
+ ["editor-types-and-pairing", "installed-editor-pairing", editorBuilds],
+ ["editor-installed-workflows", "installed-session-backups", editorBuilds],
+ ["installed-core-history", "installed-read-only-history"],
+ ["installed-independent-history", "installed-native-history-read"],
+ ["installed-segmented-delivery", "installed-independent-delivery-recovery", segmentedHistoryBuilds],
+ ["installed-generation-room-storage", "installed-generation-room", ["segmented-retained-native-host"]],
+ ["installed-physical-room-catalogs", "installed-physical-room-operation", serverInventoryBuilds],
+ ["installed-recovery-control", "installed-canonical-source-readers", completeHistoryBuilds],
+ ["installed-room-recovery-v2", "installed-room-operational-recovery-v2", roomInventoryBuilds],
+ ["installed-archives-and-portable-relay", "portable-relay-legacy-handover"],
+ ["installed-distribution", "installed-assets-comments-versions", ["installed-rich-interchange", "functional-native-fixtures"]],
+ ["typescript-contracts", "typescript-diagnostics-tests", editorBuilds],
+ ["script-contract-native-fixtures", "native-process-recovery-fixture"],
+ ...candidateScriptContractGroups.map(({id,files},index)=>[
+  id, index===candidateScriptContractGroups.length-1?"readiness-inventory":id,
+  id==="script-contracts-record-cut-snapshot"?["native-complete-image-cohort"]:[
+   ...scriptContractBuilds,
+   ...scriptContractFixtures.filter(([,consumers])=>consumers.some(file=>files.includes(file))).map(([stage])=>stage),
+  ],
+ ]),
 ];
 const sdkPrerequisites = [
  "default-typescript-build",

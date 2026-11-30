@@ -88,7 +88,8 @@ test("mixed-direction text keeps the Rust selection on the native bidi caret",as
  const read=()=>page.evaluate(()=>{const block=document.querySelector('[data-rich-block="demo-footer"]'),selection=getSelection();
   const offset=(node,at)=>{const range=document.createRange();range.selectNodeContents(block);range.setEnd(node,at);return range.toString().length;};
   const rust=window.demo.editor.view().selection;return {dom:[offset(selection.anchorNode,selection.anchorOffset),offset(selection.focusNode,selection.focusOffset)],rust:[Number(rust.anchor.offset),Number(rust.focus.offset)]};});
- let state=await read();expect(state.rust).toEqual([total,total]);
+ let state;
+ await expect.poll(async()=>{state=await read();return state;}).toEqual({rust:[total,total],dom:[total,total]});
  for(let step=0;step<14;step++){
   await page.keyboard.press("ArrowLeft");
   await expect.poll(async()=>{state=await read();return JSON.stringify(state.rust)===JSON.stringify(state.dom);}).toBe(true);

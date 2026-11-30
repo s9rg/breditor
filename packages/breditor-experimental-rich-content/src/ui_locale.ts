@@ -24,8 +24,11 @@ export type {RichPasteUiStrings} from "./ui_locale_paste.js";
 // Opt-in "Image from URL" chrome (form status lines and typed refusals) lives in ui_locale_image_url.ts.
 import {richImageUrlUiStringsEn,type RichImageUrlUiStrings} from "./ui_locale_image_url.js";
 export type {RichImageUrlUiStrings} from "./ui_locale_image_url.js";
+// Opt-in accessible peer-presence roster (participant list, join/leave announcements) lives in ui_locale_presence.ts.
+import {richPresenceUiStringsEn,richPresenceUiParameters,type RichPresenceUiStrings} from "./ui_locale_presence.js";
+export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
 /** Every built-in chrome string. Templates use `{name}` placeholders only; there are no plural or select forms. */
-export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichImageUrlUiStrings {
+export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings {
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
@@ -99,6 +102,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  ...richProductivityUiStringsEn,
  // Automatic Markdown paste (separate block).
  ...richPasteUiStringsEn,
+ // Accessible peer-presence roster (separate block).
+ ...richPresenceUiStringsEn,
  // Image from URL (separate block).
  ...richImageUrlUiStringsEn,
 });
@@ -120,6 +125,8 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  ...richShellUiParameters,
  // Formatting-productivity tools (separate block).
  ...richProductivityUiParameters,
+ // Accessible peer-presence roster (separate block).
+ ...richPresenceUiParameters,
 };
 /** Ids of `standardRichSlashPicks`; other provider items carry their own labels. */
 export type RichStandardSlashItemId="paragraph"|"heading-1"|"heading-2"|"heading-3"|"bullet-list"|"numbered-list"|"task-list"|"blockquote"|"code-block"|"horizontal-rule"|"table"|"details"|"page-break"|"image-url";

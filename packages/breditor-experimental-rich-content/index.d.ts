@@ -40,7 +40,7 @@ export {richEditingAidsUiStringsEn,type RichEditingAidsUiStrings} from "./dist/b
 export {detectMarkdownPaste,markdownPasteDetectorV1,type MarkdownPasteDetection,type MarkdownPasteSignal,type MarkdownPasteVeto} from "./dist/browser/markdown_paste_detection.js";
 export {isPastePlainChord,type RichMarkdownPasteOption,type RichMarkdownPasteEvent,type RichMarkdownPasteReport} from "./dist/browser/markdown_paste.js";
 export {richPasteUiStringsEn,type RichPasteUiStrings} from "./dist/browser/ui_locale_paste.js";
-export {checkRichImageUrlPolicy,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,sniffRichRasterMime,RichImageUrlError,type RichImageUrlPolicy,type RichImageUrlFetchPolicy,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlRefusal} from "./dist/browser/assets/image_url.js";
+export {checkRichImageUrlPolicy,checkRichImageUrl,checkRichImageUrlAlt,loadRichImageUrl,richImageUrlAnchorHolds,sniffRichRasterMime,RichImageUrlError,type RichImageUrlPolicy,type RichImageUrlFetchPolicy,type RichCheckedImageUrlPolicy,type RichImageUrlRequest,type RichImageUrlRefusal} from "./dist/browser/assets/image_url.js";
 export {insertImageFromUrl,type RichImageUrlAssetStore} from "./dist/browser/assets/insert_image_url.js";
 export {richImageUrlControlSpec,richImageUrlToolbarControl,richLocalImageUrlControl,richImageUrlFormRequest,richImageUrlFields,richImageUrlControlId,type RichImageUrlControlPort,type RichImageUrlControlSpec,type RichLocalImageUrlHost} from "./dist/browser/image_url_control.js";
 export {richImageUrlUiStringsEn,type RichImageUrlUiStrings} from "./dist/browser/ui_locale_image_url.js";

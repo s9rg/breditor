@@ -53,9 +53,22 @@ test("group when full: narrow widths move trailing items into Show more items an
 });
 
 test("keyboard: one roving tab stop, a dropdown group and the overflow menu run admitted commands with one Undo step",async({page})=>{
- await page.evaluate(()=>{window.layout.host.style.width="420px";window.layout.select("p",0,5);});
- await expect.poll(()=>page.evaluate(()=>window.layout.state().overflow.includes("bullet"))).toBe(true);
- expect(await page.evaluate(()=>window.layout.state().overflow.includes("text"))).toBe(false);
+ await page.evaluate(()=>{
+  const {host,more,select}=window.layout;
+  select("p",0,5);
+  const row=window.editor.toolbar.querySelector(".breditor-toolbar-row");
+  const rowBox=row.getBoundingClientRect();
+  const textGroup=row.querySelector('[data-breditor-toolbar-group="text"]').getBoundingClientRect();
+  const moreWidth=more().parentElement.getBoundingClientRect().width;
+  const gap=parseFloat(getComputedStyle(row).columnGap);
+  // Size the fixture for this browser's button fonts, with Text style and Show more items side by side.
+  const width=host.getBoundingClientRect().width-rowBox.width+textGroup.right-rowBox.left+gap+moreWidth;
+  host.style.width=`${Math.ceil(width)+2}px`;
+ });
+ await expect.poll(()=>page.evaluate(()=>{
+  const {overflow}=window.layout.state();
+  return {bulletInMenu:overflow.includes("bullet"),textInMenu:overflow.includes("text")};
+ })).toEqual({bulletInMenu:true,textInMenu:false});
  expect(await page.evaluate(()=>window.layout.tabStops())).toBe(1);
  // The single tab stop is the first enabled item: Undo and Redo have no history yet, so the text group.
  await page.evaluate(()=>window.editor.toolbar.querySelector("[tabindex='0']").focus());
