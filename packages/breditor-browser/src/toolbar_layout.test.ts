@@ -271,6 +271,7 @@ describe("toolbar manifest layout", () => {
  */
 let toolbarWidth = 1000;
 let resize: (() => void) | undefined;
+let notify: ((entries: unknown[]) => void) | undefined;
 let restoreObserver: () => void = () => undefined;
 
 beforeEach(() => {
@@ -278,12 +279,13 @@ beforeEach(() => {
   toolbarWidth = 1000;
   resize = undefined;
   class FakeResizeObserver {
-    readonly #callback: () => void;
-    constructor(callback: () => void) {
+    readonly #callback: (entries?: unknown[]) => void;
+    constructor(callback: (entries?: unknown[]) => void) {
       this.#callback = callback;
     }
     observe(): void {
       resize = () => this.#callback();
+      notify = (entries) => this.#callback(entries);
     }
     disconnect(): void {
       resize = undefined;
@@ -644,5 +646,34 @@ describe("BreditorToolbar manifest layout", () => {
     expect(toolbar.validateCanonicalDom()).toBe(true);
     expect(toolbar.state).toBe("live");
     toolbar.dispose();
+  });
+
+  it("defers a group-only resize notification to the next frame", () => {
+    const { toolbar, setWidth } = mount({ mode: "overflow", groups: GROUPS });
+    const view = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "defaultView",
+    )?.get?.call(document) as Record<string, unknown>;
+    const frames: (() => void)[] = [];
+    const previous = view["requestAnimationFrame"];
+    view["requestAnimationFrame"] = (callback: () => void) => frames.push(callback);
+    try {
+      setWidth(1000);
+      toolbarWidth = 349;
+      const group = toolbar.element.querySelector("[data-breditor-toolbar-group]");
+      notify?.([{ target: group }, { target: group }]);
+      expect(toolbar.layoutState?.overflow).toEqual([]);
+      expect(frames).toHaveLength(1);
+      frames.shift()?.();
+      expect(toolbar.layoutState?.overflow).toEqual(["clear"]);
+      // A root entry applies at once.
+      toolbarWidth = 1000;
+      notify?.([{ target: toolbar.element }]);
+      expect(toolbar.layoutState?.overflow).toEqual([]);
+      expect(frames).toHaveLength(0);
+    } finally {
+      view["requestAnimationFrame"] = previous;
+      toolbar.dispose();
+    }
   });
 });

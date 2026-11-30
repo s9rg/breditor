@@ -424,12 +424,22 @@ roving order therefore always equal manifest control order. Undeclared layout
 fields are dropped, as elsewhere in the manifest. A manifest that already has
 a layout is rejected.
 
+Round trip: a laid-out manifest is an owned, frozen object, and its layout is
+registered with that exact object. A copy made with `JSON.parse(JSON.stringify(
+manifest))`, `structuredClone` or a spread is a plain object that still carries
+`layout`; `createToolbarManifest` (and therefore `BreditorToolbar` or an editor
+option given that copy) rejects it with a `TypeError` naming the fix. Rebuild it
+as `const {layout, ...rest} = copy; withToolbarLayout(createToolbarManifest(rest),
+layout)`.
+
 DOM: the toolbar root holds one `[data-breditor-toolbar-row]` per declared row,
 each holding `role="group"` containers (`aria-label` = group label,
 `data-breditor-toolbar-group` = id) with the unchanged generated buttons.
 Overflow mode adds a disclosure button `[data-breditor-toolbar-more]`
-(`aria-expanded`, `aria-controls`) at the end of the last row and a
-`role="group"` popup `[data-breditor-toolbar-overflow]` inside the root.
+(`aria-expanded`, `aria-controls`) at the end of the last row and the
+disclosure's `role="group"` overflow list `[data-breditor-toolbar-overflow]`
+inside the root. This is the disclosure pattern, not an ARIA `menu`: the
+overflowed controls keep their button semantics (`aria-pressed`, launchers).
 Layout-critical properties (flex direction, wrapping, popup positioning,
 `display` of hidden parts) are set through CSSOM, which a strict `style-src`
 policy does not block; colors, gaps, padding, popup background and borders stay
@@ -440,14 +450,20 @@ rows, groups, "More" button and popup like the buttons themselves.
 **Overflow mode.** Each declared row stays on one line. A `ResizeObserver` on
 the toolbar root and its groups runs one measurement pass per size change: the first
 row's content width, its `column-gap`, every visible group's width (a group in
-the menu keeps its last measured width) and the "More" width. The pure
+the overflow list keeps its last measured width) and the "More" width. The pure
 `computeToolbarOverflow` (exported from `@breditor/browser/advanced`) then picks
 the arrangement: while a row does not fit, the lowest-priority visible group of
-an overflowing row moves to the menu, later group first on a tie; once anything
+an overflowing row moves to the overflow list, later group first on a tie; once anything
 overflows, the last row also has to hold "More". The loop is bounded by the
 group count. The DOM is rewritten only when the overflow set changes, and only
 the containers whose children change; applying it cannot change the root's
-width, so the observer settles without a layout loop. Widening restores the
+width, so the observer settles without a layout loop. A notification that
+includes the root is applied at once; one carrying only group entries (a group
+resized at an unchanged toolbar width, for example by a web font) is applied on
+the next animation frame, because moving groups during that callback would
+resize elements at the same depth and trip the browser's ResizeObserver loop
+limit (an `error` event on `window`, "ResizeObserver loop completed with
+undelivered notifications"). Widening restores the
 declared order. Without `ResizeObserver` the arrangement runs at mount and on
 window `resize`; a hidden (`display: none`) toolbar is not measured.
 
@@ -459,24 +475,26 @@ exists. Explicit row breaks hold in both modes.
 Left/Right (and Up/Down on a control) move across the visible controls of all
 rows and then "More"; Home/End jump to the ends; both wrap. Under
 right-to-left chrome (`direction: rtl` on the toolbar) Left and Right swap. On
-"More", Down (or Enter/Space, which also accept pointer clicks) opens the menu
-onto its first control and Up onto its last; inside the menu Up/Down (and
+"More", Down (or Enter/Space, which also accept pointer clicks) opens the overflow list
+onto its first control and Up onto its last; inside the overflow list Up/Down (and
 Left/Right) rove and wrap, Home/End jump, and Escape closes it back onto
-"More". While focus is in the menu, "More" remains the tab stop. Disabled
+"More". While focus is in the overflow list, "More" remains the tab stop. Disabled
 controls stay in place and focusable, so enablement changes never move a
-control or change the arrangement. Running a plain control from the menu closes
+control or change the arrangement. Running a plain control from the overflow list closes
 it; keyboard focus returns to "More", pointer use leaves focus (and the editor
-selection) where it was. A typed-form launcher in the menu opens its sibling
-form and the menu stays open while focus is in that form. Pointer-down outside
-the toolbar and its forms, or focus leaving them, closes the menu (and any form
-opened from it). When a resize moves the focused control into the menu, focus
+selection) where it was. A typed-form launcher in the overflow list opens its sibling
+form and the overflow list stays open while focus is in that form. Pointer-down outside
+the toolbar and its forms, or focus leaving them, closes the overflow list (and any form
+opened from it). When a resize moves the focused control into the overflow list, focus
 moves to "More"; when it moves a focused control back into a row, focus stays
 on it and it becomes the tab stop.
 
 Limits: the popup is positioned under the toolbar's inline end and is not
-clamped to the viewport; a group already in the menu keeps the width it had in
-its row until it returns; the root must take its width from its container (a
-shrink-to-fit host is measured but can settle on a wider arrangement). The flat
+clamped to the viewport; a group already in the overflow list keeps the width it had in
+its row until it returns; the root must take its width from its container. A
+content-sized (shrink-to-fit) root shrinks with its own contents: it settles on
+a narrower arrangement than its container allows and never recovers when the
+container widens, because its own width does not change. The flat
 toolbar keeps its existing Left/Right behavior (no RTL mirroring). Verified with
 jsdom unit tests (`packages/breditor-browser/src/toolbar_layout.test.ts`) and
 `experiments/shared-browser/browser-toolbar-overflow.spec.mjs`, which drives a

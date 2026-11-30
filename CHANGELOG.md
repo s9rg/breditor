@@ -10,7 +10,8 @@ its durable formats and Wasm transport.
   to the framework-neutral
   `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a
   priority, groups can start a new row, and `mode: "overflow"` moves the
-  lowest-priority groups into a keyboard-accessible **More** disclosure when a
+  lowest-priority groups into a keyboard-accessible **More** disclosure (a
+  `role="group"` overflow list, not an ARIA menu) when a
   row does not fit (measured with `ResizeObserver`, chosen by the pure
   `computeToolbarOverflow` exported from `@breditor/browser/advanced`), while
   `mode: "wrap"` wraps at group boundaries. Roving focus keeps one tab stop

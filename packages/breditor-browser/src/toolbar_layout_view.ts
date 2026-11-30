@@ -303,6 +303,7 @@ class ToolbarLayoutView implements ToolbarLayoutController {
   #lastAvailable: number | undefined;
   #observer: ResizeObserver | undefined;
   #focusTimer: ReturnType<typeof setTimeout> | undefined;
+  #frame: number | undefined;
 
   constructor(
     host: ToolbarLayoutHost,
@@ -445,8 +446,29 @@ class ToolbarLayoutView implements ToolbarLayoutController {
     });
   }
 
-  readonly #onResize = (): void => {
-    this.#host.guard(() => this.#arrange(true));
+  /**
+   * A notification that includes the root re-arranges at once: moving groups
+   * only resizes deeper elements, which the observer delivers in the same
+   * frame. One carrying only group entries waits for the next frame, because
+   * resizing those groups again at their own depth would trip the browser's
+   * ResizeObserver loop limit (an error event on `window`).
+   */
+  readonly #onResize = (entries?: readonly ResizeObserverEntry[]): void => {
+    this.#host.guard(() => {
+      if (
+        !Array.isArray(entries) ||
+        entries.some((entry) => entry.target === this.#host.root)
+      ) {
+        this.#arrange(true);
+        return;
+      }
+      const view = nativeDocumentDefaultView(this.#host.ownerDocument);
+      if (view === null || this.#frame !== undefined) return;
+      this.#frame = view.requestAnimationFrame(() => {
+        this.#frame = undefined;
+        this.#host.guard(() => this.#arrange(true));
+      });
+    });
   };
 
   readonly #onWindowResize = (): void => {
@@ -865,8 +887,11 @@ class ToolbarLayoutView implements ToolbarLayoutController {
       quietly(() => nativeRemoveEventListener(view, "resize", this.#onWindowResize));
       const timer = this.#focusTimer;
       if (timer !== undefined) quietly(() => view.clearTimeout(timer));
+      const frame = this.#frame;
+      if (frame !== undefined) quietly(() => view.cancelAnimationFrame(frame));
     }
     this.#focusTimer = undefined;
+    this.#frame = undefined;
     quietly(() =>
       nativeRemoveEventListener(
         this.#host.ownerDocument,

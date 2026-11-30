@@ -354,7 +354,9 @@ export function createToolbarManifest(value: unknown): ToolbarManifest {
   }
 
   if (optionalOwnDataProperty(manifest, "layout", "toolbar layout") !== undefined) {
-    throw new TypeError("toolbar layout is added with withToolbarLayout");
+    throw new TypeError(
+      "toolbar layout is not accepted here: remove `layout` and call withToolbarLayout(createToolbarManifest(rest), layout)",
+    );
   }
   const safeManifest: ToolbarManifest = Object.freeze({
     label,
