@@ -112,6 +112,7 @@ const strings:UiStrings={
  writingCountUtf16:"وحدات UTF-16",
  writingCountUtf8:"بايتات UTF-8",
  writingCountBlocks:"كتل النص",
+ writingCountParagraphs:"الفقرات",
  writingHeading:"عنوان {level}: {label}",
  writingHeadingTruncated:"عنوان {level}: {label} …",
  writingHeadingOverBudget:"عنوان {level} (التسمية تتجاوز حد العرض) …",

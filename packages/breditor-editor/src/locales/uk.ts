@@ -111,6 +111,7 @@ const strings:UiStrings={
  writingCountUtf16:"Кодові одиниці UTF-16",
  writingCountUtf8:"Байти UTF-8",
  writingCountBlocks:"Текстові блоки",
+ writingCountParagraphs:"Абзаци",
  writingHeading:"H{level} {label}",
  writingHeadingTruncated:"H{level} {label} …",
  writingHeadingOverBudget:"H{level} (назва перевищує ліміт відображення) …",

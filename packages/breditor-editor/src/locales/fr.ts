@@ -111,6 +111,7 @@ const strings:UiStrings={
  writingCountUtf16:"Unités UTF-16",
  writingCountUtf8:"Octets UTF-8",
  writingCountBlocks:"Blocs de texte",
+ writingCountParagraphs:"Paragraphes",
  writingHeading:"T{level} {label}",
  writingHeadingTruncated:"T{level} {label} …",
  writingHeadingOverBudget:"T{level} (libellé trop long pour l’affichage) …",
