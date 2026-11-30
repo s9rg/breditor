@@ -1,4 +1,4 @@
-//! Shared fixture contract for the standard inline value policy (docs/FONT_AND_COLOR_POLICY.md).
+//! Shared fixture contract for the standard inline value policy (`docs/FONT_AND_COLOR_POLICY.md`).
 //! The TypeScript mirror runs the same fixture file; Rust is authoritative.
 #![cfg(feature = "experimental-rich-content")]
 use breditor_core::rich_content::{

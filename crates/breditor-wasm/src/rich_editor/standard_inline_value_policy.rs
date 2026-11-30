@@ -1,4 +1,4 @@
-//! Rust-owned validation of the standard inline value policy (docs/FONT_AND_COLOR_POLICY.md).
+//! Rust-owned validation of the standard inline value policy (`docs/FONT_AND_COLOR_POLICY.md`).
 //!
 //! Stateless string calls: a host validates its font/size/color configuration once and
 //! may ask the authoritative admission of one value. No editor state is read or changed.
