@@ -190,14 +190,30 @@ export class HtmlExport {
     const body=rows.map((_row,r)=>`<tr>${columnIds.map((_column,c)=>{
       const merge=occupied.get(`${r}:${c}`);if(merge&&(merge.r!==r||merge.c!==c))return"";
       const cell=cells[r]![c]!,tag=property(cell,"header")===true?"th":"td";
-      let content;
-      if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
-      else content=this.#compactly(()=>this.blocks(cell.children,depth+1));
-      return `<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag)}>${content}</${tag}>`;
+      let content;const sources:Element[]=[];
+      if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;sources.push(source);partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
+      else{sources.push(cell);content=this.#compactly(()=>this.blocks(cell.children,depth+1));}
+      const align=cellAlignment(sources);
+      return `<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
     }).join("")}</tr>`).join("");
     const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
     return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
+}
+const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};
+/**
+ * The cell-level `text-align` of one exported cell: the alignment every text block in its source cells
+ * shares, when it is physical or center/justify. Rich V4 stores horizontal alignment only on the cell's
+ * text blocks (which keep their own `text-align`); the cell copy is for spreadsheet and email readers that
+ * look at the `<td>`. Logical start/end, inheritance or mixed values add nothing, so re-import is exact.
+ */
+export function cellAlignment(cells:readonly Element[]):string|undefined {
+  let value:unknown,uniform=true;
+  const walk=(nodes:readonly Node[])=>{for(const n of nodes){if(n.kind!=="element"||!uniform)continue;
+    if(n.type==="breditor/paragraph"||n.type==="breditor/heading"||n.type==="breditor/code-block"){const own=property(n,"block-align");if(own===undefined||value!==undefined&&own!==value)uniform=false;else value=own;}
+    else walk(n.children);}};
+  walk(cells.flatMap(cell=>cell.children));
+  return uniform&&typeof value==="number"?cellAlignments[value]:undefined;
 }
 /** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption).
  * A stored target admitted only by the frozen document subset (e.g. an `xn--` label that is not real
