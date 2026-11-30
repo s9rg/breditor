@@ -624,6 +624,13 @@ the original document ID. Its outer element carries `version="1"`,
 Use the native checkpoint to restore history and the host asset store to
 retrieve referenced image bytes.
 
+The package ships the W3C XML Schemas in `schema/`: `xml-1.xsd` for
+`exportXml`, `document-xml-1.xsd` for `exportDocumentXml` and the shared
+`nodes-1.xsd`. Output has no insignificant whitespace, sorted properties and
+canonical property JSON, so equal records give equal bytes. Checked-in golden
+files pin those bytes. [docs/XML_EXPORT.md](../../docs/XML_EXPORT.md) specifies
+the vocabulary, escaping policy, byte layout, losses and versioning rules.
+
 ## DOCX export (`@breditor/interchange/docx`)
 
 A separate entry point exports a native rich document (an editor view's

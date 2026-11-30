@@ -17,6 +17,27 @@ its durable formats and Wasm transport.
   stale exclusion: 665/672 import and 661/661 round trip now (664/672 import before). See
   [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
 
+- Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
+  the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
+  (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)
+  in the package. Property JSON is canonical: object keys are sorted at every
+  depth by Unicode code point, the order of the native record. Alpha-period
+  correction: v1 output changes only for property objects with integer-like keys
+  (such as `"9"` and `"10"`). The previous `JSON.stringify` of the parsed object
+  moved those keys first, out of native order. Unpaired surrogates in text become
+  U+FFFD with a `removed-content` loss, like the other XML-incompatible
+  characters. Golden fixtures pin the bytes, and `xmllint`
+  validates them against the schemas. See [docs/XML_EXPORT.md](docs/XML_EXPORT.md).
+
+- **Suggestion menus** (slash commands, mentions and emoji autocomplete) now
+  pass a monotonic request `token` with each provider call's `AbortSignal`.
+  Only the newest token's result is shown: a slow request that resolves after a
+  newer one is dropped, and every result is re-checked against the newest Rust
+  view (trigger range, caret and query) before display. While a new query loads
+  the previous query's options are cleared instead of briefly shown. Home and
+  End select the first and last option while options are shown. See
+  [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own

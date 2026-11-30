@@ -27,7 +27,13 @@ export interface RichSuggestionHost {
 }
 export type RichSuggestionCancelReason=
  |"dismissed"|"composition"|"trigger-invalidated"|"selection-left"|"query-ended"|"blur"|"read-only"|"editor-closed"|"disposed";
-export interface RichSuggestionProviderRequest {readonly signal:AbortSignal;readonly revision:string;readonly session:number}
+/**
+ * One provider call. `token` is a monotonic request id (strictly increasing per menu, across sessions):
+ * only the newest token's result is ever shown. `signal` aborts when the request is superseded (new
+ * query), the session ends (Escape, caret left the trigger, trigger edited, blur, composition, read-only)
+ * or the editor/menu is closed. Results that settle after that are dropped, never rendered.
+ */
+export interface RichSuggestionProviderRequest {readonly signal:AbortSignal;readonly revision:string;readonly session:number;readonly token:number}
 export type RichSuggestionContext=ActionContext<RichSelectionPolicy>;
 export interface RichSuggestionState {
  readonly open:boolean;readonly disposed:boolean;readonly session:number|null;
@@ -99,7 +105,8 @@ export interface RichSuggestionRun {
  context(view:RichEditorView<RichSelectionPolicy>):RichSuggestionContext;
 }
 interface Trigger {readonly block:string;readonly start:number;readonly prefix:string}
-interface Session<I> {readonly id:number;readonly trigger:Trigger;query:string;items:readonly I[];active:number;loading:boolean;error:string|null;generation:number;abort:AbortController|undefined}
+/** `token` is the current request token (0 when none is outstanding or the session ended). */
+interface Session<I> {readonly id:number;readonly trigger:Trigger;query:string;items:readonly I[];active:number;loading:boolean;error:string|null;token:number;abort:AbortController|undefined}
 type Check=({ok:true}&RichSuggestionCheck)|{ok:false;reason:RichSuggestionCancelReason};
 const policyOf=(view:RichEditorView<RichSelectionPolicy>):RichSelectionPolicy=>view.format==="breditor/rich-document-view"?"document-v1":"original";
 const space=/\s/;
@@ -109,7 +116,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  readonly #root:HTMLDivElement;readonly #list:HTMLDivElement;readonly #status:HTMLParagraphElement;readonly #prefix:string;
  readonly #unsubscribe:()=>void;readonly #maxQuery:number;readonly #maxItems:number;readonly #namespace:string;
  readonly #aria=new Map<string,string|null>();readonly #ui:RichUiLocale;
- #session:Session<I>|undefined;#counter=0;#allocated=0n;#armed:{documentJson:string}|undefined;#disposed=false;#lastCancel:RichSuggestionCancelReason|null=null;
+ #session:Session<I>|undefined;#counter=0;#tokens=0;#allocated=0n;#armed:{documentJson:string}|undefined;#disposed=false;#lastCancel:RichSuggestionCancelReason|null=null;
  constructor(host:RichSuggestionHost,options:RichSuggestionOptions<I,E>,spec:RichSuggestionSpec<I,E>){
   const surface=host.surface,document=surface.ownerDocument,window=document.defaultView,messages=spec.messages,attributes=spec.attributes;
   if(!window)throw Error(messages.live);
@@ -193,32 +200,39 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   const mark=this.#spec.trigger,value=text(node),caret=Number(selection.focus.offset),start=caret-mark.length;
   if(!Number.isSafeInteger(caret)||start<0||value.slice(start,caret)!==mark||start>0&&!space.test(value[start-1]!))return;
   if(this.#spec.admitTrigger&&!this.#spec.admitTrigger(model,{id:id(node),text:value},start))return;
-  const session:Session<I>={id:this.#spec.coordination?this.#spec.coordination.nextSession():++this.#counter,trigger:Object.freeze({block:id(node),start,prefix:value.slice(0,start)}),query:"",items:[],active:0,loading:false,error:null,generation:0,abort:undefined};
+  const session:Session<I>={id:this.#spec.coordination?this.#spec.coordination.nextSession():++this.#counter,trigger:Object.freeze({block:id(node),start,prefix:value.slice(0,start)}),query:"",items:[],active:0,loading:false,error:null,token:0,abort:undefined};
   this.#session=session;this.#lastCancel=null;this.#setAria(true);
   const check=this.#check(session.trigger);if(!check.ok){this.cancel(check.reason);return;}
   this.#request(session,check);
   if(this.#session===session)try{this.#options.onOpen?.(this.state());}catch(error){this.#report(error);}
  }
  #request(session:Session<I>,check:Extract<Check,{ok:true}>):void{
+  // Supersede: the previous request is aborted and its token retired before the provider runs again.
   session.abort?.abort();session.query=check.query;session.error=null;
-  const generation=++session.generation,provider=this.#options.items,spec=this.#spec;
-  if(this.#dormant(session)){session.abort=undefined;session.items=[];session.active=0;session.loading=false;this.#render();return;}
+  const token=++this.#tokens,query=check.query,provider=this.#options.items,spec=this.#spec;session.token=token;
+  if(this.#dormant(session)){session.token=0;session.abort=undefined;session.items=[];session.active=0;session.loading=false;this.#render();return;}
   const realm=this.#host.surface.ownerDocument.defaultView as unknown as {AbortController:typeof AbortController};const abort=new realm.AbortController();session.abort=abort;
-  const live=():boolean=>this.#session===session&&session.generation===generation&&!abort.signal.aborted&&!this.#disposed;
+  // Stale-result guard, part one: only the current token of the open session, never after abort or dispose.
+  const live=():boolean=>this.#session===session&&session.token===token&&!abort.signal.aborted&&!this.#disposed;
   // Provider output is admitted here; a static list was admitted before local filtering.
   const apply=(items:unknown,filtered=false):void=>{
    const admitted=filtered?items as readonly I[]:spec.admit(items,this.#ui);
-   // Enablement is re-read from the newest Rust view, not the one the provider started from.
+   // Stale-result guard, part two: the trigger range, caret and query are re-read from the newest Rust
+   // view (a remote or local edit may have landed while the provider ran). An invalid trigger ends the
+   // session; a different query means this result answers an old question and a fresh request replaces it.
+   // Enablement is also re-read from the newest view, not the one the provider started from.
    const current=this.#check(session.trigger);if(!current.ok){this.cancel(current.reason);return;}
+   if(current.query!==query){this.#request(session,current);return;}
    const context=this.#context(current.model,current.view.revision);
    session.items=admitted.filter(item=>{try{return spec.enabled(item,context);}catch{return false;}}).slice(0,this.#maxItems);
    session.active=Math.min(session.active,Math.max(0,session.items.length-1));session.loading=false;this.#render();
   };
   let result:unknown;
-  try{result=typeof provider==="function"?provider(check.query,Object.freeze({signal:abort.signal,revision:check.view.revision,session:session.id})):spec.filter(spec.admit(provider,this.#ui),check.query);}
+  try{result=typeof provider==="function"?provider(query,Object.freeze({signal:abort.signal,revision:check.view.revision,session:session.id,token})):spec.filter(spec.admit(provider,this.#ui),check.query);}
   catch(error){session.loading=false;session.items=[];this.#report(error);return;}
   if(result&&typeof (result as Promise<unknown>).then==="function"){
-   session.loading=true;this.#render();
+   // No flash of old results: the previous query's options are cleared while the new request loads.
+   session.loading=true;session.items=[];session.active=0;this.#render();
    (result as Promise<unknown>).then(items=>{if(!live())return;try{apply(items);}catch(error){session.loading=false;session.items=[];this.#report(error);}},error=>{if(!live())return;session.loading=false;session.items=[];this.#report(error);});
    return;
   }
@@ -229,6 +243,8 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   if(!session||this.#dormant(session)||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||!(event.target instanceof surface.ownerDocument.defaultView!.Node)||!(event.target===surface||surface.contains(event.target)))return;
   const consume=():void=>{event.preventDefault();event.stopImmediatePropagation();};
   if(event.key==="ArrowDown"||event.key==="ArrowUp"){consume();this.move(event.key==="ArrowDown"?1:-1);return;}
+  // Home/End pick the first/last option only while there are options; otherwise they move the caret as usual.
+  if((event.key==="Home"||event.key==="End")&&!event.shiftKey&&session.items.length&&!session.loading){consume();session.active=event.key==="Home"?0:session.items.length-1;this.#render();return;}
   if(event.key==="Escape"){consume();this.cancel("dismissed");return;}
   if((event.key==="Enter"&&!event.shiftKey||event.key==="Tab"&&!event.shiftKey)&&session.items.length&&!session.loading){consume();this.#attempt(()=>{this.choose();});}
  }
@@ -259,7 +275,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  }
  #end(reason:RichSuggestionCancelReason|"executed"):boolean{
   const session=this.#session;if(!session)return false;
-  this.#session=undefined;session.abort?.abort();session.generation++;this.#armed=undefined;
+  this.#session=undefined;session.abort?.abort();session.token=0;this.#armed=undefined;
   if(reason!=="executed")this.#lastCancel=reason;
   this.#setAria(false);this.#root.hidden=true;this.#list.replaceChildren();this.#status.textContent="";
   return true;
