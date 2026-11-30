@@ -401,9 +401,10 @@ The loss codes are the DOCX writer's vocabulary (`unsupported-element`,
 `image-alt` and `image-size`. Seven import-only codes cover content that exists
 only in a Word source: `tracked-change`, `comment`, `note`, `field`,
 `page-layout`, `nested-table` and `table-cell-style` (a cell `w:vAlign` other than
-`top`, or a `w:shd` fill other than `auto` or the export's own `F2F2F2` header
-shade: rich V4 cells have neither, see
-[RICH_TABLES.md](RICH_TABLES.md#cell-alignment-and-fill)). As for export, losses are aggregated as
+`top`, or a `w:shd` fill other than `auto` or, on a cell that imports as a header
+cell, the export's own `F2F2F2` header shade: rich V4 cells have neither, see
+[RICH_TABLES.md](RICH_TABLES.md#cell-alignment-and-fill)). `table-cell-style` is
+also an HTML import code (cell `vertical-align`/`valign` and fills). As for export, losses are aggregated as
 `{code, count, effect:"loss"}` records sorted by code, and no source text, URL,
 part name or asset identifier is echoed.
 

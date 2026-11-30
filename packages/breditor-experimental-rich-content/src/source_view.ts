@@ -42,7 +42,7 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "block-structure":"Block structure flattened",
  "table-geometry":"Table geometry normalized",
  "table-width":"Table widths dropped",
- "table-cell-style":"Table cell vertical alignment or shading not kept",
+ "table-cell-style":"Table cell vertical alignment or shading dropped or approximated",
  "list-numbering":"List numbering normalized",
  "html-repaired":"Malformed HTML repaired",
  "markdown-feature":"Markdown feature converted",

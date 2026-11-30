@@ -62,12 +62,18 @@ describe("HTML import of cell alignment and fill",()=>{
  });
  it("approximates a cell, row or table fill as a highlight on the cell text and reports table-cell-style",()=>{
   const value=staging().importHtml('<table style="background-color:#ffffff"><tr style="background:none"><td style="background-color:#d9ead3">a</td><td bgcolor="#FCE5CD">b</td><td style="background-color:transparent">c</td></tr></table>');
-  expect(cells(value).map(c=>c[0].formats)).toEqual([["background-color=d9ead3"],["background-color=fce5cd"],["background-color=ffffff"]]);
+  // The bgcolor cell keeps only the table's CSS fill: a legacy bgcolor is never painted as a highlight.
+  expect(cells(value).map(c=>c[0].formats)).toEqual([["background-color=d9ead3"],["background-color=ffffff"],["background-color=ffffff"]]);
   // table, first cell and bgcolor cell; `background` shorthand stays an unsupported style; transparent is free.
   expect(codes(value)).toEqual({"table-cell-style":3,"unsupported-style":1});
   // A highlight on text inside a cell is ordinary inline formatting, not a cell fill.
   const run=one('<td><span style="background-color:#ffff00">x</span></td>');
   expect(cells(run)).toEqual([[{align:null,formats:["background-color=ffff00"]}]]);expect(run.losses).toEqual([]);
+ });
+ it("drops legacy bgcolor on email/newsletter layout tables instead of highlighting every run",()=>{
+  const value=staging().importHtml('<table bgcolor="#ffffff"><tr bgcolor="#f4f4f5"><td bgcolor="#eef2f7"><p>Hello</p></td></tr></table>');
+  expect(cells(value)).toEqual([[{align:null,formats:[]}]]);
+  expect(codes(value)).toEqual({"table-cell-style":3});
  });
  it("CSS background wins over bgcolor, an invalid bgcolor is an unsupported attribute, and bgcolor elsewhere is unknown",()=>{
   const css=one('<td bgcolor="#ff0000" style="background-color:#00ff00">x</td>');
@@ -128,6 +134,13 @@ describe("DOCX import of cell vertical alignment and shading",()=>{
   const row=rootOf(result).children[0].children[0];
   expect(row.children.map((c:J)=>c.children[0].children[0].text)).toEqual(["top","center","bottom","auto","fill","plain"]);
   expect(lossMap(result)).toEqual({"table-cell-style":3});
+ });
+ it("exempts the export's header shade only on cells that import as header cells",async()=>{
+  const shade='<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>';
+  const header=`<w:tr><w:trPr><w:tblHeader/></w:trPr>${tc("h",shade)}</w:tr>`,body=`<w:tr>${tc("b",shade)}</w:tr>`;
+  const table=(rows:string)=>`<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid>${rows}</w:tbl>`;
+  expect(lossMap(await importDocx(stagingOwner().owner,docx({body:table(header)})))).toEqual({});
+  expect(lossMap(await importDocx(stagingOwner().owner,docx({body:table(header+body)})))).toEqual({"table-cell-style":1});
  });
  it("the export's own header shade round trips without a notice",async()=>{
   const header=el("table",{"block-id":"tbl","table-id":"t",columns:[{id:"c0",width:120}],merges:[],"retracted-merges":[]},[

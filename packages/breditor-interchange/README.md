@@ -412,14 +412,15 @@ and has no cell vertical alignment or fill
 - HTML import: `text-align`/`align` on cells, rows and row groups become the cell
   paragraphs' alignment without a notice. `vertical-align`/`valign` other than
   `top` are dropped with `table-cell-style` (never turned into sub/superscript
-  text). A cell, row or table `background-color`/`bgcolor` stays a text highlight
-  on the cell's runs and reports `table-cell-style`. An invalid `valign`/`bgcolor`
+  text). A cell, row or table CSS `background-color` stays a text highlight on the
+  cell's runs and reports `table-cell-style`; a legacy `bgcolor` is dropped with
+  `table-cell-style`. An invalid `valign`/`bgcolor`
   reports `unsupported-attribute`.
 - HTML export: when every text block of a cell shares a center, justify, left or
   right alignment, the `<td>`/`<th>` repeats it as `text-align`, so spreadsheets
   and mail clients see it. Re-import is exact.
 - DOCX import: `w:vAlign` other than `top` and a non-`auto` `w:shd` fill (except
-  the export's own header shade) report `table-cell-style`.
+  the export's own header shade on a header cell) report `table-cell-style`.
 
 ### Page breaks (rich V4 owners)
 

@@ -22,11 +22,12 @@ export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"un
 export interface DocxImportLoss {readonly code:DocxImportLossCode;readonly count:number;readonly effect:"loss"}
 /**
  * Rich V4 table cells have no vertical alignment or fill (docs/RICH_TABLES.md). Top alignment (Word's
- * default, how Breditor lays cells out), no fill, and the export's own light header shade are not losses.
+ * default, how Breditor lays cells out), no fill, and the export's own light header shade on a cell that
+ * imports as a header cell are not losses.
  */
-function cellPresentationLost(tcPr:XmlElement|undefined):boolean {
+function cellPresentationLost(tcPr:XmlElement|undefined,header:boolean):boolean {
   const vAlign=wAttr(child(tcPr,W,"vAlign"),"val"),fill=wAttr(child(tcPr,W,"shd"),"fill")?.toUpperCase();
-  return vAlign!==undefined&&vAlign!=="top"||fill!==undefined&&fill!=="AUTO"&&fill!==breditorHeaderShade;
+  return vAlign!==undefined&&vAlign!=="top"||fill!==undefined&&fill!=="AUTO"&&!(header&&fill===breditorHeaderShade);
 }
 /** The fill `@breditor/interchange/docx` writes on header cells. */
 const breditorHeaderShade="F2F2F2";
@@ -561,7 +562,8 @@ export class DocxConverter {
       for(const tc of cellsOf(row)){
         const tcPr=child(tc,W,"tcPr");
         if(child(tcPr,W,"cellIns")||child(tcPr,W,"cellDel")||child(tcPr,W,"cellMerge")||child(tcPr,W,"tcPrChange"))this.#tracked(true);
-        if(cellPresentationLost(tcPr))this.losses.add("table-cell-style");
+        // After the leading-row update above, `headerOpen` means this row imports as header cells.
+        if(cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
         const span=Math.max(1,intAttr(child(tcPr,W,"gridSpan"),"val")??1),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
         if(c+span>limits.columns)fail("resource-limit");
         const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));

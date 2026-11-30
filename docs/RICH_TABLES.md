@@ -186,9 +186,10 @@ or table with `block-align`, `vertical-align`, `cell-vertical-align`,
 | HTML `text-align` / `align` on `td`, `th`, `tr`, `thead`, `tbody`, `tfoot` (inherited like CSS) | `block-align` on the cell's text blocks; a block's own value wins | none |
 | HTML `vertical-align: top` / `valign="top"` on table structure | nothing to store: Breditor lays cells out top-aligned | none |
 | HTML any other `vertical-align` (`middle`, `bottom`, `baseline`, `super`, …) or `valign` on table structure | dropped. Before this change, `super`/`sub` on a cell made the whole cell superscript or subscript text | `table-cell-style` |
-| HTML `background-color` / `bgcolor` on table structure | kept as the established approximation: an RGB text highlight on the cell's runs | `table-cell-style` (was `style-approximation`; `bgcolor` was ignored with `unsupported-attribute`) |
+| HTML CSS `background-color` on table structure | kept as the established approximation: an RGB text highlight on the cell's runs | `table-cell-style` (was `style-approximation`) |
+| HTML `bgcolor` on table structure | dropped: email and newsletter layout tables set it everywhere, and a highlight on every run would paint boxes (white ones in dark mode) | `table-cell-style` (was `unsupported-attribute`) |
 | Invalid `valign` or `bgcolor`; either attribute outside table structure | dropped | `unsupported-attribute` |
-| DOCX `w:vAlign` other than `top`; `w:shd` fill other than `auto` or the export's own header shade `F2F2F2` | dropped | `table-cell-style` |
+| DOCX `w:vAlign` other than `top`; `w:shd` fill other than `auto` (or, on a cell that imports as a header cell, the export's own header shade `F2F2F2`) | dropped | `table-cell-style` |
 | Markdown GFM column alignment `:--`, `:-:`, `--:` | `block-align` on the column's cells (unchanged) | none |
 
 Presentational `valign`/`bgcolor` lose to CSS for the same property, as in

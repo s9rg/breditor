@@ -97,8 +97,10 @@ export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):M
 /**
  * Table structure. Rich V4 tables have no cell vertical alignment or fill (docs/RICH_TABLES.md): on these
  * elements `vertical-align`/`valign` describe the cell box, never a sub/superscript run, and anything but
- * `top` (how Breditor lays cells out) reports `table-cell-style`. A cell/row/table background keeps the
- * established approximation, a text highlight over the cell's runs, and reports `table-cell-style` too.
+ * `top` (how Breditor lays cells out) reports `table-cell-style`. A CSS cell/row/table background keeps the
+ * established approximation, a text highlight over the cell's runs, and reports `table-cell-style` too. The
+ * legacy `bgcolor` attribute is reported and dropped: layout tables in email and newsletter HTML set it on
+ * every table, and a highlight on every run would paint boxes (for example white ones in dark mode).
  */
 export const tableStructure:ReadonlySet<string>=new Set(["table","thead","tbody","tfoot","tr","td","th"]);
 const cellVerticalAlign:ReadonlySet<string>=new Set(["top","middle","bottom","baseline"]);
@@ -135,7 +137,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     // Presentational hints lose to any CSS for the same property.
     const valign=attribute(node,"valign")?.trim().toLowerCase(),bgcolor=attribute(node,"bgcolor")?.trim();
     if(valign!==undefined&&!css.has("vertical-align")){if(!cellVerticalAlign.has(valign))b.loss("unsupported-attribute");else if(valign!=="top")b.loss("table-cell-style");}
-    if(bgcolor!==undefined&&!css.has("background-color")){const n=rgb(bgcolor);if(n===null)b.loss("unsupported-attribute");else{set("background-color",{"breditor-inline/rgb24":n});b.loss("table-cell-style");}}
+    if(bgcolor!==undefined&&!css.has("background-color"))b.loss(rgb(bgcolor)===null?"unsupported-attribute":"table-cell-style");
   }
   const centered=node.tagName==="center";
   if(centered)state.layout["breditor/block-align"]=align["center"]!;
