@@ -163,7 +163,9 @@ name or an arbitrary string.
   the same rule (a reversed copy whose first ordinal would be below 1 is an
   unsupported range). A numbered-to-numbered `setListKind` start change keeps
   style and reversal; converting to bullets removes them.
-- **Not in V4:** legal multilevel counters (`1.2.3`) as a stored property,
+- **Not in V4:** bullet marker styles (disc/circle/square are only the
+  derived depth cycle) and `decimal-leading-zero` (see
+  [LIST_STRUCTURE.md](LIST_STRUCTURE.md), V5 Slice C), legal multilevel counters (`1.2.3`) as a stored property,
   per-item `value` overrides, custom counter styles, marker suffix/prefix text
   and per-item marker styles. A nested list is numbered independently. Legal
   counters are available as an opt-in, presentation-only `legalListNumbering`

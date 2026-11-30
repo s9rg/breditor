@@ -138,6 +138,9 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   }
   // Task state comes from a parsed item head, never a blanket replacement in source text/code.
   for(let i=0;i<tokens.length;i++){
+    // `01.` (CSS decimal-leading-zero) parses as an ordinary numbered list; no rich language stores the
+    // zero padding, so a list whose first marker is zero-padded is reported once.
+    if(tokens[i]!.type==="ordered_list_open"&&/^0\d/.test(tokens[i+1]?.info??""))b.loss("list-numbering");
     if(tokens[i]!.type!=="list_item_open")continue;
     const paragraph=tokens[i+1],inline=tokens[i+2];if(paragraph?.type!=="paragraph_open"||inline?.type!=="inline")continue;
     const match=/^\[([ xX])\](?:[ \t]+|$)/.exec(inline.content),first=inline.children?.[0];

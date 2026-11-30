@@ -319,6 +319,35 @@ original behavior and notices are unchanged. With a V4 owner:
 - Markdown export keeps decimal lists as `N.` lists. Letter, roman and reversed
   lists are exported as safe HTML with a `markdown-feature` notice.
 
+### Bullet markers and zero-padded numbers (all owners)
+
+No rich language (V1–V4) stores a bullet marker style or `decimal-leading-zero`
+(the V4 `list-style` property is closed to ordered lists and codes 1–5; see
+[LIST_STRUCTURE.md](../../docs/LIST_STRUCTURE.md)). Bullet markers are derived
+presentation: disc, circle, square by list depth (bullet, numbered and task
+lists each count as a level; quotes, sections and cells do not), repeating.
+
+- **HTML export** writes `list-style-type` on a bullet `<ul>` only from depth 3
+  (`disc`, `circle`, `square`, …), where browsers stop cycling. Shallower lists
+  are byte-identical to before.
+- **HTML import** keeps a `<ul>` whose `list-style-type` (or, without CSS, its
+  `type` hint, case-insensitive) is the default of its depth without a notice.
+  Any other bullet marker, an unknown `type` and `reversed` report
+  `list-numbering`; the list stays a plain bullet list.
+  `list-style-type: decimal-leading-zero` on an `<ol>` reports `list-numbering`
+  and keeps a default decimal list with its start.
+- **Markdown** writes `-` at every level (no loss: the cycle is not stored);
+  `*` and `+` import as the same lists. A list whose first marker is zero-padded
+  (`01.`) imports as ordinary decimal numbering and reports `list-numbering`
+  once. `01.` is never exported.
+- **DOCX export** writes the cycle as `•`, `◦`, `▪` per `w:ilvl` (unchanged);
+  there is no `decimalZero` source to write.
+- **DOCX import** accepts the default glyph of the list's depth (Unicode
+  `•`/`●`/`·`, `◦`/`○`, `▪`/`■`, Word's Symbol `U+F0B7`, Courier New `o`,
+  Wingdings `U+F0A7`) silently; any other bullet glyph reports `list-numbering`.
+  `w:numFmt decimalZero` (like every unknown format) imports as decimal with
+  `list-numbering`.
+
 ### Image links (rich V4 owners)
 
 The adapter also reads the owner's optional `supportsImageLinks()` once. Only a
