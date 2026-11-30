@@ -10,7 +10,59 @@ before and Paragraph after. Alt+PageUp / Alt+PageDown request logical movement a
 a text edge or from a whole-node selection, including with an empty toolbar.
 Enter creates a paragraph after a selected atom; Shift+Enter creates one before.
 Ordinary text/code Enter behavior remains unchanged. These shortcuts do not
-implement visual line navigation or bidirectional arrow layout.
+implement visual line navigation or bidirectional arrow layout. Plain arrow keys
+around atoms are routed separately (next section).
+
+## Arrow keys and atoms
+
+The V2+ stock DOM controller (`atom_arrow_navigation.ts`) also routes plain,
+unmodified arrow keys around atom blocks when the owner supports flow
+navigation. The atom kinds come from the schema's flow-atom set
+(`selected_flow_atom` in Rust, `selectedFlowAtom` in TypeScript): images,
+visible tables, horizontal rules and page breaks. There are no other atom block
+kinds today; mentions and footnote references are inline.
+
+Before this routing, every engine left a selected atom selected on every arrow
+key (a node selection has no DOM range for the browser to move, and the
+controller ignores `selectionchange` while a logical selection is shown).
+Native movement also skipped rules and page breaks, dropped the caret into an
+image caption, and moved inconsistently into and out of tables (Firefox moved
+ArrowRight from the end of a paragraph before a table to its start; Chromium
+moved it to offset one before a rule).
+
+- **A selected atom.** Left/Up run `navigateFlow` before and Right/Down run it
+  after. The result is the adjacent text edge or atom. At a document, cell or
+  caption edge Rust reports a boundary, the atom stays selected and the key's
+  default is still prevented.
+- **Text next to an image, rule or page break.** A collapsed caret at the text
+  edge (offset 0 for Left, the end for Right, the first or last rendered line
+  for Up/Down) selects the atom. Up/Down from the middle of an edge line first
+  moves the caret to the text edge, then runs `navigateFlow`. Rust plans the
+  destination; the controller only decides which keys to route. Image captions
+  stay reachable by pointer. From a caption, native movement leaves the image.
+- **Tables.** A table holds the caret, so arrow keys from adjacent text enter
+  its first cell text (Right/Down) or last cell text (Left/Up). Leaving the
+  first or last cell text (Left/Up from the first row, Right/Down from the last
+  row) enters an adjacent table or selects an adjacent atom. With no stop beyond
+  the table, the whole table is selected. Captioned tables keep their
+  [caption boundaries](RICH_TABLES.md). Other movement inside a table stays
+  native.
+- **No gap cursor.** No caret position exists between two atoms, or before or
+  after an atom at the document edge. That place is reached by selecting the
+  atom: Enter adds an empty paragraph after it and Shift+Enter adds one before
+  it (`insertParagraphAdjacent`), each one Undo step. Shift+Enter in text next
+  to an atom stays an ordinary soft break inside that text block. Typing on a
+  selected atom replaces it ([atom editing](RICH_ATOM_EDIT.md)).
+- **Empty documents.** Deleting the last atom installs an empty floor paragraph
+  with a caret. Select All followed by Delete leaves one empty paragraph with a
+  caret. Undo restores the atom or document selection, and Redo restores the
+  caret. A published state always has a selection that resolves against its
+  document.
+
+Shift+arrow extension, Home/End, PageUp/PageDown and bidirectional visual order
+are not routed. Native contracts are in `rich_atom_caret_reachability.rs`.
+Browser specs (`experiments/rich-browser/atom-caret-<kind>.spec.mjs`, one per
+atom kind) use real keyboard input in Chromium, Firefox and WebKit.
 
 ## Native movement contract
 
@@ -121,9 +173,10 @@ the completed rerun does not establish an engine repair.
 Native deletion and plain/first-key replacement of whole selected images,
 visible tables and rules now have a [separate editing contract](RICH_ATOM_EDIT.md),
 including explicit floors for sole children and hidden-only parent remainders.
-Physical/bidirectional arrows, visual line edges, extended/general selections,
-explicit gap/drop selection and recovery from an already hidden-only document
-remain separate unfinished contracts. Bounded layout
+Plain arrow keys around atoms are now routed (see "Arrow keys and atoms").
+Bidirectional arrows, extended/general selections, an explicit gap/drop
+position and recovery from an already hidden-only document remain separate
+unfinished contracts. Bounded layout
 properties and foreign interchange also remain in the first-two-workstream
 goal. The older browser/replay observations and serious shared input latency
 are still open; this is not V1 release qualification.
