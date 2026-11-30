@@ -289,10 +289,13 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   its ends meet the minimap's, and a drag keeps the indicator under the
   pointer.
 - `experiments/shared-browser/editing-aids.spec.mjs` (Chromium, Firefox,
-  WebKit; 3 each) over two real shared V4 writers: toggling on one writer
+  WebKit; 4 each) over two real shared V4 writers: toggling on one writer
   produces no frame, revision or history change and leaves the peer's DOM
   byte-identical; typing with the aids on converges; the aided overlay repaints
   for peer edits; shortcuts and Undo in the shared surface; a minimap on one
   writer scrolls that page without any frame, revision, history or peer DOM
   change, is not rendered into either surface, and gains a box when a peer
-  splits a paragraph.
+  splits a paragraph; zero-width, soft-hyphen and separator characters typed by
+  a peer are marked on the aided writer with no frame, revision, history or
+  peer DOM change, axe-core reports no new violation and the ARIA snapshot is
+  unchanged apart from the toggles' pressed state.
