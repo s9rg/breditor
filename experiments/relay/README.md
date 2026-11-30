@@ -109,7 +109,8 @@ breditor-collab-relay token
 breditor-collab-relay init LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay init-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay init-standard-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
-breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT
+breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
+breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
 breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT
 ```
 
@@ -225,8 +226,18 @@ fences the store until reopen. Recovery validates all complete records before
 removing only recognized uncommitted staging files; unknown files, corrupt
 records and incomplete initial manifests reject without a destructive reset.
 Use local filesystem lock/link/sync semantics and back up the log and asset
-directory together. Complete unreferenced bytes remain retained for offline
-peers, history and backups; no garbage collection is implemented.
+directory together. By default, complete unreferenced bytes stay retained for
+offline peers, history and backups.
+
+An optional `breditor/relay-operations` file (`serve ... --operations FILE`)
+can do two things. It can send operational events to a size- and
+count-bounded rotating log. It can also enable an explicit asset retention
+sweep. The sweep runs in report-only mode unless the file selects `delete`,
+and it has a 30-day default grace. It removes only rasters that the room's
+complete conservative reference inventory does not hold, and it refuses
+whenever that inventory is Pending or an opaque ID is unmapped. The room log
+itself is never rotated. `asset-retention-report` is an offline dry run. See
+[Relay log rotation and asset retention](../../docs/RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md).
 
 Clients may negotiate `capabilities: ["assets"]` during socket authentication.
 Only opted-in sessions receive coalesced `assetsChanged` hints after durable

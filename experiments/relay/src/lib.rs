@@ -9,6 +9,7 @@ mod archive_digest;
 mod archive_input;
 pub mod assets;
 mod credentials;
+pub mod event_log;
 mod log;
 mod presence;
 mod protocol;

@@ -1,6 +1,7 @@
 //! Loopback reference WebSocket host. All native transactions and blocking fsync run off the
 //! async I/O workers, inside the same serialized room authority. Public untrusted hosting still
 //! requires the planned resource-limited import worker, TLS and deployment qualification.
+mod asset_retention;
 mod assets;
 mod continued_assets;
 pub use crate::room::{
@@ -26,6 +27,7 @@ mod documents;
 mod generation_backup;
 mod generation_recovery;
 mod http;
+mod operations_configuration;
 mod publication_connections;
 mod recovered_discussions;
 mod segment_handover;
@@ -33,6 +35,9 @@ mod versions;
 mod wire;
 pub use crate::log::generations::PendingNativeLogRotation;
 use crate::{Error, Result, Room};
+pub use asset_retention::{
+    AssetRetentionHandle, router_with_asset_retention, sweep_unreferenced_room_assets,
+};
 pub use authentication::Authentication;
 use axum::{
     Router,
@@ -113,6 +118,12 @@ pub use generation_recovery::{
     reconstruct_log_generation_recovery_host, reopen_sealed_native_restart_host,
     repair_sealed_native_tail, repair_sealed_native_tail_and_raster,
     retire_sealed_native_raster_upload,
+};
+pub use operations_configuration::{
+    AssetRetentionConfiguration, DEFAULT_ASSET_RETENTION_INTERVAL_SECONDS,
+    DEFAULT_EVENT_LOG_FILE_BYTES, DEFAULT_EVENT_LOG_FILES, EventLogConfiguration,
+    MIN_ASSET_RETENTION_GRACE_SECONDS, MIN_ASSET_RETENTION_INTERVAL_SECONDS,
+    RelayOperationsConfiguration,
 };
 pub(crate) use segment_handover::router_with_recovered_segment;
 pub use segment_handover::{
