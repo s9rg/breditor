@@ -50,4 +50,8 @@ describe("explicit React document ownership",()=>{
  it("unmounted shared close failure still reaches its required recovery callback",async()=>{
   const owned=shared(),handoff=vi.fn(()=>{throw Error("Reporter failed");}),report=vi.fn();vi.mocked(owned.close).mockRejectedValue(Error("Storage failure"));mocks.shared.mockResolvedValue(owned);await act(async()=>root.render(<BreditorSharedDocumentEditor initialOptions={sharedOptions} onCloseError={handoff} onError={report}/>));await settle();await act(async()=>root.unmount());await settle();expect(handoff).toHaveBeenCalledWith(expect.any(Error),owned);expect(report).toHaveBeenCalled();expect(owned.discardAndClose).not.toHaveBeenCalled();
  });
+ it("the shared document component rejects crashRecovery from untyped initialOptions without opening a writer",async()=>{
+  const failed=vi.fn();await act(async()=>root.render(<BreditorSharedDocumentEditor onError={failed} initialOptions={{...sharedOptions,crashRecovery:{}} as never} onCloseError={()=>{}}/>));await settle();
+  expect(mocks.shared).not.toHaveBeenCalled();expect(failed.mock.calls[0]![0]).toBeInstanceOf(TypeError);expect(container.querySelector('[role="alert"]')).not.toBeNull();
+ });
 });

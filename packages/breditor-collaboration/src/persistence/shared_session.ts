@@ -254,9 +254,15 @@ export class SharedPersistentSession<P extends SharedSelectionPolicy="original">
  }
  /** Explicitly abandon unsaved in-memory work without deleting the last durable journal. */
  discardAndClose():Promise<void>{
-  if(this.#closed)return this.#released??Promise.resolve();this.#closed=true;this.#releasePendingWork();this.#unsubscribe();disposeOwnedCore(this.#ownedCore);this.#pending=undefined;this.#saved=undefined;this.#db.close();
+  if(this.#closed)return this.#released??Promise.resolve();this.#closed=true;this.#releasePendingWork();this.#unsubscribe();
+  // A trapped native owner can fail to free (its Rust borrow was cut short). The JS core binding is
+  // already cleared, so the database and writer lease still close; the free failure is rethrown after.
+  let freeFailure:{error:unknown}|undefined;try{disposeOwnedCore(this.#ownedCore);}catch(error){freeFailure={error};}
+  this.#pending=undefined;this.#saved=undefined;this.#db.close();
   // A transaction already started may still commit after db.close(); do not release the writer early.
-  this.#released=(this.#running??Promise.resolve()).then(()=>this.#lease.close()).catch(error=>this.#report(error));this.#notify();return this.#released;
+  this.#released=(this.#running??Promise.resolve()).then(()=>this.#lease.close()).catch(error=>this.#report(error));this.#notify();
+  if(freeFailure)return this.#released.then(()=>{throw freeFailure.error;});
+  return this.#released;
  }
 }
 /** Private original-store discovery; neither a detached checkpoint nor a format

@@ -12,12 +12,13 @@ import {requireRichMentionRenderer,richMentionChipPresentation,type RichMentionR
 import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
+import {richTaskCheckLabel} from "./task_check_label.js";
 export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
 [data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
 [data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}
 [data-breditor-rich] [data-task-list]{list-style:none;padding-left:12px}
 [data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:var(--breditor-task-control-size,24px) minmax(0,1fr);gap:8px;margin:8px 0}
-[data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,24px);block-size:var(--breditor-task-control-size,24px);margin:4px 0}
+[data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,18px);block-size:var(--breditor-task-control-size,18px);margin:4px 0}
 [data-breditor-rich] [data-task-body]>:first-child{margin-top:0}
 @media (pointer:coarse){[data-breditor-rich] [data-rich-task]{--breditor-task-control-size:44px}}
 [data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
@@ -53,7 +54,6 @@ function renderUi(options:RenderOptions):RichUiLocale{
  let locale=resolvedUi.get(ui);if(!locale){locale=resolveRichUi(ui);resolvedUi.set(ui,locale);}
  return locale;
 }
-function pageBreakLabel(options:RenderOptions):string{return renderUi(options).text("pageBreakLabel");}
 /** Validate opt-in presentation before publishing host DOM. Legacy callbacks stay separate. */
 export function requireRenderOptions(value:RichPresentationModel,options:RenderOptions):void {
  if(options.legalListNumbering!==undefined&&typeof options.legalListNumbering!=="boolean")throw new TypeError("legalListNumbering must be a boolean");
@@ -148,6 +148,8 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
  }
  let tableNumber=0;
+ // The chrome catalog, resolved at most once per render (`renderUi` resolves afresh when `options.ui` is undefined).
+ let chromeUi:RichUiLocale|undefined;const chrome=():RichUiLocale=>chromeUi??=renderUi(options);
  const bookmarks=options.bookmarks===true?new Set(bookmarkNames(value.root)):undefined;
  const legal=options.legalListNumbering===true?legalListMarkers(value.root):undefined;
  const anchor=(element:HTMLElement,node:ElementNode):void=>{const name=bookmarks?bookmarkOf(node):undefined;if(name!==undefined)for(const attribute of bookmarkAttributes(name))element.setAttribute(attribute.name,attribute.value);};
@@ -177,15 +179,15 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/table")return table(node);
   if(node.type==="breditor/image")return image(node);
   // V4 page break: a non-editable, node-selectable marker that forces a page break when printed.
-  if(node.type===richPageBreakKind)return createPageBreakElement(document,node,pageBreakLabel(options));
+  if(node.type===richPageBreakKind)return createPageBreakElement(document,node,chrome().text("pageBreakLabel"));
   if(node.type==="breditor/horizontal-rule"){
    const rule=document.createElement("hr");rule.contentEditable="false";rule.dataset["richBlock"]=id(node);rule.dataset["selectNode"]=id(node);return rule;
   }
   if(node.type==="breditor/task-item"){
    const item=document.createElement("li");item.dataset["richBlock"]=id(node);item.dataset["richTask"]=id(node);
-   const lead=node.children[0],label=lead?.kind==="element"?text(lead).trim():"";
+   const lead=node.children[0],label=richTaskCheckLabel(lead?.kind==="element"?text(lead):"",chrome().text("taskCheckFallbackLabel"));
    const check=document.createElement("input");check.type="checkbox";check.contentEditable="false";check.checked=property(node,"checked")===true;check.dataset["taskCheck"]=id(node);
-   check.setAttribute("aria-label",label||"Task completed");item.append(check);
+   check.setAttribute("aria-label",label);item.append(check);
    const body=document.createElement("div");body.dataset["taskBody"]="";for(const child of node.children)body.append(flow(child));item.append(body);return item;
   }
   if(node.type==="breditor/details"){
@@ -256,7 +258,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   controls.contentEditable="false";
   viewport.dataset["richTableScroll"]=tableId;
   viewport.setAttribute("role","region");
-  const ui=renderUi(options),number=++tableNumber;
+  const ui=chrome(),number=++tableNumber;
   viewport.setAttribute("aria-label",ui.text("tableScrollRegion",{number}));
   element.style.minInlineSize=`${geometry.columns.reduce((width,column)=>width+column.width,0)}px`;
   for(const [direction,icon,delta] of [["left","←",-72],["right","→",72]] as const){

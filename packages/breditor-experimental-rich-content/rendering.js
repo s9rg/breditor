@@ -29,7 +29,7 @@ export {isStructuralRichLanguage} from "./dist/browser/rich_language.js";
 export {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus} from "./dist/browser/clipboard_interchange.js";
 export {mountRichBlockDragPort,richBlockDragStyles} from "./dist/browser/block_drag.js";
 export {requireMarkdownPaste,isPastePlainChord,MarkdownPasteSession} from "./dist/browser/markdown_paste.js";
-export {resolveRichBlockMove,resolveRichBlockStep,richBlockDropTargets,richHandleBlock,richSelectionBlock,isMovableBlock} from "./dist/browser/block_move.js";
+export {resolveRichBlockMove,resolveRichBlockStep,resolveRichBlockRangeMove,resolveRichBlockRangeStep,richBlockDropTargets,richBlockRangeDropTargets,richHandleBlock,richHandleBlocks,richSelectionBlock,richSelectionBlocks,isMovableBlock,RICH_BLOCK_RANGE_MAX} from "./dist/browser/block_move.js";
 export {mountRichTextDragPort,resolveRichTextDrop,richTextDropRuns,richMentionUnits,snapRichTextDropSource,snapRichTextDropTarget,richTextDropPoint,richTextDropEffect,richTextDragStyles} from "./dist/browser/text_drag.js";
 // Profile-independent inline presentation helpers, re-exported so DOM-free renderers depend only on this package.
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1} from "@breditor/browser/presentation";
@@ -41,6 +41,7 @@ export {setRichChromeText} from "./dist/browser/ui_chrome_text.js";
 export {clipboardProjectionText} from "./dist/browser/clipboard_interchange.js";
 export {bookmarkOf,bookmarkNames,isBookmarkName,internalLinkName,internalLinkOf,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,richBookmarkProperty,richBookmarkIdPrefix} from "./dist/browser/bookmark.js";
 export {richPageBreakKind,richPageBreakClass,richPageBreakStyle,pageBreakAttributes,isPageBreak} from "./dist/browser/page_break.js";
+export {RICH_TASK_LABEL_MAX_CODE_POINTS,richTaskCheckLabel} from "./dist/browser/task_check_label.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/print.js";
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,groupMentionRuns,mentionChipAttributes,createMentionChip} from "./dist/browser/mention.js";
 // Editor shell registry: coordinators describe the chords their own keydown routing owns.
@@ -52,6 +53,6 @@ export * from "./dist/browser/special_characters.js";
 export {richRubyExtensionName,richRubyFormat,richRubyAnnotationProperty,richRubyAnnotationMaxBytes,richRubyClass,richRubyStyles,richRubyBootstrapExtensionV1,richRubySharedExtensionV1,withRichRubyBootstrapV1,withRichRubySharedConfigurationV1,isRichRubyAnnotation,isRichRubyDeclaration,rubyAnnotationOf,rubyFormat,groupRubyRuns,createRubyElement,rubyGroupAt,rubyControls,rubyCommand,rubyToolbarControls} from "./dist/browser/ruby.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
 export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "./dist/browser/style_element.js";
-export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
+export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";

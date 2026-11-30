@@ -31,7 +31,9 @@ test('asset adoption retains only the verified bytes and leaves a rejected selec
    });
    NativeBlob.prototype.arrayBuffer=async function(){
     const buffer=await read.call(this);
-    if(this===choiceFile)rawReads++;
+    // A whole-buffer read of the chosen base itself or of its bounded archive copy is a raw read; only the
+    // chunked digest (slices) and the verified selection copy may read the bytes.
+    if(this===chosen.base.file||this===choiceFile)rawReads++;
     if(this===choiceFile||(this===selectionFile&&corruptSelection)){
      const bytes=new Uint8Array(buffer);
      assert.deepEqual(bytes,literal);

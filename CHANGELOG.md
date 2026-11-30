@@ -17,6 +17,33 @@ its durable formats and Wasm transport.
   New chrome strings are translated in every shipped catalog. See
   [docs/EMOJI.md](docs/EMOJI.md).
 
+- Add an opt-in **crash watchdog for shared editors** (`crashRecovery` on
+  `openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor` and
+  `openSharedDocumentSearchEditor`). The recommended `crashRecovery.relay`
+  factory lets the watchdog own the relay: it is rebuilt with
+  `persistLocal: () => editor.flush()` on open and after each restart, and
+  disposed before a crashed writer retires. A shared `crashRecovery` without
+  `relay` or `onRestarted` is refused. A crashed native writer is retired without
+  reading it. Its staged journal writes settle and its lease is released
+  without deleting the journal. The editor then reopens in the same host from
+  the durable journal (`resume`), so the relay's reconnect delivers
+  unacknowledged journaled edits once. Edits that never reached the journal are
+  reported as `editsLost`. The default openings are unchanged, and the React
+  components reject the option. `SharedPersistentSession.discardAndClose()` now
+  releases the writer lease even when a trapped native owner fails to free. See
+  [docs/CRASH_RECOVERY.md](docs/CRASH_RECOVERY.md#shared-editors).
+
+- Task checkboxes in the live and static rich renderers now share one
+  accessible name: the trimmed task text, truncated with `…` on a grapheme
+  cluster boundary when it is longer than 120 code points
+  (`RICH_TASK_LABEL_MAX_CODE_POINTS`, `richTaskCheckLabel`). A task with no
+  text is named by the new UI catalog key `taskCheckFallbackLabel` ("Task
+  completed", translated in every shipped catalog) and, in
+  `renderStaticDocument`, by the new `taskCheckFallbackLabel` option. The
+  fine-pointer checkbox is 18px again inside its 24px column; coarse pointers
+  keep the 44px target. Hosts with a complete custom `UiStrings` catalog must
+  add the new key.
+
 - Scrollable table viewports (`scrollableTables`) now take their region and
   scroll-button names from the UI catalog (`tableScrollRegion`,
   `tableScrollLeft`, `tableScrollRight`) instead of fixed English text.

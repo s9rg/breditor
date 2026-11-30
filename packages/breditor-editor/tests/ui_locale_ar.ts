@@ -32,6 +32,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  blockDragCrossContainer:"يمكن إعادة ترتيب الكتل داخل حاويتها فقط.",blockDragGrammar:"هذه الحاوية لا تقبل هذه الكتلة.",
  blockDragEmptiesSource:"نقل الكتلة الأخيرة سيترك حاويتها فارغة.",blockDragItemLead:"يجب أن يبدأ عنصر القائمة بسطر نصي.",
  blockDragBoundary:"الكتلة عند حافة حاويتها بالفعل.",blockDragNative:"رفض المحرر النقل.",
+ blockDragTooMany:"عدد الكتل أكبر من أن يُنقل دفعة واحدة.",blockDragLabelBlocks:"نقل الكتل ({count})",blockDragDraggingBlocks:"جارٍ سحب الكتل: {count}.",blockDragMovedBlocks:"الكتل المنقولة: {count}.",blockDragPickedUpBlocks:"التُقطت الكتل: {blocks}. المواضع المتاحة: {count}.",
  ...arabicPanelStrings,
  // Image resize handles.
  imageResizeLabel:"تغيير حجم الصورة {index} من {count}",imageResizeValue:"{width} × {height} بكسل",imageResizeOriginal:"{width} × {height} بكسل (الحجم الأصلي)",
@@ -39,6 +40,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  // Candidate rich V4 page breaks and the print preview (separate block).
  pageBreakLabel:"فاصل صفحة",printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
  tableScrollRegion:"الجدول {number}",tableScrollLeft:"تمرير الجدول {number} إلى اليسار",tableScrollRight:"تمرير الجدول {number} إلى اليمين",
+ taskCheckFallbackLabel:"مهمة مكتملة",
  // AI and language tools (separate block).
  aiPanelLabel:"مساعد الكتابة",aiInstructionLabel:"التعليمات",aiScopeLabel:"التطبيق على",
  aiScopeSelection:"النص المحدد",aiScopeBlock:"الكتلة الحالية",aiScopeDocument:"المستند كاملًا",

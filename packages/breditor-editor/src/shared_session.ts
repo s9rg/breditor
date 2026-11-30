@@ -21,6 +21,9 @@ import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js"
 import {insertSharedImageFromUrl,sharedImageUrlControl} from "@breditor/collaboration";
 import {RichImageUrlError,type RichImageUrlRequest,type RichCheckedImageUrlPolicy,type RichImageUrlAssetStore} from "@breditor/experimental-rich-content";
 export {SharedEditorOpenError,type SharedEditorRecovery} from "./shared_open_error.js";
+import {SharedCrashSupervisor,checkSharedCrashRecoveryOptions,checkWatchdogRelayOptions,type SharedCrashRecoveryOptions} from "./shared_crash_recovery.js";
+import {SharedRelaySync,type SharedRelayOptions} from "@breditor/collaboration";
+import {RecoverableSharedSessionOwner,type RecoverableSharedEditorSession,type SharedRecoveryPolicy} from "./shared_crash_recovery_owner.js";
 
 /** A durable journal, if present, always takes precedence over this first-opening seed. */
 export type SharedInitial=
@@ -59,6 +62,12 @@ export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"
   * Adds the `image-url` form control to the standard toolbar. Without it, URL insertion is refused.
   */
  imageUrl?:ImageUrlOptions;
+ /**
+  * Opt-in crash watchdog (docs/CRASH_RECOVERY.md): a crashed native writer is retired without reading it and
+  * reopened in the same host from its durable journal (`initial: {kind: "resume"}`), never from a local snapshot.
+  * The opening then returns a `RecoverableSharedEditorSession`. Omitted, the opening is unchanged.
+  */
+ crashRecovery?:SharedCrashRecoveryOptions;
 }
 export interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptions,"initial"|"history"|"rangeEditing"|"richLanguage"> {
  initial?:SharedSearchInitial;history:"explicit"|"typing-v1";rangeEditing:SharedRangePolicy;richLanguage:1|2|3|4;
@@ -105,12 +114,20 @@ export interface SharedEditorSession extends SharedEditorRecovery {
  /** Explicitly abandon unsaved memory without deleting the last durable journal. */
  discardAndClose():Promise<void>;
 }
+/** Crash retirement of a shared owner: never reads the crashed native writer. Not part of the session API. */
+let retireCrashedSharedEditor:(editor:SharedEditorSession,keepDom:boolean)=>Promise<SharedSaveState>;
+let releaseCrashedSharedEditorDom:(editor:SharedEditorSession)=>void;
 class SharedEditorSessionOwner implements SharedEditorSession {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  readonly recovered:boolean;readonly core:SharedRichEditor;
  #session:SharedPersistentSession;#dom:SharedDomEditor;#release:()=>void;#controls:readonly SharedToolbarControl[];
  #phase:"active"|"closing"|"closed"="active";#closing:Promise<void>|undefined;
  #onClosing:SharedEditorSessionOptions["onClosing"];#onError:SharedEditorSessionOptions["onError"];#imageUrl:SharedImageUrl|undefined;
+ #uiReleased=false;
+ static{
+  retireCrashedSharedEditor=(editor,keepDom)=>{if(!(editor instanceof SharedEditorSessionOwner))throw new TypeError("Expected a shared editor session");return editor.#retireCrashed(keepDom);};
+  releaseCrashedSharedEditorDom=editor=>{if(editor instanceof SharedEditorSessionOwner)editor.#releaseUi();};
+ }
  constructor(session:SharedPersistentSession,dom:SharedDomEditor,release:()=>void,options:Pick<SharedEditorSessionOptions,"onClosing"|"onError">,controls:readonly SharedToolbarControl[]=[],imageUrl?:SharedImageUrl){
   this.#session=session;this.#dom=dom;this.#release=release;this.#controls=Object.freeze([...controls]);this.#imageUrl=imageUrl;this.core=session.core;this.recovered=session.recovered;
   this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;
@@ -150,7 +167,23 @@ class SharedEditorSessionOwner implements SharedEditorSession {
   if(this.#phase!=="active")return;this.#phase="closing";
   this.surface.contentEditable="false";
   try{this.#onClosing?.(this);}catch(error){try{this.#onError?.(error);}catch{/* Reporting cannot prevent durable retirement. */}}
-  try{this.#dom.dispose();}finally{this.#release();}
+  this.#uiReleased=true;try{this.#dom.dispose();}finally{this.#release();}
+ }
+ #releaseUi():void{if(this.#uiReleased)return;this.#uiReleased=true;try{this.#dom.dispose();}catch{/* A crashed owner's DOM release is best effort. */}finally{this.#release();}}
+ /** Retire a crashed writer without reading its native state: stop borrowed adapters, settle the journal
+  * writes it already staged, then release its lease without deleting the durable journal. Never rejects. */
+ async #retireCrashed(keepDom:boolean):Promise<SharedSaveState>{
+  if(this.#phase==="active"){
+   this.#phase="closing";
+   try{this.surface.contentEditable="false";}catch{/* Cosmetic. */}
+   try{this.#onClosing?.(this);}catch(error){try{this.#onError?.(error);}catch{/* Reporting cannot prevent durable retirement. */}}
+  }
+  try{this.core.retire();}catch{/* JavaScript-only retirement of queued remote frames. */}
+  if(!keepDom)this.#releaseUi();
+  try{await this.#session.flush();}catch{/* A staged write that fails is reported as a lost edit. */}
+  const state=this.#session.state();
+  try{await this.#session.discardAndClose();}catch{/* A trapped native writer can fail to free; its lease is still released. */}
+  this.#phase="closed";return state;
  }
  /** Stop UI immediately, then save and release. A failed close keeps the native owner/lease for retry. */
  close():Promise<void>{
@@ -166,13 +199,41 @@ class SharedEditorSessionOwner implements SharedEditorSession {
 
 type SharedImageUrl={readonly policy:RichCheckedImageUrlPolicy;readonly store:RichImageUrlAssetStore;open():void};
 /** Open one exact persistent writer. Cancelling initialization does not cancel another consumer's Wasm. */
+export function openSharedEditor(options:SharedEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions}):Promise<RecoverableSharedEditorSession>;
+export function openSharedEditor(options:SharedEditorSessionOptions):Promise<SharedEditorSession>;
 export async function openSharedEditor(options:SharedEditorSessionOptions):Promise<SharedEditorSession>{
+ if(options.crashRecovery!==undefined)return openRecoverableSharedEditor(options,false);
  return openSharedEditorFamily(options,false);
 }
 /** Separate exact search replay family. The host explicitly chooses language, ranges and grouping. */
+export function openSharedSearchEditor(options:SharedSearchEditorSessionOptions&{crashRecovery:SharedCrashRecoveryOptions}):Promise<RecoverableSharedEditorSession>;
+export function openSharedSearchEditor(options:SharedSearchEditorSessionOptions):Promise<SharedEditorSession>;
 export async function openSharedSearchEditor(options:SharedSearchEditorSessionOptions):Promise<SharedEditorSession>{
  if(options.history===undefined||options.rangeEditing===undefined||options.richLanguage===undefined)throw new TypeError("Search startup requires explicit language, range and history policies");
+ if(options.crashRecovery!==undefined)return openRecoverableSharedEditor(options,true);
  return openSharedEditorFamily(options,true);
+}
+/** The watchdog reopens only through the durable opening with `resume`: a missing journal refuses, never seeds. */
+async function openRecoverableSharedEditor(options:SharedEditorSessionOptions|SharedSearchEditorSessionOptions,search:boolean):Promise<RecoverableSharedEditorSession>{
+ const recovery=checkSharedCrashRecoveryOptions(options.crashRecovery);
+ const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,onError,onSaveState,onClosing,...rest}=options;
+ const policy:SharedRecoveryPolicy={readOnly:options.readOnly};let facade:RecoverableSharedSessionOwner|undefined;
+ const supervisor=await SharedCrashSupervisor.open<SharedEditorSessionOwner>({
+  host:options.host,options:recovery,onError,onSaveState,
+  open:(callbacks,restart)=>openSharedEditorFamily({...rest,...callbacks,
+   onClosing:()=>{if(facade)onClosing?.(facade);},
+   ...(policy.readOnly!==undefined?{readOnly:policy.readOnly}:{}),
+   ...(restart?{initial:{kind:"resume"},signal:restart.signal}:{...(initial!==undefined?{initial}:{}),...(signal?{signal}:{})})
+  } as unknown as SharedEditorSessionOptions,search) as Promise<SharedEditorSessionOwner>,
+  retire:(owner,keepDom)=>retireCrashedSharedEditor(owner,keepDom),
+  releaseDom:owner=>releaseCrashedSharedEditorDom(owner),
+  ...(recovery.relay?{attach:(owner:SharedEditorSessionOwner)=>{
+   const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:SharedEditorSessionOwner["core"])=>unknown)(owner.core));
+   // Submit only journaled groups, so the room never holds groups a restarted writer lacks.
+   return new SharedRelaySync(owner.core,{...relayOptions,persistLocal:()=>facade?facade.flush():owner.flush()} as SharedRelayOptions);
+  }}:{}),
+ });
+ facade=new RecoverableSharedSessionOwner(supervisor as never,policy);return facade;
 }
 async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedSearchEditorSessionOptions,search:boolean):Promise<SharedEditorSession>{
  options={...options};

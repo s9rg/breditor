@@ -4,7 +4,7 @@ import {SharedDocumentEditorOpenError,type SharedDocumentEditorRecovery} from ".
 import type {SharedDispatch,SharedPublication,SharedSaveState,RichClipboardTextProjection} from "@breditor/collaboration";
 import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-content";
 export interface BreditorSharedDocumentEditorProps {
- initialOptions:Omit<SharedDocumentEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">;
+ initialOptions:Omit<SharedDocumentEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">;
  sessionKey?:string;className?:string;readOnly?:boolean;
  onReady?:(editor:SharedDocumentEditorSession)=>void;onChange?:(event:SharedPublication<"document-v1">)=>void|Promise<void>;
  onSaveState?:(state:SharedSaveState)=>void;onClosing?:(editor:SharedDocumentEditorSession)=>void;
@@ -14,9 +14,9 @@ export interface BreditorSharedDocumentEditorProps {
  onCloseError:(error:unknown,editor:SharedDocumentEditorRecovery)=>void;
 }
 export interface BreditorSharedDocumentSearchEditorProps extends Omit<BreditorSharedDocumentEditorProps,"initialOptions"> {
- initialOptions:Omit<SharedDocumentSearchEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">;
+ initialOptions:Omit<SharedDocumentSearchEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">;
 }
-type DocumentReactProps<O extends SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions>=Omit<BreditorSharedDocumentEditorProps,"initialOptions">&{initialOptions:Omit<O,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">};
+type DocumentReactProps<O extends SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions>=Omit<BreditorSharedDocumentEditorProps,"initialOptions">&{initialOptions:Omit<O,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">};
 type ManagedDocumentKeys="host"|"signal"|"readOnly"|"onChange"|"onError"|"onSaveState"|"onClosing"|"onPasteLoss"|"onInterchange";
 type DocumentReactOpening<O extends SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions>=Omit<O,ManagedDocumentKeys>&Pick<SharedDocumentEditorSessionOptions,ManagedDocumentKeys>;
 export interface BreditorSharedDocumentEditorHandle {
@@ -40,6 +40,8 @@ function documentReactEditor<O extends SharedDocumentEditorSessionOptions|Shared
   const handoff=(error:unknown,editor:SharedDocumentEditorRecovery)=>{recovery.current=editor;try{callbacks.current.onCloseError(error,editor);}catch(callbackError){report(callbackError);}};
   const retire=async(editor:SharedDocumentEditorRecovery)=>{try{await editor.close();if(recovery.current===editor)recovery.current=null;}catch(error){handoff(error,editor);throw error;}};
   const opening=lane.current.then(async()=>{if(abort.signal.aborted)return;try{
+   // Imperative only, like BreditorSharedEditor (docs/CRASH_RECOVERY.md).
+   if(Object.hasOwn(initial,"crashRecovery"))throw new TypeError("crashRecovery is not supported by the React component; use the imperative opening");
    if(recovery.current)await retire(recovery.current);if(abort.signal.aborted)return;
    // This type projection only removes React-managed fields; no initial native policy is rewritten.
    const initialFields=initial as Omit<O,ManagedDocumentKeys>;
