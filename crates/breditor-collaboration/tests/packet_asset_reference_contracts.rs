@@ -132,6 +132,9 @@ fn admitted_version_content_is_inventoried_without_endorsing_its_missing_source(
         a.verify_document_version_source(&packet)?,
         DocumentVersionSource::Pending { .. }
     ));
+    let (proof, assets) = a.verify_document_version_source_with_assets(&packet)?;
+    assert_eq!(proof, a.verify_document_version_source(&packet)?);
+    assert!(assets.is_empty());
     let read = a.document_version_asset_references_guarded(&a.observe()?, &packet)?;
     assert_eq!(pairs(&read)?, vec![("version-only".into(), "generation".into())]);
     assert!(!a.document_json().contains("version-only"));
@@ -225,18 +228,40 @@ fn packet_reads_are_pure_in_all_grammars_selection_scopes_and_history_policies()
                 a.set_read_only_guarded(&observe(&a)?, true)?;
                 let observed = observe(&a)?;
                 let exact = (saved(&a, scope, typing)?, a.update_frame()?);
-                for text in [
-                    a.document_version_asset_references_json_guarded(&observed, &snapshot)?,
-                    a.document_suggestion_asset_references_json_guarded(&observed, &proposal)?,
-                    a.document_suggestion_revision_asset_references_json_guarded(
-                        &observed, &proposal, &revision,
-                    )?,
+                let (version_proof, version_assets) =
+                    a.verify_document_version_source_with_assets(&snapshot)?;
+                let (proposal_proof, proposal_assets) =
+                    a.verify_document_suggestion_source_with_assets(&proposal)?;
+                let (revision_proof, revision_assets) =
+                    a.verify_document_suggestion_revision_with_assets(&proposal, &revision)?;
+                assert_eq!(version_proof, a.verify_document_version_source(&snapshot)?);
+                assert_eq!(proposal_proof, a.verify_document_suggestion_source(&proposal)?);
+                assert_eq!(
+                    revision_proof,
+                    a.verify_document_suggestion_revision(&proposal, &revision)?
+                );
+                for (text, assets) in [
+                    (
+                        a.document_version_asset_references_json_guarded(&observed, &snapshot)?,
+                        version_assets,
+                    ),
+                    (
+                        a.document_suggestion_asset_references_json_guarded(&observed, &proposal)?,
+                        proposal_assets,
+                    ),
+                    (
+                        a.document_suggestion_revision_asset_references_json_guarded(
+                            &observed, &proposal, &revision,
+                        )?,
+                        revision_assets,
+                    ),
                 ] {
                     let value: Value = serde_json::from_str(&text)?;
                     assert_eq!(value["format"], "breditor/shared-packet-asset-references");
                     assert_eq!(value["formatVersion"], 1);
                     assert_eq!(value["document"], "room");
                     assert_eq!(value["outcome"]["kind"], "ready");
+                    assert_eq!(value["outcome"]["references"], serde_json::to_value(assets)?);
                 }
                 a.check(&observed)?;
                 assert_eq!((saved(&a, scope, typing)?, a.update_frame()?), exact);

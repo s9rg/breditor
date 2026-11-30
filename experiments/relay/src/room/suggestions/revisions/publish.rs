@@ -5,7 +5,7 @@ use super::{
     SuggestionRevisionAdmission, SuggestionRevisionRequest,
     prepare::{PreparedRevision, RevisionPreparation},
 };
-use crate::{Error, Result, log::Event};
+use crate::{Error, Result, log::Event, room::CheckPacketAssets};
 impl Room {
     pub(super) fn publish_suggestion_revision(
         &mut self,
@@ -71,33 +71,43 @@ impl Room {
         principal: &str,
         request: &SuggestionRevisionRequest,
     ) -> Result<SuggestionRevisionAdmission> {
+        self.revise_document_suggestion_checked(principal, request, None)
+    }
+
+    pub(crate) fn revise_document_suggestion_checked(
+        &mut self,
+        principal: &str,
+        request: &SuggestionRevisionRequest,
+        check_assets: Option<CheckPacketAssets<'_>>,
+    ) -> Result<SuggestionRevisionAdmission> {
         let descriptor = self.document_suggestion_revisions_descriptor(principal)?;
-        let (revision, duplicate) = match self.prepare_suggestion_revision(principal, request)? {
-            RevisionPreparation::Duplicate(value) => (*value, true),
-            RevisionPreparation::Pending(missing) => {
-                return Ok(SuggestionRevisionAdmission::Pending { missing });
-            }
-            RevisionPreparation::Conflict { previous, successor } => {
-                return Ok(SuggestionRevisionAdmission::Conflict { previous, successor });
-            }
-            RevisionPreparation::New(prepared) => {
-                let (first, second) = self.log.append_pair(
-                    Event::PrepareDocumentSuggestionRevisionV1 {
-                        principal: principal.into(),
-                        request: request.clone(),
-                    },
-                    |first| Event::CommitDocumentSuggestionRevisionV1 {
-                        prepared_at: first.to_string(),
-                        revision_id: prepared.info.id.clone(),
-                    },
-                )?;
-                let result = self.publish_suggestion_revision(*prepared, first, second);
-                if result.is_err() {
-                    self.log.invalidate();
+        let (revision, duplicate) =
+            match self.prepare_suggestion_revision_checked(principal, request, check_assets)? {
+                RevisionPreparation::Duplicate(value) => (*value, true),
+                RevisionPreparation::Pending(missing) => {
+                    return Ok(SuggestionRevisionAdmission::Pending { missing });
                 }
-                (result?, false)
-            }
-        };
+                RevisionPreparation::Conflict { previous, successor } => {
+                    return Ok(SuggestionRevisionAdmission::Conflict { previous, successor });
+                }
+                RevisionPreparation::New(prepared) => {
+                    let (first, second) = self.log.append_pair(
+                        Event::PrepareDocumentSuggestionRevisionV1 {
+                            principal: principal.into(),
+                            request: request.clone(),
+                        },
+                        |first| Event::CommitDocumentSuggestionRevisionV1 {
+                            prepared_at: first.to_string(),
+                            revision_id: prepared.info.id.clone(),
+                        },
+                    )?;
+                    let result = self.publish_suggestion_revision(*prepared, first, second);
+                    if result.is_err() {
+                        self.log.invalidate();
+                    }
+                    (result?, false)
+                }
+            };
         Ok(SuggestionRevisionAdmission::Durable(Box::new(DurableSuggestionRevision {
             descriptor,
             revision,

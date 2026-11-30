@@ -1,6 +1,6 @@
 //! Authenticated creator plus native original intent proof and accepted semantic source boundaries.
 use super::{MAX_PACKET_BYTES, MAX_PACKETS_BYTES, MAX_PROPOSALS, Room};
-use crate::{Error, Result};
+use crate::{Error, Result, room::CheckPacketAssets};
 use breditor_collab_feasibility::rich_replica::{
     DocumentSuggestionInfo, DocumentSuggestionSource, WriterDependency,
 };
@@ -14,6 +14,15 @@ impl Room {
         &self,
         principal: &str,
         packet: &str,
+    ) -> Result<PublicationPreparation> {
+        self.prepare_suggestion_publication_checked(principal, packet, None)
+    }
+
+    pub(super) fn prepare_suggestion_publication_checked(
+        &self,
+        principal: &str,
+        packet: &str,
+        check_assets: Option<CheckPacketAssets<'_>>,
     ) -> Result<PublicationPreparation> {
         if !self.suggestion_permissions(principal)?.can_propose {
             return Err(Error::Permission);
@@ -37,7 +46,12 @@ impl Room {
         {
             return Err(Error::Contract("suggestion publication budget"));
         }
-        match self.replica.verify_document_suggestion_source(packet)? {
+        let (proof, references) = if check_assets.is_some() {
+            self.replica.verify_document_suggestion_source_with_assets(packet)?
+        } else {
+            (self.replica.verify_document_suggestion_source(packet)?, Vec::new())
+        };
+        match proof {
             DocumentSuggestionSource::Pending { missing } => {
                 for clock in &missing {
                     self.check_document_source_writer(&clock.writer)?;
@@ -46,6 +60,9 @@ impl Room {
             }
             DocumentSuggestionSource::Verified { info, clocks } => {
                 self.check_document_source_cuts(&clocks)?;
+                if let Some(check_assets) = check_assets {
+                    check_assets(references)?;
+                }
                 Ok(PublicationPreparation::New(info))
             }
         }

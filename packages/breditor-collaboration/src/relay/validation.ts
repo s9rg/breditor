@@ -5,7 +5,22 @@ import type {SharedRelayIdentity} from "./types.js";
 import {sharedProtocolLanguage} from "../protocol.js";
 
 export class SharedRelayError extends SharedEditorError {
- constructor(code:string){super(code,`Shared relay: ${code}`);this.name="SharedRelayError";}
+ /** Canonical raster IDs reported for a rejected metadata publication. */
+ declare readonly requiredAssets?:readonly string[];
+ constructor(code:string,requiredAssets?:readonly string[]){
+  super(code,`Shared relay: ${code}`);
+  this.name="SharedRelayError";
+  if(requiredAssets)this.requiredAssets=Object.freeze([...requiredAssets]);
+ }
+}
+export const MAX_RASTER_PUBLICATION_ERROR_BYTES=80*1024;
+export function rasterPublicationError(reply:Record<string,unknown>):SharedRelayError|undefined{
+ if(reply["kind"]!=="error"||reply["code"]!=="group_rejected"||reply["reason"]!=="asset_bytes_required")return undefined;
+ const raw=reply["assets"];
+ if(!Array.isArray(raw)||raw.length===0||raw.length>1024)throw new SharedRelayError("protocol_error");
+ const assets=raw.map(digest);
+ if(new Set(assets).size!==assets.length)throw new SharedRelayError("protocol_error");
+ return new SharedRelayError("asset_bytes_required",assets);
 }
 export function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=="object"||Array.isArray(value))throw new SharedRelayError("protocol_error");return value as Record<string,unknown>;}
 export function string(value:unknown,max:number):string{if(typeof value!=="string"||value.length>max)throw new SharedRelayError("protocol_error");return value;}

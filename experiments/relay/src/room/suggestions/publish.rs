@@ -3,7 +3,7 @@ use super::{
     DocumentSuggestionAdmission, DocumentSuggestionPublication, DurableDocumentSuggestion, Room,
     StoredProposal, SuggestionUpdate, prepare_publication::PublicationPreparation,
 };
-use crate::{Error, Result, log::Event};
+use crate::{Error, Result, log::Event, room::CheckPacketAssets};
 use breditor_collab_feasibility::rich_replica::DocumentSuggestionInfo;
 impl Room {
     pub(super) fn remember_suggestion_publication(
@@ -33,7 +33,17 @@ impl Room {
         principal: &str,
         packet: &str,
     ) -> Result<DocumentSuggestionAdmission> {
-        let preparation = self.prepare_suggestion_publication(principal, packet)?;
+        self.publish_document_suggestion_checked(principal, packet, None)
+    }
+
+    pub(crate) fn publish_document_suggestion_checked(
+        &mut self,
+        principal: &str,
+        packet: &str,
+        check_assets: Option<CheckPacketAssets<'_>>,
+    ) -> Result<DocumentSuggestionAdmission> {
+        let preparation =
+            self.prepare_suggestion_publication_checked(principal, packet, check_assets)?;
         let descriptor = self.document_suggestions_descriptor(principal)?;
         let (publication, duplicate) = match preparation {
             PublicationPreparation::Pending(missing) => {

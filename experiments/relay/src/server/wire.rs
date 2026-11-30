@@ -157,6 +157,9 @@ pub(super) fn error(error: &Error) -> Value {
         Error::Lease => "lease_rejected",
         Error::NeedsRecovery | Error::Io(_) | Error::Locked => "storage_unavailable",
         Error::Entropy => "entropy_unavailable",
+        Error::RasterBytesRequired(assets) => {
+            return json!({"kind":"error","code":"group_rejected","reason":"asset_bytes_required","assets":assets});
+        }
         Error::Core(_) | Error::Review(_) => "group_rejected",
         Error::Contract(_) | Error::Json(_) => "invalid_request",
     };

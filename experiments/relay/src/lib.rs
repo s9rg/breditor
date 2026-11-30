@@ -145,6 +145,9 @@ pub enum Error {
     /// Local filesystem operation failed.
     #[error(transparent)]
     Io(#[from] std::io::Error),
+    /// Content-addressed rasters must be uploaded before this publication can commit.
+    #[error("raster bytes required for publication")]
+    RasterBytesRequired(Vec<String>),
     /// OS entropy is unavailable. No credential is issued.
     #[error("operating-system entropy unavailable")]
     Entropy,

@@ -1,9 +1,10 @@
 //! Strong historical content proof for hosts publishing a version, separate from imported claims.
-use super::{DocumentVersionInfo, packet::Packet};
+use super::{DocumentVersionInfo, VersionAssetReference, packet::Packet};
 use crate::{
     Error,
-    rich_replica::{RichReplica, WriterDependency},
+    rich_replica::{RichReplica, WriterDependency, packet_asset_references},
 };
+use breditor_core::rich_content::inspect_rich_asset_references;
 use serde::Serialize;
 
 /// Native source proof; authorization, accepted group boundaries and durable ordering remain host laws.
@@ -35,18 +36,42 @@ impl RichReplica {
         &self,
         input: &str,
     ) -> Result<DocumentVersionSource, Error> {
-        let (packet, _) = Packet::read(self, input)?;
+        Ok(self.document_version_source_proof(input, false)?.0)
+    }
+
+    /// Prove the historical snapshot and collect the image bindings it retains.
+    /// Pending sources have no complete asset proof.
+    /// # Errors
+    /// The same source validation, plus bounded image-reference admission.
+    pub fn verify_document_version_source_with_assets(
+        &self,
+        input: &str,
+    ) -> Result<(DocumentVersionSource, Vec<VersionAssetReference>), Error> {
+        self.document_version_source_proof(input, true)
+    }
+
+    fn document_version_source_proof(
+        &self,
+        input: &str,
+        assets: bool,
+    ) -> Result<(DocumentVersionSource, Vec<VersionAssetReference>), Error> {
+        let (packet, document) = Packet::read(self, input)?;
         let version = packet.info();
         let Some(source) = self.historical_review_document(&packet.data.source_anchor_json)? else {
-            return Ok(DocumentVersionSource::Pending {
-                version,
-                missing: self
-                    .review_anchor_missing_dependencies(&packet.data.source_anchor_json)?,
-            });
+            let missing =
+                self.review_anchor_missing_dependencies(&packet.data.source_anchor_json)?;
+            return Ok((DocumentVersionSource::Pending { version, missing }, Vec::new()));
         };
         if source.canonical != packet.data.document_json {
             return Err(Error::Contract("version content differs from its historical source cut"));
         }
-        Ok(DocumentVersionSource::Verified { version, clocks: source.clocks })
+        let references = if assets {
+            let pairs = inspect_rich_asset_references(&document)
+                .map_err(|_| Error::Limit("packet asset admitted snapshot read"))?;
+            packet_asset_references::collect(pairs)?
+        } else {
+            Vec::new()
+        };
+        Ok((DocumentVersionSource::Verified { version, clocks: source.clocks }, references))
     }
 }

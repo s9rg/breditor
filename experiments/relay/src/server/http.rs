@@ -58,6 +58,7 @@ pub(super) fn cors(mut response: Response, allowed: &str) -> Response {
 pub(super) fn failure(error: &Error) -> Response {
     let status = match error {
         Error::Permission | Error::Lease => StatusCode::FORBIDDEN,
+        Error::RasterBytesRequired(_) => StatusCode::CONFLICT,
         Error::NeedsRecovery | Error::Io(_) | Error::Locked | Error::Entropy => {
             StatusCode::SERVICE_UNAVAILABLE
         }

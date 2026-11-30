@@ -3,6 +3,7 @@ use super::{
     Error, Host, IntoResponse, Response, StatusCode, account, binding, body, bound, cors, failure,
     origin,
 };
+use crate::server::continued_assets::HttpRasterStore;
 use axum::extract::{Request, State};
 use serde_json::json;
 pub(in crate::server) async fn publish(State(host): State<Host>, request: Request) -> Response {
@@ -44,9 +45,12 @@ pub(in crate::server) async fn publish(State(host): State<Host>, request: Reques
     let Ok(packet) = String::from_utf8(bytes) else {
         return cors(failure(&Error::Contract("version packet encoding")), allowed);
     };
+    let assets = HttpRasterStore::of(&host);
     let result = host.transaction(move |room| {
         let descriptor = bound(room, &principal, &binding)?;
-        let admission = room.publish_document_version(&principal, &packet)?;
+        let admission = HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
+            room.publish_document_version_checked(&principal, &packet, check)
+        })?;
         let changed = matches!(&admission,crate::DocumentVersionAdmission::Durable(receipt)if !receipt.duplicate);
         let bytes = serde_json::to_vec(&json!({
             "format":"breditor/relay-document-version-admission", "formatVersion":1,

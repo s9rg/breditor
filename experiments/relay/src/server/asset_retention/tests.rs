@@ -1,4 +1,6 @@
 //! Real rooms, real raster files and real native histories. Nothing referenced may ever go.
+#[cfg(unix)]
+mod metadata_publication;
 use super::*;
 use crate::{
     Admission, AtomicTransportProfile, Lease, ServerLogGenerationOptions, assets as stored,

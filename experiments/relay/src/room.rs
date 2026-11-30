@@ -10,6 +10,9 @@ use breditor_collab_feasibility::rich_replica::{
     PreparedWriterGroup, RichReplica, SharedRichProfile, WriterGroupPreparation,
 };
 use std::{collections::BTreeMap, path::Path};
+pub(crate) type CheckPacketAssets<'a> =
+    &'a dyn Fn(Vec<breditor_collab_feasibility::rich_replica::VersionAssetReference>) -> Result<()>;
+
 mod asset_references;
 mod atomic_transport_v2;
 mod backup;

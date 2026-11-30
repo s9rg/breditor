@@ -1,6 +1,6 @@
 /** Bounded raw HTTP packets; no serialized credential, redirects, cookies or JavaScript AST validation. */
 import {accountToken} from "../relay/registration.js";
-import {SharedRelayError,object,endpoint,timeout,counter,writer} from "../relay/validation.js";
+import {SharedRelayError,object,endpoint,timeout,counter,writer,rasterPublicationError,MAX_RASTER_PUBLICATION_ERROR_BYTES} from "../relay/validation.js";
 import {binding,keys,versionDescriptor,versionEntry,versionCursor,packetText} from "./validation.js";
 import type {SharedDocumentVersionsDescriptor,SharedDocumentVersionEntry,SharedDocumentVersionsCursor,SharedDocumentVersionsPage} from "./types.js";
 interface Options {endpoint:string;principal:string;room:string;binding?:string;getToken:(signal:AbortSignal)=>string|Promise<string>;requestTimeoutMs?:number}
@@ -22,8 +22,13 @@ export class VersionCatalogHttp {
    if(bound){if(!this.#options.binding)throw new SharedRelayError("version_binding_invalid");headers.set("X-Breditor-Catalog",this.#options.binding);}if(body!==undefined)headers.set("Content-Type","application/json");
    const response=await fetch(new URL(path,this.#base),{method:body===undefined?"GET":"POST",headers,signal:controller.signal,...(body===undefined?{}:{body}),credentials:"omit",redirect:"error",cache:"no-store"});
    if(response.status===403)throw new SharedRelayError("permission_denied");if(response.status===503||response.status===429)throw new SharedRelayError("storage_unavailable");if(response.status===408)throw new SharedRelayError("request_timeout");
-   if(response.status===404)throw new SharedRelayError("version_packet_missing");const value=await text(response,response.ok?maximum:4096);
-   if(!response.ok){const error=object(JSON.parse(value));throw new SharedRelayError(error["code"]==="group_rejected"?"version_source_rejected":"version_request_rejected");}
+   if(response.status===404)throw new SharedRelayError("version_packet_missing");
+   const limit=response.ok?maximum:response.status===409?MAX_RASTER_PUBLICATION_ERROR_BYTES:4096;
+   const value=await text(response,limit);
+   if(!response.ok){
+    const error=object(JSON.parse(value));
+    throw rasterPublicationError(error)??new SharedRelayError(error["code"]==="group_rejected"?"version_source_rejected":"version_request_rejected");
+   }
    if(response.headers.get("content-type")?.split(";",1)[0]!=="application/json")throw new SharedRelayError("version_content_type");
    if(this.#closed||controller.signal.aborted)throw new SharedRelayError("disconnected");return {response,text:value};
   }catch(error){if(error instanceof SharedRelayError)throw error;throw new SharedRelayError(controller.signal.aborted?"request_timeout":"version_transfer_failed");}

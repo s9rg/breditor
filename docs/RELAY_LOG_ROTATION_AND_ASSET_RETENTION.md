@@ -285,9 +285,28 @@ request can upload the required bytes before retrying.
 
 Document API injection checks the same native author group before committing
 the batch. It returns the missing content IDs and current revision so the
-caller can re-upload those bytes and retry. Opaque host asset IDs and metadata
-packet publication continue to use their existing availability policies.
+caller can re-upload those bytes and retry.
 [Document API injection](DOCUMENT_SERVER_API.md#server-side-content-injection)
+
+### Publishing versions and suggestions
+
+A retention-enabled relay verifies the content-addressed dependencies of a
+new version, suggestion or suggestion revision before appending the packet.
+The revision check includes both original and replacement proposals. An
+Accept also checks its staged document edit, including proposals stored
+before retention was enabled. Missing rasters leave the packet, revision
+pair or decision uncommitted. Exact retries of already accepted work return
+the original receipt.
+
+The metadata endpoints report `group_rejected` with reason
+`asset_bytes_required` and the required `assets` IDs. Version HTTP publication
+returns status `409`. The SDK surfaces `SharedRelayError` with code
+`asset_bytes_required` and `requiredAssets`. Match those IDs to the packet
+or edit the caller intends to publish, then use its room asset provider to
+upload the retained bytes and retry the original request.
+`RichAssetStore.uploadForPublication(asset, assets.uploader, signal)`
+can re-upload a locally retained asset that already has an upload receipt.
+Opaque host asset IDs use the surrounding host's mapping policy.
 
 ### Handover after capture
 
@@ -316,6 +335,9 @@ handle use the same serving lease.
     remove an acknowledged or referenced raster;
   - after an actual sweep expires an upload, the live HTTP and WebSocket
     test verifies that only an exact re-upload lets the blocked group commit.
+- `experiments/relay/src/server/asset_retention/tests/metadata_publication.rs`
+  checks version, proposal, revision and Accept admission. It verifies
+  unchanged WAL bytes on refusal and the original receipts on retry.
 - `experiments/editor-browser/shared-structural-network.spec.mjs` reopens an
   installed SDK browser's saved edit against the corresponding on-disk
   expiry condition and checks one re-upload and rendering on a second peer.
