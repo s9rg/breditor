@@ -1,16 +1,18 @@
 # Breditor Custom Element example
 
 `src/breditor_editor_element.ts` defines a framework-neutral `<breditor-editor>`
-element around `openLocalEditor`. Any framework that can render a custom element and
+element around `mountLocalEditor`. Any framework that can render a custom element and
 listen to DOM events can use it. That includes Vue, Svelte, Angular, Solid, Lit and
 server templates. This is example code to copy and adapt. It is not a stable SDK
-export.
+export. The mount handle provides cancellation, late-owner disposal and serialized
+reopening on the element's host; the element only maps connection, attributes and
+events onto it.
 
 ```js
-import {openLocalEditor} from '@breditor/editor';
+import {mountLocalEditor} from '@breditor/editor';
 import {defineBreditorEditorElement} from './breditor_editor_element.js';
 
-defineBreditorEditorElement({open: openLocalEditor});
+defineBreditorEditorElement({mount: mountLocalEditor});
 ```
 
 ```html
@@ -20,7 +22,7 @@ defineBreditorEditorElement({open: openLocalEditor});
 | Attribute | Property | Meaning |
 | --- | --- | --- |
 | `initial-document` | `initialDocument` | Seed document JSON, read when an editor opens. It works like `defaultValue` and never replaces a live owner. |
-| `read-only` | `readOnly` | Live policy, applied with `setReadOnly`. A change during startup is applied once the owner is ready. |
+| `read-only` | `readOnly` | Live policy, applied with the mount's `update` (`setReadOnly` on the owner). A change during startup is applied once the owner is ready. |
 | `label` | `label` | Accessible label, read when an editor opens. |
 | | `editor` | The live `LocalEditor`, or `null`. |
 | | `phase` | `idle`, `starting`, `ready` or `failed`. It is mirrored to `data-breditor-phase`, and `aria-busy` is set while starting. |
@@ -49,9 +51,11 @@ because the toolbar's own form fields emit native `change` events that bubble.
   to settle, so it never fails with "This host already has an editor or pending opening".
 - **Adoption** into another document always restarts with a fresh owner.
 
-`tests/breditor_editor_element.test.ts` covers these cases in jsdom with a fake opener.
-The fake uses the SDK's real host-claim guard. That test runs in the root `npm test`
-and needs no Wasm build.
+`tests/breditor_editor_element.test.ts` covers these cases in jsdom. It runs the SDK's
+real `mountLocalEditor` over a fake opener that uses the SDK's real host-claim guard.
+That test runs in the root `npm test` and needs no Wasm build.
+`npm run test:examples:frameworks:installed` also builds and smoke-tests this example
+against installed archives (see the vanilla example README).
 
 ## Run
 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Breditor source-bound document XML, version 1 (exportDocumentXml in
+  @breditor/interchange/xml). Namespace urn:breditor:interchange:document-xml:1.
+  A new version gets a new namespace and file. See docs/XML_EXPORT.md.
+  Licensed MIT OR Apache-2.0.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:breditor="urn:breditor:interchange:document-xml:1"
+           targetNamespace="urn:breditor:interchange:document-xml:1"
+           elementFormDefault="qualified" attributeFormDefault="unqualified">
+  <xs:include schemaLocation="nodes-1.xsd"/>
+
+  <xs:element name="document">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="element" type="breditor:RootElement"/>
+      </xs:sequence>
+      <xs:attribute name="version" type="xs:string" use="required" fixed="1"/>
+      <xs:attribute name="document-format-version" type="xs:string" use="required" fixed="2"/>
+      <xs:attribute name="schema-name" type="breditor:NonEmptyString" use="required"/>
+      <xs:attribute name="schema-version" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:unsignedInt">
+            <xs:minInclusive value="1"/>
+            <xs:pattern value="[1-9][0-9]*"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="schema-fingerprint" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:pattern value="sha256:[0-9a-f]{64}"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

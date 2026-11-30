@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Serves the prebuilt vanilla, Custom Element and Vue examples. Build them first with
 // `npm run build:examples:frameworks` (the `test:examples:frameworks` script does both).
+// BREDITOR_FRAMEWORK_EXAMPLES_ROOT points at copies built from installed archives instead
+// (set by `npm run test:examples:frameworks:installed`).
+const root = process.env["BREDITOR_FRAMEWORK_EXAMPLES_ROOT"] ?? "examples";
 const examples = [
   { name: "vanilla", port: 4211 },
   { name: "web-component", port: 4212 },
@@ -23,7 +26,7 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: examples.map(({ name, port }) => ({
-    command: `node node_modules/vite/bin/vite.js preview examples/${name} --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `node node_modules/vite/bin/vite.js preview ${JSON.stringify(`${root}/${name}`)} --host 127.0.0.1 --port ${port} --strictPort`,
     url: `http://127.0.0.1:${port}`, reuseExistingServer: false, timeout: 30_000,
   })),
 });

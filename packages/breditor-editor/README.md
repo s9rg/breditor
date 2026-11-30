@@ -881,12 +881,14 @@ Server rendering emits a starting placeholder without initializing Wasm.
 
 ## Lifecycle contract for adapters
 
-Vue, Svelte, Angular, Solid and Custom Element hosts wrap `openLocalEditor`
-themselves. The repository's `examples/vanilla`, `examples/web-component`
-(`<breditor-editor>`) and `examples/vue` follow this contract, and
-`docs/STATIC_RENDERING.md` covers server rendering and adapter duties. These are
-the guarantees an adapter can rely on, and the duties it keeps, for the local
-owner in this candidate. They are not yet a frozen V1 API.
+Vue, Svelte, Angular, Solid and Custom Element hosts should use
+[`mountLocalEditor`](#mountlocaleditor), which implements every duty below and
+whose behavior is fixed by the [lifecycle API decision](#lifecycle-api-decision).
+The repository's `examples/vanilla`, `examples/web-component`
+(`<breditor-editor>`) and `examples/vue` are built on it, and
+`docs/STATIC_RENDERING.md` covers server rendering and adapter duties. This
+section is the underlying contract of `openLocalEditor`: the guarantees an
+adapter that calls it directly can rely on, and the duties it keeps.
 
 **Open.** `openLocalEditor(options)` claims `host` synchronously, during the call
 and before its first `await`. Validation and host claims happen in that call, but
@@ -949,36 +951,84 @@ The durable shared owner differs in one point: `close()` is asynchronous and can
 fail with a recovery handle. Await it, or hand that handle on, before reopening the
 same writer, as `BreditorSharedEditor` does.
 
-### Proposed helper (not shipped)
+### `mountLocalEditor`
 
-Every adapter above repeats the same 15 to 20 lines: an abort controller, the
-late-owner check, the per-host serial lane and idempotent teardown. A small helper
-could own that sequence. It is proposed here for review. It is not exported, and
-the example code does not depend on it.
+Every adapter used to repeat the same 15 to 20 lines around `openLocalEditor`: an
+abort controller, the late-owner check, the per-host serial lane, live read-only
+policy and idempotent teardown. `mountLocalEditor` owns that sequence. It is the
+recommended entry point for Vue, Svelte, Angular, Solid, Custom Element and plain
+DOM hosts. `openLocalEditor` stays available, unchanged, for hosts that need the
+promise itself.
 
 ```ts
-// Proposal only: not part of @breditor/editor.
-interface LocalEditorLifetime {
-  /** Resolves with the live owner. Rejects with the opening error, or with an
-   * AbortError after dispose(). A late owner is disposed internally. */
-  readonly ready: Promise<LocalEditor>;
-  /** The live owner, or null while pending, failed or disposed. */
-  readonly editor: LocalEditor | null;
-  /** Synchronous and idempotent: aborts a pending opening or disposes the owner.
-   * Returns the owner's last checkpoint when one was live. */
-  dispose(): string | null;
-}
-declare function mountLocalEditor(
-  options: Omit<LocalEditorOptions, 'signal'>,
-): LocalEditorLifetime;
+import {mountLocalEditor, isLocalEditorMountAbort} from '@breditor/editor';
+
+const mount = mountLocalEditor(host, {
+  initial: {kind: 'empty'},
+  label: 'Document',
+  readOnly: false,
+  toolbar: (core, standard) => standard, // Any openLocalEditor option except host/signal.
+  onChange: (view, outcome) => {},
+  onError: error => console.error(error),
+});
+mount.ready.then(
+  editor => editor.focus(),
+  error => { if (!isLocalEditorMountAbort(error)) showRetry(error); },
+);
+mount.update({readOnly: true});      // Live, also while starting.
+const saved = mount.editor?.checkpointJson(); // Save before destroy if you need it.
+mount.destroy();                     // Synchronous, idempotent, never throws.
 ```
 
-`mountLocalEditor` would queue behind any earlier lifetime on the same host,
-instead of rejecting as already claimed, and expose `isEditorOpeningAbort(error)`
-so adapters can ignore cancellation without string matching. Open questions before
-it could become stable API: whether `ready` should reject or stay pending after
-`dispose()`, whether the shared variant's asynchronous close fits the same shape,
-and whether `dispose()` should capture the checkpoint or leave that to the caller.
+The repository's `examples/vanilla`, `examples/web-component` and `examples/vue`
+are built on it.
+
+### Lifecycle API decision
+
+This is the decision record for the stable local lifecycle API.
+
+**Status.** Accepted for the V1 candidate: `mountLocalEditor`,
+`isLocalEditorMountAbort` and the types `LocalEditorMount`,
+`LocalEditorMountPhase`, `LocalEditorLiveOptions` and `MountLocalEditorOptions`.
+The durable shared owner keeps its own asynchronous `close()` (see below) and is
+not covered by this decision.
+
+**Context.** The adapter contract above was correct, but each framework re-implemented
+it, and the subtle parts (abort racing resolution, a reopen on a host whose
+cancelled opening still holds its claim, callbacks after teardown) were the parts
+that differed. A proposed helper was left with three open questions: whether
+`ready` rejects or stays pending after teardown, whether teardown captures the
+checkpoint, and how the shared owner fits.
+
+**Decision.** One call creates the owner, mounts it into the host with its toolbar
+and options, and returns a handle with four operations and four phases:
+`starting`, then `ready` or `failed`, and finally `destroyed`, which is terminal.
+
+| Situation | Behavior |
+| --- | --- |
+| Create and mount | `mountLocalEditor(host, options)` returns synchronously. It accepts every `openLocalEditor` option except `host` (the first argument), `signal` (owned by the handle) and `crashRecovery`: a crash supervisor restarts owners on its own schedule, so crash-recovery hosts call `openLocalEditor` directly and keep its contract. Passing `crashRecovery` rejects `ready` with a `TypeError`. Every failure, including invalid options, rejects `ready`. Nothing throws synchronously. |
+| Readiness | `ready` resolves exactly once with the mounted owner, and `editor` returns it while the phase is `ready`. `onChange` is delivered from readiness on. |
+| Startup failure | `ready` rejects with the original error, the phase is `failed`, the host children are restored and the host is free. `onError` is never called while the phase is `starting`, so a startup failure is delivered exactly once, through `ready`. `onError` receives owner faults while `ready` and teardown faults from `destroy()`. Nothing is retried implicitly: destroy the handle and mount again. |
+| Update options | `update({readOnly, onChange, onError})` changes live options. An omitted or `undefined` key keeps the current value, and `null` clears a callback. Before readiness the values are kept, and the newest read-only value is applied when the owner is ready. Unchanged values are not reapplied. Other keys, or invalid values, throw `TypeError` in every phase, including after `destroy()`, because they are programming errors. Changing an initial option such as `initial`, `richLanguage`, `history`, `label`, the profile or the toolbar needs a new mount. After `destroy()` or a failure, valid values are ignored. |
+| Destroy | `destroy()` is synchronous and idempotent and never throws. It aborts a pending opening or disposes the live owner. A live owner empties and releases the host before `destroy()` returns. A pending opening releases its claim a few microtasks later, when the aborted opening settles: a direct `openLocalEditor` on that host in the same task still rejects, while a new `mountLocalEditor` waits for the release. Later `onChange`/`onError` calls are dropped. A teardown fault is reported to `onError`. It saves nothing: read `editor.checkpointJson()` first. Keeping saving explicit matches `dispose()` and keeps teardown cheap and infallible. |
+| Destroy before Wasm is ready | The opening is aborted. `ready` rejects with an `AbortError` for which `isLocalEditorMountAbort(error)` is true. It never stays pending, so `await mount.ready` cannot hang. The handle marks its own `ready` handled for this rejection, so an unused handle reports nothing. Every chain derived from `ready` (`ready.then(...)`, `await`) still rejects and must handle it: filter cancellation with `isLocalEditorMountAbort(error)`, as the examples do. Shared Wasm initialization continues for other mounts. An owner that resolves after the abort is disposed and never published. |
+| Mount twice on one host | A second mount while the first is `starting` or `ready` fails with "This host already has an active editor mount". Two owners on one host are a programming error, not something to queue. |
+| Mount after destroy | Always safe, even in the same task. The new mount waits until the destroyed mount's opening has settled and released the host, then claims it. |
+| React StrictMode, HMR, key and `v-if` flips | These are a mount, a destroy and a mount in quick succession, and the previous row covers them. The result is exactly one owner. |
+| Calls after destroy | `phase` is `destroyed`, `editor` is `null`, `destroy` is a no-op, and `update` ignores valid values but still throws for invalid ones. A `ready` that had resolved keeps its value, but that owner is disposed. |
+| Detached host | The host must be connected when `mountLocalEditor` is called. Otherwise `ready` rejects. The handle does not observe the DOM. A same-document move keeps the owner working, and removing the host does not destroy it. The framework's unmount hook must call `destroy()`. Adoption into another document needs a new mount. |
+
+**Consequences.** Adapters reduce to mapping their lifecycle hooks to
+`mountLocalEditor` and `destroy()`, their prop watchers to `update`, and `ready`
+to their ready/failed state. The examples shrank accordingly and no longer keep
+their own lanes, generations or abort controllers. Hosts that need behavior
+outside this table, such as crash recovery restarts or a custom retry policy, can
+still use `openLocalEditor` directly with the contract above. The React component keeps its own
+implementation, which already follows the same rules. Covered by
+`packages/breditor-editor/tests/mount.test.ts`, the Custom Element jsdom tests
+(which run the real helper over a fake opener), and the framework smoke spec in all
+three engines, also against installed archives (`npm run
+test:examples:frameworks:installed`).
 
 ## Optional collaboration
 

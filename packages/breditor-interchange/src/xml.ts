@@ -1,4 +1,8 @@
-/** Explicit XML export of a native semantic clipboard record. */
+/**
+ * Explicit, versioned XML export of a native semantic clipboard record or Document V2 snapshot.
+ * The vocabulary, escaping policy and byte layout are specified in docs/XML_EXPORT.md and the
+ * published XSDs in `schema/`. Any change to the bytes for a given input needs a new version.
+ */
 import {Budget, bytes, ConversionFailure, fail, limits, sourceWithinBudget} from "./budget.js";
 import type {InterchangeOwner, InterchangeResult} from "./types.js";
 import type {Literal, Text} from "./wire.js";
@@ -32,6 +36,47 @@ const entities: Readonly<Record<string, string>> = Object.freeze({
   "\t": "&#9;", "\n": "&#10;", "\r": "&#13;",
 });
 
+/**
+ * Characters outside the XML 1.0 `Char` production: C0 controls other than tab, LF and CR,
+ * unpaired UTF-16 surrogates, U+FFFE and U+FFFF.
+ */
+const invalidXml = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+/**
+ * Nesting bound for one property value. Native records are parsed by `serde_json`, whose default
+ * recursion limit is 128 for the whole record, so every natively admitted value fits.
+ */
+const propertyDepth = 128;
+
+/** Compare by Unicode code point (UTF-8 byte order), the order of the native `BTreeMap<String, _>`. */
+function compareCodePoints(a: string, b: string): number {
+  const left = a[Symbol.iterator](), right = b[Symbol.iterator]();
+  for (;;) {
+    const x = left.next(), y = right.next();
+    if (x.done || y.done) return x.done ? (y.done ? 0 : -1) : 1;
+    const delta = x.value.codePointAt(0)! - y.value.codePointAt(0)!;
+    if (delta !== 0) return delta;
+  }
+}
+
+/**
+ * Canonical JSON: object keys in ascending Unicode code-point order at every depth (the native
+ * wire order), arrays in order, no insignificant whitespace, strings and numbers as
+ * `JSON.stringify` writes them. The bytes never depend on the key order of the parsed object,
+ * including the integer-like keys that ECMAScript objects always enumerate first.
+ */
+function canonicalJson(value: unknown, depth: number): string {
+  if (depth > propertyDepth) fail("resource-limit");
+  if (Array.isArray(value)) return `[${value.map(item => canonicalJson(item, depth + 1)).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const keys = Object.keys(value).sort(compareCodePoints);
+    return `{${keys.map(key => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key], depth + 1)}`).join(",")}}`;
+  }
+  const json = JSON.stringify(value);
+  if (json === undefined || (typeof value === "number" && !Number.isFinite(value))) fail("native-admission");
+  return json;
+}
+
 class XmlWriter {
   readonly #parts: string[] = [];
   #bytes = 0;
@@ -44,7 +89,7 @@ class XmlWriter {
   }
 
   escape(value: string): string {
-    const safe = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, () => {
+    const safe = value.replace(invalidXml, () => {
       this.budget.loss("removed-content");
       return "\uFFFD";
     });
@@ -52,11 +97,10 @@ class XmlWriter {
   }
 
   properties(properties: Readonly<Record<string, unknown>>): void {
-    for (const name of Object.keys(properties).sort()) {
-      const value = JSON.stringify(properties[name]);
-      if (value === undefined) fail("native-admission");
-      // JSON can represent these scalars even though XML 1.0 text cannot.
-      const json = value.replace(/\uFFFE/g, "\\ufffe").replace(/\uFFFF/g, "\\uffff");
+    for (const name of Object.keys(properties).sort(compareCodePoints)) {
+      // JSON can represent these scalars even though XML 1.0 text cannot. `JSON.stringify`
+      // already escapes C0 controls and unpaired surrogates, so property values never lose data.
+      const json = canonicalJson(properties[name], 0).replace(/\uFFFE/g, "\\ufffe").replace(/\uFFFF/g, "\\uffff");
       this.append(`<breditor:property name="${this.escape(name)}">${this.escape(json)}</breditor:property>`);
     }
   }
