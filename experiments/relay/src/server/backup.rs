@@ -1,5 +1,5 @@
 //! Explicit host-side capture capability. No account-facing backup/restore route is registered.
-use super::{Authentication, Host, create_host, routes};
+use super::{AssetRetentionHandle, Authentication, Host, create_host, routes};
 use crate::{Error, Result, Room, ServerRoomBackup, assets::AssetStore};
 use axum::Router;
 mod asset_availability;
@@ -51,6 +51,13 @@ pub fn router_with_server_backups(
     Ok((routes(host), handle))
 }
 impl ServerBackupHandle {
+    /// Access asset retention on this backup handle's room and raster owners. Sweeps require
+    /// the host to have enabled admission recording before serving.
+    #[must_use]
+    pub fn asset_retention(&self) -> AssetRetentionHandle {
+        AssetRetentionHandle { host: self.host.clone() }
+    }
+
     /// Capture a consistent accepted server cut under the existing room-then-assets lock order.
     /// Runs native validation and reads off async I/O threads; acknowledges no client work or upload.
     /// Dropping the future does not cancel an already running blocking capture or modify its source.

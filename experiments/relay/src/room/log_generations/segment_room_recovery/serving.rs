@@ -12,7 +12,7 @@ use crate::{
     log::generations::GenerationFileWitness,
     server::{
         Authentication, RelaySegmentRetainedBackupIdentity, RoomDeploymentLease,
-        router_with_recovered_segment,
+        ServerBackupHandle, router_with_recovered_segment,
     },
 };
 
@@ -256,6 +256,15 @@ impl RelaySegmentRoomBackupFiles {
 }
 
 impl RecoveredRelaySegmentRoom {
+    /// Record duplicate raster admissions from the start of serving this recovered room.
+    /// Use the resulting backup handle's `asset_retention` method to run a sweep after
+    /// activation. Enable recording again when reopening the room in a later process.
+    #[must_use]
+    pub fn with_asset_retention(mut self) -> Self {
+        self.assets.record_admissions();
+        self
+    }
+
     /// Serve the restored room and rasters behind the existing deployment epoch and
     /// ordinary account/Origin authentication. Supply a fresh lease from the same
     /// authority all participating hosts use. Obtain approval for the exact backup cut
@@ -268,11 +277,21 @@ impl RecoveredRelaySegmentRoom {
         authentication: Authentication,
         lease: RoomDeploymentLease,
     ) -> Result<axum::Router> {
+        self.into_serving_router_with_backups(authentication, lease).map(|(router, _)| router)
+    }
+
+    /// Serve a restored room with its private backup and maintenance handle.
+    /// # Errors
+    /// As [`Self::into_serving_router`].
+    pub fn into_serving_router_with_backups(
+        self,
+        authentication: Authentication,
+        lease: RoomDeploymentLease,
+    ) -> Result<(axum::Router, ServerBackupHandle)> {
         if self.requires_verified_handover() {
             return Err(Error::Contract("client inputs require verified handover"));
         }
-        let (router, _) = router_with_recovered_segment(self, authentication, lease)?;
-        Ok(router)
+        router_with_recovered_segment(self, authentication, lease)
     }
 
     pub(crate) fn into_deployment_parts(

@@ -147,7 +147,7 @@ incomplete or changed physical archive, or an invalid policy.
 A stored asset is a candidate only when all of these hold:
 
 - it is not in the retained set;
-- it is not pinned;
+- it is neither pinned by policy nor required to reopen an approved restore;
 - it is a complete `<hex>.asset` file, never a `.pending-*` stage;
 - its last admission is at least `graceSeconds` before the sweep's `now`.
 
@@ -164,6 +164,21 @@ a full grace period. Use `server::router_with_asset_retention` for the
 ordinary router or `server::router_with_log_generation_backups_and_asset_retention`
 for a generation room served under a deployment lease. The latter returns a
 backup handle and a retention handle for the same room and raster owners.
+
+For a linked room, call `RecoveredRelaySegmentRoom::with_asset_retention`
+before activation or `resume_handover`. Get the sweep capability from
+`ServerBackupHandle::asset_retention` after activation. A configuration that
+already has a serving lease can obtain the same handle through
+`RecoveredRelaySegmentRoom::into_serving_router_with_backups`, subject to the
+ordinary authorization and handover requirements for that path.
+
+The linked room protects every raster from its approved backup and every
+client raster selected during restore. These files are required for exact
+cold reopen. They count as pinned when they are outside the native reference
+set. A sweep can reclaim later uploads that remain unreferenced and whose
+admission grace has elapsed. Cold reopen restores the protection from the
+same backup and client selection. Enable admission recording before serving
+each reopened instance.
 
 An upload received by a previous host without admission recording may have an
 older file time. Before enabling deletion on such a store, serve and record
@@ -238,10 +253,8 @@ uncommitted stages.
   because it holds its own bytes. A later `seal_for_handover` that expects the
   pre-sweep cut refuses as a changed cut and must be re-captured. The
   generation retention router and backup handle use the same serving lease.
-- **Other serving paths.** Hosted linked-segment activation, continued-raster
-  stores and `serve-documents` rooms still need a live retention handle. An
-  operator holding a linked room and its ordinary raster store can inventory
-  and sweep them directly.
+- **Other serving paths.** Continued-raster stores and `serve-documents`
+  rooms still need a live retention handle.
 
 ## Evidence
 

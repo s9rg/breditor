@@ -325,6 +325,8 @@ impl RelaySegmentRoomBackupFiles {
             journals: journals.as_ref().map(|retained| retained.selection().clone()),
             alternatives: alternatives.as_ref().map(|retained| retained.selection().clone()),
         };
+        #[cfg(feature = "server")]
+        self.retain_rasters_for_reopen(&mut assets, &completed)?;
         files::insert(&directory, COMPLETE, &files::encode(&completed)?)?;
         directory.guard()?;
         Ok(recovered(
@@ -387,6 +389,12 @@ impl RelaySegmentRoomBackupFiles {
             }
             client_rasters::check_retained(&assets, &added.selected)?;
         }
+        #[cfg(feature = "server")]
+        let assets = {
+            let mut assets = assets;
+            self.retain_rasters_for_reopen(&mut assets, &completed)?;
+            assets
+        };
         let uploads = completed
             .uploads
             .as_ref()
@@ -437,6 +445,19 @@ impl RelaySegmentRoomBackupFiles {
             completed,
             RestoredClientArchives { uploads, journals, alternatives },
         ))
+    }
+
+    #[cfg(feature = "server")]
+    fn retain_rasters_for_reopen(
+        &self,
+        assets: &mut AssetStore,
+        completed: &Completion,
+    ) -> Result<()> {
+        let original = self.entries.keys().filter_map(|name| {
+            name.strip_suffix(".asset").map(|digest| format!("sha256:{digest}"))
+        });
+        let client = completed.added.iter().flat_map(|added| added.selected.iter().cloned());
+        assets.retain_for_reopen(original.chain(client))
     }
 }
 

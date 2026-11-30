@@ -56,6 +56,8 @@ pub struct AssetStore {
     poisoned: bool,
     #[cfg(feature = "server")]
     record_admissions: bool,
+    #[cfg(feature = "server")]
+    retained_for_reopen: std::collections::BTreeSet<String>,
 }
 fn private_options() -> OpenOptions {
     let mut o = OpenOptions::new();
@@ -226,6 +228,8 @@ impl AssetStore {
             poisoned: false,
             #[cfg(feature = "server")]
             record_admissions: false,
+            #[cfg(feature = "server")]
+            retained_for_reopen: std::collections::BTreeSet::new(),
         })
     }
 

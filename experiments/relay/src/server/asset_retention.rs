@@ -132,7 +132,7 @@ impl AssetRetentionHandle {
     /// the raster lock, like backup capture. Uploads and edits wait until it finishes.
     /// Dropping the future does not cancel an already running blocking sweep.
     /// # Errors
-    /// As [`sweep_unreferenced_room_assets`].
+    /// As [`sweep_unreferenced_room_assets`]. Refuses hosts that lack admission recording.
     pub async fn sweep(
         &self,
         provider: Arc<dyn ServerRecoveryAssetProvider>,
@@ -145,6 +145,9 @@ impl AssetRetentionHandle {
             .host
             .transaction(move |room| {
                 let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
+                if !store.records_admissions() {
+                    return Err(Error::Contract("asset retention admission recording disabled"));
+                }
                 sweep_unreferenced_room_assets(room, &mut store, provider.as_ref(), &policy, now)
             })
             .await?;
