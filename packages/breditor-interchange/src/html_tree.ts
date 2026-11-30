@@ -86,7 +86,7 @@ type TokenizerInternals={currentToken:{attrs:{name:string}[];location?:{attrs?:R
  * semantics and the same `duplicate-attribute` parse error. Every attribute is still tokenized
  * (linear in the source); `attributes` then truncates what is stored.
  */
-function parseLinearAttributes(source:string,options:ParserOptions<DefaultTreeAdapterMap>):DefaultTreeAdapterTypes.Document {
+export function parseLinearAttributes(source:string,options:ParserOptions<DefaultTreeAdapterMap>):DefaultTreeAdapterTypes.Document {
   const parser=new Parser<DefaultTreeAdapterMap>(options),tokenizer=parser.tokenizer as unknown as TokenizerInternals;
   if(typeof tokenizer._leaveAttrName!=="function"||typeof tokenizer._leaveAttrValue!=="function"||typeof tokenizer._err!=="function")throw Error("Unsupported parse5 tokenizer");
   const names=new WeakMap<object,Set<string>>();

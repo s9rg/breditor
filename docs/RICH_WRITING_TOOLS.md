@@ -36,14 +36,33 @@ emoji across styles does not change its count. Block boundaries never invent a
 separator, join a word or merge graphemes across blocks.
 
 The result distinguishes Unicode word segments, extended graphemes, Unicode
-scalars, UTF-16 units, UTF-8 bytes and text-domain count. Body whitespace and hard
-breaks count as characters. Empty text domains count as blocks but not words or
-characters. An atom-only document can have zero text domains.
+scalars, UTF-16 units, UTF-8 bytes, text-domain count and paragraph count. Body
+whitespace and hard breaks count as characters. Empty text domains count as
+blocks but not words or characters. An atom-only document can have zero text
+domains.
 
-Word segmentation uses the pinned native `unicode-segmentation` dependency. It
-is not a language dictionary or morphological analysis: for example, `日本語`
-currently yields three word segments. No case folding or Unicode normalization
-is performed. UTF-16 totals are text metrics, not a document-wide position space.
+"Characters" in the UI are extended grapheme clusters (UAX #29), so `é` written
+as `e` plus a combining accent, a ZWJ family, a flag or a skin-toned emoji is
+one character. Scalars and code units stay available for hosts that need them.
+
+The paragraph count (format version 2) counts `breditor/paragraph` blocks with at
+least one non-whitespace character (Unicode `White_Space`, so NBSP and the
+ideographic space are blank, and U+200B is not). Paragraphs nested in lists,
+tasks, quotes, captions and visible table cells count once each. Headings, code
+blocks and empty or whitespace-only paragraphs are not paragraphs.
+
+Word segmentation uses the pinned native `unicode-segmentation` dependency (UAX
+#29 word boundaries, counting segments that contain a letter or digit). It is not
+a language dictionary or morphological analysis. For unspaced scripts this has
+a fixed, documented result: each Han ideograph, hiragana character and Thai
+cluster is its own word segment (`日本語` yields three), while a run of katakana
+is one segment. A browser `Intl.Segmenter` uses an ICU dictionary for those
+scripts and returns fewer, longer words; Breditor does not substitute that
+result, so the count is identical in every browser, in Node and on the server.
+Spaced scripts (Latin, Greek, Cyrillic, Hangul, Arabic, Devanagari and others)
+match `Intl.Segmenter` word-like segments exactly. No case folding or Unicode
+normalization is performed. UTF-16 totals are text metrics, not a document-wide
+position space.
 
 Lists, tasks and quotes are transparent. Tables use derived presentation order
 and count each visible merged source partition once, not once per rendered
@@ -51,6 +70,23 @@ alias. Captions and code contribute their accepted body text. Hidden tables,
 image alt/asset metadata, IDs, generated list markers, comments and pending
 suggestions do not contribute body text. No DOM or JavaScript text projection
 supplies the count.
+
+Non-text atoms contribute nothing: images (other than their caption body),
+horizontal rules, page breaks and other atom nodes add no words,
+characters or blocks, and neither does any accessible label the DOM renders for
+them. Inline atoms inside a paragraph (for example a mention or footnote marker)
+add only the body text the Rust model stores in that paragraph.
+
+Counts read the admitted Rust document, never the editable DOM. A shared editor
+reads its replica after each local or remote publication, so a peer's edit
+updates counts and the outline exactly as a local edit does. The shared
+`scripts/writing-counts-parity.test.mjs` test renders the
+[parity fixture](../crates/breditor-core/tests/fixtures/writing-counts-parity.json)
+as editor DOM (text split across format elements, atoms as non-text elements)
+and checks that the earlier DOM measurement (`[data-rich-text]` text with
+`Intl.Segmenter`) produces the same numbers that
+`crates/breditor-core/tests/rich_writing_tools.rs` asserts natively. The only
+divergence, unspaced-script word counts, is recorded per case as `domWords`.
 
 ## Heading outline
 
@@ -76,8 +112,10 @@ matching method must exist. An older runtime remains usable for its original
 editor features, but an explicit writing read or panel mount rejects rather than
 calculating a JavaScript substitute.
 
-The separate `breditor/rich-writing-tools` V1 JSON read carries its schema binding,
-document identity and exact publication. Revision and count fields are canonical
+The separate `breditor/rich-writing-tools` JSON read carries its schema binding,
+document identity and exact publication. Format version 2 adds
+`counts.paragraphs`; the SDK parser still admits version 1 reads (without that
+field) from an earlier paired runtime, and `counts.paragraphs` is then absent. Revision and count fields are canonical
 decimal strings, including revisions beyond JavaScript's safe integer range.
 The SDK validates and deeply freezes this detached metadata. Read-only owners
 can read counts and navigate headings; read-only policy still forbids authoring.
@@ -102,7 +140,8 @@ editor.dispose();
 
 Low-level local and shared DOM controllers implement the same port. Their package
 exports are `mountRichWritingTools` and `mountSharedWritingTools`, respectively.
-The panel displays all six metrics and a paginated outline. Pagination limits
+The panel displays every metric the read carries (seven for format version 2)
+and a paginated outline. Pagination limits
 rendered rows, not the native result. Labels use literal text, including an
 explicit indication when the native label is truncated. Panel chrome (metric
 names, page and status text, the outline's accessible name) follows the host's
@@ -191,8 +230,14 @@ Page numbers appear when Word updates the field. `updateFields: true` asks
 Word to do that on open, at the cost of a prompt. See
 [Document conversion](DOCUMENT_CONVERSION.md#table-of-contents-opt-in).
 
+For Markdown, pass `contents` to `exportMarkdown`. It prepends a nested list
+of links to the heading ids that GitHub generates, using
+the same labels and bound. See
+[Markdown contents section](RICH_INTERCHANGE.md#markdown-contents-section).
+
 Placement is part of host presentation. A movable contents block in saved
-documents and Markdown projection are separate parity work.
+documents is separate parity work. Importing a generated Markdown list leaves
+an ordinary list, not a contents block.
 
 ## Document placeholder
 
@@ -280,10 +325,21 @@ Native ownership checks account for shadow-root retargeting; physical platform
 qualification remains separate.
 
 Entry/exit does not hold remote updates or authoring. Focus restoration uses the
-same live owner and exact unchanged publication, not an old document selection.
-It is skipped after source changes, composition, interaction, detached nodes or
-focus moving elsewhere. Host input values/carets are never rewound. Exit remains
-available during composition without cancelling the input method.
+same live owner and restores its current native selection, collapsed or not and
+in either direction, so the caret does not jump. A publication during the
+transition (typically a peer edit) does not cancel restoration: the owner's
+selection is already mapped through it, so the restored caret is the remapped
+one, never an old document position. Restoration is skipped after composition,
+user interaction, detached nodes or focus moving elsewhere. Host input
+values/carets are never rewound.
+
+The controller records the page scroll (the window offset and each scrolled
+ancestor of the target) on entry and restores it once when the session ends,
+whether through `exit()` or a browser-initiated exit such as Escape. After each
+transition, the caret is scrolled into view only when it lies outside the
+viewport; a visible caret never moves the page, and the selection is never
+rewritten. During composition, exit remains available, and neither focus nor
+caret reveal touches the input method.
 
 `mountFullscreenControls(host, controller, options)` and React's
 `BreditorFullscreenControls` borrow the controller. UI disposal, StrictMode cleanup,
@@ -329,7 +385,16 @@ outline is returned. The independent JSON encoding additionally admits at most
 8 MiB, including escaped labels and metadata; its size is checked before final
 encoding. Existing document admission limits are not enlarged.
 
-This is an on-demand read, not an incremental index or a measured typing-latency
+Reads stay cheap per publication. Each local DOM host, shared DOM host and
+shared Rust replica keeps a private `RichWritingIndex` memo keyed by stable block
+identity. A read still walks the admitted block structure, but it runs Unicode
+segmentation only for text domains whose exact text changed since the previous
+read, so typing in one paragraph re-segments that paragraph alone. Kind-derived
+facts (paragraph/heading, level, label) are never memoized, a failed read keeps
+the previous memo, and the result always equals the uncached
+`inspect_rich_writing_tools` read. DOM hosts also keep one read per publication,
+so a panel, a contents list and a status display share it instead of reading
+again. Nothing walks the editable DOM. This is not a measured typing-latency
 promise. `probe-writing-tools.mjs` checks actual paired Wasm, SDK and DOM fixtures;
 its optional two pinned earlier references additionally check exact restoration
 and future history. The default current-only mode does not claim that earlier

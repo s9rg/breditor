@@ -13,10 +13,16 @@ use wasm_bindgen::prelude::wasm_bindgen;
 pub struct BreditorRichEditor {
     pub(super) inner: RichLocalSession,
     pub(super) search_owner: std::sync::Arc<()>,
+    /// Per-owner segmentation memo for writing reads; never document state.
+    pub(super) writing_index: std::cell::RefCell<breditor_core::rich_content::RichWritingIndex>,
 }
 impl BreditorRichEditor {
     pub(super) fn new(inner: RichLocalSession) -> Self {
-        Self { inner, search_owner: std::sync::Arc::new(()) }
+        Self {
+            inner,
+            search_owner: std::sync::Arc::new(()),
+            writing_index: std::cell::RefCell::default(),
+        }
     }
 }
 #[wasm_bindgen]

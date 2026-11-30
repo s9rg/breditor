@@ -1,8 +1,9 @@
+import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
-import {isCanonicalLanguageTagV1} from "./language_tag.js";
+import {languageTagDirectionV1} from "./language_tag.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
@@ -30,6 +31,8 @@ export class HtmlExport {
     readonly preparedImage?:(binding:ImportedAsset)=>string|undefined,readonly email=false,
     readonly emailDirection:"ltr"|"rtl"|"auto"="ltr"){}
   #visited=0;
+  /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
+  #listDepth=0;
   /** Paragraph nesting inside list items, cells and captions: email uses the compact paragraph. */
   #compact=0;
   /** ` style="…"` with the email decoration first; the ordinary output when not email. */
@@ -87,10 +90,11 @@ export class HtmlExport {
       if(href!==source)this.b.loss("style-approximation");
       return `<a href="${a(href)}"${p["breditor-inline/new-window"]===true?' target="_blank" rel="noopener noreferrer"':""}${linkStyle}>${value}</a>`;
     }
-    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute.
+    // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute plus its derived `dir`
+    // (docs/RICH_LANGUAGE_V4.md, "Inline direction"); import re-derives `dir`, so V4 HTML round trips exactly.
     // A ruby literal reaching here is outside the annotation policy: the base is kept, the annotation dropped.
     if(f.type===rubyFormat){this.b.loss("removed-content");return value;}
-    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"];if(isCanonicalLanguageTagV1(tag))return `<span lang="${a(tag)}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
+    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],dir=languageTagDirectionV1(tag);if(dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
     // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
     // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.
@@ -124,7 +128,7 @@ export class HtmlExport {
   blocks(nodes:readonly Node[],depth=0):string {
     if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
-      const body=()=>this.blocks(node.children,depth+1);
+      const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;}};
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
@@ -139,7 +143,8 @@ export class HtmlExport {
         case "breditor/horizontal-rule":return `<hr${this.#style("hr")}>`;
         // V4 page break: an empty block forcing a page after it (modern and legacy CSS spellings).
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
-        case "breditor/bullet-list":return `<ul${this.#style("ul")}>${body()}</ul>`;
+        // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
+        case "breditor/bullet-list":{const marker=explicitBulletMarker(this.#listDepth);return `<ul${this.#style("ul",marker!==undefined?[`list-style-type:${marker}`]:[])}>${body()}</ul>`;}
         case "breditor/ordered-list":{
           const start=property(node,"start"),style=property(node,"list-style"),reversed=property(node,"list-reversed");
           if(typeof start!=="number"||!Number.isSafeInteger(start)||start<1)fail("native-admission");

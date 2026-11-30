@@ -6,6 +6,7 @@
  */
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
+import {bulletMarker,bulletMarkerOfGlyph} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
 import {canonicalLanguageTagV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
@@ -653,6 +654,8 @@ export class DocxConverter {
         if(parent&&info.ilvl>parent.level+1||!parent&&info.ilvl>0)this.losses.add("block-structure");
         const props:Record<string,unknown>={};
         if(shape.numberingLoss)this.losses.add("list-numbering");
+        // No rich language stores a bullet style: only the default glyph of the list's depth (•, ◦, ▪ cycling) is exact.
+        else if(shape.kind==="breditor/bullet-list"&&bulletMarkerOfGlyph(info.resolved.level.text)!==bulletMarker(stack.length))this.losses.add("list-numbering");
         if(shape.ordered){
           let start=number!;if(start<1){this.losses.add("list-numbering");start=1;}
           props["breditor/start"]=start;if(shape.style!==undefined)props["breditor/list-style"]=shape.style;
