@@ -10,6 +10,12 @@ that do not mount it get exactly the same DOM as before.
 what they are doing and where, plus a polite live region that announces joins
 and leaves.
 
+The overlay follows the browser's visual text fragments, including selections
+that run across left-to-right and right-to-left text. It clips each marker to
+the visible scroll containers around that part of the document and updates
+when those containers scroll or resize. A live peer remains in the roster when
+their caret or selection scrolls out of view.
+
 ```ts
 import {SharedPresenceOverlay, SharedPresenceRoster} from "@breditor/editor/collaboration";
 
@@ -134,4 +140,7 @@ metadata, shown as given. An empty label shows `presencePeerUnnamed`.
 The installed-browser suite checks the Arabic roster at a phone-width viewport
 in Chromium, Firefox and WebKit. It verifies peer and heading labels, polite
 join and leave announcements, silent selection updates, and preservation of
-editor focus and native selection. [Installed accessibility spec](../experiments/editor-browser/task-accessibility.spec.mjs)
+editor focus and native selection. The same suite compares mixed-direction
+selection fragments and a peer caret with the browser's text geometry while
+scrolling, resizing, and clipping the read-only editor.
+[Installed accessibility spec](../experiments/editor-browser/task-accessibility.spec.mjs)

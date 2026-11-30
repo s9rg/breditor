@@ -104,3 +104,102 @@ test.describe("phone-width peer presence",()=>{
   expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
  });
 });
+
+test("peer highlights follow visible bidirectional text inside a scroll container",async({page})=>{
+ await page.goto("/shared-structural.html?presence=ar");
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ const setup=await page.evaluate(async()=>{
+  const fixture=window.sharedV2,{a,range}=fixture;
+  const value="Start שלום 1234 עולם End";
+  a.core.dispatch({commands:[{kind:"insert_text",data:{block:"tail",offset:0,text:value}}]});
+  await fixture.sync();
+  const pane=document.querySelector("#a");
+  const scroll=document.createElement("div");
+  scroll.id="presence-scroll";
+  scroll.style.cssText="height:100px;width:440px;overflow:auto;border:4px solid transparent;direction:ltr";
+  pane.before(scroll);scroll.append(pane);
+  pane.style.cssText="width:600px;padding-bottom:160px";
+  const styles=document.createElement("style");
+  styles.textContent='#presence-scroll [data-rich-text="tail"] { direction:rtl; text-align:left; font:24px/32px sans-serif; white-space:nowrap }';
+  document.head.append(styles);
+  a.setReadOnly(true);
+  a.focus();a.select(range("p",1));
+  const block=a.surface.querySelector('[data-rich-text="tail"]');
+  const selection=window.getSelection();
+  const nativeState=()=>[a.checkpointJson(),document.activeElement,selection.anchorNode,selection.anchorOffset,selection.focusNode,selection.focusOffset];
+  const original=nativeState();
+  const probe=document.createRange();
+  probe.setStart(block.firstChild,0);probe.setEnd(block.firstChild,value.length);
+  const top=()=>scroll.getBoundingClientRect().top+scroll.clientTop;
+  let clipBlock=false;
+  const paint=()=>{
+   const bounds=scroll.getBoundingClientRect(),leftEdge=bounds.left+scroll.clientLeft;
+   const clip={left:leftEdge,top:top(),right:leftEdge+scroll.clientWidth,bottom:top()+scroll.clientHeight};
+   if(clipBlock){
+    const inside=block.getBoundingClientRect();
+    clip.left=Math.max(clip.left,inside.left);
+    clip.right=Math.min(clip.right,inside.left+block.clientWidth);
+   }
+   const rects=[...probe.getClientRects()];
+   const expected=rects.flatMap(rect=>{
+    const left=Math.max(clip.left,rect.left),right=Math.min(clip.right,probe.collapsed?rect.left+2:rect.right);
+    const y=Math.max(clip.top,rect.top),bottom=Math.min(clip.bottom,rect.bottom);
+    return right>left&&bottom>y?[[left,y,right-left,bottom-y].map(Math.round)]:[];
+   });
+   const actual=[...document.querySelectorAll('[data-shared-presence-overlay] [data-peer-writer="202"]')].map(marker=>{
+    const {left,top,width,height}=marker.getBoundingClientRect();return [left,top,width,height].map(Math.round);
+   });
+   return {expected,actual};
+  };
+  fixture.presenceProbe={paint,scrollTo(offset){scroll.scrollTop+=probe.getBoundingClientRect().top-top()-offset;},
+   selectCaret(){probe.setStart(block.firstChild,8);probe.collapse(true);return fixture.presence.select(range("tail",8));},
+   clipText(){
+    clipBlock=true;
+    styles.textContent+='#presence-scroll [data-rich-text="tail"] { width:180px; overflow:hidden }';
+    probe.setStart(block.firstChild,0);probe.setEnd(block.firstChild,value.length);
+    return fixture.presence.select(range("tail",0,value.length));
+   },
+   selectionStable:()=>nativeState().every((field,index)=>field===original[index])};
+  fixture.presenceProbe.scrollTo(32);
+  return {fragments:[...probe.getClientRects()].length,received:fixture.presence.join(range("tail",value.length,0))};
+ });
+ expect(setup.received).toBe(true);
+ expect(setup.fragments).toBeGreaterThan(1);
+ const root=page.locator("[data-shared-presence-overlay]");
+ await expect(root).toHaveAttribute("aria-hidden","true");
+ const paint=()=>page.evaluate(()=>window.sharedV2.presenceProbe.paint());
+ const visible=await paint();
+ expect(visible.expected.length).toBeGreaterThan(1);
+ await expect.poll(async()=>(await paint()).actual).toEqual(visible.expected);
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(-12));
+ const clipped=await paint();
+ expect(clipped.expected.length).toBeGreaterThan(0);
+ expect(clipped.expected[0][3]).toBeLessThan(visible.expected[0][3]);
+ await expect.poll(async()=>(await paint()).actual).toEqual(clipped.expected);
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(-90));
+ await expect.poll(paint).toEqual({expected:[],actual:[]});
+ await expect(page.locator("[data-shared-presence-roster]").getByRole("listitem")).toContainText("Ada");
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(32));
+ await expect.poll(paint).toEqual({expected:visible.expected,actual:visible.expected});
+ await page.locator("#presence-scroll").evaluate(scroll=>{scroll.style.height="52px";});
+ const resized=await paint();
+ expect(resized.expected[0][3]).toBeLessThan(visible.expected[0][3]);
+ await expect.poll(async()=>(await paint()).actual).toEqual(resized.expected);
+
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectCaret())).toBe(true);
+ const caret=await paint();
+ expect(caret.expected).toHaveLength(1);
+ await expect.poll(async()=>(await paint()).actual).toEqual(caret.expected);
+
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.clipText())).toBe(true);
+ const narrow=await paint();
+ expect(narrow.expected.length).toBeGreaterThan(0);
+ expect(narrow.expected.length).toBeLessThanOrEqual(resized.expected.length);
+ expect(narrow.expected.reduce((sum,rect)=>sum+rect[2],0)).toBeLessThan(resized.expected.reduce((sum,rect)=>sum+rect[2],0));
+ await expect.poll(async()=>(await paint()).actual).toEqual(narrow.expected);
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectionStable())).toBe(true);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});

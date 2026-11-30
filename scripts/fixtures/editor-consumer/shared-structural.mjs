@@ -1,4 +1,4 @@
-import {createSharedProfile,createStructuralSharedProfileV2,structuralSharedProfileConfigurationV2,openSharedEditor,insertSharedImageFiles,SharedPresence,SharedPresenceRoster} from "@breditor/editor/collaboration";
+import {createSharedProfile,createStructuralSharedProfileV2,structuralSharedProfileConfigurationV2,openSharedEditor,insertSharedImageFiles,SharedPresence,SharedPresenceOverlay,SharedPresenceRoster} from "@breditor/editor/collaboration";
 import {RichAssetStore} from "@breditor/editor";
 import {uiAr} from "@breditor/editor/locales/ar";
 import {structuralSeed,range} from "./structural-seed.mjs";
@@ -20,19 +20,21 @@ if(localizedRoster){
  document.querySelector("#a").append(host);
  const presence=new SharedPresence(a.core,{autoExpire:false});
  const roster=new SharedPresenceRoster({editor:a,presence,host,announceIntervalMs:500});
+ const overlay=new SharedPresenceOverlay({editor:a,presence});
  const writer="202",session="fixture-peer";
+ let sequence=0;
+ const publish=selection=>{
+  b.core.select(selection);
+  return presence.receive(writer,session,String(++sequence),b.core.presenceFrame());
+ };
  window.sharedV2.presence={
-  join(){
+  join(selection=range("intro",0)){
    presence.announce({writer,session,label:"Ada"});
-   b.core.select(range("intro",0));
-   return presence.receive(writer,session,"1",b.core.presenceFrame());
+   return publish(selection);
   },
-  select(){
-   b.core.select(range("intro",0,2));
-   return presence.receive(writer,session,"2",b.core.presenceFrame());
-  },
+  select(selection=range("intro",0,2)){return publish(selection);},
   leave:()=>presence.remove(writer,session),
  };
- addEventListener("pagehide",()=>{roster.dispose();presence.dispose();},{once:true});
+ addEventListener("pagehide",()=>{overlay.dispose();roster.dispose();presence.dispose();},{once:true});
 }
 document.querySelector("#ready").textContent="Ready";
