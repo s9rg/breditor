@@ -11,7 +11,7 @@ test("installed original journals retain offline edits and both history directio
  const result=page.locator("#result");
  try{
   await page.goto("/shared-generation-rollover.html");
-  await expect(result).toContainText('"passed"',{timeout:330000});
+  await expect(result).toContainText('"passed"',{timeout:testInfo.project.metadata.recoveryTimeoutMs??330_000});
  }finally{
   await testInfo.attach("shared-generation-rollover-progress",{contentType:"application/json",body:JSON.stringify(progress)});
  }

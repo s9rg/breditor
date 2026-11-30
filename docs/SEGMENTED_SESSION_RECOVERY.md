@@ -67,6 +67,11 @@ BREDITOR_EDITOR_CONSUMER="$(node -p 'require("./target/editor-installed-consumer
   npx playwright test --config experiments/editor-browser-rollover/playwright.config.mjs
 ```
 
+Set `BREDITOR_EDITOR_ROLLOVER_ALL_ENGINES=1` when running Playwright to include
+Firefox and WebKit. Firefox has a longer deadline for the full recovery
+scenario. Playwright records the same assertions and phase timings for each
+engine.
+
 ```ts
 import {
   SharedSegmentedPersistentSession,
@@ -204,6 +209,14 @@ comparisons in each run. These are functional recovery checks, not room activati
 or physical browser durability approval.
 
 ## Keep the bounds and remaining work explicit
+
+Use `session.core.documentHistoryCapacity()` at a storage decision point to
+measure canonical UTF-8 bytes and replay entries against the active file and
+complete checkpoint limits. The read also reports available Undo/Redo items
+and used generation slots. It applies to original, segmented and continued
+shared owners, and returns `null` with an earlier paired runtime. Measuring
+capacity encodes the active journal. A reading describes the current owner
+and carries no persistence acknowledgement or reserve for a later edit.
 
 The native archive retains its separate 64-generation and 64 MiB ceilings;
 each original root or segment keeps its 1,000-entry and 16 MiB bounds. The

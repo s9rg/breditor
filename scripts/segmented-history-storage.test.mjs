@@ -38,6 +38,56 @@ function insert(core,text){core.dispatch({commands:[{kind:'insert_text',data:{bl
 function get(db,store,key){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).get(key);let v;r.onsuccess=()=>{v=r.result;};tx.oncomplete=()=>resolve(v);tx.onabort=()=>reject(tx.error);});}
 function put(db,store,key,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value,key);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);});}
 
+test('SDK measures native UTF-8 history usage without changing a publication or requiring a newer reader',async t=>{
+ const h=await setup(t,{paired:false});
+ const raw=h.p.create(h.doc,'202'),core=new SharedRichEditor(raw);
+ let publications=0;
+ const off=core.subscribe(()=>{publications++;});
+ t.after(()=>{off();core.dispose();});
+ const measure=()=>{
+  const checkpoint=core.checkpointJson(),revision=core.view().revision,before=publications;
+  const capacity=core.documentHistoryCapacity();
+  assert.ok(Object.isFrozen(capacity)&&Object.isFrozen(capacity.activeBytes));
+  assert.equal(capacity.checkpointBytes.used,Buffer.byteLength(checkpoint));
+  assert.equal(core.checkpointJson(),checkpoint);
+  assert.equal(core.view().revision,revision);
+  assert.equal(publications,before);
+  return [capacity,checkpoint];
+ };
+ insert(core,'👋 "legacy" ');
+ const [original]=measure();
+ assert.equal(original.generationFiles,null);
+ assert.equal(original.reviewedEffects,null);
+ assert.deepEqual(original.activeBytes,original.checkpointBytes);
+ assert.equal(original.activeEntries.used,original.retainedEntries);
+ core.enableSegmentedHistory('root-metrics','active-metrics');
+ insert(core,'👋 "active" ');
+ core.undo();
+ const [active,checkpoint]=measure();
+ const segment=JSON.parse(checkpoint).active;
+ assert.equal(active.activeBytes.used,Buffer.byteLength(segment));
+ assert.equal(active.activeEntries.used,JSON.parse(segment).entries.length);
+ assert.equal(active.generationFiles.used,2);
+ assert.equal(active.redoItems,1);
+ core.sealHistoryGeneration('next-metrics');
+ const [sealed]=measure();
+ assert.equal(sealed.activeEntries.used,0);
+ assert.equal(sealed.retainedEntries,active.retainedEntries);
+ assert.equal(sealed.generationFiles.used,3);
+ assert.equal(sealed.redoItems,active.redoItems);
+ core.redo();
+ assert.ok(core.documentJson().includes('👋'));
+ Object.defineProperty(raw,'document_history_capacity_json',{value:()=>JSON.stringify({
+  ...sealed,activeEntries:{used:sealed.activeEntries.limit+1,limit:sealed.activeEntries.limit},
+ })});
+ assert.throws(()=>core.documentHistoryCapacity(),{code:'document_history_capacity'});
+
+ const olderRaw=h.p.create(h.doc,'303');
+ Object.defineProperty(olderRaw,'document_history_capacity_json',{value:undefined});
+ const older=new SharedRichEditor(olderRaw);
+ try{assert.equal(older.documentHistoryCapacity(),null);}finally{older.dispose();}
+});
+
 test('V1 and continued V2 hash only persisted immutable files and still check active parent links',async t=>{
  const h=await setup(t,{paired:false});
  await h.session.close();
@@ -57,6 +107,10 @@ test('V1 and continued V2 hash only persisted immutable files and still check ac
   for(const version of [1,2]){
    if(version===2){observe(observed=>raw.continue_history(observed,'three'));assert.equal(add('continued edit '),true);}
    const checkpoint=version===1?raw.segmented_checkpoint():raw.continued_history_checkpoint(),archive=JSON.parse(checkpoint);
+   const capacity=JSON.parse(raw.document_history_capacity_json());
+   assert.equal(capacity.checkpointBytes.used,Buffer.byteLength(checkpoint));
+   assert.equal(capacity.activeBytes.used,Buffer.byteLength(archive.active));
+   assert.equal(capacity.generationFiles.used,archive.sealed.length+2);
    const files=[{generation:archive.rootGeneration,sha256:sha(archive.rootCheckpoint),kind:'root',json:archive.rootCheckpoint},
     ...archive.sealed.map(json=>({generation:JSON.parse(json).generation,sha256:sha(json),kind:'sealed',json}))];
    const [root,...sealed]=files.map(({generation,sha256})=>({generation,sha256}));

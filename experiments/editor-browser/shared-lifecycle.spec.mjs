@@ -4,8 +4,29 @@ async function ready(page,path="/shared-session.html"){await page.goto(path);awa
 test("installed durable SDK restores exact mixed-content and selective peer history after close and page reload",async({page})=>{
  await ready(page);await page.evaluate(()=>{const t=window.durableSdk;t.a.select(t.range("deep-head",0));t.a.focus();});await page.keyboard.type("Local ");
  await page.evaluate(()=>{const t=window.durableSdk;t.b.select(t.range("caption",0));t.b.focus();});await page.keyboard.type("Peer ");
- const saved=await page.evaluate(async()=>{const t=window.durableSdk;await t.sync();t.a.select(t.range("p",0,1));const after=t.a.view().documentJson;t.a.core.undo();if(!t.a.view().documentJson.includes("Peer "))throw Error("Undo lost peer caption");t.a.core.redo();if(t.a.view().documentJson!==after)throw Error("Selective Redo differs");await t.a.flush();await t.b.flush();const result={checkpoint:t.a.checkpointJson(),document:t.a.view().documentJson};await t.a.close();await t.b.close();return result;});
- await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>({recovered:window.durableSdk.a.recovered,checkpoint:window.durableSdk.a.checkpointJson(),document:window.durableSdk.a.view().documentJson}))).toEqual({recovered:true,...saved});await expect(page.locator("#a ul ul")).toHaveText("Local Nested idea");await expect(page.locator("#a table")).toHaveCount(1);
+ const saved=await page.evaluate(async()=>{
+  const {a,b,sync,range}=window.durableSdk;
+  await sync();
+  a.select(range("p",0,1));
+  const after=a.view().documentJson;
+  a.core.undo();
+  if(!a.view().documentJson.includes("Peer "))throw Error("Undo lost peer caption");
+  a.core.redo();
+  if(a.view().documentJson!==after)throw Error("Selective Redo differs");
+  await Promise.all([a.flush(),b.flush()]);
+  const result={checkpoint:a.checkpointJson(),document:after,capacity:a.core.documentHistoryCapacity()};
+  await Promise.all([a.close(),b.close()]);
+  return result;
+ });
+ expect(saved.capacity.checkpointBytes.used).toBe(Buffer.byteLength(saved.checkpoint));
+ expect(saved.capacity.activeEntries.used).toBeGreaterThan(0);
+ expect(saved.capacity.generationFiles).toBeNull();
+ await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");
+ expect(await page.evaluate(()=>{
+  const {a}=window.durableSdk;
+  return {recovered:a.recovered,checkpoint:a.checkpointJson(),document:a.view().documentJson,capacity:a.core.documentHistoryCapacity()};
+ })).toEqual({recovered:true,...saved});
+ await expect(page.locator("#a ul ul")).toHaveText("Local Nested idea");await expect(page.locator("#a table")).toHaveCount(1);
  const future=await page.evaluate(async()=>{const t=window.durableSdk;t.a.core.undo();const kept=t.a.view().documentJson.includes("Peer ");t.a.core.redo();await t.sync();await t.a.flush();return {kept,exact:t.a.view().documentJson,errors:t.errors};});expect(future).toEqual({kept:true,exact:saved.document,errors:[]});
 });
 
