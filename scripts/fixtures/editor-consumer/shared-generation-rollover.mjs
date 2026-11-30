@@ -534,7 +534,11 @@ async function verifyRetirement(scenario){
  }
 }
 const query=new URLSearchParams(location.search),scenario=query.get("retirement");
-const result=await (query.has("occupiedFile")?verifyOccupiedGenerationFile(query.get("occupiedFile")==="independent"):
+const memorySoak=async()=>{
+ const {verifySharedGenerationMemory}=await import("./shared-generation-memory.mjs");
+ return verifySharedGenerationMemory(window.sampleSharedGenerationMemory);
+};
+const result=await (query.has("memorySoak")?memorySoak():query.has("occupiedFile")?verifyOccupiedGenerationFile(query.get("occupiedFile")==="independent"):
  query.has("independentHead")?verifyIndependentHeadAdmission():query.has("independentUpgrade")?verifyIndependentUpgrade(query.get("independentUpgrade")==="rejected"):
  query.has("headAdmission")?verifyHeadAdmission():scenario===null?verify():verifyRetirement(scenario))
  .catch(error=>({passed:false,reason:String(error).slice(0,250)}));
