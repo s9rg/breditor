@@ -158,6 +158,31 @@ Each is **one Undo step**. An over-bound body is refused atomically with no publ
 Deleting the anchor text (Backspace, cut, range replacement) is ordinary deletion and
 deletes the note in the same step.
 
+### Deletion guard and announcements
+
+Because a note rides on a real character, ordinary editing could remove it without the
+user noticing. The local and shared DOM editors guard against this in the browser layer
+(no Rust or grammar change), whenever their inline presentation includes the extension:
+
+- **Select first.** With a collapsed caret right after a reference, **Backspace** does not
+  delete. It selects the anchor character (`footnoteDeletionGuard`) and announces
+  "Footnote N selected; press again to delete it" in the editor's polite status line
+  (`role="status"`). **Delete** right before the anchor does the same. The next key
+  deletes the selected anchor through the ordinary deletion path, one Undo step that
+  Undo reverts with its note. Modified keys (Alt, Ctrl, Cmd, Shift), range selections,
+  composition and read-only surfaces are not intercepted.
+- **Announce removals.** Any local publication that removes one or more references
+  (typing over a selection, cut, Delete or Backspace on a selection, the Remove footnote
+  control) announces "Footnote N deleted", or "N footnotes deleted" for several, in the
+  same status line. N is the number the note had before the edit (`removedFootnotes`
+  compares identities, so editing a note's text is not a removal). The edit is never
+  blocked. When a clipboard interchange notice replaces the status after a cut, the
+  footnote notice is appended to it.
+- **Remote edits are silent.** A shared editor only announces its own publications
+  (remote frames are held during them), so a peer's deletion is never announced.
+- The strings (`footnoteSelected`, `footnoteDeleted`, `footnotesDeleted`) are translated
+  in every shipped catalog.
+
 ## Controls and UI
 
 `footnoteToolbarControls(core,presentation)` (local) and
@@ -236,7 +261,11 @@ exact footnote V1 declaration.
   `packages/breditor-interchange/tests/footnote.test.ts` (policy parity, HTML and
   Markdown round trips, foreign HTML import, DOCX parts, EPUB). The shipped-locale
   contract (`ui_locale_shipped_contract.test.ts`) covers both controls and the slash
-  item.
+  item. `packages/breditor-editor/tests/footnote_deletion.test.ts` drives both DOM editors
+  with synthetic events: select-then-delete for Backspace and Delete, the announcements
+  on replace and cut, no announcement for a remote frame, localization, and one Undo
+  restoring note and text (against owner fixtures that model the native one-group
+  history; the Rust contracts prove that native property).
 - Not yet covered: a real-Wasm rich-browser or shared-browser Playwright spec (caret
   placement around markers, IME next to a reference, paste between editors, and the
   two-writer convergence in a real browser) and opening the DOCX in Word or LibreOffice.

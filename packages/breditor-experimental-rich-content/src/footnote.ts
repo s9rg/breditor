@@ -192,6 +192,35 @@ function anchorTarget(model:RichPresentationModel):{block:string;start:number;en
  return {block:s.focus.block,...grapheme};
 }
 
+/**
+ * Guarded deletion (docs/FOOTNOTES.md): with a collapsed caret right after a reference (Backspace) or
+ * right before it (Delete), the first key selects the anchor instead of deleting it, so a note is
+ * never removed by a key press the user did not see coming. Returns the reference and the selection
+ * that covers its anchor, or `undefined` when the key should behave normally.
+ */
+export function footnoteDeletionGuard(model:RichPresentationModel,key:string):{reference:RichFootnoteReference;selection:{kind:"text";anchor:RichPoint;focus:RichPoint}}|undefined{
+ if(key!=="Backspace"&&key!=="Delete")return undefined;
+ const s=model.view.selection;if(s?.kind!=="text"||s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return undefined;
+ const at=Number(s.focus.offset),reference=footnoteReferencesInDocument(model).find(r=>r.block===s.focus.block&&(key==="Backspace"?r.end===at:r.start===at));
+ if(!reference)return undefined;
+ return {reference,selection:{kind:"text",anchor:{block:reference.block,offset:String(reference.start),affinity:"after"},focus:{block:reference.block,offset:String(reference.end),affinity:"before"}}};
+}
+/** Document-order numbering (the numbers the user sees) for one model. */
+function footnoteReferencesInDocument(model:RichPresentationModel):RichFootnoteReference[]{return footnoteReferences(model.root);}
+/** References present in `before` whose identity occurs fewer times in `after` (edits keep the identity). */
+export function removedFootnotes(before:ElementNode,after:ElementNode):RichFootnoteReference[]{
+ if(before===after)return [];
+ const old=footnoteReferences(before);if(!old.length)return [];
+ const remaining=new Map<string,number>();for(const r of footnoteReferences(after))remaining.set(r.footnote.id,(remaining.get(r.footnote.id)??0)+1);
+ return old.filter(r=>{const count=remaining.get(r.footnote.id)??0;if(count>0){remaining.set(r.footnote.id,count-1);return false;}return true;});
+}
+/** The polite status message for a local edit that removed footnotes, or `undefined`. */
+export function footnoteRemovalMessage(before:ElementNode,after:ElementNode,ui:RichUiLocale):string|undefined{
+ const removed=removedFootnotes(before,after);
+ if(!removed.length)return undefined;
+ return removed.length===1?ui.text("footnoteDeleted",{number:String(removed[0]!.number)}):ui.text("footnotesDeleted",{count:String(removed.length)});
+}
+
 interface FootnoteReader {
  inlineFormatState(kind:string):RichInlineFormatStateRead;
  supportsSelectionFormatting?():boolean;selectionFormatState?(kind:string):RichSelectionFormatStateRead;

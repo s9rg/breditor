@@ -392,7 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Розрив сторінки",
  printPreviewLabel:"Попередній перегляд друку: межі сторінок приблизні",
- footnotesLabel:"Виноски",footnoteReferenceLabel:"Виноска {number}",footnoteBackLabel:"Повернутися до посилання {number}",
+ footnotesLabel:"Виноски",footnoteReferenceLabel:"Виноска {number}",footnoteBackLabel:"Повернутися до посилання {number}",footnoteSelected:"Виноску {number} виділено; натисніть ще раз, щоб видалити її",footnoteDeleted:"Виноску {number} видалено",footnotesDeleted:"Видалено виносок: {count}",
  tableScrollRegion:"Таблиця {number}",
  tableScrollLeft:"Прокрутити таблицю {number} ліворуч",
  tableScrollRight:"Прокрутити таблицю {number} праворуч",

@@ -392,7 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Saut de page",
  printPreviewLabel:"Aperçu avant impression : les limites de page sont approximatives",
- footnotesLabel:"Notes de bas de page",footnoteReferenceLabel:"Note {number}",footnoteBackLabel:"Retour à l’appel de note {number}",
+ footnotesLabel:"Notes de bas de page",footnoteReferenceLabel:"Note {number}",footnoteBackLabel:"Retour à l’appel de note {number}",footnoteSelected:"Note {number} sélectionnée ; appuyez de nouveau pour la supprimer",footnoteDeleted:"Note {number} supprimée",footnotesDeleted:"Notes de bas de page supprimées : {count}",
  tableScrollRegion:"Tableau {number}",
  tableScrollLeft:"Faire défiler le tableau {number} vers la gauche",
  tableScrollRight:"Faire défiler le tableau {number} vers la droite",
