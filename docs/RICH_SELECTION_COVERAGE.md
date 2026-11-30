@@ -83,6 +83,12 @@ Shared Wasm supplies `selection_formatting_version`, guarded
 expectedRevision?)`. It requires the exact capability and every method; there is
 no JavaScript command fallback. Reads are legal in read-only mode.
 
+Frozen local observations also provide `standardScriptStateJson()`, and shared
+Wasm the guarded `standard_script_state_json`: the combined subscript/superscript
+read `breditor/standard-script-state` version 1 with selection-format
+applicability, which the standard Subscript and Superscript controls use (see the
+[standard profile](../packages/breditor-experimental-rich-content/README.md#subscript-and-superscript)).
+
 Coverage reads use `breditor/rich-selection-coverage` version 1. Selection-format
 state uses the separate `breditor/rich-selection-format-state` version 1. The
 original `breditor/rich-inline-format-state` retains its original Node/Grid

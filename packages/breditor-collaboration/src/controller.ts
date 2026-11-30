@@ -86,6 +86,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
+ /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
+ #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #external:RichExternalToolbar|undefined;
@@ -248,7 +250,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    finally{if(published){next.completion?.resolve();next.accepted?.(display);}}
   }}finally{this.#busy=false;release();this.#notifySearch();}if(error!==undefined)throw error;
  }
- #notifySearch():void{this.#searchEvents.emit(error=>this.#report(error));this.#writingEvents.emit(error=>this.#report(error));}
+ #notifySearch():void{this.#writingMemo=undefined;this.#searchEvents.emit(error=>this.#report(error));this.#writingEvents.emit(error=>this.#report(error));}
  #refreshPlaceholder():void{if(!this.#placeholder)return;this.#placeholder.update(false);if(this.#disposed||this.#busy||this.#composition||this.#model.view.readOnly===true)return;try{this.#placeholder.update(this.#options.core.placeholderEmpty(this.#model.view.revision));}catch(error){this.#report(error);}}
  /** Pure presentation change, including readonly/composition; never a writer command. */
  setPlaceholderLabel(label:string|null):void{this.#live();if(!this.#placeholder)throw Error("Admit a native placeholder at startup before changing its label");this.#placeholder.setLabel(label);}
@@ -261,7 +263,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  fullscreenState():import("@breditor/experimental-rich-content/rendering").RichFullscreenHostState{return Object.freeze({revision:this.#model.view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition});}
  subscribeFullscreen(listener:()=>void):()=>void{this.#live();return this.#writingEvents.subscribe(listener);}
  focusFullscreen(revision:string):void{this.#live();const state=this.fullscreenState();if(state.busy||state.composing||state.revision!==revision||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Fullscreen focus requires the exact idle publication outside composition or notifications");this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
- readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");return this.#writingReads.retain(this.#options.core.writingTools(revision),revision);}
+ readWritingTools(revision=this.#model.view.revision):RichWritingToolsRead{this.#live();const state=this.writingState();if(state.busy||state.composing)throw Error("Writing reads wait for the current operation or composition");if(!state.available)throw Error("Use complete matching native writing reads");const memo=this.#writingMemo;if(memo&&memo.revision===revision&&revision===this.#model.view.revision)return memo;const read=this.#writingReads.retain(this.#options.core.writingTools(revision),revision);if(revision===this.#model.view.revision)this.#writingMemo=read;return read;}
  selectWritingHeading(read:RichWritingToolsRead,index:number,revision=read.revision):Promise<void>{return new Promise((resolve,reject)=>{try{this.#live();const state=this.writingState();if(state.busy||state.composing||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Writing navigation waits for the current operation, composition or read notification");const entry=this.#writingReads.heading(read,index,revision),point={block:entry.block,offset:"0",affinity:"after" as const};this.#perform(c=>{c.core.select({kind:"text",anchor:point,focus:point},c.revision);},true,revision,false,undefined,{resolve,reject});}catch(error){reject(error);}});}
  #cancelQueue(error:unknown):void{const pending=this.#queue;this.#queue=[];for(const work of pending)work.completion?.reject(error);}
  #searchAction(run:(context:ActionContext<P>)=>void,revision:string):Promise<void>{return new Promise((resolve,reject)=>{try{this.#perform(run,false,revision,false,undefined,{resolve,reject});}catch(error){reject(error);}});}

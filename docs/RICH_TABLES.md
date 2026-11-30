@@ -153,7 +153,7 @@ below describe what happens today, and they are tested.
    tables inside Markdown are rejected the same way.
 5. **Browser paste.** When a DOM editor has a `clipboardInterchange` adapter,
    pasting foreign HTML or Markdown that contains a nested table is rejected
-   ("Clipboard HTML conversion was rejected"). The error goes to the status
+   ("Clipboard html conversion was rejected"). The error goes to the status
    line and `onError`, and the document is unchanged. Nothing falls back to
    plain text silently. Without an adapter, only `text/plain` is read, so
    no structure is imported. Breditor's own clipboard format cannot carry a

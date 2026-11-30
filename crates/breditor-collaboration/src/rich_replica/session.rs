@@ -220,6 +220,8 @@ pub struct RichReplica {
     pub(super) document: RichDocument,
     pub(super) canonical: String,
     projection_cache: super::projection_cache::ProjectionCache,
+    /// Per-owner writing-read segmentation memo; never replicated or journaled.
+    pub(super) writing_index: std::sync::Mutex<breditor_core::rich_content::RichWritingIndex>,
     replay_projections: super::replay_projections::ReplayProjections,
     token: Arc<()>,
     pub(super) metadata: Arc<Mutex<Channel>>,
@@ -400,6 +402,7 @@ impl RichReplica {
             document,
             canonical,
             projection_cache: super::projection_cache::ProjectionCache::default(),
+            writing_index: std::sync::Mutex::default(),
             replay_projections: super::replay_projections::ReplayProjections::default(),
             token: Arc::new(()),
             metadata,
