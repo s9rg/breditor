@@ -9,6 +9,7 @@ import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
+import {installedGenerationPlaywrightReport,readInstalledGenerationMeasurement} from "./record-installed-generation-memory.mjs";
 
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
 const job=workflow.jobs.qualify,steps=job.steps;
@@ -22,7 +23,7 @@ test("candidate qualification is manual-only, read-only and does not supersede e
  assert.deepEqual(job.defaults,{run:{shell:"bash"}});
  const profile=workflow.on.workflow_dispatch.inputs.profile;
  assert.equal(profile.required,true);assert.equal(profile.default,"full");
- assert.equal(profile.type,"choice");assert.deepEqual(profile.options,["full","functional","default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","installed-application-network","portable-relay-recovery","dependency-inventories","installed-distribution-workflows","input-writing-workflows","installed-feature-browser","sdk-types"]);
+ assert.equal(profile.type,"choice");assert.deepEqual(profile.options,["full","functional","default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","installed-application-network","portable-relay-recovery","dependency-inventories","installed-distribution-workflows","input-writing-workflows","installed-feature-browser","installed-generation-performance","sdk-types"]);
  const shard=workflow.on.workflow_dispatch.inputs.shard;
  assert.equal(shard.default,"none");assert.equal(shard.type,"string");
  assert.equal(shard.required,false);assert.equal(shard.options,undefined);
@@ -60,10 +61,15 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
   "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/relay/Cargo.toml");
 });
 
-test("full qualification installs all three engines and the explicit functional profile does not imply readiness",()=>{
- const browsers=named("Install all three test engines for browser qualification");
- assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' }}");
- assert.equal(browsers.run,"node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit");
+test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
+ const browsers=named("Install selected browser engines for qualification");
+ assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' || inputs.profile == 'installed-generation-performance' }}");
+ assert.deepEqual(browsers.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}"});
+ for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"]]){
+  const installation=spawnSync("bash",["-ec",'node() { echo "$@"; }\n'+browsers.run],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile}});
+  assert.equal(installation.status,0,installation.stderr);
+  assert.equal(installation.stdout.trim(),`node_modules/@playwright/test/cli.js install --with-deps ${engines}`);
+ }
  const candidate=named("Qualify the selected candidate profile");
  assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}",CARGO_NET_OFFLINE:"true"});
  assert.ok(steps.filter(step=>step.run).every(step=>!step.run.includes("${{")));
@@ -163,6 +169,35 @@ test("failure evidence preserves only exact bounded reports from the selected br
   for(const report of proof.reports)assert.deepEqual(
    readFileSync(join(root,"target/v1-candidate-runs",report.retainedPath)),readFileSync(join(root,report.path)));
   assert.deepEqual(JSON.parse(readFileSync(join(root,"target/v1-candidate-runs/browser-failure-reports.json"),"utf8")),proof);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("generation qualification rejects skipped or mismatched measurements and retains failed browser evidence",()=>{
+ const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
+ const receiptSha256="3".repeat(64),browserVersion="151.0.7922.34";
+ const measurement={format:"breditor/installed-generation-memory",formatVersion:1,source,
+  installedReceiptSha256:receiptSha256,browser:browserVersion,platform:"linux",arch:"x64",
+  host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Qualification Linux"},
+  sharedWasmSha256:"4".repeat(64),
+  result:{passed:true,rounds:160,seals:10,exactReopens:10,offlineEditPreserved:true,waveTimes:[1,2,3,4]},
+  samples:["start",...Array.from({length:4},()=>["active","sealed","reopened"]).flat(),
+   "before-offline-reopen","closed","offline-recovered","final-closed"].map(stage=>({stage})),
+ };
+ const report={stats:{expected:1,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests:[{projectName:"chromium",
+  results:[{status:"passed",retry:0,attachments:[{name:"shared-generation-memory",contentType:"application/json",body:Buffer.from(JSON.stringify(measurement)).toString("base64")}]}],
+ }]}]}]};
+ const expected={source,receiptSha256,browserVersion};
+ assert.deepEqual(readInstalledGenerationMeasurement(report,expected),measurement);
+ assert.throws(()=>readInstalledGenerationMeasurement({...report,stats:{...report.stats,skipped:1}},expected),/one successful/);
+ assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,receiptSha256:"5".repeat(64)}),/different installed SDK receipt/);
+ assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,browserVersion:"1.2.3"}),/different Chromium build/);
+ const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-reports-"));
+ try{
+  seedBrowserFailure(root,"installed-generation-performance","installed-generation-memory");
+  const path=join(root,installedGenerationPlaywrightReport);
+  writeFileSync(path,JSON.stringify({stats:{unexpected:1}}));
+  browserStageTime(path);
+  assert.deepEqual(retainCandidateBrowserReports(root).reports.map(evidence=>evidence.path),[installedGenerationPlaywrightReport]);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
@@ -310,7 +345,7 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
   ["dependency-inventories",["--dependency-inventories"]],
   ["installed-application-network",["--installed-application-network"]],
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
-  ["input-writing-workflows",["--input-writing-workflows"]],["sdk-types",["--sdk-types"]]]){
+  ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],["sdk-types",["--sdk-types"]]]){
   const result=run(profile,"2080");
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n"),

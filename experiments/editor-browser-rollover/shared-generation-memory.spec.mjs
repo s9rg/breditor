@@ -38,7 +38,6 @@ test("measure installed shared editor memory across repeated native journal gene
  });
  const packedArchives=archives();
  const sharedWasm=hash(readFileSync(join(consumer,"node_modules/@breditor/collaboration/dist/runtime/breditor_shared_bg.wasm")));
- const response=page.waitForResponse(value=>value.ok()&&/\/breditor_shared_bg-[^/]+\.wasm$/.test(new URL(value.url()).pathname));
  const browserSession=await browser.newBrowserCDPSession();
  const pageSession=await page.context().newCDPSession(page);
  const samples=[],started=performance.now();
@@ -56,8 +55,13 @@ test("measure installed shared editor memory across repeated native journal gene
  });
  let result;
  try{
-  await page.goto("/shared-generation-rollover.html?memorySoak=1");
-  expect(hash(await (await response).body())).toBe(sharedWasm);
+  const [response]=await Promise.all([
+   page.waitForResponse(value=>value.ok()&&/\/breditor_shared_bg-[^/]+\.wasm$/.test(new URL(value.url()).pathname),{timeout:30_000}),
+   page.goto("/shared-generation-rollover.html?memorySoak=1").then(navigation=>{
+    expect(navigation?.ok(),"Installed rollover fixture must be available").toBe(true);
+   }),
+  ]);
+  expect(hash(await response.body())).toBe(sharedWasm);
   const terminal=page.locator("#result");
   await expect(terminal).toContainText('"passed"',{timeout:testInfo.timeout-30_000});
   result=JSON.parse(await terminal.textContent());

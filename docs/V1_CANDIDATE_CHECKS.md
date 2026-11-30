@@ -160,6 +160,25 @@ browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
 
+## Installed generation performance
+
+Select `installed-generation-performance` to run the 160-cycle shared-history
+soak on the Linux x64 qualification runner with Playwright's locked Chromium.
+The profile builds and packs the SDK, installs the archives into a separate
+consumer, and serves its opt-in rollover fixture. Both writers finish five
+seals and five exact IndexedDB reopens each. The final offline edit is delivered
+once and stays in selective Undo and Redo after recovery.
+
+The retained report binds the measurements to the source, SDK archives and
+browser-loaded Wasm. It includes the processor model, OS and browser version
+alongside elapsed time, renderer RSS, V8 heap and Wasm memory. Review each host's
+measurements against its supported workload and budgets. To repeat with the same
+locked browser locally after installing Playwright Chromium, run
+
+```sh
+node scripts/verify-candidate.mjs --installed-generation-performance
+```
+
 ## SDK type checks
 
 Select `sdk-types` to run the full plan's workspace and promoted rich,

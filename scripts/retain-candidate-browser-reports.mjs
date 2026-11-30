@@ -9,6 +9,7 @@ import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {richBrowserDiscoveryPath,usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath,usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
+import {installedGenerationPlaywrightReport} from "./record-installed-generation-memory.mjs";
 
 const sharedDirectory="target/shared-browser-results";
 const maximumFileBytes=8*1024*1024;
@@ -56,6 +57,7 @@ function failureReportPaths(root,failure){
  if(rich)return [check.env.PLAYWRIGHT_JSON_OUTPUT_FILE,...(usesRichBrowserDiscovery(root)?[richBrowserDiscoveryPath(rich[1])]:[])];
  if(stage==="default-package-release-matrix"&&usesDefaultReleaseBrowserEvidence(root))return defaultReleaseBrowserChecks.map(defaultReleaseBrowserPath);
  if(stage==="installed-application-network-matrix")return ["target/shared-application-browser-playwright.json"];
+ if(stage==="installed-generation-memory")return [installedGenerationPlaywrightReport];
  if(stage!=="shared-browser-matrix")return [];
  const specs=readdirSync(join(root,"experiments/shared-browser"),{withFileTypes:true})
   .filter(entry=>entry.isFile()&&/^[a-z0-9-]+\.spec\.mjs$/.test(entry.name))
