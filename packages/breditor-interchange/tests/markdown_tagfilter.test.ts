@@ -36,6 +36,23 @@ describe("Markdown import applies the GFM tagfilter to raw HTML",()=>{
    expect(blocks(value),tag).toEqual(["next"]);expect(value.ok&&value.losses.map(l=>l.code),tag).toContain(code);
   }
  });
+ it("filters what follows a raw block's own close tag on its last line",()=>{
+  // The block ends on the `</script>` line, so `<title>` after it is in the same HTML block.
+  for(const tag of ["script","style","textarea"])
+   expect(blocks(staging().importMarkdown(`<${tag}></${tag}><title>\n\nnext **b**\n`)),tag).toEqual(["<title>","next b"]);
+  // `</script >` closes the HTML element but not the CommonMark block (it needs exactly `</script>`),
+  // so `next` is still raw HTML in that block: filtered text, not swallowed.
+  expect(blocks(staging().importMarkdown("<script>\nx\n</script ><xmp>\n\nnext\n"))).toEqual(["<xmp> next"]);
+  expect(blocks(staging().importMarkdown("<SCRIPT>x</Script>y <iframe>\n\nnext\n"))).toEqual(["y <iframe>","next"]);
+ });
+ it("closes a raw block CommonMark ends before its own close tag",()=>{
+  // CommonMark ends a start-condition-1 block at any of `</script>`, `</pre>`, `</style>`, `</textarea>`,
+  // and a list item ends its block early: the element is closed so it cannot swallow later blocks.
+  expect(blocks(staging().importMarkdown("<script>\nx\n</style>\n\nnext\n"))).toEqual(["next"]);
+  expect(blocks(staging().importMarkdown("- <style>\n  x\n\nnext\n"))).toEqual(["","next"]);
+  // An unclosed block running to the end of the source still drops its content, as before.
+  expect(blocks(staging().importMarkdown("before\n\n<style\n  type=\"text/css\">\n\nfoo\n"))).toEqual(["before"]);
+ });
  it("does not touch other tags, code or longer names",()=>{
   expect(blocks(staging().importMarkdown("a <em>b</em> `<style>` <titles> <stylex> c\n"))).toEqual(["a b <style> c"]);
  });
