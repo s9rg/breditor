@@ -421,6 +421,15 @@ IndexedDB and a Rust relay with peers in separate browser contexts. The tests
 check byte-exact journal recovery, focus inside the replacement editor, relay
 replacement, one acknowledged prefix after reconnect, and selective Undo/Redo.
 With a zero restart budget, they check that the writer lease is released and
-the same journal can reopen after discarding the failed host. Coverage for
-fault injection in the shared document and search startup profiles and during
-the native owner's `free()` remains open.
+the same journal can reopen after discarding the failed host.
+
+The [installed shared startup matrix](../experiments/editor-browser/shared-crash-profiles.spec.mjs)
+covers `openSharedDocumentEditor`, `openSharedSearchEditor` and
+`openSharedDocumentSearchEditor` in Chromium, Firefox and WebKit. It injects
+Wasm traps during trusted typing and at the old native owner's `free()`
+boundary. The replacement writer restores the exact IndexedDB journal and
+retains focus, the range and search policy, and selective Undo/Redo across
+reconnect and a clean reopen. Two browser writers exchange frames through a
+host-owned adapter that reconnects in `onRestarted`. These tests and the
+installed local watchdog tests enforce the same [strict CSP](CONTENT_SECURITY_POLICY.md)
+and check for zero policy violations.

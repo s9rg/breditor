@@ -2,9 +2,10 @@
 
 Status: tested guidance for the unpublished `0.3.0-alpha.22` editor packages
 (`@breditor/editor`, `@breditor/collaboration`, `@breditor/experimental-rich-content`,
-`@breditor/interchange`, `@breditor/browser`). It covers the editor and its Wasm runtimes.
-It does not cover the crash-restart watchdog, a network relay origin you operate, or
-pages your application adds around the editor.
+`@breditor/interchange`, `@breditor/browser`). It covers the editor, its Wasm
+runtimes, and the installed watchdog fixtures described below. Configure the
+policy for your own application pages and relay origin using the requirements
+for the features you enable.
 
 ## The strict policy
 
@@ -199,6 +200,13 @@ because they change the cascade and shadow-root placement of the existing `<styl
 elements.
 
 ## What the gate proves
+
+The installed SDK browser suite also uses the strict header for the local
+[watchdog fixture](../experiments/editor-browser/crash-recovery.spec.mjs) and
+the [shared watchdog profiles](../experiments/editor-browser/shared-crash-profiles.spec.mjs).
+Chromium, Firefox and WebKit exercise IndexedDB recovery under the enforced
+header and assert that no policy violations occur. The shared fixtures deliver
+frames between browser writers through a host-owned adapter.
 
 `npm run test:csp` (also the `csp-test-types`, `csp-runtimes`, `csp-build` and `csp-matrix`
 checks of `scripts/verify-release.mjs`, which the candidate qualification workflow runs) builds
