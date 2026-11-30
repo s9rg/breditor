@@ -46,7 +46,8 @@ import {createDocumentSourceHost} from "./source_view_host.js";
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
-import {applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
+import type {FormatLiteral} from "./commands.js";
+import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -89,13 +90,17 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
-  * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). Every format literal an `execute` command
-  * carries is admitted before it is queued: an adjusted value (clamped, snapped, nearest palette colour,
-  * default family) is rewritten and reported through `onValuePolicy`; a rejected value throws
-  * `StandardInlineValueRejectedError` and nothing is applied. Validated (strictly) at mount.
+  * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
+  * - `execute`: every standard value a command **introduces** (not already present in the document or at the
+  *   caret) is admitted before queueing. An adjusted value (clamped, snapped, nearest palette colour, default
+  *   family) is rewritten; a rejected one throws `StandardInlineValueRejectedError` and nothing is applied.
+  * - Paste and drop: every native rich fragment, including fragments converted by `clipboardInterchange` from
+  *   HTML or Markdown and the `application/x-breditor-rich+json` type any page can write, is admitted run by run;
+  *   adjusted values are rewritten and rejected formats dropped.
+  * Notices go to `onValuePolicy` after the edit is applied.
   */
- standardInlineValuePolicy?:StandardInlineValuePolicyV1;
- /** Aggregated `style-approximation` notices for API values the policy adjusted. */
+ valuePolicy?:StandardInlineValuePolicyV1;
+ /** Per-value `style-approximation`/`unsupported-style` notices (kind, source value, admitted value) for an applied edit. */
  onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
 }
 export type RichDocumentEditorOptions=Omit<RichEditorOptions<"document-v1">,"core"|"selectionEditing"|"rangeEditing">&{core:RichDocumentCoreEditor;selectionEditing:"document-v1";rangeEditing?:"general-v1"};
@@ -135,7 +140,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
   if((options.core.selectionPolicy?.()??"original")!==policy)throw Error("DOM selection policy must match its explicitly selected native owner");
   this.#selectionPolicy=policy as P;this.#document=policy==="document-v1"?requireDocumentBrowserCore(options.core):undefined;
-  this.#valuePolicy=options.standardInlineValuePolicy===undefined?null:createStandardInlineValuePolicyV1(options.standardInlineValuePolicy);
+  this.#valuePolicy=options.valuePolicy===undefined?null:createStandardInlineValuePolicyV1(options.valuePolicy);
   if(options.onValuePolicy!==undefined&&typeof options.onValuePolicy!=="function")throw new TypeError("onValuePolicy must be a function");
   this.#interchange=requireClipboardInterchange(options.clipboardInterchange,options.core);
   const markdownPaste=requireMarkdownPaste(options.markdownPaste,this.#interchange,options.markdownPasteNotice);
@@ -310,8 +315,20 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Commands prepared by asynchronous hosts should pass their observed revision. */
  execute(command:RichCommand,focus=true,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   if(isDocumentIntent(command))throw Error("Use the named document-selection DOM methods, not the original execute protocol");
-  return this.#executeIntent(command,focus,expectedRevision);
+  if(!this.#valuePolicy)return this.#executeIntent(command,focus,expectedRevision);
+  // Only values the command introduces are admitted; values already in the document or at the caret pass.
+  const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#existingValues());
+  return this.#executeIntent(guarded.command,focus,expectedRevision,guarded.notices.length?()=>this.#valuePolicyNotices(guarded.notices):undefined);
  }
+ /** `kind:value` keys of every standard literal in the current document and the caret formats. */
+ #existingValues():ReadonlySet<string>{
+  const keys=new Set<string>(),add=(formats:readonly FormatLiteral[]|undefined)=>{for(const f of formats??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}};
+  const walk=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>256)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])walk(child as typeof node,depth+1);};
+  walk(this.#model.root as never,0);
+  try{add(this.#options.core.caretFormats?.());}catch{/* no caret format read: document values only */}
+  return keys;
+ }
+ #valuePolicyNotices(notices:readonly StandardInlineValueNotice[]):void{if(!notices.length||this.#disposed)return;try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
  /** Explicit extended scope entry point; original execute remains closed. */
  selectDocument(this:RichDomEditor<"document-v1">,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   return this.#executeIntent({kind:"selectDocument"},true,expectedRevision);
@@ -336,10 +353,6 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#live();
   if((this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Read notifications cannot publish reentrantly");
   if(this.#queue.length>=128)throw Error("Rich editor command queue is full");
-  // The host value policy admits every carried format literal before anything is queued.
-  let notices:readonly StandardInlineValueNotice[]=[];
-  if(this.#valuePolicy&&!isDocumentIntent(command)){const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command);command=guarded.command;notices=guarded.notices;}
-  if(notices.length){try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
   // Validate layout before the queue's detached JSON snapshot can turn nonfinite values into Clear.
   const intent=command.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command;
   this.#queue.push({command:JSON.parse(JSON.stringify(intent)) as RichCommand|DocumentIntent,revision:expectedRevision,focus,accepted});
@@ -685,6 +698,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
   this.#sync();const model=this.#model,revision=model.view.revision,selection=model.view.selection,context={...this.#context(),model};
   let input=read(selection?.kind==="grid");
+  // The host value policy admits every native fragment, whatever produced it (native MIME type, HTML, Markdown).
+  let policyNotices:readonly StandardInlineValueNotice[]=[];
+  if(this.#valuePolicy&&input.fragment){const admitted=admitStandardInlineClipboard(this.#valuePolicy,input.fragment);input={...input,fragment:admitted.clipboardJson};policyNotices=admitted.notices;}
   // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
   if(input.markdownPaste&&selection?.kind==="text"&&(model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy?.()===true&&this.#options.core.projectClipboardText!(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const clipboard=input.fragment;
@@ -700,7 +716,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    }else command={kind:"pasteFlowClipboard",data:{clipboardJson:clipboard,allocation,position:positionAfter(context)}};
   }else {const plain=input.plain;if(!plain)return;command=this.#general&&selection?.kind==="text"?{kind:"replaceGeneralRangePlainText",data:{selection,text:plain,prefix:this.#allocate("range")}}:isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsAtomEditing?.()===true&&selectedFlowAtom(model)?{kind:"replaceAtomPlainText",data:{paragraph:this.#allocate("p"),text:plain}}:{kind:"insertPlainText",text:plain};}
   const detected=input;
-  this.#executeIntent(command,true,revision,display=>{this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
+  this.#executeIntent(command,true,revision,display=>{this.#valuePolicyNotices(policyNotices);this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
  }
  /** One native Undo of the accepted conversion, then one literal paste at the restored selection. */
  #undoMarkdownPaste(revision:string,plain:string):boolean {
