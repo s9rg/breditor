@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import {chromiumImeSpec} from "../browser-spec-scope.mjs";
 import {validatePlaywrightCaseInventory} from "./playwright-case-inventory.mjs";
 
 export function sharedBrowserBatchProjects(run,files,configuredProjects){
- if(!run.projects.includes("webkit*"))return new Map(files.map(file=>[file,run.projects]));
+ if(!run.projects.includes("webkit*"))return new Map(files.map(file=>[file,file===chromiumImeSpec?["chromium"]:run.projects]));
  return new Map(run.specs.map(file=>{
   const names=configuredProjects.filter(project=>/^webkit-[1-9][0-9]*$/u.test(project.name)&&
    project.testMatch?.includes(`**/${file}`)).map(project=>project.name);

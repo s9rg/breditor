@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
+import {chromiumImeSpec} from "./browser-spec-scope.mjs";
 import {sharedBrowserBatchProjects,validateSharedBrowserDiscovery,validateSharedBrowserReport} from "./candidate-release/shared-browser-report.mjs";
-import {sharedBrowserRuns} from "./shared-browser-runs.mjs";
+import {sharedBrowserRuns,sharedBrowserWebKitGroups} from "./shared-browser-runs.mjs";
 
 const files=["editing.spec.mjs","relay.spec.mjs"];
 const runs=sharedBrowserRuns(files,files);
@@ -25,6 +26,21 @@ test("shared qualification binds executed cases to every planned file and exact 
  validateSharedBrowserReport(report(webkit),webkit);
  assert.throws(()=>sharedBrowserBatchProjects(runs[2],files,[projects[1],{...projects[1],name:"webkit-3"}]),/one WebKit project/);
  assert.throws(()=>validateSharedBrowserReport(report(new Map([[files[1],["webkit-1"]]])),webkit),/wrong project set/);
+});
+
+test("the IME suite runs only in Chromium while ordinary shared specs keep all engines",()=>{
+ const scopedFiles=[...files,chromiumImeSpec];
+ const [primary,...webkit]=sharedBrowserRuns(scopedFiles,scopedFiles);
+ assert.deepEqual(webkit.map(run=>run.specs[0]),files);
+ assert.deepEqual(sharedBrowserWebKitGroups(scopedFiles).flatMap(group=>group.testMatch),files.map(file=>`**/${file}`));
+ const expected=sharedBrowserBatchProjects(primary,scopedFiles,projects);
+ assert.deepEqual(expected.get(chromiumImeSpec),["chromium"]);
+ for(const file of files)assert.deepEqual(expected.get(file),["chromium","firefox"]);
+ validateSharedBrowserReport(report(expected),expected);
+ expected.delete(chromiumImeSpec);
+ const omitted=report(expected);
+ assert.throws(()=>validateSharedBrowserReport(omitted,sharedBrowserBatchProjects(primary,scopedFiles,projects)),
+  /omitted a planned spec file/);
 });
 
 test("successful summary counters do not conceal omitted files, missing projects or failing results",()=>{

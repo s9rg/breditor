@@ -1,14 +1,8 @@
 import {test,expect} from "@playwright/test";
-import {readFileSync} from "node:fs";
-import {stripTypeScriptTypes} from "node:module";
-
-// The data-only entry has no runtime imports. Compile it independently so the
-// rich-browser profile can run from a clean checkout without building the editor SDK.
-const source=readFileSync(new URL("../../packages/breditor-editor/src/emoji_data.ts",import.meta.url),"utf8");
-const data=stripTypeScriptTypes(source);
+import {emojiDataModule} from "./emoji-data-fixture.mjs";
 const code={type:"breditor-inline/code",properties:{}};
 test.beforeEach(async({page})=>{
- await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:data}));
+ await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:emojiDataModule}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async code=>{
   const api=await import("/rich.js"),{emojiDatasetEn}=await import("/emoji-data.js");

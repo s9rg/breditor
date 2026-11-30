@@ -48,6 +48,7 @@ mod rich_selection_mapping;
 mod rich_text_mapping;
 pub mod root_set;
 mod ruby_v1;
+pub(crate) mod safe_link_href;
 mod search;
 mod selection_coverage;
 mod selection_format_change;
@@ -163,8 +164,8 @@ pub use ruby_v1::{
 pub use search::{
     RICH_SEARCH_MAX_ENGINE_BYTES, RICH_SEARCH_MAX_INSERTED_BYTES, RICH_SEARCH_MAX_MATCHES,
     RICH_SEARCH_MAX_PATTERN_BYTES, RICH_SEARCH_MAX_REPLACEMENT_BYTES, RICH_SEARCH_MAX_TEXT_BYTES,
-    RICH_SEARCH_MAX_VISITED_NODES, RichSearchDirection, RichSearchError, RichSearchMatch,
-    RichSearchMode, RichSearchPreview, RichSearchQuery, RichSearchReplacePlan,
+    RICH_SEARCH_MAX_VISITED_NODES, RichSearchDirection, RichSearchEquivalence, RichSearchError,
+    RichSearchMatch, RichSearchMode, RichSearchPreview, RichSearchQuery, RichSearchReplacePlan,
     RichSearchReplacement, RichSearchReplacementMode, RichSearchResults, RichSearchTextEdit,
     RichSearchTextReplacement, find_rich_text, plan_rich_search_replace_all,
     plan_rich_search_replace_one,

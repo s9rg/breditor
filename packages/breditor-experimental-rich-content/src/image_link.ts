@@ -86,7 +86,7 @@ export function imageLinkControls(core:ImageLinkReader):readonly ImageLinkContro
    const current=imageLinkOf(node);
    if(!input){if(!current)throw Error("Enter an image link URL, or use Remove image link");}
    const href=input?canonicalImageLinkHref(input):current!.href;
-   if(href===null)throw Error("Enter an absolute HTTP(S) URL without credentials or whitespace");
+   if(href===null)throw Error("Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
    const newWindow=target==="new";
    if(current&&current.href===href&&current.newWindow===newWindow)return null;
    const imageId=String(property(node,"image-id"));

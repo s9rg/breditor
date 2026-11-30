@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {describe,expect,it} from "vitest";
-import {renderStaticDocument,renderStaticDocumentWithReport,staticImageUrl,StaticDocumentError,staticInlineCatalogV1,staticInlineRecipesV1} from "../src/static_document.js";
+import {readFileSync} from "node:fs";
+import {renderStaticDocument,renderStaticDocumentWithReport,staticImageUrl,staticSafeHref,StaticDocumentError,staticInlineCatalogV1,staticInlineRecipesV1} from "../src/static_document.js";
 import {el,envelope,f,fullDocument,link,merge,p,table,text,type Json} from "./static_document_fixture.js";
 
 const render=(children:Json[],options={})=>renderStaticDocument(envelope(children),{fragment:true,...options});
@@ -95,6 +96,23 @@ describe("static document renderer (Node, no DOM, no Wasm)",()=>{
   const html=render([p("x",[text("t",[link('https://example.com/"><script>alert(1)</script>')])])]);
   expect(html).toContain('href="https://example.com/%22%3E%3Cscript%3Ealert(1)%3C/script%3E"');noActiveMarkup(html);
   expect(render([p("x",[text("t",[link("HTTPS://Example.COM")])])])).toContain('href="https://example.com/"');
+ });
+
+ it("renders every row of the shared link URL policy table exactly (docs/LINK_URL_POLICY.md)",()=>{
+  const cases:{input:string;admitted:string|null;note:string}[]=JSON.parse(readFileSync(new URL("../../../crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json",import.meta.url),"utf8")).cases;
+  expect(cases.length).toBeGreaterThan(60);
+  const attribute=(value:string)=>value.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  for(const row of cases){
+   expect(staticSafeHref(row.input),row.note).toBe(row.admitted??undefined);
+   if(row.input==="")continue;
+   // The link format's declared href domain is 1-2,048 UTF-8 bytes; longer stored values fail document admission.
+   if(new TextEncoder().encode(row.input).length>2048){expect(()=>render([p("x",[text("t",[link(row.input)])])]),row.note).toThrow(StaticDocumentError);continue;}
+   const html=render([p("x",[text("t",[link(row.input)])])]);
+   // `#name` in the bookmark grammar is the separate typed internal-link path: never a URL href unless it resolves.
+   if(/^#[A-Za-z][A-Za-z0-9_-]*$/.test(row.input)){expect(html,row.note).toContain(`data-rich-internal-link="${row.input.slice(1)}" data-rich-link-broken=""`);expect(html).not.toContain("href=");continue;}
+   expect(html,row.note).toBe(row.admitted===null?'<p data-rich-block="x" data-rich-text="x"><a data-rich-format="breditor-inline/link" class="breditor-link">t</a></p>':
+    `<p data-rich-block="x" data-rich-text="x"><a data-rich-format="breditor-inline/link" class="breditor-link" href="${attribute(row.admitted)}">t</a></p>`);
+  }
  });
 
  it("admits image URLs only through the static image policy",()=>{

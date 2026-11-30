@@ -4,9 +4,10 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {test} from "node:test";
+import {chromiumImeSpec} from "./browser-spec-scope.mjs";
 import {fileEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
-import {richBrowserCaseReport,richBrowserRunner,validateRichBrowserReport} from "./candidate-release/rich-browser-report.mjs";
+import {richBrowserCaseReport,richBrowserFiles,richBrowserRunner,validateRichBrowserReport} from "./candidate-release/rich-browser-report.mjs";
 import {candidateCoverage} from "./check-candidate-coverage.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 
@@ -41,6 +42,16 @@ test("rich browser evidence covers all candidate entry specs with one passing re
   const modified=report("webkit");replace(modified);
   assert.throws(()=>validateRichBrowserReport(modified,"webkit",files),message);
  }
+});
+
+test("the rich IME spec belongs only to Chromium in retained coverage",t=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-rich-browser-spec-scope-"));
+ t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const directory=join(root,"experiments","rich-browser");
+ mkdirSync(directory,{recursive:true});
+ for(const file of [...files,chromiumImeSpec])writeFileSync(join(directory,file),"");
+ assert.deepEqual(richBrowserFiles(root,"chromium").sort(),[...files,chromiumImeSpec].sort());
+ for(const engine of ["firefox","webkit"])assert.deepEqual(richBrowserFiles(root,engine).sort(),[...files].sort());
 });
 
 test("every discovered rich case executes in its original file and bounded browser project",()=>{
