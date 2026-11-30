@@ -66,6 +66,13 @@ describe("candidate rich V4 image-link interchange",()=>{
   const missing=adapter.exportHtml(doc([imageNode({"image-href":"https://example.com/"},false,"missing")]));if(!missing.ok)throw Error(missing.error);
   expect(missing.value).toBe('<p style="white-space:pre-wrap"><a href="https://example.com/">Chart</a></p>');
   expect(adapter.exportHtml(doc([imageNode({"image-href":"javascript:alert(1)"})]))).toMatchObject({ok:false,error:"native-admission"});
+  // A stored target admitted by the frozen document subset but not real punycode still exports, inert.
+  for(const href of ["https://xn--a.com/","https://xn--abc-.com/"]){
+   const stored=adapter.exportHtml(doc([imageNode({"image-href":href})]));if(!stored.ok)throw Error(stored.error);
+   expect(stored.value).not.toContain("<a ");expect(codes(stored)["unsafe-link"]).toBe(1);
+   const markdown=adapter.exportMarkdown(doc([imageNode({"image-href":href})]));if(!markdown.ok)throw Error(markdown.error);
+   expect(markdown.value).not.toContain("xn--");expect(codes(markdown)["unsafe-link"]).toBe(1);
+  }
  });
  it("exports [![alt](src)](href) Markdown that reimports to the same link, else HTML",()=>{
   const adapter=staging(true),markdown=adapter.exportMarkdown(doc([imageNode({"image-href":"https://example.com/x"})]));if(!markdown.ok)throw Error(markdown.error);

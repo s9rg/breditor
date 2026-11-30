@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {readFileSync} from "node:fs";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
-import {canonicalSafeLinkHrefV1,isSafeLinkHrefV1} from "../src/safe_link_href.js";
+import {canonicalSafeLinkHrefV1,isNewSafeLinkHrefV1,isSafeLinkHrefV1} from "../src/safe_link_href.js";
 import {safeUrl} from "../src/safe_url.js";
 import {isImageLinkHrefV1} from "../src/image_link_href.js";
 import {autolinkCandidate} from "../src/autolink.js";
@@ -10,7 +10,7 @@ import {importDocx} from "../src/docx_import.js";
 import {rootOf,stagingOwner} from "./docx_import_support.js";
 
 /** The shared table owned by Rust `rich_content/safe_link_href.rs`; every consumer path runs it. */
-interface Case {readonly group:string;readonly input:string;readonly html?:string;readonly admitted:string|null;readonly autolink:string|null;readonly note:string}
+interface Case {readonly group:string;readonly input:string;readonly html?:string;readonly admitted:string|null;readonly stored?:boolean;readonly autolink:string|null;readonly note:string}
 const CASES:readonly Case[]=JSON.parse(readFileSync(new URL("../../../crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json",import.meta.url),"utf8")).cases;
 const label=(row:Case)=>`${row.group}: ${row.note} ${JSON.stringify(row.input).slice(0,80)}`;
 const escapeAttribute=(value:string)=>value.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -42,8 +42,9 @@ describe("one link URL policy across interchange paths",()=>{
   for(const row of CASES){
    expect(canonicalSafeLinkHrefV1(row.input),label(row)).toBe(row.admitted);
    expect(safeUrl(row.input),label(row)).toBe(row.admitted);
-   expect(isSafeLinkHrefV1(row.input),label(row)).toBe(row.admitted===row.input);
-   expect(isImageLinkHrefV1(row.input),label(row)).toBe(row.admitted===row.input);
+   expect(isNewSafeLinkHrefV1(row.input),label(row)).toBe(row.admitted===row.input);
+   expect(isSafeLinkHrefV1(row.input),label(row)).toBe(row.stored??row.admitted===row.input);
+   expect(isImageLinkHrefV1(row.input),label(row)).toBe(row.stored??row.admitted===row.input);
   }
  });
  it("autolink: Markdown autolink candidates match Rust typed autolink row for row",()=>{
@@ -61,10 +62,12 @@ describe("one link URL policy across interchange paths",()=>{
    if(row.admitted===null&&value.ok)expect(value.losses.map(l=>l.code),label(row)).toContain("unsafe-link");
   }
  });
- it("Markdown import: link destinations keep exactly the admitted href (no IDN or percent repair)",()=>{
+ it("Markdown import: link destinations keep exactly the admitted href (no Unicode-host conversion)",()=>{
   for(const row of CASES){
    // `<…>` destinations cannot contain angle brackets, line breaks or (unescaped) backslashes or entities.
-   if(/[<>\r\n\\&\u0000]/.test(row.input)||row.input==="")continue;
+   // CommonMark percent-encodes spaces, controls and a stray `%` inside a destination (markdown-it
+   // normalizeLink is kept for GFM conformance), so those rows are Markdown-specific; the HTML paths cover them.
+   if(/[<>\\&\p{White_Space}\p{Cc}\p{Cf}]|%(?![0-9A-Fa-f]{2})/u.test(row.input)||row.input==="")continue;
    expect(hrefs(staging().importMarkdown(`[x](<${row.input}>)`)),label(row)).toEqual(row.admitted===null?[]:[row.admitted]);
   }
  });

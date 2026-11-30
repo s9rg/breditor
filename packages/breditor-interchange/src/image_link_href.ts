@@ -5,12 +5,17 @@
  * mirrors Rust `rich_content/safe_link_href.rs` (the Rust owner remains authoritative). See
  * `docs/LINK_URL_POLICY.md`.
  */
-import {isSafeLinkHrefV1,MAX_SAFE_LINK_HREF_V1_BYTES} from "./safe_link_href.js";
+import {isNewSafeLinkHrefV1,isSafeLinkHrefV1,MAX_SAFE_LINK_HREF_V1_BYTES} from "./safe_link_href.js";
 export const MAX_IMAGE_LINK_HREF_V1_BYTES = MAX_SAFE_LINK_HREF_V1_BYTES;
 export const imageHrefProperty = "breditor/image-href";
 export const imageLinkNewWindowProperty = "breditor/image-link-new-window";
 
-/** Whether `value` is an admitted canonical link target (the exact Rust subset). */
+/** Whether `value` is an admitted stored link target (the frozen Rust document-admission subset). */
 export function isImageLinkHrefV1(value: unknown): value is string {
   return isSafeLinkHrefV1(value);
+}
+
+/** Whether a stored target may be emitted as a link: new-input admission (real punycode too). */
+export function isEmittableImageLinkHrefV1(value: unknown): value is string {
+  return isNewSafeLinkHrefV1(value);
 }

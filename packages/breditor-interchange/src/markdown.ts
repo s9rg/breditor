@@ -115,9 +115,11 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
   md.validateLink=()=>true;
-  // ... and see exactly what the author wrote: no percent-encoding or Unicode-host-to-punycode repair,
-  // so Markdown admits the same destinations as every other path (docs/LINK_URL_POLICY.md).
-  md.normalizeLink=url=>url;
+  // ... keeping CommonMark's percent-encoding of destinations, but never markdown-it's Unicode-host →
+  // punycode conversion: a destination whose authority has a non-ASCII character reaches the policy
+  // unchanged, so a Unicode host is rejected here as on every other path (docs/LINK_URL_POLICY.md).
+  const normalizeLink=md.normalizeLink.bind(md);
+  md.normalizeLink=url=>/^(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^/?#]*[^\x00-\x7f]/u.test(url)?url:normalizeLink(url);
   const seen=new WeakSet<object>();let count=0;
   const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)fail("resource-limit");}return token;};
   const Block=md.block.State,Inline=md.inline.State;
@@ -305,7 +307,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       const alt=property(n,"alt-text");
       if(n.children.length||Object.keys(n.properties).some(k=>!imageKeys.has(k))||typeof alt!=="string"||property(n,"decorative")!==(alt==="")||alt!==""&&!alt.trim())return fallback();
       const src=new HtmlExport(new Budget(),options).imageUrl(n);if(!src)return fallback();
-      const link=imageLink(n),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
+      const link=imageLink(n,b),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
       return imageRoundTrips(markdown,src,alt,link?.href)?markdown:fallback();
     }
     return fallback();
