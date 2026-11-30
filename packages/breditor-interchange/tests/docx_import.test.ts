@@ -171,14 +171,53 @@ describe("DOCX import policies and losses",()=>{
   });
 });
 
+describe("DOCX import nested tables",()=>{
+  const tc=(content:string,tcPr="")=>`<w:tc>${tcPr?`<w:tcPr>${tcPr}</w:tcPr>`:""}${content}</w:tc>`;
+  const tbl=(rows:string[][],cols:number)=>`<w:tbl><w:tblGrid>${"<w:gridCol w:w=\"1500\"/>".repeat(cols)}</w:tblGrid>${rows.map(r=>`<w:tr>${r.join("")}</w:tr>`).join("")}</w:tbl>`;
+  const P=(text:string)=>para(run(text));
+  const cellBlocks=(cell:any)=>cell.children.map((b:any)=>[b.type.slice(9),texts(b).join("")]);
+  const nested=(text:string)=>tbl([[tc(P(`${text}1`)),tc(P(`${text}2`))],[tc(P(`${text}3`)),tc(P(`${text}4`))]],2);
+  it("flattens a table inside a cell into the cell's blocks in row-major order",async()=>{
+    const staging=stagingOwner();
+    const result=await importDocx(staging.owner,docx({body:tbl([[tc(P("before")+nested("i")+P("after")),tc(P("plain"))]],2)}));
+    const table=rootOf(result).children[0];
+    expect(table.type).toBe("breditor/table");
+    expect(cellBlocks(table.children[0].children[0])).toEqual([["paragraph","before"],["paragraph","i1"],["paragraph","i2"],["paragraph","i3"],["paragraph","i4"],["paragraph","after"]]);
+    expect(cellBlocks(table.children[0].children[1])).toEqual([["paragraph","plain"]]);
+    expect(lossMap(result)).toEqual({"nested-table":1});expect(staging.calls).toBe(1);
+  });
+  it("flattens recursively, reporting each flattened table",async()=>{
+    const level3=nested("c"),level2=tbl([[tc(P("b1")+level3),tc(P("b2"))]],2);
+    const result=await importDocx(stagingOwner().owner,docx({body:tbl([[tc(level2)]],1)}));
+    const root=rootOf(result);
+    expect(root.children.map((c:any)=>c.type)).toEqual(["breditor/table"]);
+    expect(texts(root)).toEqual(["b1","c1","c2","c3","c4","b2"]);
+    expect(JSON.stringify(root.children[0].children[0].children[0].children)).not.toContain("breditor/table");
+    expect(lossMap(result)).toEqual({"nested-table":2});
+  });
+  it("flattens a nested table inside a merged outer cell and inside merged inner cells",async()=>{
+    // Outer: a 2×2 cell merged across both columns and rows; the inner table has a vertical merge.
+    const inner=tbl([[tc(P("m"),'<w:vMerge w:val="restart"/>'),tc(P("x"))],[tc(para(""),"<w:vMerge/>"),tc(P("y"))]],2);
+    const body=tbl([[tc(P("top")+inner,'<w:gridSpan w:val="2"/><w:vMerge w:val="restart"/>')],[tc(para(""),'<w:gridSpan w:val="2"/><w:vMerge/>')],[tc(P("a")),tc(P("b"))]],2);
+    const result=await importDocx(stagingOwner().owner,docx({body}));
+    const table=rootOf(result).children[0];
+    expect(semantic(table).props["breditor/merges"]).toEqual([[0,1,0,1]]);
+    expect(cellBlocks(table.children[0].children[0])).toEqual([["paragraph","top"],["paragraph","m"],["paragraph","x"],["paragraph","y"]]);
+    expect(lossMap(result)).toEqual({"nested-table":1});
+  });
+  it("bounds nesting depth",async()=>{
+    let body=P("core");for(let i=0;i<60;i++)body=tbl([[tc(body)]],1);
+    expect(await importDocx(stagingOwner().owner,docx({body}))).toMatchObject({ok:false,error:"resource-limit"});
+  });
+});
+
 describe("DOCX import refusals and bounds",()=>{
   const fail=async(source:Uint8Array,error:string,owner=stagingOwner())=>{const result=await importDocx(owner.owner,source);expect(result).toMatchObject({ok:false,error});expect(owner.calls).toBe(0);};
-  it("refuses non-DOCX input, DTDs, strict OOXML and nested tables before native admission",async()=>{
+  it("refuses non-DOCX input and DTDs before native admission",async()=>{
     await fail(utf8("not a zip"),"invalid-source");
     await fail(buildZip([{name:"a.txt",data:utf8("x")}]),"invalid-source");
     const replaced=buildZip([{name:"[Content_Types].xml",data:utf8('<?xml version="1.0"?><!DOCTYPE t [<!ENTITY x SYSTEM "file:///etc/passwd">]><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')}]);
     await fail(replaced,"unsupported-content");
-    await fail(docx({body:`<w:tbl><w:tr><w:tc><w:tbl><w:tr><w:tc>${para(run("inner"))}</w:tc></w:tr></w:tbl></w:tc></w:tr></w:tbl>`}),"unsupported-content");
   });
   it("refuses a strict-namespace main part",async()=>{
     // Rebuild with the strict WordprocessingML namespace on the root element.

@@ -17,7 +17,7 @@ import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,ty
 
 const W=NS.w;
 /** Interchange/DOCX-export codes plus import-only codes for review state and page furniture. */
-export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout";
+export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout"|"nested-table";
 export interface DocxImportLoss {readonly code:DocxImportLossCode;readonly count:number;readonly effect:"loss"}
 export class ImportLosses {
   #map=new Map<DocxImportLossCode,number>();
@@ -97,7 +97,7 @@ export class DocxConverter {
   #pendingBookmarks:string[]=[];
   /** Bookmark candidates per native text block, internal link literals by raw anchor. */
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
-  #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();
+  #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();#nesting=0;
   #baseline:RunProps;#basePPr:ParagraphProps;#docLang:string|undefined;
   constructor(readonly b:Budget,readonly options:ConvertOptions){
     const s=options.styles,normal=s.defaultParagraph;
@@ -121,7 +121,7 @@ export class DocxConverter {
     for(const node of nodes){
       if(node.ns===W)switch(node.local){
         case "p":items.push(...this.#paragraph(node,inTable));continue;
-        case "tbl":items.push(this.#table(node,inTable));continue;
+        case "tbl":if(inTable)items.push(...this.#flattenTable(node));else items.push(this.#table(node));continue;
         case "sdt":items.push(...this.#flow(elements(child(node,W,"sdtContent")),inTable));continue;
         case "customXml":case "smartTag":items.push(...this.#flow(elements(node),inTable));continue;
         case "ins":case "moveTo":if(this.#tracked(true))items.push(...this.#flow(elements(node),inTable));continue;
@@ -492,15 +492,28 @@ export class DocxConverter {
   }
 
   // ---- tables --------------------------------------------------------------------------
-  #table(tbl:XmlElement,inTable:boolean):Item {
-    // docs/RICH_TABLES.md nested-table policy: the whole import is refused.
-    if(inTable)fail("unsupported-content");
-    const tblPr=child(tbl,W,"tblPr");
-    if(child(tblPr,W,"tblPrChange"))this.#tracked(true);
-    if(child(tblPr,W,"tblCaption"))this.losses.add("unsupported-attribute");
-    const indent=intAttr(child(tblPr,W,"tblInd"),"w")??0;
-    const gridCols=children(child(tbl,W,"tblGrid"),W,"gridCol").map(g=>intAttr(g,"w"));
-    // Rows, unwrapping content controls and applying tracked row insertions/deletions.
+  /**
+   * The native grammar has no nested tables (docs/RICH_TABLES.md). A table inside a table cell is
+   * replaced by its cells' blocks in row-major order inside the outer cell, recursively, and reported
+   * once per flattened table (`nested-table`). Covered merge cells without content add nothing.
+   * Nesting deeper than the interchange depth bound fails with `resource-limit`.
+   */
+  #flattenTable(tbl:XmlElement):Item[] {
+    if(++this.#nesting>limits.depth)fail("resource-limit");
+    this.losses.add("nested-table");
+    const items:Item[]=[];
+    for(const row of this.#rows(tbl))for(const tc of cellsOf(row)){
+      const tcPr=child(tc,W,"tcPr"),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
+      const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));
+      const covered=vMerge&&wAttr(vMerge,"val")!=="restart"||hMerge&&wAttr(hMerge,"val")!=="restart";
+      if(covered&&!hasContent(content))continue;
+      items.push(...this.#flow(content,true));
+    }
+    this.#nesting--;
+    return items;
+  }
+  /** Table rows, unwrapping content controls and applying tracked row insertions/deletions. */
+  #rows(tbl:XmlElement):XmlElement[] {
     const rows:XmlElement[]=[];
     const collectRows=(nodes:readonly XmlElement[])=>{for(const n of nodes){
       if(isEl(n,W,"tr")){
@@ -514,11 +527,19 @@ export class DocxConverter {
       else if(!isEl(n,W,"tblPr")&&!isEl(n,W,"tblGrid")&&!isEl(n,W,"bookmarkStart")&&!isEl(n,W,"bookmarkEnd")&&!isEl(n,W,"proofErr"))this.losses.add("unsupported-element");
     }};
     collectRows(elements(tbl));
+    return rows;
+  }
+  #table(tbl:XmlElement):Item {
+    const tblPr=child(tbl,W,"tblPr");
+    if(child(tblPr,W,"tblPrChange"))this.#tracked(true);
+    if(child(tblPr,W,"tblCaption"))this.losses.add("unsupported-attribute");
+    const indent=intAttr(child(tblPr,W,"tblInd"),"w")??0;
+    const gridCols=children(child(tbl,W,"tblGrid"),W,"gridCol").map(g=>intAttr(g,"w"));
+    const rows=this.#rows(tbl);
     if(rows.length>limits.rows)fail("resource-limit");
     interface Origin {r:number;c:number;rs:number;cs:number;content:XmlElement[];header:boolean}
     const grid:(Origin|undefined)[][]=rows.map(()=>[]);const origins:Origin[]=[];
     let headerRows=0,headerOpen=true,width=gridCols.length;
-    const cellsOf=(row:XmlElement):XmlElement[]=>elements(row).flatMap(n=>isEl(n,W,"tc")?[n]:isEl(n,W,"sdt")?elements(child(n,W,"sdtContent")).filter(x=>isEl(x,W,"tc")):isEl(n,W,"customXml")?elements(n).filter(x=>isEl(x,W,"tc")):[]);
     rows.forEach((row,r)=>{
       const trPr=child(row,W,"trPr"),header=onOff(child(trPr,W,"tblHeader"))===true;
       if(header&&headerOpen)headerRows++;else headerOpen=false;
@@ -746,6 +767,7 @@ const alignCodes:ReadonlyMap<string,number>=new Map([["left",1],["start",1],["ce
 const listStyles:ReadonlyMap<string,number>=new Map([["decimal",1],["lowerLetter",2],["upperLetter",3],["lowerRoman",4],["upperRoman",5]]);
 
 // --- helpers --------------------------------------------------------------------------------
+function cellsOf(row:XmlElement):XmlElement[]{return elements(row).flatMap(n=>isEl(n,W,"tc")?[n]:isEl(n,W,"sdt")?elements(child(n,W,"sdtContent")).filter(x=>isEl(x,W,"tc")):isEl(n,W,"customXml")?elements(n).filter(x=>isEl(x,W,"tc")):[]);}
 function emu(value:string|undefined):number|undefined{if(value===undefined||!/^\d{1,12}$/.test(value))return undefined;return Math.round(Number(value)/9525);}
 function sameFormats(a:readonly Literal[],b:readonly Literal[]):boolean{return a.length===b.length&&a.every((f,i)=>f===b[i]||JSON.stringify(f)===JSON.stringify(b[i]));}
 function hasContent(nodes:readonly XmlElement[]):boolean{return nodes.some(n=>textOf(n).trim()!==""||elementsDeep(n).some(e=>e.local==="drawing"||e.local==="pict"));}

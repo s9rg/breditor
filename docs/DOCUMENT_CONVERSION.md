@@ -287,7 +287,7 @@ other entry reaches it.
 | Track changes | `trackedChanges: "accept"` (default) keeps insertions and drops deletions. `"reject"` does the reverse, including rejected run and paragraph property changes and inserted or deleted table rows. `"refuse"` fails with `unsupported-content` before admission. Both kept forms report one `tracked-change` per revision. |
 | Comments, notes | Comments are reported (`comment`, one per comment id). Their ranges and references are removed, and `comments.xml` is not read. Footnote and endnote references are reported (`note`), and their text is not imported. Breditor has no comment or note import. |
 | Determinism | Identical bytes, options and host bindings give identical output. Identifiers come from the shared conversion budget in document order (`external-N`), and STORE and DEFLATE archives of the same parts give the same result. |
-| Nested tables | The [nested-table policy](RICH_TABLES.md#nested-table-policy) applies. A table inside a table cell rejects the whole import with `unsupported-content` before native admission. |
+| Nested tables | The native grammar has no nested tables ([nested-table policy](RICH_TABLES.md#nested-table-policy)). Nested tables are common in Word files, so DOCX import flattens them instead of rejecting the document. A table inside a table cell is replaced by its cells' blocks, in row-major order, inside the outer cell. This applies recursively, and each flattened table reports `nested-table` once. Covered cells of a merge (`vMerge`/`hMerge` continuations) add nothing unless they have content. Nesting deeper than the interchange depth bound (48) fails with `resource-limit`. |
 
 ### API
 
@@ -311,9 +311,9 @@ reports the matching capability. Otherwise the importer keeps the original conve
 reports the loss. Results are `{ok:true, value, losses}` or
 `{ok:false, error, losses}`, and `error` is one of `invalid-source` (not a ZIP or not a
 WordprocessingML package, malformed ZIP or XML, bad options), `resource-limit`
-(any bound), `unsupported-content` (DTD, encryption, ZIP64, multi-disk, unknown
-method, strict OOXML, nested table, refused tracked changes, missing
-`DecompressionStream`), `asset-policy` (`image` is not a function, or the
+(any bound, including table nesting deeper than 48), `unsupported-content` (DTD,
+encryption, ZIP64, multi-disk, unknown method, strict OOXML, refused tracked
+changes, missing `DecompressionStream`), `asset-policy` (`image` is not a function, or the
 callback threw or returned something other than a binding or `undefined`), `empty` or `native-admission`
 (no matching native interchange, or Rust refused the root).
 
@@ -335,7 +335,7 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | `Heading 1`–`Heading 9` (built-in style name or `HeadingN` id, through `w:basedOn`), or a paragraph/style outline level 0–8 | heading 1–6 | levels 7–9 → heading 6, `style-approximation` |
 | `Title` | heading 1 | `style-approximation` |
 | `w:b`, `w:i`, `w:u`, `w:strike`, `w:vertAlign` (direct, character style or non-semantic paragraph style) | strong, italic, underline, strike, subscript/superscript | non-single underline or `w:dstrike` → `style-approximation` |
-| Monospace font (Courier New exactly; Consolas, Menlo, Liberation Mono and others) or a code character style (`HTML Code`, `Source Text`, `Verbatim Char`) | inline code | approximate fonts → `style-approximation` |
+| Monospace font (Courier New exactly; Consolas, Menlo, Liberation Mono and others) or a code character style (`HTML Code`, `Source Text`, `Verbatim Char`) | inline code. The DOCX export writes both inline code and the native monospace font family as Courier New, so an exported `font-family: monospace` run comes back as inline code. | approximate fonts → `style-approximation` |
 | `w:color`, `w:shd` fill, `w:highlight` | text colour, background colour | unknown highlight name → `unsupported-style` |
 | `w:sz` (half-points) | text size, px = half-points ÷ 1.5 within 8–96 | a size the export would not write back exactly → `style-approximation`; out of range → `unsupported-style` |
 | `w:rFonts` | font family: Segoe UI, Arial and Times New Roman exactly, other common sans/serif fonts approximately | approximation → `style-approximation`; unknown font → `unsupported-style` |
@@ -361,6 +361,7 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | `w:br w:type="page"`, `w:pageBreakBefore` (V4) | root-level `breditor/page-break`, splitting the paragraph. A break between list items or quote paragraphs ends that list or quote. | non-V4 owner → `removed-content`; inside a table cell → `block-structure` |
 | Column break, section break in a paragraph, headers/footers, multiple columns | not imported | `page-layout` |
 | Table (`w:tbl`) | `breditor/table`: `w:tblGrid` widths (twips ÷ 15, 32–4,096 px), `w:gridSpan`, `w:vMerge` restart/continue and legacy `w:hMerge` as merges, leading `w:tblHeader` rows as header cells | missing or clamped widths, `gridBefore`/`gridAfter`, ragged rows, unmatched or non-empty continued merges (content appended to the merged cell) → `table-geometry`; header rows after body rows → `style-approximation`; `w:tblCaption` → `unsupported-attribute` |
+| Table inside a table cell, at any depth | its cells' blocks in row-major order inside the outer cell | `nested-table`, once per flattened table |
 | `Caption` paragraph after an image / before a table (V4) | the image's caption / the table's caption | — |
 | Inline or anchored DrawingML picture, VML `v:imagedata` | `breditor/image` with the host binding. The alt text comes from `descr`, then `title`. The size comes from `wp:extent` (EMU ÷ 9,525) or the VML style. Decorative pictures (`adec:decorative`) are kept, and an enclosing link or `a:hlinkClick` becomes the image link (V4). A paragraph with text and an image is split. | anchored → `style-approximation`; no alt text → "Image", `image-alt`; out-of-range size → `image-size`; split → `block-structure`; unsafe/internal image link or non-V4 owner → `unsafe-link` |
 | Missing media part, external (`r:link`) image, host returned `undefined`, no `image` callback | the alt text as text | `image-reference` |
@@ -380,9 +381,9 @@ The loss codes are the DOCX writer's vocabulary (`unsupported-element`,
 `unsupported-attribute`, `unsupported-style`, `style-approximation`,
 `unsafe-link`, `image-reference`, `image-format`, `block-structure`,
 `table-geometry`, `list-numbering`, `removed-content`) plus the interchange
-`image-alt` and `image-size`. Five import-only codes cover content that exists
-only in a Word source: `tracked-change`, `comment`, `note`, `field` and
-`page-layout`. As for export, losses are aggregated as
+`image-alt` and `image-size`. Six import-only codes cover content that exists
+only in a Word source: `tracked-change`, `comment`, `note`, `field`,
+`page-layout` and `nested-table`. As for export, losses are aggregated as
 `{code, count, effect:"loss"}` records sorted by code, and no source text, URL,
 part name or asset identifier is echoed.
 
@@ -411,8 +412,9 @@ part name or asset identifier is echoed.
   contents field, tracked-change policies (runs, properties, rows), host image
   handling (one call per part, formats, missing parts, refusals), the safe-URL
   policy, outline levels, symbols, hidden text, comments, notes, math, section
-  layout, refusals before native admission (not a ZIP, DTD, strict OOXML, nested
-  table), native admission failures, option validation, table and output
+  layout, nested-table flattening (two and three levels, inside a merged outer
+  cell and with merged inner cells, and the depth bound), refusals before native
+  admission (not a ZIP, DTD, strict OOXML), native admission failures, option validation, table and output
   bounds, and the isolated module graph.
 - `packages/breditor-interchange/tests/docx_import_producers.test.ts` builds
   three small packages from XML strings in the shape of Microsoft Word desktop,
@@ -422,11 +424,13 @@ part name or asset identifier is echoed.
   per-run link styling), and asserts the exact block structure, formats, lists,
   table geometry, images and loss report. These are hand-written imitations,
   not files saved by those applications.
-- **Not run:** the importer's admission was tested against the parser-unit
-  staging owner (as the other interchange unit tests are). It has **not** yet
-  been run against the real Wasm `admitClipboardRoot`, in a browser or in the
-  installed-package check, and it has not been run on real files saved by Word,
-  LibreOffice or Google Docs.
+- **Not run:** import was verified **only against the parser-unit staging
+  owner** (as the other interchange unit tests are), which echoes the root it is
+  given. It has **not** been run against the real Wasm `admitClipboardRoot`, in a
+  browser or in the installed-package check, so native admission of the mapped
+  roots is unverified. The producer fixtures are **hand-built imitations**, not
+  files saved by Word, LibreOffice or Google Docs; no real producer file has
+  been imported.
 
 ### Non-goals (this slice)
 

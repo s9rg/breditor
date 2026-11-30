@@ -143,6 +143,11 @@ below describe what happens today, and they are tested.
    inner table is not lifted out, and the outer table is not imported partially.
    See `packages/breditor-interchange/src/html_import.ts` (`insideTable`) and
    `tests/nested_table_policy.test.ts`.
+   **DOCX import** (`@breditor/interchange/docx-import`) is the exception: it
+   flattens a nested table into its cells' blocks inside the outer cell
+   (row-major, recursively up to depth 48) and reports `nested-table`, because
+   nested tables are common in Word files. See
+   [DOCUMENT_CONVERSION.md](DOCUMENT_CONVERSION.md#docx-import).
 4. **Markdown import.** GFM pipe tables cannot nest. Markdown is rendered to
    sanitized HTML and goes through the same importer, so raw HTML nested
    tables inside Markdown are rejected the same way.
