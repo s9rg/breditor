@@ -22,6 +22,9 @@ import {rubyControls} from "../../breditor-experimental-rich-content/src/ruby.js
 import {createStandardRichInlinePresentationV1} from "../../breditor-experimental-rich-content/src/standard_inline_v1.js";
 import {defaultSharedToolbar} from "../../breditor-collaboration/src/toolbar.js";
 import {richImageUrlControlSpec} from "../../breditor-experimental-rich-content/src/image_url_control.js";
+import {createRichEmojiToolbar} from "../../breditor-experimental-rich-content/src/emoji_picker.js";
+import {createRichEmojiCatalog} from "../../breditor-experimental-rich-content/src/emoji.js";
+import {emojiDatasetEn} from "../src/emoji_data.js";
 import {defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {staticInlineCatalogV4} from "../src/static_document.js";
 import {uiDe} from "../src/locales/de.js";
@@ -63,6 +66,8 @@ const toolbars:readonly [string,readonly Presentation[]][]=[
  ["productivity",createFormattingProductivityToolbar(owner(4),presentation(),{caseChange:{}})],["ruby",rubyControls(owner(4),true)],["shared",defaultSharedToolbar as unknown as readonly Presentation[]],
  // Opt-in "Image from URL" form (added to the standard local and shared toolbars by the `imageUrl` option).
  ["image-url",[richImageUrlControlSpec({check(){},insert:async()=>undefined,announce(){},report(){},ui:()=>defaultRichUi})]],
+ // Opt-in emoji picker (docs/EMOJI.md).
+ ["emoji",createRichEmojiToolbar({},{catalog:createRichEmojiCatalog({dataset:emojiDatasetEn})})],
 ];
 
 describe("shipped UI translations",()=>{

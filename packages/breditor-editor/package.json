@@ -11,6 +11,7 @@
   "./autosave":{"types":"./dist/local_autosave.d.ts","import":"./dist/local_autosave.js"},
   "./collaboration":{"types":"./dist/collaboration.d.ts","import":"./dist/collaboration.js"},
   "./collaboration/react":{"types":"./dist/shared_react.d.ts","import":"./dist/shared_react.js"},
+  "./emoji-data":{"types":"./dist/emoji_data.d.ts","import":"./dist/emoji_data.js"},
   "./locales/ar":{"types":"./dist/locales/ar.d.ts","import":"./dist/locales/ar.js"},
   "./locales/de":{"types":"./dist/locales/de.d.ts","import":"./dist/locales/de.js"},
   "./locales/es":{"types":"./dist/locales/es.d.ts","import":"./dist/locales/es.js"},

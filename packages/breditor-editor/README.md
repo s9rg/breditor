@@ -685,6 +685,21 @@ const editor = await openLocalEditor({host, richLanguage: 4,
   mentionPresentation: (m) => m.kind === 'tag' ? {text: `#${m.label}`} : undefined});
 ```
 
+Emoji are plain text, in every rich language. `mountEmojiSuggestions(editor,
+{catalog})` adds an opt-in `:` menu (`:smi` → suggestions; one Undo step),
+`mountEmojiShortcodes(editor, {catalog})` the `emoji-shortcode-v1` rule
+(`:tada:` → 🎉, one Undo restores the literal) and `createEmojiToolbar(core,
+{catalog})` a picker control with categories, search, skin tones and a
+host-owned recently-used list. The English data is the separate
+`@breditor/editor/emoji-data` entry, so hosts that do not import it ship none of
+it; see [docs/EMOJI.md](../../docs/EMOJI.md).
+
+```js
+import {createEmojiCatalog, mountEmojiSuggestions} from '@breditor/editor';
+import {emojiDatasetEn} from '@breditor/editor/emoji-data';
+const emoji = mountEmojiSuggestions(editor, {catalog: createEmojiCatalog({dataset: emojiDatasetEn}), skinTone: 'medium'});
+```
+
 V4 adds table captions: one optional caption paragraph per table, shown below
 the rows (`<caption>` with `caption-side: bottom`). The **Table caption** toolbar
 control adds an empty caption and moves the caret into it, or removes it; Enter in

@@ -16,3 +16,6 @@ export {RICH_AI_MAX_BYTES as AI_MAX_BYTES,type RichAiTools,type RichAiToolsOptio
 export {mountSlashCommands,sharedSlashCommandHost,sharedSlashCommands,type SharedSlashCommandEditor,type SharedSlashCommandsOptions} from "./shared_slash_commands.js";
 export {mountMentions,type SharedMentionEditor} from "./shared_mentions.js";
 export {mountRichCodeHighlighting as mountCodeHighlighting,type RichCodeHighlighting as CodeHighlighting,type RichCodeHighlightingOptions as CodeHighlightingOptions} from "@breditor/experimental-rich-content";
+// Opt-in emoji input over shared sessions (docs/EMOJI.md); `createSharedEmojiToolbar` comes from @breditor/collaboration.
+export {mountEmojiSuggestions,mountEmojiShortcodes} from "./shared_emoji.js";
+export {createRichEmojiCatalog as createEmojiCatalog,type RichEmojiCatalog as EmojiCatalog,type RichEmojiDataset as EmojiDataset,type RichEmojiRecentStore as EmojiRecentStore,type RichEmojiSkinTone as EmojiSkinTone,type RichEmojiPickerOptions as EmojiPickerOptions,type RichEmojiShortcodes as EmojiShortcodes} from "@breditor/experimental-rich-content";
