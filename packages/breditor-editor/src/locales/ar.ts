@@ -391,6 +391,7 @@ const strings:UiStrings={
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
  tableScrollRight:"تمرير الجدول {number} إلى اليمين",
+ taskCheckFallbackLabel:"مهمة مكتملة",
  aiPanelLabel:"مساعد الكتابة",
  aiInstructionLabel:"التعليمات",
  aiScopeLabel:"التطبيق على",

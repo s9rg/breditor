@@ -1,4 +1,5 @@
-import {describe,expect,it} from "vitest";
+import {describe,expect,it,vi} from "vitest";
+import * as uiLocale from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {render,structuralBlockStylesV2} from "../../breditor-experimental-rich-content/src/render.js";
 import {presentationModel} from "../../breditor-experimental-rich-content/src/model.js";
 import {RICH_TASK_LABEL_MAX_CODE_POINTS,richTaskCheckLabel} from "../../breditor-experimental-rich-content/src/task_check_label.js";
@@ -6,9 +7,17 @@ import type {RichView} from "../../breditor-experimental-rich-content/src/core.j
 import {renderStaticDocument} from "../src/static_document.js";
 import {el,envelope,p,text,type Json} from "./static_document_fixture.js";
 import {arabicUi} from "./ui_locale_ar.js";
+import {uiDe} from "../src/locales/de.js";
+
+// Count catalog resolutions made by the live renderer while keeping the real implementation.
+vi.mock("../../breditor-experimental-rich-content/src/ui_locale.js",async importOriginal=>{
+ const actual=await importOriginal<typeof import("../../breditor-experimental-rich-content/src/ui_locale.js")>();
+ return {...actual,resolveRichUi:vi.fn(actual.resolveRichUi)};
+});
 
 // Live (`render.ts`) and static (`renderStaticDocument`) task checkboxes must carry the same accessible name.
 const a=(count:number)=>"a".repeat(count);
+const family="\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",flag="\u{1F1E8}\u{1F1E6}",acute="e\u0301";
 const leads:readonly string[]=[
  "Write 🙂 draft",
  a(RICH_TASK_LABEL_MAX_CODE_POINTS),
@@ -18,6 +27,13 @@ const leads:readonly string[]=[
  // Whitespace before the cut is trimmed before the ellipsis.
  `${a(RICH_TASK_LABEL_MAX_CODE_POINTS-3)}   tail of a long task`,
  `  ${"Long task text ".repeat(40)}  `,
+ // Grapheme clusters straddling the cut (ZWJ sequence: 5 code points, flag: 2, letter + combining mark: 2) are
+ // dropped whole rather than split.
+ `${a(116)}${family}`,
+ `${a(118)}${flag}x`,
+ `${a(118)}${acute}x`,
+ // One cluster longer than the limit has no whole cluster to keep, so it alone is cut on code points.
+ `e${"\u0301".repeat(200)}`,
  "",
  "   ",
 ];
@@ -47,11 +63,28 @@ describe("task checkbox names",()=>{
    `${a(118)}🙂…`,
    `${a(117)}…`,
    `${"Long task text ".repeat(8).slice(0,keep).trimEnd()}…`,
+   `${a(116)}…`,
+   `${a(118)}…`,
+   `${a(118)}…`,
+   `e${"\u0301".repeat(118)}…`,
    "fallback",
    "fallback",
   ]);
   for(const label of leads.map(lead=>richTaskCheckLabel(lead,"x")))expect(Array.from(label).length).toBeLessThanOrEqual(RICH_TASK_LABEL_MAX_CODE_POINTS);
   expect(richTaskCheckLabel(`${a(118)}🙂🙂🙂`,"x")).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+ });
+
+ it("cut on code points, never inside a surrogate pair, where Intl.Segmenter is missing",()=>{
+  const intl=Intl as unknown as {Segmenter?:unknown},segmenter=intl.Segmenter;
+  expect(segmenter).toBeTypeOf("function");
+  delete intl.Segmenter;
+  try{
+   expect(richTaskCheckLabel(`${a(116)}${family}`,"x")).toBe(`${a(116)}\u{1F468}\u200D\u{1F469}…`);
+   expect(richTaskCheckLabel(`${a(118)}${flag}x`,"x")).toBe(`${a(118)}\u{1F1E8}…`);
+   expect(richTaskCheckLabel(`${a(118)}${acute}x`,"x")).toBe(`${a(118)}e…`);
+   expect(richTaskCheckLabel(`${a(118)}🙂🙂🙂`,"x")).toBe(`${a(118)}🙂…`);
+   expect(richTaskCheckLabel(a(121),"x")).toBe(`${a(119)}…`);
+  }finally{intl.Segmenter=segmenter;}
  });
 
  it("match between the live and the static renderer, with the empty-task name from the UI catalog",()=>{
@@ -66,6 +99,17 @@ describe("task checkbox names",()=>{
   const arabic=live({ui:arabicUi});
   expect(arabic.slice(-2)).toEqual(["مهمة مكتملة","مهمة مكتملة"]);
   expect(statics({taskCheckFallbackLabel:"مهمة مكتملة"})).toEqual(arabic);
+  // The shipped catalogs translate the fallback.
+  const german=live({ui:uiDe});
+  expect(german.slice(-2)).toEqual(["Aufgabe erledigt","Aufgabe erledigt"]);
+  expect(statics({taskCheckFallbackLabel:uiDe.strings!.taskCheckFallbackLabel!})).toEqual(german);
+ });
+
+ it("resolve the default UI catalog once per live render, not once per task",()=>{
+  const resolve=vi.mocked(uiLocale.resolveRichUi);
+  resolve.mockClear();
+  expect(live()).toHaveLength(leads.length);
+  expect(resolve).toHaveBeenCalledTimes(1);
  });
 
  it("keep the 18px fine-pointer checkbox in its 24px column and grow both to 44px for coarse pointers",()=>{

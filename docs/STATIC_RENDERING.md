@@ -128,7 +128,9 @@ The markup follows the live rich renderer (`render.ts` in
   item holds a disabled checkbox and a `div[data-task-body]`. The checkbox's
   `aria-label` is the trimmed text of the task's lead text block, exactly as in the live
   editor: a name longer than `RICH_TASK_LABEL_MAX_CODE_POINTS` (120 Unicode code points) is
-  cut to 119 code points, trimmed and ended with `…` (`richTaskCheckLabel` in
+  cut to at most 119 code points on a grapheme cluster boundary (`Intl.Segmenter`; code
+  points where it is missing, never inside a surrogate pair), trimmed and ended with `…`
+  (`richTaskCheckLabel` in
   `@breditor/experimental-rich-content/rendering`, shared by both renderers). A task with no
   text is named by the `taskCheckFallbackLabel` option (default the English catalog's
   "Task completed").

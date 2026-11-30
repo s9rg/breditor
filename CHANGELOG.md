@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Task checkboxes in the live and static rich renderers now share one
+  accessible name: the trimmed task text, truncated with `…` on a grapheme
+  cluster boundary when it is longer than 120 code points
+  (`RICH_TASK_LABEL_MAX_CODE_POINTS`, `richTaskCheckLabel`). A task with no
+  text is named by the new UI catalog key `taskCheckFallbackLabel` ("Task
+  completed", translated in every shipped catalog) and, in
+  `renderStaticDocument`, by the new `taskCheckFallbackLabel` option. The
+  fine-pointer checkbox is 18px again inside its 24px column; coarse pointers
+  keep the 44px target. Hosts with a complete custom `UiStrings` catalog must
+  add the new key.
+
 - Scrollable table viewports (`scrollableTables`) now take their region and
   scroll-button names from the UI catalog (`tableScrollRegion`,
   `tableScrollLeft`, `tableScrollRight`) instead of fixed English text.
