@@ -3,6 +3,8 @@
 Status: opt-in browser presentation. It adds no document format, history family,
 command, saved setting or Rust capability. English stays the default, and an
 editor mounted without a catalog produces the same DOM and strings as before.
+German, French, Spanish, Ukrainian and Arabic catalogs ship as separate opt-in
+imports ([Shipped translations](#shipped-translations)).
 
 ## Two separate directions
 
@@ -149,6 +151,62 @@ Like `label`, `ui` is a startup option: it is read once when the editor mounts.
 Changing languages means reopening the editor (the React components already
 treat `initialOptions` as startup-only).
 
+## Shipped translations
+
+`@breditor/editor` ships five complete, opt-in catalogs as separate entry
+points. Each one is a plain `UiOptions` object (named export and default
+export) and can be passed straight to `ui`:
+
+| Import | Export | `lang` | `direction` |
+| --- | --- | --- | --- |
+| `@breditor/editor/locales/de` | `uiDe` | `de` | `ltr` |
+| `@breditor/editor/locales/fr` | `uiFr` | `fr` | `ltr` |
+| `@breditor/editor/locales/es` | `uiEs` | `es` | `ltr` |
+| `@breditor/editor/locales/uk` | `uiUk` | `uk` | `ltr` |
+| `@breditor/editor/locales/ar` | `uiAr` | `ar` | `rtl` |
+
+```ts
+import {openLocalEditor} from "@breditor/editor";
+import {uiDe} from "@breditor/editor/locales/de";
+const editor = await openLocalEditor({host, ui: uiDe});
+// Override single entries by spreading:
+const ui = {...uiDe, strings: {...uiDe.strings, richToolbarLabel: "Format"}};
+```
+
+Each catalog contains:
+
+- every `uiStringsEn` key, using exactly the English `{name}` placeholders;
+- `controls` for every control of the standard toolbars: local V1–V4, the
+  selection toolbar, the default shared toolbar, the formatting-productivity
+  controls (special characters, case change, format painter) and ruby, including
+  every field label and select option;
+- all standard `slashItems`, with localized keywords plus the short English
+  tokens (`h1`, `ul`, `todo`, …) so those keep matching;
+- every interchange `notices` code and the built-in special-character
+  `categories`.
+
+Counts are phrased without number agreement ("Verfügbare Befehle: {count}"), because templates have
+no plural forms. Ukrainian and Arabic need this most.
+
+The locale modules contain data only. Their sole import is type-only, so the
+emitted JavaScript imports nothing. No other SDK module imports them, so an
+English-only application bundles none of their bytes (each is about 12–14 KB gzip
+when imported). `npm run check:size` measures the browser package and the React
+reference application, and neither imports a locale.
+
+`packages/breditor-editor/tests/ui_locale_shipped_contract.test.ts` is the
+contract. It fails when English gains a string key, control, field, select
+option, slash item, notice code or special-character category that a shipped
+locale lacks, when a translated template's placeholders differ from English, or
+when a catalog fails `resolveUiLocale`. Because each module types `strings` as
+the complete `UiStrings`, `npm run typecheck:candidate` also fails on a missing
+key. A new English key therefore needs a translation in all five locales in the
+same change.
+
+The translations follow the terminology of common word processors in each
+language. Native speakers have not reviewed them yet. Corrections are ordinary
+string edits and stay within the contract.
+
 ## Mirroring
 
 Under `ui.direction: "rtl"`:
@@ -230,8 +288,11 @@ with panels from another.
   control and HTML `lang` interchange), locally and in shared V4; see
   [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md) and
   [SHARED_RICH_V4.md](SHARED_RICH_V4.md).
-- Translations: only English ships. The Arabic catalog in
-  `packages/breditor-editor/tests/ui_locale_ar.ts` is test-only.
+- Translations beyond the five [shipped catalogs](#shipped-translations).
+  Special-character *names* (as opposed to categories), host-supplied controls,
+  slash items and named presets, and `refusals` stay English in them. The
+  separate Arabic fixture in `packages/breditor-editor/tests/ui_locale_ar.ts`
+  remains test-only; tests that pin exact Arabic text use it.
 - Thrown `Error.message` text stays English by design (see above). Native
   refusals without a `refusals` entry, and host-adapter errors without a stable
   code, still show their English message in status lines; `refusals` has no

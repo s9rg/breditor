@@ -122,6 +122,11 @@ const editor = await openLocalEditor({host, ui: {lang: "ar", direction: "rtl", s
 mountSlashCommands(editor, {items});   // menu strings and standard item labels follow editor.uiLocale()
 ```
 
+Complete German, French, Spanish, Ukrainian and Arabic catalogs ship as separate
+opt-in entry points (`import {uiDe} from "@breditor/editor/locales/de"`, likewise
+`fr`, `es`, `uk`, `ar`). English-only bundles include none of them. See
+[docs/UI_LOCALIZATION.md](../../docs/UI_LOCALIZATION.md#shipped-translations).
+
 The search, writing-tools and fullscreen panels read the editor's catalog
 through `editor.search()`, `editor.writing()` and `editor.fullscreen()`; review
 and suggestion panels take it as `initialOptions.ui` (pass `editor.uiLocale()`).
