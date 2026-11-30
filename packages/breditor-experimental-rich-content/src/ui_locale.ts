@@ -21,11 +21,14 @@ export type {RichProductivityUiStrings} from "./ui_locale_productivity.js";
 // Opt-in automatic Markdown paste chrome (post-paste notice, plain-text escape) lives in ui_locale_paste.ts.
 import {richPasteUiStringsEn,type RichPasteUiStrings} from "./ui_locale_paste.js";
 export type {RichPasteUiStrings} from "./ui_locale_paste.js";
+// Opt-in "Image from URL" chrome (form status lines and typed refusals) lives in ui_locale_image_url.ts.
+import {richImageUrlUiStringsEn,type RichImageUrlUiStrings} from "./ui_locale_image_url.js";
+export type {RichImageUrlUiStrings} from "./ui_locale_image_url.js";
 // Opt-in accessible peer-presence roster (participant list, join/leave announcements) lives in ui_locale_presence.ts.
 import {richPresenceUiStringsEn,richPresenceUiParameters,type RichPresenceUiStrings} from "./ui_locale_presence.js";
 export type {RichPresenceUiStrings} from "./ui_locale_presence.js";
 /** Every built-in chrome string. Templates use `{name}` placeholders only; there are no plural or select forms. */
-export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings {
+export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditingAidsUiStrings, RichShellUiStrings, RichProductivityUiStrings, RichPasteUiStrings, RichPresenceUiStrings, RichImageUrlUiStrings {
  readonly richEditorLabel:string;readonly richToolbarLabel:string;
  readonly richStatusReadOnly:string;readonly richStatusEditable:string;readonly richStatusOutcome:string;readonly richStatusReadOnlyOutcome:string;
  readonly richOperationFailed:string;
@@ -101,6 +104,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  ...richPasteUiStringsEn,
  // Accessible peer-presence roster (separate block).
  ...richPresenceUiStringsEn,
+ // Image from URL (separate block).
+ ...richImageUrlUiStringsEn,
 });
 /** Placeholders each template may use. Anything else in braces is rejected. */
 const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
@@ -124,8 +129,8 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  ...richPresenceUiParameters,
 };
 /** Ids of `standardRichSlashPicks`; other provider items carry their own labels. */
-export type RichStandardSlashItemId="paragraph"|"heading-1"|"heading-2"|"heading-3"|"bullet-list"|"numbered-list"|"task-list"|"blockquote"|"code-block"|"horizontal-rule"|"table"|"details"|"page-break";
-const slashIds:ReadonlySet<string>=new Set(["paragraph","heading-1","heading-2","heading-3","bullet-list","numbered-list","task-list","blockquote","code-block","horizontal-rule","table","details","page-break"]);
+export type RichStandardSlashItemId="paragraph"|"heading-1"|"heading-2"|"heading-3"|"bullet-list"|"numbered-list"|"task-list"|"blockquote"|"code-block"|"horizontal-rule"|"table"|"details"|"page-break"|"image-url";
+const slashIds:ReadonlySet<string>=new Set(["paragraph","heading-1","heading-2","heading-3","bullet-list","numbered-list","task-list","blockquote","code-block","horizontal-rule","table","details","page-break","image-url"]);
 export interface RichUiFieldStrings {
  readonly label?:string;readonly placeholder?:string;
  /** Select option labels keyed by the option's existing value. */
@@ -321,7 +326,10 @@ function panelTag(error:object):PanelTag|undefined{
  * (the default template); `RichUiLocale.describe` shows the catalog's text for the same key.
  */
 export function richUiError(key:RichUiStringKey,values?:Values,Kind:ErrorConstructor=Error):Error{
- const error=new Kind(format(richUiStringsEn[key],values));
+ return tagRichUiError(new Kind(format(richUiStringsEn[key],values)),key,values);
+}
+/** Tag an existing error (for example a typed refusal subclass) so `RichUiLocale.describe` shows the catalog text for `key`. */
+export function tagRichUiError<E extends Error>(error:E,key:RichUiStringKey,values?:Values):E{
  Object.defineProperty(error,errorBrand,{value:Object.freeze({key,values:values?Object.freeze({...values}):undefined})});return error;
 }
 /** The English, direction-neutral locale used when no catalog is supplied. */

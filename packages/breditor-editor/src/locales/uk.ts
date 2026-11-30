@@ -543,6 +543,23 @@ const strings:UiStrings={
  presenceJoined:"Приєдналися: {names}.",
  presenceLeft:"Вийшли: {names}.",
  presenceMore:"Ще: {count}",
+ imageUrlLoading:"Завантаження зображення…",
+ imageUrlInserted:"Зображення вставлено.",
+ imageUrlRefusedPolicy:"Вставлення зображень за вебадресою в цьому редакторі не ввімкнено.",
+ imageUrlRefusedUrl:"Введіть повну адресу зображення, наприклад https://example.com/image.png.",
+ imageUrlRefusedScheme:"Можна вставляти лише безпечні адреси зображень https://.",
+ imageUrlRefusedCredentials:"Адреса зображення не може містити ім’я користувача чи пароль.",
+ imageUrlRefusedIpLiteral:"Адреса зображення має використовувати ім’я хоста, а не IP-адресу.",
+ imageUrlRefusedHost:"Зображення з цієї адреси заборонені.",
+ imageUrlRefusedLoad:"Не вдалося завантажити зображення.",
+ imageUrlRefusedRedirect:"Адреса зображення переспрямувала деінде, тому його не вставлено.",
+ imageUrlRefusedType:"Можна вставляти лише зображення PNG, JPEG і WebP.",
+ imageUrlRefusedSize:"Зображення порожнє або більше за дозволений розмір.",
+ imageUrlRefusedRaster:"Не вдалося декодувати або зберегти зображення.",
+ imageUrlRefusedAlt:"Опишіть зображення або позначте його як декоративне.",
+ imageUrlRefusedReadOnly:"Документ доступний лише для читання.",
+ imageUrlRefusedStale:"Місця вставлення зображення більше немає. Спробуйте ще раз.",
+ imageUrlRefusedBusy:"Інше зображення ще завантажується.",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -644,6 +661,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Видалити об'єкт"},
  "ruby":{label:"Рубі",mixedHint:"Різні рубі: застосування встановить одне читання для всього виділення.",fields:{annotation:{label:"Текст рубі"}}},
  "remove-ruby":{label:"Вилучити рубі"},
+ "image-url":{label:"Зображення за URL",fields:{url:{label:"Адреса зображення"},presentation:{label:"Опис зображення",options:{description:"Описати зображення",decorative:"Декоративне (без опису)"}},alt:{label:"Альтернативний текст"}}},
 };
 
 const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
@@ -660,6 +678,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "table":{label:"Таблиця",keywords:["таблиця","сітка","клітинки"]},
  "details":{label:"Розгортуваний розділ",keywords:["розділ","згорнути","розгорнути","спойлер","details"]},
  "page-break":{label:"Розрив сторінки",keywords:["сторінка","розрив","друк","нова сторінка"]},
+ "image-url":{label:"Зображення за URL",keywords:["зображення", "фото", "картинка", "url", "веб", "посилання", "адреса"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

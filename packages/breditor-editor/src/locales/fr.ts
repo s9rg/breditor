@@ -543,6 +543,23 @@ const strings:UiStrings={
  presenceJoined:"Arrivée : {names}.",
  presenceLeft:"Départ : {names}.",
  presenceMore:"{count} de plus",
+ imageUrlLoading:"Chargement de l’image…",
+ imageUrlInserted:"Image insérée.",
+ imageUrlRefusedPolicy:"L’insertion d’images depuis une adresse web n’est pas activée dans cet éditeur.",
+ imageUrlRefusedUrl:"Saisissez une adresse d’image complète, par exemple https://example.com/image.png.",
+ imageUrlRefusedScheme:"Seules les adresses d’image sécurisées https:// peuvent être insérées.",
+ imageUrlRefusedCredentials:"Les adresses d’image ne peuvent pas contenir de nom d’utilisateur ni de mot de passe.",
+ imageUrlRefusedIpLiteral:"Les adresses d’image doivent utiliser un nom d’hôte, pas une adresse IP.",
+ imageUrlRefusedHost:"Les images de cette adresse ne sont pas autorisées.",
+ imageUrlRefusedLoad:"Impossible de charger l’image.",
+ imageUrlRefusedRedirect:"L’adresse de l’image redirige ailleurs ; l’image n’a donc pas été insérée.",
+ imageUrlRefusedType:"Seules les images PNG, JPEG et WebP peuvent être insérées.",
+ imageUrlRefusedSize:"L’image est vide ou dépasse la taille autorisée.",
+ imageUrlRefusedRaster:"Impossible de décoder ou d’enregistrer l’image.",
+ imageUrlRefusedAlt:"Décrivez l’image ou marquez-la comme décorative.",
+ imageUrlRefusedReadOnly:"Le document est en lecture seule.",
+ imageUrlRefusedStale:"L’emplacement d’insertion de l’image n’existe plus. Réessayez.",
+ imageUrlRefusedBusy:"Une autre image est encore en cours de chargement.",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -644,6 +661,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Supprimer l’élément"},
  "ruby":{label:"Ruby",mixedHint:"Ruby mixte : l’application définit une seule lecture pour toute la sélection.",fields:{annotation:{label:"Texte ruby"}}},
  "remove-ruby":{label:"Supprimer le ruby"},
+ "image-url":{label:"Image depuis une URL",fields:{url:{label:"Adresse de l’image"},presentation:{label:"Description de l’image",options:{description:"Décrire l’image",decorative:"Décorative (sans description)"}},alt:{label:"Texte alternatif"}}},
 };
 
 const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
@@ -660,6 +678,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "table":{label:"Tableau",keywords:["tableau","grille","cellules","table"]},
  "details":{label:"Section réductible",keywords:["détails","résumé","réductible","replier","déplier","accordéon"]},
  "page-break":{label:"Saut de page",keywords:["page","saut","impression","nouvelle page"]},
+ "image-url":{label:"Image depuis une URL",keywords:["image", "photo", "url", "web", "lien", "adresse"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

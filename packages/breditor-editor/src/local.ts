@@ -1,9 +1,10 @@
-import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,createStandardRichInlinePresentationV1,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,mountRichEditor,insertImageFiles,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
+import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,createStandardRichInlinePresentationV1,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import {withRichRubyBootstrapV1} from "@breditor/experimental-rich-content/rendering";
 import {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
+import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
 import {claimHost,awaitInitialization} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
 import {clipboardInterchangeOptions,type ClipboardInterchangeFactory} from "./clipboard_interchange.js";
@@ -59,6 +60,11 @@ export interface LocalEditorOptions extends Omit<RichEditorOptions,"core"|"toolb
  clipboardInterchange?:ClipboardInterchangeFactory<RichCoreEditor>;
  /** Opt-in watchdog: restart a crashed owner in this host from its last exact checkpoint (docs/CRASH_RECOVERY.md). */
  crashRecovery?:CrashRecoveryOptions;
+ /**
+  * Opt-in "Image from URL" (docs/IMAGE_URL_INSERTION.md): the host fetch policy and the asset store that ingests the
+  * verified bytes. Adds the `image-url` form control to the standard toolbar. Without it, URL insertion is refused.
+  */
+ imageUrl?:ImageUrlOptions;
 }
 export interface LocalEditor {
  supportsRetainedAssetReferences():boolean;
@@ -88,6 +94,13 @@ export interface LocalEditor {
  /** Borrow queued search/navigation UI; disposing its panel never disposes this owner. */
  search():RichSearchHost;
  insertImageFiles(store:RichAssetStore,files:readonly File[],position:FlowPosition):Promise<readonly AssetInfo[]>;
+ /**
+  * Load one image URL through the configured `imageUrl` policy and insert it at `position` as one Undo step.
+  * Refused with a typed `RichImageUrlError` (`breditor_rich.image_url.policy`) when no policy is configured.
+  */
+ insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>;
+ /** Open the "Image from URL" form (for example from a slash-command item); a no-op when it is not configured. */
+ openImageUrlForm():void;
  dispose():void;
 }
 /** Headless native factory using the same original schema as the standard shared preset. */
@@ -108,8 +121,8 @@ export async function createLocalProfileV4(bootstrapJson=profileBootstrapJsonV4,
 }
 class LocalEditorOwner implements LocalEditor {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
- #dom:RichDomEditor;#release:()=>void;#render:RenderOptions;#disposed=false;
- constructor(dom:RichDomEditor,release:()=>void,render:RenderOptions){this.#dom=dom;this.#release=release;this.#render=render;this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;}
+ #dom:RichDomEditor;#release:()=>void;#render:RenderOptions;#disposed=false;#imageUrl:LocalImageUrl|undefined;
+ constructor(dom:RichDomEditor,release:()=>void,render:RenderOptions,imageUrl?:LocalImageUrl){this.#dom=dom;this.#release=release;this.#render=render;this.#imageUrl=imageUrl;this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;}
  execute(command:RichCommand,focus=true,revision?:string):RichCommandOutcome|"queued"{return this.#dom.execute(command,focus,revision);}
  supportsTriggerComposite():boolean{return this.#dom.supportsTriggerComposite();}
  supportsCommandGroup():boolean{return this.#dom.supportsCommandGroup();}
@@ -129,8 +142,15 @@ class LocalEditorOwner implements LocalEditor {
  setPlaceholderLabel(label:string|null):void{this.#dom.setPlaceholderLabel(label);}
  uiLocale():import("@breditor/experimental-rich-content").RichUiLocale{this.#dom.view();return this.#dom.uiLocale();}
  insertImageFiles(store:RichAssetStore,files:readonly File[],position:FlowPosition):Promise<readonly AssetInfo[]>{return insertImageFiles(this.#dom,store,files,position);}
+ async insertImageFromUrl(request:RichImageUrlRequest,position:FlowPosition):Promise<{readonly asset:string;readonly width:number;readonly height:number;readonly url:string}>{
+  this.#dom.view();const configured=this.#imageUrl;
+  if(!configured)throw new RichImageUrlError("policy","No image URL policy is configured");
+  return insertImageFromUrl(this.#dom,configured.store,configured.policy,request,position);
+ }
+ openImageUrlForm():void{this.#dom.view();this.#imageUrl?.open();}
  dispose():void{if(this.#disposed)return;this.#disposed=true;try{this.#dom.dispose();}finally{this.#release();}}
 }
+type LocalImageUrl={readonly policy:RichCheckedImageUrlPolicy;readonly store:RichImageUrlAssetStore;open():void};
 /** One native local owner per host. Failed/cancelled openings retain the original host contents. */
 export function openLocalEditor(options:LocalEditorOptions&{crashRecovery:CrashRecoveryOptions}):Promise<RecoverableLocalEditor>;
 export function openLocalEditor(options:LocalEditorOptions):Promise<LocalEditor>;
@@ -140,6 +160,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
  validateMarkdownInputPolicy(options.inputRules);
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
  checkLocalRichLanguage(options.richLanguage);
+ const imageUrl=checkImageUrlOptions(options.imageUrl);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
  const restricted=options.restrictedEditing;
  if(restricted!==undefined&&(typeof restricted!=="object"||restricted===null||typeof restricted.policy!=="object"||restricted.policy===null||!Array.isArray(restricted.policy.editable)||!restricted.policy.editable.every(id=>typeof id==="string")))throw new TypeError("restrictedEditing must be {policy:{editable:string[]}}");
@@ -167,12 +188,14 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   }
   if(options.readOnly!==undefined){if(core.supportsReadOnly?.()!==true||!core.setReadOnly)throw Error("Use a matching native owner with read-only enforcement");core.setReadOnly(options.readOnly);}
   if(restricted!==undefined){if(core.supportsRestrictedEditing?.()!==true||!core.setRestrictedEditing)throw Error("Use a matching native owner with restricted editing");core.setRestrictedEditing({editable:[...restricted.policy.editable]});}
-  const standard=localLanguageToolbar(core,presentation,language);
+  let mounted:RichDomEditor|undefined;
+  const urlControl=imageUrl?richLocalImageUrlControl({...imageUrl,editor:()=>mounted,onError:error=>options.onError?.(error)}):undefined;
+  const standard=urlControl?Object.freeze([...localLanguageToolbar(core,presentation,language),urlControl.control]):localLanguageToolbar(core,presentation,language);
   const toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const render:RenderOptions={inlinePresentation:presentation,...(options.resolveAsset?{resolveAsset:options.resolveAsset}:{})};
-  const {clipboardInterchange:factory,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
-  claim.assert();dom=mountRichEditor(options.host,{...domOptions,...interchange,core,...render,toolbar});claim.assert();
-  return new LocalEditorOwner(dom,claim.release,render);
+  const {clipboardInterchange:factory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(factory,core);
+  claim.assert();dom=mountRichEditor(options.host,{...domOptions,...interchange,core,...render,toolbar});mounted=dom;claim.assert();
+  return new LocalEditorOwner(dom,claim.release,render,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
  }catch(error){try{if(dom)dom.dispose();else core?.dispose();}finally{claim.rollback();}throw error;}
  finally{profile?.dispose();}
 }

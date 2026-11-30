@@ -20,7 +20,7 @@ export interface LocalDocumentEditorOptions extends Omit<RichDocumentEditorOptio
  toolbar?:(core:RichDocumentCoreEditor,standard:readonly ToolbarControl<"document-v1">[],presentation:import("@breditor/experimental-rich-content").RichInlinePresentation)=>readonly ToolbarControl<"document-v1">[];
  clipboardInterchange?:ClipboardInterchangeFactory<RichDocumentCoreEditor>;
 }
-export interface LocalDocumentEditor extends Omit<LocalEditor,"view"|"insertImageFiles"> {
+export interface LocalDocumentEditor extends Omit<LocalEditor,"view"|"insertImageFiles"|"insertImageFromUrl"|"openImageUrlForm"> {
  selectionPolicy():"document-v1";
  view():RichDocumentView;
  selectDocument(...args:Parameters<RichDomEditor<"document-v1">["selectDocument"]>):ReturnType<RichDomEditor<"document-v1">["selectDocument"]>;

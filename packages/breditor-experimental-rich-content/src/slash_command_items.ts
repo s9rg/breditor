@@ -18,6 +18,11 @@ export interface RichSlashItem {
  readonly description?:string;
  enabled(context:RichSlashContext):boolean;
  command(context:RichSlashContext):RichCommand|null;
+ /**
+  * Optional: instead of running `command`, remove the typed trigger and then open a form (for example the
+  * "Image from URL" toolbar form). The form's own submission is the edit; the removal is its own Undo step.
+  */
+ open?():void;
 }
 /** Adapt one existing toolbar control. Values/fields are fixed at definition time. */
 export interface RichSlashPick {
@@ -25,6 +30,8 @@ export interface RichSlashPick {
  readonly value?:string;readonly fields?:Readonly<Record<string,string>>;
  /** Optional replacement preparation that still uses only an existing typed command. */
  readonly command?:(context:RichSlashContext)=>RichCommand|null;
+ /** Open the control's form (`ToolbarControl.open`) instead of running a command; omitted when the control has no form. */
+ readonly open?:boolean;
 }
 const heading=(level:number)=>(context:RichSlashContext):RichCommand|null=>{const node=selectedText(context.model);return node?{kind:"setHeading",block:id(node),level}:null;};
 /** Default menu. Picks whose control is absent from the supplied toolbar are omitted. */
@@ -40,6 +47,8 @@ export const standardRichSlashPicks:readonly RichSlashPick[]=Object.freeze([
  {id:"code-block",control:"code-block",label:"Code block",keywords:["code","pre","snippet"],fields:{language:"",policy:"rejectFormatted"}},
  {id:"horizontal-rule",control:"horizontal-rule",label:"Divider",keywords:["hr","rule","separator","line"]},
  {id:"table",control:"table",label:"Table",keywords:["grid","cells"]},
+ // Present only when the editor was opened with an `imageUrl` policy (the `image-url` form control).
+ {id:"image-url",control:"image-url",label:"Image from URL",keywords:["image","picture","photo","url","web","link"],open:true},
  // Rich V4 only: picks whose control is absent (V1–V3 toolbars) are omitted.
  {id:"details",control:"details",label:"Collapsible section",keywords:["details","summary","toggle","collapse","disclosure"]},
  {id:"page-break",control:"page-break",label:"Page break",keywords:["page","break","print","new page"]},
@@ -52,7 +61,7 @@ export function requireRichSlashItems(items:unknown,limit=50):readonly RichSlash
  const seen=new Set<string>(),out:RichSlashItem[]=[];
  for(const item of items as unknown[]){
   const value=item as Partial<RichSlashItem>|null;
-  if(!value||typeof value.id!=="string"||!identity.test(value.id)||typeof value.label!=="string"||!value.label.trim()||value.label.length>120||typeof value.enabled!=="function"||typeof value.command!=="function"||value.keywords!==undefined&&(!Array.isArray(value.keywords)||value.keywords.some(word=>typeof word!=="string"))||value.description!==undefined&&typeof value.description!=="string")throw new TypeError("Expected slash-command items with a stable id, label, enabled() and command()");
+  if(!value||typeof value.id!=="string"||!identity.test(value.id)||typeof value.label!=="string"||!value.label.trim()||value.label.length>120||typeof value.enabled!=="function"||typeof value.command!=="function"||value.keywords!==undefined&&(!Array.isArray(value.keywords)||value.keywords.some(word=>typeof word!=="string"))||value.description!==undefined&&typeof value.description!=="string"||value.open!==undefined&&typeof value.open!=="function")throw new TypeError("Expected slash-command items with a stable id, label, enabled() and command()");
   if(seen.has(value.id))throw Error(`Duplicate slash-command item identity ${value.id}`);seen.add(value.id);
   if(out.length<limit)out.push(value as RichSlashItem);
  }
@@ -65,6 +74,12 @@ export function createRichSlashCommands<P extends RichSelectionPolicy>(controls:
  const items:RichSlashItem[]=[];
  for(const pick of picks){
   const control=byId.get(pick.control);if(!control)continue;
+  if(pick.open===true){
+   const open=control.open;if(typeof open!=="function")continue;
+   items.push(Object.freeze({id:pick.id,label:pick.label??control.label,...(pick.keywords?{keywords:Object.freeze([...pick.keywords])}:{}),...(pick.description?{description:pick.description}:{}),
+    enabled:(context:RichSlashContext)=>context.model.view.readOnly!==true&&control.enabled(context),command:()=>null,open:()=>open.call(control)}));
+   continue;
+  }
   const fields=pick.fields?Object.freeze({...pick.fields}):undefined,prepare=pick.command;
   items.push(Object.freeze({id:pick.id,label:pick.label??control.label,...(pick.keywords?{keywords:Object.freeze([...pick.keywords])}:{}),...(pick.description?{description:pick.description}:{}),
    enabled:(context:RichSlashContext)=>context.model.view.readOnly!==true&&control.enabled(context),

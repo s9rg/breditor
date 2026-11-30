@@ -543,6 +543,23 @@ const strings:UiStrings={
  presenceJoined:"Se incorporaron: {names}.",
  presenceLeft:"Salieron: {names}.",
  presenceMore:"{count} más",
+ imageUrlLoading:"Cargando imagen…",
+ imageUrlInserted:"Imagen insertada.",
+ imageUrlRefusedPolicy:"La inserción de imágenes desde una dirección web no está habilitada en este editor.",
+ imageUrlRefusedUrl:"Introduce una dirección de imagen completa, como https://example.com/imagen.png.",
+ imageUrlRefusedScheme:"Solo se pueden insertar direcciones de imagen seguras https://.",
+ imageUrlRefusedCredentials:"Las direcciones de imagen no pueden contener un nombre de usuario ni una contraseña.",
+ imageUrlRefusedIpLiteral:"Las direcciones de imagen deben usar un nombre de host, no una dirección IP.",
+ imageUrlRefusedHost:"No se permiten imágenes de esta dirección.",
+ imageUrlRefusedLoad:"No se pudo cargar la imagen.",
+ imageUrlRefusedRedirect:"La dirección de la imagen redirigió a otro lugar, así que no se insertó.",
+ imageUrlRefusedType:"Solo se pueden insertar imágenes PNG, JPEG y WebP.",
+ imageUrlRefusedSize:"La imagen está vacía o supera el tamaño permitido.",
+ imageUrlRefusedRaster:"No se pudo decodificar ni guardar la imagen.",
+ imageUrlRefusedAlt:"Describe la imagen o márcala como decorativa.",
+ imageUrlRefusedReadOnly:"El documento es de solo lectura.",
+ imageUrlRefusedStale:"El lugar donde se iba a insertar la imagen ya no existe. Inténtalo de nuevo.",
+ imageUrlRefusedBusy:"Todavía se está cargando otra imagen.",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -644,6 +661,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Quitar elemento"},
  "ruby":{label:"Ruby",mixedHint:"Ruby mixto: al aplicar se establece una sola lectura en toda la selección.",fields:{annotation:{label:"Texto ruby"}}},
  "remove-ruby":{label:"Quitar ruby"},
+ "image-url":{label:"Imagen desde URL",fields:{url:{label:"Dirección de la imagen"},presentation:{label:"Descripción de la imagen",options:{description:"Describir la imagen",decorative:"Decorativa (sin descripción)"}},alt:{label:"Texto alternativo"}}},
 };
 
 const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
@@ -660,6 +678,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "table":{label:"Tabla",keywords:["tabla","cuadricula","cuadrícula","celdas","table"]},
  "details":{label:"Sección contraíble",keywords:["detalles","resumen","contraer","desplegable","plegable","details"]},
  "page-break":{label:"Salto de página",keywords:["pagina","página","salto","imprimir","nueva pagina","nueva página"]},
+ "image-url":{label:"Imagen desde URL",keywords:["imagen", "foto", "url", "web", "enlace", "direccion", "dirección"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

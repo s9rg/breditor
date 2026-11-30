@@ -543,6 +543,23 @@ const strings:UiStrings={
  presenceJoined:"Beigetreten: {names}.",
  presenceLeft:"Verlassen: {names}.",
  presenceMore:"+{count} weitere",
+ imageUrlLoading:"Bild wird geladen…",
+ imageUrlInserted:"Bild eingefügt.",
+ imageUrlRefusedPolicy:"Das Einfügen von Bildern über eine Webadresse ist in diesem Editor nicht aktiviert.",
+ imageUrlRefusedUrl:"Geben Sie eine vollständige Bildadresse ein, z. B. https://example.com/bild.png.",
+ imageUrlRefusedScheme:"Nur sichere https://-Bildadressen können eingefügt werden.",
+ imageUrlRefusedCredentials:"Bildadressen dürfen keinen Benutzernamen und kein Passwort enthalten.",
+ imageUrlRefusedIpLiteral:"Bildadressen müssen einen Hostnamen verwenden, keine IP-Adresse.",
+ imageUrlRefusedHost:"Bilder von dieser Adresse sind nicht erlaubt.",
+ imageUrlRefusedLoad:"Das Bild konnte nicht geladen werden.",
+ imageUrlRefusedRedirect:"Die Bildadresse hat auf eine andere Adresse umgeleitet, daher wurde das Bild nicht eingefügt.",
+ imageUrlRefusedType:"Nur PNG-, JPEG- und WebP-Bilder können eingefügt werden.",
+ imageUrlRefusedSize:"Das Bild ist leer oder größer als erlaubt.",
+ imageUrlRefusedRaster:"Das Bild konnte nicht dekodiert oder gespeichert werden.",
+ imageUrlRefusedAlt:"Beschreiben Sie das Bild oder markieren Sie es als dekorativ.",
+ imageUrlRefusedReadOnly:"Das Dokument ist schreibgeschützt.",
+ imageUrlRefusedStale:"Die Einfügestelle des Bildes existiert nicht mehr. Versuchen Sie es erneut.",
+ imageUrlRefusedBusy:"Es wird bereits ein anderes Bild geladen.",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -644,6 +661,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Knoten entfernen"},
  "ruby":{label:"Ruby",mixedHint:"Gemischtes Ruby: Beim Anwenden wird eine Lesung für die gesamte Auswahl festgelegt.",fields:{annotation:{label:"Ruby-Text"}}},
  "remove-ruby":{label:"Ruby entfernen"},
+ "image-url":{label:"Bild von URL",fields:{url:{label:"Bildadresse"},presentation:{label:"Bildbeschreibung",options:{description:"Bild beschreiben",decorative:"Dekorativ (ohne Beschreibung)"}},alt:{label:"Alternativtext"}}},
 };
 
 const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
@@ -660,6 +678,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "table":{label:"Tabelle",keywords:["tabelle","raster","zellen","table"]},
  "details":{label:"Einklappbarer Abschnitt",keywords:["details","einklappen","ausklappen","zusammenfassung","abschnitt","toggle"]},
  "page-break":{label:"Seitenumbruch",keywords:["seitenumbruch","seite","umbruch","drucken","neue seite","page break"]},
+ "image-url":{label:"Bild von URL",keywords:["bild", "foto", "url", "web", "link", "adresse"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

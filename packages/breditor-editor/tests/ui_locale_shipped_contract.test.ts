@@ -21,6 +21,8 @@ import {createFormattingProductivityToolbar} from "../../breditor-experimental-r
 import {rubyControls} from "../../breditor-experimental-rich-content/src/ruby.js";
 import {createStandardRichInlinePresentationV1} from "../../breditor-experimental-rich-content/src/standard_inline_v1.js";
 import {defaultSharedToolbar} from "../../breditor-collaboration/src/toolbar.js";
+import {richImageUrlControlSpec} from "../../breditor-experimental-rich-content/src/image_url_control.js";
+import {defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {staticInlineCatalogV4} from "../src/static_document.js";
 import {uiDe} from "../src/locales/de.js";
 import {uiFr} from "../src/locales/fr.js";
@@ -59,6 +61,8 @@ const toolbars:readonly [string,readonly Presentation[]][]=[
  ["default",defaultToolbar],["V1",createStandardRichToolbarV1(owner(1),presentation())],["V2",createStructuralRichToolbarV2(owner(2),presentation())],
  ["V3",createLayoutRichToolbarV3(owner(3),presentation())],["V4",createRichToolbarV4(owner(4),presentation())],["selection",createSelectionRichToolbarV1(owner(4),presentation())],
  ["productivity",createFormattingProductivityToolbar(owner(4),presentation(),{caseChange:{}})],["ruby",rubyControls(owner(4),true)],["shared",defaultSharedToolbar as unknown as readonly Presentation[]],
+ // Opt-in "Image from URL" form (added to the standard local and shared toolbars by the `imageUrl` option).
+ ["image-url",[richImageUrlControlSpec({check(){},insert:async()=>undefined,announce(){},report(){},ui:()=>defaultRichUi})]],
 ];
 
 describe("shipped UI translations",()=>{

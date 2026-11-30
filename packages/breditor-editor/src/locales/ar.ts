@@ -544,6 +544,23 @@ const strings:UiStrings={
  presenceJoined:"انضمّ: {names}.",
  presenceLeft:"غادر: {names}.",
  presenceMore:"المزيد: {count}",
+ imageUrlLoading:"جارٍ تحميل الصورة…",
+ imageUrlInserted:"أُدرجت الصورة.",
+ imageUrlRefusedPolicy:"إدراج الصور من عنوان ويب غير مفعّل في هذا المحرر.",
+ imageUrlRefusedUrl:"أدخل عنوان صورة كاملًا، مثل https://example.com/image.png.",
+ imageUrlRefusedScheme:"لا يمكن إدراج إلا عناوين الصور الآمنة https://.",
+ imageUrlRefusedCredentials:"لا يمكن أن يحتوي عنوان الصورة على اسم مستخدم أو كلمة مرور.",
+ imageUrlRefusedIpLiteral:"يجب أن يستخدم عنوان الصورة اسم مضيف، لا عنوان IP.",
+ imageUrlRefusedHost:"الصور من هذا العنوان غير مسموح بها.",
+ imageUrlRefusedLoad:"تعذّر تحميل الصورة.",
+ imageUrlRefusedRedirect:"أعاد عنوان الصورة التوجيه إلى مكان آخر، فلم تُدرج.",
+ imageUrlRefusedType:"لا يمكن إدراج إلا صور PNG وJPEG وWebP.",
+ imageUrlRefusedSize:"الصورة فارغة أو أكبر من الحجم المسموح.",
+ imageUrlRefusedRaster:"تعذّر فك ترميز الصورة أو تخزينها.",
+ imageUrlRefusedAlt:"صِف الصورة، أو اجعلها زخرفية.",
+ imageUrlRefusedReadOnly:"المستند للقراءة فقط.",
+ imageUrlRefusedStale:"لم يعد موضع إدراج الصورة موجودًا. حاول مرة أخرى.",
+ imageUrlRefusedBusy:"لا تزال صورة أخرى قيد التحميل.",
 };
 
 /** Standard toolbar controls by stable id (local V1–V4, selection, shared, productivity and ruby toolbars). */
@@ -645,6 +662,7 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"إزالة العنصر"},
  "ruby":{label:"روبي",mixedHint:"روبي مختلط: يعيّن التطبيق قراءة واحدة على التحديد بأكمله.",fields:{annotation:{label:"نص روبي"}}},
  "remove-ruby":{label:"إزالة روبي"},
+ "image-url":{label:"صورة من عنوان URL",fields:{url:{label:"عنوان الصورة"},presentation:{label:"وصف الصورة",options:{description:"صِف الصورة",decorative:"زخرفية (بلا وصف)"}},alt:{label:"النص البديل"}}},
 };
 
 const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
@@ -661,6 +679,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "table":{label:"جدول",keywords:["جدول","شبكة","خلايا"]},
  "details":{label:"قسم قابل للطي",keywords:["تفاصيل","ملخص","طي","توسيع","إظهار وإخفاء","details"]},
  "page-break":{label:"فاصل صفحة",keywords:["صفحة","فاصل","طباعة","صفحة جديدة","page break"]},
+ "image-url":{label:"صورة من عنوان URL",keywords:["صورة", "رابط", "عنوان", "ويب", "url", "image"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

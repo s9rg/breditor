@@ -23,6 +23,8 @@ export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
  /** Optional custom panel body and surface attachment (see `RichControlPresentation`). */
  panel?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["panel"]>;
  attach?:NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["attach"]>;
+ /** Optional: open this control's form (a panel control such as "Image from URL"); used by slash picks with `open: true`. */
+ open?:()=>void;
 }
 export function positionAfter(context:IntentContext):FlowPosition {
  if(context.model.view.selection?.kind==="document")throw Error("Whole-document insertion requires an explicit replacement intent");
