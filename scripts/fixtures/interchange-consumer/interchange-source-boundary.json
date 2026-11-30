@@ -59,6 +59,26 @@
         "DocxResult"
       ]
     },
+    "./docx-import": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "docxImportContractV1",
+        "docxImportLimits",
+        "importDocx"
+      ],
+      "typeOnly": [
+        "DocxImportErrorCode",
+        "DocxImportImage",
+        "DocxImportLoss",
+        "DocxImportLossCode",
+        "DocxImportOptions",
+        "DocxImportResult",
+        "TrackedChangePolicy"
+      ]
+    },
     "./epub": {
       "conditions": [
         "import",

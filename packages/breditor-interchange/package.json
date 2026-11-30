@@ -17,6 +17,10 @@
       "types": "./dist/docx.d.ts",
       "import": "./dist/docx.js"
     },
+    "./docx-import": {
+      "types": "./dist/docx_import.d.ts",
+      "import": "./dist/docx_import.js"
+    },
     "./epub": {
       "types": "./dist/epub.d.ts",
       "import": "./dist/epub.js"

@@ -7,6 +7,7 @@ import {safeUrl} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import type {InterchangeOptions} from "./types.js";
+import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
 // Inline tokens a GFM autolink literal may start right after (`*`, `_`, `~` openers) or end right before.
 const literalStarts:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_open","strong_open","s_open"]);
 const literalEnds:ReadonlySet<string>=new Set(["softbreak","hardbreak","em_close","strong_close","s_close"]);
@@ -50,7 +51,39 @@ function autolinkLiterals(tokens:readonly Token[],observe:(token:Token)=>Token):
 }
 /** CommonMark plus markdown-it's table/strike extensions, task markers and sanitized raw HTML;
  * `autolinks` adds GFM autolink literals under the native `autolink-v1` target policy. */
-export function markdownHtml(source:string,b:Budget,autolinks=false):string {
+/**
+ * Opt-in footnotes (footnote-capable owners, docs/FOOTNOTES.md): single-line GFM definitions
+ * `[^label]: note` and `[^label]` references to a defined label. A reference becomes the standard
+ * `<sup><a href="#fn-label">` marker and the definitions one notes list after the content, which the
+ * HTML importer maps to footnotes. An undefined `[^label]` stays literal text. No new dependency.
+ */
+interface FootnoteEnv {[key:string|symbol]:unknown;breditorFootnotes?:Map<string,string>;breditorFootnoteOrder?:string[]}
+function footnoteRules(md:InstanceType<typeof MarkdownIt>):void {
+  const definition=/^\[\^([^\]\s]{1,64})\]:[ \t]*(.*)$/;
+  md.block.ruler.before("reference","breditor_footnote_definition",(state,startLine,_endLine,silent)=>{
+    if(state.sCount[startLine]!-state.blkIndent>=4)return false;
+    const start=state.bMarks[startLine]!+state.tShift[startLine]!,line=state.src.slice(start,state.eMarks[startLine]);
+    const match=definition.exec(line);if(!match)return false;if(silent)return true;
+    const env=state.env as FootnoteEnv,notes=env.breditorFootnotes??=new Map<string,string>();if(!notes.has(match[1]!))notes.set(match[1]!,match[2]!.trim());
+    state.line=startLine+1;return true;
+  },{alt:["paragraph","reference"]});
+  md.inline.ruler.before("link","breditor_footnote_reference",(state,silent)=>{
+    if(state.src.charCodeAt(state.pos)!==0x5b||state.src.charCodeAt(state.pos+1)!==0x5e)return false;
+    const match=/^\[\^([^\]\s]{1,64})\]/.exec(state.src.slice(state.pos));const env=state.env as FootnoteEnv,notes=env.breditorFootnotes;
+    if(!match||!notes?.has(match[1]!))return false;
+    if(!silent){
+      const order=env.breditorFootnoteOrder??=[];if(!order.includes(match[1]!))order.push(match[1]!);
+      const label=md.utils.escapeHtml(match[1]!),token=state.push("html_inline","",0);
+      token.content=`<sup><a href="#fn-${label}" role="doc-noteref">${order.indexOf(match[1]!)+1}</a></sup>`;
+    }
+    state.pos+=match[0].length;return true;
+  });
+}
+function footnoteSection(md:InstanceType<typeof MarkdownIt>,env:FootnoteEnv):string {
+  const notes=env.breditorFootnotes;if(!notes?.size)return "";
+  return `<section class="footnotes" role="doc-endnotes"><ol>${[...notes].map(([label,content])=>`<li id="fn-${md.utils.escapeHtml(label)}"><p>${md.renderInline(content)}</p></li>`).join("")}</ol></section>`;
+}
+export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false):string {
   sourceWithinBudget(source);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
@@ -64,7 +97,9 @@ export function markdownHtml(source:string,b:Budget,autolinks=false):string {
   md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)fail("resource-limit");tokenize.call(this,state,start,end);};
   md.inline.skipToken=function(state){if(state.level>=limits.depth)fail("resource-limit");skip.call(this,state);};
   if(autolinks)md.core.ruler.before("text_join","breditor_autolink_literals",state=>{autolinkLiterals(state.tokens,observe);});
-  const tokens=md.parse(source,{}),todo=[...tokens];
+  if(footnotes)footnoteRules(md);
+  const env:FootnoteEnv={};
+  const tokens=md.parse(source,env),todo=[...tokens];
   while(todo.length){
     const token=todo.pop()!;observe(token);if(token.level>=limits.depth)fail("resource-limit");if(token.children)todo.push(...token.children);
     // Fence info after the language word, and raw comments/declarations/CDATA, have no native field and no rendered HTML.
@@ -81,9 +116,10 @@ export function markdownHtml(source:string,b:Budget,autolinks=false):string {
     const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}>`;
     inline.children!.unshift(checkbox);
   }
-  const result=md.renderer.render(tokens,md.options,{});if(result.length>limits.sourceBytes||bytes(result)>limits.sourceBytes)fail("resource-limit");return result;
+  const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.sourceBytes||bytes(result)>limits.sourceBytes)fail("resource-limit");return result;
 }
-const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link"]);
+// Opt-in footnotes are not a Markdown format: `inlineMarkdown` appends their `[^N]` markers.
+const simpleFormats=new Set(["breditor/strong","breditor-inline/italic","breditor-inline/strike","breditor-inline/code","breditor-inline/link",footnoteFormat]);
 /**
  * Whitespace CommonMark does not keep literally, checked on the block's whole text (all runs joined), not per run:
  * paragraph/heading/cell content is trimmed, 2+ spaces are collapsed by HTML (and before a line end form a hard
@@ -124,7 +160,7 @@ function inlineRoundTrips(nodes:readonly Node[],markdown:string):boolean {
   const expected:Segment[]=[];
   for(const n of nodes){
     if(n.kind!=="text")return false;
-    const keys=n.formats.filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"])!==null)).map(f=>f.type).sort().join("+");
+    const keys=n.formats.filter(f=>f.type!==footnoteFormat).filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"])!==null)).map(f=>f.type).sort().join("+");
     pushSegment(expected,n.text,keys);
   }
   let tokens:Token[];
@@ -159,8 +195,16 @@ const alignMarkers:Readonly<Record<string,string>>={none:"---",5:":---",2:":---:
 const destination=(url:string)=>`<${url.replace(/</g,"%3C").replace(/>/g,"%3E")}>`;
 /** An HTML block ends at a blank line, so blank lines inside fallback HTML become character references. */
 const htmlBlock=(html:string)=>html.replace(/\n(?=[ \t]*\n)/g,"&#10;");
-function inlineMarkdown(nodes:readonly Node[],b:Budget):string {
-  return nodes.map(n=>{
+/** `marker` (footnotes): the `[^N]` after each reference; omitted, footnote literals are ignored (verification). */
+function inlineMarkdown(nodes:readonly Node[],b:Budget,marker?:(footnote:Footnote)=>string):string {
+  const literal=(n:Node|undefined)=>n?.kind==="text"?n.formats.find(f=>f.type===footnoteFormat):undefined;
+  return nodes.map((n,index)=>{
+    const note=marker&&literal(n),after=note&&JSON.stringify(literal(nodes[index+1]))!==JSON.stringify(note)?footnoteOf(note):undefined;
+    return markdownRun(n,b)+(after?marker!(after):"");
+  }).join("");
+}
+function markdownRun(n:Node,b:Budget):string {
+  return [n].map(n=>{
     if(n.kind!=="text")fail("native-admission");
     // A same-window link whose text is exactly its canonical target uses the `<url>` autolink form when that re-parses exactly.
     const auto=n.formats.find(f=>f.type==="breditor-inline/link"&&f.properties["breditor-inline/href"]===n.text&&f.properties["breditor-inline/new-window"]!==true&&!n.formats.some(c=>c.type==="breditor-inline/code")&&autolinkForm(n.text));
@@ -181,6 +225,8 @@ function inlineMarkdown(nodes:readonly Node[],b:Budget):string {
 }
 export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false):string {
   const html=new HtmlExport(b,options,bookmarks);
+  // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
+  const marker=(footnote:Footnote)=>`[^${html.noteNumber(footnote)}]`;
   // Adjacent lists sharing a marker merge into one Markdown list, so each next one alternates `-`/`*` or `.`/`)`.
   const sequence=(items:readonly Node[],depth:number):string=>{
     let last="",flip=false;
@@ -193,7 +239,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       // V4: bookmarks (a block property) and internal links have no CommonMark syntax: exact HTML.
       if(bookmarks&&hasInternalLink(n.children))return fallback();
       if(!n.children.length||!simpleInline(n,n.type==="breditor/paragraph")||!inlineRoundTrips(n.children,inlineMarkdown(n.children,new Budget())))return fallback();
-      const inline=inlineMarkdown(n.children,b);return n.type==="breditor/heading"?`${"#".repeat(Number(property(n,"level")))} ${inline}`:inline;
+      const inline=inlineMarkdown(n.children,b,marker);return n.type==="breditor/heading"?`${"#".repeat(Number(property(n,"level")))} ${inline}`:inline;
     }
     if(n.type==="breditor/horizontal-rule")return"---";
     if(n.type==="breditor/code-block"){
@@ -221,7 +267,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       // GFM alignment is per column: left/center/right only, uniform from header to last row.
       const content=(r:Element,c:string)=>cell(r,c).children[0] as Element,align=columns.map(c=>{const values=new Set(rows.map(r=>String(property(content(r,c.id),"block-align")??"none")));return values.size===1?alignMarkers[[...values][0]!]:undefined;});
       if(align.some(a=>a===undefined)||!rows.every(r=>columns.every(c=>{const cells=content(r,c.id).children;return inlineRoundTrips(cells,inlineMarkdown(cells,new Budget()));})))return fallback();
-      const lines=rows.map(r=>`| ${columns.map(c=>inlineMarkdown(content(r,c.id).children,b)).join(" | ")} |`);lines.splice(1,0,`| ${align.join(" | ")} |`);return lines.join("\n");
+      const lines=rows.map(r=>`| ${columns.map(c=>inlineMarkdown(content(r,c.id).children,b,marker)).join(" | ")} |`);lines.splice(1,0,`| ${align.join(" | ")} |`);return lines.join("\n");
     }
     if(n.type==="breditor/image"){
       // HTML retains captions, display size and alt text a Markdown label cannot carry exactly.
@@ -233,5 +279,6 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
     }
     return fallback();
   };
-  const result=sequence(nodes,0);if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const body=sequence(nodes,0),notes=html.notes.map((text,i)=>`[^${i+1}]: ${escape(text)}`).join("\n");
+  const result=body+(notes?`\n\n${notes}`:"");if(result.includes("\u0000"))fail("unsupported-content");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }

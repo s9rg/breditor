@@ -6,6 +6,7 @@ import {isCanonicalLanguageTagV1} from "./language_tag.js";
 import {isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
+import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
 import {bookmarkIdPrefix,internalLinkOf,isBookmarkName} from "./bookmark.js";
 import {emailStyle,emailTableAttributes} from "./html_email.js";
 export const subscriptFormat="breditor-inline/subscript",superscriptFormat="breditor-inline/superscript";
@@ -38,7 +39,27 @@ export class HtmlExport {
   }
   #compactly(work:()=>string):string{this.#compact++;try{return work();}finally{this.#compact--;}}
   #visit():void{if(++this.#visited>limits.outputNodes)fail("resource-limit");}
+  /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
+  readonly notes:string[]=[];
   inline(nodes:readonly Node[]):string{
+    // Opt-in footnote extension: each reference's anchor is followed by its numbered marker.
+    if(!hasFootnotes(nodes))return this.#ruby(nodes);
+    return footnoteUnits(nodes,()=>this.b.loss("removed-content")).map(unit=>unit.kind==="nodes"?this.#ruby(unit.nodes):this.#ruby(unit.runs)+this.marker(unit.footnote)).join("");
+  }
+  /** One numbered `<sup><a>` reference marker; the note is listed by `notesSection`. */
+  /** Record one note and return its number (Markdown `[^N]` markers share the numbering). */
+  noteNumber(footnote:Footnote):number{this.notes.push(footnote.text);return this.notes.length;}
+  marker(footnote:Footnote):string{
+    const n=this.noteNumber(footnote);
+    return `<sup id="${footnoteRefId(n)}"><a${this.email?this.#style("a"):""} href="#${footnoteNoteId(n)}" role="doc-noteref">${n}</a></sup>`;
+  }
+  /** The notes list after the content (empty without footnotes), with a back-link to each reference. */
+  notesSection():string{
+    if(!this.notes.length)return "";
+    const items=this.notes.map((text,i)=>`<li${this.email?this.#style("li"):""} id="${footnoteNoteId(i+1)}"><p${this.email?this.#style("p",[],1):""}>${t(text)} <a${this.email?this.#style("a"):""} href="#${footnoteRefId(i+1)}" role="doc-backlink">↩</a></p></li>`).join("");
+    return this.email?`<div role="doc-endnotes"${this.#style("div")}><ol${this.#style("ol")}>${items}</ol></div>`:`<section class="footnotes" role="doc-endnotes"><ol>${items}</ol></section>`;
+  }
+  #ruby(nodes:readonly Node[]):string{
     // Opt-in ruby extension: each group of one equal annotation is one `<ruby>` around its base.
     if(!nodes.some(n=>n.kind==="text"&&n.formats.some(f=>f.type===rubyFormat)))return this.#plain(nodes);
     return rubyUnits(nodes).map(unit=>unit.kind==="nodes"?this.#plain(unit.nodes):`<ruby>${this.#plain(unit.runs)}<rp>(</rp><rt>${t(unit.annotation)}</rt><rp>)</rp></ruby>`).join("");
@@ -190,7 +211,7 @@ const emailFamilies=["","system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-se
 export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
-  const result=new HtmlExport(b,options,bookmarks,undefined,true,direction).blocks(nodes);
+  const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction),result=writer.blocks(nodes)+writer.notesSection();
   if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
@@ -198,5 +219,5 @@ export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,
   const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>`:writer.blocks(nodes);if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
 }

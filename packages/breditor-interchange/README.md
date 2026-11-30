@@ -647,6 +647,26 @@ before the document is read; differing cached entries report `contents-entry`.
 See [docs/DOCUMENT_CONVERSION.md](../../docs/DOCUMENT_CONVERSION.md) for the
 fidelity map, loss codes, bounds, licensing and non-goals.
 
+## DOCX import (`@breditor/interchange/docx-import`)
+
+A separate entry point reads a `.docx` package and admits its body through the
+owner's native `admitClipboardRoot`, like HTML import. It imports neither the
+HTML/Markdown parser graph nor the DOCX writer. The ZIP reader accepts STORE and
+DEFLATE (through the platform `DecompressionStream("deflate-raw")`) with strict
+size, ratio, entry and path bounds. The XML reader refuses every DTD. Embedded
+images go to a host callback, and the library never stores them itself.
+
+```ts
+import {importDocx} from "@breditor/interchange/docx-import";
+
+const result = await importDocx(owner, await file.arrayBuffer(), {
+  image: async ({bytes, contentType}) => assetStore.put(new Blob([bytes], {type: contentType})),
+  trackedChanges: "accept", // or "reject", or "refuse"
+});
+if (result.ok) owner.pasteDocumentClipboard(result.value.structuredJson, prefix, revision);
+// result.losses reports comments, notes, fields, page furniture and every other unrepresentable feature.
+```
+
 ## EPUB 3 export (`@breditor/interchange/epub`)
 
 A second separate entry point writes the same native document as a

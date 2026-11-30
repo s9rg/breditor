@@ -1123,6 +1123,16 @@ browser rule keyed to the exact declaration (one `<ruby>` group per equal
 annotation, reading as generated content), and typing never inherits it. See
 [RUBY_ANNOTATIONS.md](RUBY_ANNOTATIONS.md).
 
+## First-party footnote extension
+
+Footnotes ship on the same seam (`breditor-footnote/footnote`, Rust
+`footnote_extension_v1()`). There is one format with two required bounded strings:
+an identity and a plain-text note. The anchor is one grapheme of real text, and the
+marker and the notes list are presentation derived in document order. Generic
+`setInlineFormat` / shared `SetFormat` carry insert, edit and remove. The seam cannot
+carry inline atoms or nested editable regions, so rich note bodies are future
+grammar work. See [FOOTNOTES.md](FOOTNOTES.md) for the design decision.
+
 ## Deferred beyond 0.2.0
 
 The following are explicitly deferred:

@@ -64,6 +64,9 @@ struct RawWebhooks {
     retry_base_millis: Option<u64>,
     timeout_millis: Option<u64>,
     queue_capacity: Option<usize>,
+    outbox: Option<String>,
+    outbox_max_bytes: Option<u64>,
+    max_age_millis: Option<u64>,
     #[serde(default)]
     endpoints: Vec<RawEndpoint>,
 }
@@ -101,7 +104,15 @@ pub(super) struct Webhooks {
     pub max_attempts: u32,
     pub retry_base: std::time::Duration,
     pub timeout: std::time::Duration,
+    /// Live (pending or dead-lettered) deliveries each endpoint may hold before new events for
+    /// it are refused.
     pub queue_capacity: usize,
+    /// `true`: crash-safe on-disk outbox under `ROOMS_DIR/webhook-outbox` (the default).
+    pub durable: bool,
+    /// Total retained live delivery bytes before new events are refused.
+    pub outbox_max_bytes: u64,
+    /// A delivery whose retry round is older than this is dead-lettered on its next failure.
+    pub max_age: std::time::Duration,
     pub endpoints: Vec<Endpoint>,
 }
 
@@ -162,6 +173,46 @@ fn endpoint_url(url: &str) -> Result<(String, u16, String)> {
     Ok((host.into(), port, path.into()))
 }
 
+/// Validate every configured endpoint: identity, secret length, events and URL.
+fn endpoints(raw: Vec<RawEndpoint>) -> Result<Vec<Endpoint>> {
+    if raw.len() > 16 {
+        return Err(Error::Contract("webhook endpoint budget"));
+    }
+    let mut ids = BTreeSet::new();
+    let mut endpoints = Vec::new();
+    for endpoint in raw {
+        if endpoint.id.is_empty()
+            || endpoint.id.len() > 64
+            || !endpoint.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            || !ids.insert(endpoint.id.clone())
+        {
+            return Err(Error::Contract("webhook endpoint identity"));
+        }
+        if endpoint.secret.len() < 32 || endpoint.secret.len() > 512 {
+            return Err(Error::Contract("webhook secret must be 32 to 512 bytes"));
+        }
+        let mut events = BTreeSet::new();
+        for event in endpoint.events {
+            if !EVENTS.contains(&event.as_str()) || !events.insert(event) {
+                return Err(Error::Contract("webhook event"));
+            }
+        }
+        if events.is_empty() {
+            return Err(Error::Contract("webhook event"));
+        }
+        let (host, port, path) = endpoint_url(&endpoint.url)?;
+        endpoints.push(Endpoint {
+            id: endpoint.id,
+            host,
+            port,
+            path,
+            secret: endpoint.secret.into_bytes(),
+            events,
+        });
+    }
+    Ok(endpoints)
+}
+
 impl DocumentServerConfiguration {
     /// Compile a bounded host-private configuration file.
     /// # Errors
@@ -200,41 +251,7 @@ impl DocumentServerConfiguration {
             )?),
         };
         let w = raw.webhooks;
-        if w.endpoints.len() > 16 {
-            return Err(Error::Contract("webhook endpoint budget"));
-        }
-        let mut ids = BTreeSet::new();
-        let mut endpoints = Vec::new();
-        for endpoint in w.endpoints {
-            if endpoint.id.is_empty()
-                || endpoint.id.len() > 64
-                || !endpoint.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                || !ids.insert(endpoint.id.clone())
-            {
-                return Err(Error::Contract("webhook endpoint identity"));
-            }
-            if endpoint.secret.len() < 32 || endpoint.secret.len() > 512 {
-                return Err(Error::Contract("webhook secret must be 32 to 512 bytes"));
-            }
-            let mut events = BTreeSet::new();
-            for event in endpoint.events {
-                if !EVENTS.contains(&event.as_str()) || !events.insert(event) {
-                    return Err(Error::Contract("webhook event"));
-                }
-            }
-            if events.is_empty() {
-                return Err(Error::Contract("webhook event"));
-            }
-            let (host, port, path) = endpoint_url(&endpoint.url)?;
-            endpoints.push(Endpoint {
-                id: endpoint.id,
-                host,
-                port,
-                path,
-                secret: endpoint.secret.into_bytes(),
-                events,
-            });
-        }
+        let endpoints = endpoints(w.endpoints)?;
         Ok(Self {
             service_principal: raw.service_principal,
             creators: principals(raw.creators)?,
@@ -249,7 +266,7 @@ impl DocumentServerConfiguration {
                     0,
                     60_000,
                 )?),
-                max_attempts: bounded(w.max_attempts, 5, 1, 10)?,
+                max_attempts: bounded(w.max_attempts, 300, 1, 1000)?,
                 retry_base: std::time::Duration::from_millis(bounded(
                     w.retry_base_millis,
                     1_000,
@@ -263,6 +280,23 @@ impl DocumentServerConfiguration {
                     30_000,
                 )?),
                 queue_capacity: bounded(w.queue_capacity, 256, 1, 4096)?,
+                durable: match w.outbox.as_deref() {
+                    None | Some("durable") => true,
+                    Some("memory") => false,
+                    Some(_) => return Err(Error::Contract("webhook outbox mode")),
+                },
+                outbox_max_bytes: bounded(
+                    w.outbox_max_bytes,
+                    8 * 1024 * 1024,
+                    64 * 1024,
+                    256 * 1024 * 1024,
+                )?,
+                max_age: std::time::Duration::from_millis(bounded(
+                    w.max_age_millis,
+                    86_400_000,
+                    1_000,
+                    30 * 86_400_000,
+                )?),
                 endpoints,
             },
         })
@@ -281,7 +315,23 @@ mod tests {
         let config = DocumentServerConfiguration::from_json(&base().to_string())?;
         assert!(!config.injection && config.creators.is_empty());
         assert!(config.webhooks.endpoints.is_empty());
-        for variant in 0..8 {
+        assert!(config.webhooks.durable, "hosts that configure nothing get the durable outbox");
+        // Age is the primary bound: 300 attempts outlast 24 h at the 300 s backoff cap.
+        assert_eq!(config.webhooks.max_attempts, 300);
+        assert_eq!(config.webhooks.max_age.as_secs(), 86_400);
+        let mut memory = base();
+        memory["webhooks"] = json!({"outbox":"memory","maxAttempts":1000});
+        let memory = DocumentServerConfiguration::from_json(&memory.to_string())?;
+        assert!(!memory.webhooks.durable);
+        assert_eq!(memory.webhooks.max_attempts, 1000);
+        // Explicit values from earlier configurations keep their meaning.
+        for attempts in [1, 5, 10] {
+            let mut explicit = base();
+            explicit["webhooks"] = json!({"maxAttempts":attempts});
+            let explicit = DocumentServerConfiguration::from_json(&explicit.to_string())?;
+            assert_eq!(explicit.webhooks.max_attempts, attempts);
+        }
+        for variant in 0..11 {
             let mut c = base();
             match variant {
                 0 => c["formatVersion"] = json!(2),
@@ -297,6 +347,9 @@ mod tests {
                 6 => {
                     c["webhooks"] = json!({"endpoints":[{"id":"a","url":"http://x/","secret":"s".repeat(32),"events":["unknown"]}]});
                 }
+                7 => c["webhooks"] = json!({"outbox":"disk"}),
+                8 => c["webhooks"] = json!({"outboxMaxBytes":1024}),
+                9 => c["webhooks"] = json!({"maxAttempts":1001}),
                 _ => c["creators"] = json!(["a", "a"]),
             }
             assert!(DocumentServerConfiguration::from_json(&c.to_string()).is_err(), "{variant}");

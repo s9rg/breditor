@@ -36,7 +36,7 @@ fn index(views: Option<Vec<ReviewThreadView>>) -> BTreeMap<String, Thread> {
 async fn threads(host: &Host) -> Option<Vec<ReviewThreadView>> {
     host.transaction(|room| room.review_thread_views()).await.ok().flatten()
 }
-fn diff(
+async fn diff(
     room: &str,
     webhooks: &Webhooks,
     before: &BTreeMap<String, Thread>,
@@ -48,21 +48,25 @@ fn diff(
         .flat_map(|t| t.messages.iter().map(|m| (id(&m.id), id(&m.author))))
         .collect();
     let after = index(views);
+    let mut events = Vec::new();
     for (thread, state) in &after {
         let old = before.get(thread);
         for message in &state.messages {
             if old.is_none_or(|old| !old.messages.contains(message)) {
-                let _ = webhooks.emit(
+                events.push((
                     "comment.created",
-                    room,
-                    &json!({"threadId":thread,"messageId":message,
+                    json!({"threadId":thread,"messageId":message,
                         "author":authors.get(message),"threadCreated":old.is_none()}),
-                );
+                ));
             }
         }
         if state.resolved && old.is_none_or(|old| !old.resolved) {
-            let _ = webhooks.emit("comment.resolved", room, &json!({"threadId":thread}));
+            events.push(("comment.resolved", json!({"threadId":thread})));
         }
+    }
+    // Each enqueue is durable before the next; a refusal is counted by the outbox.
+    for (event, data) in events {
+        let _ = webhooks.emit(event, room, &data).await;
     }
     after
 }
@@ -96,14 +100,14 @@ pub(super) fn spawn(
                     changed.borrow_and_update();
                     let current = host.transaction(|room| room.document_revision()).await.ok();
                     if current.is_some() && current != revision {
-                        let _ = webhooks.emit("document.changed", &room, &json!({"revision":current}));
+                        let _ = webhooks.emit("document.changed", &room, &json!({"revision":current})).await;
                         revision = current;
                     }
                 }
                 update = review.changed(), if comments => {
                     if update.is_err() { break; }
                     review.borrow_and_update();
-                    known = diff(&room, &webhooks, &known, threads(&host).await);
+                    known = diff(&room, &webhooks, &known, threads(&host).await).await;
                 }
             }
         }

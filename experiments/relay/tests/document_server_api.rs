@@ -673,7 +673,8 @@ async fn service_writer_survives_restart_and_revocation_stops_injection() -> Res
 }
 
 #[derive(Clone, Default)]
-struct Received(Arc<Mutex<Vec<(String, String, Vec<u8>)>>>);
+/// Event, signature and body of every request, plus its lower-cased head.
+struct Received(Arc<Mutex<Vec<(String, String, Vec<u8>)>>>, Arc<Mutex<Vec<String>>>);
 /// Local webhook receiver: answers 500 to the first `failures` requests, then 204.
 async fn receiver(failures: usize) -> Result<(SocketAddr, Received)> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -723,6 +724,7 @@ async fn receiver(failures: usize) -> Result<(SocketAddr, Received)> {
             seen += 1;
             let status =
                 if seen <= failures { "500 Internal Server Error" } else { "204 No Content" };
+            log.1.lock().expect("receiver heads").push(head);
             log.0.lock().expect("receiver log").push((event, signature, body));
             let _ = stream
                 .write_all(format!("HTTP/1.1 {status}\r\ncontent-length: 0\r\n\r\n").as_bytes())
@@ -943,6 +945,180 @@ async fn webhooks_are_signed_debounced_retried_logged_and_never_block() -> Resul
             .iter()
             .any(|r| r["endpoint"] == "dead" && r["outcome"] == "abandoned" && r["attempt"] == 3)
     );
+    assert!(!log.to_string().contains(SECRET));
+    Ok(())
+}
+
+/// Serve with graceful shutdown, so a test can stop one "process" and reopen its directory.
+async fn serve_stoppable(
+    server: &DocumentServer,
+) -> Result<(
+    SocketAddr,
+    tokio::sync::oneshot::Sender<()>,
+    tokio::task::JoinHandle<std::io::Result<()>>,
+)> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let served = tokio::spawn(
+        axum::serve(listener, server.router())
+            .with_graceful_shutdown(async {
+                let _ = stopped.await;
+            })
+            .into_future(),
+    );
+    Ok((address, stop, served))
+}
+/// Background workers release the outbox and room locks shortly after the last handle drops.
+async fn reopen(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+) -> Result<DocumentServer> {
+    for _ in 0..100 {
+        match DocumentServer::open(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&config.to_string())?,
+        ) {
+            Err(breditor_collab_relay::Error::Locked) => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            opened => return Ok(opened?),
+        }
+    }
+    Err("outbox still locked".into())
+}
+async fn deliveries_until(client: &Client<'_>, done: impl Fn(&Value) -> bool) -> Result<Value> {
+    let mut log = Value::Null;
+    for _ in 0..100 {
+        log =
+            client.call("GET", "/documents/v1/webhooks/deliveries", "admin", &Value::Null).await?.1;
+        if done(&log) {
+            return Ok(log);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Err(format!("delivery state not reached: {log}").into())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn durable_webhooks_resume_after_restart_and_dead_letters_are_administered() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    // First "process": the receiver answers 500, so the delivery stays pending with a long backoff.
+    let (failing, refused) = receiver(usize::MAX).await?;
+    let first = api_config(&json!({"maxAttempts":5,"retryBaseMillis":60000,"timeoutMillis":500,
+        "endpoints":[{"id":"crm","url":format!("http://{failing}/hooks"),"secret":SECRET,
+                      "events":["room.created"]}]}));
+    let server = reopen(&directory, &accounts, &first).await?;
+    let (address, stop, served) = serve_stoppable(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", false)?).await?.0,
+        201
+    );
+    wait_for(&refused, "room.created", 1).await?;
+    let log = deliveries_until(&client, |log| {
+        log["deliveries"].as_array().is_some_and(|d| d.iter().any(|r| r["outcome"] == "retrying"))
+    })
+    .await?;
+    assert_eq!(
+        (&log["outbox"]["durable"], &log["outbox"]["pending"], &log["outbox"]["deadLetters"]),
+        (&json!(true), &json!(1), &json!(0))
+    );
+    let sent: Value = serde_json::from_slice(&refused.0.lock().map_err(|_| "lock")?[0].2)?;
+    let id = sent["id"].as_str().ok_or("id")?.to_owned();
+    assert!(
+        refused.1.lock().map_err(|_| "lock")?[0].contains(&format!("x-breditor-webhook-id: {id}"))
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let wal = directory.0.join("webhook-outbox/outbox.wal");
+        assert_eq!(fs::metadata(&wal)?.permissions().mode() & 0o777, 0o600);
+    }
+    let _ = stop.send(());
+    served.await??;
+    drop(server);
+
+    // Second "process": the endpoint id is unchanged (its URL moved), plus an unreachable one.
+    let (healthy, received) = receiver(0).await?;
+    let dead = TcpListener::bind("127.0.0.1:0").await?.local_addr()?;
+    let second = api_config(&json!({"maxAttempts":1,"retryBaseMillis":20,"timeoutMillis":500,
+    "endpoints":[
+        {"id":"crm","url":format!("http://{healthy}/hooks"),"secret":SECRET,"events":["room.created"]},
+        {"id":"dead","url":format!("http://{dead}/"),"secret":SECRET,"events":["room.created"]}
+    ]}));
+    let server = reopen(&directory, &accounts, &second).await?;
+    let (address, _stop, _served) = serve_stoppable(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    // Restart resumes the acknowledged delivery: same id, same body, the next attempt number.
+    wait_for(&received, "room.created", 1).await?;
+    {
+        let bodies = received.0.lock().map_err(|_| "lock")?;
+        assert_eq!(bodies[0].2, refused.0.lock().map_err(|_| "lock")?[0].2, "identical body");
+        let head = &received.1.lock().map_err(|_| "lock")?[0];
+        assert!(head.contains(&format!("x-breditor-webhook-id: {id}")), "{head}");
+        assert!(head.contains("x-breditor-webhook-attempt: 2"), "{head}");
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs();
+        assert!(verify_webhook_signature(SECRET.as_bytes(), &bodies[0].1, &bodies[0].2, now, 300));
+    }
+    // A new event reaches the healthy endpoint; the unreachable one dead-letters (maxAttempts 1).
+    assert_eq!(
+        client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body("second", false)?)
+            .await?
+            .0,
+        201
+    );
+    wait_for(&received, "room.created", 2).await?;
+    let log = deliveries_until(&client, |log| {
+        log["deadLetters"].as_array().is_some_and(|d| d.len() == 1) && log["outbox"]["pending"] == 0
+    })
+    .await?;
+    let letter = &log["deadLetters"][0];
+    assert_eq!(
+        (&letter["endpoint"], &letter["room"], &letter["attempts"]),
+        (&json!("dead"), &json!("second"), &json!(1))
+    );
+    assert_eq!(letter["reason"], "maxAttempts");
+    let delivery = letter["delivery"].clone();
+    let path = "/documents/v1/webhooks/dead-letters";
+    let item = json!([{"delivery":delivery,"endpoint":"dead"}]);
+    // Administrator-only, strictly bounded.
+    assert_eq!(
+        client.call("POST", path, "alice", &json!({"action":"retry","deliveries":item})).await?.0,
+        403
+    );
+    assert_eq!(
+        client.call("POST", path, "admin", &json!({"action":"purge","deliveries":item})).await?.1["code"],
+        "invalid_request"
+    );
+    assert_eq!(
+        client.call("POST", path, "admin", &json!({"action":"retry","deliveries":[]})).await?.1["code"],
+        "dead_letter_budget"
+    );
+    let many: Vec<Value> =
+        (0..257).map(|n| json!({"delivery":format!("d{n}"),"endpoint":"dead"})).collect();
+    assert_eq!(
+        client.call("POST", path, "admin", &json!({"action":"retry","deliveries":many})).await?.1["code"],
+        "dead_letter_budget"
+    );
+    // Retry: a new round runs at once, fails again and dead-letters with two attempts in total.
+    let (status, retried) =
+        client.call("POST", path, "admin", &json!({"action":"retry","deliveries":item})).await?;
+    assert_eq!((status, &retried["results"][0]["result"]), (200, &json!("retried")), "{retried}");
+    deliveries_until(&client, |log| {
+        log["deadLetters"].as_array().is_some_and(|d| d.len() == 1 && d[0]["attempts"] == 2)
+    })
+    .await?;
+    // Discard: durable removal, and the outbox is empty.
+    let (status, discarded) =
+        client.call("POST", path, "admin", &json!({"action":"discard","deliveries":item})).await?;
+    assert_eq!((status, &discarded["results"][0]["result"]), (200, &json!("discarded")));
+    let log = deliveries_until(&client, |log| log["outbox"]["events"] == 0).await?;
+    assert_eq!(log["deadLetters"], json!([]));
     assert!(!log.to_string().contains(SECRET));
     Ok(())
 }

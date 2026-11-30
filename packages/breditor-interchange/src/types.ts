@@ -42,6 +42,10 @@ export interface InterchangeOwner {
    * admit `<ruby>` base/`<rt>` pairs as annotated base text. Absent or false keeps the original conversion:
    * `<ruby>`, `<rt>` and `<rp>` report `unsupported-element` and their text flows inline. */
   supportsRubyAnnotations?():boolean;
+  /** Owners whose profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`, any rich
+   * language) admit standard footnote markup (`<sup><a href="#id">` plus a notes list) and Markdown
+   * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
+  supportsFootnotes?():boolean;
 }
 export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature";
 /** Counts are aggregated and bounded. No source text, URL, CSS, HTML or asset identifier is echoed. */

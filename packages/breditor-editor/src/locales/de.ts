@@ -392,6 +392,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Seitenumbruch",
  printPreviewLabel:"Druckvorschau: Seitengrenzen sind ungefähr",
+ footnotesLabel:"Fußnoten",footnoteReferenceLabel:"Fußnote {number}",footnoteBackLabel:"Zurück zum Verweis {number}",footnoteSelected:"Fußnote {number} ausgewählt; erneut drücken, um sie zu löschen",footnoteDeleted:"Fußnote {number} gelöscht",footnotesDeleted:"Fußnoten gelöscht: {count}",
  tableScrollRegion:"Tabelle {number}",
  tableScrollLeft:"Tabelle {number} nach links scrollen",
  tableScrollRight:"Tabelle {number} nach rechts scrollen",
@@ -699,6 +700,8 @@ const controls:Readonly<Record<string,UiControlStrings>>={
  "remove-node":{label:"Knoten entfernen"},
  "ruby":{label:"Ruby",mixedHint:"Gemischtes Ruby: Beim Anwenden wird eine Lesung für die gesamte Auswahl festgelegt.",fields:{annotation:{label:"Ruby-Text"}}},
  "remove-ruby":{label:"Ruby entfernen"},
+ "footnote":{label:"Fußnote",fields:{text:{label:"Fußnotentext"}}},
+ "remove-footnote":{label:"Fußnote entfernen"},
  "image-url":{label:"Bild von URL",fields:{url:{label:"Bildadresse"},presentation:{label:"Bildbeschreibung",options:{description:"Bild beschreiben",decorative:"Dekorativ (ohne Beschreibung)"}},alt:{label:"Alternativtext"}}},
 };
 
@@ -717,6 +720,7 @@ const slashItems:Readonly<Record<StandardSlashItemId,UiSlashItemStrings>>={
  "details":{label:"Einklappbarer Abschnitt",keywords:["details","einklappen","ausklappen","zusammenfassung","abschnitt","toggle"]},
  "page-break":{label:"Seitenumbruch",keywords:["seitenumbruch","seite","umbruch","drucken","neue seite","page break"]},
  "image-url":{label:"Bild von URL",keywords:["bild", "foto", "url", "web", "link", "adresse"]},
+ "footnote":{label:"Fußnote",keywords:["fußnote", "anmerkung", "verweis", "zitat", "endnote", "footnote"]},
 };
 
 const notices:Readonly<Record<UiNoticeCode,string>>={

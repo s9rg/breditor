@@ -52,6 +52,8 @@ export const standardRichSlashPicks:readonly RichSlashPick[]=Object.freeze([
  // Rich V4 only: picks whose control is absent (V1–V3 toolbars) are omitted.
  {id:"details",control:"details",label:"Collapsible section",keywords:["details","summary","toggle","collapse","disclosure"]},
  {id:"page-break",control:"page-break",label:"Page break",keywords:["page","break","print","new page"]},
+ // Present only when the toolbar has the opt-in footnote extension controls (docs/FOOTNOTES.md): opens the Footnote form.
+ {id:"footnote",control:"footnote",label:"Footnote",keywords:["footnote","note","reference","citation","endnote"],open:true},
 ].map(pick=>Object.freeze(pick)));
 
 const identity=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;

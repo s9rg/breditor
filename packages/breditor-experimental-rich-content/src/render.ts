@@ -1,7 +1,8 @@
 // Render only the admitted Rust AST and its derived non-destructive table geometry.
 import type {FormatLiteral,RichCell,RichView} from "./core.js";
 import {cellKey,id,property,sourceCell,text,type AstNode,type ElementNode,type RichPresentationModel,type TextNode} from "./model.js";
-import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHasRuby,type RichInlinePresentation} from "./inline_presentation.js";
+import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHasFootnotes,richInlinePresentationHasRuby,type RichInlinePresentation} from "./inline_presentation.js";
+import {createFootnoteMarker,createFootnotesSection,groupFootnoteRuns,hasFootnoteRuns,placeFootnotesSection,type RichFootnote} from "./footnote.js";
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
 import {applyListNumbering} from "./list_numbering_presentation.js";
@@ -115,6 +116,8 @@ export const richRestrictedEditingStyles="[data-rich-restricted] [data-rich-edit
 export function applyEditingPolicy(surface:HTMLElement,readOnly:boolean):void {
  surface.contentEditable=readOnly?"false":"true";surface.setAttribute("aria-readonly",String(readOnly));
  for(const link of surface.querySelectorAll<HTMLElement>("a[data-rich-image-link]")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
+ // Footnote markers (opt-in extension) are inert while editing, ordinary links when read-only.
+ for(const link of surface.querySelectorAll<HTMLElement>("sup[data-rich-footnote-ref]>a")){if(readOnly)link.removeAttribute("tabindex");else link.tabIndex=-1;}
  if(readOnly)surface.tabIndex=0;else surface.removeAttribute("tabindex");
  for(const caption of surface.querySelectorAll<HTMLElement>("figcaption"))caption.contentEditable=readOnly?"false":"true";
  for(const check of surface.querySelectorAll<HTMLInputElement>("input[data-task-check]"))check.disabled=readOnly;
@@ -157,10 +160,17 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  const mentions=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
  // Opt-in ruby extension: each group of equal annotations is one `<ruby>` around its base pieces.
  const ruby=options.inlinePresentation!==undefined&&richInlinePresentationHasRuby(options.inlinePresentation);
+ const rubyInline=(runs:readonly TextNode[]):Node[]=>!ruby?mentions(runs):groupRubyRuns(runs,(run,formats)=>({...run,formats})).flatMap(segment=>segment.kind==="plain"?mentions(segment.runs):[createRubyElement(document,segment.annotation,mentions(segment.runs))]);
+ // Opt-in footnote extension: a marker after each reference's anchor, numbered in render (document)
+ // order, and the notes list as the surface's next sibling.
+ const footnotes=options.inlinePresentation!==undefined&&richInlinePresentationHasFootnotes(options.inlinePresentation),notes:RichFootnote[]=[];
  const appendInline=(target:HTMLElement,node:ElementNode):void=>{
   const runs=node.children.filter((child):child is TextNode=>child.kind==="text");
-  if(!ruby){target.append(...mentions(runs));return;}
-  for(const segment of groupRubyRuns(runs,(run,formats)=>({...run,formats})))target.append(...(segment.kind==="plain"?mentions(segment.runs):[createRubyElement(document,segment.annotation,mentions(segment.runs))]));
+  if(!footnotes||!hasFootnoteRuns(runs)){target.append(...rubyInline(runs));return;}
+  for(const segment of groupFootnoteRuns(runs,(run,formats)=>({...run,formats}))){
+   target.append(...rubyInline(segment.runs));
+   if(segment.kind==="footnote"){notes.push(segment.footnote);target.append(createFootnoteMarker(document,notes.length,chrome()));}
+  }
  };
  const flow=(node:AstNode):Node=>{
   if(node.kind==="text"){
@@ -282,6 +292,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   return frame;
  };
  surface.replaceChildren(...value.root.children.map(flow));
+ if(footnotes||notes.length)placeFootnotesSection(surface,createFootnotesSection(document,notes,chrome()));else placeFootnotesSection(surface,undefined);
  applyEditingPolicy(surface,value.view.readOnly===true);
  applyRestrictedPresentation(surface,value);
  paintSelection(surface,value);
