@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Breditor clipboard-projection XML, version 1 (exportXml in @breditor/interchange/xml).
+  Namespace urn:breditor:interchange:xml:1. A new version gets a new namespace and file.
+  See docs/XML_EXPORT.md. Licensed MIT OR Apache-2.0.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:breditor="urn:breditor:interchange:xml:1"
+           targetNamespace="urn:breditor:interchange:xml:1"
+           elementFormDefault="qualified" attributeFormDefault="unqualified">
+  <xs:include schemaLocation="nodes-1.xsd"/>
+
+  <xs:element name="document">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="element" type="breditor:RootElement"/>
+      </xs:sequence>
+      <xs:attribute name="version" type="xs:string" use="required" fixed="1"/>
+      <xs:attribute name="kind" use="required">
+        <xs:simpleType>
+          <xs:restriction base="xs:string">
+            <xs:enumeration value="text"/>
+            <xs:enumeration value="flow"/>
+            <xs:enumeration value="grid"/>
+          </xs:restriction>
+        </xs:simpleType>
+      </xs:attribute>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
