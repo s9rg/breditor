@@ -415,7 +415,12 @@ calls an inline `unreachable` Wasm export from that wrapper during an API call,
 a genuine engine trap (`wasm-trap`, `source: "api"`). A third sets a zero restart budget and checks
 that the first trap ends in the frozen failed state.
 
-The shared watchdog is covered only by jsdom fault-injection tests
-(`packages/breditor-editor/tests/shared_crash_recovery.test.ts`) against a fake
-durable session and a reference relay model. It has no Playwright or real-Wasm
-qualification yet.
+The installed shared-editor Playwright suite also triggers an `unreachable`
+Wasm trap at the generated typing boundary. It exercises the V2 shared writer,
+IndexedDB and a Rust relay with peers in separate browser contexts. The tests
+check byte-exact journal recovery, focus inside the replacement editor, relay
+replacement, one acknowledged prefix after reconnect, and selective Undo/Redo.
+With a zero restart budget, they check that the writer lease is released and
+the same journal can reopen after discarding the failed host. Coverage for
+fault injection in the shared document and search startup profiles and during
+the native owner's `free()` remains open.

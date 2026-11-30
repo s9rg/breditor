@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {createRelay} from "../shared-browser/relay-fixture.mjs";
 let relay,bootstrap,other;
@@ -37,10 +38,155 @@ test.afterEach(async({page},testInfo)=>{
  // Preserve replayable fixture journals before teardown if a network/history
  // assertion fails; a trace alone does not retain the native replay input.
  if(testInfo.status!==testInfo.expectedStatus&&!page.isClosed()){
-  const state=await page.evaluate(()=>{const t=window.sharedV2Network;if(!t)return null;return {errors:t.errors,peers:Object.fromEntries(Object.entries(t.peers).map(([key,p])=>[key,{checkpoint:p.session.checkpointJson(),view:p.session.view(),frame:p.session.core.updateFrame(),sync:p.sync.state()}]))};}).catch(error=>({diagnosticError:String(error)}));
+  const state=await page.evaluate(()=>{
+   const crash=window.sharedCrashRecovery;
+   if(crash)return {events:crash.events,errors:crash.errors,recovery:crash.session.recovery(),relay:crash.session.relay()?.state()};
+   const t=window.sharedV2Network;if(!t)return null;
+   return {errors:t.errors,peers:Object.fromEntries(Object.entries(t.peers).map(([key,p])=>[key,{checkpoint:p.session.checkpointJson(),view:p.session.view(),frame:p.session.core.updateFrame(),sync:p.sync.state()}]))};
+  }).catch(error=>({diagnosticError:String(error)}));
   if(state)await testInfo.attach("native-network-fixture-state",{body:JSON.stringify(state),contentType:"application/json"});
  }
  await other?.close();other=undefined;await relay?.dispose();relay=undefined;
+});
+
+async function openCrashEditor(page,path="/shared-crash-recovery.html"){
+ await page.goto(path);
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.session.relay().state().status)).toBe("ready");
+}
+
+async function saveCrashEditorEdit(page){
+ await page.evaluate(()=>{
+  const {session,range}=window.sharedCrashRecovery;
+  session.select(range("caption",1));
+  session.focus();
+ });
+ await page.keyboard.type("A");
+ await expect(page.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
+ return page.evaluate(async()=>{
+  const t=window.sharedCrashRecovery,{session}=t;
+  session.closeTypingGroup();
+  await session.flush();
+  const checkpoint=session.checkpointJson();
+  t.beforeCrash={session,core:session.core,relay:session.relay(),surface:session.surface,checkpoint};
+  return {checkpoint,relay:session.relay().state(),save:session.state()};
+ });
+}
+
+test("shared watchdog restores a journaled offline edit and sends it once to an independent peer",async({page,browser})=>{
+ await openCrashEditor(page);
+ other=await browser.newContext();
+ const peer=await other.newPage();
+ await route(peer);
+ await peer.goto(new URL("/shared-structural-network.html?peer=bob",page.url()).href);
+ await ready(peer);
+
+ await relay.offline();
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.session.relay().state().status)).not.toBe("ready");
+ await expect(peer.locator('[data-rich-text="caption"]')).toHaveText("xy🙂");
+ await page.bringToFront();
+ const saved=await saveCrashEditorEdit(page);
+ expect(saved.save.status).toBe("saved");
+ expect(saved.relay.pending).toBe(true);
+ expect(BigInt(saved.relay.localThrough)).toBeGreaterThan(BigInt(saved.relay.serverThrough??"0"));
+
+ const host=page.locator("#editor");
+ await expect.poll(()=>host.evaluate(element=>element.contains(document.activeElement))).toBe(true);
+ await page.evaluate(()=>window.sharedCrashRecovery.armInputTrap());
+ await page.keyboard.type("!");
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.events.map(event=>event.event))).toEqual(["crash","closing","restarted"]);
+ const recovered=await page.evaluate(()=>{
+  const {session,beforeCrash,events}=window.sharedCrashRecovery;
+  return {
+   sameSession:session===beforeCrash.session,newCore:session.core!==beforeCrash.core,
+   newRelay:session.relay()!==beforeCrash.relay,oldRelayStatus:beforeCrash.relay.state().status,
+   oldSurfaceRemoved:!beforeCrash.surface.isConnected,
+   recovered:session.recovered,exactCheckpoint:session.checkpointJson()===beforeCrash.checkpoint,recovery:session.recovery(),
+   localThrough:session.relay().state().localThrough,events,
+  };
+ });
+ expect(recovered).toMatchObject({
+  sameSession:true,newCore:true,newRelay:true,oldRelayStatus:"closed",oldSurfaceRemoved:true,
+  recovered:true,exactCheckpoint:true,localThrough:saved.relay.localThrough,
+  recovery:{phase:"running",restarts:1,unconfirmedEdits:0},
+  events:[
+   {event:"crash",oldRelayDetached:true,frozen:true,diagnostic:{reason:"wasm-trap",errorName:"RuntimeError",source:"input",unconfirmedEdits:0}},
+   {event:"closing"},
+   {event:"restarted",diagnostic:{editsLost:0,restarts:1}},
+  ],
+ });
+ await expect(host).not.toHaveAttribute("aria-busy","true");
+ await expect.poll(()=>host.evaluate(element=>element.contains(document.activeElement))).toBe(true);
+ await expect(page.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
+ await expect(peer.locator('[data-rich-text="caption"]')).toHaveText("xy🙂");
+
+ expect(await relay.online()).toBe(relay.url);
+ await ready(peer);
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.session.relay().state())).toMatchObject({
+  status:"ready",pending:false,localThrough:saved.relay.localThrough,
+  locallyDurableThrough:saved.relay.localThrough,serverThrough:saved.relay.localThrough,
+ });
+ await expect(peer.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
+
+ // Reconciliation after a reconnect must leave one server receipt and one typed edit.
+ const receipt=await page.evaluate(async()=>{
+  const relay=window.sharedCrashRecovery.session.relay();
+  const previous=relay.state();
+  relay.disconnect();
+  await relay.connect();
+  await relay.flush();
+  const current=relay.state();
+  return {
+   valid:previous.serverReceiptSequence!==null&&previous.serverPrefixDigest!==null,
+   sameReceipt:current.serverReceiptSequence===previous.serverReceiptSequence&&current.serverPrefixDigest===previous.serverPrefixDigest,
+  };
+ });
+ expect(receipt).toEqual({valid:true,sameReceipt:true});
+ await expect(peer.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
+
+ await peer.evaluate(async()=>{
+  const {session,sync}=window.sharedV2Network.peers.b;
+  session.execute({commands:[{kind:"insert_text",data:{block:"p",offset:0,text:"Peer "}}]});
+  await sync.flush();
+ });
+ await expect(page.locator('[data-rich-text="p"]')).toHaveText("Peer a🙂b");
+ for(const [command,caption] of [["undo","xy🙂"],["redo","xAy🙂"]]){
+  await page.evaluate(async command=>{
+   const {session}=window.sharedCrashRecovery;
+   session.core[command]();
+   await session.relay().flush();
+  },command);
+  await expect(peer.locator('[data-rich-text="caption"]')).toHaveText(caption);
+  await expect(peer.locator('[data-rich-text="p"]')).toHaveText("Peer a🙂b");
+ }
+});
+
+test("shared watchdog terminal discard releases the writer and preserves its journal for reload",async({page})=>{
+ await openCrashEditor(page,"/shared-crash-recovery.html?exhaust-budget");
+ const saved=await saveCrashEditorEdit(page);
+ await page.evaluate(async()=>{
+  const {session,armInputTrap}=window.sharedCrashRecovery;
+  await session.relay().flush();
+  armInputTrap();
+ });
+ await page.keyboard.type("!");
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.events.map(event=>event.event))).toEqual(["crash","closing","failed"]);
+ await expect(page.locator("#editor")).toHaveAttribute("data-breditor-recovery","failed");
+ expect(await page.evaluate(()=>{
+  const {session,beforeCrash,events}=window.sharedCrashRecovery;
+  return {recovery:session.recovery(),relay:beforeCrash.relay.state().status,failed:events.at(-1).diagnostic};
+ })).toMatchObject({recovery:{phase:"failed",restarts:0},relay:"closed",failed:{failure:"budget",editsLost:0}});
+ await page.evaluate(()=>window.sharedCrashRecovery.session.discardAndClose());
+ await expect(page.locator("#editor")).toBeEmpty();
+ await openCrashEditor(page);
+ const reopened=await page.evaluate(()=>{
+  const {session}=window.sharedCrashRecovery;
+  return {recovered:session.recovered,checkpoint:session.checkpointJson()};
+ });
+ expect(reopened.recovered).toBe(true);
+ const digest=checkpoint=>createHash("sha256").update(checkpoint).digest("hex");
+ expect(digest(reopened.checkpoint)).toBe(digest(saved.checkpoint));
+ await expect(page.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
 });
 
 test("V2 network shares offline task nesting code and media through real relay restart and exact client recovery",async({page,browser,browserName},testInfo)=>{
