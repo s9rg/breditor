@@ -5,6 +5,7 @@ import {requireRichInlinePresentation,richInlineFormatDescriptor,type RichInline
 import {createStandardRichInlinePresentationV1,standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 import {richTextLanguageFormat} from "./text_language.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import {createStandardInlineValuePolicyV1,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 export type StandardInlineChange={kind:"set";format:FormatLiteral}|{kind:"remove";format:string}|{kind:"patch";format:FormatLiteral;properties:readonly string[]};
 export interface StandardInlineReader {inlineFormatState(kind:string):RichInlineFormatStateRead;caretFormats?():readonly FormatLiteral[];supportsStandardInlineControls?():boolean;supportsInlinePropertyPatches?():boolean}
 export interface StandardSelectionInlineReader extends Omit<StandardInlineReader,"inlineFormatState"> {supportsSelectionFormatting?():boolean;selectionFormatState?(kind:string):RichSelectionFormatStateRead}
@@ -18,15 +19,42 @@ export interface StandardHighlightColor {readonly label:string;readonly color:st
  * color field into a choice of exactly these entries; the first is the default when `color` is omitted.
  */
 export interface StandardHighlightOptions {readonly color?:string;readonly colors?:readonly StandardHighlightColor[]}
-export interface StandardInlineControlOptions {readonly highlight?:StandardHighlightOptions}
+export interface StandardInlineControlOptions {
+ readonly highlight?:StandardHighlightOptions;
+ /**
+  * Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). With it, Font family offers only the
+  * configured families (labels from the policy), Text size offers only `minimum + k*step`, a palette channel
+  * offers only its entries, and Apply refuses any value the policy does not keep. Highlight `color`/`colors`
+  * must be kept by the background policy. Omitted keeps the schema-wide original controls.
+  */
+ readonly valuePolicy?:StandardInlineValuePolicyV1;
+}
 /** The default highlight: the same yellow an imported HTML `<mark>` carries. */
 export const standardDefaultHighlightColor="#ffff00";
 const hex=/^#[0-9a-fA-F]{6}$/;
 const plain=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 /** Snapshot and validate the options before any control exists; unknown keys and bad colours are TypeErrors. */
-function resolveHighlight(options:unknown):{readonly rgb:number;readonly colors:readonly StandardHighlightColor[]|null}{
+function resolvePolicy(options:unknown):StandardInlineValuePolicyV1|null{
  if(!plain(options))throw new TypeError("Expected plain standard inline control options");
- for(const key of Object.keys(options))if(key!=="highlight")throw new TypeError(`Unknown standard inline control option ${JSON.stringify(key)}`);
+ for(const key of Object.keys(options))if(key!=="highlight"&&key!=="valuePolicy")throw new TypeError(`Unknown standard inline control option ${JSON.stringify(key)}`);
+ return options["valuePolicy"]===undefined?null:createStandardInlineValuePolicyV1(options["valuePolicy"]);
+}
+const hexOf=(rgb:number)=>`#${rgb.toString(16).padStart(6,"0")}`;
+function paletteOf(policy:StandardInlineValuePolicyV1|null,channel:"textColor"|"backgroundColor"):readonly StandardHighlightColor[]|null{
+ const values=policy?.record[channel].values;return values?.kind==="palette"?values.entries:null;
+}
+/** The highlight option, narrowed by the background policy: every offered colour must be kept by it. */
+function resolveHighlight(options:Record<string,unknown>,policy:StandardInlineValuePolicyV1|null):{readonly rgb:number;readonly colors:readonly StandardHighlightColor[]|null}{
+ const resolved=resolveHighlightOption(options);
+ if(!policy)return resolved;
+ const kept=(rgb:number)=>policy.admit("background-color",rgb).kind==="kept";
+ if(resolved.colors&&!resolved.colors.every(c=>kept(Number.parseInt(c.color.slice(1),16))))throw new TypeError("Highlight colors must be admitted by the background color policy");
+ const explicit=plain(options["highlight"])&&(options["highlight"] as Record<string,unknown>)["color"]!==undefined;
+ if(kept(resolved.rgb))return {rgb:resolved.rgb,colors:resolved.colors??paletteOf(policy,"backgroundColor")};
+ if(explicit||resolved.colors)throw new TypeError("The default highlight color must be admitted by the background color policy");
+ const palette=paletteOf(policy,"backgroundColor")!;return {rgb:Number.parseInt(palette[0]!.color.slice(1),16),colors:palette};
+}
+function resolveHighlightOption(options:Record<string,unknown>):{readonly rgb:number;readonly colors:readonly StandardHighlightColor[]|null}{
  const value=options["highlight"];if(value===undefined)return {rgb:Number.parseInt(standardDefaultHighlightColor.slice(1),16),colors:null};
  if(!plain(value))throw new TypeError("Expected a plain highlight option");
  for(const key of Object.keys(value))if(key!=="color"&&key!=="colors")throw new TypeError(`Unknown highlight option ${JSON.stringify(key)}`);
@@ -62,7 +90,7 @@ export function standardSelectionInlineControls(core:StandardSelectionInlineRead
  return compileControls({inlineFormatState:read,supportsStandardInlineControls:()=>core.supportsStandardInlineControls?.()===true,caretFormats:()=>{if(!core.caretFormats)throw Error("Caret format capability is unavailable");return core.caretFormats();},supportsInlinePropertyPatches:()=>true},presentation,"breditor/rich-selection-format-state",options);
 }
 function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{inlineFormatState(kind:string):RichInlineFormatStateRead|RichSelectionFormatStateRead},presentation:RichInlinePresentation,expected:RichInlineFormatStateRead["format"]|RichSelectionFormatStateRead["format"],options:StandardInlineControlOptions):readonly StandardInlineControl[]{
- const highlight=resolveHighlight(options);
+ const policy=resolvePolicy(options),highlight=resolveHighlight(options as unknown as Record<string,unknown>,policy);
  if(core.supportsStandardInlineControls?.()!==true||!core.caretFormats)throw Error("Use a matching Rust owner with standard inline-control capabilities");
  requireRichInlinePresentation(presentation,presentation.schema);
  const names=new Set<string>(Object.values(k)),all=presentation.recipesOuterToInner.map(recipe=>richInlineFormatDescriptor(presentation,recipe.formatKind)!).sort((a,b)=>a.kind<b.kind?-1:1),extra=presentation.recipesOuterToInner.filter(recipe=>!names.has(recipe.formatKind)&&recipe.formatKind!==richTextLanguageFormat);
@@ -86,12 +114,21 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
  // so pressing it on a uniformly highlighted range removes the highlight; a partial range is "mixed" and applies.
  controls.push({id:"highlight",label:"Highlight",shortcut:"shift+h",read(){const s=state(k.backgroundColor);return {kind:s.kind,pressed:s.kind==="mixed"&&!s.presentEverywhere?"mixed":active(s)};},changes(){return active(state(k.backgroundColor))?[remove(k.backgroundColor)]:[set(literal(k.backgroundColor,{[p.rgb24]:highlight.rgb}))];}});
  const color=(id:string,label:string,kind:string):void=>{controls.push({id,label,fields:[{id:"value",label:`${label} (#RRGGBB)`,type:"text",maxLength:7,placeholder:"#RRGGBB"}],read:()=>reading(kind,f=>({value:`#${Number(f.properties[p.rgb24]).toString(16).padStart(6,"0")}`})),changes(v){if(!/^#[0-9a-fA-F]{6}$/.test(v["value"]??""))throw Error("Enter a six-digit #RRGGBB color");return [set(literal(kind,{[p.rgb24]:Number.parseInt(v["value"]!.slice(1),16)}))];}});};
- color("text-color","Text color",k.textColor);
- if(highlight.colors){const palette=highlight.colors;controls.push({id:"background-color",label:"Background color",fields:[{id:"value",label:"Highlight color",type:"select",options:palette.map(c=>({value:c.color,label:c.label}))}],// An off-palette current colour reads blank, never as a wrong palette entry, so Enter cannot recolour it.
-  read:()=>reading(k.backgroundColor,f=>{const value=`#${Number(f.properties[p.rgb24]).toString(16).padStart(6,"0")}`;return {value:palette.some(c=>c.color===value)?value:""};}),changes(v){const value=(v["value"]??"").toLowerCase();if(!palette.some(c=>c.color===value))throw Error("Choose a configured highlight color");return [set(literal(k.backgroundColor,{[p.rgb24]:Number.parseInt(value.slice(1),16)}))];}});}
+ const paletteControl=(id:string,label:string,fieldLabel:string,kind:string,palette:readonly StandardHighlightColor[]):void=>{controls.push({id,label,fields:[{id:"value",label:fieldLabel,type:"select",options:palette.map(c=>({value:c.color,label:c.label}))}],// An off-palette current colour reads blank, never as a wrong palette entry, so Enter cannot recolour it.
+  read:()=>reading(kind,f=>{const value=hexOf(Number(f.properties[p.rgb24]));return {value:palette.some(c=>c.color===value)?value:""};}),changes(v){const value=(v["value"]??"").toLowerCase();if(!palette.some(c=>c.color===value))throw Error(kind===k.backgroundColor?"Choose a configured highlight color":"Choose a configured text color");return [set(literal(kind,{[p.rgb24]:Number.parseInt(value.slice(1),16)}))];}});};
+ const textPalette=paletteOf(policy,"textColor");
+ if(textPalette)paletteControl("text-color","Text color","Text color",k.textColor,textPalette);else color("text-color","Text color",k.textColor);
+ if(highlight.colors)paletteControl("background-color","Background color","Highlight color",k.backgroundColor,highlight.colors);
  else color("background-color","Background color",k.backgroundColor);
+ if(policy){
+  const {minimum,maximum,step}=policy.record.textSize,sizes:string[]=[];for(let n=minimum;n<=maximum;n+=step)sizes.push(String(n));
+  controls.push({id:"text-size",label:"Text size",fields:[{id:"value",label:"Text size (px)",type:"select",options:sizes.map(value=>({value,label:value}))}],read:()=>reading(k.textSize,f=>{const value=String(f.properties[p.pixels]);return {value:sizes.includes(value)?value:""};}),changes(v){const value=v["value"]??"";if(!sizes.includes(value))throw Error(`Text size must be one of ${minimum} through ${maximum} in steps of ${step}`);return [set(literal(k.textSize,{[p.pixels]:Number(value)}))];}});
+  const families=policy.record.fontFamily.families.map(f=>({value:String(["system","sans","serif","mono"].indexOf(f.preset)+1),label:f.label}));
+  controls.push({id:"font-family",label:"Font family",fields:[{id:"value",label:"Font family",type:"select",options:families}],read:()=>reading(k.fontFamily,f=>{const value=String(f.properties[p.family]);return {value:families.some(o=>o.value===value)?value:""};}),changes(v){const value=v["value"]??"";if(!families.some(o=>o.value===value))throw Error("Choose a configured font family");return [set(literal(k.fontFamily,{[p.family]:Number(value)}))];}});
+ }else{
  controls.push({id:"text-size",label:"Text size",fields:[{id:"value",label:"Text size (px)",type:"number",min:8,max:96}],read:()=>reading(k.textSize,f=>({value:String(f.properties[p.pixels])})),changes(v){const input=v["value"]??"",n=Number(input);if(!/^\d+$/.test(input)||!Number.isInteger(n)||n<8||n>96)throw Error("Text size must be an integer from 8 through 96");return [set(literal(k.textSize,{[p.pixels]:n}))];}});
  controls.push({id:"font-family",label:"Font family",fields:[{id:"value",label:"Font family",type:"select",options:[{value:"1",label:"System"},{value:"2",label:"Sans serif"},{value:"3",label:"Serif"},{value:"4",label:"Monospace"}]}],read:()=>reading(k.fontFamily,f=>({value:String(f.properties[p.family])})),changes(v){if(!/^[1-4]$/.test(v["value"]??""))throw Error("Choose a font-family preset");return [set(literal(k.fontFamily,{[p.family]:Number(v["value"])}))];}});
+ }
  controls.push({id:"link",label:"Link",shortcut:"k",mixedHint:"Mixed links: leave a field blank to keep each existing value. Every selected character must already be linked.",fields:[{id:"href",label:"Link URL",type:"text",maxLength:2048,placeholder:"https://…"},{id:"target",label:"Link opens in",type:"select",options:[{value:"same",label:"Same window"},{value:"new",label:"New window"}]}],read(){const r=reading(k.link,f=>({href:String(f.properties[p.href]),target:f.properties[p.newWindow]?"new":"same"}));return r.kind==="unset"?{...r,values:{href:"",target:"same"}}:r;},changes(v){
   const href=v["href"]??"",target=v["target"]??"",s=state(k.link);
   if(target!==""&&target!=="same"&&target!=="new")throw Error("Choose a Link target");

@@ -46,6 +46,7 @@ import {createDocumentSourceHost} from "./source_view_host.js";
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
+import {applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -87,6 +88,15 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  toolbarContainer?:HTMLElement;
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
+ /**
+  * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). Every format literal an `execute` command
+  * carries is admitted before it is queued: an adjusted value (clamped, snapped, nearest palette colour,
+  * default family) is rewritten and reported through `onValuePolicy`; a rejected value throws
+  * `StandardInlineValueRejectedError` and nothing is applied. Validated (strictly) at mount.
+  */
+ standardInlineValuePolicy?:StandardInlineValuePolicyV1;
+ /** Aggregated `style-approximation` notices for API values the policy adjusted. */
+ onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
 }
 export type RichDocumentEditorOptions=Omit<RichEditorOptions<"document-v1">,"core"|"selectionEditing"|"rangeEditing">&{core:RichDocumentCoreEditor;selectionEditing:"document-v1";rangeEditing?:"general-v1"};
 function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null):boolean {
@@ -117,11 +127,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #external:RichExternalToolbar|undefined;
+ readonly #valuePolicy:StandardInlineValuePolicyV1|null;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
   const policy=options.selectionEditing??"original";
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
   if((options.core.selectionPolicy?.()??"original")!==policy)throw Error("DOM selection policy must match its explicitly selected native owner");
   this.#selectionPolicy=policy as P;this.#document=policy==="document-v1"?requireDocumentBrowserCore(options.core):undefined;
+  this.#valuePolicy=options.standardInlineValuePolicy===undefined?null:createStandardInlineValuePolicyV1(options.standardInlineValuePolicy);
+  if(options.onValuePolicy!==undefined&&typeof options.onValuePolicy!=="function")throw new TypeError("onValuePolicy must be a function");
   this.#interchange=requireClipboardInterchange(options.clipboardInterchange,options.core);
   const markdownPaste=requireMarkdownPaste(options.markdownPaste,this.#interchange,options.markdownPasteNotice);
   this.#inputRuleIds=requireInputRules(options.inputRules,options.core);this.#typography=inputRuleTypography(options.inputRules);this.#inputRules=this.#inputRuleIds!==null;
@@ -321,6 +334,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#live();
   if((this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Read notifications cannot publish reentrantly");
   if(this.#queue.length>=128)throw Error("Rich editor command queue is full");
+  // The host value policy admits every carried format literal before anything is queued.
+  let notices:readonly StandardInlineValueNotice[]=[];
+  if(this.#valuePolicy&&!isDocumentIntent(command)){const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command);command=guarded.command;notices=guarded.notices;}
+  if(notices.length){try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
   // Validate layout before the queue's detached JSON snapshot can turn nonfinite values into Clear.
   const intent=command.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command;
   this.#queue.push({command:JSON.parse(JSON.stringify(intent)) as RichCommand|DocumentIntent,revision:expectedRevision,focus,accepted});
