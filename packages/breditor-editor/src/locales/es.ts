@@ -750,6 +750,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "resource-limit-css-rules":"Demasiadas reglas CSS",
  "resource-limit-css-declarations":"Demasiadas declaraciones CSS",
  "resource-limit-url-bytes":"URL de enlace demasiado largas",
+ "task-metadata":"Datos de tareas (fechas, personas) solo como texto",
 };
 
 /**

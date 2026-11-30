@@ -751,6 +751,7 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "resource-limit-css-rules":"قواعد CSS كثيرة جدًا",
  "resource-limit-css-declarations":"تصريحات CSS كثيرة جدًا",
  "resource-limit-url-bytes":"عناوين روابط طويلة جدًا",
+ "task-metadata":"بيانات المهام (التواريخ، الأشخاص) كنص فقط",
 };
 
 /**

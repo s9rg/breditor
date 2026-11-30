@@ -47,7 +47,7 @@ export interface InterchangeOwner {
    * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
   supportsFootnotes?():boolean;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature"|"task-metadata"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.

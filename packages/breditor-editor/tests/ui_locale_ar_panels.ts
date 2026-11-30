@@ -126,6 +126,7 @@ export const arabicNotices:Readonly<Record<RichUiNoticeCode,string>>={
  "block-structure":"بنية الكتل","table-geometry":"شكل الجدول","table-width":"عرض الجدول","list-numbering":"ترقيم القوائم","markdown-feature":"ميزة ماركداون",
  "inline-formatting":"التنسيق الداخلي","block-properties":"خصائص الكتل","embedded-content":"محتوى مضمّن",
  "resource-limit-attributes":"سمات HTML كثيرة جدًا","resource-limit-attribute-bytes":"سمات HTML كبيرة جدًا","resource-limit-style-attributes":"سمات أنماط كثيرة جدًا","resource-limit-style-attribute-bytes":"سمات أنماط كبيرة جدًا","resource-limit-style-elements":"أوراق أنماط كثيرة جدًا","resource-limit-stylesheet-bytes":"أوراق أنماط كبيرة جدًا","resource-limit-css-rules":"قواعد CSS كثيرة جدًا","resource-limit-css-declarations":"تصريحات CSS كثيرة جدًا","resource-limit-url-bytes":"عناوين روابط طويلة جدًا",
+ "task-metadata":"بيانات المهام كنص",
 };
 export const arabicRefusals:Readonly<Record<string,string>>={
  "breditor_rich.read_only":"المستند للقراءة فقط.","breditor_rich.search_query":"نص البحث غير صالح.","breditor_rich.writing_tools_read":"تعذّرت قراءة إحصاءات الكتابة.",
