@@ -19,6 +19,12 @@ pub use rich_inline_format_state::{
     encode_rich_inline_format_state, encode_rich_selection_format_state,
 };
 #[cfg(feature = "experimental-rich-content")]
+mod standard_script_state_v1;
+#[cfg(feature = "experimental-rich-content")]
+pub use standard_script_state_v1::{
+    STANDARD_SCRIPT_STATE_FORMAT, STANDARD_SCRIPT_STATE_VERSION, encode_standard_script_state_v1,
+};
+#[cfg(feature = "experimental-rich-content")]
 mod rich_asset_references;
 #[cfg(feature = "experimental-rich-content")]
 mod rich_block_layout_patch;
