@@ -505,6 +505,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;
   }
+  if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("sup[data-rich-footnote-ref]>a[href]"))return;
   if(this.#model.view.readOnly===true&&(["Backspace","Delete","Enter"].includes(event.key)||!mod&&!event.altKey&&[...event.key].length===1||mod&&!event.altKey&&["z","y","b","i","u","k"].includes(event.key.toLowerCase()))){event.preventDefault();return;}
   if(this.#model.view.selection?.kind==="document"&&this.#document){
    const side=({ArrowLeft:"before",ArrowUp:"before",Home:"before",PageUp:"before",ArrowRight:"after",ArrowDown:"after",End:"after",PageDown:"after",Escape:"before"} as const)[event.key as "ArrowLeft"];
