@@ -281,3 +281,64 @@ fn complete_selection_limits_and_late_missing_patch_refuse_without_partial_publi
     assert_eq!(a.causal_version(), version);
     Ok(())
 }
+fn script(kind: &str) -> Result<Format> {
+    Ok(Format::new(QualifiedName::try_new(kind)?, PropertyMap::try_from_sorted(vec![])?))
+}
+fn script_state(a: &RichReplica) -> Result<Value> {
+    let r: Value = serde_json::from_str(&a.standard_script_state_json_guarded(&a.observe()?)?)?;
+    assert_eq!(r["format"], "breditor/standard-script-state");
+    assert_eq!(r["formatVersion"], 1);
+    Ok(r["state"].clone())
+}
+#[test]
+fn combined_script_state_reads_partial_scripts_and_converges_across_peers() -> Result {
+    let (_, mut a, mut b) = setup()?;
+    let (sub, sup) = (script("breditor-inline/subscript")?, script("breditor-inline/superscript")?);
+    // "a🙂b": subscript on "a", superscript on "b", the emoji stays baseline.
+    for (range, format) in [((0, 1), &sub), ((3, 4), &sup)] {
+        a.set_selection(Some(&text("p-1-1", range.0, "p-1-1", range.1)))?;
+        assert!(a.change_selection_formats_guarded(
+            &a.observe()?,
+            &[RichSelectionFormatChange::Set(format.clone())]
+        )?);
+    }
+    sync(&mut a, &mut b)?;
+    let mixed = |subscript, superscript| json!({"kind":"mixed","conflicting":false,"subscript":subscript,"superscript":superscript});
+    for (peer, (x, y), expected) in [
+        (false, (0, 4), mixed(true, true)),
+        (true, (4, 0), mixed(true, true)),
+        (true, (0, 3), mixed(true, false)),
+        (false, (1, 4), mixed(false, true)),
+        (false, (1, 3), json!({"kind":"baseline"})),
+        (true, (3, 4), json!({"kind":"superscript"})),
+    ] {
+        let replica = if peer { &mut b } else { &mut a };
+        replica.set_selection(Some(&text("p-1-1", x, "p-1-1", y)))?;
+        let frame = replica.update_frame()?;
+        assert_eq!(script_state(replica)?, expected, "{x}..{y}");
+        // A read publishes nothing.
+        assert_eq!(replica.update_frame()?, frame);
+    }
+    // A grid uses selection-format applicability; the cell holds both scripts on different characters.
+    a.set_selection(Some(&grid()))?;
+    assert_eq!(script_state(&a)?, mixed(true, true));
+    // A caret reads its pending formats exactly. With "after" affinity the caret
+    // between "a" and the emoji observes the baseline emoji.
+    a.set_selection(Some(&text("p-1-1", 1, "p-1-1", 1)))?;
+    assert_eq!(script_state(&a)?, json!({"kind":"baseline"}));
+    assert!(a.change_selection_formats_guarded(
+        &a.observe()?,
+        &[RichSelectionFormatChange::Set(sub.clone())]
+    )?);
+    assert_eq!(script_state(&a)?, json!({"kind":"subscript"}));
+    assert!(a.change_selection_formats_guarded(
+        &a.observe()?,
+        &[RichSelectionFormatChange::Remove(sub), RichSelectionFormatChange::Set(sup)]
+    )?);
+    assert_eq!(script_state(&a)?, json!({"kind":"superscript"}));
+    // A stale observation rejects.
+    let stale = a.observe()?;
+    a.set_selection(Some(&text("p-1-1", 0, "p-1-1", 4)))?;
+    assert!(a.standard_script_state_json_guarded(&stale).is_err());
+    Ok(())
+}

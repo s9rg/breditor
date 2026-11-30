@@ -10,8 +10,10 @@ export function captureFullscreenFocus(host:RichFullscreenHost,target:HTMLElemen
 export function restoreFullscreenFocus(host:RichFullscreenHost,target:HTMLElement,focus:FullscreenFocus|null):void {
  if(!focus||focus.moved||!focus.node.isConnected||!target.contains(focus.node))return;
  const state=host.fullscreenState(),d=target.ownerDocument,active=d.activeElement;
- if(state.closed||state.busy||state.composing||state.revision!==focus.revision||active!==focus.node&&active!==d.body&&active!==d.documentElement&&active!==target&&active!==null)return;
- if(focus.node===host.surface){host.focusFullscreen(focus.revision);return;}
+ // A publication during the transition (typically a peer edit) does not invalidate the bookmark: the owner
+ // restores its current selection, which native code already mapped through that publication.
+ if(state.closed||state.busy||state.composing||active!==focus.node&&active!==d.body&&active!==d.documentElement&&active!==target&&active!==null)return;
+ if(focus.node===host.surface){host.focusFullscreen(state.revision);return;}
  const realm=d.defaultView,field=focus.field;
  if(field&&realm&&(focus.node instanceof realm.HTMLInputElement||focus.node instanceof realm.HTMLTextAreaElement)){
   const node=focus.node;

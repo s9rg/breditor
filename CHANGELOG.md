@@ -17,6 +17,76 @@ its durable formats and Wasm transport.
   style or `decimal-leading-zero` needs a grammar change: frozen V1–V4 do not
   admit it, so there is no command yet; the V5 design is in
   docs/LIST_STRUCTURE.md.
+
+- **Writing tools** read counts and the heading outline only from the admitted
+  Rust document, and add a **paragraph count** (`breditor/rich-writing-tools`
+  format version 2, `counts.paragraphs`; version 1 reads still parse). Local and
+  shared owners keep a per-owner `RichWritingIndex` memo, so a read after each
+  publication re-segments only the edited blocks and the panel, contents list and
+  status displays share one read per publication. Remote edits update counts the
+  same way as local ones. Characters are grapheme clusters, non-text atoms count
+  nothing, and unspaced-script (CJK, Thai) word counting is documented. A shared
+  fixture checks that the earlier DOM measurement and the native counts agree.
+  **Fullscreen** now keeps focus and a collapsed or non-collapsed selection when
+  entering and exiting (including after a peer edit during the transition),
+  restores the page scroll on exit, and reveals the caret only when it is off
+  screen, without disturbing composition. See
+  [docs/RICH_WRITING_TOOLS.md](docs/RICH_WRITING_TOOLS.md).
+
+- The standard **Subscript** and **Superscript** controls now read one combined
+  native value instead of combining two per-kind reads. `inspect_standard_script_v1`
+  is exposed over Wasm as `breditor/standard-script-state` version 1: local
+  observations add `standardScriptStateJson()` (SDK `supportsStandardScriptState`
+  and `standardScriptState`) and shared owners add guarded
+  `standard_script_state_json`. Its `mixed` state now also says which scripts
+  appear (`StandardScriptStateV1::Mixed` gains `subscript` and `superscript`), so
+  a selection partly subscript and partly plain still reads unpressed on
+  Superscript. Control states are unchanged; an older module keeps the two-read
+  path. See the
+  [standard profile](packages/breditor-experimental-rich-content/README.md#subscript-and-superscript).
+
+- **Inline `dir` on rich V4 language runs.** Live and static rendering and HTML
+  export now write `dir` next to `lang` on `breditor/text-language` spans,
+  derived from the tag (`languageTagDirectionV1` in
+  `@breditor/browser/presentation`): a right-to-left script, a region-settled
+  or right-to-left language gives `rtl`; a left-to-right script or language
+  gives `ltr`; `und`, unknown tags and languages written in scripts of both
+  directions give `auto`. Each tagged run is therefore a bidi isolate. The
+  frozen V4 grammar and fingerprints are unchanged. V4 HTML import re-derives
+  `dir`, reports only an explicit `dir` on a language element that is opposite
+  to the derived one, and reads `dir` values case-insensitively.
+  See [docs/RICH_LANGUAGE_V4.md](docs/RICH_LANGUAGE_V4.md#inline-direction).
+
+- **Translated native refusals.** The shipped `de`, `fr`, `es`, `uk` and `ar`
+  catalogs map every native refusal code (`breditor_rich.*`, `breditor_wasm.*`
+  from Rust/Wasm and the rich-content wrapper) in `refusals`. A catalog that supplies `refusals` shows a
+  native code without an entry through the new `refusalUnknown` template, so the
+  code stays visible. The shipped-locale contract reads the code list from the
+  Rust and wrapper sources. Output with no catalog is unchanged. See
+  [docs/UI_LOCALIZATION.md](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
+- Add an opt-in **Markdown contents section**:
+  `exportMarkdown(json, {contents: true | {title, minLevel, maxLevel, position}})`
+  in `@breditor/interchange`. It prepends a title paragraph and a nested list of
+  links to the heading ids GitHub generates. The slug algorithm is GitHub's:
+  lowercase, delete everything outside `[\p{Word}\- ]` (Alphabetic, marks,
+  decimal digits, `_`, joiners), replace each space with `-`, and
+  de-duplicate with `-1`, `-2`, … across every rendered heading, including
+  raw HTML headings that export keeps for headings it cannot write as Markdown.
+  Footnote numbers in heading ids follow GitHub's numbering. Headings and
+  labels match the static HTML and DOCX contents (a parity test checks this)
+  and the level range. Empty and emoji-only headings are listed unlinked
+  (`markdown-feature`). Bookmarked V4 HTML headings link to `#bm-<name>`.
+  Omitting the option leaves the output
+  unchanged, byte for byte. `importMarkdown` deliberately reads the section
+  back as an ordinary list and does not detect contents. See
+  docs/RICH_INTERCHANGE.md ("Markdown contents section").
+- Test the DOCX contents field with a conforming XML parser
+  (`tests/docx_contents_xml.test.ts`). The test checks the well-formedness of
+  every part, the balance and order of `w:fldChar`, the exact
+  `TOC \o "1-N" \h \z \u` instruction for every depth, and that hostile
+  heading text never leaks into `w:instrText`. It found no defect.
+
 - Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
   non-React hosts. One call creates the owner and mounts it into a host element
   with its toolbar and options. It returns a handle with `phase`, `editor`,

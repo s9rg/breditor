@@ -202,9 +202,12 @@ describe("rewrite review",()=>{
   tools.accept();const command=contentCommands(t.commands)[0]!;expect(command.kind).toMatch(/^pasteGeneral(Inline|Flow)Clipboard$/);
   expect(JSON.stringify(command)).not.toMatch(/pwned|onclick|onerror|javascript:|<script/);
   expect((window as unknown as {pwned?:number}).pwned).toBeUndefined();expect(t.text().a).toContain("new bold text");
-  // Markdown with embedded HTML follows the same path; a refused import shows its notices and applies nothing.
-  select(t.dom,["b",0],["b",6]);const md=mountRichAiTools(document.body.appendChild(document.createElement("div")),t.host,{interchange:t.interchange,provider:()=>({markdown:"**Bold** <script>x</script>"})});
-  expect((await md.requestRewrite({scope:"selection",instruction:"x"}))?.losses.some(n=>n.code==="removed-content")).toBe(true);
+  // Markdown with embedded HTML follows the same bounded path. GFM's tagfilter turns raw <script> into inert
+  // literal text (as GitHub renders it), so nothing executable reaches the review or the editor.
+  select(t.dom,["b",0],["b",6]);const mdHost=document.body.appendChild(document.createElement("div"));const md=mountRichAiTools(mdHost,t.host,{interchange:t.interchange,provider:()=>({markdown:"**Bold** <script>window.pwned=5</script>"})});
+  const mdReview=await md.requestRewrite({scope:"selection",instruction:"x"});
+  expect(mdReview?.format).toBe("markdown");expect(mdHost.querySelector("script")).toBeNull();
+  expect((window as unknown as {pwned?:number}).pwned).toBeUndefined();
  });
  it("is keyboard reviewable: generate with Ctrl+Enter, focus moves to the review, Escape rejects",async()=>{
   const t=setup();select(t.dom,["a",6],["a",11]);
