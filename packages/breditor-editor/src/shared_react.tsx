@@ -16,7 +16,7 @@ export {BreditorSharedAiTools,BreditorSharedLanguageCheck,type BreditorSharedAiT
 export {BreditorSharedSlashCommands,type BreditorSharedSlashCommandsProps,type BreditorSharedSlashCommandsHandle} from "./shared_slash_commands_react.js";
 
 export interface BreditorSharedEditorProps {
- initialOptions:Omit<SharedEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">;
+ initialOptions:Omit<SharedEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">;
  sessionKey?:string;className?:string;
  readOnly?:boolean;
  onReady?:(editor:SharedEditorSession)=>void;
@@ -30,9 +30,9 @@ export interface BreditorSharedEditorProps {
  onCloseError:(error:unknown,editor:SharedEditorRecovery)=>void;
 }
 export interface BreditorSharedSearchEditorProps extends Omit<BreditorSharedEditorProps,"initialOptions"> {
- initialOptions:Omit<SharedSearchEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">;
+ initialOptions:Omit<SharedSearchEditorSessionOptions,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">;
 }
-type SharedReactProps<O extends SharedEditorSessionOptions|SharedSearchEditorSessionOptions>=Omit<BreditorSharedEditorProps,"initialOptions">&{initialOptions:Omit<O,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing">};
+type SharedReactProps<O extends SharedEditorSessionOptions|SharedSearchEditorSessionOptions>=Omit<BreditorSharedEditorProps,"initialOptions">&{initialOptions:Omit<O,"host"|"signal"|"onChange"|"onError"|"onSaveState"|"onClosing"|"crashRecovery">};
 type ManagedSharedKeys="host"|"signal"|"readOnly"|"onChange"|"onError"|"onSaveState"|"onClosing"|"onPasteLoss"|"onInterchange";
 type SharedReactOpening<O extends SharedEditorSessionOptions|SharedSearchEditorSessionOptions>=Omit<O,ManagedSharedKeys>&Pick<SharedEditorSessionOptions,ManagedSharedKeys>;
 export interface BreditorSharedEditorHandle {
@@ -80,6 +80,9 @@ function sharedReactEditor<O extends SharedEditorSessionOptions|SharedSearchEdit
   const opening=lane.current.then(async()=>{
    if(abort.signal.aborted)return;
    try{
+    // The watchdog swaps the writer and its core inside one stable object, while this component owns writer
+    // retirement and cannot re-attach the host's relay adapters: the opt-in stays imperative (docs/CRASH_RECOVERY.md).
+    if(Object.hasOwn(initial,"crashRecovery"))throw new TypeError("crashRecovery is not supported by the React component; use the imperative opening");
     // A failed old writer must close successfully before a replacement can lease that identity.
     if(recovery.current)await retire(recovery.current);
     if(abort.signal.aborted)return;

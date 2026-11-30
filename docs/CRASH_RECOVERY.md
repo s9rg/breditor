@@ -1,4 +1,4 @@
-# Crash recovery for the local editor
+# Crash recovery
 
 `crashRecovery` is an opt-in watchdog for the local SDK editors,
 `openLocalEditor` and `openLocalDocumentEditor` in `@breditor/editor`. When the
@@ -9,8 +9,9 @@ read as a checkpoint, and it never loops: a restart budget ends in a frozen,
 read-only failed state. Openings without the option behave as before and return
 the same objects as before.
 
-The shared (collaboration) editor has no watchdog yet; see
-[Limitations](#limitations).
+The shared (collaboration) editors have their own opt-in watchdog that restarts
+from the durable shared journal instead of a local checkpoint; see
+[Shared editors](#shared-editors).
 
 ## Use
 
@@ -191,21 +192,161 @@ The watchdog catches and ignores exceptions thrown by listeners.
   restore fail or trap. That ends in the failed state, not in a loop. Resetting
   the instance fully still needs a page reload. Reload with
   `keptCheckpointJson()` or the durable store.
-- **Shared editors are not covered.** A shared owner's state is the room's state.
-  Restarting it from a local checkpoint would need the relay's reconciliation
-  and outbox recovery, which the shared SDK already handles on reconnect. A
-  watchdog for `openSharedEditor` is follow-up work.
-- **React.** `BreditorEditor` and `BreditorDocumentEditor` reject
-  `crashRecovery` in `initialOptions`. The type omits it, and an untyped value
-  fails startup with a `TypeError` before any owner opens. Use the imperative
-  openings.
-- **Edits since the kept checkpoint are lost.** `editsLost` and
+- **React.** `BreditorEditor`, `BreditorDocumentEditor`, `BreditorSharedEditor`,
+  `BreditorSharedSearchEditor`, `BreditorSharedDocumentEditor` and
+  `BreditorSharedDocumentSearchEditor` reject `crashRecovery` in
+  `initialOptions`. The type omits it, and an untyped value fails startup with a
+  `TypeError` before any owner opens. Use the imperative openings. For the
+  shared components this is deliberate: a restart replaces the writer and its
+  `core` inside one stable editor object, and the host must stop and re-attach
+  its relay, presence and asset adapters around it. Those adapters live in host
+  code, not in the component, and the component's `initialOptions` are a
+  first-render snapshot, so listeners passed through it would be stale. A React
+  host can open the shared editor imperatively in an effect and keep the
+  watchdog's `onClosing`/`onRestarted` wiring next to its relay code.
+- **Edits since the kept checkpoint are lost** (local editors). `editsLost` and
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
+  Shared editors lose only edits that never reached the durable journal; see
+  [What a shared restart cannot recover](#what-a-shared-restart-cannot-recover).
+- **Shared adapters are host-owned.** The shared watchdog stops borrowed relay,
+  presence and asset adapters only through the host's `onClosing`, and cannot
+  attach them to the new core. A host that does not re-attach its relay in
+  `onRestarted` keeps editing locally into the journal, and nothing reaches the
+  room until a relay is attached. A deterministic trap on a remote frame recurs
+  on every reconnect. The budget ends that in the failed state.
+
+## Shared editors
+
+`openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor` and
+`openSharedDocumentSearchEditor` in `@breditor/editor/collaboration` accept the
+same `crashRecovery` option. They then return a `RecoverableSharedEditorSession`
+or a `RecoverableSharedDocumentEditorSession`. A shared writer's state is the
+room's state, so the shared watchdog never restarts from a local snapshot.
+
+```ts
+import {openSharedEditor,SharedRelaySync} from '@breditor/editor/collaboration';
+
+let relay: SharedRelaySync;
+const attach = () => {
+  relay = new SharedRelaySync(editor.core, {
+    identity, getToken,
+    persistLocal: () => editor.flush(), // send only journaled groups
+  });
+};
+const editor = await openSharedEditor({
+  host, database, room, writer,
+  onClosing() { relay.dispose(); },     // also called for a crashed writer
+  crashRecovery: {
+    onCrash(diagnostic) { report(diagnostic); },
+    onRestarted(diagnostic) { attach(); }, // a new core: attach again
+    onFailed(diagnostic) { offerReload(diagnostic); },
+  },
+});
+attach();
+```
+
+### Shared restart sequence
+
+1. **Freeze.** The same host freeze, `CrashRecoveryError` refusals and
+   `onCrash` as the local watchdog. Detection is the same, too (`wasm-trap`,
+   `poisoned-owner`, `invariant`), plus the shared core's own native-result
+   invariant (`SharedEditorError` code `owner_abi`). The `input` path also
+   covers remote admission and the session's own journal saves, because the
+   shared SDK reports those through `onError`.
+2. **Retire the crashed writer without reading it.** The host's `onClosing` is
+   called with the editor object, so borrowed relay, presence and asset
+   adapters stop first. The core is retired, so queued remote frames are
+   refused. The journal writes it already captured are allowed to settle. Then
+   its writer lease is released without deleting the journal
+   (`discardAndClose()` of the crashed session). That call releases the lease
+   even when the trapped native object fails to free. This is the same exact
+   old-writer closure that a replacement waits for: nothing reopens before the
+   old lease is released.
+3. **Budget.** The same sliding window as the local watchdog. When it is used
+   up, the editor goes to the failed state (`failure: "budget"`). The frozen DOM
+   stays on screen, but the writer lease is already released and the journal is
+   kept, so a reload in the same tab can resume it.
+4. **Reopen from the durable journal.** The editor reopens in the same host
+   through the normal durable opening, with the original options except
+   `initial: {kind: "resume"}`. The stored journal is restored by exact native
+   replay, as on any reload. If no journal is found, the opening refuses
+   (`session_missing`) instead of seeding a new writer that could fork the
+   room. The live `readOnly` policy and the placeholder label are applied
+   again. If the reopen fails, the editor goes to the failed state
+   (`failure: "reopen"`). If that failed opening could not close its own
+   durable writer either, `close()` and `discardAndClose()` retry that closure.
+5. **Resume.** The freeze is removed, focus comes back if it was inside the
+   host, and `onRestarted` is called. `editor.core`, `surface`, `toolbar` and
+   `status` are new. Attach the relay to `editor.core` again there. Its
+   reconnect reads the room's acknowledged end for this writer and submits only
+   the journal's later groups, so every unacknowledged local edit that reached
+   the journal is delivered once. A group whose receipt was lost at the crash
+   is answered as a duplicate, not admitted twice.
+
+The relay's own checks stop a restored journal that disagrees with the room
+(`history_fork`, `server_rollback`). They refuse to publish; they never
+overwrite either side. Use `persistLocal: () => editor.flush()`: the relay then
+submits only groups that are already in the durable journal, so the room never
+holds groups from this writer that the restarted writer lacks.
+
+### What a shared restart cannot recover
+
+Edits are lost only when they never reached the durable journal, and the
+watchdog reports them:
+
+- The input that trapped never published, so it is neither applied nor counted.
+  Type it again.
+- A published edit whose staged journal write fails while the crashed writer
+  settles (for example, storage quota) is lost. Its write failure still reaches
+  `onError` and `onSaveState`. It is not a crash and never restarts.
+
+`recovery().unconfirmedEdits` and the `onCrash` diagnostic count local content
+edits that were published but not yet confirmed durable. `onRestarted` and
+`onFailed` add `editsLost`, the final count after the staged writes settled.
+Remote edits are not counted: the room already has them.
+
+### Shared state, diagnostics and closing
+
+`recovery()` returns `{phase, restarts, unconfirmedEdits}`. There is no
+`keptCheckpointJson()`: the durable journal is the kept state.
+
+```ts
+{
+  format: 'breditor/shared-crash-diagnostic', formatVersion: 1,
+  reason: 'wasm-trap' | 'poisoned-owner' | 'invariant',
+  errorName: 'RuntimeError', source: 'api' | 'input',
+  restartsInWindow: 0, unconfirmedEdits: 1,
+  // onRestarted adds `editsLost` and `restarts`; onFailed adds
+  // `editsLost` and `failure: 'budget' | 'reopen'`.
+}
+```
+
+Diagnostics carry no content, IDs or journal data.
+
+Ordinary refusals never restart the writer. These include stale revisions,
+read-only mode, permission errors, a writer already in use, storage version
+changes and quota failures, and every relay or network error
+(`SharedRelayError`, which the relay reports through its own `onError`).
+
+`close()` while running is the writer's ordinary durable close. If it fails, the
+writer is kept for retry, as before. `close()` during a restart waits for the
+crashed writer's staged journal writes to settle and its lease to be released.
+It then cancels the reopen (the opening's abort and rollback run). No
+`restarted` or `failed` event follows, and the freeze attributes are removed.
+Closing from `onCrash` works the same way. After a failure, `close()` releases
+the frozen DOM. `discardAndClose()` discards unsaved memory only while running.
+In every other phase it behaves like `close()`, because a crashed writer has no
+readable memory. Neither call ever deletes the durable journal.
+
+Late failures from a retired writer never restart its successor.
 
 ## Browser qualification
 
 The installed-consumer Playwright matrix covers local crash recovery in
-Chromium, Firefox and WebKit. A test-only Wasm trap at the generated owner
+Chromium, Firefox and WebKit. The shared watchdog is covered by jsdom
+fault-injection tests (`packages/breditor-editor/tests/shared_crash_recovery.test.ts`)
+against a fake durable session and a reference relay model. It has no
+Playwright or real-Wasm qualification yet. A test-only Wasm trap at the generated owner
 boundary during trusted keyboard input exercises the watchdog, the durable
 checkpoint, focus restoration and native Undo/Redo. A second case checks that
 startup refuses a truncated IndexedDB checkpoint, preserves its bytes and host

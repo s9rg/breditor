@@ -5,9 +5,8 @@
  * or the startup checkpoint, and only after that checkpoint restores and re-exports byte-for-byte
  * in a fresh headless owner. See docs/CRASH_RECOVERY.md. */
 import type {RichCommandOutcome} from "@breditor/experimental-rich-content";
-
-/** Why an owner is considered crashed. Ordinary typed refusals (stale revision, read-only, policy) never are. */
-export type CrashReason="wasm-trap"|"poisoned-owner"|"invariant";
+import {CrashRecoveryError,HostFreeze,RestartBudget,checkCrashRecoveryOptions as checkOptions,classifyCrash,crashErrorName,emitCrashEvent as emit,focusInside,type CrashReason,type ResolvedCrashRecoveryOptions} from "./crash_watch.js";
+export {CrashRecoveryError,classifyCrash,type CrashReason} from "./crash_watch.js";
 /** Why the supervisor stopped restarting and stays in the read-only failed state. */
 export type CrashFailure="budget"|"verification"|"reopen";
 /** `initial` is the checkpoint read right after opening; `exact` is a later successful `checkpointJson()` read. */
@@ -58,37 +57,9 @@ export interface CrashRecoveryHost {
   * durable data is never lost. It is verified (exact headless restore) only when a restart is attempted. */
  keptCheckpointJson():string;
 }
-export class CrashRecoveryError extends Error {
- readonly code:"restarting"|"failed"|"disposed";
- constructor(code:"restarting"|"failed"|"disposed"){super(code==="restarting"?"The editor is restarting after a crash":code==="failed"?"The editor crashed and could not be restarted":"The editor is disposed");this.name="CrashRecoveryError";this.code=code;}
-}
-interface ResolvedOptions {maxRestarts:number;windowMs:number;onCrash:CrashRecoveryOptions["onCrash"];onRestarted:CrashRecoveryOptions["onRestarted"];onFailed:CrashRecoveryOptions["onFailed"]}
+type ResolvedOptions=ResolvedCrashRecoveryOptions<CrashDiagnostic,CrashRestartedDiagnostic,CrashFailedDiagnostic>;
 /** Strict validation before any runtime work. */
-export function checkCrashRecoveryOptions(value:unknown):ResolvedOptions{
- if(typeof value!=="object"||value===null||Array.isArray(value))throw new TypeError("crashRecovery must be an options object");
- const options=value as CrashRecoveryOptions,known=new Set(["maxRestarts","windowMs","onCrash","onRestarted","onFailed"]);
- for(const key of Object.keys(options))if(!known.has(key))throw new TypeError(`Unknown crashRecovery option ${key}`);
- const maxRestarts=options.maxRestarts??3,windowMs=options.windowMs??60_000;
- if(!Number.isInteger(maxRestarts)||maxRestarts<0||maxRestarts>100)throw new TypeError("crashRecovery.maxRestarts must be an integer from 0 to 100");
- if(!Number.isInteger(windowMs)||windowMs<1||windowMs>86_400_000)throw new TypeError("crashRecovery.windowMs must be an integer from 1 to 86400000");
- for(const key of ["onCrash","onRestarted","onFailed"] as const)if(options[key]!==undefined&&typeof options[key]!=="function")throw new TypeError(`crashRecovery.${key} must be a function`);
- return {maxRestarts,windowMs,onCrash:options.onCrash,onRestarted:options.onRestarted,onFailed:options.onFailed};
-}
-// wasm-bindgen reports a Rust object left borrowed or freed by an aborted call with these messages.
-const poisoned=/recursive use of an object detected|null pointer passed to rust|attempted to take ownership of Rust value while it was borrowed/i;
-/** Classify a thrown value. Only crash-class failures restart; every other error is an ordinary refusal. */
-export function classifyCrash(error:unknown):CrashReason|undefined{
- if(typeof WebAssembly!=="undefined"&&error instanceof WebAssembly.RuntimeError)return "wasm-trap";
- if(!(error instanceof Error))return undefined;
- if(poisoned.test(error.message))return "poisoned-owner";
- // The SDK's own boundary invariant: the native result was absent or malformed.
- if((error as {code?:unknown}).code==="breditor_rich.boundary")return "invariant";
- return undefined;
-}
-function errorName(error:unknown):string{
- const name=error instanceof Error?error.name:typeof error;
- return /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name)?name:"Error";
-}
+export function checkCrashRecoveryOptions(value:unknown):ResolvedOptions{return checkOptions(value);}
 /** The minimum the supervisor needs from a local owner. */
 export interface SupervisedOwner {
  readonly surface:HTMLElement;
@@ -111,15 +82,14 @@ export interface SupervisorHooks<O extends SupervisedOwner> {
 }
 interface Slot<O> {owner:O|undefined;crashed:unknown}
 const editOutcomes=new Set<RichCommandOutcome>(["content","typing","undo","redo"]);
-const frozenAttribute="data-breditor-recovery";
 /** Owns the current owner, the kept checkpoint and the restart budget for one host. */
 export class CrashSupervisor<O extends SupervisedOwner> {
  #hooks:SupervisorHooks<O>;#owner:O|undefined;#last!:O;
  #phase:CrashRecoveryPhase="running";#checkpoint="";#source:CrashCheckpointSource="initial";
- #edits=0;#restarts=0;#window:number[]=[];#abort:AbortController|undefined;
+ #edits=0;#restarts=0;#budget:RestartBudget;#abort:AbortController|undefined;
  #placeholder:{label:string|null}|undefined;#selection:unknown;
- #quiet=false;#inert:{had:boolean;busy:string|null}|undefined;
- private constructor(hooks:SupervisorHooks<O>){this.#hooks=hooks;}
+ #quiet=false;#frozen:HostFreeze;
+ private constructor(hooks:SupervisorHooks<O>){this.#hooks=hooks;this.#budget=new RestartBudget(hooks.options);this.#frozen=new HostFreeze(hooks.host);}
  /** Open, then read the startup checkpoint. A crash before that point fails the opening. */
  static async open<O extends SupervisedOwner>(hooks:SupervisorHooks<O>):Promise<CrashSupervisor<O>>{
   const supervisor=new CrashSupervisor(hooks),slot:Slot<O>={owner:undefined,crashed:undefined};
@@ -177,20 +147,17 @@ export class CrashSupervisor<O extends SupervisedOwner> {
    },
   };
  }
- #diagnostic(reason:CrashReason,error:unknown,source:"api"|"input"):CrashDiagnostic{
-  return {format:"breditor/crash-diagnostic",formatVersion:1,reason,errorName:errorName(error),source,restartsInWindow:this.#window.length,editsLost:this.#edits,checkpoint:this.#source};
+ #diagnostic(reason:CrashReason,error:unknown,source:"api"|"input",restartsInWindow:number):CrashDiagnostic{
+  return {format:"breditor/crash-diagnostic",formatVersion:1,reason,errorName:crashErrorName(error),source,restartsInWindow,editsLost:this.#edits,checkpoint:this.#source};
  }
  #crash(error:unknown,source:"api"|"input"):void{
   if(this.#phase!=="running")return;
   const reason=classifyCrash(error);if(!reason)return;
   this.#phase="restarting";this.#freeze();
-  const now=Date.now();this.#window=this.#window.filter(time=>now-time<this.#hooks.options.windowMs);
-  const diagnostic=this.#diagnostic(reason,error,source),root=this.#hooks.host.getRootNode() as Document|ShadowRoot,active=root.activeElement??null;
-  const focused=active!==null&&this.#hooks.host.contains(active);
+  const now=Date.now(),diagnostic=this.#diagnostic(reason,error,source,this.#budget.used(now)),focused=focusInside(this.#hooks.host);
   emit(this.#hooks.options.onCrash,diagnostic);
   if(this.#phase!=="restarting")return;// Disposed by the host from onCrash.
-  if(this.#window.length>=this.#hooks.options.maxRestarts){this.#fail(diagnostic,"budget");return;}
-  this.#window.push(now);
+  if(!this.#budget.take(now)){this.#fail(diagnostic,"budget");return;}
   void this.#restart(diagnostic,focused);
  }
  async #restart(diagnostic:CrashDiagnostic,focused:boolean):Promise<void>{
@@ -227,24 +194,12 @@ export class CrashSupervisor<O extends SupervisedOwner> {
   emit(this.#hooks.options.onRestarted,{...diagnostic,restarts:this.#restarts});
  }
  #fail(diagnostic:CrashDiagnostic,failure:CrashFailure):void{
-  this.#phase="failed";this.#hooks.host.setAttribute(frozenAttribute,"failed");
+  this.#phase="failed";this.#frozen.markFailed();
   emit(this.#hooks.options.onFailed,{...diagnostic,failure});
  }
- #freeze():void{
-  const host=this.#hooks.host;
-  if(!this.#inert)this.#inert={had:host.hasAttribute("inert"),busy:host.getAttribute("aria-busy")};
-  host.setAttribute("inert","");host.setAttribute("aria-busy","true");host.setAttribute(frozenAttribute,"restarting");
- }
- #thaw():void{
-  const host=this.#hooks.host,saved=this.#inert;this.#inert=undefined;host.removeAttribute(frozenAttribute);
-  if(!saved)return;
-  if(!saved.had)host.removeAttribute("inert");
-  if(saved.busy===null)host.removeAttribute("aria-busy");else host.setAttribute("aria-busy",saved.busy);
- }
+ #freeze():void{this.#frozen.freeze();}
+ #thaw():void{this.#frozen.thaw();}
 }
 function isPlainSelection(value:unknown):boolean{
  return typeof value==="object"&&value!==null&&["text","node","grid"].includes((value as {kind?:unknown}).kind as string);
-}
-function emit<T>(listener:((value:T)=>void)|undefined,value:T):void{
- try{listener?.(Object.freeze(value));}catch{/* A host listener cannot change recovery. */}
 }

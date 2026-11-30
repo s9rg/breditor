@@ -43,6 +43,12 @@ releases the actual leases after outstanding storage work settles. Repeating
 discard or calling close afterward waits for the same release, not a fabricated
 closed status. Prior committed records, immutable generation files, local version
 packets and upload stores are not deleted or rewritten by discard.
+If the native owner fails to free (a Wasm trap left its Rust object borrowed),
+`SharedPersistentSession.discardAndClose()` still closes its database and
+releases its writer lease, then rejects with that free failure. The core's
+JavaScript binding is already cleared, so nothing can write through it. A later
+call waits for the same release. The shared crash watchdog relies on this; see
+[CRASH_RECOVERY.md](CRASH_RECOVERY.md#shared-editors).
 
 ## Use actual owners during cleanup
 

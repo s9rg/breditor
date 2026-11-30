@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an opt-in **crash watchdog for shared editors** (`crashRecovery` on
+  `openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor` and
+  `openSharedDocumentSearchEditor`). A crashed native writer is retired without
+  reading it. Its staged journal writes settle and its lease is released
+  without deleting the journal. The editor then reopens in the same host from
+  the durable journal (`resume`), so the relay's reconnect delivers
+  unacknowledged journaled edits once. Edits that never reached the journal are
+  reported as `editsLost`. The default openings are unchanged, and the React
+  components reject the option. `SharedPersistentSession.discardAndClose()` now
+  releases the writer lease even when a trapped native owner fails to free. See
+  [docs/CRASH_RECOVERY.md](docs/CRASH_RECOVERY.md#shared-editors).
+
 - Scrollable table viewports (`scrollableTables`) now take their region and
   scroll-button names from the UI catalog (`tableScrollRegion`,
   `tableScrollLeft`, `tableScrollRight`) instead of fixed English text.
