@@ -1,6 +1,7 @@
 //! Opt-in document server: authenticated REST reads, room creation/archival, server-side content
 //! injection converging with a real connected WebSocket replica, stale refusal and signed webhooks
-//! delivered to a local receiver with retries.
+//! delivered to a local receiver with retries. Version list/get/restore with pagination bounds,
+//! non-leaking denials, restore-versus-edit conflicts and the append-only restore audit log.
 #![cfg(feature = "server")]
 // End-to-end scenarios read best as one flow per contract.
 #![allow(
@@ -30,10 +31,10 @@ use breditor_collab_feasibility::{
     },
 };
 use breditor_collab_relay::{
-    ReviewAdmission, Role,
+    DocumentVersionAdmission, ReviewAdmission, Role,
     server::{
-        Authentication, DocumentServer, DocumentServerConfiguration, WEBHOOK_SIGNATURE_HEADER,
-        verify_webhook_signature,
+        Authentication, DocumentServer, DocumentServerClock, DocumentServerConfiguration,
+        WEBHOOK_SIGNATURE_HEADER, verify_webhook_signature,
     },
 };
 use futures_util::{SinkExt, StreamExt, stream};
@@ -1120,5 +1121,403 @@ async fn durable_webhooks_resume_after_restart_and_dead_letters_are_administered
     let log = deliveries_until(&client, |log| log["outbox"]["events"] == 0).await?;
     assert_eq!(log["deadLetters"], json!([]));
     assert!(!log.to_string().contains(SECRET));
+    Ok(())
+}
+
+async fn serve_clocked(
+    directory: &Directory,
+    accounts: &Accounts,
+    clock: DocumentServerClock,
+) -> Result<(DocumentServer, SocketAddr)> {
+    let server = DocumentServer::open_with_clock(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        clock,
+    )?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = server.router();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok((server, address))
+}
+/// Publish the room's current content as an immutable catalog version authored by owner `alice`,
+/// through the room's ordinary native version admission.
+async fn publish_version(server: &DocumentServer, room: &str, name: &str) -> Result<String> {
+    let (writer, frame) = server
+        .with_room(room, |room| {
+            room.enable_document_versions("alice")?;
+            let registration = room.register("alice")?;
+            Ok((registration.lease.writer.clone(), room.catchup("alice")?))
+        })
+        .await?;
+    let replica = profile()?.join_frame("notes".into(), writer, &frame)?;
+    let packet = replica.capture_document_version_guarded(
+        &replica.observe()?,
+        name,
+        ReviewPrincipalId::try_new("alice")?,
+        "1792200000000",
+    )?;
+    let admission =
+        server.with_room(room, move |room| room.publish_document_version("alice", &packet)).await?;
+    let DocumentVersionAdmission::Durable(ack) = admission else {
+        return Err("version publication pending".into());
+    };
+    Ok(ack.entry.version.id)
+}
+fn texts(document: &Value) -> Vec<String> {
+    document["root"]["children"]
+        .as_array()
+        .map(|children| {
+            children
+                .iter()
+                .map(|block| {
+                    block["children"]
+                        .as_array()
+                        .map(|runs| runs.iter().filter_map(|r| r["text"].as_str()).collect())
+                        .unwrap_or_default()
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+fn audit_records(directory: &Directory) -> Result<Vec<Value>> {
+    let text = fs::read_to_string(directory.0.join("version-audit.jsonl")).unwrap_or_default();
+    text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn version_list_and_get_are_bounded_paginated_and_never_leak_to_unauthorized_callers()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) =
+        serve_clocked(&directory, &accounts, Arc::new(|| 1_800_000_000_000)).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
+        201
+    );
+    let versions = "/documents/v1/rooms/notes/versions";
+    let denied = json!({"kind":"error","code":"permission_denied"});
+    // Before the owner enables the catalog, Readers see it disabled and strangers are denied.
+    let (status, listed) = client.call("GET", versions, "alice", &Value::Null).await?;
+    assert_eq!(status, 200);
+    assert_eq!(
+        listed,
+        json!({"kind":"versions","room":"notes","enabled":false,"versions":[],"nextCursor":null})
+    );
+    assert_eq!(client.call("GET", versions, "bob", &Value::Null).await?, (403, denied.clone()));
+
+    let mut ids = vec![publish_version(&server, "notes", "Initial").await?];
+    let base =
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1["revision"]
+            .clone();
+    let (status, _) = client
+        .call("POST", "/documents/v1/rooms/notes/injections", "alice", &injection(&base)?)
+        .await?;
+    assert_eq!(status, 200);
+    for n in 2..=5 {
+        ids.push(publish_version(&server, "notes", &format!("Version {n}")).await?);
+    }
+
+    // Pages are bounded by `limit` and frozen: a version published mid-way waits for a refresh.
+    let mut path = format!("{versions}?limit=2");
+    let (mut seen, mut pages, mut late) = (Vec::new(), 0, None);
+    loop {
+        let (status, page) = client.call("GET", &path, "alice", &Value::Null).await?;
+        assert_eq!(status, 200, "{page}");
+        let entries = page["versions"].as_array().ok_or("versions")?;
+        assert!(entries.len() <= 2 && !entries.is_empty());
+        seen.extend(entries.iter().filter_map(|v| v["id"].as_str().map(str::to_owned)));
+        pages += 1;
+        if pages == 1 {
+            late = Some(publish_version(&server, "notes", "Late").await?);
+        }
+        match page["nextCursor"].as_str() {
+            Some(cursor) => path = format!("{versions}?limit=2&cursor={cursor}"),
+            None => break,
+        }
+    }
+    assert_eq!((pages, &seen), (3, &ids));
+    let (status, fresh) = client.call("GET", versions, "alice", &Value::Null).await?;
+    assert_eq!(status, 200);
+    let entries = fresh["versions"].as_array().ok_or("versions")?;
+    assert_eq!(entries.len(), 6);
+    assert_eq!(entries[5]["id"].as_str(), late.as_deref());
+    assert_eq!(fresh["nextCursor"], Value::Null);
+    let sequences: Vec<u64> =
+        entries.iter().filter_map(|e| e["sequence"].as_str()?.parse().ok()).collect();
+    assert!(sequences.windows(2).all(|w| w[0] < w[1]), "{sequences:?}");
+    assert_eq!(entries[0]["name"], "Initial");
+    assert_eq!(entries[0]["author"], "alice");
+    for query in
+        ["limit=0", "limit=65", "limit=x", "cursor=bad", "cursor=a.b.c", "cursor=00.1.2", "cursor="]
+    {
+        let (status, refused) =
+            client.call("GET", &format!("{versions}?{query}"), "alice", &Value::Null).await?;
+        assert_eq!((status, refused["code"].as_str()), (400, Some("invalid_request")), "{query}");
+    }
+
+    // One version's exact admitted document snapshot.
+    let (status, first) =
+        client.call("GET", &format!("{versions}/{}", ids[0]), "alice", &Value::Null).await?;
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["format"], "breditor/relay-document-version");
+    assert_eq!(first["formatVersion"], 1);
+    assert_eq!((first["room"].as_str(), first["id"].as_str()), (Some("notes"), Some(&*ids[0])));
+    assert_eq!(first["sequence"], entries[0]["sequence"]);
+    assert_eq!(first["document"]["root"], root());
+    let second =
+        client.call("GET", &format!("{versions}/{}", ids[1]), "alice", &Value::Null).await?;
+    assert_eq!(texts(&second.1["document"])[0], "Final");
+    let unknown = format!("sha256:{}", "0".repeat(64));
+    assert_eq!(
+        client.call("GET", &format!("{versions}/{unknown}"), "alice", &Value::Null).await?,
+        (404, json!({"kind":"error","code":"not_found"}))
+    );
+    assert_eq!(
+        client.call("GET", &format!("{versions}/nope"), "alice", &Value::Null).await?.0,
+        400
+    );
+
+    // Without Reader access every answer is the same denial: existing, unknown or malformed IDs.
+    for id in [ids[0].as_str(), unknown.as_str(), "nope"] {
+        let path = format!("{versions}/{id}");
+        assert_eq!(client.call("GET", &path, "bob", &Value::Null).await?, (403, denied.clone()));
+        assert_eq!(client.raw("GET", &path, None, "", b"").await?.0, 403);
+    }
+    assert_eq!(client.call("GET", versions, "bob", &Value::Null).await?, (403, denied.clone()));
+    assert_eq!(client.raw("GET", versions, None, "", b"").await?.0, 403);
+    // A Reader may list and read versions.
+    server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Reader))).await?;
+    assert_eq!(
+        client.call("GET", versions, "bob", &Value::Null).await?.1["versions"]
+            .as_array()
+            .map(Vec::len),
+        Some(6)
+    );
+    assert_eq!(
+        client.call("GET", &format!("{versions}/{}", ids[0]), "bob", &Value::Null).await?.1["document"]
+            ["root"],
+        root()
+    );
+    // Reads are not audited.
+    assert!(audit_records(&directory)?.is_empty());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_and_is_audited()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let ticks = Arc::new(AtomicU64::new(1_800_000_000_000));
+    let clock = ticks.clone();
+    let (server, address) = serve_clocked(
+        &directory,
+        &accounts,
+        Arc::new(move || clock.fetch_add(1, Ordering::Relaxed)),
+    )
+    .await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
+        201
+    );
+    let snapshot = || client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null);
+    let version = publish_version(&server, "notes", "Initial").await?;
+    let restore = |id: &str| format!("/documents/v1/rooms/notes/versions/{id}/restore");
+    // The document moves on after the version was saved.
+    let base = snapshot().await?.1["revision"].clone();
+    let (status, _) = client
+        .call("POST", "/documents/v1/rooms/notes/injections", "alice", &injection(&base)?)
+        .await?;
+    assert_eq!(status, 200);
+
+    // A connected browser-protocol client edits concurrently with the restore request.
+    let observed = snapshot().await?.1["revision"].clone();
+    let (mut socket, authenticated) = connect(address, "notes", &accounts).await?;
+    let frame = payload(&authenticated)["frame"].as_str().ok_or("frame")?.to_owned();
+    let registered = request(&mut socket, "register", json!({"kind":"register"})).await?;
+    let writer = payload(&registered)["registration"]["lease"]["writer"]
+        .as_str()
+        .ok_or("writer")?
+        .to_owned();
+    let mut replica: RichReplica = profile()?.join_frame("notes".into(), writer, &frame)?;
+    replica.apply(vec![Command::InsertText(InsertText {
+        block: "body".into(),
+        offset: 0,
+        text: "Client: ".into(),
+    })])?;
+    let groups: Value =
+        serde_json::from_str(&replica.writer_groups_guarded(&replica.observe()?, "0")?)?;
+    let submitted =
+        request(&mut socket, "submit", json!({"kind":"submit","group":groups["groups"][0]}))
+            .await?;
+    assert_eq!(payload(&submitted)["kind"], "durable");
+
+    // The restore was prepared against the pre-edit revision: refused, so no update is lost.
+    let (status, refused) =
+        client.call("POST", &restore(&version), "alice", &json!({"baseRevision":observed})).await?;
+    assert_eq!((status, refused["code"].as_str()), (409, Some("stale_revision")));
+    let current = refused["revision"].clone();
+    assert_ne!(current, observed);
+    let edited = snapshot().await?.1;
+    assert_eq!(edited["revision"], current);
+    assert_eq!(texts(&edited["document"])[1], "Client: Hello world");
+
+    // Restoring at the current revision appends one new forward edit.
+    let log = directory.0.join("notes.log");
+    let history = fs::read(&log)?;
+    let (status, restored) =
+        client.call("POST", &restore(&version), "alice", &json!({"baseRevision":current})).await?;
+    assert_eq!((status, restored["kind"].as_str()), (200, Some("restored")), "{restored}");
+    assert_eq!(restored["author"], "service:documents");
+    assert_eq!(restored["version"].as_str(), Some(&*version));
+    assert_eq!(restored["fromRevision"], current);
+    assert_ne!(restored["revision"], current);
+    let grown = fs::read(&log)?;
+    assert!(grown.len() > history.len() && grown.starts_with(&history), "history was rewritten");
+    let rest = snapshot().await?.1;
+    assert_eq!(rest["revision"], restored["revision"]);
+    assert_eq!(texts(&rest["document"]), ["Draft", "Hello world"]);
+    // A retry with the same base cannot apply twice.
+    assert_eq!(
+        client.call("POST", &restore(&version), "alice", &json!({"baseRevision":current})).await?.0,
+        409
+    );
+
+    // The client converges through ordinary catch-up and keeps editing on top of the restore.
+    let target = restored["revision"].as_str().ok_or("revision")?.to_owned();
+    let mut converged = false;
+    for _ in 0..8 {
+        let message = next(&mut socket).await?;
+        if let Some(frame) = payload(&message)["frame"].as_str() {
+            replica.receive_frame(frame)?;
+            if replica.causal_version() == target {
+                converged = true;
+                break;
+            }
+        }
+    }
+    assert!(converged, "client did not receive the restore");
+    assert_eq!(serde_json::from_str::<Value>(replica.document_json())?, rest["document"]);
+    assert_eq!(replica.undo_count(), 1, "a server restore never enters the client's Undo");
+    let block = rest["document"]["root"]["children"][1]["properties"]["breditor/block-id"]
+        .as_str()
+        .ok_or("restored block id")?
+        .to_owned();
+    assert_ne!(block, "body", "restore allocates fresh identities");
+    replica.apply(vec![Command::InsertText(InsertText {
+        block,
+        offset: 0,
+        text: "After: ".into(),
+    })])?;
+    let through = groups["through"].as_str().ok_or("through")?;
+    let groups: Value =
+        serde_json::from_str(&replica.writer_groups_guarded(&replica.observe()?, through)?)?;
+    let submitted =
+        request(&mut socket, "submit", json!({"kind":"submit","group":groups["groups"][0]}))
+            .await?;
+    assert_eq!(payload(&submitted)["kind"], "durable", "{submitted}");
+    assert_eq!(texts(&snapshot().await?.1["document"])[1], "After: Hello world");
+    drop(socket);
+
+    // Write permission is required; denial is identical for existing and unknown versions.
+    let unknown = format!("sha256:{}", "0".repeat(64));
+    let current = snapshot().await?.1["revision"].clone();
+    let body = json!({"baseRevision":current});
+    let denied = json!({"kind":"error","code":"permission_denied"});
+    server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Reader))).await?;
+    assert_eq!(client.call("POST", &restore(&version), "bob", &body).await?, (403, denied.clone()));
+    assert_eq!(client.call("POST", &restore(&unknown), "bob", &body).await?, (403, denied.clone()));
+    assert_eq!(
+        client.call("POST", &restore(&version), "mallory", &body).await?,
+        (403, denied.clone())
+    );
+    assert_eq!(client.raw("POST", &restore(&version), None, "", b"{}").await?.0, 403);
+    assert_eq!(
+        client.call("POST", &restore(&unknown), "alice", &body).await?,
+        (404, json!({"kind":"error","code":"not_found"}))
+    );
+    assert_eq!(
+        client
+            .call(
+                "POST",
+                &format!("/documents/v1/rooms/missing/versions/{version}/restore"),
+                "alice",
+                &body
+            )
+            .await?
+            .0,
+        404
+    );
+    assert_eq!(
+        client.call("POST", &restore(&version), "alice", &json!({"base":current})).await?.0,
+        400
+    );
+    // Without the service principal's Editor grant the restore fails and changes nothing.
+    client
+        .call("PUT", "/documents/v1/rooms/notes/service-access", "alice", &json!({"editor":false}))
+        .await?;
+    assert_eq!(client.call("POST", &restore(&version), "alice", &body).await?, (403, denied));
+    assert_eq!(snapshot().await?.1["revision"], current);
+
+    // Every authenticated attempt is in the append-only audit log, in order, with clock times.
+    let records = audit_records(&directory)?;
+    let summary: Vec<(&str, &str, Option<&str>)> = records
+        .iter()
+        .map(|r| {
+            (
+                r["actor"].as_str().unwrap_or_default(),
+                r["outcome"].as_str().unwrap_or_default(),
+                r["code"].as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("alice", "stale", Some("stale_revision")),
+            ("alice", "started", None),
+            ("alice", "restored", None),
+            ("alice", "stale", Some("stale_revision")),
+            ("bob", "denied", Some("permission_denied")),
+            ("bob", "denied", Some("permission_denied")),
+            ("mallory", "denied", Some("permission_denied")),
+            ("alice", "not_found", Some("not_found")),
+            ("alice", "not_found", Some("not_found")),
+            ("alice", "rejected", Some("invalid_request")),
+            ("alice", "started", None),
+            ("alice", "failed", Some("permission_denied")),
+        ]
+    );
+    for record in &records {
+        assert_eq!(record["format"], "breditor/relay-version-audit");
+        assert_eq!(record["event"], "version.restore");
+    }
+    assert_eq!(records[0]["at"], 1_800_000_000_000_u64);
+    assert_eq!(records[0]["fromRevision"], observed);
+    assert_eq!(records[0]["toRevision"], restored["fromRevision"]);
+    assert_eq!(records[0]["version"].as_str(), Some(&*version));
+    assert_eq!(records[1]["at"], records[2]["at"]);
+    assert_eq!(records[2]["fromRevision"], restored["fromRevision"]);
+    assert_eq!(records[2]["toRevision"], restored["revision"]);
+    assert_eq!(records[5]["version"].as_str(), Some(&*unknown));
+    assert_eq!(records[8]["room"], "missing");
+    let times: Vec<u64> = records.iter().filter_map(|r| r["at"].as_u64()).collect();
+    assert!(times.windows(2).all(|w| w[0] <= w[1]));
+    assert_eq!(ticks.load(Ordering::Relaxed), 1_800_000_000_000 + 10);
+    // Restores do not add catalog versions.
+    assert_eq!(
+        client.call("GET", "/documents/v1/rooms/notes/versions", "alice", &Value::Null).await?.1
+            ["versions"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
     Ok(())
 }

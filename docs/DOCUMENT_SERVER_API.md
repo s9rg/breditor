@@ -92,6 +92,9 @@ or `"memory"`).
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
 | GET | `/documents/v1/webhooks/deliveries` | `administrators` | bounded delivery log, outbox summary and dead letters |
 | POST | `/documents/v1/webhooks/dead-letters` | `administrators` | retry or discard dead letters |
+| GET | `/documents/v1/rooms/{room}/versions` | Reader | bounded, paginated version catalog ([Versions](#versions)) |
+| GET | `/documents/v1/rooms/{room}/versions/{id}` | Reader | one version's document snapshot |
+| POST | `/documents/v1/rooms/{room}/versions/{id}/restore` | Editor | restore as a new forward edit; audited |
 
 Per-room WebSockets and assets keep their original protocol under
 `/rooms/{room}/ws` and `/rooms/{room}/assets/{sha256:…}`.
@@ -178,6 +181,124 @@ POST /documents/v1/rooms/notes/injections
 - A body-read timeout ends the request before command admission. A room
   transaction timeout can leave admission uncertain. Re-read the snapshot.
   A retry with the old revision is refused as stale if admission succeeded.
+
+## Versions
+
+The version endpoints serve the room's existing immutable **named-version
+catalog** (`breditor/relay-document-versions` V1, see
+[Named versions](RICH_REVIEW.md#named-versions)). The catalog is opt-in per room:
+the owner enables it (`Room::enable_document_versions`) and Editors publish
+versions through the native version admission (the catalog socket/HTTP lane or
+`Room::publish_document_version`). These endpoints add no second version store
+and never publish versions themselves; a version's `id` is its content address
+(`sha256:<64 hex>`).
+
+**List** `GET …/versions?limit=N&cursor=C` →
+`{ "kind": "versions", "room", "enabled", "versions": [ { "id", "sequence",
+"name", "author", "createdAtMs" } ], "nextCursor" }`.
+
+- Entries are in original server acceptance order (`sequence` is the durable
+  room-log sequence). `limit` is 1–64 (default 64); anything else is
+  `400 invalid_request`.
+- Pagination is a **frozen interval**: the first page fixes the last accepted
+  version, and following `nextCursor` (opaque; pass it back verbatim) never
+  shows a version published after that first page. `nextCursor` is `null` on
+  the last page; a fresh listing starts a new interval. A malformed cursor, or
+  one bound to another catalog, is `400 invalid_request`.
+- If the owner has not enabled the catalog, a Reader gets `enabled: false` and
+  an empty list.
+
+**Get** `GET …/versions/{id}` → `{ "format": "breditor/relay-document-version",
+"formatVersion": 1, "room", "id", "sequence", "name", "author", "createdAtMs",
+"document" }`, where `document` is the version's admitted Document V2 JSON
+(same shape as the snapshot's `document`). An unknown ID (or a disabled
+catalog) is `404 not_found`; a malformed ID is `400 invalid_request`.
+
+**Restore** `POST …/versions/{id}/restore` with `{ "baseRevision" }` →
+`{ "kind": "restored", "room", "version", "author", "fromRevision",
+"revision", "receipt" }`.
+
+- **Never rewrites history.** The service writer (the same one injection uses)
+  builds the native guarded restore plan
+  (`prepare_document_version_restore_guarded`): the version's content is
+  pasted under fresh block identities and the observed current root blocks are
+  deleted, as **one** ordinary writer group. The room admits it through
+  `Room::admit` (permission, lease, native validation, budgets, durable append
+  + fsync, receipt). The log only grows; earlier revisions, versions and
+  receipts are untouched. The restore is a new forward revision attributed to
+  the service principal, and it adds no catalog entry.
+- **Convergence.** Connected clients receive the restore through the ordinary
+  catch-up notification as a remote change (it never enters their Undo) and
+  keep editing on top of it; `document.changed` webhooks fire as for any edit.
+- **Concurrent edits / lost updates.** `baseRevision` is a precondition: it
+  must equal the room's current revision, checked inside the same serialized
+  room transaction that admits the restore. If any edit (socket submission,
+  injection or another restore) was admitted first, the restore is refused with
+  `409 { "code": "stale_revision", "revision": <current> }` and nothing
+  changes, so a restore can never silently discard work its caller did not
+  see. Re-read (snapshot or `GET …/versions/{id}` to re-confirm) and retry with
+  the new revision. A retried request whose first attempt landed is refused as
+  stale, so it never applies twice. Edits that clients make *after* the restore
+  is admitted (or that they authored concurrently on the old state and submit
+  afterwards) merge with it under the ordinary CRDT rules: in particular an
+  edit inside a block that the restore deleted is not resurrected.
+- **Authority.** The caller needs current Editor access; the service principal
+  must currently hold Editor (the owner's `service-access` grant), otherwise
+  `403 permission_denied` after a `started` audit record. The
+  `injection.enabled`/`injectors` settings do not apply to restore. Without a
+  configured `servicePrincipal` restore is `404 injection_disabled`.
+- Errors: unknown version or disabled catalog `404 not_found`, unknown room
+  `404 not_found`, body that is not exactly `{ "baseRevision": string }` (at
+  most 64 KiB) `400 invalid_request`, room transaction timeout
+  `503 deadline_exceeded` (admission uncertain: re-read the snapshot).
+
+**Authorization and existence.** Every version endpoint authenticates first
+(unauthenticated: `403`, nothing else is evaluated). Inside the room
+transaction the role check (Reader for list/get, Editor for restore) runs
+before the catalog state, the ID or the revision is examined, so a caller
+without the role gets the identical `403 { "kind": "error", "code":
+"permission_denied" }` for existing, unknown and malformed version IDs and
+learns nothing about the catalog. As for every other `/rooms/{room}` endpoint,
+an authenticated account can still distinguish a room that does not exist
+(`404`) from one it cannot read (`403`).
+
+### Restore audit log
+
+Every **authenticated** restore attempt is appended to
+`ROOMS_DIR/version-audit.jsonl` (mode 0600), one JSON record per line:
+
+```json
+{ "format": "breditor/relay-version-audit", "formatVersion": 1,
+  "at": 1800000000000, "event": "version.restore", "actor": "alice",
+  "room": "notes", "version": "sha256:…", "fromRevision": "<baseRevision>",
+  "toRevision": "<revision after>", "outcome": "restored", "code": null }
+```
+
+- `outcome` is `started` (an authorized, current-revision restore is about to
+  mutate the room) or a terminal `restored`, `unchanged`, `denied`
+  (`permission_denied`), `stale` (`toRevision` is the current revision),
+  `not_found`, `rejected` (bad body or no service principal; `code` says which)
+  or `failed` (`code` is the stable error code). Denied attempts are recorded.
+- **Fail closed:** the `started` record is appended and synced inside the room
+  transaction *before* the restore is applied; if it cannot be written the
+  restore does not happen (`503 storage_unavailable`). If a terminal record for
+  a non-mutating outcome cannot be written the response is
+  `503 audit_unavailable`. A `started` record without a terminal record means
+  the outcome must be read from the room (crash, timeout or a failed final
+  write after a durable restore, which still answers `200`).
+- **Time** comes from the clock injected with
+  `DocumentServer::open_with_clock(directory, authentication, config, clock)`
+  (Unix milliseconds); `DocumentServer::open` uses the system clock. The log
+  itself never reads time.
+- **Append-only:** each record is one `write_all` of a complete line followed
+  by `sync_data`; the file is opened only for appending. On (re)open, an
+  unterminated final line left by a crash mid-append (never acknowledged) is
+  cut so the next record starts on its own line; complete lines are never
+  modified. The log is unbounded; hosts rotate or ship it out of band. Over-long
+  revisions (> 64 KiB) are recorded as `null`.
+- Not recorded: unauthenticated requests (no verified actor), restore paths
+  with an invalid room name or a version ID longer than 128 bytes (they cannot
+  address a real room or version), and reads (`GET` list/get are not audited).
 
 ## Webhooks
 
@@ -341,9 +462,24 @@ administrator retry and discard across reopen, removed endpoints, head-of-line
 ordering, capacity and byte overflow, compaction bounds, torn-tail truncation,
 corruption refusal, the single-owner lock and memory mode.
 
+Versions (same file): list/get over real catalog publications (disabled
+catalog, frozen `limit`-bounded pages with a mid-pagination publication,
+`limit`/cursor bounds, exact version document, unknown and malformed IDs,
+identical denials for strangers and unauthenticated callers, Reader access);
+restore against a real WebSocket client (its concurrent edit makes the
+restore's base stale → `409`, then a restore at the current revision appends
+to the log without changing earlier bytes, the client converges, keeps
+editing on the fresh identities and has no restore in its Undo; retry is
+stale), Reader/stranger/unknown-version denials, unknown version and room,
+invalid body, revoked service access, and the exact audit record sequence with
+injected timestamps. `src/server/documents/audit.rs` unit-tests line framing,
+0600 mode, torn-tail sealing on reopen and corruption detection.
+
 ## Not done
 
-No JWT/identity-provider integration, version endpoints over this API, bulk
-import/export, HTML/Markdown export in Rust, injection of suggestions (routing
+No JWT/identity-provider integration, version publication or catalog
+enabling over this API (versions are published through the native catalog
+lane), a restore preview/diff endpoint, an audit-log read endpoint or
+rotation, bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.
