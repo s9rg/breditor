@@ -496,8 +496,82 @@ Destination caption/code text conversion has its separate native loss report.
 
 Source and final output budgets are each 1 MiB. Parsing bounds node construction,
 repair mutations, open/final depth and Markdown token creation. CSS has separate
-style/stylesheet/rule limits. Tables retain the native 256-row, 128-column,
+style/stylesheet/rule limits (below). Tables retain the native 256-row, 128-column,
 4096-base-cell ceilings. Native schema and clipboard limits apply afterward too.
+
+### HTML import resource limits
+
+`importHtml`, `importMarkdown` (its rendered HTML) and `importHtmlPage` check
+these limits while parse5 builds the tree, before CSS parsing, selector matching
+or conversion. Hostile input stops at the first node, attribute or text run past
+a bound, so time and memory stay proportional to the bound, not the input.
+A 5 MB string of `<div>` refuses on its UTF-16 length alone; 200,000 nested
+`<div>`s refuse at the 57th open element.
+
+| Limit | Default | Max | Exceeded |
+| --- | --- | --- | --- |
+| `sourceBytes`: UTF-8 source | 1 MiB | 1 MiB | refuse |
+| `nodes`: nodes the parser constructs (also bounds repair work and parse errors) | 32,768 | 131,072 | refuse |
+| `depth`: element/text depth, `<html>` = 1 | 48 | 48 | refuse |
+| `textBytes`: decoded character data outside `<style>`/`<script>` | 512 KiB | 1 MiB | refuse |
+| `attributes`: attributes per element | 64 | 1,024 | drop the rest |
+| `attributeBytes`: one attribute value | 256 KiB | 1 MiB | drop the attribute |
+| `styleAttributes`: `style` attributes read | 8,192 | 131,072 | drop later ones |
+| `styleAttributeBytes`: one `style` attribute | 8 KiB | 64 KiB | drop the attribute |
+| `styleElements`: `<style>` elements read | 32 | 256 | drop later ones |
+| `stylesheetBytes`: all `<style>` text together | 64 KiB | 256 KiB | drop the element that would exceed it |
+| `cssRules`: selector rules from `<style>` | 256 | 1,024 | ignore later rules |
+| `cssDeclarations`: declarations in `<style>` rules | 8,192 | 32,768 | ignore later ones |
+| `urlBytes`: one link `href` | 2,048 | 2,048 | drop the link, keep its text |
+
+A refused import returns `{ok: false, error: "resource-limit", limit}`, where
+`limit` names the exceeded bound. Besides the refusing limits above, `limit` can
+name a fixed bound: `outputNodes`, `outputBytes`, `selectorMatching` (CSS
+matching work), `classTokens` (64 per element), `tableRows`, `tableColumns`,
+`tableCells` or `markdownTokens`. A truncated import succeeds and reports one
+loss notice per dropped item with the code `resource-limit-` plus the limit
+name in kebab case: `resource-limit-attributes`, `resource-limit-attribute-bytes`,
+`resource-limit-style-attributes`, `resource-limit-style-attribute-bytes`,
+`resource-limit-style-elements`, `resource-limit-stylesheet-bytes`,
+`resource-limit-css-rules`, `resource-limit-css-declarations` and
+`resource-limit-url-bytes`.
+
+Why some limits refuse and others truncate:
+
+- **Structure and text refuse.** Cutting the tree at a node count or depth, or
+  cutting text at a byte count, would drop an arbitrary tail or subtree of the
+  user's content. A partial paste that looks complete is worse than a clear
+  error. These limits are also reached only by very large or hostile input.
+- **Presentation truncates.** Attributes, `style` attributes, stylesheets and CSS
+  rules carry presentation, metadata or links, not the text itself. Dropping
+  them loses formatting that the notice reports, and the content still imports.
+  A dropped `style` or stylesheet can make content visible that the source hid
+  with `display:none`; that is reported, never silent.
+- **URL length truncates.** An over-long `href` drops the link and keeps its
+  text, as an unsafe URL does. It is reported as `resource-limit-url-bytes`, not
+  `unsafe-link`, because the URL may be valid. URL scheme policy is unchanged.
+  Image `src` values are not URLs to this library (the host's `resolveImage`
+  receives them), so only `attributeBytes` applies to them.
+
+A host lowers a limit (or raises it up to its maximum) when it creates the
+adapter. `htmlImportLimitBounds` lists every default and maximum:
+
+```ts
+import {createRichInterchange, htmlImportLimitBounds} from "@breditor/interchange";
+
+const interchange = createRichInterchange(core, {
+  htmlImportLimits: {sourceBytes: 256 * 1024, depth: 32, styleElements: 4},
+});
+```
+
+An unknown name throws `TypeError`. A value that is not an integer from 1 to the
+maximum throws `RangeError`. Both are thrown when the adapter is created, not
+during a paste. `importHtmlPage` takes the same `htmlImportLimits` option. A
+maximum equal to the default means the limit can only be lowered:
+`sourceBytes` is the package-wide source ceiling, `depth` is the bound that
+`exportEmailHtml` output is checked against, and `urlBytes` is the safe-link URL
+ceiling. Raising `nodes` does not raise the fixed `outputNodes` bound (16,384
+output nodes) or the CSS matching work bound.
 
 Active/foreign markup is removed with a notice. URLs are limited to absolute,
 credential-free HTTP(S), matching the existing safe-link scheme set. CSS

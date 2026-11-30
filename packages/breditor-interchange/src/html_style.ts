@@ -1,5 +1,5 @@
 import {generate,lexer,parse,type Declaration} from "css-tree";
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {Budget,boundedBytes} from "./budget.js";
 import {attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
@@ -77,7 +77,9 @@ export function declarationValues({property,value}:Declaration): Array<[string,s
 }
 /** Parse CSS as inert data. Only individually recognized bounded values enter native literals. */
 export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):Map<string,string> {
-  const raw=attribute(node,"style");if(!raw)return new Map();if(raw.length>limits.styleBytes||bytes(raw)>limits.styleBytes)fail("resource-limit");
+  const raw=attribute(node,"style");if(!raw)return new Map();
+  // `htmlTree` already drops oversized style attributes; this guards trees built elsewhere.
+  if(boundedBytes(raw,b.html.styleAttributeBytes)>b.html.styleAttributeBytes){b.truncated("styleAttributeBytes");return new Map();}
   const values=new Map<string,{value:string;important:boolean}>();
   try{
     const tree=parse(raw,{context:"declarationList",positions:false,onParseError(){b.loss("unsupported-style");}});
@@ -112,7 +114,10 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   if(node.tagName==="a"){
     const target=attribute(node,"target")?.toLowerCase(),newWindow=target==="_blank",rel=(attribute(node,"rel")??"").toLowerCase().split(/\s+/).filter(Boolean);
     if(target!==undefined&&!['_blank','_self'].includes(target)||rel.some(v=>!['noopener','noreferrer'].includes(v))||rel.includes("noreferrer")&&!newWindow)b.loss("unsupported-attribute");
-    const raw=attribute(node,"href");if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
+    const raw=attribute(node,"href");
+    // URL length is a truncating limit, reported apart from scheme policy (`unsafe-link`).
+    if(raw!==undefined&&boundedBytes(raw,b.html.urlBytes)>b.html.urlBytes){remove("link");b.truncated("urlBytes");}
+    else if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
   }
   const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir");
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
