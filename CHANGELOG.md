@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **HTML import resource limits** (`@breditor/interchange`): node count, depth,
+  total text, attribute count and size, `style` attribute count and size,
+  `<style>` element count, total stylesheet size, CSS rules and declarations,
+  and link URL length are now named limits. They are checked while the tree is
+  built, so hostile input (deep nesting, giant attributes, huge style blocks,
+  entity floods) stops early. Hosts can lower them, or raise some up to a hard
+  maximum, with `createRichInterchange(core, {htmlImportLimits})`; defaults and
+  maxima are exported as `htmlImportLimitBounds`. Structure and text limits
+  refuse the import with `{error: "resource-limit", limit}`. Presentation limits
+  drop the item and report a `resource-limit-…` loss notice. Behavior change: an
+  oversized `style` attribute, too many CSS rules or declarations, or more than
+  64 KiB of stylesheets used to refuse the whole import; they now drop the
+  excess and import the content. Text over 512 KiB, or `<style>` elements past
+  the 32nd, are new limits. See
+  [the package guide](packages/breditor-interchange/README.md#html-import-resource-limits).
+- Clipboard paste with an interchange adapter now says when foreign content had
+  **nothing to insert** (every element hidden or removed, such as
+  `<style>body{display:none}</style>`) or **exceeded an import size limit**,
+  instead of reporting every failure as "conversion was rejected".
+
 - Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
   the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
   (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)
