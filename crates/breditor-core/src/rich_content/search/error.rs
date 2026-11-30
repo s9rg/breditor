@@ -45,6 +45,12 @@ pub enum RichSearchError {
     /// A requested match or capture index is not in this complete result.
     #[error("rich search match or capture index is out of range")]
     Index,
+    /// Canonical Unicode equivalence was requested for a regex query.
+    #[error("rich search canonical equivalence requires a literal query")]
+    Equivalence,
+    /// The selected match touches non-replaceable inline content (a footnote anchor).
+    #[error("rich search match touches content that replacement never changes")]
+    Protected,
     /// A contradiction of the admitted AST, table geometry or UTF-8 invariants.
     #[error("rich search source invariant failed")]
     Invariant,

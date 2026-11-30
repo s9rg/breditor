@@ -32,6 +32,7 @@ impl RichSearchReplacePlan {
             source: document.clone(),
             edits: Vec::new(),
             selected_matches: replacements.len(),
+            protected_matches: 0,
             inserted_bytes: 0,
         };
         if replacements.is_empty() {
@@ -75,7 +76,7 @@ impl RichSearchReplacePlan {
                 let inserted = if replacement.text.is_empty() {
                     TextFragment::empty()
                 } else {
-                    TextRun::try_new(&replacement.text, domain.formats(start))
+                    TextRun::try_new(&replacement.text, domain.formats(start)?)
                         .map(TextFragment::from)
                         .map_err(|_| RichSearchError::ReplacementLimit)?
                 };
