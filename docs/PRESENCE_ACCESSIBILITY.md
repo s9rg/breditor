@@ -130,5 +130,8 @@ metadata, shown as given. An empty label shows `presencePeerUnnamed`.
 - No manual screen-reader pass (VoiceOver, NVDA, JAWS, TalkBack) has been done.
   The jsdom contract checks markup, ARIA attributes, focus and timing, not what
   a screen reader says.
-- No shared-browser Playwright spec covers it yet. The overlay's placement
-  qualification gaps (mixed direction, scroll containers, touch) are separate.
+
+The installed-browser suite checks the Arabic roster at a phone-width viewport
+in Chromium, Firefox and WebKit. It verifies peer and heading labels, polite
+join and leave announcements, silent selection updates, and preservation of
+editor focus and native selection. [Installed accessibility spec](../experiments/editor-browser/task-accessibility.spec.mjs)

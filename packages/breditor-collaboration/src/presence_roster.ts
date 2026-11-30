@@ -5,7 +5,8 @@ import {sharedPresencePlace,sharedPresenceSurface,type SharedPresenceActivity} f
 import type {SharedSelectionPolicy} from "./types.js";
 
 export interface SharedPresenceRosterOptions<P extends SharedSelectionPolicy="original"> {
- editor:SharedDomEditor<P>;presence:SharedPresence<P>;selectionEditing?:P;
+ /** The mounted DOM editor or the installed SDK session that owns it. */
+ editor:Pick<SharedDomEditor<P>,"surface"|"view"|"uiLocale">;presence:SharedPresence<P>;selectionEditing?:P;
  /** Chrome element that receives the roster. It must not be inside the editing surface. */
  host:HTMLElement;
  /** Show the list. By default it is visually hidden and only exposed to assistive technology. */

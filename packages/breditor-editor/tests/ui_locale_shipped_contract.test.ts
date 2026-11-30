@@ -8,6 +8,7 @@
 import {describe,expect,it} from "vitest";
 import {readFileSync,readdirSync} from "node:fs";
 import {join} from "node:path";
+import {createStandardRichInlinePresentationV1 as createSharedPresentation} from "@breditor/experimental-rich-content";
 import {richUiStringsEn,resolveRichUi,richUiNoticeCodes,type RichUiOptions,type RichUiStrings} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {standardRichSlashPicks} from "../../breditor-experimental-rich-content/src/slash_command_items.js";
 import {richSpecialCharacterCategories} from "../../breditor-experimental-rich-content/src/special_characters.js";
@@ -21,6 +22,10 @@ import {createFormattingProductivityToolbar} from "../../breditor-experimental-r
 import {rubyControls} from "../../breditor-experimental-rich-content/src/ruby.js";
 import {createStandardRichInlinePresentationV1} from "../../breditor-experimental-rich-content/src/standard_inline_v1.js";
 import {defaultSharedToolbar} from "../../breditor-collaboration/src/toolbar.js";
+import {createStandardSharedToolbarV1} from "../../breditor-collaboration/src/standard_toolbar.js";
+import {createStructuralSharedToolbarV2} from "../../breditor-collaboration/src/structural_controls_v2.js";
+import {createLayoutSharedToolbarV3} from "../../breditor-collaboration/src/layout_toolbar_v3.js";
+import {createRichSharedToolbarV4} from "../../breditor-collaboration/src/rich_toolbar_v4.js";
 import {richImageUrlControlSpec} from "../../breditor-experimental-rich-content/src/image_url_control.js";
 import {defaultRichUi} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {staticInlineCatalogV4} from "../src/static_document.js";
@@ -52,15 +57,19 @@ const catalogJson=JSON.stringify({format:"breditor/inline-format-catalog",format
 const state=(format:string)=>(kind:string)=>({format,formatVersion:1,formatKind:kind,schema:{name:"breditor/rich-test",version:1,fingerprint},state:{kind:"unset"}});
 const owner=(language:1|2|3|4)=>({supportsStandardInlineControls:()=>true,caretFormats:()=>[],inlineFormatState:state("breditor/rich-inline-format-state"),
  supportsSelectionFormatting:()=>true,selectionFormatState:state("breditor/rich-selection-format-state"),supportsCaseChange:()=>true,
+ selectionPolicy:()=>"original",supportsRichLanguageV4:()=>language===4,supportsInlineCommandsV4:()=>language===4,supportsSharedStructureV4:()=>language===4,
  richLanguageVersion:()=>language,supportsListNumbering:()=>language===4,supportsTextLanguage:()=>language===4,supportsImageLinks:()=>language===4,supportsDetails:()=>language===4,
  supportsTableCaptions:()=>language===4,supportsPageBreaks:()=>language===4,supportsBookmarks:()=>language===4,supportsAtomEditing:()=>true,supportsBlockLayout:()=>language>=3,
  blockLayoutState:()=>({format:"breditor/rich-block-layout-state",formatVersion:1,schema:{name:"t",version:1,fingerprint},blocks:"0",alignment:{kind:"unavailable"},direction:{kind:"unavailable"},indent:{kind:"unavailable"},lineHeightPercent:{kind:"unavailable"}})}) as never;
 type Presentation={readonly id:string;readonly label:string;readonly mixedHint?:string;readonly fields?:readonly {readonly id:string;readonly label:string;readonly options?:readonly {readonly value:string;readonly label:string}[]}[]};
 const presentation=()=>createStandardRichInlinePresentationV1(catalogJson);
+const sharedPresentation=()=>createSharedPresentation(catalogJson);
 const toolbars:readonly [string,readonly Presentation[]][]=[
  ["default",defaultToolbar],["V1",createStandardRichToolbarV1(owner(1),presentation())],["V2",createStructuralRichToolbarV2(owner(2),presentation())],
  ["V3",createLayoutRichToolbarV3(owner(3),presentation())],["V4",createRichToolbarV4(owner(4),presentation())],["selection",createSelectionRichToolbarV1(owner(4),presentation())],
  ["productivity",createFormattingProductivityToolbar(owner(4),presentation(),{caseChange:{}})],["ruby",rubyControls(owner(4),true)],["shared",defaultSharedToolbar as unknown as readonly Presentation[]],
+ ["shared V1",createStandardSharedToolbarV1(owner(1),sharedPresentation())],["shared V2",createStructuralSharedToolbarV2(owner(2),sharedPresentation())],
+ ["shared V3",createLayoutSharedToolbarV3(owner(3),sharedPresentation())],["shared V4",createRichSharedToolbarV4(owner(4),sharedPresentation())],
  // Opt-in "Image from URL" form (added to the standard local and shared toolbars by the `imageUrl` option).
  ["image-url",[richImageUrlControlSpec({check(){},insert:async()=>undefined,announce(){},report(){},ui:()=>defaultRichUi})]],
 ];
@@ -96,13 +105,20 @@ describe("shipped UI translations",()=>{
    for(const [name,list] of toolbars){
     expect(()=>locale.checkControls(list),name).not.toThrow();
     for(const control of list){
-     const entry=ui.controls?.[control.id];expect(entry?.label,`${name} ${control.id}`).toBeTruthy();
+     const entry=ui.controls?.[control.id],localized=locale.control(control);
+     expect(entry?.label,`${name} ${control.id}`).toBeTruthy();
+     expect(localized.label).toBe(entry!.label);
      if(control.mixedHint)expect(entry?.mixedHint,`${name} ${control.id} mixedHint`).toBeTruthy();
      for(const field of control.fields??[]){
       const local=entry?.fields?.[field.id];expect(local?.label,`${name} ${control.id}.${field.id}`).toBeTruthy();
-      for(const option of field.options??[])expect(local?.options?.[option.value],`${name} ${control.id}.${field.id}=${option.value}`).toBeTruthy();
+      const rendered=localized.fields?.find(candidate=>candidate.id===field.id);
+      for(const option of field.options??[]){
+       const key=option.value==="reject_formatted"?"rejectFormatted":option.value==="remove_formats"?"removeFormats":option.value;
+       const label=local?.options?.[key];
+       expect(label,`${name} ${control.id}.${field.id}=${option.value}`).toBeTruthy();
+       expect(rendered?.options?.find(candidate=>candidate.value===option.value)?.label).toBe(label);
+      }
      }
-     const localized=locale.control(control);expect(localized.label).toBe(entry!.label);
     }
    }
   });

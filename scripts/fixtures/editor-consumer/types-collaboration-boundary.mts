@@ -7,6 +7,7 @@ import {
 import {
   standardSharedProfileConfiguration, structuralSharedProfileConfigurationV2,
   layoutSharedProfileConfigurationV3, richSharedProfileConfigurationV4,
+  SharedPresence, SharedPresenceRoster, type SharedEditorSession, type SharedDocumentEditorSession,
 } from "@breditor/editor/collaboration";
 
 const runtime: SharedProfileModule = native;
@@ -32,3 +33,17 @@ function originalJournal(descriptor: SharedProfileDescriptor): 12 | 13 | 14 | 15
   return descriptor.journalVersion;
 }
 void originalJournal;
+
+function mountSessionRosters(original: SharedEditorSession, document: SharedDocumentEditorSession, host: HTMLElement) {
+  const presence = new SharedPresence(original.core);
+  const documentPresence = new SharedPresence(document.core, { selectionEditing: "document-v1" });
+  const roster = new SharedPresenceRoster({ editor: original, presence, host });
+  const documentRoster = new SharedPresenceRoster({ editor: document, presence: documentPresence, host, selectionEditing: "document-v1" });
+  // @ts-expect-error A document-scope registry cannot read a rich selection session.
+  void new SharedPresenceRoster({ editor: original, presence: documentPresence, host, selectionEditing: "document-v1" });
+  roster.dispose();
+  documentRoster.dispose();
+  presence.dispose();
+  documentPresence.dispose();
+}
+void mountSessionRosters;

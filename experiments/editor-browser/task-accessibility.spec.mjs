@@ -56,3 +56,51 @@ test.describe("phone-width touch targets",()=>{
   });
  }
 });
+
+test.describe("phone-width peer presence",()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:844}});
+ test("the Arabic roster exposes peers without moving native editor focus or selection",async({page})=>{
+  await page.goto("/shared-structural.html?presence=ar");
+  await expect(page.locator("#ready")).toHaveText("Ready");
+  expect(await page.evaluate(()=>matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+  const editor=page.locator("#a").getByRole("textbox",{name:"محرر النص المنسق المشترك",exact:true});
+  const roster=page.getByRole("region",{name:"الأشخاص في هذا المستند",exact:true});
+  const status=roster.getByRole("status");
+  const item=roster.getByRole("listitem");
+  const nativeState=()=>page.evaluate(()=>{
+   const view=window.sharedV2.a.view();
+   return {document:view.documentJson,selection:view.selection};
+  });
+
+  await expect(roster).toHaveAttribute("dir","rtl");
+  await expect(roster).toHaveAttribute("lang","ar");
+  await expect(status).toHaveAttribute("aria-live","polite");
+  await expect(status).toHaveAttribute("aria-atomic","true");
+  await expect(roster).toContainText("لا يوجد أحد آخر هنا.");
+  await page.evaluate(()=>{
+   const {a,range}=window.sharedV2;
+   a.focus();
+   a.select(range("p",1));
+  });
+  const original=await nativeState();
+  await expect(editor).toBeFocused();
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.join())).toBe(true);
+  await expect(item).toHaveAttribute("data-peer-activity","editing");
+  await expect(item.locator("bdi")).toHaveText(["Ada","SDK heading"]);
+  await expect(status).toHaveText("انضمّ: Ada.");
+  await expect(status).toHaveText("");
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.select())).toBe(true);
+  await expect(item).toHaveAttribute("data-peer-activity","selecting");
+  await expect(status).toHaveText("");
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.leave())).toBe(true);
+  await expect(item).toHaveCount(0);
+  await expect(status).toHaveText("غادر: Ada.");
+  await expect(editor).toBeFocused();
+  expect(await nativeState()).toEqual(original);
+  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+ });
+});

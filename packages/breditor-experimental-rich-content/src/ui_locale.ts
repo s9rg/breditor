@@ -238,6 +238,14 @@ const freezeSlash=(id:string,value:unknown):RichUiSlashItemStrings=>{
 };
 /** Registered brands, so a locale or panel refusal from another copy of this module is still recognized. */
 const localeBrand=Symbol.for("breditor.richUiLocale"),errorBrand=Symbol.for("breditor.richUiError");
+// Local and shared code-block controls retain their existing command option values.
+const codePolicyAliases=new Map([
+ ["rejectFormatted","reject_formatted"],["reject_formatted","rejectFormatted"],
+ ["removeFormats","remove_formats"],["remove_formats","removeFormats"],
+]);
+function alternateControlOption(control:string,field:string,option:string):string{
+ return control==="code-block"&&field==="policy"?codePolicyAliases.get(option)??option:option;
+}
 class Locale implements RichUiLocale {
  readonly [localeBrand]=true;
  readonly lang:string|null;readonly direction:RichUiDirection|null;readonly strings:Readonly<RichUiStrings>;
@@ -264,7 +272,11 @@ class Locale implements RichUiLocale {
  control<T extends Presentation>(control:T):T{
   const entry=Object.prototype.hasOwnProperty.call(this.#controls,control.id)?this.#controls[control.id]:undefined;if(!entry)return control;
   const fields=control.fields?.map(field=>{const local=entry.fields?.[field.id];if(!local)return field;
-   return Object.freeze({...field,...(local.label?{label:local.label}:{}),...(local.placeholder?{placeholder:local.placeholder}:{}),...(field.options&&local.options?{options:Object.freeze(field.options.map(option=>local.options![option.value]?Object.freeze({...option,label:local.options![option.value]!}):option))}:{})});});
+   const options=local.options;
+   return Object.freeze({...field,...(local.label?{label:local.label}:{}),...(local.placeholder?{placeholder:local.placeholder}:{}),...(field.options&&options?{options:Object.freeze(field.options.map(option=>{
+    const label=options[option.value]??options[alternateControlOption(control.id,field.id,option.value)];
+    return label?Object.freeze({...option,label}):option;
+   }))}:{})});});
   return Object.freeze({...control,...(entry.label?{label:entry.label}:{}),...(entry.mixedHint?{mixedHint:entry.mixedHint}:{}),...(fields?{fields:Object.freeze(fields)}:{})}) as T;
  }
  slashItem<T extends {readonly id:string;readonly label:string;readonly description?:string;readonly keywords?:readonly string[]}>(item:T):T{
@@ -291,7 +303,10 @@ class Locale implements RichUiLocale {
    for(const [field,local] of Object.entries(entry.fields??{})){
     const definition=control.fields?.find(candidate=>candidate.id===field);
     if(!definition)throw new TypeError(`UI control ${JSON.stringify(id)} has no field ${JSON.stringify(field)}`);
-    for(const option of Object.keys(local.options??{}))if(!definition.options?.some(candidate=>candidate.value===option))throw new TypeError(`UI control ${JSON.stringify(id)} field ${JSON.stringify(field)} has no option ${JSON.stringify(option)}`);
+    for(const option of Object.keys(local.options??{})){
+     const alternate=alternateControlOption(id,field,option);
+     if(!definition.options?.some(candidate=>candidate.value===option||candidate.value===alternate))throw new TypeError(`UI control ${JSON.stringify(id)} field ${JSON.stringify(field)} has no option ${JSON.stringify(option)}`);
+    }
    }
   }
  }
