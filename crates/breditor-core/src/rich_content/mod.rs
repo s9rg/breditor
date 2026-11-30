@@ -21,6 +21,7 @@ mod collapse_document_selection;
 pub(crate) mod details;
 mod drafts;
 mod flow_position;
+mod footnote_v1;
 mod general_range_ids;
 mod grid_destination;
 mod identity;
@@ -95,6 +96,11 @@ pub use details::{
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
 pub use flow_position::{RichFlowParent, RichFlowPosition};
+pub use footnote_v1::{
+    RICH_FOOTNOTE_EXTENSION_V1_NAME, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_MAX_BYTES,
+    RICH_FOOTNOTE_ID_V1, RICH_FOOTNOTE_TEXT_MAX_BYTES, RICH_FOOTNOTE_TEXT_V1, RichFootnote,
+    RichFootnoteError, footnote_extension_v1,
+};
 pub use general_range_ids::allocate_general_range_paragraphs;
 pub use image_draft::ImageDraft;
 pub use image_link::{

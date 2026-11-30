@@ -252,12 +252,19 @@ pub(crate) fn is_mention(format: &Format) -> bool {
 
 /// Formats a typing caret never inherits: a V4 mention (an atomic entity) and the opt-in ruby
 /// extension's annotation (`breditor-ruby/ruby`; a reading belongs to its exact base, so text typed
-/// beside or inside a base is plain). Only profiles that admit those kinds can contain them, so
+/// beside or inside a base is plain) and the opt-in footnote extension's reference
+/// (`breditor-footnote/footnote`; a note belongs to its exact anchor, so text typed after a
+/// reference never becomes another reference to the same note). Only profiles that admit those kinds can contain them, so
 /// every other profile is unchanged. Stored operations carry their formats explicitly, so replay
 /// never re-derives this choice.
 pub(crate) fn without_uninherited(formats: &FormatSet) -> FormatSet {
     let excluded = |format: &Format| {
-        is_mention(format) || format.kind().as_str() == crate::rich_content::RICH_RUBY_FORMAT_V1
+        is_mention(format)
+            || matches!(
+                format.kind().as_str(),
+                crate::rich_content::RICH_RUBY_FORMAT_V1
+                    | crate::rich_content::RICH_FOOTNOTE_FORMAT_V1
+            )
     };
     if !formats.iter().any(excluded) {
         return formats.clone();
