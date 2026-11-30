@@ -48,6 +48,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly blockDragReadOnly:string;readonly blockDragUnknownBlock:string;readonly blockDragNotMovable:string;readonly blockDragInvalidTarget:string;
  readonly blockDragCyclic:string;readonly blockDragCrossContainer:string;readonly blockDragGrammar:string;readonly blockDragEmptiesSource:string;
  readonly blockDragItemLead:string;readonly blockDragBoundary:string;readonly blockDragNative:string;
+ readonly blockDragTooMany:string;readonly blockDragLabelBlocks:string;readonly blockDragDraggingBlocks:string;readonly blockDragMovedBlocks:string;readonly blockDragPickedUpBlocks:string;
  // Image resize handles (image_resize.ts).
  readonly imageResizeLabel:string;readonly imageResizeValue:string;readonly imageResizeOriginal:string;readonly imageResizePreview:string;readonly imageResizeBadge:string;
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
@@ -86,6 +87,8 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  blockDragCrossContainer:"Blocks can only be reordered within their container.",blockDragGrammar:"That container does not accept this block.",
  blockDragEmptiesSource:"Moving the last block would leave its container empty.",blockDragItemLead:"A list or task item must start with a text line.",
  blockDragBoundary:"The block is already at the edge of its container.",blockDragNative:"The editor refused the move.",
+ blockDragTooMany:"Too many blocks to move at once.",blockDragLabelBlocks:"Move {count} blocks",blockDragDraggingBlocks:"Dragging {count} blocks.",
+ blockDragMovedBlocks:"{count} blocks moved.",blockDragPickedUpBlocks:"Picked up {blocks} blocks. {count} positions available.",
  // Panels, notices and interchange status lines: see ui_locale_panels.ts.
  ...richUiPanelStringsEn,
  // Image resize handles (image_resize.ts).
@@ -118,6 +121,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  pasteLoss:["target","losses"],controlApply:["label"],controlPanel:["label"],slashCount:["count"],mentionCount:["count"],slashUnavailable:["label"],slashInapplicable:["label"],
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
+ blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).
