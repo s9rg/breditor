@@ -67,6 +67,7 @@ captures without limit.
 
 ```text
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
 breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
 ```
 
@@ -112,6 +113,9 @@ standard error and falls back to standard output.
 The CLI refuses an event log path that equals the room log or lies inside
 `LOG.assets`. The `listening` line always goes to standard output as well,
 because launchers parse it.
+The document server requires its operational log outside `ROOMS_DIR`, where
+rotation cannot collide with existing or future rooms, archives or delivery
+state.
 
 ## Asset retention
 
@@ -193,6 +197,11 @@ The active records and staged client rasters needed to reopen the approved
 restore are pinned. If the restore rolled the previously active generation
 into an immutable archive, its records are already protected there.
 
+The document-server CLI uses the same policy for each live room and includes
+`room` in its operational reports. The first pass starts after one interval.
+Each pass visits live rooms in name order, and new rooms participate from the
+next pass. Room archival drains admitted sweeps before retiring that room.
+
 An upload received by a previous host without admission recording may have an
 older file time. Before enabling deletion on such a store, serve and record
 admissions for a full grace period or otherwise verify the last admission
@@ -266,8 +275,6 @@ uncommitted stages.
   because it holds its own bytes. A later `seal_for_handover` that expects the
   pre-sweep cut refuses as a changed cut and must be re-captured. The
   generation retention router and backup handle use the same serving lease.
-- **Document-server rooms.** `serve-documents` rooms still need a live
-  retention handle.
 
 ## Evidence
 

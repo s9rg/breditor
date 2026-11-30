@@ -138,6 +138,8 @@ pub use segment_handover::{
 use std::sync::{Arc, Mutex};
 use tokio::sync::{Semaphore, watch};
 
+const HOST_CONNECTIONS: u32 = 64;
+
 mod raster_worker;
 #[doc(hidden)]
 pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as run_raster_worker};
@@ -318,7 +320,7 @@ fn create_shared_host(
         room: Arc::new(Mutex::new(room)),
         authentication,
         changed,
-        connections: Arc::new(Semaphore::new(64)),
+        connections: Arc::new(Semaphore::new(HOST_CONNECTIONS as usize)),
         assets: assets.map(|store| Arc::new(Mutex::new(store))),
         continued_assets: None,
         continued_custody: None,

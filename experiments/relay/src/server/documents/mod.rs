@@ -10,10 +10,11 @@
 mod config;
 mod injection;
 mod outbox;
+mod retention;
 mod watch;
 mod webhooks;
 
-use super::{Authentication, Host, create_shared_host, http};
+use super::{Authentication, HOST_CONNECTIONS, Host, create_shared_host, http};
 use crate::{Error, Result, Role, Room, assets::AssetStore};
 use axum::{
     Router,
@@ -35,13 +36,16 @@ use std::{
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 pub use webhooks::{WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signature};
 
-const LIVE_SOCKETS: usize = 64;
-
 #[derive(Clone)]
 struct Entry {
     host: Host,
     service: Option<Arc<Mutex<injection::ServiceWriter>>>,
     stop: Arc<tokio::sync::watch::Sender<bool>>,
+}
+impl Entry {
+    fn serving(&self) -> bool {
+        !*self.stop.borrow()
+    }
 }
 struct Inner {
     directory: PathBuf,
@@ -51,6 +55,7 @@ struct Inner {
     webhooks: webhooks::Webhooks,
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
+    record_admissions: bool,
 }
 
 /// Opt-in authenticated document server over a host-owned directory of room logs.
@@ -96,6 +101,27 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
+        Self::open_rooms(directory, authentication, config, false)
+    }
+
+    /// Open the document server and record duplicate raster admissions in every room from startup.
+    /// Newly created rooms inherit recording. Sweeps use the host-only [`Self::sweep_room_assets`].
+    /// # Errors
+    /// As [`Self::open`].
+    pub fn open_with_asset_retention(
+        directory: &FsPath,
+        authentication: Authentication,
+        config: DocumentServerConfiguration,
+    ) -> Result<Self> {
+        Self::open_rooms(directory, authentication, config, true)
+    }
+
+    fn open_rooms(
+        directory: &FsPath,
+        authentication: Authentication,
+        config: DocumentServerConfiguration,
+        record_admissions: bool,
+    ) -> Result<Self> {
         tokio::runtime::Handle::try_current()
             .map_err(|_| Error::Contract("document server requires a Tokio runtime"))?;
         if let Some(service) = &config.service_principal
@@ -113,6 +139,7 @@ impl DocumentServer {
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
+                record_admissions,
             }),
         };
         let mut names = Vec::new();
@@ -142,13 +169,16 @@ impl DocumentServer {
     fn assets(&self, name: &str) -> PathBuf {
         self.inner.directory.join(format!("{name}.log.assets"))
     }
-    fn insert(&self, name: &str, room: Room, assets: AssetStore) -> Result<()> {
+    fn service_state(&self, name: &str) -> PathBuf {
+        self.inner.directory.join(format!("{name}.service.json"))
+    }
+    fn insert(&self, name: &str, room: Room, mut assets: AssetStore) -> Result<()> {
+        if self.inner.record_admissions {
+            assets.record_admissions();
+        }
         let host = create_shared_host(room, self.inner.authentication.clone(), Some(assets));
         let service = self.inner.config.service_principal.clone().map(|principal| {
-            Arc::new(Mutex::new(injection::ServiceWriter::new(
-                self.inner.directory.join(format!("{name}.service.json")),
-                principal,
-            )))
+            Arc::new(Mutex::new(injection::ServiceWriter::new(self.service_state(name), principal)))
         });
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let mut rooms = self.inner.rooms.write().map_err(|_| Error::NeedsRecovery)?;
@@ -171,12 +201,22 @@ impl DocumentServer {
         Ok(())
     }
     fn entry(&self, name: &str) -> Option<Entry> {
-        self.inner.rooms.read().ok()?.get(name).cloned()
+        self.inner.rooms.read().ok()?.get(name).filter(|entry| entry.serving()).cloned()
     }
     /// Currently served room names, in order.
     #[must_use]
     pub fn rooms(&self) -> Vec<String> {
-        self.inner.rooms.read().map(|rooms| rooms.keys().cloned().collect()).unwrap_or_default()
+        self.inner
+            .rooms
+            .read()
+            .map(|rooms| {
+                rooms
+                    .iter()
+                    .filter(|(_, entry)| entry.serving())
+                    .map(|(name, _)| name.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
     /// Host-side administration inside one room's serialized transaction (for example enabling
     /// review or granting roles). Every room watch channel is notified afterwards, so connected
@@ -336,12 +376,22 @@ async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Respo
         .inner
         .rooms
         .read()
-        .map(|rooms| rooms.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .map(|rooms| {
+            rooms
+                .iter()
+                .filter(|(_, entry)| entry.serving())
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect()
+        })
         .unwrap_or_default();
     let mut rooms = Vec::new();
     for (name, entry) in entries {
         let p = principal.clone();
-        let role = ran!(server.run(&entry.host, move |room| Ok(room.account_role(&p))).await);
+        let result = server.run(&entry.host, move |room| Ok(room.account_role(&p))).await;
+        if !entry.serving() {
+            continue;
+        }
+        let role = ran!(result);
         if let Some(role) = role {
             rooms.push(json!({"room":name,"role":role}));
         }
@@ -427,7 +477,24 @@ async fn create(
     if !valid_name(&request.room) {
         return code(StatusCode::BAD_REQUEST, "invalid_room_name");
     }
-    if server.entry(&request.room).is_some() || server.log(&request.room).exists() {
+    let occupied = match server.inner.rooms.read() {
+        Ok(rooms) => rooms.contains_key(&request.room),
+        Err(_) => return failure(&Error::NeedsRecovery),
+    };
+    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
+    let service_state = server.service_state(&request.room);
+    // A previous archive or create can leave assets or service state after its log is gone.
+    // Require an absent destination so a new room cannot adopt those files.
+    let present = [&log, &assets, &service_state].into_iter().try_fold(false, |present, path| {
+        std::fs::symlink_metadata(path).map(|_| true).or_else(|error| {
+            if error.kind() == std::io::ErrorKind::NotFound { Ok(present) } else { Err(error) }
+        })
+    });
+    let present = match present {
+        Ok(present) => present,
+        Err(error) => return failure(&error.into()),
+    };
+    if occupied || present {
         return code(StatusCode::CONFLICT, "room_exists");
     }
     if server.rooms().len() >= server.inner.config.limits.max_rooms {
@@ -441,7 +508,6 @@ async fn create(
     } else {
         None
     };
-    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
     let owner = principal.clone();
     let created = tokio::task::spawn_blocking(move || -> Result<(Room, AssetStore, String)> {
         let mut room = create_room(&log, &request, &owner)?;
@@ -472,51 +538,84 @@ async fn archive(
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let entry = room!(server, name);
-    if !ran!(server.run(&entry.host, move |room| room.is_owner(&principal)).await) {
-        return failure(&Error::Permission);
-    }
+    let worker = server.clone();
+    let room = name.clone();
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        archive_room(&worker, &room, &entry, &principal)
+    })
+    .await
     {
-        let Ok(mut rooms) = server.inner.rooms.write() else {
-            return failure(&Error::NeedsRecovery);
-        };
-        // Retention: never sever live editors silently. The owner disconnects them first.
-        if entry.host.connections.available_permits() != LIVE_SOCKETS {
+        Ok(Ok(())) => {}
+        Ok(Err(Error::Contract("document room in use"))) => {
             return code(StatusCode::CONFLICT, "room_in_use");
         }
-        rooms.remove(&name);
-    }
-    entry.stop.send_replace(true);
-    let service = entry.service.as_ref().and_then(|s| s.lock().ok().map(|s| s.path().to_owned()));
-    drop(entry);
-    let (directory, log, assets) =
-        (server.inner.directory.clone(), server.log(&name), server.assets(&name));
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let archived_name = format!("{name}.{stamp}");
-    let moved = tokio::task::spawn_blocking(move || -> Result<()> {
-        let target = directory.join("archive");
-        std::fs::create_dir_all(&target)?;
-        std::fs::rename(&log, target.join(format!("{archived_name}.log")))?;
-        if assets.exists() {
-            std::fs::rename(&assets, target.join(format!("{archived_name}.log.assets")))?;
-        }
-        if let Some(service) = service.filter(|p| p.exists()) {
-            std::fs::rename(&service, target.join(format!("{archived_name}.service.json")))?;
-        }
-        std::fs::File::open(&directory)?.sync_all()?;
-        Ok(())
-    })
-    .await;
-    match moved {
-        Ok(Ok(())) => {}
         Ok(Err(error)) => return failure(&error),
         Err(_) => return failure(&Error::NeedsRecovery),
     }
     let _ = server.inner.webhooks.emit("room.deleted", &name, &json!({"archived":true})).await;
     reply(StatusCode::OK, &json!({"kind":"archived","room":name}))
+}
+
+fn archive_room(server: &DocumentServer, name: &str, entry: &Entry, principal: &str) -> Result<()> {
+    let directory = &server.inner.directory;
+    let target = directory.join("archive");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let archived_name = format!("{name}.{stamp}");
+    let log = (server.log(name), target.join(format!("{archived_name}.log")));
+    let mut moves = vec![(server.assets(name), target.join(format!("{archived_name}.log.assets")))];
+    entry.host.deployment.retire_unfenced(|| {
+        let room = entry.host.room.lock().map_err(|_| Error::NeedsRecovery)?;
+        if !room.is_owner(principal)? {
+            return Err(Error::Permission);
+        }
+        // Reserve the whole socket budget so an upgrade cannot enter after the check.
+        let _sockets = entry
+            .host
+            .connections
+            .clone()
+            .try_acquire_many_owned(HOST_CONNECTIONS)
+            .map_err(|_| Error::Contract("document room in use"))?;
+        if let Some(service) = &entry.service {
+            let service = service.lock().map_err(|_| Error::NeedsRecovery)?;
+            if service.path().try_exists()? {
+                moves.push((
+                    service.path().to_owned(),
+                    target.join(format!("{archived_name}.service.json")),
+                ));
+            }
+        }
+        std::fs::create_dir_all(&target)?;
+        for (source, destination) in std::iter::once(&log).chain(&moves) {
+            std::fs::symlink_metadata(source)?;
+            if destination.try_exists()? {
+                return Err(Error::Contract("document archive destination exists"));
+            }
+        }
+        entry.host.connections.close();
+        entry.stop.send_replace(true);
+        Ok(())
+    })?;
+    // Keep the retired registry slot until the move is durable. A same-name create cannot
+    // acquire files left at the old path during the move or after an uncertain failure.
+    let sync_directories = || -> Result<()> {
+        std::fs::File::open(&target)?.sync_all()?;
+        std::fs::File::open(directory)?.sync_all()?;
+        Ok(())
+    };
+    // A restart discovers rooms by their log names. Sync that move before moving the rasters.
+    std::fs::rename(log.0, log.1)?;
+    sync_directories()?;
+    for (source, destination) in moves {
+        std::fs::rename(source, destination)?;
+    }
+    sync_directories()?;
+    server.inner.rooms.write().map_err(|_| Error::NeedsRecovery)?.remove(name);
+    Ok(())
 }
 
 async fn threads(

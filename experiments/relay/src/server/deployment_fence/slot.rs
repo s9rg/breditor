@@ -30,6 +30,21 @@ impl HostDeployment {
         super::transaction(held.as_ref(), work)
     }
 
+    /// Drain admitted native work, then retire a local owner before its files are moved.
+    pub(in crate::server) fn retire_unfenced(
+        &self,
+        prepare: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        let held = self.state.write().map_err(|_| Error::NeedsRecovery)?;
+        self.check_retired()?;
+        if held.is_some() {
+            return Err(Error::Contract("local retirement requires an unfenced host"));
+        }
+        prepare()?;
+        self.retired.store(true, Ordering::Release);
+        Ok(())
+    }
+
     /// Stabilize attachment while a complete capture or exclusive seal uses it.
     pub fn fenced<T>(&self, work: impl FnOnce(&RoomDeploymentLease) -> Result<T>) -> Result<T> {
         let held = self.state.read().map_err(|_| Error::NeedsRecovery)?;

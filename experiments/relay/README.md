@@ -111,7 +111,7 @@ breditor-collab-relay init-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay init-standard-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
 ```
 
 `token` issues a new account bearer token and its digest. Give only the secret to
@@ -300,6 +300,8 @@ injection applies an allowlisted batch of native shared `Command`s at an exact
 `baseRevision` (stale requests get `409`) as a configured service principal
 that owns an ordinary registered writer: one native history group, admitted by
 `Room::admit` and delivered to connected editors as a normal remote change.
+An operations file can enable per-room raster sweeps under the same transaction
+as edits and uploads. [Document server API](../../docs/DOCUMENT_SERVER_API.md)
 HMAC-SHA256-signed webhooks (timestamped, replay window, debounced document
 changes, comment created/resolved, room created/deleted) are delivered at least
 once from a crash-safe, bounded on-disk outbox (`ROOMS_DIR/webhook-outbox/`,

@@ -82,8 +82,12 @@ fn fixture() -> Result<Fixture> {
 
 /// Start `serve`, read its `listening` line, check `/health`, stop it with SIGINT.
 fn serve(fixture: &Fixture, flags: &[&str]) -> Result<Value> {
+    start_and_stop(&["serve", &fixture.log, &fixture.auth, "127.0.0.1:0"], flags)
+}
+
+fn start_and_stop(args: &[&str], flags: &[&str]) -> Result<Value> {
     let mut child = relay()
-        .args(["serve", &fixture.log, &fixture.auth, "127.0.0.1:0"])
+        .args(args)
         .args(flags)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -118,6 +122,51 @@ fn serve(fixture: &Fixture, flags: &[&str]) -> Result<Value> {
     // Without an event log, the shutdown stats stay on stdout; with one, they go to the log.
     assert_eq!(rest.contains("raster-worker-stats"), isolated && !with_log, "{flags:?}: {rest}");
     Ok(listening)
+}
+
+#[test]
+fn serve_documents_accepts_operations_and_excludes_room_storage_from_event_rotation() -> Result {
+    let fixture = fixture()?;
+    let rooms = fixture.directory.0.join("rooms");
+    fs::create_dir(&rooms)?;
+    fs::rename(&fixture.log, rooms.join("room.log"))?;
+    let api = fixture.directory.0.join("api.json");
+    fs::write(&api, json!({"format":"breditor/relay-document-api","formatVersion":1}).to_string())?;
+    let args = [
+        "serve-documents",
+        rooms.to_str().ok_or("rooms path")?,
+        &fixture.auth,
+        api.to_str().ok_or("API path")?,
+        "127.0.0.1:0",
+    ];
+    assert_eq!(start_and_stop(&args, &[])?["rooms"], json!(["room"]));
+    let events = fixture.directory.0.join("document-events.jsonl");
+    let file = operations(
+        &fixture,
+        "document-operations.json",
+        &json!({
+            "format":"breditor/relay-operations","formatVersion":1,
+            "eventLog":{"path":events}, "assetRetention":{}
+        }),
+    )?;
+    let listening = start_and_stop(&args, &["--operations", &file])?;
+    assert_eq!(listening["rooms"], json!(["room"]));
+    assert_eq!(serde_json::from_str::<Value>(&fs::read_to_string(events)?)?, listening);
+
+    let forbidden = rooms.join("future-room.log");
+    let file = operations(
+        &fixture,
+        "document-unsafe-events.json",
+        &json!({
+            "format":"breditor/relay-operations","formatVersion":1,
+            "eventLog":{"path":forbidden}, "assetRetention":{}
+        }),
+    )?;
+    let denied = output(&[args.as_slice(), &["--operations", &file]].concat())?;
+    assert!(!denied.status.success());
+    assert!(String::from_utf8_lossy(&denied.stderr).contains("outside the rooms directory"));
+    assert!(!forbidden.exists());
+    Ok(())
 }
 
 fn operations(fixture: &Fixture, name: &str, value: &Value) -> Result<String> {

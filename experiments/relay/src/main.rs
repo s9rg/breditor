@@ -60,16 +60,25 @@ impl Events {
         configuration: Option<&EventLogConfiguration>,
         log: &str,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        Self::open_checked(configuration, |target| {
+            let room = Path::new(log).canonicalize()?;
+            let assets = Path::new(&format!("{log}.assets")).canonicalize().ok();
+            if target == room || assets.is_some_and(|a| target.starts_with(a)) {
+                return Err("event log must be outside the room log and its asset directory".into());
+            }
+            Ok(())
+        })
+    }
+
+    fn open_checked(
+        configuration: Option<&EventLogConfiguration>,
+        check: impl FnOnce(&Path) -> Result<(), Box<dyn std::error::Error>>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let Some(configuration) = configuration else { return Ok(Self(None)) };
         let path = &configuration.path;
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         let target = parent.canonicalize()?.join(path.file_name().ok_or("event log file name")?);
-        let room = Path::new(log).canonicalize()?;
-        let assets = Path::new(&format!("{log}.assets")).canonicalize().ok();
-        // Diagnostic rotation must never touch the durability journal or the raster store.
-        if target == room || assets.is_some_and(|a| target.starts_with(a)) {
-            return Err("event log must be outside the room log and its asset directory".into());
-        }
+        check(&target)?;
         let file =
             RotatingEventLog::open(&target, configuration.max_file_bytes, configuration.max_files)?;
         Ok(Self(Some(Arc::new(Mutex::new(file)))))
@@ -96,6 +105,21 @@ impl Events {
     }
 }
 
+fn operations_configuration(
+    path: Option<&str>,
+) -> Result<RelayOperationsConfiguration, Box<dyn std::error::Error>> {
+    Ok(match path {
+        Some(path) => RelayOperationsConfiguration::from_json(&bounded(path, 256 * 1024)?)?,
+        None => RelayOperationsConfiguration::default(),
+    })
+}
+
+fn retention_ticks(interval: std::time::Duration) -> tokio::time::Interval {
+    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    ticks
+}
+
 /// Periodic live sweeps. The first runs one interval after startup, never at boot.
 async fn retain_assets(
     handle: AssetRetentionHandle,
@@ -104,9 +128,7 @@ async fn retain_assets(
 ) {
     let provider: Arc<dyn ServerRecoveryAssetProvider> =
         Arc::new(server::ContentAddressedServerAssets);
-    let start = tokio::time::Instant::now() + configuration.interval;
-    let mut ticks = tokio::time::interval_at(start, configuration.interval);
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut ticks = retention_ticks(configuration.interval);
     loop {
         ticks.tick().await;
         let value = match handle
@@ -118,6 +140,84 @@ async fn retain_assets(
         };
         events.emit(&value);
     }
+}
+
+async fn retain_document_assets(
+    documents: server::DocumentServer,
+    configuration: AssetRetentionConfiguration,
+    events: Events,
+) {
+    let provider: Arc<dyn ServerRecoveryAssetProvider> =
+        Arc::new(server::ContentAddressedServerAssets);
+    let mut ticks = retention_ticks(configuration.interval);
+    loop {
+        ticks.tick().await;
+        for room in documents.rooms() {
+            let value = match documents
+                .sweep_room_assets(
+                    &room,
+                    provider.clone(),
+                    configuration.policy.clone(),
+                    SystemTime::now(),
+                )
+                .await
+            {
+                Ok(report) => json!({"kind":"asset-retention","room":room,"report":report}),
+                Err(error) => {
+                    json!({"kind":"asset-retention-failed","room":room,"error":error.to_string()})
+                }
+            };
+            events.emit(&value);
+        }
+    }
+}
+
+async fn serve_documents(
+    directory: &str,
+    auth: &str,
+    api: &str,
+    bind: &str,
+    flags: &[&str],
+) -> Result<(), Box<dyn std::error::Error>> {
+    let operations = operations_configuration(match flags {
+        [] => None,
+        ["--operations", path] => Some(path),
+        _ => return Err("unsupported serve-documents flag".into()),
+    })?;
+    let address: SocketAddr = bind.parse()?;
+    if !address.ip().is_loopback() {
+        return Err("reference relay currently requires loopback binding".into());
+    }
+    let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
+    let api = server::DocumentServerConfiguration::from_json(&bounded(api, 256 * 1024)?)?;
+    let directory = Path::new(directory);
+    let events = Events::open_checked(operations.event_log.as_ref(), |target| {
+        if target.starts_with(directory.canonicalize()?) {
+            return Err("document server event log must be outside the rooms directory".into());
+        }
+        Ok(())
+    })?;
+    let documents = if operations.asset_retention.is_some() {
+        server::DocumentServer::open_with_asset_retention(directory, auth, api)?
+    } else {
+        server::DocumentServer::open(directory, auth, api)?
+    };
+    let listener = tokio::net::TcpListener::bind(address).await?;
+    events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),"rooms":documents.rooms()}));
+    let router = documents.router();
+    let sweeps = operations
+        .asset_retention
+        .map(|retention| tokio::spawn(retain_document_assets(documents, retention, events)));
+    let served = axum::serve(listener, router)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await;
+    if let Some(sweeps) = sweeps {
+        sweeps.abort();
+    }
+    served?;
+    Ok(())
 }
 
 /// `serve`: one room, its raster store, and the optional operations configuration.
@@ -133,10 +233,7 @@ async fn serve(
         return Err("reference relay currently requires loopback binding".into());
     }
     let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
-    let operations = match operations {
-        Some(path) => RelayOperationsConfiguration::from_json(&bounded(path, 256 * 1024)?)?,
-        None => RelayOperationsConfiguration::default(),
-    };
+    let operations = operations_configuration(operations)?;
     let events = Events::open(operations.event_log.as_ref(), log)?;
     let (room, recovery) = Room::open(Path::new(log))?;
     let assets = AssetStore::open(Path::new(&format!("{log}.assets")), room.asset_binding())?;
@@ -256,16 +353,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
         ["asset-retention-report", log, operations @ ..] if operations.len() <= 1 => {
             report_asset_retention(log, operations.first().copied())?;
         }
-        ["serve-documents", directory, auth, api, bind] => {
-            let address: SocketAddr = bind.parse()?;
-            if !address.ip().is_loopback() { return Err("reference relay currently requires loopback binding".into()); }
-            let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
-            let api = server::DocumentServerConfiguration::from_json(&bounded(api, 256 * 1024)?)?;
-            let documents = server::DocumentServer::open(Path::new(directory), auth, api)?;
-            let listener = tokio::net::TcpListener::bind(address).await?;
-            println!("{}", json!({"kind":"listening","address":listener.local_addr()?.to_string(),"rooms":documents.rooms()}));
-            axum::serve(listener, documents.router()).with_graceful_shutdown(async { let _ = tokio::signal::ctrl_c().await; }).await?;
-        }
+        ["serve-documents", directory, auth, api, bind, flags @ ..] => serve_documents(directory, auth, api, bind, flags).await?,
         ["inspect-sealed-room", request, auth, output] => {
             sealed_inspection::run(Path::new(request), Path::new(auth), Path::new(output)).await?;
         }
@@ -275,7 +363,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON LOOPBACK_ADDRESS | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON LOOPBACK_ADDRESS [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

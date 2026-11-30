@@ -14,7 +14,7 @@ checksum-based `409` conflicts) and webhooks (`X-Hocuspocus-Signature-256`,
 ## Enabling it
 
 ```text
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
 ```
 
 Embedders use `server::DocumentServer::open(directory, Authentication,
@@ -24,6 +24,13 @@ DocumentServerConfiguration)` inside a Tokio runtime and serve
 `NAME.log.assets`; existing logs are opened at start-up. When webhooks are
 configured, the durable delivery outbox lives in `ROOMS_DIR/webhook-outbox/`
 (see [Durable delivery](#durable-delivery)).
+
+The operations file can enable periodic per-room raster retention. The server
+records duplicate raster admissions before opening either existing or newly
+created rooms to clients. Sweeps run sequentially over live rooms and share
+the server's operation budget. Embedders can opt in with
+`DocumentServer::open_with_asset_retention` and call `sweep_room_assets` with
+their trusted asset mapping provider. [Relay operations configuration](RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md)
 
 `DOCUMENT_API_JSON` is `breditor/relay-document-api` V1. Unknown fields reject.
 Every capability defaults to **off**:
@@ -113,10 +120,13 @@ exporter that could drift from it (`406 unsupported_format` otherwise).
 
 **Archive**: refused with `409 room_in_use` while any WebSocket is connected
 (owners disconnect editors first rather than having them severed silently).
-The room leaves the registry and its log, asset store and service-writer state
-move to `ROOMS_DIR/archive/NAME.<nanos>.*`. Consistent with the relay's
-retention rule, no bytes are deleted; a host may later remove archives out of
-band.
+Archival waits for admitted room transactions, including any raster sweep.
+The server retires the room before moving its log, asset store and
+service-writer state to `ROOMS_DIR/archive/NAME.<nanos>.*`. A delayed upload
+cannot publish after retirement. The server reserves the room name until the
+move is synced and retains it for recovery if the move fails after retirement.
+Creation also refuses old room files still at the serving path after an
+interrupted move. Archived files remain available to the operator.
 
 **Threads**: `{ "enabled", "threads": [ReviewThreadView] }` — the native review
 lane's materialized view (author, state `open`/`resolved`/`conflicted`,

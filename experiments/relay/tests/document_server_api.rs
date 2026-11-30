@@ -24,16 +24,17 @@ use breditor_collab_feasibility::{
         actions::{CreateReviewThread, ReviewAction, SetReviewThreadState},
     },
     rich_replica::{
-        Command, ReviewAnchorTarget, RichReplica, SharedRichProfile,
+        Command, ReviewAnchorTarget, RichReplica, SharedRichProfile, VersionAssetReference,
         actions::{InsertBlocks, InsertText, RangeTextRun, ReplaceTextRange, SetHeading},
         selection::TextPoint,
     },
 };
 use breditor_collab_relay::{
-    ReviewAdmission, Role,
+    Error, ReviewAdmission, Role, Room,
+    assets::{AssetRetentionPolicy, asset_id},
     server::{
-        Authentication, DocumentServer, DocumentServerConfiguration, WEBHOOK_SIGNATURE_HEADER,
-        verify_webhook_signature,
+        Authentication, ContentAddressedServerAssets, DocumentServer, DocumentServerConfiguration,
+        ServerRecoveryAssetProvider, WEBHOOK_SIGNATURE_HEADER, verify_webhook_signature,
     },
 };
 use futures_util::{SinkExt, StreamExt, stream};
@@ -50,7 +51,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
     task::Poll,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -289,6 +290,187 @@ async fn router_call(
     router.call(request).await.expect("router response")
 }
 
+fn retention_raster(width: u32) -> Result<(String, Vec<u8>)> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(width, 1).write_to(&mut png, image::ImageFormat::Png)?;
+    let bytes = png.into_inner();
+    Ok((asset_id(&bytes), bytes))
+}
+
+fn raster_request(accounts: &Accounts, path: &str, body: Body) -> Result<Request> {
+    let mut request = rest_request(accounts, "PUT", path, Some("alice"), body)?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    request.headers_mut().insert("content-type", "image/png".parse()?);
+    Ok(request)
+}
+
+struct PausedSweep {
+    entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    resume: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl ServerRecoveryAssetProvider for PausedSweep {
+    fn check(&self) -> std::result::Result<(), Error> {
+        if let Some(entered) = self.entered.lock().map_err(|_| Error::NeedsRecovery)?.take() {
+            entered.send(()).map_err(|()| Error::Contract("test receiver dropped"))?;
+            self.resume
+                .lock()
+                .map_err(|_| Error::NeedsRecovery)?
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|_| Error::Contract("test sweep release timed out"))?;
+        }
+        Ok(())
+    }
+
+    fn resolve(&self, _: &VersionAssetReference) -> std::result::Result<Option<String>, Error> {
+        Ok(None)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn document_retention_drains_before_archive_and_rejects_a_delayed_upload() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(2);
+    let (referenced, referenced_bytes) = retention_raster(1)?;
+    let mut initial = document(&profile()?);
+    initial["root"]["children"].as_array_mut().ok_or("root children")?.push(json!({
+        "kind":"element", "type":"breditor/image", "entityId":null,
+        "properties":{"breditor/block-id":"portrait","breditor/image-id":"image",
+            "breditor/asset-id":referenced,"breditor/asset-generation":"original",
+            "breditor/decorative":false,"breditor/alt-text":"Portrait"},
+        "children":[]
+    }));
+    drop(Room::create_language_v4(
+        &directory.0.join("loaded.log"),
+        &configuration(),
+        &initial.to_string(),
+        "alice",
+    )?);
+    let server = DocumentServer::open_with_asset_retention(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    let mut router = server.router();
+    let create = rest_request(
+        &accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("notes", false)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut router, create).await.status(), StatusCode::CREATED);
+    let (old, old_bytes) = retention_raster(2)?;
+    let (refreshed, refreshed_bytes) = retention_raster(3)?;
+    let route = |room: &str, asset: &str| format!("/rooms/{room}/assets/{asset}");
+    let grace = Duration::from_hours(24);
+    let policy = AssetRetentionPolicy { delete: true, grace, ..AssetRetentionPolicy::default() };
+    let asset_file =
+        |directory: PathBuf, asset: &str| directory.join(format!("{}.asset", &asset[7..]));
+    for (room, asset, bytes) in [
+        ("loaded", &referenced, referenced_bytes),
+        ("notes", &old, old_bytes),
+        ("notes", &refreshed, refreshed_bytes.clone()),
+    ] {
+        let response = router_call(
+            &mut router,
+            raster_request(&accounts, &route(room, asset), Body::from(bytes))?,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(asset_file(directory.0.join(format!("{room}.log.assets")), asset))?
+            .set_modified(SystemTime::now() - 2 * grace)?;
+    }
+    let provider = Arc::new(ContentAddressedServerAssets);
+    let retained = server
+        .sweep_room_assets("loaded", provider.clone(), policy.clone(), SystemTime::now())
+        .await?;
+    assert_eq!((retained.referenced, retained.deleted.len()), (1, 0));
+    let duplicate = router_call(
+        &mut router,
+        raster_request(&accounts, &route("notes", &refreshed), Body::from(refreshed_bytes))?,
+    )
+    .await;
+    assert_eq!(duplicate.status(), StatusCode::OK);
+    let receipt = axum::body::to_bytes(duplicate.into_body(), 4096).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&receipt)?["duplicate"], true);
+
+    // Admit an upload, then hold its request body across archival.
+    let (late, late_bytes) = retention_raster(4)?;
+    let (started, started_rx) = tokio::sync::oneshot::channel();
+    let (body_ready, body_rx) = tokio::sync::oneshot::channel();
+    let body = Body::from_stream(stream::once(async move {
+        let _ = started.send(());
+        body_rx.await.map_err(std::io::Error::other)
+    }));
+    let upload = raster_request(&accounts, &route("notes", &late), body)?;
+    let mut upload_router = server.router();
+    let upload =
+        tokio::spawn(async move { router_call(&mut upload_router, upload).await.status() });
+    tokio::time::timeout(Duration::from_secs(5), started_rx).await??;
+
+    let (entered, entered_rx) = tokio::sync::oneshot::channel();
+    let (resume, resume_rx) = std::sync::mpsc::channel();
+    let paused =
+        Arc::new(PausedSweep { entered: Mutex::new(Some(entered)), resume: Mutex::new(resume_rx) });
+    let sweep_server = server.clone();
+    let sweep_policy = policy.clone();
+    let sweep = tokio::spawn(async move {
+        sweep_server.sweep_room_assets("notes", paused, sweep_policy, SystemTime::now()).await
+    });
+    tokio::time::timeout(Duration::from_secs(5), entered_rx).await??;
+
+    let mut archive_router = server.router();
+    let request = rest_request(
+        &accounts,
+        "DELETE",
+        "/documents/v1/rooms/notes",
+        Some("alice"),
+        Body::empty(),
+    )?;
+    let mut archive = pin!(router_call(&mut archive_router, request));
+    assert!(tokio::time::timeout(Duration::from_millis(100), &mut archive).await.is_err());
+    assert_eq!(server.rooms(), ["loaded", "notes"]);
+    assert!(matches!(
+        server
+            .sweep_room_assets("loaded", provider.clone(), policy.clone(), SystemTime::now())
+            .await,
+        Err(Error::Contract("document server operation budget"))
+    ));
+    resume.send(())?;
+    let swept = tokio::time::timeout(Duration::from_secs(10), sweep).await???;
+    assert_eq!(swept.deleted.as_slice(), std::slice::from_ref(&old));
+    assert_eq!(swept.within_grace, 1);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), archive).await?.status(),
+        StatusCode::OK
+    );
+    body_ready.send(Bytes::from(late_bytes)).map_err(|_| "late upload body dropped")?;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), upload).await??,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(server.rooms(), ["loaded"]);
+    assert!(matches!(
+        server.sweep_room_assets("notes", provider, policy, SystemTime::now()).await,
+        Err(Error::Contract("unknown room"))
+    ));
+    let archived = fs::read_dir(directory.0.join("archive"))?
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|extension| extension == "assets"))
+        .ok_or("archived assets")?;
+    assert!(asset_file(archived.clone(), &refreshed).is_file());
+    assert!(!asset_file(archived.clone(), &old).exists());
+    assert!(!asset_file(archived, &late).exists());
+    Ok(())
+}
+
 #[tokio::test]
 async fn document_write_admission_precedes_body_collection() -> Result {
     let directory = Directory::new()?;
@@ -385,6 +567,15 @@ async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Re
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", false)?).await?.0,
         409
     );
+    fs::create_dir(directory.0.join("interrupted.log.assets"))?;
+    assert_eq!(
+        client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body("interrupted", false)?)
+            .await?
+            .0,
+        409
+    );
+    assert!(!directory.0.join("interrupted.log").exists());
     // Authentication grants no room role.
     assert_eq!(client.call("GET", "/documents/v1/rooms/notes", "bob", &Value::Null).await?.0, 403);
     assert_eq!(

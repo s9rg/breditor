@@ -147,11 +147,24 @@ impl AssetRetentionHandle {
         policy: AssetRetentionPolicy,
         now: SystemTime,
     ) -> Result<AssetRetentionReport> {
+        self.sweep_with_permit(provider, policy, now, None).await
+    }
+
+    pub(super) async fn sweep_with_permit(
+        &self,
+        provider: Arc<dyn ServerRecoveryAssetProvider>,
+        policy: AssetRetentionPolicy,
+        now: SystemTime,
+        permit: Option<tokio::sync::OwnedSemaphorePermit>,
+    ) -> Result<AssetRetentionReport> {
         let store = HttpRasterStore::of(&self.host)
             .ok_or(Error::Contract("asset retention store absent"))?;
         let report = self
             .host
-            .transaction(move |room| store.sweep(room, provider.as_ref(), &policy, now))
+            .transaction(move |room| {
+                let _permit = permit;
+                store.sweep(room, provider.as_ref(), &policy, now)
+            })
             .await?;
         if !report.deleted.is_empty() {
             self.host.assets_changed.send_modify(|n| *n = n.wrapping_add(1));
