@@ -30,7 +30,7 @@ use breditor_collab_feasibility::{
     },
 };
 use breditor_collab_relay::{
-    Error, ReviewAdmission, Role, Room,
+    Error, Lease, ReviewAdmission, Role, Room,
     assets::{AssetRetentionPolicy, asset_id},
     server::{
         Authentication, ContentAddressedServerAssets, DocumentServer, DocumentServerConfiguration,
@@ -327,6 +327,143 @@ fn raster_request(accounts: &Accounts, path: &str, body: Body) -> Result<Request
     request.headers_mut().insert("origin", ORIGIN.parse()?);
     request.headers_mut().insert("content-type", "image/png".parse()?);
     Ok(request)
+}
+
+fn seed_traffic_room(directory: &Directory) -> Result {
+    drop(Room::create_language_v4(
+        &directory.0.join("first.log"),
+        &configuration(),
+        &document(&profile()?).to_string(),
+        "alice",
+    )?);
+    Ok(())
+}
+
+async fn create_second_room(server: &DocumentServer, accounts: &Accounts) -> Result {
+    let request = rest_request(
+        accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("second", false)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut server.router(), request).await.status(), StatusCode::CREATED);
+    assert_eq!(server.rooms(), ["first", "second"]);
+    Ok(())
+}
+
+fn socket_busy(error: &(dyn std::error::Error + 'static)) -> bool {
+    use tokio_tungstenite::tungstenite::Error as SocketError;
+    matches!(error.downcast_ref::<SocketError>(), Some(SocketError::Http(response)) if response.status() == StatusCode::SERVICE_UNAVAILABLE)
+}
+
+#[tokio::test]
+async fn document_socket_budget_is_shared_between_loaded_and_new_rooms() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentSockets"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let (server, address) = serve(&directory, &accounts, &config).await?;
+    create_second_room(&server, &accounts).await?;
+
+    let (mut first, accepted) = connect(address, "first", &accounts).await?;
+    assert!(payload(&accepted)["frame"].is_string());
+    let registered = request(&mut first, "register", json!({"kind":"register"})).await?;
+    let lease = &payload(&registered)["registration"]["lease"];
+    let lease = Lease {
+        writer: lease["writer"].as_str().ok_or("registered writer")?.into(),
+        token: lease["token"].as_str().ok_or("registered lease token")?.into(),
+    };
+    let refused = connect(address, "second", &accounts).await.expect_err("host socket budget");
+    assert!(socket_busy(refused.as_ref()), "{refused:?}");
+    first.close(None).await?;
+    drop(first);
+    let (mut second, accepted) = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match connect(address, "second", &accounts).await {
+                Err(error) if socket_busy(error.as_ref()) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                result => break result,
+            }
+        }
+    })
+    .await??;
+    assert!(payload(&accepted)["frame"].is_string());
+    assert!(matches!(
+        server.with_room("first", move |room| room.validate_lease("alice", &lease)).await,
+        Err(Error::Lease)
+    ));
+    second.close(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_budget_spans_rooms_until_upload_and_download_bytes_release() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentAssetTransfers"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    create_second_room(&server, &accounts).await?;
+    let mut router = server.router();
+    let (asset, png) = retention_raster(2)?;
+    let first = format!("/rooms/first/assets/{asset}");
+    let second = format!("/rooms/second/assets/{asset}");
+    let (entered, reading) = tokio::sync::oneshot::channel();
+    let (send_png, pending_png) = tokio::sync::oneshot::channel();
+    let body = Body::from_stream(stream::once(async move {
+        let _ = entered.send(());
+        pending_png.await.map_err(std::io::Error::other)
+    }));
+    let upload = raster_request(&accounts, &first, body)?;
+    let mut first_router = server.router();
+    let upload = tokio::spawn(async move { router_call(&mut first_router, upload).await });
+    tokio::time::timeout(Duration::from_secs(5), reading).await??;
+    let unpolled_body = || {
+        Body::from_stream(stream::poll_fn::<std::result::Result<Bytes, Infallible>, _>(|_| {
+            panic!("a saturated host must refuse before polling the body")
+        }))
+    };
+    let refused =
+        router_call(&mut router, raster_request(&accounts, &second, unpolled_body())?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    send_png.send(Bytes::copy_from_slice(&png)).map_err(|_| "upload dropped")?;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), upload).await??.status(),
+        StatusCode::OK
+    );
+
+    let download = |path| -> Result<Request> {
+        let mut request = rest_request(&accounts, "GET", path, Some("alice"), Body::empty())?;
+        request.headers_mut().insert("origin", ORIGIN.parse()?);
+        Ok(request)
+    };
+    let response = router_call(&mut router, download(&first)?).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload = axum::body::to_bytes(response.into_body(), png.len()).await?;
+    assert_eq!(payload.as_ref(), png);
+    let retained = payload.clone();
+    drop(payload);
+    let refused = router_call(&mut router, download(&second)?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let refused =
+        router_call(&mut router, raster_request(&accounts, &second, unpolled_body())?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    drop(retained);
+    let missing = router_call(&mut router, download(&second)?).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let stored =
+        router_call(&mut router, raster_request(&accounts, &second, Body::from(png))?).await;
+    assert_eq!(stored.status(), StatusCode::OK);
+    Ok(())
 }
 
 #[tokio::test]

@@ -1,7 +1,7 @@
 //! Authenticated bounded HTTP transfer. Native raster decoding happens before serialized fsync;
 //! permission is checked both before reading the body and again before publishing bytes.
 use super::{
-    Host,
+    Host, TrafficBudget, TrafficPermits,
     continued_assets::HttpRasterStore,
     http::{account, cors, failure, origin, retained_body},
 };
@@ -17,27 +17,30 @@ use axum::{
 };
 use serde_json::json;
 use std::sync::Arc;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 
 /// Whole-body deadline for one asset upload: about 1.4 Mbit/s for the 10 MiB maximum.
 const UPLOAD_BODY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 pub(super) const TRANSFER_SLOTS: u32 = 4;
 
 pub(super) struct Operations {
-    permits: Arc<Semaphore>,
+    transfers: TrafficBudget,
     worker: Option<Arc<super::raster_worker::Worker>>,
 }
 
 impl Operations {
-    pub(super) fn new(worker: Option<super::raster_worker::Worker>) -> Self {
+    pub(super) fn new(
+        worker: Option<super::raster_worker::Worker>,
+        server_budget: Option<Arc<Semaphore>>,
+    ) -> Self {
         Self {
-            permits: Arc::new(Semaphore::new(TRANSFER_SLOTS as usize)),
+            transfers: TrafficBudget::new(TRANSFER_SLOTS as usize, server_budget),
             worker: worker.map(Arc::new),
         }
     }
 
     pub(super) fn transfer_slots(&self) -> Arc<Semaphore> {
-        self.permits.clone()
+        self.transfers.room.clone()
     }
 }
 
@@ -92,7 +95,7 @@ pub(super) async fn download(
         Ok(p) => p,
         Err(e) => return cors(failure(&e), allowed),
     };
-    let Ok(permit) = host.asset_operations.permits.clone().try_acquire_owned() else {
+    let Ok(permit) = host.asset_operations.transfers.acquire() else {
         return cors(StatusCode::SERVICE_UNAVAILABLE.into_response(), allowed);
     };
     let result = host
@@ -127,7 +130,7 @@ pub(super) async fn upload(
         Ok(p) => p,
         Err(e) => return cors(failure(&e), allowed),
     };
-    let Ok(permit) = host.asset_operations.permits.clone().try_acquire_owned() else {
+    let Ok(permit) = host.asset_operations.transfers.acquire() else {
         return cors(StatusCode::SERVICE_UNAVAILABLE.into_response(), allowed);
     };
     let p = principal.clone();
@@ -184,9 +187,9 @@ pub(super) async fn upload(
 
 /// Blocking work can outlive an HTTP waiter. Transfer its slot with the result.
 async fn prepare_upload(
-    permit: OwnedSemaphorePermit,
+    permit: TrafficPermits,
     prepare: impl FnOnce() -> Result<PreparedAsset> + Send + 'static,
-) -> Result<(PreparedAsset, OwnedSemaphorePermit)> {
+) -> Result<(PreparedAsset, TrafficPermits)> {
     tokio::task::spawn_blocking(move || Ok((prepare()?, permit)))
         .await
         .map_err(|_| Error::NeedsRecovery)?
@@ -211,10 +214,11 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn cancelling_the_upload_waiter_keeps_the_blocking_decode_slot() {
+    async fn cancelling_the_upload_waiter_keeps_room_and_server_decode_slots() {
         let deadline = Duration::from_secs(5);
-        let slots = Arc::new(Semaphore::new(1));
-        let permit = slots.clone().try_acquire_owned().unwrap();
+        let server = Arc::new(Semaphore::new(1));
+        let budget = TrafficBudget::new(1, Some(server.clone()));
+        let permit = budget.acquire().unwrap();
         let (started, entered) = oneshot::channel();
         let (release, blocked) = mpsc::channel();
         let request = tokio::spawn(prepare_upload(permit, move || {
@@ -226,10 +230,12 @@ mod tests {
         timeout(deadline, entered).await.unwrap().unwrap();
         request.abort();
         assert!(request.await.err().unwrap().is_cancelled());
-        let slot_retained = slots.available_permits() == 0;
+        let slots_retained =
+            budget.room.available_permits() == 0 && server.available_permits() == 0;
         release.send(()).unwrap();
-        assert!(slot_retained);
-        let _released = timeout(deadline, slots.acquire()).await.unwrap().unwrap();
+        assert!(slots_retained);
+        let _released_room = timeout(deadline, budget.room.acquire()).await.unwrap().unwrap();
+        let _released_server = timeout(deadline, server.acquire()).await.unwrap().unwrap();
     }
 
     #[cfg(unix)]
@@ -265,7 +271,7 @@ printf '%s\n' '{"status":"rejected"}'
         let worker = super::super::raster_worker::Worker::new(executable.clone())?;
         let monitor = worker.monitor();
         let mut host = super::super::create_host(room, auth, Some(store));
-        host.asset_operations = Arc::new(Operations::new(Some(worker)));
+        host.asset_operations = Arc::new(Operations::new(Some(worker), None));
         let monitor = monitor.with_transfer_slots(host.asset_operations.transfer_slots());
         let bytes = b"local rejected raster fixture";
         let asset = assets::asset_id(bytes);
@@ -327,7 +333,8 @@ printf '%s\n' '{"status":"rejected"}'
                 .header("content-type", "image/png")
                 .body(Body::empty())
         };
-        let occupied = host.asset_operations.permits.clone().try_acquire_many_owned(3)?;
+        let slots = host.asset_operations.transfer_slots();
+        let occupied = slots.clone().try_acquire_many_owned(3)?;
         let response = download(
             State(host.clone()),
             Path(asset.clone()),
@@ -339,7 +346,7 @@ printf '%s\n' '{"status":"rejected"}'
         assert_eq!(payload.as_ref(), bytes);
         let pending = payload.clone();
         drop(payload);
-        assert_eq!(host.asset_operations.permits.available_permits(), 0);
+        assert_eq!(slots.available_permits(), 0);
         let no_code = upload(
             State(host.clone()),
             Path(asset.clone()),
@@ -353,7 +360,7 @@ printf '%s\n' '{"status":"rejected"}'
         drop(pending);
         let denied = upload(State(host.clone()), Path(asset), request(auth_header)?).await;
         assert_eq!(denied.status(), StatusCode::FORBIDDEN);
-        assert_eq!(host.asset_operations.permits.available_permits(), 1);
+        assert_eq!(slots.available_permits(), 1);
         drop(occupied);
         Ok(())
     }

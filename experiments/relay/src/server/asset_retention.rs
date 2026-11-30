@@ -125,7 +125,7 @@ pub fn router_with_asset_retention(
         Some(executable) => {
             let worker = raster_worker::Worker::new(executable)?;
             let monitor = worker.monitor();
-            host.asset_operations = Arc::new(assets::Operations::new(Some(worker)));
+            host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
             Some(monitor.with_transfer_slots(host.asset_operations.transfer_slots()))
         }
         None => None,

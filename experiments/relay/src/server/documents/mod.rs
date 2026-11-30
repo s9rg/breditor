@@ -15,8 +15,8 @@ mod watch;
 mod webhooks;
 
 use super::{
-    Authentication, HOST_CONNECTIONS, Host, continued_assets::HttpRasterStore, create_shared_host,
-    http,
+    Authentication, DocumentTrafficBudget, HOST_CONNECTIONS, Host,
+    continued_assets::HttpRasterStore, create_shared_host, http,
 };
 use crate::{Error, Result, Role, Room, assets::AssetStore};
 use axum::{
@@ -59,6 +59,7 @@ struct Inner {
     webhooks: webhooks::Webhooks,
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
+    traffic: DocumentTrafficBudget,
     record_admissions: bool,
 }
 
@@ -155,6 +156,12 @@ impl DocumentServer {
                 webhooks,
                 _workers: workers,
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
+                traffic: DocumentTrafficBudget {
+                    sockets: Arc::new(Semaphore::new(config.limits.concurrent_sockets)),
+                    asset_transfers: Arc::new(Semaphore::new(
+                        config.limits.concurrent_asset_transfers,
+                    )),
+                },
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
                 creation: Mutex::new(()),
@@ -195,7 +202,12 @@ impl DocumentServer {
         if self.inner.record_admissions {
             assets.record_admissions();
         }
-        let host = create_shared_host(room, self.inner.authentication.clone(), Some(assets));
+        let host = create_shared_host(
+            room,
+            self.inner.authentication.clone(),
+            Some(assets),
+            Some(&self.inner.traffic),
+        );
         let service = self.inner.config.service_principal.clone().map(|principal| {
             Arc::new(Mutex::new(injection::ServiceWriter::new(self.service_state(name), principal)))
         });
@@ -619,6 +631,7 @@ fn archive_room(server: &DocumentServer, name: &str, entry: &Entry, principal: &
         let _sockets = entry
             .host
             .connections
+            .room
             .clone()
             .try_acquire_many_owned(HOST_CONNECTIONS)
             .map_err(|_| Error::Contract("document room in use"))?;
@@ -638,7 +651,7 @@ fn archive_room(server: &DocumentServer, name: &str, entry: &Entry, principal: &
                 return Err(Error::Contract("document archive destination exists"));
             }
         }
-        entry.host.connections.close();
+        entry.host.connections.room.close();
         entry.stop.send_replace(true);
         Ok(())
     })?;

@@ -8,7 +8,6 @@ use crate::{Admission, Error, Lease, Result, ReviewLease, Room};
 use axum::extract::ws::{Message, WebSocket};
 use serde_json::{Value, json};
 use std::time::Duration;
-use tokio::sync::OwnedSemaphorePermit;
 mod capabilities;
 mod document_observer;
 mod review;
@@ -390,7 +389,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
 pub(super) async fn run(
     host: Host,
     mut socket: WebSocket,
-    _permit: OwnedSemaphorePermit,
+    _permits: super::TrafficPermits,
 ) -> Result<()> {
     let mut changed = host.changed.subscribe();
     let mut assets_changed = host.assets_changed.subscribe();

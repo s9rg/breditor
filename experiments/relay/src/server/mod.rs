@@ -136,7 +136,7 @@ pub use segment_handover::{
     SealedRelayRasterRetirement, SealedRelaySegmentActivation, VerifiedRelaySegmentHandoverInputs,
 };
 use std::sync::{Arc, Mutex};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, watch};
 
 const HOST_CONNECTIONS: u32 = 64;
 
@@ -144,12 +144,40 @@ mod raster_worker;
 #[doc(hidden)]
 pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as run_raster_worker};
 
+struct DocumentTrafficBudget {
+    sockets: Arc<Semaphore>,
+    asset_transfers: Arc<Semaphore>,
+}
+
+struct TrafficBudget {
+    room: Arc<Semaphore>,
+    server: Option<Arc<Semaphore>>,
+}
+
+struct TrafficPermits {
+    _room: OwnedSemaphorePermit,
+    _server: Option<OwnedSemaphorePermit>,
+}
+
+impl TrafficBudget {
+    fn new(room_limit: usize, server: Option<Arc<Semaphore>>) -> Self {
+        Self { room: Arc::new(Semaphore::new(room_limit)), server }
+    }
+
+    fn acquire(&self) -> std::result::Result<TrafficPermits, TryAcquireError> {
+        let room = self.room.clone().try_acquire_owned()?;
+        let server =
+            self.server.as_ref().map(|budget| budget.clone().try_acquire_owned()).transpose()?;
+        Ok(TrafficPermits { _room: room, _server: server })
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Host {
     room: Arc<Mutex<Room>>,
     authentication: Arc<Authentication>,
     changed: watch::Sender<u64>,
-    connections: Arc<Semaphore>,
+    connections: Arc<TrafficBudget>,
     assets: Option<Arc<Mutex<crate::assets::AssetStore>>>,
     continued_assets: Option<Arc<Mutex<crate::ContinuedAssetStore>>>,
     continued_custody: Option<Arc<crate::room::ContinuedServingCustody>>,
@@ -296,7 +324,7 @@ pub fn router_with_observed_isolated_assets(
     let mut host = create_host(room, authentication, Some(assets));
     let worker = raster_worker::Worker::new(executable)?;
     let monitor = worker.monitor();
-    host.asset_operations = Arc::new(assets::Operations::new(Some(worker)));
+    host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
     let monitor = monitor.with_transfer_slots(host.asset_operations.transfer_slots());
     Ok((routes(host), monitor))
 }
@@ -312,12 +340,13 @@ fn create_host(
     authentication: Authentication,
     assets: Option<crate::assets::AssetStore>,
 ) -> Host {
-    create_shared_host(room, Arc::new(authentication), assets)
+    create_shared_host(room, Arc::new(authentication), assets, None)
 }
 fn create_shared_host(
     room: Room,
     authentication: Arc<Authentication>,
     assets: Option<crate::assets::AssetStore>,
+    traffic: Option<&DocumentTrafficBudget>,
 ) -> Host {
     let (changed, _) = watch::channel(0);
     let (assets_changed, _) = watch::channel(0);
@@ -329,12 +358,18 @@ fn create_shared_host(
         room: Arc::new(Mutex::new(room)),
         authentication,
         changed,
-        connections: Arc::new(Semaphore::new(HOST_CONNECTIONS as usize)),
+        connections: Arc::new(TrafficBudget::new(
+            HOST_CONNECTIONS as usize,
+            traffic.map(|budget| budget.sockets.clone()),
+        )),
         assets: assets.map(|store| Arc::new(Mutex::new(store))),
         continued_assets: None,
         continued_custody: None,
         assets_changed,
-        asset_operations: Arc::new(assets::Operations::new(None)),
+        asset_operations: Arc::new(assets::Operations::new(
+            None,
+            traffic.map(|budget| budget.asset_transfers.clone()),
+        )),
         presence_changed,
         review_changed,
         versions_changed,
@@ -393,7 +428,7 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Ok(permit) = host.connections.clone().try_acquire_owned() else {
+    let Ok(permits) = host.connections.acquire() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let connection = match &host.publication_connections {
@@ -412,7 +447,7 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
             if let Some(actual) = &mut actual_connection {
                 actual.start();
             }
-            let cleanup = connection::run(host, socket, permit).await;
+            let cleanup = connection::run(host, socket, permits).await;
             if cleanup.is_ok()
                 && let Some(actual) = &mut actual_connection
             {

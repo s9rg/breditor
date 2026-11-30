@@ -6,20 +6,18 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
-use tokio::sync::OwnedSemaphorePermit;
-
-struct ResponsePayload {
+struct ResponsePayload<Permit> {
     bytes: Vec<u8>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Permit,
 }
 
-impl AsRef<[u8]> for ResponsePayload {
+impl<Permit> AsRef<[u8]> for ResponsePayload<Permit> {
     fn as_ref(&self) -> &[u8] {
         &self.bytes
     }
 }
 
-pub(super) fn retained_body(bytes: Vec<u8>, permit: OwnedSemaphorePermit) -> Body {
+pub(super) fn retained_body(bytes: Vec<u8>, permit: impl Send + 'static) -> Body {
     // The slot follows the payload while the transport retains or shares its bytes.
     Body::from(Bytes::from_owner(ResponsePayload { bytes, _permit: permit }))
 }

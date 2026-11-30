@@ -43,7 +43,8 @@ Every capability defaults to **off**:
   "administrators": ["ops"],
   "injection": { "enabled": true, "injectors": ["alice"] },
   "limits": { "maxRooms": 64, "maxRequestBytes": 1048576, "maxCommands": 32,
-              "concurrentOperations": 4, "deadlineMillis": 10000 },
+              "concurrentOperations": 4, "deadlineMillis": 10000,
+              "concurrentSockets": 64, "concurrentAssetTransfers": 4 },
   "webhooks": {
     "debounceMillis": 2000, "maxAttempts": 300, "retryBaseMillis": 1000,
     "timeoutMillis": 5000, "queueCapacity": 256,
@@ -56,8 +57,9 @@ Every capability defaults to **off**:
 }
 ```
 
-Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands ≤ 64,
-concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–1000 attempts per round (default 300),
+Configuration rejects values outside its explicit ranges (rooms ≤ 256, body ≤ 4 MiB,
+commands ≤ 64, REST concurrency 1–16, deadline 0.1–60 s, sockets 1–256, asset transfers 1–16,
+≤ 16 webhook endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
 or `"memory"`).
@@ -85,6 +87,12 @@ or `"memory"`).
 - Room creation checks the name and host room capacity before writing files.
   After a successful native create, room registration and the configured
   webhook enqueue continue even if the requesting client disconnects.
+- One server shares its socket and asset transfer budgets across all rooms.
+  Each room also has a 64-socket limit and four asset transfer slots. Socket
+  slots cover the handshake through native cleanup. Transfer slots cover
+  upload body collection, decoding and storage, or a download until the
+  transport releases its bytes. The server returns HTTP 503 when either
+  applicable budget is full.
 - Errors are `{ "kind": "error", "code": … }` with the relay's stable codes
   (`permission_denied`, `invalid_request`, `group_rejected`,
   `storage_unavailable`, …) plus `not_found`, `room_exists`, `room_in_use`,
