@@ -6,7 +6,7 @@ export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPrese
 export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",cellPartitionVersion:1} as const);
 import {Budget,bytes,ConversionFailure,fail,limits,sourceWithinBudget} from "./budget.js";
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
-import {htmlTree} from "./html_tree.js";
+import {htmlTree,withinImportDepth} from "./html_tree.js";
 import {exportEmailRoot,exportHtmlRoot} from "./html_export.js";
 import {emailBodyStyle,emailContent,emailLayout,emailViewport,resolveEmailPreset,type EmailHtmlOptions} from "./html_email.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
@@ -76,9 +76,14 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const {validate}=nativeInterchange(owner);
     sourceWithinBudget(clipboardJson);
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};
-    const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{})}),admitted.kind,owner.supportsBookmarks?.()===true));
-    const value=page===undefined?body:opening+(layout?emailLayout(layout,body,page.direction==="rtl"?"right":"left"):body)+"</body></html>";
+    // The page direction (validated by `htmlPageOpening`) is the base direction of every block.
+    const raw=page?.direction,direction=raw==="ltr"||raw==="rtl"||raw==="auto"?raw:undefined;
+    const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{})}),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
+    const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
+    // Import depth bound only: the content root and preset tables add element levels, so
+    // output deeper than the import depth bound fails here instead of on re-import.
+    withinImportDepth(value);
     return Object.freeze({ok:true,value,losses:budget.losses()});
   }catch(error){return Object.freeze({ok:false,error:error instanceof ConversionFailure?error.code:"native-admission",losses:budget.losses()});}
 }

@@ -105,9 +105,13 @@ export function resolveEmailPreset(preset:EmailHtmlPreset):ResolvedEmailPreset {
   const preheader=preset.preheader===undefined?undefined:emailPreheader(preset.preheader);
   return Object.freeze({width,background,contentBackground,...(preheader===undefined?{}:{preheader})});
 }
-/** Content root around the converted body. */
-export function emailContent(body:string):string {
-  return `<div ${emailMarker}="${emailMarkerValues.content}" style="${emailStyle("div")}">${body}</div>`;
+/**
+ * Content root around the converted body. A page direction is repeated as the root's `dir`, because
+ * many clients drop the `<html>` element and its attributes; the importer accepts it only when it
+ * equals the page's own `dir`.
+ */
+export function emailContent(body:string,direction?:"ltr"|"rtl"|"auto"):string {
+  return `<div ${emailMarker}="${emailMarkerValues.content}" style="${emailStyle("div")}"${direction===undefined?"":` dir="${direction}"`}>${body}</div>`;
 }
 export function emailBodyStyle(preset:ResolvedEmailPreset):string {return `margin:0;padding:0;background-color:${preset.background}`;}
 /** Preheader and the two presentation tables around the content root. `align` follows the page direction. */
