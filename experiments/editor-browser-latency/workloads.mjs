@@ -1,6 +1,7 @@
 const paragraphText="Mixed content still surrounds these measured edit paragraphs. ".repeat(4);
 const cellText="Table content 🙂";
 export const pasteText="Clipboard timing sample. ".repeat(40);
+export const candidateInputEngines=Object.freeze(["chromium","firefox","webkit"]);
 
 function node(kind,block,children,properties={}){
  const entries=Object.entries({"breditor/block-id":block,...properties});

@@ -571,6 +571,12 @@ document hashes, and installed bundle provenance to
 `target/installed-table-input-latency.json`. The measured sizes are workload
 points for comparison across candidates and machines.
 
+Run `node scripts/verify-candidate.mjs --installed-input-performance` to
+measure both paragraph and table workloads with the locked Playwright Chromium,
+Firefox and WebKit from fresh installed SDK archives. The qualification run
+retains the combined measurements in `target/installed-input-performance.json`
+and the two Playwright reports.
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by

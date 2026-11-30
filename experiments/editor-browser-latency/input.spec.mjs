@@ -10,7 +10,7 @@ function percentiles(values){
 }
 
 test("measure installed local typing, paste and Undo through browser input",async({page,browser,baseURL},info)=>{
- const {workload}=info.config.metadata;
+ const {workload,candidate}=info.config.metadata;
  const {format,sizes,samples:sampleCount,prepare}=workloads[workload];
  const observed=[];
  page.on("response",response=>{
@@ -93,7 +93,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
-  ...(workload==="tables"?{engine:info.project.name}:{}),
+  ...(candidate||workload==="tables"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows};
  const body=JSON.stringify(report);

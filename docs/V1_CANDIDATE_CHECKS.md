@@ -165,6 +165,26 @@ browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
 
+## Installed input performance
+
+Select `installed-input-performance` to measure startup, document open, typing,
+plain-text paste and Undo in Playwright's locked Chromium, Firefox and WebKit.
+The profile installs fresh SDK archives and tests two paragraph workloads and
+64-, 256- and 1,024-cell tables. It verifies the edit in the native document
+and compares the restored document bytes after each Undo. The paste event uses
+fixture clipboard data.
+
+The run retains the combined measurements and both Playwright reports. They
+record the browser and host, p50 and p95 timings, the exact fixture bytes by
+hash, and the SDK archive and browser-loaded Wasm hashes. See the [installed
+input latency notes](SIZE_BUDGETS.md#installed-local-input-latency) for the
+measurement boundaries. Run the same profile locally with all three pinned
+browsers installed.
+
+```sh
+node scripts/verify-candidate.mjs --installed-input-performance
+```
+
 ## Installed generation performance
 
 Select `installed-generation-performance` to run the 160-cycle shared-history

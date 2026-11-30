@@ -13,6 +13,7 @@ import {verifyDirectStageEvidence} from "./candidate-release/direct-stage-eviden
 import {usesRichBrowserDiscovery,verifyRichBrowserStage} from "./candidate-release/rich-browser-report.mjs";
 import {usesDefaultReleaseBrowserEvidence,verifyDefaultReleaseBrowserStage} from "./candidate-release/default-release-browser-evidence.mjs";
 import {verifyApplicationNetworkStage} from "./candidate-release/application-network-report.mjs";
+import {installedInputStage,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {
  sharedRuntimeBuildFormat,sharedRuntimeBuildReport,sharedRuntimeReceiptVariable,
 } from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
@@ -83,6 +84,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    verifyRichBrowserStage(root,directory,stage);
    verifyDefaultReleaseBrowserStage(root,directory,stage);
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
+   if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
    if(check.id==="paired-shared-runtime")sharedRuntimeSha256=verifyRuntimeProducer(directory,stage,source);
    const {sharedRuntime,nativeFixture}=candidateStageReceipts(check);
    if(sharedRuntime){

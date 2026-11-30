@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,truncateSync,utimesSync,writeFileSync} from "node:fs";
 import test from "node:test";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
@@ -11,6 +12,8 @@ import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
 import {installedGenerationPlaywrightReport,readInstalledGenerationMeasurement} from "./record-installed-generation-memory.mjs";
+import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
+import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
 const job=workflow.jobs.qualify,steps=job.steps;
@@ -24,7 +27,7 @@ test("candidate qualification is manual-only, read-only and does not supersede e
  assert.deepEqual(job.defaults,{run:{shell:"bash"}});
  const profile=workflow.on.workflow_dispatch.inputs.profile;
  assert.equal(profile.required,true);assert.equal(profile.default,"full");
- assert.equal(profile.type,"choice");assert.deepEqual(profile.options,["full","functional","default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","installed-application-network","portable-relay-recovery","dependency-inventories","installed-distribution-workflows","input-writing-workflows","installed-feature-browser","installed-generation-performance","sdk-types"]);
+ assert.equal(profile.type,"choice");assert.deepEqual(profile.options,candidateCheckProfiles);
  const shard=workflow.on.workflow_dispatch.inputs.shard;
  assert.equal(shard.default,"none");assert.equal(shard.type,"string");
  assert.equal(shard.required,false);assert.equal(shard.options,undefined);
@@ -96,9 +99,9 @@ test("every hosted selection that runs the XML schema tests installs xmllint fir
 
 test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
  const browsers=named("Install selected browser engines for qualification");
- assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' || inputs.profile == 'installed-generation-performance' }}");
+ assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' || inputs.profile == 'installed-generation-performance' || inputs.profile == 'installed-input-performance' }}");
  assert.deepEqual(browsers.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}"});
- for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"]]){
+ for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"]]){
   const installation=spawnSync("bash",["-ec",'node() { echo "$@"; }\n'+browsers.run],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile}});
   assert.equal(installation.status,0,installation.stderr);
   assert.equal(installation.stdout.trim(),`node_modules/@playwright/test/cli.js install --with-deps ${engines}`);
@@ -231,6 +234,65 @@ test("generation qualification rejects skipped or mismatched measurements and re
   writeFileSync(path,JSON.stringify({stats:{unexpected:1}}));
   browserStageTime(path);
   assert.deepEqual(retainCandidateBrowserReports(root).reports.map(evidence=>evidence.path),[installedGenerationPlaywrightReport]);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("input performance evidence binds all six measurements to the installed SDK producer",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-input-evidence-"));
+ try{
+  const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
+  const wasmSha256="3".repeat(64);
+  const archives=[{name:"@breditor/editor",filename:"breditor-editor.tgz",sha256:"4".repeat(64)}];
+  const versions=Object.fromEntries(candidateInputEngines.map(engine=>[engine,"1.2"]));
+  const retain=(stage,path,value)=>{
+   const retainedPath=`artifacts/${stage}/${path}`,file=join(root,retainedPath),bytes=JSON.stringify(value);
+   mkdirSync(dirname(file),{recursive:true});writeFileSync(file,bytes);
+   return {path,retainedPath,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const receipt=retain("installed-editor-pairing","target/editor-installed-consumer.json",{archiveEvidence:archives,localWasmSha256:wasmSha256});
+  const preceding=[{id:"installed-editor-pairing",status:"passed",artifacts:[receipt]}];
+  const measurements=Object.fromEntries(installedInputWorkloads.map(workload=>{
+   const {format,sizes,samples}=workloads[workload];
+   const stats={samples,p50:1,p95:2};
+   const rows=sizes.map(size=>({...workload==="tables"?{rows:size,columns:size,cells:size*size}:{paragraphs:size,topLevelBlocks:size+1},
+    documentBytes:321,documentSha256:"5".repeat(64),openMs:3,
+    metrics:{typing:stats,undoTyping:stats,paste:stats,undoPaste:stats}}));
+   return [workload,candidateInputEngines.map(engine=>({format,formatVersion:1,engine,browser:versions[engine],
+    pasteBytes:Buffer.byteLength(pasteText),platform:"linux",arch:"x64",pageReadyMs:10,wasmSha256,
+    host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Linux"},
+    served:[{path:"/",sha256:"6".repeat(64)},{path:"/editor.js",sha256:"7".repeat(64)},{path:"/editor.wasm",sha256:wasmSha256}],rows}))];
+  }));
+  const stage={id:installedInputStage,artifacts:[]};
+  const writeReports=(tables=measurements.tables)=>{
+   stage.artifacts=installedInputWorkloads.map(workload=>{
+    const tests=(workload==="tables"?tables:measurements.paragraphs).map(record=>({projectName:record.engine,
+     results:[{status:"passed",retry:0,attachments:[{name:"installed-input-latency",contentType:"application/json",body:Buffer.from(JSON.stringify(record)).toString("base64")}]}],
+    }));
+    return retain(stage.id,inputPlaywrightReport(workload),{stats:{expected:3,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests}]}]});
+   });
+   stage.artifacts.push(retain(stage.id,installedInputReport,{format:"breditor/installed-input-performance",formatVersion:1,
+    source,installed:{receiptSha256:receipt.sha256,archives,bundleSha256:"8".repeat(64),wasmSha256},versions,workloads:measurements}));
+  };
+  writeReports();
+  verifyInstalledInputStage(root,stage,preceding,source);
+  assert.throws(()=>verifyInstalledInputStage(root,stage,[],source),/Missing installed SDK producer/u);
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,{...source,commit:"9".repeat(40)}));
+  writeReports(measurements.tables.slice(0,2));
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source));
+  writeReports(measurements.tables.map(record=>({...record,pageReadyMs:12})));
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differ from the Playwright run/u);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("installed input failures retain both Playwright workload reports",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-input-failure-"));
+ try{
+  seedBrowserFailure(root,"installed-input-performance",installedInputStage);
+  const paths=installedInputWorkloads.map(inputPlaywrightReport);
+  for(const path of paths){
+   const file=join(root,path);writeFileSync(file,"{}");browserStageTime(file);
+  }
+  assert.deepEqual(retainCandidateBrowserReports(root).reports.map(report=>report.path),paths);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
@@ -379,7 +441,8 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
   ["dependency-inventories",["--dependency-inventories"]],
   ["installed-application-network",["--installed-application-network"]],
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
-  ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],["sdk-types",["--sdk-types"]]]){
+  ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],
+  ["installed-input-performance",["--installed-input-performance"]],["sdk-types",["--sdk-types"]]]){
   const result=run(profile,"2080");
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n"),
