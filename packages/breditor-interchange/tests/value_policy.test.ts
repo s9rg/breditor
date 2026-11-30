@@ -52,6 +52,8 @@ describe("HTML import under a font/size/color policy (CSS subset fixture)",()=>{
     expect(own.losses).toEqual([]);
     expect(summary(formatsOf(JSON.parse(free.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xffff00}]);
     expect(free.losses).toEqual([]);
+    // `transparent` on a mark paints nothing, so the default yellow stays, with or without a policy.
+    for(const adapter of [strict,createRichInterchange(owner)]){const t=adapter.importHtml('<p><mark style="background-color:transparent">m</mark></p>');if(!t.ok)throw Error(t.error);expect(summary(formatsOf(JSON.parse(t.value.structuredJson).document.root,"m"))).toEqual([{type:"breditor-inline/background-color",value:0xffff00}]);expect(t.losses).toEqual([]);}
   });
   it("refuses a malformed policy option when the adapter is created",()=>{
     expect(()=>createRichInterchange(owner,{valuePolicy:{format:"breditor/standard-inline-value-policy"} as never})).toThrow(TypeError);
@@ -94,6 +96,7 @@ describe("inert CSS candidate parsers",()=>{
     expect(cssColor("rgb(10%,20,30)")).toBeNull();
     expect(cssColor("rgb(1,2)")).toBeNull();
     expect(cssColor("hsl(0 100 50)")).toEqual({syntax:"hsl",rgb:0xff0000,opaque:true});
+    expect(cssColor("hsl(0,100,50)")).toBeNull();expect(cssColor("hsl(0,100%,50%)")).toEqual({syntax:"hsl",rgb:0xff0000,opaque:true});
     expect(cssPixels("1e999px")).toBe(Number.MAX_VALUE);
     expect(cssPixels("12PX".toLowerCase())).toBe(12);
     expect(cssFontNames('"A;b", serif')).toEqual(["A;b","serif"]);

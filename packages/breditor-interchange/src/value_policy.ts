@@ -53,19 +53,19 @@ function alphaOf(token:string|undefined):number|null {
   const a=Number(m[1])/(m[2]?100:1);return Number.isFinite(a)?Math.min(1,Math.max(0,a)):null;
 }
 /** Split `f(a, b, c / d)` or `f(a b c / d)` into exactly three channels and an optional alpha. */
-function args(value:string,names:readonly string[]):{channels:string[];alpha:string|undefined}|null {
+function args(value:string,names:readonly string[]):{channels:string[];alpha:string|undefined;legacy:boolean}|null {
   const m=/^([a-z]+)\(([^()]*)\)$/.exec(value);if(!m||!names.includes(m[1]!))return null;
   const body=m[2]!.trim();
   if(body.includes(",")){
     const parts=body.split(",").map(s=>s.trim());if(parts.some(s=>!s||/\s/.test(s)))return null;
-    if(parts.length===3)return {channels:parts,alpha:undefined};
-    if(parts.length===4)return {channels:parts.slice(0,3),alpha:parts[3]};
+    if(parts.length===3)return {channels:parts,alpha:undefined,legacy:true};
+    if(parts.length===4)return {channels:parts.slice(0,3),alpha:parts[3],legacy:true};
     return null;
   }
   const [main,alpha,...rest]=body.split("/").map(s=>s.trim());
   if(rest.length||main===undefined||alpha==="")return null;
   const channels=main.split(/\s+/).filter(Boolean);
-  return channels.length===3?{channels,alpha}:null;
+  return channels.length===3?{channels,alpha,legacy:false}:null;
 }
 const channel=(token:string)=>{const m=component.exec(token);if(!m)return NaN;const n=Number(m[1])*(m[2]?2.55:1);return Number.isFinite(n)?Math.min(255,Math.max(0,n)):NaN;};
 /** Parse one CSS color value (already lowercased and trimmed) into RGB24 plus its syntax. */
@@ -87,8 +87,8 @@ export function cssColor(value:string):CssColor|null {
   const hsl=args(value,["hsl","hsla"]);
   if(hsl){
     const h=hue.exec(hsl.channels[0]!),s=component.exec(hsl.channels[1]!),l=component.exec(hsl.channels[2]!),a=alphaOf(hsl.alpha);
-    // CSS Color 4 also allows plain numbers (meaning percent) for saturation and lightness.
-    if(!h||!s||!l||a===null)return null;
+    // Legacy comma syntax requires percentages; only the modern space syntax allows plain numbers.
+    if(!h||!s||!l||a===null||hsl.legacy&&(!s[2]||!l[2]))return null;
     const unit=h[2]??"deg",turns=Number(h[1])/({deg:360,turn:1,rad:2*Math.PI,grad:400}[unit]!);
     const sat=Math.min(1,Math.max(0,Number(s[1])/100)),light=Math.min(1,Math.max(0,Number(l[1])/100));
     if(![turns,sat,light].every(Number.isFinite))return null;
