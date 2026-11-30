@@ -137,7 +137,9 @@ before, so no stored or exchanged Markdown changes meaning for existing hosts,
 and no new dialect version is needed. With the option, a literal is linked only
 when the editor's typed `autolink-v1` rule would link it: the same candidate
 grammar and trailing punctuation, the same `www.` → `https://www.` and empty-path
-repair, and the same canonical `safeLinkV1` target subset as native image links.
+repair, and the same canonical `safeLinkV1` target subset as native image links
+(the one shared link URL policy, [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md); HTML,
+Markdown and DOCX import and export use it too).
 Code spans and blocks, existing links, `<…>` autolinks, image labels, raw `<a>`
 and `<code>` HTML, and literals touching a backslash escape or entity stay text;
 rejected candidates are not notices. Markdown export writes a link whose text is

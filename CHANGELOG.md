@@ -6,6 +6,32 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
+  The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
+  mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
+  admits link URLs, with a byte-identical copy in `@breditor/interchange`. It
+  serves live rendering, the link editor, Breditor clipboard HTML, static
+  rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
+  autolink. A shared case table runs against every one of those paths. It
+  covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Stored V4 document
+  admission and shared replay are unchanged. Behavior changes for new input,
+  rendering and export:
+  - Inline links canonicalize into the native subset. Raw `|`, `^`, `[`, `]`,
+    backticks and braces after the host are percent-encoded, so a link such as
+    `?var-x=a|b` still works as `?var-x=a%7Cb`. IPv6 hosts render as inert
+    anchors and are dropped on export.
+  - The link editor stores the canonical target (`HTTPS://Example.COM` →
+    `https://example.com/`), and its error message names what it rejects.
+  - New `xn--` labels must be valid punycode for a real non-ASCII label.
+    Stored ones that are not still load, but render as inert links and are
+    dropped on export with an `unsafe-link` notice.
+  - Markdown import no longer converts Unicode hosts to punycode, so Unicode
+    hosts are rejected everywhere. CommonMark percent-encoding of destinations
+    is kept.
+
+  See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
+
 - Add an **input-rule matrix** that covers every input rule: `markdown-v1`,
   `autolink-v1`, every `typography-v1` rule and `emoji-shortcode-v1`. It is
   driven from the rule registries, so a new rule cannot skip it. It proves three

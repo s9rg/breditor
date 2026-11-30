@@ -4,7 +4,7 @@ import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
 import {languageTagDirectionV1} from "./language_tag.js";
-import {isImageLinkHrefV1} from "./image_link_href.js";
+import {isEmittableImageLinkHrefV1,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -171,7 +171,7 @@ export class HtmlExport {
   }
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";
-    const link=imageLink(node);
+    const link=imageLink(node,this.b);
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
@@ -199,11 +199,14 @@ export class HtmlExport {
     return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
-/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption). */
-export function imageLink(node:Element):{href:string;newWindow:boolean;open:string}|undefined {
+/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption).
+ * A stored target admitted only by the frozen document subset (e.g. an `xn--` label that is not real
+ * punycode) renders inert, so it is exported without the link and reported as `unsafe-link`. */
+export function imageLink(node:Element,b?:Budget):{href:string;newWindow:boolean;open:string}|undefined {
   const href=property(node,"image-href"),newWindow=property(node,"image-link-new-window");
   if(href===undefined&&newWindow===undefined)return undefined;
   if(!isImageLinkHrefV1(href)||newWindow!==undefined&&newWindow!==true||property(node,"decorative")!==false)fail("native-admission");
+  if(!isEmittableImageLinkHrefV1(href)){b?.loss("unsafe-link");return undefined;}
   return {href,newWindow:newWindow===true,open:`<a href="${a(href)}"${newWindow===true?' target="_blank" rel="noopener noreferrer"':""}>`};
 }
 export function imageBinding(node:Element):ImportedAsset {
