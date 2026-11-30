@@ -30,13 +30,10 @@ pub(super) struct Operations {
 
 impl Operations {
     pub(super) fn new(
-        worker: Option<super::raster_worker::Worker>,
+        worker: Option<Arc<super::raster_worker::Worker>>,
         server_budget: Option<Arc<Semaphore>>,
     ) -> Self {
-        Self {
-            transfers: TrafficBudget::new(TRANSFER_SLOTS as usize, server_budget),
-            worker: worker.map(Arc::new),
-        }
+        Self { transfers: TrafficBudget::new(TRANSFER_SLOTS as usize, server_budget), worker }
     }
 
     pub(super) fn transfer_slots(&self) -> Arc<Semaphore> {
@@ -268,11 +265,12 @@ printf '%s\n' '{"status":"rejected"}'
             })
             .to_string(),
         )?;
-        let worker = super::super::raster_worker::Worker::new(executable.clone())?;
+        let worker = Arc::new(super::super::raster_worker::Worker::new(executable.clone())?);
         let monitor = worker.monitor();
         let mut host = super::super::create_host(room, auth, Some(store));
         host.asset_operations = Arc::new(Operations::new(Some(worker), None));
-        let monitor = monitor.with_transfer_slots(host.asset_operations.transfer_slots());
+        let monitor =
+            monitor.with_transfer_slots(host.asset_operations.transfer_slots(), TRANSFER_SLOTS);
         let bytes = b"local rejected raster fixture";
         let asset = assets::asset_id(bytes);
         let request = HttpRequest::builder()

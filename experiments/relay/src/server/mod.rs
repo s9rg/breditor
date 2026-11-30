@@ -322,10 +322,11 @@ pub fn router_with_observed_isolated_assets(
         return Err(Error::Contract("asset store room binding"));
     }
     let mut host = create_host(room, authentication, Some(assets));
-    let worker = raster_worker::Worker::new(executable)?;
+    let worker = Arc::new(raster_worker::Worker::new(executable)?);
     let monitor = worker.monitor();
     host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
-    let monitor = monitor.with_transfer_slots(host.asset_operations.transfer_slots());
+    let monitor =
+        monitor.with_transfer_slots(host.asset_operations.transfer_slots(), assets::TRANSFER_SLOTS);
     Ok((routes(host), monitor))
 }
 fn build(
@@ -340,13 +341,14 @@ fn create_host(
     authentication: Authentication,
     assets: Option<crate::assets::AssetStore>,
 ) -> Host {
-    create_shared_host(room, Arc::new(authentication), assets, None)
+    create_shared_host(room, Arc::new(authentication), assets, None, None)
 }
 fn create_shared_host(
     room: Room,
     authentication: Arc<Authentication>,
     assets: Option<crate::assets::AssetStore>,
     traffic: Option<&DocumentTrafficBudget>,
+    raster_worker: Option<Arc<raster_worker::Worker>>,
 ) -> Host {
     let (changed, _) = watch::channel(0);
     let (assets_changed, _) = watch::channel(0);
@@ -367,7 +369,7 @@ fn create_shared_host(
         continued_custody: None,
         assets_changed,
         asset_operations: Arc::new(assets::Operations::new(
-            None,
+            raster_worker,
             traffic.map(|budget| budget.asset_transfers.clone()),
         )),
         presence_changed,

@@ -30,8 +30,9 @@ fn bounded(path: &str, max: u64) -> Result<String, Box<dyn std::error::Error>> {
     }
     Ok(value)
 }
-/// Trailing `serve` flags, each at most once and in any order.
+/// Trailing server flags, each at most once and in any order.
 fn serve_flags<'a>(
+    command: &str,
     flags: &[&'a str],
 ) -> Result<(bool, Option<&'a str>), Box<dyn std::error::Error>> {
     let (mut isolated, mut operations, mut rest) = (false, None, flags);
@@ -46,7 +47,7 @@ fn serve_flags<'a>(
                 operations = Some(*path);
                 rest = tail;
             }
-            _ => return Err("unsupported serve flag".into()),
+            _ => return Err(format!("unsupported {command} flag").into()),
         }
     }
 }
@@ -179,11 +180,8 @@ async fn serve_documents(
     bind: &str,
     flags: &[&str],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let operations = operations_configuration(match flags {
-        [] => None,
-        ["--operations", path] => Some(path),
-        _ => return Err("unsupported serve-documents flag".into()),
-    })?;
+    let (isolated, operations) = serve_flags("serve-documents", flags)?;
+    let operations = operations_configuration(operations)?;
     let address: SocketAddr = bind.parse()?;
     if !address.ip().is_loopback() {
         return Err("reference relay currently requires loopback binding".into());
@@ -197,17 +195,26 @@ async fn serve_documents(
         }
         Ok(())
     })?;
-    let documents = if operations.asset_retention.is_some() {
-        server::DocumentServer::open_with_asset_retention(directory, auth, api)?
+    let (documents, raster_monitor) = if isolated {
+        let (documents, monitor) = server::DocumentServer::open_with_observed_isolated_assets(
+            directory,
+            auth,
+            api,
+            std::env::current_exe()?,
+            operations.asset_retention.is_some(),
+        )?;
+        (documents, Some(monitor))
+    } else if operations.asset_retention.is_some() {
+        (server::DocumentServer::open_with_asset_retention(directory, auth, api)?, None)
     } else {
-        server::DocumentServer::open(directory, auth, api)?
+        (server::DocumentServer::open(directory, auth, api)?, None)
     };
     let listener = tokio::net::TcpListener::bind(address).await?;
     events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),"rooms":documents.rooms()}));
     let router = documents.router();
-    let sweeps = operations
-        .asset_retention
-        .map(|retention| tokio::spawn(retain_document_assets(documents, retention, events)));
+    let sweeps = operations.asset_retention.map(|retention| {
+        tokio::spawn(retain_document_assets(documents, retention, events.clone()))
+    });
     let served = axum::serve(listener, router)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
@@ -215,6 +222,10 @@ async fn serve_documents(
         .await;
     if let Some(sweeps) = sweeps {
         sweeps.abort();
+    }
+    if let Some(monitor) = raster_monitor {
+        monitor.wait_for_idle().await;
+        events.emit(&json!({"kind":"raster-worker-stats","stats":monitor.snapshot()}));
     }
     served?;
     Ok(())
@@ -227,7 +238,7 @@ async fn serve(
     bind: &str,
     flags: &[&str],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let (isolated, operations) = serve_flags(flags)?;
+    let (isolated, operations) = serve_flags("serve", flags)?;
     let address: SocketAddr = bind.parse()?;
     if !address.ip().is_loopback() {
         return Err("reference relay currently requires loopback binding".into());
@@ -363,7 +374,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON LOOPBACK_ADDRESS [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

@@ -56,7 +56,7 @@ struct RawLimits {
     max_commands: Option<usize>,
     concurrent_operations: Option<usize>,
     concurrent_sockets: Option<usize>,
-    concurrent_asset_transfers: Option<usize>,
+    concurrent_asset_transfers: Option<u32>,
     deadline_millis: Option<u64>,
 }
 #[derive(Deserialize, Default)]
@@ -91,7 +91,7 @@ pub(super) struct Limits {
     pub max_commands: usize,
     pub concurrent_operations: usize,
     pub concurrent_sockets: usize,
-    pub concurrent_asset_transfers: usize,
+    pub concurrent_asset_transfers: u32,
     pub deadline: std::time::Duration,
 }
 #[derive(Clone, Debug)]
@@ -256,7 +256,7 @@ impl DocumentServerConfiguration {
             )?,
             concurrent_asset_transfers: bounded(
                 raw.limits.concurrent_asset_transfers,
-                TRANSFER_SLOTS as usize,
+                TRANSFER_SLOTS,
                 1,
                 16,
             )?,

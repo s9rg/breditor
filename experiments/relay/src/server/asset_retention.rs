@@ -123,10 +123,13 @@ pub fn router_with_asset_retention(
     let mut host = create_host(room, authentication, Some(store));
     let monitor = match isolated_raster {
         Some(executable) => {
-            let worker = raster_worker::Worker::new(executable)?;
+            let worker = Arc::new(raster_worker::Worker::new(executable)?);
             let monitor = worker.monitor();
             host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
-            Some(monitor.with_transfer_slots(host.asset_operations.transfer_slots()))
+            Some(monitor.with_transfer_slots(
+                host.asset_operations.transfer_slots(),
+                assets::TRANSFER_SLOTS,
+            ))
         }
         None => None,
     };

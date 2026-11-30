@@ -15,8 +15,8 @@ mod watch;
 mod webhooks;
 
 use super::{
-    Authentication, DocumentTrafficBudget, HOST_CONNECTIONS, Host,
-    continued_assets::HttpRasterStore, create_shared_host, http,
+    Authentication, DocumentTrafficBudget, HOST_CONNECTIONS, Host, RasterWorkerMonitor,
+    continued_assets::HttpRasterStore, create_shared_host, http, raster_worker::Worker,
 };
 use crate::{Error, Result, Role, Room, assets::AssetStore};
 use axum::{
@@ -60,6 +60,7 @@ struct Inner {
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
     traffic: DocumentTrafficBudget,
+    raster_worker: Option<Arc<Worker>>,
     record_admissions: bool,
 }
 
@@ -120,7 +121,7 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
-        Self::open_rooms(directory, authentication, config, false)
+        Self::open_rooms(directory, authentication, config, false, None)
     }
 
     /// Open the document server and record duplicate raster admissions in every room from startup.
@@ -132,7 +133,29 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
-        Self::open_rooms(directory, authentication, config, true)
+        Self::open_rooms(directory, authentication, config, true, None)
+    }
+
+    /// Supervise raster uploads for existing and newly created rooms in one-shot processes.
+    /// Use `record_admissions` to enable the admission tracking required by retention sweeps.
+    /// The trusted executable must implement this release's `raster-worker-v1` mode.
+    /// # Errors
+    /// As [`Self::open`]. Also rejects a worker path that is not absolute.
+    pub fn open_with_observed_isolated_assets(
+        directory: &FsPath,
+        authentication: Authentication,
+        config: DocumentServerConfiguration,
+        executable: PathBuf,
+        record_admissions: bool,
+    ) -> Result<(Self, RasterWorkerMonitor)> {
+        let worker = Arc::new(Worker::new(executable)?);
+        let monitor = worker.monitor();
+        let capacity = config.limits.concurrent_asset_transfers;
+        let server =
+            Self::open_rooms(directory, authentication, config, record_admissions, Some(worker))?;
+        let monitor =
+            monitor.with_transfer_slots(server.inner.traffic.asset_transfers.clone(), capacity);
+        Ok((server, monitor))
     }
 
     fn open_rooms(
@@ -140,6 +163,7 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
         record_admissions: bool,
+        raster_worker: Option<Arc<Worker>>,
     ) -> Result<Self> {
         tokio::runtime::Handle::try_current()
             .map_err(|_| Error::Contract("document server requires a Tokio runtime"))?;
@@ -159,10 +183,11 @@ impl DocumentServer {
                 traffic: DocumentTrafficBudget {
                     sockets: Arc::new(Semaphore::new(config.limits.concurrent_sockets)),
                     asset_transfers: Arc::new(Semaphore::new(
-                        config.limits.concurrent_asset_transfers,
+                        config.limits.concurrent_asset_transfers as usize,
                     )),
                 },
                 config,
+                raster_worker,
                 rooms: RwLock::new(BTreeMap::new()),
                 creation: Mutex::new(()),
                 record_admissions,
@@ -207,6 +232,7 @@ impl DocumentServer {
             self.inner.authentication.clone(),
             Some(assets),
             Some(&self.inner.traffic),
+            self.inner.raster_worker.clone(),
         );
         let service = self.inner.config.service_principal.clone().map(|principal| {
             Arc::new(Mutex::new(injection::ServiceWriter::new(self.service_state(name), principal)))

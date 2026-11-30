@@ -14,7 +14,7 @@ checksum-based `409` conflicts) and webhooks (`X-Hocuspocus-Signature-256`,
 ## Enabling it
 
 ```text
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 ```
 
 Embedders use `server::DocumentServer::open(directory, Authentication,
@@ -24,6 +24,14 @@ DocumentServerConfiguration)` inside a Tokio runtime and serve
 `NAME.log.assets`; existing logs are opened at start-up. When webhooks are
 configured, the durable delivery outbox lives in `ROOMS_DIR/webhook-outbox/`
 (see [Durable delivery](#durable-delivery)).
+
+With `--isolated-raster`, HTTP raster uploads in all rooms use the relay's
+supervised one-shot decoder, including in rooms created after startup. Workers
+share the configured server transfer budget. A worker failure refuses the upload.
+After HTTP ingress stops, the CLI drains those transfers and emits one
+`raster-worker-stats` event for the server. Embedders can use
+`DocumentServer::open_with_observed_isolated_assets` to provide the trusted
+worker executable and receive the same monitor. [Worker limits](../experiments/relay/README.md#authenticated-raster-assets)
 
 The operations file can enable periodic per-room raster retention. The server
 records duplicate raster admissions before opening either existing or newly

@@ -440,7 +440,7 @@ async fn document_raster_budget_spans_rooms_until_upload_and_download_bytes_rele
         StatusCode::OK
     );
 
-    let download = |path| -> Result<Request> {
+    let download = |path: &str| -> Result<Request> {
         let mut request = rest_request(&accounts, "GET", path, Some("alice"), Body::empty())?;
         request.headers_mut().insert("origin", ORIGIN.parse()?);
         Ok(request)
@@ -463,6 +463,79 @@ async fn document_raster_budget_spans_rooms_until_upload_and_download_bytes_rele
     let stored =
         router_call(&mut router, raster_request(&accounts, &second, Body::from(png))?).await;
     assert_eq!(stored.status(), StatusCode::OK);
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_workers_cover_loaded_and_created_rooms_and_drain_the_host() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentAssetTransfers"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let executable = PathBuf::from(env!("CARGO_BIN_EXE_breditor-collab-relay"));
+    let (server, monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+        executable,
+        true,
+    )?;
+    create_second_room(&server, &accounts).await?;
+    let mut router = server.router();
+    let (asset, png) = retention_raster(2)?;
+    let download = |path: &str| -> Result<Request> {
+        let mut request = rest_request(&accounts, "GET", path, Some("alice"), Body::empty())?;
+        request.headers_mut().insert("origin", ORIGIN.parse()?);
+        Ok(request)
+    };
+    for room in ["first", "second"] {
+        let path = format!("/rooms/{room}/assets/{asset}");
+        let upload = raster_request(&accounts, &path, Body::from(png.clone()))?;
+        assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::OK);
+        let response = router_call(&mut router, download(&path)?).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let retained = axum::body::to_bytes(response.into_body(), png.len()).await?;
+        assert_eq!(retained.as_ref(), png);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), monitor.wait_for_idle()).await.is_err()
+        );
+        drop(retained);
+        tokio::time::timeout(Duration::from_secs(5), monitor.wait_for_idle()).await?;
+    }
+
+    let invalid = b"malformed raster fixture";
+    let refused = format!("/rooms/second/assets/{}", asset_id(invalid));
+    let upload = raster_request(&accounts, &refused, Body::from(&invalid[..]))?;
+    assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(router_call(&mut router, download(&refused)?).await.status(), StatusCode::NOT_FOUND);
+    let stats = monitor.snapshot();
+    assert_eq!((stats.admitted, stats.rejected, stats.timed_out, stats.failed), (2, 1, 0, 0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_worker_start_failure_refuses_publication() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    seed_traffic_room(&directory)?;
+    let (server, monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        directory.0.join("missing-worker"),
+        false,
+    )?;
+    let (asset, png) = retention_raster(2)?;
+    let path = format!("/rooms/first/assets/{asset}");
+    let mut router = server.router();
+    let upload = raster_request(&accounts, &path, Body::from(png))?;
+    assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let mut read = rest_request(&accounts, "GET", &path, Some("alice"), Body::empty())?;
+    read.headers_mut().insert("origin", ORIGIN.parse()?);
+    assert_eq!(router_call(&mut router, read).await.status(), StatusCode::NOT_FOUND);
+    let stats = monitor.snapshot();
+    assert_eq!((stats.admitted, stats.rejected, stats.timed_out, stats.failed), (0, 0, 0, 1));
     Ok(())
 }
 

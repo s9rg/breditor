@@ -140,6 +140,7 @@ fn serve_documents_accepts_operations_and_excludes_room_storage_from_event_rotat
         "127.0.0.1:0",
     ];
     assert_eq!(start_and_stop(&args, &[])?["rooms"], json!(["room"]));
+    assert_eq!(start_and_stop(&args, &["--isolated-raster"])?["rooms"], json!(["room"]));
     let events = fixture.directory.0.join("document-events.jsonl");
     let file = operations(
         &fixture,
@@ -149,9 +150,23 @@ fn serve_documents_accepts_operations_and_excludes_room_storage_from_event_rotat
             "eventLog":{"path":events}, "assetRetention":{}
         }),
     )?;
-    let listening = start_and_stop(&args, &["--operations", &file])?;
+    let listening = start_and_stop(&args, &["--operations", &file, "--isolated-raster"])?;
     assert_eq!(listening["rooms"], json!(["room"]));
-    assert_eq!(serde_json::from_str::<Value>(&fs::read_to_string(events)?)?, listening);
+    let log = fs::read_to_string(events)?;
+    let lines: Vec<Value> =
+        log.lines().map(serde_json::from_str).collect::<std::result::Result<_, _>>()?;
+    assert_eq!(
+        lines,
+        [
+            listening,
+            json!({"kind":"raster-worker-stats","stats":{
+                "admitted":0, "rejected":0, "timed_out":0, "failed":0
+            }})
+        ]
+    );
+    let duplicate =
+        output(&[args.as_slice(), &["--isolated-raster", "--isolated-raster"]].concat())?;
+    assert!(!duplicate.status.success());
 
     let forbidden = rooms.join("future-room.log");
     let file = operations(

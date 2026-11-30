@@ -111,7 +111,7 @@ breditor-collab-relay init-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay init-standard-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 ```
 
 `token` issues a new account bearer token and its digest. Give only the secret to
@@ -216,6 +216,10 @@ admission checks, including duplicate uploads, and carry no request data. Room
 publication follows a separate permission check. Public deployment still
 requires host-wide quotas, filesystem and network containment, and isolation for
 the other native import paths.
+
+`serve-documents --isolated-raster` uses the same worker contract in its loaded
+and newly created rooms. One monitor reports the document server's aggregate
+results after its transfer budget drains. [Document server API](../../docs/DOCUMENT_SERVER_API.md)
 
 The private directory uses an exclusive lock, a room manifest and immutable
 `BRASSET1` records. Creation requests Unix directory mode 0700 and file mode 0600.
