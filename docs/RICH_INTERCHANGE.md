@@ -161,7 +161,9 @@ The two scripts are exclusive in conversion, matching the editor commands
 | XML | Lossless: each stored literal, including both on one run, is a `breditor:format`. |
 
 Tests: `packages/breditor-interchange/tests/scripts.test.ts` (each direction,
-producer markup, HTML, Markdown and paste-to-DOCX round trips).
+producer markup, HTML, Markdown and paste-to-DOCX round trips, and a
+`vertical-align`-only source that imports as script formats, exports as
+`<sub>`/`<sup>` and re-imports to the same runs).
 
 ### Producer clipboard corpus
 
