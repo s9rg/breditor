@@ -31,6 +31,9 @@ export interface RichDocumentSourcePreview {
  readonly applicable:boolean;
  /** Interchange error code when not applicable (for example "resource-limit"); never echoes source text. */
  readonly error:string|null;
+ /** With `error: "resource-limit"`, the exceeded interchange limit when the adapter names one
+  * (for example "depth", "nodes" or "sourceBytes"); otherwise absent. */
+ readonly limit?:string;
  readonly bytes:number;
  readonly kind:"text"|"flow"|"grid"|null;
  /** Import losses: removed scripts/styles/handlers, unsupported elements, attributes and CSS, unsafe links… */

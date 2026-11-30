@@ -60,10 +60,14 @@ class SourceHost implements RichDocumentSourceHost {
   if(typeof source!=="string")throw new TypeError("Expected source text");
   this.#guard(read.revision,"review");
   const bytes=sourceBytes(source),base={format:"breditor/document-source-preview",formatVersion:1,revision:read.revision,bytes,exportLosses:read.losses} as const;
-  if(bytes>RICH_DOCUMENT_SOURCE_MAX_BYTES)return this.#issue({...base,unchanged:false,applicable:false,error:"resource-limit",kind:null,losses:Object.freeze([])},null);
+  if(bytes>RICH_DOCUMENT_SOURCE_MAX_BYTES)return this.#issue({...base,unchanged:false,applicable:false,error:"resource-limit",limit:"sourceBytes",kind:null,losses:Object.freeze([])},null);
   if(source===read.html)return this.#issue({...base,unchanged:true,applicable:true,error:null,kind:null,losses:Object.freeze([])},null);
   const result=this.#port.interchange!.importHtml(withoutTrailingEmptyParagraph(source),{kind:"flow"}),losses=notices(result?.losses??[]);
-  if(result?.ok!==true){const code=typeof result?.error==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(result.error)?result.error:"rejected";return this.#issue({...base,unchanged:false,applicable:false,error:code,kind:null,losses},null);}
+  if(result?.ok!==true){
+   const code=typeof result?.error==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(result.error)?result.error:"rejected";
+   const limit=code==="resource-limit"&&"limit" in result&&typeof result.limit==="string"&&/^[a-z][A-Za-z0-9]{0,63}$/.test(result.limit)?result.limit:undefined;
+   return this.#issue({...base,unchanged:false,applicable:false,error:code,...(limit?{limit}:{}),kind:null,losses},null);
+  }
   const transfer=result.value;
   if(!transfer||transfer.format!=="breditor/rich-clipboard-transfer"||transfer.formatVersion!==1||!["text","flow","grid"].includes(transfer.kind)||typeof transfer.structuredJson!=="string")throw Error("Source interchange transfer was invalid");
   return this.#issue({...base,unchanged:false,applicable:true,error:null,kind:transfer.kind,losses},transfer.structuredJson);

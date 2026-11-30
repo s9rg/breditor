@@ -1,5 +1,5 @@
 import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
@@ -41,7 +41,7 @@ export class HtmlExport {
     return semantic.length?` style="${semantic.join(";")}"`:"";
   }
   #compactly(work:()=>string):string{this.#compact++;try{return work();}finally{this.#compact--;}}
-  #visit():void{if(++this.#visited>limits.outputNodes)fail("resource-limit");}
+  #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
   inline(nodes:readonly Node[]):string{
@@ -126,7 +126,7 @@ export class HtmlExport {
     return `${this.#style(tag,style,variant)}${dirAttribute}`;
   }
   blocks(nodes:readonly Node[],depth=0):string {
-    if(depth>limits.depth)fail("resource-limit");return nodes.map(node=>{
+    if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;}};
       switch(node.type){
@@ -217,12 +217,12 @@ export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions
   direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
   const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction),result=writer.blocks(nodes)+writer.notesSection();
-  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
   const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }

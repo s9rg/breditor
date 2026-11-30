@@ -741,6 +741,15 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "inline-formatting":"Вбудоване форматування",
  "block-properties":"Властивості блоків",
  "embedded-content":"Вбудований вміст",
+ "resource-limit-attributes":"Забагато HTML-атрибутів",
+ "resource-limit-attribute-bytes":"Завеликі HTML-атрибути",
+ "resource-limit-style-attributes":"Забагато атрибутів стилю",
+ "resource-limit-style-attribute-bytes":"Завеликі атрибути стилю",
+ "resource-limit-style-elements":"Забагато таблиць стилів",
+ "resource-limit-stylesheet-bytes":"Завеликі таблиці стилів",
+ "resource-limit-css-rules":"Забагато правил CSS",
+ "resource-limit-css-declarations":"Забагато оголошень CSS",
+ "resource-limit-url-bytes":"Задовгі URL посилань",
 };
 
 /**
