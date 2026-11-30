@@ -144,6 +144,8 @@ package/dist/protected_handle_snapshot.d.ts
 package/dist/protected_handle_snapshot.js
 package/dist/result.d.ts
 package/dist/result.js
+package/dist/safe_link_href.d.ts
+package/dist/safe_link_href.js
 package/dist/selection.d.ts
 package/dist/selection.js
 package/dist/selection_result.d.ts

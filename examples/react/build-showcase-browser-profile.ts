@@ -25,7 +25,8 @@ export function buildShowcaseBrowserProfile(): Plugin {
         MemberExpression(node) {
           if (!node.computed && node.object.type === "MetaProperty" &&
             node.object.meta.name === "import" && node.property.type === "Identifier" &&
-            node.property.name === "breditorExperimentalBlockProfiles") {
+            (node.property.name === "breditorExperimentalBlockProfiles" ||
+              node.property.name === "breditorRichInlinePresentation")) {
             edits.push({ start: node.start, end: node.end, replacement: "false" });
           }
         },
