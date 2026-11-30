@@ -14,6 +14,7 @@ pub struct RichWritingCounts {
     utf16: u64,
     utf8: u64,
     blocks: u64,
+    paragraphs: u64,
 }
 
 impl RichWritingCounts {
@@ -47,19 +48,57 @@ impl RichWritingCounts {
     pub const fn text_blocks(&self) -> u64 {
         self.blocks
     }
+    /// Paragraph blocks holding at least one non-whitespace character.
+    ///
+    /// Headings, code blocks and collapsible-section summaries are not paragraphs.
+    /// Paragraphs inside lists, tasks, quotes and visible table cells count once
+    /// each. Empty or whitespace-only paragraphs are excluded, as word processors do.
+    #[must_use]
+    pub const fn paragraphs(&self) -> u64 {
+        self.paragraphs
+    }
 
-    pub(super) fn add(&mut self, text: &str) -> Result<(), RichWritingError> {
-        fn add(total: &mut u64, count: usize) -> Result<(), RichWritingError> {
-            *total = total
-                .checked_add(u64::try_from(count).map_err(|_| RichWritingError::DocumentLimit)?)
-                .ok_or(RichWritingError::DocumentLimit)?;
+    pub(super) fn add(
+        &mut self,
+        domain: &DomainCounts,
+        paragraph: bool,
+    ) -> Result<(), RichWritingError> {
+        fn add(total: &mut u64, count: u64) -> Result<(), RichWritingError> {
+            *total = total.checked_add(count).ok_or(RichWritingError::DocumentLimit)?;
             Ok(())
         }
-        add(&mut self.words, text.unicode_words().count())?;
-        add(&mut self.graphemes, text.graphemes(true).count())?;
-        add(&mut self.scalars, text.chars().count())?;
-        add(&mut self.utf16, text.encode_utf16().count())?;
-        add(&mut self.utf8, text.len())?;
-        add(&mut self.blocks, 1)
+        add(&mut self.words, domain.words)?;
+        add(&mut self.graphemes, domain.graphemes)?;
+        add(&mut self.scalars, domain.scalars)?;
+        add(&mut self.utf16, domain.utf16)?;
+        add(&mut self.utf8, domain.utf8)?;
+        add(&mut self.blocks, 1)?;
+        add(&mut self.paragraphs, u64::from(paragraph && domain.nonblank))
+    }
+}
+
+/// Segmentation of one text domain, reusable while its exact text is unchanged.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct DomainCounts {
+    words: u64,
+    graphemes: u64,
+    scalars: u64,
+    utf16: u64,
+    utf8: u64,
+    nonblank: bool,
+}
+impl DomainCounts {
+    pub(super) fn measure(text: &str) -> Result<Self, RichWritingError> {
+        fn count(value: usize) -> Result<u64, RichWritingError> {
+            u64::try_from(value).map_err(|_| RichWritingError::DocumentLimit)
+        }
+        Ok(Self {
+            words: count(text.unicode_words().count())?,
+            graphemes: count(text.graphemes(true).count())?,
+            scalars: count(text.chars().count())?,
+            utf16: count(text.encode_utf16().count())?,
+            utf8: count(text.len())?,
+            nonblank: text.chars().any(|scalar| !scalar.is_whitespace()),
+        })
     }
 }

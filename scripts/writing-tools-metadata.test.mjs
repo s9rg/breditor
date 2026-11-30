@@ -13,3 +13,11 @@ test("outline parsing bounds UTF8 labels and refuses lone surrogate metadata wit
 });
 test("all 8192 empty headings remain representable rather than silently truncating outline metadata",()=>{const value=base();for(const key of Object.keys(value.counts))value.counts[key]="0";value.counts.textBlocks="8192";value.outline=Array.from({length:8192},(_,i)=>({block:`h-${i}`,level:1,label:"",labelTruncated:false}));assert.equal(parse(value).outline.length,8192);value.outline.push({block:"overflow",level:1,label:"",labelTruncated:false});assert.throws(()=>parse(value));});
 test("encoded metadata admission rejects oversized or malformed input without echoing payloads",()=>{for(const value of ["PRIVATE-WRITING-PAYLOAD", " ".repeat(8*1024*1024+1),JSON.stringify({...base(),private:"PRIVATE-WRITING-PAYLOAD"})])assert.throws(()=>parseRichWritingTools(value),e=>!String(e).includes("PRIVATE-WRITING-PAYLOAD"));});
+test("format version 2 carries a bounded paragraph count; version 1 reads stay valid without one",()=>{
+ const v1=parse(base());assert.equal(v1.formatVersion,1);assert.equal("paragraphs" in v1.counts,false);
+ const source={...base(),formatVersion:2,counts:{...base().counts,paragraphs:"1"}},v2=parse(source);
+ assert.equal(v2.formatVersion,2);assert.equal(v2.counts.paragraphs,"1");assert.ok(Object.isFrozen(v2.counts));
+ for(const mutate of [v=>delete v.counts.paragraphs,v=>v.counts.paragraphs="2",v=>v.counts.paragraphs="01",v=>v.counts.paragraphs=1,v=>v.formatVersion=3,v=>{v.formatVersion=1;}]){
+  const bad=structuredClone(source);mutate(bad);assert.throws(()=>parse(bad),/Invalid native writing metadata/);
+ }
+});
