@@ -302,8 +302,7 @@ async fn grant(
     Ok(json!({"kind":"granted"}))
 }
 
-type Handshake = (String, bool, ConnectionState, Option<AuthenticatedPrincipal>);
-async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
+async fn read_authentication_envelope(host: &Host, socket: &mut WebSocket) -> Option<Envelope> {
     let incoming = tokio::select! {
         () = super::publication_connections::stopped(host.publication_connections.as_deref()) => return None,
         incoming = tokio::time::timeout(Duration::from_secs(5), socket.recv()) => incoming,
@@ -317,9 +316,12 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     if input.len() > limit {
         return None;
     }
-    let Ok(envelope) = Envelope::decode(&input) else {
-        return None;
-    };
+    Envelope::decode(&input).ok()
+}
+
+type Handshake = (String, bool, ConnectionState, Option<AuthenticatedPrincipal>);
+async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
+    let envelope = read_authentication_envelope(host, socket).await?;
     let Request::Authenticate { mut principal, token, capabilities } = envelope.request else {
         return None;
     };
