@@ -1,5 +1,8 @@
 //! Frozen bounded metadata paging and authenticated immutable packet retrieval.
-use super::{DocumentVersionCatalogPage, DocumentVersionsCursor, MAX_PAGE_ENTRIES, Room};
+use super::{
+    DocumentVersionCatalogEntry, DocumentVersionCatalogPage, DocumentVersionsCursor,
+    MAX_PAGE_ENTRIES, Room,
+};
 use crate::{Error, Result};
 impl Room {
     fn version_sequence(&self, value: &str) -> Result<u64> {
@@ -101,6 +104,18 @@ impl Room {
     /// # Errors
     /// Rejects denied readers, wrong ID spelling, disabled catalogs and unavailable storage.
     pub fn document_version_packet(&self, principal: &str, id: &str) -> Result<Option<String>> {
+        Ok(self.document_version_entry(principal, id)?.map(|(_, packet)| packet))
+    }
+    /// The catalog entry (with its acceptance sequence) and exact packet for one content-addressed
+    /// ID. Read permission is checked before the ID is even parsed, so a denied caller learns
+    /// nothing about which versions exist.
+    /// # Errors
+    /// Rejects denied readers, wrong ID spelling, disabled catalogs and unavailable storage.
+    pub fn document_version_entry(
+        &self,
+        principal: &str,
+        id: &str,
+    ) -> Result<Option<(DocumentVersionCatalogEntry, String)>> {
         self.reader(principal)?;
         let state = self.versions_state()?;
         if id.len() != 71
@@ -109,6 +124,13 @@ impl Room {
         {
             return Err(Error::Contract("version packet identity"));
         }
-        Ok(state.entries.get(id).map(|saved| saved.packet.clone()))
+        Ok(state.entries.get(id).map(|saved| (saved.entry.clone(), saved.packet.clone())))
+    }
+    /// Whether the owner enabled the immutable version catalog, under current read permission.
+    /// # Errors
+    /// Rejects denied readers and unavailable storage.
+    pub fn document_versions_enabled(&self, principal: &str) -> Result<bool> {
+        self.reader(principal)?;
+        Ok(self.versions.is_some())
     }
 }

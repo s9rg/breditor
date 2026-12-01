@@ -2,7 +2,8 @@
 //! admission used by browser editors. The service principal owns an ordinary registered writer
 //! (never a reserved or forged one); its replica is a normal client replica whose one-command-batch
 //! becomes one native history group and one durable `Commit` record. Connected clients receive it
-//! through the ordinary catchup notification as a remote change.
+//! through the ordinary catchup notification as a remote change. Version restore uses the same
+//! writer and admission path with a native guarded restore plan instead of a command batch.
 use crate::{Admission, DurableReceipt, Error, Lease, Result, Room};
 use breditor_collab_feasibility::rich_replica::{Command, RichReplica};
 use serde::{Deserialize, Serialize};
@@ -185,12 +186,40 @@ impl ServiceWriter {
         base: &str,
         commands: Vec<Command>,
     ) -> std::result::Result<Outcome, Failure> {
+        // Native stale-coordinate refusal: `apply_at` repeats the revision check on the replica.
+        self.write(room, base, |replica| Ok(replica.apply_at(base, commands)?))
+    }
+    /// Restore an immutable catalog version as one NEW forward edit at exactly `base`: the native
+    /// guarded restore plan pastes the version's content under fresh identities and deletes the
+    /// observed current root blocks. Nothing is rewound; the result is an ordinary writer group.
+    /// `prefix` is a fresh identity namespace, consumed even if the restore fails.
+    pub(super) fn restore(
+        &mut self,
+        room: &mut Room,
+        base: &str,
+        packet: &str,
+        prefix: &str,
+    ) -> std::result::Result<Outcome, Failure> {
+        self.write(room, base, |replica| {
+            let observed = replica.observe()?;
+            let plan =
+                replica.prepare_document_version_restore_guarded(&observed, packet, prefix)?;
+            Ok(replica.apply_document_version_restore(&plan)?)
+        })
+    }
+    /// Author one local edit at exactly `base` and admit it as one durable writer group.
+    fn write(
+        &mut self,
+        room: &mut Room,
+        base: &str,
+        edit: impl FnOnce(&mut RichReplica) -> std::result::Result<bool, Failure>,
+    ) -> std::result::Result<Outcome, Failure> {
         if base != room.document_revision()? {
             return Err(Failure::Stale);
         }
         room.require_editor(&self.principal)?;
         let mut session = self.ready(room)?;
-        let result = Self::author(room, &self.principal, &mut session, base, commands);
+        let result = Self::author(room, &self.principal, &mut session, base, edit);
         match result {
             Ok(Outcome::Durable(receipt)) => {
                 session.injections += 1;
@@ -218,15 +247,15 @@ impl ServiceWriter {
         principal: &str,
         session: &mut Session,
         base: &str,
-        commands: Vec<Command>,
+        edit: impl FnOnce(&mut RichReplica) -> std::result::Result<bool, Failure>,
     ) -> std::result::Result<Outcome, Failure> {
         session.replica.receive_frame(&room.catchup(principal)?)?;
         if session.replica.causal_version() != base {
             return Err(Failure::Relay(Error::Contract("service replica differs from room")));
         }
         let after = Self::local_through(room, &session.replica)?;
-        // Native stale-coordinate refusal: one ordered batch, one writer-local history group.
-        if !session.replica.apply_at(base, commands)? {
+        // One ordered local edit, one writer-local history group.
+        if !edit(&mut session.replica)? {
             return Ok(Outcome::Unchanged);
         }
         let observation = session.replica.observe()?;

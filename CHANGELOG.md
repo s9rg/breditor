@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add **version endpoints** to the opt-in reference document server
+  (`experiments/relay`, feature `server`): `GET /documents/v1/rooms/{room}/versions`
+  (Reader; frozen, `limit`-bounded pages over the room's immutable named-version
+  catalog), `GET …/versions/{id}` (Reader; that version's Document V2 snapshot)
+  and `POST …/versions/{id}/restore` (Editor; off unless the host sets
+  `"versions": { "restore": true }`). Restore is a new forward edit, never
+  a history rewrite: the service writer authors the native guarded restore plan as
+  one ordinary writer group admitted through `Room::admit`, so connected clients
+  converge through normal catch-up. The room log attributes the content to the
+  service principal. A `baseRevision` precondition refuses a restore over unseen
+  edits with `409 stale_revision`. For every well-formed request, callers without
+  the role get the same `403 permission_denied` whether or not a version exists.
+  Every authenticated restore attempt, including denials, is appended to the
+  append-only `ROOMS_DIR/version-audit.jsonl` with the real actor, room, version,
+  bounded from/to revisions, outcome and a timestamp from the clock injected
+  through the new `DocumentServer::open_with_clock`. See
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions).
+
 - Add an optional manifest **`layout`** (`withToolbarLayout(manifest, layout)`)
   to the framework-neutral
   `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a

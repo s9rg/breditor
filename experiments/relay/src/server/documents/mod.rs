@@ -7,6 +7,7 @@
 //! transactions, writer leases, WebSocket protocol and asset store.
 // Handlers short-circuit with an already-rendered HTTP response; boxing it buys nothing here.
 #![allow(clippy::result_large_err)]
+mod audit;
 mod config;
 mod injection;
 mod outbox;
@@ -51,6 +52,17 @@ struct Inner {
     webhooks: webhooks::Webhooks,
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
+    audit: audit::AuditLog,
+    clock: DocumentServerClock,
+}
+
+/// Host-supplied wall clock in Unix milliseconds, injected so audit timestamps are deterministic
+/// under test and never read implicitly by request handling.
+pub type DocumentServerClock = Arc<dyn Fn() -> u64 + Send + Sync>;
+fn system_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Opt-in authenticated document server over a host-owned directory of room logs.
@@ -96,6 +108,18 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
+        Self::open_with_clock(directory, authentication, config, Arc::new(system_millis))
+    }
+    /// [`DocumentServer::open`] with an injected clock (Unix milliseconds) used for version-restore
+    /// audit timestamps. The server's own logic never reads time for those records.
+    /// # Errors
+    /// As [`DocumentServer::open`].
+    pub fn open_with_clock(
+        directory: &FsPath,
+        authentication: Authentication,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+    ) -> Result<Self> {
         tokio::runtime::Handle::try_current()
             .map_err(|_| Error::Contract("document server requires a Tokio runtime"))?;
         if let Some(service) = &config.service_principal
@@ -111,6 +135,8 @@ impl DocumentServer {
                 webhooks,
                 _workers: workers,
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
+                audit: audit::AuditLog::new(directory),
+                clock,
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
             }),
@@ -211,6 +237,12 @@ impl DocumentServer {
             .route("/documents/v1/rooms/{room}/threads", get(threads))
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
+            .route("/documents/v1/rooms/{room}/versions", get(versions::list))
+            .route("/documents/v1/rooms/{room}/versions/{version}", get(versions::get))
+            .route(
+                "/documents/v1/rooms/{room}/versions/{version}/restore",
+                axum::routing::post(versions::restore),
+            )
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
@@ -329,6 +361,8 @@ macro_rules! ran {
         }
     };
 }
+// Declared after the handler macros so the version handlers can use them.
+mod versions;
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
     let (principal, _permit) = admitted!(server, headers);
