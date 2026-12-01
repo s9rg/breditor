@@ -21,7 +21,32 @@ const modules=new Set(['index.js']),richModules=new Set(),fixtures=new Set(),cop
 const phase=name=>{saveEvidence(join(directory,'status.json'),{phase:name,source,at:new Date().toISOString()});console.log('PHASE',name,directory);};
 function run(name,command,args){phase(name);const path=join(directory,name+'.log'),descriptor=openSync(path,'wx',0o600);try{execFileSync(command,args,{cwd:consumer,stdio:['ignore',descriptor,descriptor],timeout:7200000});}finally{closeSync(descriptor);}const output=readFileSync(path,'utf8');assert.ok(Buffer.byteLength(output)<=16*1024*1024,'Contract log budget');return output;}
 const contractProcesses=[];
-async function runContracts(name,args,verify){phase(name);const path=join(directory,name+'.log'),descriptor=openSync(path,'wx',0o600),child=spawn(process.execPath,args,{cwd:consumer,stdio:['ignore',descriptor,descriptor]});closeSync(descriptor);const actual=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('exit',(code,signal)=>resolve({name,pid:child.pid,code,signal,log:path}));});contractProcesses.push(actual);assert.equal(actual.signal,null);assert.equal(actual.code,0);const output=readFileSync(path,'utf8');assert.ok(Buffer.byteLength(output)<=16*1024*1024,'Contract log budget');verify(output);}
+function reportContractFailure(name,output){
+ // Preserve test identity and stack locations in the parent candidate log.
+ // Assertion diffs and native fixture payloads stay in the local child log.
+ const evidence=/^(?:not ok \d+ - | {2}(?:location|failureType|code): | {4}at |# (?:tests|pass|fail|cancelled|skipped) )/u;
+ console.error(name+' failure evidence:');
+ for(const line of output.split(/\r?\n/u).filter(line=>evidence.test(line)).slice(0,96)){
+  console.error(line.slice(0,512));
+ }
+}
+async function runContracts(name,args,verify){
+ phase(name);
+ const path=join(directory,name+'.log'),descriptor=openSync(path,'wx',0o600);
+ const child=spawn(process.execPath,args,{cwd:consumer,stdio:['ignore',descriptor,descriptor]});
+ closeSync(descriptor);
+ const actual=await new Promise((resolve,reject)=>{
+  child.once('error',reject);
+  child.once('close',(code,signal)=>resolve({name,pid:child.pid,code,signal,log:path}));
+ });
+ contractProcesses.push(actual);
+ const output=readFileSync(path,'utf8');
+ assert.ok(Buffer.byteLength(output)<=16*1024*1024,'Contract log budget');
+ if(actual.code!==0||actual.signal!==null)reportContractFailure(name,output);
+ assert.equal(actual.signal,null,name+' terminated by a signal');
+ assert.equal(actual.code,0,name+' did not pass');
+ verify(output);
+}
 function put(path,text){const target=join(consumer,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,text);}
 function relocate(original,rewrites,name){let value=original;const used=[];for(const[from,to]of rewrites)if(value.includes(from)){value=value.replaceAll(from,to);used.push([from,to]);}let back=value;for(const[from,to]of used.toReversed())back=back.replaceAll(to,from);assert.equal(back,original,'Only reversible fixture/module locations may change: '+name);copied.push({name,sourceSha256:sha(original),installedSha256:sha(value),reversibleLocationsOnly:true});return value;}
 function inspect(text){for(const match of text.matchAll(/(?:from\s*|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g))for(const[marker,set]of[['packages/breditor-collaboration/dist/',modules],['packages/breditor-experimental-rich-content/dist/browser/',richModules]])if(match[1].includes(marker))set.add(match[1].slice(match[1].indexOf(marker)+marker.length));}
