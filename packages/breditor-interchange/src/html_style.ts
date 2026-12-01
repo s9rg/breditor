@@ -1,6 +1,6 @@
 import {generate,lexer,parse,type Declaration} from "css-tree";
 import {Budget,boundedBytes} from "./budget.js";
-import {attribute,type HtmlElement} from "./html_tree.js";
+import {asciiLowercase,attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
 import {admitValue,cssColor,cssFontNames,cssPixels,matchFont,type InterchangeValuePolicy} from "./value_policy.js";
@@ -163,7 +163,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     if(raw!==undefined&&boundedBytes(raw,b.html.urlBytes)>b.html.urlBytes){remove("link");b.truncated("urlBytes");}
     else if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
   }
-  const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir")?.trim().toLowerCase();
+  const rawAlign=attribute(node,"align"),rawDir=asciiLowercase(attribute(node,"dir"));
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
   if(rawDir){if(typeof direction[rawDir]==="number")state.layout["breditor/block-direction"]=direction[rawDir];else b.loss("unsupported-attribute");}
   const table=tableStructure.has(node.tagName);

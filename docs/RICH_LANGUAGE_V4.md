@@ -386,7 +386,8 @@ keys are needed.
 ### Inline direction
 
 V4 is frozen, so a run has no direction property of its own: the grammar is the
-single `breditor/language-tag`. Its `dir` is derived from the tag by one
+single `breditor/language-tag`. Its base direction (the `dir` attribute) is
+derived from the tag by one
 documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`;
 `@breditor/interchange` keeps a byte-identical copy, checked by a test):
 
@@ -396,23 +397,32 @@ documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`;
    gives `rtl`; a known left-to-right script (`LTR_SCRIPTS_V1`: `Latn`, `Cyrl`,
    `Hant`, `Deva`, …) gives `ltr`; any other script gives `auto`. The special
    and private-use codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through.
-2. **Region of a two-direction language.** For a language commonly written in
-   scripts of both directions, a region that settles its CLDR default script
-   decides (`REGION_DIRECTIONS_V1`): `pa-PK`, `sd-PK`, `az-IR`, `uz-AF`,
-   `ug-CN`, `kk-CN`, `ky-CN` are `rtl`; `pa-IN`, `sd-IN`, `az-AZ`, `uz-UZ`,
-   `ug-KZ`, `kk-KZ`, `ky-KG`, `ku-TR` are `ltr`.
+2. **Region.** For a language commonly written in scripts of both
+   directions, a region whose script is settled decides
+   (`REGION_DIRECTIONS_V1`): `pa-PK`, `sd-PK`, `az-IQ`, `az-IR`, `uz-AF`,
+   `ug-CN`, `kk-CN`, `ky-CN`, `tg-PK`, `tk-AF`, `tk-IR` are `rtl`; `pa-IN`,
+   `sd-IN`, `az-AZ`, `uz-UZ`, `ug-KZ`, `kk-KZ`, `ky-KG`, `ku-TR` are `ltr`.
+   The script is the CLDR likely script for the language and region (`pa-PK`
+   is `pa-Arab-PK`, `tg-PK` is `tg-Arab-PK`). Tajik and Turkmen are otherwise
+   written left to right (`tg`, `tk` are `ltr`). CLDR has no `tk-AF` or
+   `tk-IR` entry and falls back to `tk-Latn`, but Turkmen in Afghanistan and
+   Iran is written in Arabic script, so both are `rtl`. A script subtag still
+   wins (`tk-Latn-AF` is `ltr`).
 3. **Primary language.** A language written right to left in every script in
    common use (`RTL_LANGUAGES_V1`: `ar` and the Arabic varieties with their own
    codes such as `arb`, `fa`/`pes`/`prs`, `ps`/`pbu`, `ur`, `ckb`, `he`/`hbo`,
-   `yi`, `dv`, `syr`, `nqo`, `rhg`, `ota`, …) gives `rtl`; a language written
+   `yi`, `dv`, `syr`, `nqo`, `ota`, …) gives `rtl`; a language written
    left to right in every script in common use (`LTR_LANGUAGES_V1`: `en`,
    `fr`, `de`, `ru`, `hi`, `ja`, `zh`, `sr`, …) gives `ltr`. Serbian, Chinese and
    Mongolian are written in several scripts, but all of them left to right.
 4. **Otherwise `auto`.** `und`, an unlisted language, and a language written in
    scripts of both directions without a settling script or region (`az`, `ha`,
-   `kk`, `ks`, `ku`, `ky`, `ms`, `pa`, `sd`, `ug`, `uz`, Manding, Fula, Berber,
-   Ladino, …) render `dir="auto"`, so the browser takes the run's direction
-   from its first strong character. The policy never guesses a direction for
+   `kk`, `ks`, `ku`, `ky`, `ms`, `pa`, `sd`, `ug`, `uz`, `rhg`, Manding,
+   Fula, Berber, Ladino, …) render `dir="auto"`, so the browser takes the
+   run's base direction from its first strong directional character.
+   Rohingya (`rhg`) is here, not in step 3: its CLDR default script, Hanifi
+   Rohingya, is right to left, but the Latin orthography is in common use
+   too. `rhg-Rohg` and `rhg-Arab` are `rtl`, `rhg-Latn` is `ltr`. The policy never guesses a direction for
    those; add the script subtag (`pa-Arab`, `az-Latn`) to make it explicit.
 
 Examples: `ar` → `rtl`, `he` → `rtl`, `az-Arab` → `rtl`, `pa-PK` → `rtl`,
@@ -424,11 +434,13 @@ hello (1)</span>.` a `dir="auto"` run would resolve right to left from its first
 keeps the English order. The rich browser suite checks this layout in
 Chromium, Firefox and WebKit.
 
-Any `dir` attribute makes the span a bidi isolate (`unicode-bidi: isolate` in
-the HTML user-agent style sheet). A tagged run therefore no longer reorders
-with its neighbours: an English word with its trailing punctuation inside an
-Arabic paragraph keeps its own order. That is the W3C recommendation for
-language-tagged inline text. Paragraph (block) direction is unchanged.
+Any `dir` attribute isolates the span (`unicode-bidi: isolate` in the HTML
+user-agent style sheet): its content is laid out with its own base direction
+and does not reorder with the surrounding text. An English word with its
+trailing punctuation inside an Arabic paragraph therefore keeps its own order.
+The W3C Internationalization guidance ("Inline markup and bidirectional text
+in HTML") advises exactly this: set the base direction of inline text with
+`dir` and isolate it. The paragraph's (block's) base direction is unchanged.
 
 Offsets stay logical. The browser keeps native bidi caret movement; the editor
 maps every native caret and range back to Rust offsets. The rich browser suite
@@ -461,8 +473,12 @@ owners report `true`; V1–V3 owners (local and shared) do not.
   explicit value where the derived one is `auto`, and a `dir` on an element
   without its own `lang` (an LTR phone number in Hebrew text, MediaWiki's
   `<span dir="ltr">`) are dropped silently, as in V1–V3; a malformed tag is
-  reported once, not again for its `dir`. `dir` values are ASCII
-  case-insensitive (Word's `dir=RTL`). Inline `dir` never becomes block
+  reported once, not again for its `dir`. `dir` values are matched as HTML
+  matches enumerated attributes: ASCII case-insensitive (Word's `dir=RTL`)
+  and never trimmed. A padded `dir=" rtl "` is an invalid value, which a
+  browser ignores; import reports it once (`unsupported-attribute`, like
+  `dir="sideways"`) and never as a conflict. The same holds for a block's
+  `dir`. Inline `dir` never becomes block
   direction. V1–V3 owners still drop it silently.
 - **Markdown export:** Markdown has no language syntax, so a paragraph, heading
   or table with a tagged run falls back to safe HTML with a `markdown-feature`

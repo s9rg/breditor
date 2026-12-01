@@ -4,6 +4,9 @@ export type HtmlNode=DefaultTreeAdapterTypes.ChildNode;
 export type HtmlElement=DefaultTreeAdapterTypes.Element;
 export function isElement(n:HtmlNode):n is HtmlElement{return "tagName" in n;}
 export function attribute(n:HtmlElement,name:string):string|undefined{return n.attrs.find(a=>a.name===name&&a.namespace===undefined&&a.prefix===undefined)?.value;}
+/** An enumerated attribute value as HTML matches it: ASCII case-insensitive and not trimmed, so `dir=" rtl "` is
+ * an invalid value (no direction), as in browsers. */
+export function asciiLowercase(value:string|undefined):string|undefined{return value?.replace(/[A-Z]/g,c=>c.toLowerCase());}
 export function plainText(n:HtmlNode):string{return n.nodeName==="#text"?(n as DefaultTreeAdapterTypes.TextNode).value:isElement(n)?n.tagName==="br"?"\n":n.childNodes.map(plainText).join(""):"";}
 function officeConditional(source:string,offset:number):boolean {
   return offset>=2&&source.startsWith("<!",offset-2)&&/^\[(?:if [^\]<>]{1,64}|endif)\]>/i.test(source.slice(offset,offset+72));

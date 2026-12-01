@@ -29,6 +29,19 @@ its durable formats and Wasm transport.
   entry now links that id and it counts for de-duplication. See
   [Markdown contents section](docs/RICH_INTERCHANGE.md#markdown-contents-section).
 
+- Refine the rich V4 inline direction policy (`languageTagDirectionV1` in
+  `@breditor/browser/presentation` and its `@breditor/interchange` copy):
+  `tg-PK`, `tk-AF` and `tk-IR` now render `dir="rtl"` (Arabic script in those
+  regions), and Rohingya (`rhg`) renders `auto` instead of `rtl`, since its
+  Latin orthography is in common use (`rhg-Rohg` stays `rtl`). HTML import now
+  matches `dir` as browsers do: ASCII case-insensitive but not trimmed, so a
+  padded `dir=" rtl "` is an invalid value (reported, never a block direction
+  or a language conflict). The shipped UI catalogs no longer map
+  `breditor_rich.boundary` to the generic refusal: the status line shows
+  `refusalUnknown` with the code, which bug reports need. See
+  [Inline direction](docs/RICH_LANGUAGE_V4.md#inline-direction) and
+  [UI localization](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

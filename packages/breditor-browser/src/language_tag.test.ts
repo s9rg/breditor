@@ -16,10 +16,10 @@ const format = (min = 2, max = 35, presence = "required"): BrowserProfileFormatD
 }) as unknown as BrowserProfileFormatDescriptor;
 
 /** Inline direction policy table; the same table is in packages/breditor-interchange/tests/text_language.test.ts. */
-const languageDirectionTable: readonly [unknown, "ltr" | "rtl" | "auto" | null][] = [["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],["arb","rtl"],["pes","rtl"],["rhg","rtl"],["hbo","rtl"],
+const languageDirectionTable: readonly [unknown, "ltr" | "rtl" | "auto" | null][] = [["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],["arb","rtl"],["pes","rtl"],["hbo","rtl"],["rhg","auto"],["rhg-Rohg","rtl"],["rhg-Latn","ltr"],["rhg-MM","auto"],
  ["az-Arab","rtl"],["pa-Arab-PK","rtl"],["und-Hebr","rtl"],["syr-Syrc","rtl"],["und-Gara","rtl"],["und-Phlv","rtl"],["sr-Cyrl","ltr"],["ar-Latn","ltr"],["uz-Latn-UZ","ltr"],["en-Abcd","auto"],
  ["en","ltr"],["fr-CA","ltr"],["zh-Hant-TW","ltr"],["sr","ltr"],["de-CH-1996","ltr"],["pa","auto"],["pa-PK","rtl"],["pa-IN","ltr"],["az-IR","rtl"],["ku","auto"],["ku-TR","ltr"],["ug","auto"],
- ["ug-CN","rtl"],["sd","auto"],["ks","auto"],["ms","auto"],["und","auto"],["qya","auto"],["ar-Zyyy","rtl"],["en-Zxxx","ltr"],["he-Qaaa","rtl"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
+ ["ug-CN","rtl"],["tg","ltr"],["tg-TJ","ltr"],["tg-PK","rtl"],["tk","ltr"],["tk-TM","ltr"],["tk-AF","rtl"],["tk-IR","rtl"],["tk-Latn-AF","ltr"],["sd","auto"],["ks","auto"],["ms","auto"],["und","auto"],["qya","auto"],["ar-Zyyy","rtl"],["en-Zxxx","ltr"],["he-Qaaa","rtl"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
 
 describe("safeLanguageTagV1", () => {
   it("derives the inline dir from the script, region-settled language or language, else auto", () => {
