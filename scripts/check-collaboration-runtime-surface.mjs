@@ -5,6 +5,7 @@ import {resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 export const applicationExports=Object.freeze(["SharedArchiveDigest","SharedEditorOwner","SharedObservation","SharedRichProfile","SharedVersionRestorePlan","SharedSuggestionPreparation","SharedSuggestionEffectProof","SharedSearchResults","default","initSync"]);
 export const searchOwnerMethods=Object.freeze(["search_version","find_text","check_search_results","select_search_match","replace_search_one","replace_search_all","search_history_enabled","enable_search_history","search_checkpoint"]);
+export const selectionFormattingOwnerMethods=Object.freeze(["selection_formatting_version","selection_coverage_json","selection_format_state_json","standard_script_state_json","change_selection_formats"]);
 export const writingOwnerMethods=Object.freeze(["writing_tools_version","writing_tools_json"]);
 export const retainedAssetOwnerMethods=Object.freeze(["retained_asset_references_version","retained_asset_references_json"]);
 export const packetAssetOwnerMethods=Object.freeze(["packet_asset_references_version","document_version_asset_references_json","document_suggestion_asset_references_json","document_suggestion_revision_asset_references_json"]);
@@ -73,7 +74,7 @@ export function admitApplicationSurface(module,binary,declarations){
  for(const name of ["code_exit_version","exit_code_block"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded code-exit capability ${name}`);
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded flow-navigation capability ${name}`);
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded atom-edit capability ${name}`);
- for(const name of ["selection_formatting_version","selection_coverage_json","selection_format_state_json","standard_script_state_json","change_selection_formats"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native selection-formatting capability ${name}`);
+ for(const name of selectionFormattingOwnerMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native selection-formatting capability ${name}`);
  for(const name of ["rich_language_version","list_numbering_version","text_language_version","image_link_version","details_version","mention_version","table_caption_version","page_break_version","bookmark_version"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 capability ${name}`);
  for(const name of ["inline_commands_v4_version","set_text_language","insert_mention","set_image_link"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 inline command ${name}`);
  for(const name of ["v4_block_fields_version","set_details_open","bookmark_index_json","structure_commands_v4_version"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 block-field or structure command ${name}`);
