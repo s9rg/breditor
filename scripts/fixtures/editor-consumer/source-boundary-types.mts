@@ -43,8 +43,10 @@ type SharedClose = Assert<Equal<SharedEditorSession["close"], () => Promise<void
 type LocalReactCheckpoint = Assert<Equal<BreditorEditorHandle["checkpointJson"], () => string | null>>;
 type LocalReactCrashOption = Assert<Equal<NonNullable<BreditorEditorProps["initialOptions"]>["crashRecovery"], CrashRecoveryOptions | undefined>>;
 type DocumentReactCrashOption = Assert<Equal<BreditorDocumentEditorProps["initialOptions"]["crashRecovery"], CrashRecoveryOptions | undefined>>;
-type LocalReactRecoveryHandle = Assert<Equal<ReturnType<BreditorEditorHandle["getEditor"]>, LocalEditor | RecoverableLocalEditor | null>>;
-type DocumentReactRecoveryHandle = Assert<Equal<ReturnType<BreditorDocumentEditorHandle["getEditor"]>, LocalDocumentEditor | RecoverableLocalDocumentEditor | null>>;
+type LocalReactEditorHandle = Assert<Equal<ReturnType<BreditorEditorHandle["getEditor"]>, LocalEditor | null>>;
+type DocumentReactEditorHandle = Assert<Equal<ReturnType<BreditorDocumentEditorHandle["getEditor"]>, LocalDocumentEditor | null>>;
+type LocalReactReady = Assert<Equal<NonNullable<BreditorEditorProps["onReady"]>, (editor: LocalEditor) => void>>;
+type DocumentReactReady = Assert<Equal<NonNullable<BreditorDocumentEditorProps["onReady"]>, (editor: LocalDocumentEditor) => void>>;
 type SharedReactCheckpoint = Assert<Equal<BreditorSharedEditorHandle["checkpointJson"], () => string | null>>;
 type SharedReactRecoveryRequired = Assert<Equal<{} extends Pick<BreditorSharedEditorProps, "onCloseError"> ? true : false, false>>;
 type StaticExport = Assert<Equal<typeof renderStaticDocument, (document: unknown, options?: StaticRenderOptions) => string>>;
