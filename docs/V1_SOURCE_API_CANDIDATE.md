@@ -1,5 +1,10 @@
 # V1 source API review inventory
 
+> **Frozen.** The routes below are the V1 public API. Their declaration shapes
+> are snapshotted in [`docs/api/`](api) and governed by the
+> [API change policy](API_CHANGE_POLICY.md). `npm run check:api` regenerates
+> and checks the snapshots together with the name inventories described here.
+
 The [installed source inventory](../scripts/fixtures/editor-consumer/source-boundary.json)
 records the `@breditor/browser` and `@breditor/editor` package routes, their
 declared resolution conditions, runtime export names, and TypeScript-only

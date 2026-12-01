@@ -692,6 +692,7 @@
         "imageLinkRenderAttributesV1",
         "isCanonicalLanguageTagV1",
         "isImageLinkHrefV1",
+        "languageTagDirectionV1",
         "resolveInlineFormatRenderAttributes"
       ],
       "typeOnly": [
@@ -706,7 +707,8 @@
         "InlineFormatRenderRecipe",
         "InlineFormatRenderSafeLanguageTagV1Policy",
         "InlineFormatRenderSafeRgb24V1Policy",
-        "InlineFormatRenderSafeTextSizeV1Policy"
+        "InlineFormatRenderSafeTextSizeV1Policy",
+        "LanguageTagDirectionV1"
       ]
     }
   },
@@ -765,6 +767,8 @@
         "filterSpecialCharacters",
         "floatingMenuDefaults",
         "focusedBlockAttribute",
+        "footnoteProfileBootstrapJsonV4",
+        "footnoteSchemaFingerprintV4",
         "initializeLocalRuntime",
         "inspectRichRaster",
         "invisibleGlyphs",
@@ -1310,6 +1314,7 @@
         "exportSharedGenerationAssetBackup",
         "floatingMenuDefaults",
         "focusedBlockAttribute",
+        "footnoteSharedProfileConfigurationV4",
         "hashSharedArchive",
         "imageNode",
         "initializeSharedReadOnly",
@@ -1434,6 +1439,7 @@
         "sharedBookmarkTarget",
         "sharedDetailsInterval",
         "sharedEmojiReplacement",
+        "sharedFootnoteToolbarControls",
         "sharedHandleBlock",
         "sharedImageLinkInput",
         "sharedImageResizeCommit",
@@ -2512,6 +2518,7 @@
         "renderStaticDocumentWithReport",
         "resolveTableGeometry",
         "staticCodeHighlightingStyles",
+        "staticFootnoteFormatV1",
         "staticImageUrl",
         "staticInlineCatalogV1",
         "staticInlineCatalogV4",

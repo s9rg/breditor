@@ -19,6 +19,9 @@ the default ABI 5 or the older document/session wire families.
 - **Source API and packaged modules.** Use the matching package entry points and
   peer versions documented in [Integrate Breditor](INTEGRATE_EDITOR.md). Installed
   consumer tests verify the corresponding JavaScript and TypeScript surfaces.
+  The V1 routes, names and declaration shapes are frozen in committed
+  snapshots; the [API change policy](API_CHANGE_POLICY.md) defines patch,
+  minor and major changes to them.
 - **Wasm ABI.** The default browser package pairs with the exact generated module
   and ABI specified by that release. The default ABI 5 module still exposes the
   explicit Session Checkpoint V1 factory for base documents. The [frozen
@@ -341,7 +344,8 @@ branch on `kind`, `code`, `reason`, or another documented discriminant instead.
 Object identity, property enumeration order, stack traces, and timing below a
 documented scheduling boundary are also not compatibility identifiers.
 
-Additive optional fields or exports may be introduced in a patch only when an
+For `0.1.x` only (V1 uses [the API change policy](API_CHANGE_POLICY.md), where
+any snapshot change is at least minor), additive optional fields or exports may be introduced in a patch only when an
 existing conforming consumer can safely ignore them. New editor capabilities
 that require a new mandatory option, union branch, wire meaning, or lifecycle
 obligation wait for `0.2.0`.

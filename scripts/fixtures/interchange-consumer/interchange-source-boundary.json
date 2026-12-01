@@ -10,28 +10,40 @@
         "emailHtmlLimits",
         "exportEmailHtml",
         "exportHtmlPage",
+        "htmlImportLimitBounds",
         "htmlPageMetadataLimits",
         "importHtmlPage",
         "interchangeContractV1",
-        "interchangeLimits"
+        "interchangeLimits",
+        "markdownContentsLimits"
       ],
       "typeOnly": [
         "ClipboardTransfer",
         "EmailHtmlOptions",
         "EmailHtmlPreset",
+        "HtmlImportLimitName",
+        "HtmlImportLimitOptions",
+        "HtmlImportLimits",
         "HtmlPageMetadata",
         "ImageSource",
         "ImportedAsset",
         "ImportedHtmlPage",
+        "InterchangeColorSyntax",
         "InterchangeErrorCode",
         "InterchangeImportOptions",
         "InterchangeLoss",
         "InterchangeLossCode",
         "InterchangeOptions",
         "InterchangeOwner",
+        "InterchangeResourceLimit",
         "InterchangeResult",
+        "InterchangeValueKind",
+        "InterchangeValuePolicy",
+        "MarkdownContentsOptions",
+        "MarkdownExportOptions",
         "ResolvedEmailPreset",
-        "RichInterchange"
+        "RichInterchange",
+        "TruncatingLimitLossCode"
       ]
     },
     "./docx": {
@@ -76,6 +88,7 @@
         "DocxImportLossCode",
         "DocxImportOptions",
         "DocxImportResult",
+        "InterchangeValuePolicy",
         "TrackedChangePolicy"
       ]
     },

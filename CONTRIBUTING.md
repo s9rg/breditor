@@ -39,6 +39,23 @@ empty architecture stubs would make this policy harder to audit, not easier.
   not panic or partially mutate state.
 - New dependencies require a concrete core need and a license review.
 
+## V1 source API snapshot
+
+The routes, export names and declaration shapes of `@breditor/browser`,
+`@breditor/editor` and `@breditor/interchange` are frozen in
+[`docs/api/`](docs/api). Check them with:
+
+```sh
+node scripts/build-collaboration-runtime.mjs   # once: the editor declarations need its Wasm types
+npm run check:api
+```
+
+A difference is an API change. Classify it under the
+[API change policy](docs/API_CHANGE_POLICY.md), regenerate with
+`node scripts/check-api-snapshot.mjs --update` and commit the regenerated
+snapshots and inventories with the code. PR CI does not run this check, so run
+it locally whenever you change one of those packages.
+
 ## WebAssembly API declaration
 
 The reviewed public TypeScript declaration for the Rust WebAssembly boundary
@@ -164,8 +181,8 @@ small additions, or a `Cargo.lock` left stale by a manifest change. To
 reproduce a failure locally, run the same commands. Each job's steps in
 `pr-checks.yml` list them in order.
 
-PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the
-Playwright browser matrices, the clean-consumer package smoke test, the
+PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the V1 source
+API snapshot (`npm run check:api`), the Playwright browser matrices, the clean-consumer package smoke test, the
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
 the readiness contracts. Run those locally as listed above. The manual
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
