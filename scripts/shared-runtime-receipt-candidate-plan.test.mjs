@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
+import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {sharedRuntimeBuildReport} from "./candidate-release/shared-runtime-evidence.mjs";
 
 test("each candidate profile retains a fresh, source-bound shared runtime receipt",()=>{
@@ -9,6 +10,17 @@ test("each candidate profile retains a fresh, source-bound shared runtime receip
   assert.deepEqual(artifacts.filter(artifact=>artifact.path===sharedRuntimeBuildReport),[
    {path:sharedRuntimeBuildReport,fresh:true,retain:true},
   ],profile);
+ }
+});
+
+test("the selected-delivery shard binds installed review checks to the shared runtime build",()=>{
+ const {checks}=candidateShardPlan(candidateReleasePlan({profile:"full"}),"selected-delivery");
+ const build=checks.findIndex(check=>check.id==="paired-shared-runtime");
+ assert.ok(build>=0);
+ for(const id of ["installed-local-review-delivery","installed-local-review-restore"]){
+  const index=checks.findIndex(check=>check.id===id);
+  assert.ok(index>build,id);
+  assert.equal(checks[index].requiresSharedRuntime,true,id);
  }
 });
 
