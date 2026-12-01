@@ -17,8 +17,14 @@ its durable formats and Wasm transport.
     on a `<table>` (it is inherited by the caption and matches Breditor's
     layout); any other side on the table now reports it, as on the caption.
   - DOCX import keeps a `Caption`-style paragraph directly after a table that has
-    no caption as that table's caption, instead of a separate paragraph. A
-    caption before a table, or between two tables, still belongs to the next table.
+    no caption as that table's caption, instead of a separate paragraph, when it
+    ends its container or a paragraph with text follows it. A caption before a
+    table, or between two tables, still belongs to the next table; one followed by
+    an image, a page break or an empty paragraph stays a paragraph. Back-to-back
+    tables captioned below still give each caption to the next table.
+  - DOCX export keeps a captioned image's paragraph even when the image has no
+    bytes and no alternative text, so its caption is not read as the caption of
+    a table before it.
 
 - Add an opt-in, validated **font, size and color policy**
   (`breditor/standard-inline-value-policy` version 1) for the standard inline

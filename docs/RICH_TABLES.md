@@ -316,8 +316,18 @@ read, searched and copied.
 | HTML any other `caption-side` (`top`, …) on the `<caption>` or `<table>` | the table's caption, shown below | `unsupported-style` (unchanged for the caption; now also on the table) |
 | HTML `<figure><table>…</table><figcaption>` | the table's caption, exact | none (unchanged) |
 | DOCX `Caption`-style paragraph directly before a table (Word's default, "above") | the table's caption, shown below | none (unchanged; the DOCX export's own form) |
-| DOCX `Caption`-style paragraph directly after a table without one (Word's "below") | the table's caption, exact | none. Before this change it stayed a paragraph after the table. |
+| DOCX `Caption`-style paragraph directly after a table without one (Word's "below"), when it ends its container or a paragraph with text follows it | the table's caption, exact | none. Before this change it stayed a paragraph after the table. |
+| DOCX `Caption` paragraph after a table and followed by an image, a page break, an empty spacer paragraph or any non-paragraph block | a paragraph, as before (it may be the caption "above" what follows) | none |
 | DOCX `Caption` paragraph between two tables | the **next** table's caption, as before | none |
+
+DOCX has no caption side: a `Caption` paragraph is matched to a table by
+position only, so the "below" rule is deliberately narrow. Its known limit is a
+document that captions **every** table below and puts tables back to back
+(table A, "Table 1", table B, "Table 2"): "Table 1" goes to B, the next table,
+and "Table 2" stays a paragraph, because the same sequence is also a document
+that captions tables above. The DOCX export keeps an image's paragraph (empty
+when the image has no bytes and no alternative text) whenever the image has a
+caption, so that caption never directly follows a preceding table.
 | Markdown | GFM has no caption: a captioned table is the safe HTML table (`markdown-feature`), which re-imports as above | — |
 
 V1–V3 owners keep the original conversions (HTML caption text becomes flow before

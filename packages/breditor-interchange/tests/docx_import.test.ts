@@ -232,6 +232,29 @@ describe("DOCX import table caption placement",()=>{
     // A table holds one caption: a second Caption paragraph below it stays flow.
     expect(outline(rootOf(await load(cap("Above")+tbl("A")+cap("Second"))))).toEqual([["table","A","Above"],["paragraph","Second"]]);
   });
+  it("never takes a caption below a table when it may label what follows",async()=>{
+    // Caption above an image right after an uncaptioned table.
+    const figure=await importDocx(stagingOwner().owner,docx({body:tbl("A")+cap("Figure 1")+para(imageRun("rIdA","pic")),styles,rels:[["rIdA","image","media/a.png"]],media:{"a.png":PNG}}),{image:()=>({asset:"a",generation:"1"})});
+    expect(outline(rootOf(figure)).slice(0,2)).toEqual([["table","A",null],["paragraph","Figure 1"]]);
+    expect(rootOf(figure).children[2].type).toBe("breditor/image");
+    // Caption above a table, separated by an empty spacer or a page break: the next table's caption
+    // is not stolen by the previous one (it stays flow, as before this rule).
+    for(const between of [para(""),para('<w:r><w:br w:type="page"/></w:r>')]){
+      const blocks=outline(rootOf(await load(tbl("A")+cap("Table 2")+between+tbl("B"))));
+      expect(blocks[0]).toEqual(["table","A",null]);expect(blocks[1]).toEqual(["paragraph","Table 2"]);expect(blocks.at(-1)).toEqual(["table","B",null]);
+    }
+    // At the end of the body, a caption below the last table is taken.
+    expect(outline(rootOf(await load(tbl("A")+cap("End"))))).toEqual([["table","A","End"]]);
+  });
+  it("round trips an uncaptioned table followed by a captioned image whose bytes are missing",async()=>{
+    ids=0;
+    const source=doc(el("table",{"table-id":"t",columns:[{id:"c1",width:120}],merges:[],"retracted-merges":[]},[el("table-row",{"row-id":"r1"},[cell("c1",false,p(t("A")))])]),
+      el("image",{"image-id":"i1","asset-id":"a","asset-generation":"1","alt-text":"",decorative:true},[p(t("Image caption"))]));
+    const exported=exportDocx(source,{image:()=>undefined});if(!exported.ok)throw Error(exported.error);
+    const blocks=outline(rootOf(await importDocx(stagingOwner().owner,exported.value)));
+    expect(blocks[0]).toEqual(["table","A",null]);
+    expect(blocks.some((b:unknown[])=>b[0]==="paragraph"&&b[1]==="Image caption")).toBe(true);
+  });
   it("keeps the original flow paragraph for owners without table captions",async()=>{
     expect(outline(rootOf(await load(tbl("A")+cap("Below"),false)))).toEqual([["table","A",null],["paragraph","Below"]]);
   });
