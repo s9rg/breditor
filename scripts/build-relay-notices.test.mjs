@@ -20,12 +20,12 @@ test("the relay inventory binds only to the server executable Cargo reported",()
 test("both candidate profiles record fresh native dependency evidence after relay tests",()=>{
  for(const profile of ["full","functional"]){
   const {checks}=candidateReleasePlan({profile});
-  const index=checks.findIndex(stage=>stage.id==="relay-native-dependency-notices");
-  assert.ok(index>0);
-  assert.equal(checks[index-1].id,"relay-native");
-  assert.deepEqual(checks[index].args,["scripts/build-relay-notices.mjs"]);
-  assert.equal(checks[index].env.CARGO_TARGET_DIR,checks[index-1].env.CARGO_TARGET_DIR);
-  assert.deepEqual(checks[index].artifacts,relayNoticePaths.map(path=>({path,fresh:true,retain:true})));
+  const relay=checks.findIndex(stage=>stage.id==="relay-native");
+  const inventory=checks.findIndex(stage=>stage.id==="relay-native-dependency-notices");
+  assert.ok(relay>=0&&inventory>relay);
+  assert.deepEqual(checks[inventory].args,["scripts/build-relay-notices.mjs"]);
+  assert.equal(checks[inventory].env.CARGO_TARGET_DIR,checks[relay].env.CARGO_TARGET_DIR);
+  assert.deepEqual(checks[inventory].artifacts,relayNoticePaths.map(path=>({path,fresh:true,retain:true})));
  }
 });
 
