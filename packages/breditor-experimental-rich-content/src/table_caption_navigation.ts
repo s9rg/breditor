@@ -1,7 +1,8 @@
 // Rich V4 table captions: deterministic arrow-key boundaries around a caption.
 // HTML requires <caption> as a table's first child, but the caption is laid out (and stored)
 // after the rows. Native caret movement follows DOM order differently in each engine, so the
-// four caption boundaries are owned here; every other arrow key keeps native behaviour.
+// four caption boundaries are owned here; every other arrow key keeps native behaviour. Vertical
+// results are candidates that the coordinator applies only after the native move left the block.
 import type {RichCommand} from "./core.js";
 import {id,property,text,type ElementNode,type RichPresentationModel} from "./model.js";
 import {tableCaptionOf} from "./table_caption.js";
@@ -9,15 +10,12 @@ import {tableCaptionOf} from "./table_caption.js";
 type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
 const caret=(block:string,offset:number,affinity:"before"|"after"="after"):RichCommand=>{const point={block,offset:String(offset),affinity};return {kind:"setSelection",selection:{kind:"text",anchor:point,focus:{...point}}};};
 const blocks=(root:Element):HTMLElement[]=>[...root.querySelectorAll<HTMLElement>("[data-rich-text]")];
-/** Whether the native caret sits on the first or last rendered line of `block`. */
-export function onEdgeLine(block:HTMLElement,edge:"first"|"last",offset:number,length:number):boolean{
- if(length===0)return true;
- const native=block.ownerDocument.getSelection();if(!native||native.rangeCount!==1)return edge==="first"?offset===0:offset===length;
- const range=native.getRangeAt(0),rects=range.getClientRects(),rect=rects[rects.length-1]??range.getBoundingClientRect();
- if(!rect||rect.height===0)return edge==="first"?offset===0:offset===length;
- const outer=block.getBoundingClientRect();
- return edge==="first"?rect.top-outer.top<rect.height*0.75:outer.bottom-rect.bottom<rect.height*0.75;
-}
+/**
+ * Up/Down boundaries are not measured here. A collapsed DOM range at a soft-wrap point reports the
+ * wrong line in every engine, so callers let the native Up/Down run and use these commands only
+ * when that move left the text block or did not move (`probeVerticalMove`/`crossedBlock` in
+ * atom_arrow_navigation.ts). Vertical keys therefore always return their candidate commands.
+ */
 /** The table element rendering `table` (block identity), if visible. */
 function tableElement(surface:HTMLElement,table:ElementNode):HTMLTableElement|undefined{
  return [...surface.querySelectorAll<HTMLTableElement>("table[data-rich-table]")].find(element=>element.dataset["richBlock"]===id(table));
@@ -45,11 +43,11 @@ export function captionArrowCommands(surface:HTMLElement,model:RichPresentationM
  // 1. Inside a caption.
  if(parent?.type==="breditor/table"&&tableCaptionOf(parent)===node){
   const table=tableElement(surface,parent);if(!table)return null;
-  if(key==="ArrowUp"&&onEdgeLine(element,"first",offset,length)||key==="ArrowLeft"&&offset===0){
+  if(key==="ArrowUp"||key==="ArrowLeft"&&offset===0){
    const target=lastRowBlock(table,key==="ArrowUp"?"first":"last"),targetId=target?.dataset["richText"],targetNode=targetId?model.nodes.get(targetId):undefined;
    return targetId&&targetNode?[caret(targetId,text(targetNode).length,"before")]:null;
   }
-  if(key==="ArrowDown"&&onEdgeLine(element,"last",offset,length)||key==="ArrowRight"&&offset===length)
+  if(key==="ArrowDown"||key==="ArrowRight"&&offset===length)
    return [caret(block,length,"before"),{kind:"navigateFlow",data:{movement:"after"}}];
   return null;
  }
@@ -59,11 +57,11 @@ export function captionArrowCommands(surface:HTMLElement,model:RichPresentationM
   const body=table.tBodies[0],lastRow=body?.rows[body.rows.length-1];
   if(cell.parentElement!==lastRow||blocks(cell).at(-1)!==element)return null;
   const tableNode=model.nodes.get(table.dataset["richBlock"]??""),caption=tableNode?tableCaptionOf(tableNode):undefined;if(!caption)return null;
-  if(key==="ArrowDown"&&onEdgeLine(element,"last",offset,length)||key==="ArrowRight"&&offset===length&&lastRow?.cells[lastRow.cells.length-1]===cell)return [caret(id(caption),0)];
+  if(key==="ArrowDown"||key==="ArrowRight"&&offset===length&&lastRow?.cells[lastRow.cells.length-1]===cell)return [caret(id(caption),0)];
   return null;
  }
  // 3. Directly after a captioned table.
- if(key==="ArrowUp"&&onEdgeLine(element,"first",offset,length)||key==="ArrowLeft"&&offset===0){
+ if(key==="ArrowUp"||key==="ArrowLeft"&&offset===0){
   const container=parent??model.root,index=container.children.findIndex(child=>child.kind==="element"&&property(child,"block-id")===block),previous=index>0?container.children[index-1]:undefined;
   const caption=previous?.kind==="element"&&previous.type==="breditor/table"?tableCaptionOf(previous):undefined;
   if(caption&&tableElement(surface,previous as ElementNode))return [caret(id(caption),text(caption).length,"before")];

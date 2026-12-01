@@ -23,7 +23,7 @@ import {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,t
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
-import {atomArrowCommands} from "./atom_arrow_navigation.js";
+import {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
@@ -122,7 +122,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly toolbar:HTMLDivElement;
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
- #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#controls:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
+ #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<BorrowedControl<ToolbarControl<P>,ActionContext<P>>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
  #general=false;
@@ -258,7 +258,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();render(this.surface,this.#model,this.#renderOptions());restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
  #sync():void {
-  if(this.#composition||this.#busy||this.#logicalSelection)return;
+  if(this.#composition||this.#busy||this.#logicalSelection||this.#vertical)return;
   // Rendering while a host control owns focus can leave a collapsed browser
   // range in this surface. It is not an intentional editor selection change.
   const active=this.surface.ownerDocument.activeElement;
@@ -556,7 +556,29 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#attempt(()=>{this.execute({kind:"setSelection",selection:guard.selection});this.status.textContent=this.#ui.text("footnoteSelected",{number:String(guard.reference.number)});});
   return true;
  }
+ /** Run a routed arrow plan now and announce a newly selected atom. */
+ #applyArrowPlan(plan:Pick<AtomArrowPlan,"commands">):void{
+  for(const command of plan.commands)this.execute(command);
+  const announcement=selectedAtomAnnouncement(this.#model,this.#ui);if(announcement)this.status.textContent=announcement;
+ }
+ /** Let the native Up/Down run; apply `plan` afterwards only if the caret left its text block or stayed put. */
+ #deferVertical(plan:AtomArrowPlan):void{
+  if(!plan.probe)return;
+  const view=this.surface.ownerDocument.defaultView!,timer=view.setTimeout(()=>this.#settleVertical(),0);
+  this.#vertical={plan,revision:this.#model.view.revision,timer};
+ }
+ #settleVertical():void{
+  const pending=this.#vertical;if(!pending)return;this.#vertical=undefined;
+  this.surface.ownerDocument.defaultView?.clearTimeout(pending.timer);
+  if(this.#disposed||this.#busy||this.#composition)return;
+  this.#attempt(()=>{
+   if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);
+   else this.#sync();
+  });
+ }
  #key(event:KeyboardEvent):void {
+  // A later key first settles a vertical move that is still waiting for its native default.
+  this.#settleVertical();
   if(!this.#composition&&!event.isComposing&&this.#footnoteKey(event))return;
   // A toolbar control that claims Shift+V keeps it; otherwise the chord arms the one-shot plain-text escape.
   if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#model.view.revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});}
@@ -586,15 +608,22 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // V4 table captions: <caption> is first in the DOM but laid out after the rows, so the
   // editor owns the arrow keys at the four caption boundaries (see table_caption_navigation.ts).
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&this.#options.core.supportsTableCaptions?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=captionArrowCommands(this.surface,this.#model,event.key as "ArrowUp");if(commands){event.preventDefault();for(const command of commands)this.execute(command);}});
-   if(event.defaultPrevented)return;
+   let deferred=false;
+   this.#attempt(()=>{this.#sync();const commands=captionArrowCommands(this.surface,this.#model,event.key as "ArrowUp");if(!commands)return;
+    const probe=event.key==="ArrowUp"||event.key==="ArrowDown"?caretProbe(this.surface,this.#model):null;
+    if(probe){this.#deferVertical({commands,probe});deferred=true;return;}
+    event.preventDefault();for(const command of commands)this.execute(command);});
+   if(deferred||event.defaultPrevented)return;
   }
   // Atom blocks: a selected atom leaves through native flow navigation, and a text edge next to
   // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
   // which skips non-editable atoms and has no range to move from a node selection.
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
-   this.#attempt(()=>{this.#sync();const commands=atomArrowCommands(this.surface,this.#model,event.key as "ArrowUp");if(commands){event.preventDefault();for(const command of commands)this.execute(command);}});
-   if(event.defaultPrevented)return;
+   let deferred=false;
+   this.#attempt(()=>{this.#sync();const plan=atomArrowPlan(this.surface,this.#model,event.key as "ArrowUp");if(!plan)return;
+    if(plan.probe){this.#deferVertical(plan);deferred=true;return;}
+    event.preventDefault();this.#applyArrowPlan(plan);});
+   if(deferred||event.defaultPrevented)return;
   }
   const alignment=blockLayoutShortcut(event);
   if(alignment&&this.#options.core.supportsBlockLayout?.()===true){
@@ -811,7 +840,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */
