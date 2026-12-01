@@ -295,7 +295,7 @@ mod tests {
         }
         assert!(!denials.admit("late", 59_999));
         assert!(denials.admit("late", 60_000));
-        assert!(denials.last.lock().map_or(0, |last| last.len()) == 1);
+        assert_eq!(denials.last.lock().map_or(0, |last| last.len()), 1);
     }
     #[test]
     fn caller_influenced_values_are_bounded() {
