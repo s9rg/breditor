@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix the reference document server's version restore recording `failed` when
+  the room transaction failed *after* the restore began (a panic on the
+  transaction thread, or a custody check after it), although the restore may
+  already be durable. Such restores now answer `503 outcome_uncertain`, notify
+  connected clients to resync, and write an `uncertain` terminal audit record
+  (never a second one when the terminal record was already written). `failed`
+  now always means nothing was applied.
+
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
   (for example Enter in a quoted paragraph, a list or task split, or a rule
