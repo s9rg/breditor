@@ -13,6 +13,12 @@ its durable formats and Wasm transport.
   connected clients to resync, and write an `uncertain` terminal audit record
   (never a second one when the terminal record was already written). `failed`
   now always means nothing was applied.
+- Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
+  caption boundaries are now read logically (ArrowLeft moves forward in an RTL
+  block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
+  arrow keys at caption boundaries the same way as `RichDomEditor`; before, the
+  native caret decided, which follows `<caption>`'s DOM position, not where it
+  is laid out.
 
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it

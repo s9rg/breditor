@@ -1339,7 +1339,7 @@ drafts in `insertTable`, table/cell presentation and accessible resize handles.
   strict malformed records, read-only and stale intent.
 - TypeScript: rich-content `tests/table_caption.test.ts` (live `<caption>` render,
   native caret mapping, toolbar control and owner binding, Enter/Backspace/Delete,
-  the offset-based Left/Right caption boundaries,
+  the offset-based Left/Right caption boundaries, mirrored in right-to-left blocks,
   insertion position, disabled flow controls, block moves, factory boundary),
   editor `tests/static_table_caption.test.ts` (static output, hidden tables,
   rejection, live parity), interchange `tests/table_caption.test.ts` (per-profile
