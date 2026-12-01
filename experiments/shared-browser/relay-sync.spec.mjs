@@ -15,12 +15,21 @@ test("packaged sync persists credentials separately and automatically recovers o
  await page.evaluate(async()=>{const {a,b}=window.relayAppFixture.peers;a.core.dispatch({commands:[{kind:"insert_text",data:{block:"p",offset:0,text:"After restart "}}]});b.core.dispatch({commands:[{kind:"resize_image",data:{block:"image-block",size:[320,180]}}]});await Promise.all([a.session.flush(),b.session.flush()]);});
  const address=await relay.online();expect(address).toBe(relay.url);
  await expect.poll(()=>page.evaluate(()=>Object.values(window.relayAppFixture.peers).every(p=>p.sync.state().status==="ready"))).toBe(true);
- const before=await page.evaluate(async()=>{const app=window.relayAppFixture,{a,b}=app.peers;await Promise.all([a.sync.flush(),b.sync.flush()]);const result={document:a.core.documentJson(),same:a.core.documentJson()===b.core.documentJson(),history:[a.core.view().undoDepth,b.core.view().undoDepth],errors:app.errors.filter(e=>!["connection_lost","connection_timeout"].includes(e))};await app.close("a");await app.close("b");return result;});
- expect(before.same).toBe(true);expect(before.history).toEqual([2,2]);expect(before.errors).toEqual([]);
+ await page.evaluate(async()=>{const {a,b}=window.relayAppFixture.peers;await Promise.all([a.sync.flush(),b.sync.flush()]);});
+ // Each flush acknowledges that writer's own edits. Let both peers finish applying the remote edits before closing their journals.
+ await expect.poll(()=>page.evaluate(()=>{const {a,b}=window.relayAppFixture.peers;return a.core.documentJson()===b.core.documentJson();})).toBe(true);
+ const before=await page.evaluate(async()=>{const app=window.relayAppFixture,{a,b}=app.peers;const result={document:a.core.documentJson(),history:[a.core.view().undoDepth,b.core.view().undoDepth],errors:app.errors.filter(e=>!["connection_lost","connection_timeout"].includes(e))};await app.close("a");await app.close("b");return result;});
+ expect(before.history).toEqual([2,2]);expect(before.errors).toEqual([]);
+ expect(before.document).toContain("After restart ");
  await page.reload();await expect(page.locator("#status")).toHaveText("Ready");await pageTools(page,false);
  const recovered=await page.evaluate(async()=>{const app=window.relayAppFixture,a=await app.open("a",{create:false,mount:"#a"}),b=await app.open("b",{create:false,mount:"#b"});const same=a.core.documentJson()===b.core.documentJson(),before=a.core.documentJson();a.core.undo();const undone=a.core.documentJson();await a.sync.flush();a.core.redo();await a.sync.flush();return{recovered:[a.session.recovered,b.session.recovered],same,before,undone,after:a.core.documentJson(),history:a.core.view().undoDepth,states:[a.sync.state(),b.sync.state()]};});
  expect(recovered.recovered).toEqual([true,true]);expect(recovered.same).toBe(true);expect(recovered.before).toBe(before.document);expect(recovered.after).toBe(before.document);expect(recovered.undone).not.toContain("After restart ");expect(recovered.undone).toContain("Offline caption ");expect(recovered.history).toBe(2);
- for(const pane of["#a","#b"]){await expect(page.locator(`${pane} img`)).toHaveAttribute("alt","Packaged shared image");}
+ for(const pane of["#a","#b"]){
+  const image=page.locator(`${pane} img`);
+  await expect(image).toHaveAttribute("alt","Packaged shared image");
+  await expect(image).toHaveAttribute("width","320");
+  await expect(image).toHaveAttribute("height","180");
+ }
 });
 
 test("disconnect cancels a held remote publication and reconnect later admits the latest server state without losing the local caret",async({page})=>{
