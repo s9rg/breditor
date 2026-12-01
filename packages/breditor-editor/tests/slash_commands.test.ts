@@ -184,25 +184,41 @@ describe("slash-command session",()=>{
 });
 
 describe("slash menu keyboard accessibility and request tokens",()=>{
- it("wraps arrows, supports Home/End, accepts with Tab and announces counts",()=>{
+ it("wraps arrows, leaves Home/End to the editor, accepts with Tab and announces counts",()=>{
   const t=setup();type(t.dom,"/h");
   const status=menu().querySelector("[role=status]")!;expect(status.getAttribute("aria-live")).toBe("polite");expect(status.textContent).toBe("4 commands available");
   const active=()=>t.dom.surface.getAttribute("aria-activedescendant"),option=(index:number)=>menu().querySelectorAll("[role=option]")[index]!;
   expect(key(t.dom,"ArrowUp").defaultPrevented).toBe(true);expect(active()).toBe(option(3).id);
   expect(key(t.dom,"ArrowDown").defaultPrevented).toBe(true);expect(active()).toBe(option(0).id);
-  expect(key(t.dom,"End").defaultPrevented).toBe(true);expect(t.slash.state().active).toBe(3);expect(option(3).getAttribute("aria-selected")).toBe("true");
-  expect(key(t.dom,"Home").defaultPrevented).toBe(true);expect(t.slash.state().active).toBe(0);expect(active()).toBe(option(0).id);
+  // Home/End are never captured, whether options are shown, loading or empty: they move the caret.
+  expect(key(t.dom,"End").defaultPrevented).toBe(false);expect(key(t.dom,"Home").defaultPrevented).toBe(false);expect(t.slash.state().active).toBe(0);expect(active()).toBe(option(0).id);
   key(t.dom,"ArrowDown");expect(key(t.dom,"Tab").defaultPrevented).toBe(true);
   expect(t.log.at(-1)).toMatchObject({kind:"setHeading",block:"a",level:2});expect(t.slash.state().open).toBe(false);expect(t.dom.surface.hasAttribute("aria-expanded")).toBe(false);
  });
- it("ignores a slow request resolving after a newer one and never shows old options while loading",async()=>{
+ it("ignores a slow request resolving after a newer one and keeps the old options listed while loading",async()=>{
   const all=createRichSlashCommands(defaultToolbar),calls:{query:string;token:number;resolve:(items:readonly RichSlashItem[])=>void}[]=[];
   const t=setup("",{items:(query,request)=>new Promise(resolve=>{calls.push({query,token:request.token,resolve});})});
   type(t.dom,"/h");calls[1]!.resolve(filterRichSlashItems(all,"h"));await Promise.resolve();await Promise.resolve();
   expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3","Text"]);
-  type(t.dom,"e");expect(t.slash.state()).toMatchObject({loading:true,items:[]});expect(menu().querySelectorAll("[role=option]")).toHaveLength(0);
+  type(t.dom,"e");expect(t.slash.state().loading).toBe(true);expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3","Text"]);
+  expect(menu().querySelectorAll("[role=option]")).toHaveLength(4);expect(key(t.dom,"Home").defaultPrevented).toBe(false);expect(key(t.dom,"Enter").defaultPrevented).toBe(false);
   type(t.dom,"a");expect(calls.map(call=>call.query)).toEqual(["","h","he","hea"]);expect(calls[3]!.token).toBeGreaterThan(calls[2]!.token);
   calls[3]!.resolve(filterRichSlashItems(all,"hea"));calls[2]!.resolve(all);await Promise.resolve();await Promise.resolve();
   expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3"]);
+ });
+ it("re-requests when a current result answers a query the newest Rust view no longer has",async()=>{
+  const all=createRichSlashCommands(defaultToolbar),calls:{query:string;signal:AbortSignal;resolve:(items:readonly RichSlashItem[])=>void}[]=[];
+  const t=setup("",{items:(query,request)=>new Promise(resolve=>{calls.push({query,signal:request.signal,resolve});})});
+  type(t.dom,"/he");expect(calls.map(call=>call.query)).toEqual(["","h","he"]);
+  // The owner's caret moves back inside the trigger without a publication having reached the menu yet
+  // (for example a native change still on its way to the coordinator): the "he" request is still current.
+  t.select(caret("a",2));expect(calls[2]!.signal.aborted).toBe(false);
+  calls[2]!.resolve(filterRichSlashItems(all,"he"));await Promise.resolve();await Promise.resolve();
+  // The "he" result is dropped, a fresh request asks for the query the newest view has, and loading continues.
+  expect(calls.map(call=>call.query)).toEqual(["","h","he","h"]);expect(calls[2]!.signal.aborted).toBe(true);
+  expect(t.slash.state()).toMatchObject({open:true,query:"h",loading:true,items:[]});
+  calls[3]!.resolve(filterRichSlashItems(all,"h"));await Promise.resolve();await Promise.resolve();
+  expect(t.slash.state()).toMatchObject({query:"h",loading:false,active:0});expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3","Text"]);
+  expect(t.onError).not.toHaveBeenCalled();
  });
 });

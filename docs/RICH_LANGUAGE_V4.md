@@ -975,7 +975,7 @@ session:
   [SLASH_COMMANDS.md](SLASH_COMMANDS.md#async-item-providers));
 - renders an accessible listbox outside the surface (`aria-controls`,
   `aria-expanded`, `aria-activedescendant`, live status) and never takes focus;
-  ArrowUp/ArrowDown wrap, Home/End pick the first/last option, Enter/Tab accept
+  ArrowUp/ArrowDown wrap, Enter/Tab accept, Home/End keep moving the caret,
   and Escape closes keeping the typed text;
 - on choose runs exactly one `insertMention` replacing the typed trigger.
 
