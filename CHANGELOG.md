@@ -6,6 +6,25 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add **identity adapters** to the opt-in reference document server
+  (`experiments/relay`, feature `server`): an `IdentityAdapter` trait turns a
+  request's credentials into an `AuthenticatedPrincipal` (stable subject,
+  issuer, optional display name) with typed `IdentityError`s that map to a
+  non-detailed `401 unauthenticated` or `503 identity_unavailable`. The static
+  `breditor/relay-auth` accounts now implement it with unchanged behavior.
+  `DocumentServer::open_with_identity` serves REST, room sockets and assets
+  through a host adapter such as the new reference `OidcJwtAdapter` (RS256 and
+  ES256 only; `alg: none`, HMAC and algorithm/key confusion refused; `iss`,
+  `aud`, `exp`/`nbf`/`iat` with bounded skew on an injected clock; keys by
+  `kid` from a host JWKS via `StaticJwks` or `CachedJwks` with bounded
+  refresh; never a network fetch by the relay). A host `RevocationCheck` (by
+  subject, `jti` or `sid`; `RevocationList` reference) runs on every request
+  and socket message; `DocumentServer::revocations_changed()` closes revoked
+  live sockets at once, and otherwise they close within the recheck interval
+  (default 5 s). Revoked restore attempts are audited. Adds the optional `ring`
+  dependency (server feature only). See
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md).
+
 - **Arrow keys around atom blocks** (`@breditor/experimental-rich-content` and
   the shared `@breditor/collaboration` DOM editor, structural rich languages
   with flow navigation): plain arrow keys now move out of a selected image,

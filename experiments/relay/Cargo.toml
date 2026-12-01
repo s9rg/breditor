@@ -24,6 +24,9 @@ thiserror = "=2.0.20"
 getrandom = "=0.4.3"
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "ws", "tokio"], optional = true }
+# Server-only JWS signature verification (RS256/ES256) for the reference OIDC/JWT identity adapter.
+# Apache-2.0 AND ISC; see docs/IDENTITY_ADAPTERS.md for the dependency rationale.
+ring = { version = "=0.17.14", default-features = false, features = ["alloc"], optional = true }
 tokio = { version = "=1.53.3", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "process", "io-util"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -35,7 +38,7 @@ tokio-tungstenite = "=0.29.0"
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 
 [features]
-server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit"]
+server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:ring"]
 
 [[bin]]
 name = "breditor-collab-relay"
