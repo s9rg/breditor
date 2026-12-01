@@ -1,4 +1,7 @@
 import {test,expect} from "@playwright/test";
+import {retainRichStartupFailures} from "./rich-startup-diagnostics.mjs";
+retainRichStartupFailures(test);
+
 const modes=[{name:"durableSdk",path:"/shared-session.html?history=typing",language:1},{name:"sharedV2",path:"/shared-structural.html?history=typing",language:2}];
 const paragraph=page=>page.locator('#a [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");await page.evaluate(()=>{window.typingDiagnostic=[];const t=window.sharedV2??window.durableSdk;if(!t)return;const core=t.a.core;for(const name of ["typeUser","deleteUserRange","closeTypingGroup","select"]){const method=core[name].bind(core);core[name]=(...args)=>{const entry={method:name,args,start:performance.now(),before:core.view().revision};window.typingDiagnostic.push(entry);try{return method(...args);}finally{entry.end=performance.now();entry.after=core.view().revision;entry.depth=core.view().undoDepth;}};}});}
