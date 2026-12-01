@@ -395,7 +395,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Seitenumbruch",
  printPreviewLabel:"Druckvorschau: Seitengrenzen sind ungefähr",
- footnotesLabel:"Fußnoten",footnoteReferenceLabel:"Fußnote {number}",footnoteBackLabel:"Zurück zum Verweis {number}",footnoteSelected:"Fußnote {number} ausgewählt; erneut drücken, um sie zu löschen",footnoteDeleted:"Fußnote {number} gelöscht",footnotesDeleted:"Fußnoten gelöscht: {count}",
+ footnotesLabel:"Fußnoten",footnoteReferenceLabel:"Fußnote {number}",footnoteBackLabel:"Zurück zum Verweis {number}",atomSelectedImage:"Bild ausgewählt",atomSelectedImageAlt:"Bild ausgewählt: {alt}",atomSelectedRule:"Horizontale Linie ausgewählt",atomSelectedPageBreak:"Seitenumbruch ausgewählt",atomSelectedTable:"Tabelle ausgewählt",footnoteSelected:"Fußnote {number} ausgewählt; erneut drücken, um sie zu löschen",footnoteDeleted:"Fußnote {number} gelöscht",footnotesDeleted:"Fußnoten gelöscht: {count}",
  tableScrollRegion:"Tabelle {number}",
  tableScrollLeft:"Tabelle {number} nach links scrollen",
  tableScrollRight:"Tabelle {number} nach rechts scrollen",
