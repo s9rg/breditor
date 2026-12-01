@@ -5149,6 +5149,7 @@ function isEngineCommand(value: unknown): value is EngineCommand;
 ### isEngineCommandRequest
 
 ```ts
+/** @deprecated */
 function isEngineCommandRequest(request: EditorCommandRequest): request is EngineCommandRequest;
 ```
 
@@ -5364,37 +5365,37 @@ function withToolbarLayout(manifest: unknown, layout: unknown): ToolbarManifest;
 
 Not importable, but part of an exported shape: changing them changes the public API.
 
-### AdapterState (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### AdapterState
 
 ```ts
 type AdapterState = "live" | "composition" | "executing" | "readingActionState" | "readingCheckpoint" | "readingContent" | "reconcile" | "faulted" | "disposed";
 ```
 
-### AnyCompositionToken (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### AnyCompositionToken
 
 ```ts
 type AnyCompositionToken = CompositionDeliveryToken | FlatListCompositionDeliveryToken | NestedListCompositionDeliveryToken;
 ```
 
-### AnyRangeSelection (packages/breditor-browser/dist/dom_selection.d.ts)
+### AnyRangeSelection
 
 ```ts
 type AnyRangeSelection = BaseRangeSelection | FlatListRangeSelection | NestedListRangeSelection;
 ```
 
-### BROWSER_PRESENTATION_IDENTITY_BRAND (packages/breditor-browser/dist/compiled_browser_presentation.d.ts)
+### BROWSER_PRESENTATION_IDENTITY_BRAND
 
 ```ts
 const BROWSER_PRESENTATION_IDENTITY_BRAND: unique symbol;
 ```
 
-### BootstrapProjection (packages/breditor-browser/dist/wasm_engine_bootstrap.d.ts)
+### BootstrapProjection
 
 ```ts
 type BootstrapProjection = BaseDocumentProjection | FlatListDocumentProjection | NestedListDocumentProjection;
 ```
 
-### BreditorFlatListBrowserEditorOptions (packages/breditor-browser/dist/browser_editor.d.ts)
+### BreditorFlatListBrowserEditorOptions
 
 ```ts
 type BreditorFlatListBrowserEditorOptions = Omit<BrowserEditorCommonOptions, "semanticProfile"> & Readonly<{
@@ -5402,7 +5403,7 @@ type BreditorFlatListBrowserEditorOptions = Omit<BrowserEditorCommonOptions, "se
 }> & BrowserEditorStartupSource;
 ```
 
-### BreditorFlatListCommandQueue (packages/breditor-browser/dist/command_queue.d.ts)
+### BreditorFlatListCommandQueue
 
 ```ts
 class BreditorFlatListCommandQueue<TResult> extends CommandQueueCore<TResult, FlatListEditorCommandRequest> {
@@ -5413,7 +5414,7 @@ class BreditorFlatListCommandQueue<TResult> extends CommandQueueCore<TResult, Fl
 }
 ```
 
-### BreditorFlatListDomSelectionBridge (packages/breditor-browser/dist/dom_selection.d.ts)
+### BreditorFlatListDomSelectionBridge
 
 ```ts
 class BreditorFlatListDomSelectionBridge {
@@ -5427,7 +5428,7 @@ class BreditorFlatListDomSelectionBridge {
 }
 ```
 
-### BreditorFlatListWasmCommandAdapter (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### BreditorFlatListWasmCommandAdapter
 
 ```ts
 class BreditorFlatListWasmCommandAdapter extends WasmCommandAdapterCore<FlatListEditorCommandRequest> {
@@ -5447,7 +5448,7 @@ class BreditorFlatListWasmCommandAdapter extends WasmCommandAdapterCore<FlatList
 }
 ```
 
-### BreditorFlatListWasmCommandAdapterOptions (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### BreditorFlatListWasmCommandAdapterOptions
 
 ```ts
 interface BreditorFlatListWasmCommandAdapterOptions extends Omit<BreditorWasmCommandAdapterOptions, "durableMode" | "rendered" | "selectionBridge"> {
@@ -5457,7 +5458,7 @@ interface BreditorFlatListWasmCommandAdapterOptions extends Omit<BreditorWasmCom
 }
 ```
 
-### BreditorNestedListBrowserEditorOptions (packages/breditor-browser/dist/browser_editor.d.ts)
+### BreditorNestedListBrowserEditorOptions
 
 ```ts
 type BreditorNestedListBrowserEditorOptions = Omit<BrowserEditorCommonOptions, "semanticProfile"> & Readonly<{
@@ -5465,7 +5466,7 @@ type BreditorNestedListBrowserEditorOptions = Omit<BrowserEditorCommonOptions, "
 }> & BrowserEditorStartupSource;
 ```
 
-### BreditorNestedListCommandQueue (packages/breditor-browser/dist/command_queue.d.ts)
+### BreditorNestedListCommandQueue
 
 ```ts
 class BreditorNestedListCommandQueue<TResult> extends CommandQueueCore<TResult, NestedListEditorCommandRequest> {
@@ -5476,7 +5477,7 @@ class BreditorNestedListCommandQueue<TResult> extends CommandQueueCore<TResult, 
 }
 ```
 
-### BreditorNestedListDomSelectionBridge (packages/breditor-browser/dist/dom_selection.d.ts)
+### BreditorNestedListDomSelectionBridge
 
 ```ts
 class BreditorNestedListDomSelectionBridge {
@@ -5490,7 +5491,7 @@ class BreditorNestedListDomSelectionBridge {
 }
 ```
 
-### BreditorNestedListWasmCommandAdapter (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### BreditorNestedListWasmCommandAdapter
 
 ```ts
 class BreditorNestedListWasmCommandAdapter extends WasmCommandAdapterCore<NestedListEditorCommandRequest> {
@@ -5510,7 +5511,7 @@ class BreditorNestedListWasmCommandAdapter extends WasmCommandAdapterCore<Nested
 }
 ```
 
-### BreditorNestedListWasmCommandAdapterOptions (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### BreditorNestedListWasmCommandAdapterOptions
 
 ```ts
 interface BreditorNestedListWasmCommandAdapterOptions extends Omit<BreditorWasmCommandAdapterOptions, "durableMode" | "rendered" | "selectionBridge"> {
@@ -5520,7 +5521,7 @@ interface BreditorNestedListWasmCommandAdapterOptions extends Omit<BreditorWasmC
 }
 ```
 
-### BrowserEditorCommonOptions (packages/breditor-browser/dist/browser_editor.d.ts)
+### BrowserEditorCommonOptions
 
 ```ts
 interface BrowserEditorCommonOptions {
@@ -5538,7 +5539,7 @@ interface BrowserEditorCommonOptions {
 }
 ```
 
-### BrowserEditorStartupSource (packages/breditor-browser/dist/browser_editor.d.ts)
+### BrowserEditorStartupSource
 
 ```ts
 type BrowserEditorStartupSource = (Readonly<{
@@ -5552,7 +5553,7 @@ type BrowserEditorStartupSource = (Readonly<{
 }>);
 ```
 
-### BrowserEventControllerCore (packages/breditor-browser/dist/browser_event_controller.d.ts)
+### BrowserEventControllerCore
 
 ```ts
 class BrowserEventControllerCore<TResult, R extends NativeRender, D extends NativeDeliveryToken> {
@@ -5566,7 +5567,7 @@ class BrowserEventControllerCore<TResult, R extends NativeRender, D extends Nati
 }
 ```
 
-### BrowserEventRouterCore (packages/breditor-browser/dist/browser_event_router.d.ts)
+### BrowserEventRouterCore
 
 ```ts
 class BrowserEventRouterCore {
@@ -5578,25 +5579,25 @@ class BrowserEventRouterCore {
 }
 ```
 
-### CAS_TOKEN_BRAND (packages/breditor-browser/dist/indexeddb_session_checkpoint.d.ts)
+### CAS_TOKEN_BRAND
 
 ```ts
 const CAS_TOKEN_BRAND: unique symbol;
 ```
 
-### COMPILED_KEYBOARD_SHORTCUTS_BRAND (packages/breditor-browser/dist/keyboard_shortcut_profile_contract.d.ts)
+### COMPILED_KEYBOARD_SHORTCUTS_BRAND
 
 ```ts
 const COMPILED_KEYBOARD_SHORTCUTS_BRAND: unique symbol;
 ```
 
-### COMPOSITION_DELIVERY_TOKEN_BRAND (packages/breditor-browser/dist/composition_delivery_token.d.ts)
+### COMPOSITION_DELIVERY_TOKEN_BRAND
 
 ```ts
 const COMPOSITION_DELIVERY_TOKEN_BRAND: unique symbol;
 ```
 
-### ClipboardControllerCore (packages/breditor-browser/dist/clipboard_controller.d.ts)
+### ClipboardControllerCore
 
 ```ts
 class ClipboardControllerCore {
@@ -5612,7 +5613,7 @@ class ClipboardControllerCore {
 }
 ```
 
-### CommandBridge (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### CommandBridge
 
 ```ts
 type CommandBridge = BreditorDomSelectionBridge | BreditorFlatListDomSelectionBridge | BreditorNestedListDomSelectionBridge;
@@ -5630,7 +5631,7 @@ type CommandProjection = BaseDocumentProjection | FlatListDocumentProjection | N
 type CommandProjection = BaseDocumentProjection | FlatListDocumentProjection | NestedListDocumentProjection;
 ```
 
-### CommandQueueCore (packages/breditor-browser/dist/command_queue.d.ts)
+### CommandQueueCore
 
 ```ts
 class CommandQueueCore<TResult, TRequest extends QueueRequest> {
@@ -5648,13 +5649,13 @@ class CommandQueueCore<TResult, TRequest extends QueueRequest> {
 }
 ```
 
-### CommandRender (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### CommandRender
 
 ```ts
 type CommandRender = RenderedProjection | RenderedProjection<FlatListDocumentProjection> | RenderedProjection<NestedListDocumentProjection>;
 ```
 
-### CommandRequest (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### CommandRequest
 
 ```ts
 type CommandRequest = EditorCommandRequest | FlatListEditorCommandRequest | NestedListEditorCommandRequest;
@@ -5672,13 +5673,13 @@ type CommandSelection = BaseRangeSelection | FlatListRangeSelection | NestedList
 type CommandSelection = BaseEditorSelection | FlatListRangeSelection | NestedListRangeSelection;
 ```
 
-### CommandToken (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### CommandToken
 
 ```ts
 type CommandToken = EditorDeliveryToken | FlatListEditorDeliveryToken | NestedListEditorDeliveryToken;
 ```
 
-### CompositionControllerCore (packages/breditor-browser/dist/composition_controller.d.ts)
+### CompositionControllerCore
 
 ```ts
 class CompositionControllerCore<P extends CompositionProjection> {
@@ -5697,7 +5698,7 @@ class CompositionControllerCore<P extends CompositionProjection> {
 }
 ```
 
-### CompositionDeliveryToken (packages/breditor-browser/dist/composition_delivery_token.d.ts)
+### CompositionDeliveryToken
 
 ```ts
 interface CompositionDeliveryToken<P extends CompositionProjection = BaseDocumentProjection> {
@@ -5726,19 +5727,19 @@ type CompositionProjection = BaseDocumentProjection | FlatListDocumentProjection
 type CompositionProjection = BaseDocumentProjection | FlatListDocumentProjection | NestedListDocumentProjection;
 ```
 
-### CompositionSelection (packages/breditor-browser/dist/composition_delivery_token.d.ts)
+### CompositionSelection
 
 ```ts
 type CompositionSelection<P extends CompositionProjection> = P extends NestedListDocumentProjection ? NestedListRangeSelection : P extends FlatListDocumentProjection ? FlatListRangeSelection : BaseRangeSelection;
 ```
 
-### Delivery (packages/breditor-browser/dist/composition_controller.d.ts)
+### Delivery
 
 ```ts
 type Delivery<P extends CompositionProjection> = WasmCommandDeliveryToken<P>;
 ```
 
-### DomCompositionLease (packages/breditor-browser/dist/dom_renderer.d.ts)
+### DomCompositionLease
 
 ```ts
 interface DomCompositionLease {
@@ -5746,19 +5747,19 @@ interface DomCompositionLease {
 }
 ```
 
-### EDITOR_DELIVERY_AUTHORITY_BRAND (packages/breditor-browser/dist/editor_command.d.ts)
+### EDITOR_DELIVERY_AUTHORITY_BRAND
 
 ```ts
 const EDITOR_DELIVERY_AUTHORITY_BRAND: unique symbol;
 ```
 
-### EDITOR_DELIVERY_TOKEN_BRAND (packages/breditor-browser/dist/editor_command.d.ts)
+### EDITOR_DELIVERY_TOKEN_BRAND
 
 ```ts
 const EDITOR_DELIVERY_TOKEN_BRAND: unique symbol;
 ```
 
-### FlatListBrowserEventControllerOptions (packages/breditor-browser/dist/browser_event_controller.d.ts)
+### FlatListBrowserEventControllerOptions
 
 ```ts
 interface FlatListBrowserEventControllerOptions extends Omit<BrowserEventControllerOptions, "selectionBridge"> {
@@ -5766,13 +5767,13 @@ interface FlatListBrowserEventControllerOptions extends Omit<BrowserEventControl
 }
 ```
 
-### FlatListCompositionDeliveryToken (packages/breditor-browser/dist/composition_delivery_token.d.ts)
+### FlatListCompositionDeliveryToken
 
 ```ts
 type FlatListCompositionDeliveryToken = CompositionDeliveryToken<FlatListDocumentProjection>;
 ```
 
-### FlatListDocumentProjection (packages/breditor-browser/dist/flat_list_projection.d.ts)
+### FlatListDocumentProjection
 
 ```ts
 class FlatListDocumentProjection {
@@ -5788,7 +5789,7 @@ class FlatListDocumentProjection {
 }
 ```
 
-### FlatListDomCompositionLease (packages/breditor-browser/dist/dom_renderer.d.ts)
+### FlatListDomCompositionLease
 
 ```ts
 interface FlatListDomCompositionLease {
@@ -5796,19 +5797,19 @@ interface FlatListDomCompositionLease {
 }
 ```
 
-### FlatListEditorCommandRequest (packages/breditor-browser/dist/editor_command.d.ts)
+### FlatListEditorCommandRequest
 
 ```ts
 type FlatListEditorCommandRequest = EditorCommandRequest<FlatListDocumentProjection, FlatListRangeSelection>;
 ```
 
-### FlatListEditorDeliveryToken (packages/breditor-browser/dist/editor_command.d.ts)
+### FlatListEditorDeliveryToken
 
 ```ts
 type FlatListEditorDeliveryToken = EditorDeliveryToken<FlatListDocumentProjection>;
 ```
 
-### FlatListProjectionUpdate (packages/breditor-browser/dist/flat_list_projection_update.d.ts)
+### FlatListProjectionUpdate
 
 ```ts
 class FlatListProjectionUpdate {
@@ -5820,7 +5821,7 @@ class FlatListProjectionUpdate {
 }
 ```
 
-### FlatListRangeSelection (packages/breditor-browser/dist/flat_list_selection.d.ts)
+### FlatListRangeSelection
 
 ```ts
 class FlatListRangeSelection {
@@ -5834,7 +5835,7 @@ class FlatListRangeSelection {
 }
 ```
 
-### FlatListRootProjection (packages/breditor-browser/dist/flat_list_projection.d.ts)
+### FlatListRootProjection
 
 ```ts
 type FlatListRootProjection = Readonly<{
@@ -5850,7 +5851,7 @@ type FlatListRootProjection = Readonly<{
 }>;
 ```
 
-### FlatListTextBlockProjection (packages/breditor-browser/dist/flat_list_projection.d.ts)
+### FlatListTextBlockProjection
 
 ```ts
 interface FlatListTextBlockProjection {
@@ -5859,31 +5860,31 @@ interface FlatListTextBlockProjection {
 }
 ```
 
-### HeadingProjectionLevel (packages/breditor-browser/dist/projection.d.ts)
+### HeadingProjectionLevel
 
 ```ts
 type HeadingProjectionLevel = 1 | 2 | 3 | 4 | 5 | 6;
 ```
 
-### NativeCommandRequest (packages/breditor-browser/dist/native_command_builder.d.ts)
+### NativeCommandRequest
 
 ```ts
 type NativeCommandRequest = EditorCommandRequest | FlatListEditorCommandRequest | NestedListEditorCommandRequest;
 ```
 
-### NativeDeliveryToken (packages/breditor-browser/dist/native_command_builder.d.ts)
+### NativeDeliveryToken
 
 ```ts
 type NativeDeliveryToken = EditorDeliveryToken | FlatListEditorDeliveryToken | NestedListEditorDeliveryToken;
 ```
 
-### NativeRender (packages/breditor-browser/dist/browser_event_controller.d.ts)
+### NativeRender
 
 ```ts
 type NativeRender = RenderedProjection | RenderedProjection<FlatListDocumentProjection> | RenderedProjection<NestedListDocumentProjection>;
 ```
 
-### NestedListBrowserEventControllerOptions (packages/breditor-browser/dist/browser_event_controller.d.ts)
+### NestedListBrowserEventControllerOptions
 
 ```ts
 interface NestedListBrowserEventControllerOptions extends Omit<BrowserEventControllerOptions, "selectionBridge"> {
@@ -5891,13 +5892,13 @@ interface NestedListBrowserEventControllerOptions extends Omit<BrowserEventContr
 }
 ```
 
-### NestedListCompositionDeliveryToken (packages/breditor-browser/dist/composition_delivery_token.d.ts)
+### NestedListCompositionDeliveryToken
 
 ```ts
 type NestedListCompositionDeliveryToken = CompositionDeliveryToken<NestedListDocumentProjection>;
 ```
 
-### NestedListContainerProjection (packages/breditor-browser/dist/nested_list_projection.d.ts)
+### NestedListContainerProjection
 
 ```ts
 type NestedListContainerProjection = Exclude<NestedListRootProjection, Readonly<{
@@ -5906,7 +5907,7 @@ type NestedListContainerProjection = Exclude<NestedListRootProjection, Readonly<
 }>>;
 ```
 
-### NestedListDocumentProjection (packages/breditor-browser/dist/nested_list_projection.d.ts)
+### NestedListDocumentProjection
 
 ```ts
 class NestedListDocumentProjection {
@@ -5922,7 +5923,7 @@ class NestedListDocumentProjection {
 }
 ```
 
-### NestedListDomCompositionLease (packages/breditor-browser/dist/dom_renderer.d.ts)
+### NestedListDomCompositionLease
 
 ```ts
 interface NestedListDomCompositionLease {
@@ -5930,19 +5931,19 @@ interface NestedListDomCompositionLease {
 }
 ```
 
-### NestedListEditorCommandRequest (packages/breditor-browser/dist/editor_command.d.ts)
+### NestedListEditorCommandRequest
 
 ```ts
 type NestedListEditorCommandRequest = EditorCommandRequest<NestedListDocumentProjection, NestedListRangeSelection>;
 ```
 
-### NestedListEditorDeliveryToken (packages/breditor-browser/dist/editor_command.d.ts)
+### NestedListEditorDeliveryToken
 
 ```ts
 type NestedListEditorDeliveryToken = EditorDeliveryToken<NestedListDocumentProjection>;
 ```
 
-### NestedListItemProjection (packages/breditor-browser/dist/nested_list_projection.d.ts)
+### NestedListItemProjection
 
 ```ts
 interface NestedListItemProjection {
@@ -5951,7 +5952,7 @@ interface NestedListItemProjection {
 }
 ```
 
-### NestedListProjectionUpdate (packages/breditor-browser/dist/nested_list_projection_update.d.ts)
+### NestedListProjectionUpdate
 
 ```ts
 class NestedListProjectionUpdate {
@@ -5963,7 +5964,7 @@ class NestedListProjectionUpdate {
 }
 ```
 
-### NestedListRangeSelection (packages/breditor-browser/dist/nested_list_selection.d.ts)
+### NestedListRangeSelection
 
 ```ts
 class NestedListRangeSelection {
@@ -5977,7 +5978,7 @@ class NestedListRangeSelection {
 }
 ```
 
-### NestedListRootProjection (packages/breditor-browser/dist/nested_list_projection.d.ts)
+### NestedListRootProjection
 
 ```ts
 type NestedListRootProjection = Readonly<{
@@ -5993,7 +5994,7 @@ type NestedListRootProjection = Readonly<{
 }>;
 ```
 
-### NestedListTextBlockProjection (packages/breditor-browser/dist/nested_list_projection.d.ts)
+### NestedListTextBlockProjection
 
 ```ts
 interface NestedListTextBlockProjection {
@@ -6002,7 +6003,7 @@ interface NestedListTextBlockProjection {
 }
 ```
 
-### ProjectionProfileBinding (packages/breditor-browser/dist/projection.d.ts)
+### ProjectionProfileBinding
 
 ```ts
 interface ProjectionProfileBinding {
@@ -6012,31 +6013,31 @@ interface ProjectionProfileBinding {
 }
 ```
 
-### QueueRequest (packages/breditor-browser/dist/command_queue.d.ts)
+### QueueRequest
 
 ```ts
 type QueueRequest = EditorCommandRequest | FlatListEditorCommandRequest | NestedListEditorCommandRequest;
 ```
 
-### RenderableProjection (packages/breditor-browser/dist/dom_renderer.d.ts)
+### RenderableProjection
 
 ```ts
 type RenderableProjection = BaseDocumentProjection | FlatListDocumentProjection | NestedListDocumentProjection;
 ```
 
-### RouterAdapter (packages/breditor-browser/dist/browser_event_router.d.ts)
+### RouterAdapter
 
 ```ts
 type RouterAdapter = BreditorWasmCommandAdapter | BreditorFlatListWasmCommandAdapter | BreditorNestedListWasmCommandAdapter;
 ```
 
-### RouterQueue (packages/breditor-browser/dist/browser_event_router.d.ts)
+### RouterQueue
 
 ```ts
 type RouterQueue = BreditorCommandQueue<WasmCommandSequenceOutcome> | BreditorFlatListCommandQueue<WasmCommandSequenceOutcome<FlatListDocumentProjection>> | BreditorNestedListCommandQueue<WasmCommandSequenceOutcome<NestedListDocumentProjection>>;
 ```
 
-### WasmCommandAdapterCore (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### WasmCommandAdapterCore
 
 ```ts
 class WasmCommandAdapterCore<R extends CommandRequest> {
@@ -6067,13 +6068,13 @@ class WasmCommandAdapterCore<R extends CommandRequest> {
 }
 ```
 
-### WasmCommandDeliveryToken (packages/breditor-browser/dist/wasm_command_adapter.d.ts)
+### WasmCommandDeliveryToken
 
 ```ts
 type WasmCommandDeliveryToken<P extends CommandProjection> = P extends NestedListDocumentProjection ? NestedListEditorDeliveryToken : P extends FlatListDocumentProjection ? FlatListEditorDeliveryToken : EditorDeliveryToken;
 ```
 
-### WasmFlatListProfileBootstrapSource (packages/breditor-browser/dist/wasm_engine_bootstrap.d.ts)
+### WasmFlatListProfileBootstrapSource
 
 ```ts
 type WasmFlatListProfileBootstrapSource = Readonly<{
@@ -6082,7 +6083,7 @@ type WasmFlatListProfileBootstrapSource = Readonly<{
 }>;
 ```
 
-### WasmNestedListProfileBootstrapSource (packages/breditor-browser/dist/wasm_engine_bootstrap.d.ts)
+### WasmNestedListProfileBootstrapSource
 
 ```ts
 type WasmNestedListProfileBootstrapSource = Readonly<{

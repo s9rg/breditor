@@ -1,0 +1,3 @@
+docs/api/*.api.md text eol=lf
+scripts/fixtures/editor-consumer/source-boundary.json text eol=lf
+scripts/fixtures/interchange-consumer/interchange-source-boundary.json text eol=lf

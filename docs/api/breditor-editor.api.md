@@ -2117,7 +2117,7 @@ interface BreditorSelectionToolbarProps {
 ### BreditorSharedAiTools
 
 ```ts
-const BreditorSharedAiTools: import("react").ForwardRefExoticComponent<BreditorAiToolsPropsOf<SharedAiToolsSource> & import("react").RefAttributes<import("./ai_tools_react.js").BreditorAiToolsHandle>>;
+const BreditorSharedAiTools: import("react").ForwardRefExoticComponent<BreditorAiToolsPropsOf<SharedAiToolsSource> & import("react").RefAttributes<import("<package>").BreditorAiToolsHandle>>;
 ```
 
 ### BreditorSharedAiToolsProps
@@ -2235,7 +2235,7 @@ interface BreditorSharedEditorProps {
 ### BreditorSharedLanguageCheck
 
 ```ts
-const BreditorSharedLanguageCheck: import("react").ForwardRefExoticComponent<BreditorLanguageCheckPropsOf<SharedAiToolsSource> & import("react").RefAttributes<import("./ai_tools_react.js").BreditorLanguageCheckHandle>>;
+const BreditorSharedLanguageCheck: import("react").ForwardRefExoticComponent<BreditorLanguageCheckPropsOf<SharedAiToolsSource> & import("react").RefAttributes<import("<package>").BreditorLanguageCheckHandle>>;
 ```
 
 ### BreditorSharedLanguageCheckProps
@@ -4149,7 +4149,7 @@ class OperationalSharedGenerationParticipant<P extends SharedSelectionPolicy = S
     static begin<Q extends SharedSelectionPolicy>(options: SharedGenerationOperationBeginOptions<Q>): Promise<OperationalSharedGenerationParticipant<Q>>;
     static resumeRecovered<Q extends SharedSelectionPolicy>(options: SharedGenerationOperationBeginOptions<Q>): Promise<OperationalSharedGenerationParticipant<Q>>;
     static resume<Q extends SharedSelectionPolicy>(input: SharedGenerationOperationResumeOptions<Q>): Promise<OperationalSharedGenerationParticipant<Q>>;
-    origin(): Readonly<import("../index.js").SharedGenerationParticipantSelection>;
+    origin(): Readonly<import("<package>").SharedGenerationParticipantSelection>;
     file(): Blob;
     progress(): Promise<Readonly<SharedGenerationOperationProgress>>;
     check(): Promise<void>;
@@ -4173,7 +4173,7 @@ class OperationalSharedParticipant<P extends SharedSelectionPolicy = SharedSelec
     private constructor();
     static begin<Q extends SharedSelectionPolicy>(supplied: SharedParticipantOperationBeginOptions<Q>): Promise<OperationalSharedParticipant<Q>>;
     static resume<Q extends SharedSelectionPolicy>(supplied: SharedParticipantOperationResumeOptions<Q>): Promise<OperationalSharedParticipant<Q>>;
-    origin(): Readonly<import("../index.js").SharedParticipantBackupSelection>;
+    origin(): Readonly<import("<package>").SharedParticipantBackupSelection>;
     progress(): Promise<Readonly<SharedParticipantOperationProgress>>;
     check(): Promise<void>;
     intoParts(): Promise<Readonly<OperationalSharedParticipantParts<P>>>;
@@ -5213,7 +5213,7 @@ type RichCommand = {
     };
 } | {
     kind: "changeSelectionLayout";
-    data: import("./core.js").RichBlockLayoutPatch;
+    data: import("<package>").RichBlockLayoutPatch;
 } | {
     kind: "changeSelectionFormats";
     data: {
@@ -5644,7 +5644,7 @@ type RichCommand = {
 }
  | {
     kind: "setListNumbering";
-    data: import("./core.js").RichListNumberingPatch;
+    data: import("<package>").RichListNumberingPatch;
 }
  | {
     kind: "setTextLanguage";
@@ -5654,15 +5654,15 @@ type RichCommand = {
 }
  | {
     kind: "setImageLink";
-    data: import("./core.js").RichImageLinkIntent;
+    data: import("<package>").RichImageLinkIntent;
 }
  | {
     kind: "setBookmark";
-    data: import("./bookmark.js").RichSetBookmarkIntent;
+    data: import("<package>").RichSetBookmarkIntent;
 }
  | {
     kind: "renameBookmark";
-    data: import("./bookmark.js").RichRenameBookmarkIntent;
+    data: import("<package>").RichRenameBookmarkIntent;
 }
  | {
     kind: "insertMention";
@@ -5670,7 +5670,7 @@ type RichCommand = {
         selection: Extract<RichSelection, {
             kind: "text";
         }>;
-        mention: import("./mention.js").RichMention;
+        mention: import("<package>").RichMention;
     };
 }
  | {
@@ -5807,7 +5807,7 @@ type RichCommand = {
 }
  | {
     kind: "changeSelectionCase";
-    data: import("./formatting_productivity.js").RichCaseChangeIntent;
+    data: import("<package>").RichCaseChangeIntent;
 };
 ```
 
@@ -5871,10 +5871,10 @@ interface RichContextUiHost {
     contextControlIds(): readonly string[];
     mountContextControl(container: HTMLElement, id: string, signal: AbortSignal): RichContextControlView;
     focus(): void;
-    contextShortcuts?(): readonly import("./shortcut_registry.js").RichShortcutEntry[];
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
-    mountToolbar?(container: HTMLElement): import("./external_toolbar.js").RichExternalToolbar;
-    externalToolbar?(): import("./external_toolbar.js").RichExternalToolbar | null;
+    contextShortcuts?(): readonly import("<package>").RichShortcutEntry[];
+    uiLocale?(): import("<package>").RichUiLocale;
+    mountToolbar?(container: HTMLElement): import("<package>").RichExternalToolbar;
+    externalToolbar?(): import("<package>").RichExternalToolbar | null;
 }
 ```
 
@@ -5971,7 +5971,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;
-    bookmarkIndex?(): import("./bookmark.js").RichBookmarkIndex;
+    bookmarkIndex?(): import("<package>").RichBookmarkIndex;
     selectionCoverage?(scope?: "selection" | "document"): RichSelectionCoverageRead;
     selectionFormatState?(kind: string): RichSelectionFormatStateRead;
     supportsStandardScriptState?(): boolean;
@@ -5982,7 +5982,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsRestrictedEditing?(): boolean;
     setRestrictedEditing?(policy: RichRestrictedPolicy | null, expectedRevision?: string): boolean;
     navigateRestrictedRegion?(forward: boolean, expectedRevision?: string): RichCommandOutcome;
-    caretFormats?(): readonly import("./commands.js").FormatLiteral[];
+    caretFormats?(): readonly import("<package>").FormatLiteral[];
     execute(command: string | RichCommand, expectedRevision?: string): RichCommandOutcome;
     view(): RichEditorView<P>;
     documentJson(): string;
@@ -6509,7 +6509,7 @@ interface RichFullscreenController {
     exit(): Promise<void>;
     toggle(revision?: string): Promise<void>;
     dispose(): Promise<void>;
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
+    uiLocale?(): import("<package>").RichUiLocale;
 }
 ```
 
@@ -6541,7 +6541,7 @@ interface RichFullscreenHost {
     fullscreenState(): RichFullscreenHostState;
     subscribeFullscreen(listener: () => void): () => void;
     focusFullscreen(revision: string): void;
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
+    uiLocale?(): import("<package>").RichUiLocale;
 }
 ```
 
@@ -6685,7 +6685,7 @@ type RichInlineFormatState = {
     kind: "unset";
 } | {
     kind: "uniform";
-    format: import("./commands.js").FormatLiteral;
+    format: import("<package>").FormatLiteral;
 } | {
     kind: "mixed";
     presentEverywhere: boolean;
@@ -7191,7 +7191,7 @@ interface RichSearchHost<R extends RichSearchResults = RichSearchResults> {
     replaceSearchOne(results: R, index: string, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     replaceSearchAll(results: R, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     focus(): void;
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
+    uiLocale?(): import("<package>").RichUiLocale;
 }
 ```
 
@@ -7692,7 +7692,7 @@ type RichTableColumnResizeCancel = "escape" | "blur" | "table-changed" | "unavai
 ```ts
 interface RichTableColumnResizeHost {
     readonly surface: HTMLElement;
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
+    uiLocale?(): import("<package>").RichUiLocale;
     writingState(): RichTableColumnResizeHostState;
     subscribeWriting(listener: () => void): () => void;
     view(): {
@@ -8319,7 +8319,7 @@ interface RichWritingToolsHost {
     subscribeWriting(listener: () => void): () => void;
     readWritingTools(revision?: string): RichWritingToolsRead;
     selectWritingHeading(read: RichWritingToolsRead, index: number, revision?: string): Promise<void>;
-    uiLocale?(): import("./ui_locale.js").RichUiLocale;
+    uiLocale?(): import("<package>").RichUiLocale;
 }
 ```
 
@@ -9804,12 +9804,12 @@ class SharedContinuedRoomCatalog {
     participantFile(id: string): Blob;
     participantRecords(id: string): any;
     participantDeliveryRecords(id: string): ReturnType<ContinuedDeliveryParticipantBackup['records']>;
-    participantMetadata(id: string): import("../index.js").ContinuedParticipantMetadata;
+    participantMetadata(id: string): import("<package>").ContinuedParticipantMetadata;
     participantUploads(id: string): Blob;
     participantAsset(id: string, asset: string, generation: string): Blob | undefined;
     inspectPrefixes(): {
-        source: import("../index.js").SharedServerLogGenerationParticipantIdentity;
-        coverage: import("../index.js").SharedRoomParticipantCoverage;
+        source: import("<package>").SharedServerLogGenerationParticipantIdentity;
+        coverage: import("<package>").SharedRoomParticipantCoverage;
         participants: readonly Readonly<{
             id: string;
             prefix: ContinuedParticipantPrefix;
@@ -9828,20 +9828,20 @@ class SharedContinuedRoomCatalog {
 class SharedContinuedRoomCatalogStore {
     #private;
     private constructor();
-    selection(): import("../index.js").SharedPhysicalRoomRecoveryCatalogSelection;
-    metadata(): import("./contract.js").ContinuedRoomCatalogMetadata;
+    selection(): import("<package>").SharedPhysicalRoomRecoveryCatalogSelection;
+    metadata(): import("<package>").ContinuedRoomCatalogMetadata;
     inspectPrefixes(): {
-        source: import("../index.js").SharedServerLogGenerationParticipantIdentity;
-        coverage: import("../index.js").SharedRoomParticipantCoverage;
+        source: import("<package>").SharedServerLogGenerationParticipantIdentity;
+        coverage: import("<package>").SharedRoomParticipantCoverage;
         participants: readonly Readonly<{
             id: string;
-            prefix: import("../index.js").ContinuedParticipantPrefix;
+            prefix: import("<package>").ContinuedParticipantPrefix;
         }>[];
         unreconciledParticipants: string[];
     };
     participantFile(id: string): Blob;
     participantRecords(id: string): any;
-    participantDeliveryRecords(id: string): import("../index.js").ContinuedDeliveryRecords;
+    participantDeliveryRecords(id: string): import("<package>").ContinuedDeliveryRecords;
     participantUploads(id: string): Blob;
     participantAsset(id: string, asset: string, generation: string): Blob | undefined;
     close(): Promise<void>;
@@ -10816,8 +10816,8 @@ class SharedGenerationParticipantBackup {
     private constructor();
     selection(): SharedGenerationParticipantSelection;
     file(): Blob;
-    records(): readonly import("../index.js").SharedGenerationSourceRecord[];
-    sourceRecovery(): import("../generation_source/validate_records.js").SharedGenerationRecovery;
+    records(): readonly import("<package>").SharedGenerationSourceRecord[];
+    sourceRecovery(): import("<package>").SharedGenerationRecovery;
     uploadBackup(): Blob;
     uploadEntries(): readonly import("@breditor/experimental-rich-content").RichAssetArchiveEntry[];
     uploadBlob(asset: string): Blob | undefined;
@@ -11212,7 +11212,7 @@ class SharedIndependentDeliveryParticipantBackup {
     #private;
     private constructor();
     selection(): SharedIndependentDeliveryParticipantSelection;
-    metadata(): import("./contract.js").SharedIndependentDeliveryParticipantMetadata;
+    metadata(): import("<package>").SharedIndependentDeliveryParticipantMetadata;
     file(): Blob;
     records(): readonly SharedIndependentDeliverySourceRecord[];
     sourceRecovery(): SharedIndependentDeliveryRecovery;
@@ -11371,9 +11371,9 @@ class SharedIndependentDeliverySession<P extends SharedSelectionPolicy = SharedS
     static restoreRecovery<Q extends SharedSelectionPolicy>(input: SharedIndependentDeliveryRecoveryOptions<Q>): Promise<SharedIndependentDeliverySession<Q>>;
     get core(): SharedRichEditor<P>;
     get recovered(): boolean;
-    state(): import("../index.js").SharedIndependentHistorySaveState;
-    relayProgress(): import("../segmented_relay/contract.js").SharedSegmentedRelayProgress;
-    reviewRelayIdentity(): import("../relay/review_types.js").SharedReviewRelayStorageIdentity;
+    state(): import("<package>").SharedIndependentHistorySaveState;
+    relayProgress(): import("<package>").SharedSegmentedRelayProgress;
+    reviewRelayIdentity(): import("<package>").SharedReviewRelayStorageIdentity;
     reviewRelayProgress(): SharedReviewRelayProgress;
     persistReviewRelayProgress(progress: SharedReviewRelayProgress): Promise<void>;
     save(): void;
@@ -11383,9 +11383,9 @@ class SharedIndependentDeliverySession<P extends SharedSelectionPolicy = SharedS
     sealReadOnlyDocumentGeneration(next: string): Promise<void>;
     sealReviewGeneration(next: string): Promise<void>;
     sealReadOnlyReviewGeneration(next: string): Promise<void>;
-    versions(): readonly import("../version_types.js").SharedDocumentVersionInfo[];
+    versions(): readonly import("<package>").SharedDocumentVersionInfo[];
     versionPacket(id: string): string;
-    retainVersion(packet: string): Promise<import("../version_types.js").SharedDocumentVersionInfo>;
+    retainVersion(packet: string): Promise<import("<package>").SharedDocumentVersionInfo>;
     exportRecovery(): SharedIndependentDeliveryRecovery;
     retainedRecords(): SegmentedRetainedRecords;
     openSuggestionQueue(): Promise<SharedSuggestionQueue<P>>;
@@ -11690,7 +11690,7 @@ class SharedIndependentParticipantBackup {
     #private;
     private constructor();
     selection(): SharedIndependentParticipantSelection;
-    metadata(): import("./contract.js").SharedIndependentParticipantMetadata;
+    metadata(): import("<package>").SharedIndependentParticipantMetadata;
     file(): Blob;
     records(): readonly SharedIndependentSourceRecord[];
     sourceRecovery(): SharedIndependentHistoryRecovery;
@@ -12746,8 +12746,8 @@ class SharedPhysicalRoomClientOperation {
     database(): string;
     stageDatabase(): string;
     catalogDatabase(): string;
-    selection(): import("../index.js").SharedPhysicalRoomRecoveryCatalogSelection;
-    metadata(): import("../index.js").SharedPhysicalRoomRecoveryCatalogMetadata;
+    selection(): import("<package>").SharedPhysicalRoomRecoveryCatalogSelection;
+    metadata(): import("<package>").SharedPhysicalRoomRecoveryCatalogMetadata;
     manifestJson(): string;
     originServerFile(): Blob;
     currentServerFile(): Blob;
@@ -12891,8 +12891,8 @@ class SharedPhysicalRoomParticipantStage {
     private constructor();
     static begin(options: SharedPhysicalRoomStageOpenOptions): Promise<SharedPhysicalRoomParticipantStage>;
     static resume(options: SharedPhysicalRoomStageOpenOptions): Promise<SharedPhysicalRoomParticipantStage>;
-    selection(): import("../index.js").SharedPhysicalRoomRecoveryCatalogSelection;
-    metadata(): import("../index.js").SharedPhysicalRoomRecoveryCatalogMetadata;
+    selection(): import("<package>").SharedPhysicalRoomRecoveryCatalogSelection;
+    metadata(): import("<package>").SharedPhysicalRoomRecoveryCatalogMetadata;
     manifestJson(): string;
     database(): string;
     catalogDatabase(): string;
@@ -15158,8 +15158,8 @@ class SharedRoomOperationalRecovery {
     private constructor();
     static begin(supplied: SharedRoomOperationBeginOptions): Promise<SharedRoomOperationalRecovery>;
     static resume(supplied: SharedRoomOperationResumeOptions): Promise<SharedRoomOperationalRecovery>;
-    selection(): import("../index.js").SharedRoomRecoveryCatalogSelection;
-    metadata(): import("../index.js").SharedRoomRecoveryCatalogMetadata;
+    selection(): import("<package>").SharedRoomRecoveryCatalogSelection;
+    metadata(): import("<package>").SharedRoomRecoveryCatalogMetadata;
     serverFile(): Blob;
     inventoryFile(): Blob;
     participantFile(id: string): Blob;
@@ -15180,8 +15180,8 @@ class SharedRoomOperationalRecoveryV2 {
     private constructor();
     static begin(supplied: SharedRoomOperationV2BeginOptions): Promise<SharedRoomOperationalRecoveryV2>;
     static resume(supplied: SharedRoomOperationV2ResumeOptions): Promise<SharedRoomOperationalRecoveryV2>;
-    selection(): import("../index.js").SharedRoomRecoveryCatalogSelection;
-    metadata(): import("../index.js").SharedRoomRecoveryCatalogV2Metadata;
+    selection(): import("<package>").SharedRoomRecoveryCatalogSelection;
+    metadata(): import("<package>").SharedRoomRecoveryCatalogV2Metadata;
     serverFile(): Blob;
     inventoryFile(): Blob;
     participantFile(id: string): Blob;
@@ -15620,7 +15620,7 @@ type SharedRoomRecoveryCatalogV2Participant = Readonly<{
 ### SharedRoomRecoveryCatalogV2Progress
 
 ```ts
-type SharedRoomRecoveryCatalogV2Progress = import("./record.js").CatalogV2Progress;
+type SharedRoomRecoveryCatalogV2Progress = import("<package>").CatalogV2Progress;
 ```
 
 ### SharedRoomRecoveryCatalogV2Selection
@@ -16033,7 +16033,7 @@ class SharedSegmentedPersistentSession<P extends SharedSelectionPolicy = SharedS
     state(): SharedSegmentedSaveState;
     exportRecovery(): SharedSegmentedRecovery;
     exportContinuedRecovery(): SharedContinuedHistoryRecovery;
-    exportContinuedBackup(): Promise<import("./continue_document_history.js").SharedContinuedHistoryBackup>;
+    exportContinuedBackup(): Promise<import("<package>").SharedContinuedHistoryBackup>;
     save(): void;
     flush(): Promise<void>;
     retry(): Promise<void>;
@@ -16122,9 +16122,9 @@ class SharedSegmentedRelaySession<P extends SharedSelectionPolicy = SharedSelect
     static restoreRetainedRecovery<Q extends SharedSelectionPolicy>(input: SharedSegmentedRetainedRecoveryOptions<Q>): Promise<SharedSegmentedRelaySession<Q>>;
     get core(): SharedRichEditor<P>;
     get recovered(): boolean;
-    state(): import("../persistence/segmented_session.js").SharedSegmentedSaveState;
-    relayProgress(): import("./contract.js").SharedSegmentedRelayProgress;
-    reviewRelayIdentity(): import("../relay/review_types.js").SharedReviewRelayStorageIdentity | null;
+    state(): import("<package>").SharedSegmentedSaveState;
+    relayProgress(): import("<package>").SharedSegmentedRelayProgress;
+    reviewRelayIdentity(): import("<package>").SharedReviewRelayStorageIdentity | null;
     reviewRelayProgress(): SharedReviewRelayProgress;
     persistReviewRelayProgress(progress: SharedReviewRelayProgress): Promise<void>;
     save(): void;
@@ -16139,9 +16139,9 @@ class SharedSegmentedRelaySession<P extends SharedSelectionPolicy = SharedSelect
     openSuggestionQueue(): Promise<SharedSuggestionQueue<P>>;
     openSuggestionRevisions(input: SharedSegmentedRevisionsOpenOptions<P>): Promise<SharedSuggestionRevisions<P>>;
     openVersionCatalog(input: SharedSegmentedVersionsOpenOptions<P>): Promise<SharedDocumentVersions<P>>;
-    saveVersion(name: string, createdAtMs: string): import("../version_types.js").SharedDocumentVersionInfo;
-    retainVersion(packet: string): import("../version_types.js").SharedDocumentVersionInfo;
-    versions(): readonly import("../version_types.js").SharedDocumentVersionInfo[];
+    saveVersion(name: string, createdAtMs: string): import("<package>").SharedDocumentVersionInfo;
+    retainVersion(packet: string): import("<package>").SharedDocumentVersionInfo;
+    versions(): readonly import("<package>").SharedDocumentVersionInfo[];
     versionPacket(id: string): string;
     close(): Promise<void>;
     discardAndClose(): Promise<void>;
@@ -16400,8 +16400,8 @@ class SharedServerLogGenerationDeliveryPathRecoveryHost {
     selection(): SharedServerLogGenerationDeliveryPathRecoveryControlSelection;
     handoverSelection(): SharedServerLogGenerationHandoverDeliveryPathRecoveryControlSelection | undefined;
     check(signal?: AbortSignal): Promise<void>;
-    checkAssets(input: SharedServerLogGenerationRecoveryAssetRequirements, signal?: AbortSignal): Promise<import("../generation_recovery_control/asset_contract.js").SharedServerLogGenerationRecoveryAssetRead>;
-    readAcceptedNative(input: SharedServerLogGenerationRecoveryAcceptedRequest, signal?: AbortSignal): Promise<import("../generation_recovery_control/accepted_contract.js").SharedServerLogGenerationRecoveryAcceptedRead>;
+    checkAssets(input: SharedServerLogGenerationRecoveryAssetRequirements, signal?: AbortSignal): Promise<import("<package>").SharedServerLogGenerationRecoveryAssetRead>;
+    readAcceptedNative(input: SharedServerLogGenerationRecoveryAcceptedRequest, signal?: AbortSignal): Promise<import("<package>").SharedServerLogGenerationRecoveryAcceptedRead>;
     close(): void;
 }
 ```
@@ -16442,10 +16442,10 @@ class SharedServerLogGenerationDeliveryRecoveryHost {
     static open(supplied: SharedServerLogGenerationDeliveryRecoveryHostOptions): Promise<SharedServerLogGenerationDeliveryRecoveryHost>;
     selection(): SharedServerLogGenerationDeliveryRecoveryControlSelection;
     check(signal?: AbortSignal): Promise<void>;
-    readRaster(asset: string, signal?: AbortSignal): Promise<import("../index.js").SharedServerLogGenerationRecoveryRasterRead>;
-    checkAssets(input: SharedServerLogGenerationRecoveryAssetRequirements, signal?: AbortSignal): Promise<import("../generation_recovery_control/asset_contract.js").SharedServerLogGenerationRecoveryAssetRead>;
-    readAcceptedNative(input: SharedServerLogGenerationRecoveryAcceptedRequest, signal?: AbortSignal): Promise<import("../generation_recovery_control/accepted_contract.js").SharedServerLogGenerationRecoveryAcceptedRead>;
-    readNativeDependencies(signal?: AbortSignal): Promise<import("../index.js").SelectedServerNativeDependencies<SharedServerLogGenerationRecoveryControlSelection>>;
+    readRaster(asset: string, signal?: AbortSignal): Promise<import("<package>").SharedServerLogGenerationRecoveryRasterRead>;
+    checkAssets(input: SharedServerLogGenerationRecoveryAssetRequirements, signal?: AbortSignal): Promise<import("<package>").SharedServerLogGenerationRecoveryAssetRead>;
+    readAcceptedNative(input: SharedServerLogGenerationRecoveryAcceptedRequest, signal?: AbortSignal): Promise<import("<package>").SharedServerLogGenerationRecoveryAcceptedRead>;
+    readNativeDependencies(signal?: AbortSignal): Promise<import("<package>").SelectedServerNativeDependencies<SharedServerLogGenerationRecoveryControlSelection>>;
     readMetadata(input: OriginalMetadataQuery, signal?: AbortSignal): Promise<SelectedServerMetadataRead<SharedServerLogGenerationRecoveryControlSelection>>;
     readMetadataPacket(input: OriginalMetadataPacketQuery, signal?: AbortSignal): Promise<SelectedServerMetadataPacketRead<SharedServerLogGenerationRecoveryControlSelection>>;
     close(): void;
@@ -18206,8 +18206,8 @@ interface ToolbarControl<P extends RichSelectionPolicy = "original"> {
     enabled: (context: ActionContext<P>) => boolean;
     value?: (context: ActionContext<P>) => string;
     command: (context: ActionContext<P>, value?: string, fields?: Readonly<Record<string, string>>) => RichCommand | null;
-    panel?: NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["panel"]>;
-    attach?: NonNullable<import("./toolbar_control_view.js").RichControlPresentation<ActionContext<P>>["attach"]>;
+    panel?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["panel"]>;
+    attach?: NonNullable<import("<package>").RichControlPresentation<ActionContext<P>>["attach"]>;
     open?: () => void;
 }
 ```
@@ -20217,7 +20217,7 @@ function verifyContinuedRoomActivation(input: RecoveredContinuedRoomReconciliati
 
 Not importable, but part of an exported shape: changing them changes the public API.
 
-### ActionContext (packages/breditor-experimental-rich-content/dist/browser/actions.d.ts)
+### ActionContext
 
 ```ts
 interface ActionContext<P extends RichSelectionPolicy = "original"> {
@@ -20232,7 +20232,7 @@ interface ActionContext<P extends RichSelectionPolicy = "original"> {
 }
 ```
 
-### ActivationStoredChoice (packages/breditor-collaboration/dist/room_native_activation_intent/store_contract.d.ts)
+### ActivationStoredChoice
 
 ```ts
 interface ActivationStoredChoice {
@@ -20244,19 +20244,19 @@ interface ActivationStoredChoice {
 }
 ```
 
-### AssetStatus (packages/breditor-experimental-rich-content/dist/browser/assets/types.d.ts)
+### AssetStatus
 
 ```ts
 type AssetStatus = "pending" | "failed" | "cancelled" | "uploaded";
 ```
 
-### AstNode (packages/breditor-experimental-rich-content/dist/browser/model.d.ts)
+### AstNode
 
 ```ts
 type AstNode = TextNode | ElementNode;
 ```
 
-### BreditorAiToolsPropsOf (packages/breditor-editor/dist/ai_tools_react.d.ts)
+### BreditorAiToolsPropsOf
 
 ```ts
 interface BreditorAiToolsPropsOf<E> {
@@ -20270,7 +20270,7 @@ interface BreditorAiToolsPropsOf<E> {
 }
 ```
 
-### BreditorLanguageCheckPropsOf (packages/breditor-editor/dist/ai_tools_react.d.ts)
+### BreditorLanguageCheckPropsOf
 
 ```ts
 interface BreditorLanguageCheckPropsOf<E> {
@@ -20283,7 +20283,7 @@ interface BreditorLanguageCheckPropsOf<E> {
 }
 ```
 
-### CatalogV2Progress (packages/breditor-collaboration/dist/room_recovery_catalog_v2/record.d.ts)
+### CatalogV2Progress
 
 ```ts
 interface CatalogV2Progress {
@@ -20295,7 +20295,7 @@ interface CatalogV2Progress {
 }
 ```
 
-### Cell (packages/breditor-editor/dist/static_document.d.ts)
+### Cell
 
 ```ts
 interface Cell {
@@ -20317,7 +20317,7 @@ type Choice<P extends SharedSelectionPolicy = SharedSelectionPolicy> = ReturnTyp
 type Choice<P extends SharedSelectionPolicy = SharedSelectionPolicy> = ReturnType<typeof snapshotRestoredLocalPolicy<P>>;
 ```
 
-### ChoiceInput (packages/breditor-collaboration/dist/continued_room_activation/prepare.d.ts)
+### ChoiceInput
 
 ```ts
 type ChoiceInput = Readonly<{
@@ -20327,7 +20327,7 @@ type ChoiceInput = Readonly<{
 }>;
 ```
 
-### ClipboardAllocation (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### ClipboardAllocation
 
 ```ts
 interface ClipboardAllocation {
@@ -20338,7 +20338,7 @@ interface ClipboardAllocation {
 }
 ```
 
-### Column (packages/breditor-editor/dist/static_document.d.ts)
+### Column
 
 ```ts
 interface Column {
@@ -20347,7 +20347,7 @@ interface Column {
 }
 ```
 
-### CompleteHistoryParticipant (packages/breditor-collaboration/dist/complete_operation_cohort/history_read.d.ts)
+### CompleteHistoryParticipant
 
 ```ts
 type CompleteHistoryParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> = ProtectedHistoryParticipant<P> | Readonly<{
@@ -20378,7 +20378,7 @@ type CompleteHistoryParticipant<P extends SharedSelectionPolicy = SharedSelectio
 }>;
 ```
 
-### CompleteOperationalHistoryMetadata (packages/breditor-collaboration/dist/complete_operation_cohort/history_read.d.ts)
+### CompleteOperationalHistoryMetadata
 
 ```ts
 interface CompleteOperationalHistoryMetadata {
@@ -20395,13 +20395,13 @@ interface CompleteOperationalHistoryMetadata {
 }
 ```
 
-### ContinuedPairSlot (packages/breditor-collaboration/dist/continued_pair/asset_references.d.ts)
+### ContinuedPairSlot
 
 ```ts
 type ContinuedPairSlot = 'committed' | 'attempt' | 'pending' | 'live';
 ```
 
-### ContinuedRoomPublicationHosts (packages/breditor-collaboration/dist/continued_room_activation/contract.d.ts)
+### ContinuedRoomPublicationHosts
 
 ```ts
 interface ContinuedRoomPublicationHosts {
@@ -20410,13 +20410,13 @@ interface ContinuedRoomPublicationHosts {
 }
 ```
 
-### DeliveryMetadata (packages/breditor-collaboration/dist/complete_operation_cohort/history_read.d.ts)
+### DeliveryMetadata
 
 ```ts
 type DeliveryMetadata = FreshLocalParentHistoryMetadata | FreshDeliveryParentHistoryMetadata | FreshRestoredDeliveryHistoryMetadata | FreshSnapshotLocalHistoryMetadata | FreshFlatLocalHistoryMetadata;
 ```
 
-### DeliveryPreparationChoice (packages/breditor-collaboration/dist/selected_delivery_preparation/contract.d.ts)
+### DeliveryPreparationChoice
 
 ```ts
 interface DeliveryPreparationChoice {
@@ -20428,7 +20428,7 @@ interface DeliveryPreparationChoice {
 }
 ```
 
-### DeliveryPreparationFile (packages/breditor-collaboration/dist/selected_delivery_preparation/contract.d.ts)
+### DeliveryPreparationFile
 
 ```ts
 interface DeliveryPreparationFile {
@@ -20437,7 +20437,7 @@ interface DeliveryPreparationFile {
 }
 ```
 
-### DetachedFlatLocalInput (packages/breditor-collaboration/dist/flat_local_operation/input.d.ts)
+### DetachedFlatLocalInput
 
 ```ts
 class DetachedFlatLocalInput {
@@ -20448,24 +20448,24 @@ class DetachedFlatLocalInput {
     verifyFile(file: Blob, guard: () => void): Promise<void>;
     file(): Blob;
     originalFile(): Blob;
-    selection(): import("../independent_local_operation/portable_contract.js").LocalOperationBackupSelection;
+    selection(): import("<package>").LocalOperationBackupSelection;
     cohort(): Readonly<{
         parentDatabase: string;
         uploadsDatabase: string;
     }> | undefined;
     identity(): FlatLocalIdentity;
-    live(): import("../independent_history/contract.js").SharedIndependentHistoryRecovery;
+    live(): import("<package>").SharedIndependentHistoryRecovery;
     targets(): readonly IndependentHistoryCut[];
     uploads(): Blob;
-    bindings(): import("../index.js").SharedAssetByteBinding[];
+    bindings(): import("<package>").SharedAssetByteBinding[];
     entries(): readonly import("@breditor/experimental-rich-content").RichAssetArchiveEntry[];
-    appendFlatCapture(frame: Blob, extras: readonly Blob[], check: () => void): Promise<import("./framing.js").FlatLocalProvenance>;
+    appendFlatCapture(frame: Blob, extras: readonly Blob[], check: () => void): Promise<import("<package>").FlatLocalProvenance>;
     blob(asset: string, generation: string): Blob | undefined;
     dispose(): void;
 }
 ```
 
-### DetachedRestoredLocalInput (packages/breditor-collaboration/dist/restored_local_operation/input.d.ts)
+### DetachedRestoredLocalInput
 
 ```ts
 class DetachedRestoredLocalInput {
@@ -20475,31 +20475,31 @@ class DetachedRestoredLocalInput {
     verifyFile(file: Blob, guard: () => void): Promise<void>;
     file(): Blob;
     originalFile(): Blob;
-    selection(): import("../independent_local_operation/portable_contract.js").LocalOperationBackupSelection;
+    selection(): import("<package>").LocalOperationBackupSelection;
     cohort(): Readonly<{
         parentDatabase: string;
         uploadsDatabase: string;
     }> | undefined;
     identity(): RestoredLocalIdentity;
-    original(): import("../independent_history/contract.js").SharedIndependentHistoryRecovery;
-    live(): import("../independent_history/contract.js").SharedIndependentHistoryRecovery;
+    original(): import("<package>").SharedIndependentHistoryRecovery;
+    live(): import("<package>").SharedIndependentHistoryRecovery;
     targets(): readonly IndependentHistoryCut[];
     uploadBackup(): Blob;
-    bindings(): readonly import("../index.js").SharedAssetByteBinding[];
+    bindings(): readonly import("<package>").SharedAssetByteBinding[];
     entries(): readonly import("@breditor/experimental-rich-content").RichAssetArchiveEntry[];
-    appendFlatCapture(frame: Blob, extras: readonly Blob[], check: () => void): Promise<import("../flat_local_operation/framing.js").FlatLocalProvenance>;
+    appendFlatCapture(frame: Blob, extras: readonly Blob[], check: () => void): Promise<import("<package>").FlatLocalProvenance>;
     blob(asset: string, generation: string): Blob | undefined;
     dispose(): void;
 }
 ```
 
-### DocumentHistory (packages/breditor-collaboration/dist/physical_room_operation_v3/native_read_contract.d.ts)
+### DocumentHistory
 
 ```ts
 type DocumentHistory = History | 'continued-v2';
 ```
 
-### DocumentOnlyCommand (packages/breditor-collaboration/dist/suggestion_types.d.ts)
+### DocumentOnlyCommand
 
 ```ts
 type DocumentOnlyCommand = Extract<SharedSuggestionCommand, {
@@ -20519,19 +20519,19 @@ type Factory<T> = Omit<T, "database" | "recovery" | "writerRecovery">;
 type Factory<T> = Omit<T, "backup" | "expected" | "checkAuthority" | "signal">;
 ```
 
-### FactoryOptions (packages/breditor-collaboration/dist/participant_recovery/types.d.ts)
+### FactoryOptions
 
 ```ts
 type FactoryOptions<T> = Omit<T, "database" | "backupJson" | "writerRecovery" | "signal">;
 ```
 
-### Fail (packages/breditor-editor/dist/static_document.d.ts)
+### Fail
 
 ```ts
 type Fail = (code: string, message: string, pathSuffix: string) => never;
 ```
 
-### FlatLocalBody (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalBody
 
 ```ts
 interface FlatLocalBody {
@@ -20544,13 +20544,13 @@ interface FlatLocalBody {
 }
 ```
 
-### FlatLocalIdentity (packages/breditor-collaboration/dist/flat_local_operation/head.d.ts)
+### FlatLocalIdentity
 
 ```ts
 type FlatLocalIdentity = NativeInputJournalIdentity;
 ```
 
-### FlatLocalInputOptions (packages/breditor-collaboration/dist/flat_local_operation/policy.d.ts)
+### FlatLocalInputOptions
 
 ```ts
 interface FlatLocalInputOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -20570,7 +20570,7 @@ interface FlatLocalInputOptions<P extends SharedSelectionPolicy = SharedSelectio
 }
 ```
 
-### FlatLocalManifestSelection (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalManifestSelection
 
 ```ts
 interface FlatLocalManifestSelection {
@@ -20578,7 +20578,7 @@ interface FlatLocalManifestSelection {
 }
 ```
 
-### FlatLocalOperationJournal (packages/breditor-collaboration/dist/flat_local_operation/journal.d.ts)
+### FlatLocalOperationJournal
 
 ```ts
 class FlatLocalOperationJournal {
@@ -20598,7 +20598,7 @@ class FlatLocalOperationJournal {
 }
 ```
 
-### FlatLocalParentRecord (packages/breditor-collaboration/dist/flat_local_operation/participant_record.d.ts)
+### FlatLocalParentRecord
 
 ```ts
 interface FlatLocalParentRecord {
@@ -20610,7 +20610,7 @@ interface FlatLocalParentRecord {
 }
 ```
 
-### FlatLocalParticipantOptions (packages/breditor-collaboration/dist/flat_local_operation/participant_contract.d.ts)
+### FlatLocalParticipantOptions
 
 ```ts
 type FlatLocalParticipantOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<FlatLocalInputOptions<P>, 'cohort'> & {
@@ -20621,13 +20621,13 @@ type FlatLocalParticipantOptions<P extends SharedSelectionPolicy = SharedSelecti
 };
 ```
 
-### FlatLocalParticipantParts (packages/breditor-collaboration/dist/flat_local_operation/participant_contract.d.ts)
+### FlatLocalParticipantParts
 
 ```ts
 type FlatLocalParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> = NativeInputParticipantParts<P>;
 ```
 
-### FlatLocalParticipantState (packages/breditor-collaboration/dist/flat_local_operation/participant_state.d.ts)
+### FlatLocalParticipantState
 
 ```ts
 interface FlatLocalParticipantState<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -20652,7 +20652,7 @@ interface FlatLocalParticipantState<P extends SharedSelectionPolicy = SharedSele
 }
 ```
 
-### FlatLocalPayload (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalPayload
 
 ```ts
 interface FlatLocalPayload {
@@ -20662,7 +20662,7 @@ interface FlatLocalPayload {
 }
 ```
 
-### FlatLocalPrefixRecipe (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalPrefixRecipe
 
 ```ts
 interface FlatLocalPrefixRecipe {
@@ -20676,7 +20676,7 @@ interface FlatLocalPrefixRecipe {
 }
 ```
 
-### FlatLocalProvenance (packages/breditor-collaboration/dist/flat_local_operation/framing.d.ts)
+### FlatLocalProvenance
 
 ```ts
 class FlatLocalProvenance {
@@ -20696,13 +20696,13 @@ class FlatLocalProvenance {
 }
 ```
 
-### FlatLocalRecipe (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalRecipe
 
 ```ts
 type FlatLocalRecipe = FlatLocalSeedRecipe | FlatLocalPrefixRecipe;
 ```
 
-### FlatLocalSeedRecipe (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalSeedRecipe
 
 ```ts
 interface FlatLocalSeedRecipe {
@@ -20715,13 +20715,13 @@ interface FlatLocalSeedRecipe {
 }
 ```
 
-### FlatLocalSourceFactory (packages/breditor-collaboration/dist/flat_local_operation/policy.d.ts)
+### FlatLocalSourceFactory
 
 ```ts
 type FlatLocalSourceFactory<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<SharedIndependentHistorySessionOptions<P>, 'database' | 'create'>;
 ```
 
-### FlatLocalStateReference (packages/breditor-collaboration/dist/flat_local_operation/contract.d.ts)
+### FlatLocalStateReference
 
 ```ts
 interface FlatLocalStateReference {
@@ -20731,7 +20731,7 @@ interface FlatLocalStateReference {
 }
 ```
 
-### FootnoteControlOptions (packages/breditor-experimental-rich-content/dist/browser/footnote.d.ts)
+### FootnoteControlOptions
 
 ```ts
 interface FootnoteControlOptions {
@@ -20739,49 +20739,49 @@ interface FootnoteControlOptions {
 }
 ```
 
-### FreshDeliveryFamily (packages/breditor-collaboration/dist/operation_read/fresh_parent_history.d.ts)
+### FreshDeliveryFamily
 
 ```ts
 type FreshDeliveryFamily = 'independent-local' | 'independent-delivery' | 'restored-graph' | 'local-operation-snapshot' | 'local-operation-flat';
 ```
 
-### FreshDeliveryParentHistoryMetadata (packages/breditor-collaboration/dist/independent_operation/fresh_parent_history.d.ts)
+### FreshDeliveryParentHistoryMetadata
 
 ```ts
 type FreshDeliveryParentHistoryMetadata = FreshParentHistoryMetadata<Awaited<ReturnType<typeof readDeliveryParentRecords>>, IndependentOperationReferenceMetadata>;
 ```
 
-### FreshDeliveryParentHistoryOptions (packages/breditor-collaboration/dist/independent_operation/fresh_parent_history.d.ts)
+### FreshDeliveryParentHistoryOptions
 
 ```ts
 type FreshDeliveryParentHistoryOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<IndependentOperationReadOptions<P>, 'checkAuthority' | 'signal'>;
 ```
 
-### FreshFlatLocalHistoryMetadata (packages/breditor-collaboration/dist/flat_local_operation/fresh_parent_history.d.ts)
+### FreshFlatLocalHistoryMetadata
 
 ```ts
 type FreshFlatLocalHistoryMetadata = FreshParentHistoryMetadata<Awaited<ReturnType<typeof readFlatLocalParentRecords>>, LocalInputReferenceMetadata>;
 ```
 
-### FreshFlatLocalHistoryOptions (packages/breditor-collaboration/dist/flat_local_operation/fresh_parent_history.d.ts)
+### FreshFlatLocalHistoryOptions
 
 ```ts
 type FreshFlatLocalHistoryOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<LocalOperationReadOptions<P>, 'checkAuthority' | 'signal'>;
 ```
 
-### FreshLocalParentHistoryMetadata (packages/breditor-collaboration/dist/independent_local_operation/fresh_parent_history.d.ts)
+### FreshLocalParentHistoryMetadata
 
 ```ts
 type FreshLocalParentHistoryMetadata = FreshParentHistoryMetadata<Awaited<ReturnType<typeof readLocalParentRecords>>, LocalOperationReferenceMetadata>;
 ```
 
-### FreshLocalParentHistoryOptions (packages/breditor-collaboration/dist/independent_local_operation/fresh_parent_history.d.ts)
+### FreshLocalParentHistoryOptions
 
 ```ts
 type FreshLocalParentHistoryOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<LocalOperationReadOptions<P>, 'checkAuthority' | 'signal'>;
 ```
 
-### FreshParentHistoryMetadata (packages/breditor-collaboration/dist/operation_read/fresh_parent_history.d.ts)
+### FreshParentHistoryMetadata
 
 ```ts
 interface FreshParentHistoryMetadata<P, R extends ParentReferenceSource> {
@@ -20796,31 +20796,31 @@ interface FreshParentHistoryMetadata<P, R extends ParentReferenceSource> {
 }
 ```
 
-### FreshRestoredDeliveryHistoryMetadata (packages/breditor-collaboration/dist/restored_participant/fresh_parent_history.d.ts)
+### FreshRestoredDeliveryHistoryMetadata
 
 ```ts
 type FreshRestoredDeliveryHistoryMetadata = FreshParentHistoryMetadata<Awaited<ReturnType<typeof readRestoredDeliveryParentRecords>>, RestoredGraphReferenceMetadata>;
 ```
 
-### FreshRestoredDeliveryHistoryOptions (packages/breditor-collaboration/dist/restored_participant/fresh_parent_history.d.ts)
+### FreshRestoredDeliveryHistoryOptions
 
 ```ts
 type FreshRestoredDeliveryHistoryOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<IndependentOperationReadOptions<P>, 'checkAuthority' | 'signal'>;
 ```
 
-### FreshSnapshotLocalHistoryMetadata (packages/breditor-collaboration/dist/restored_local_operation/fresh_parent_history.d.ts)
+### FreshSnapshotLocalHistoryMetadata
 
 ```ts
 type FreshSnapshotLocalHistoryMetadata = FreshParentHistoryMetadata<Awaited<ReturnType<typeof readSnapshotLocalParentRecords>>, LocalInputReferenceMetadata>;
 ```
 
-### FreshSnapshotLocalHistoryOptions (packages/breditor-collaboration/dist/restored_local_operation/fresh_parent_history.d.ts)
+### FreshSnapshotLocalHistoryOptions
 
 ```ts
 type FreshSnapshotLocalHistoryOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<LocalOperationReadOptions<P>, 'checkAuthority' | 'signal'>;
 ```
 
-### GenerationAssetSnapshot (packages/breditor-collaboration/dist/generation_assets/types.d.ts)
+### GenerationAssetSnapshot
 
 ```ts
 interface GenerationAssetSnapshot {
@@ -20830,19 +20830,19 @@ interface GenerationAssetSnapshot {
 }
 ```
 
-### GenerationControlCancellationReason (packages/breditor-collaboration/dist/generation_recovery_control/cancellation.d.ts)
+### GenerationControlCancellationReason
 
 ```ts
 type GenerationControlCancellationReason = 'deadline' | 'signal';
 ```
 
-### GenerationOperationalReferenceOptions (packages/breditor-collaboration/dist/generation_operation/operation.d.ts)
+### GenerationOperationalReferenceOptions
 
 ```ts
 type GenerationOperationalReferenceOptions = Omit<GenerationRecordReferenceOptions, 'source'>;
 ```
 
-### GenerationRecordReferenceMetadata (packages/breditor-collaboration/dist/generation_source/record_reference_capture.d.ts)
+### GenerationRecordReferenceMetadata
 
 ```ts
 interface GenerationRecordReferenceMetadata {
@@ -20856,7 +20856,7 @@ interface GenerationRecordReferenceMetadata {
 }
 ```
 
-### GenerationRecordReferenceOptions (packages/breditor-collaboration/dist/generation_source/record_reference_capture.d.ts)
+### GenerationRecordReferenceOptions
 
 ```ts
 interface GenerationRecordReferenceOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -20869,7 +20869,7 @@ interface GenerationRecordReferenceOptions<P extends SharedSelectionPolicy = Sha
 }
 ```
 
-### GenerationRecordReferenceState (packages/breditor-collaboration/dist/generation_source/record_reference_capture.d.ts)
+### GenerationRecordReferenceState
 
 ```ts
 interface GenerationRecordReferenceState {
@@ -20879,7 +20879,7 @@ interface GenerationRecordReferenceState {
 }
 ```
 
-### GraphHeader (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphHeader
 
 ```ts
 interface GraphHeader {
@@ -20892,7 +20892,7 @@ interface GraphHeader {
 }
 ```
 
-### GraphNode (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphNode
 
 ```ts
 interface GraphNode extends GraphNodeBody {
@@ -20900,7 +20900,7 @@ interface GraphNode extends GraphNodeBody {
 }
 ```
 
-### GraphNodeBody (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphNodeBody
 
 ```ts
 interface GraphNodeBody {
@@ -20911,7 +20911,7 @@ interface GraphNodeBody {
 }
 ```
 
-### GraphNodeRow (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphNodeRow
 
 ```ts
 type GraphNodeRow = Readonly<{
@@ -20923,7 +20923,7 @@ type GraphNodeRow = Readonly<{
 }>;
 ```
 
-### GraphReference (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphReference
 
 ```ts
 type GraphReference = Readonly<{
@@ -20932,7 +20932,7 @@ type GraphReference = Readonly<{
 }>;
 ```
 
-### GraphState (packages/breditor-collaboration/dist/restored_graph/graph_codec.d.ts)
+### GraphState
 
 ```ts
 interface GraphState {
@@ -20942,19 +20942,19 @@ interface GraphState {
 }
 ```
 
-### History (packages/breditor-collaboration/dist/physical_room_operation_v3/native_read_contract.d.ts)
+### History
 
 ```ts
 type History = 'original' | 'segmented-v1';
 ```
 
-### HistoryMetadata (packages/breditor-collaboration/dist/complete_operation_cohort/history_read.d.ts)
+### HistoryMetadata
 
 ```ts
 type HistoryMetadata = ProtectedHistoryGroupMetadata['participants'][number]['history'] | DeliveryMetadata;
 ```
 
-### ImageAlt (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### ImageAlt
 
 ```ts
 type ImageAlt = {
@@ -20965,7 +20965,7 @@ type ImageAlt = {
 };
 ```
 
-### ImageDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### ImageDraft
 
 ```ts
 interface ImageDraft {
@@ -20979,7 +20979,7 @@ interface ImageDraft {
 }
 ```
 
-### ImageSize (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### ImageSize
 
 ```ts
 interface ImageSize {
@@ -21012,7 +21012,7 @@ type Immutable<T> = T extends readonly (infer V)[] ? readonly Immutable<V>[] : T
 } : T;
 ```
 
-### ImmutableReferenceValue (packages/breditor-collaboration/dist/generation_source/record_reference_capture.d.ts)
+### ImmutableReferenceValue
 
 ```ts
 type ImmutableReferenceValue<T> = T extends readonly (infer V)[] ? readonly ImmutableReferenceValue<V>[] : T extends object ? {
@@ -21020,7 +21020,7 @@ type ImmutableReferenceValue<T> = T extends readonly (infer V)[] ? readonly Immu
 } : T;
 ```
 
-### IndependentDeliveryCompanion (packages/breditor-collaboration/dist/independent_delivery/companion.d.ts)
+### IndependentDeliveryCompanion
 
 ```ts
 class IndependentDeliveryCompanion implements IndependentHistoryCompanion {
@@ -21048,7 +21048,7 @@ class IndependentDeliveryCompanion implements IndependentHistoryCompanion {
 }
 ```
 
-### IndependentDeliveryRecoveryRecord (packages/breditor-collaboration/dist/independent_delivery_recovery/record.d.ts)
+### IndependentDeliveryRecoveryRecord
 
 ```ts
 interface IndependentDeliveryRecoveryRecord extends SharedIndependentDeliveryParticipantRecoveryProgress {
@@ -21058,7 +21058,7 @@ interface IndependentDeliveryRecoveryRecord extends SharedIndependentDeliveryPar
 }
 ```
 
-### IndependentHistoryCompanion (packages/breditor-collaboration/dist/independent_history/driver.d.ts)
+### IndependentHistoryCompanion
 
 ```ts
 interface IndependentHistoryCompanion {
@@ -21083,7 +21083,7 @@ interface IndependentHistoryCompanion {
 }
 ```
 
-### IndependentHistoryCut (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryCut
 
 ```ts
 interface IndependentHistoryCut {
@@ -21092,7 +21092,7 @@ interface IndependentHistoryCut {
 }
 ```
 
-### IndependentHistoryFile (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryFile
 
 ```ts
 interface IndependentHistoryFile extends IndependentHistoryReference {
@@ -21102,7 +21102,7 @@ interface IndependentHistoryFile extends IndependentHistoryReference {
 }
 ```
 
-### IndependentHistoryHead (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryHead
 
 ```ts
 interface IndependentHistoryHead {
@@ -21115,7 +21115,7 @@ interface IndependentHistoryHead {
 }
 ```
 
-### IndependentHistoryIdentity (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryIdentity
 
 ```ts
 interface IndependentHistoryIdentity {
@@ -21129,19 +21129,19 @@ interface IndependentHistoryIdentity {
 }
 ```
 
-### IndependentHistoryLane (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryLane
 
 ```ts
 type IndependentHistoryLane = 'document' | 'review';
 ```
 
-### IndependentHistoryPolicy (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryPolicy
 
 ```ts
 type IndependentHistoryPolicy = 'original' | 'segmented-v1';
 ```
 
-### IndependentHistoryReference (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryReference
 
 ```ts
 interface IndependentHistoryReference {
@@ -21150,7 +21150,7 @@ interface IndependentHistoryReference {
 }
 ```
 
-### IndependentHistoryStoredCut (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryStoredCut
 
 ```ts
 interface IndependentHistoryStoredCut extends IndependentHistoryCut {
@@ -21160,7 +21160,7 @@ interface IndependentHistoryStoredCut extends IndependentHistoryCut {
 }
 ```
 
-### IndependentHistoryStoredLane (packages/breditor-collaboration/dist/independent_history/contract.d.ts)
+### IndependentHistoryStoredLane
 
 ```ts
 type IndependentHistoryStoredLane = {
@@ -21174,7 +21174,7 @@ type IndependentHistoryStoredLane = {
 };
 ```
 
-### IndependentLocalOperationCutJournal (packages/breditor-collaboration/dist/independent_local_operation/cut_journal.d.ts)
+### IndependentLocalOperationCutJournal
 
 ```ts
 class IndependentLocalOperationCutJournal {
@@ -21194,7 +21194,7 @@ class IndependentLocalOperationCutJournal {
 }
 ```
 
-### IndependentOperationBackup (packages/breditor-collaboration/dist/independent_operation/portable_backup.d.ts)
+### IndependentOperationBackup
 
 ```ts
 class IndependentOperationBackup {
@@ -21215,7 +21215,7 @@ class IndependentOperationBackup {
 }
 ```
 
-### IndependentOperationBackupSelection (packages/breditor-collaboration/dist/independent_operation/portable_contract.d.ts)
+### IndependentOperationBackupSelection
 
 ```ts
 interface IndependentOperationBackupSelection {
@@ -21224,7 +21224,7 @@ interface IndependentOperationBackupSelection {
 }
 ```
 
-### IndependentOperationCutIntent (packages/breditor-collaboration/dist/independent_operation/cut_intent.d.ts)
+### IndependentOperationCutIntent
 
 ```ts
 interface IndependentOperationCutIntent {
@@ -21238,7 +21238,7 @@ interface IndependentOperationCutIntent {
 }
 ```
 
-### IndependentOperationJournalIdentity (packages/breditor-collaboration/dist/independent_operation/cut_intent.d.ts)
+### IndependentOperationJournalIdentity
 
 ```ts
 interface IndependentOperationJournalIdentity {
@@ -21249,7 +21249,7 @@ interface IndependentOperationJournalIdentity {
 }
 ```
 
-### IndependentOperationLineageBackup (packages/breditor-collaboration/dist/independent_operation/lineage_archive.d.ts)
+### IndependentOperationLineageBackup
 
 ```ts
 class IndependentOperationLineageBackup {
@@ -21259,8 +21259,8 @@ class IndependentOperationLineageBackup {
     file(): Blob;
     metadata(): OperationLineageHeader;
     originalFile(): Blob;
-    currentCut(): import("../independent_history/contract.js").IndependentHistoryCut | null;
-    pendingCut(): import("../independent_history/contract.js").IndependentHistoryCut | null;
+    currentCut(): import("<package>").IndependentHistoryCut | null;
+    pendingCut(): import("<package>").IndependentHistoryCut | null;
     liveSource(): SharedIndependentDeliveryRecovery;
     uploadBackup(): Blob;
     uploadEntries(): readonly import("@breditor/experimental-rich-content").RichAssetArchiveEntry[];
@@ -21280,7 +21280,7 @@ class IndependentOperationLineageBackup {
 }
 ```
 
-### IndependentOperationParticipantBeginOptions (packages/breditor-collaboration/dist/independent_operation/participant_contract.d.ts)
+### IndependentOperationParticipantBeginOptions
 
 ```ts
 interface IndependentOperationParticipantBeginOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends IndependentOperationParticipantOptions<P> {
@@ -21288,7 +21288,7 @@ interface IndependentOperationParticipantBeginOptions<P extends SharedSelectionP
 }
 ```
 
-### IndependentOperationParticipantOptions (packages/breditor-collaboration/dist/independent_operation/participant_contract.d.ts)
+### IndependentOperationParticipantOptions
 
 ```ts
 interface IndependentOperationParticipantOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21299,7 +21299,7 @@ interface IndependentOperationParticipantOptions<P extends SharedSelectionPolicy
 }
 ```
 
-### IndependentOperationParticipantParts (packages/breditor-collaboration/dist/independent_operation/participant_contract.d.ts)
+### IndependentOperationParticipantParts
 
 ```ts
 interface IndependentOperationParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21310,7 +21310,7 @@ interface IndependentOperationParticipantParts<P extends SharedSelectionPolicy =
 }
 ```
 
-### IndependentOperationPortableBody (packages/breditor-collaboration/dist/independent_operation/portable_contract.d.ts)
+### IndependentOperationPortableBody
 
 ```ts
 interface IndependentOperationPortableBody {
@@ -21341,7 +21341,7 @@ interface IndependentOperationPortableBody {
 }
 ```
 
-### IndependentOperationPortableHeader (packages/breditor-collaboration/dist/independent_operation/portable_contract.d.ts)
+### IndependentOperationPortableHeader
 
 ```ts
 interface IndependentOperationPortableHeader extends IndependentOperationPortableBody {
@@ -21349,7 +21349,7 @@ interface IndependentOperationPortableHeader extends IndependentOperationPortabl
 }
 ```
 
-### IndependentOperationReadOptions (packages/breditor-collaboration/dist/independent_operation/portable_policy.d.ts)
+### IndependentOperationReadOptions
 
 ```ts
 interface IndependentOperationReadOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21360,7 +21360,7 @@ interface IndependentOperationReadOptions<P extends SharedSelectionPolicy = Shar
 }
 ```
 
-### IndependentOperationReferenceMetadata (packages/breditor-collaboration/dist/independent_operation/reference_capture.d.ts)
+### IndependentOperationReferenceMetadata
 
 ```ts
 interface IndependentOperationReferenceMetadata {
@@ -21377,7 +21377,7 @@ interface IndependentOperationReferenceMetadata {
 }
 ```
 
-### IndependentOperationReferenceState (packages/breditor-collaboration/dist/independent_operation/reference_capture.d.ts)
+### IndependentOperationReferenceState
 
 ```ts
 interface IndependentOperationReferenceState {
@@ -21388,7 +21388,7 @@ interface IndependentOperationReferenceState {
 }
 ```
 
-### IndependentRecoveryRecord (packages/breditor-collaboration/dist/independent_recovery/record.d.ts)
+### IndependentRecoveryRecord
 
 ```ts
 interface IndependentRecoveryRecord extends SharedIndependentParticipantRecoveryProgress {
@@ -21398,7 +21398,7 @@ interface IndependentRecoveryRecord extends SharedIndependentParticipantRecovery
 }
 ```
 
-### ListStyle (packages/breditor-collaboration/dist/types.d.ts)
+### ListStyle
 
 ```ts
 type ListStyle = {
@@ -21409,7 +21409,7 @@ type ListStyle = {
 };
 ```
 
-### LocalInputReferenceMetadata (packages/breditor-collaboration/dist/native_input_operation/reference_capture.d.ts)
+### LocalInputReferenceMetadata
 
 ```ts
 interface LocalInputReferenceMetadata {
@@ -21428,7 +21428,7 @@ interface LocalInputReferenceMetadata {
 }
 ```
 
-### LocalInputReferenceState (packages/breditor-collaboration/dist/native_input_operation/reference_capture.d.ts)
+### LocalInputReferenceState
 
 ```ts
 interface LocalInputReferenceState {
@@ -21440,7 +21440,7 @@ interface LocalInputReferenceState {
 }
 ```
 
-### LocalMetadataAssetAvailabilityBundle (packages/breditor-collaboration/dist/selected_local_metadata_assets/availability_contract.d.ts)
+### LocalMetadataAssetAvailabilityBundle
 
 ```ts
 interface LocalMetadataAssetAvailabilityBundle {
@@ -21451,13 +21451,13 @@ interface LocalMetadataAssetAvailabilityBundle {
 }
 ```
 
-### LocalMetadataAssetAvailabilityHost (packages/breditor-collaboration/dist/selected_local_metadata_assets/availability_host.d.ts)
+### LocalMetadataAssetAvailabilityHost
 
 ```ts
 type LocalMetadataAssetAvailabilityHost = SharedServerLogGenerationRecoveryHost | SharedServerLogGenerationDeliveryRecoveryHost;
 ```
 
-### LocalMetadataAssetAvailabilityRead (packages/breditor-collaboration/dist/selected_local_metadata_assets/availability_contract.d.ts)
+### LocalMetadataAssetAvailabilityRead
 
 ```ts
 type LocalMetadataAssetAvailabilityRead = LocalMetadataAssetAvailabilitySelection & (Readonly<{
@@ -21469,7 +21469,7 @@ type LocalMetadataAssetAvailabilityRead = LocalMetadataAssetAvailabilitySelectio
 }>);
 ```
 
-### LocalMetadataAssetAvailabilitySelection (packages/breditor-collaboration/dist/selected_local_metadata_assets/availability_contract.d.ts)
+### LocalMetadataAssetAvailabilitySelection
 
 ```ts
 interface LocalMetadataAssetAvailabilitySelection {
@@ -21493,7 +21493,7 @@ interface LocalMetadataAssetAvailabilitySelection {
 }
 ```
 
-### LocalMetadataDeliveryChoice (packages/breditor-collaboration/dist/selected_local_metadata_delivery/contract.d.ts)
+### LocalMetadataDeliveryChoice
 
 ```ts
 interface LocalMetadataDeliveryChoice {
@@ -21512,7 +21512,7 @@ interface LocalMetadataDeliveryChoice {
 }
 ```
 
-### LocalMetadataDeliveryState (packages/breditor-collaboration/dist/selected_local_metadata_delivery/contract.d.ts)
+### LocalMetadataDeliveryState
 
 ```ts
 interface LocalMetadataDeliveryState {
@@ -21529,7 +21529,7 @@ interface LocalMetadataDeliveryState {
 }
 ```
 
-### LocalMetadataMaterializationOptions (packages/breditor-collaboration/dist/selected_local_metadata_assets/materialization_contract.d.ts)
+### LocalMetadataMaterializationOptions
 
 ```ts
 interface LocalMetadataMaterializationOptions {
@@ -21537,7 +21537,7 @@ interface LocalMetadataMaterializationOptions {
 }
 ```
 
-### LocalMetadataRasterInfo (packages/breditor-collaboration/dist/selected_local_metadata_assets/materialization_contract.d.ts)
+### LocalMetadataRasterInfo
 
 ```ts
 interface LocalMetadataRasterInfo {
@@ -21549,7 +21549,7 @@ interface LocalMetadataRasterInfo {
 }
 ```
 
-### LocalMetadataReconciledReview (packages/breditor-collaboration/dist/selected_local_metadata_assets/reconciliation_contract.d.ts)
+### LocalMetadataReconciledReview
 
 ```ts
 interface LocalMetadataReconciledReview {
@@ -21562,7 +21562,7 @@ interface LocalMetadataReconciledReview {
 }
 ```
 
-### LocalMetadataReconciliationInput (packages/breditor-collaboration/dist/selected_local_metadata_assets/reconciliation_contract.d.ts)
+### LocalMetadataReconciliationInput
 
 ```ts
 interface LocalMetadataReconciliationInput {
@@ -21571,7 +21571,7 @@ interface LocalMetadataReconciliationInput {
 }
 ```
 
-### LocalMetadataReconciliationPending (packages/breditor-collaboration/dist/selected_local_metadata_assets/reconciliation_contract.d.ts)
+### LocalMetadataReconciliationPending
 
 ```ts
 type LocalMetadataReconciliationPending = Readonly<{
@@ -21595,7 +21595,7 @@ type LocalMetadataReconciliationPending = Readonly<{
 }>;
 ```
 
-### LocalMetadataReconciliationRead (packages/breditor-collaboration/dist/selected_local_metadata_assets/reconciliation_contract.d.ts)
+### LocalMetadataReconciliationRead
 
 ```ts
 interface LocalMetadataReconciliationRead {
@@ -21610,7 +21610,7 @@ interface LocalMetadataReconciliationRead {
 }
 ```
 
-### LocalMetadataRecordAssetReferences (packages/breditor-collaboration/dist/selected_local_metadata_assets/contract.d.ts)
+### LocalMetadataRecordAssetReferences
 
 ```ts
 interface LocalMetadataRecordAssetReferences {
@@ -21636,7 +21636,7 @@ interface LocalMetadataRecordAssetReferences {
 }
 ```
 
-### LocalMetadataRecoverableBundle (packages/breditor-collaboration/dist/selected_local_metadata_assets/recoverable_contract.d.ts)
+### LocalMetadataRecoverableBundle
 
 ```ts
 interface LocalMetadataRecoverableBundle {
@@ -21651,7 +21651,7 @@ interface LocalMetadataRecoverableBundle {
 }
 ```
 
-### LocalMetadataRecoveryBytesBundle (packages/breditor-collaboration/dist/selected_local_metadata_assets/recovery_bytes_contract.d.ts)
+### LocalMetadataRecoveryBytesBundle
 
 ```ts
 interface LocalMetadataRecoveryBytesBundle {
@@ -21674,7 +21674,7 @@ interface LocalMetadataRecoveryBytesBundle {
 }
 ```
 
-### LocalMetadataRecoveryBytesInput (packages/breditor-collaboration/dist/selected_local_metadata_assets/recovery_bytes_contract.d.ts)
+### LocalMetadataRecoveryBytesInput
 
 ```ts
 interface LocalMetadataRecoveryBytesInput extends LocalMetadataMaterializationOptions {
@@ -21685,13 +21685,13 @@ interface LocalMetadataRecoveryBytesInput extends LocalMetadataMaterializationOp
 }
 ```
 
-### LocalMetadataRecoveryRasterTransport (packages/breditor-collaboration/dist/selected_local_metadata_assets/raster_transport.d.ts)
+### LocalMetadataRecoveryRasterTransport
 
 ```ts
 type LocalMetadataRecoveryRasterTransport = SharedRelayAssets | LocalMetadataAssetAvailabilityHost;
 ```
 
-### LocalMetadataReferenceBundle (packages/breditor-collaboration/dist/selected_local_metadata_assets/room_contract.d.ts)
+### LocalMetadataReferenceBundle
 
 ```ts
 interface LocalMetadataReferenceBundle {
@@ -21706,7 +21706,7 @@ interface LocalMetadataReferenceBundle {
 }
 ```
 
-### LocalMetadataReferenceCut (packages/breditor-collaboration/dist/selected_local_metadata_assets/room_contract.d.ts)
+### LocalMetadataReferenceCut
 
 ```ts
 interface LocalMetadataReferenceCut {
@@ -21727,7 +21727,7 @@ interface LocalMetadataReferenceCut {
 }
 ```
 
-### LocalMetadataReferencePending (packages/breditor-collaboration/dist/selected_local_metadata_assets/room_contract.d.ts)
+### LocalMetadataReferencePending
 
 ```ts
 type LocalMetadataReferencePending = Readonly<{
@@ -21742,7 +21742,7 @@ type LocalMetadataReferencePending = Readonly<{
 }>;
 ```
 
-### LocalMetadataReferencePoint (packages/breditor-collaboration/dist/selected_local_metadata_assets/room_contract.d.ts)
+### LocalMetadataReferencePoint
 
 ```ts
 interface LocalMetadataReferencePoint {
@@ -21752,13 +21752,13 @@ interface LocalMetadataReferencePoint {
 }
 ```
 
-### LocalMetadataReferenceSlot (packages/breditor-collaboration/dist/selected_local_metadata_assets/room_contract.d.ts)
+### LocalMetadataReferenceSlot
 
 ```ts
 type LocalMetadataReferenceSlot = 'before' | 'stored' | 'current';
 ```
 
-### LocalMetadataResumeChoice (packages/breditor-collaboration/dist/selected_local_metadata_delivery/resume_contract.d.ts)
+### LocalMetadataResumeChoice
 
 ```ts
 interface LocalMetadataResumeChoice {
@@ -21781,7 +21781,7 @@ interface LocalMetadataResumeChoice {
 }
 ```
 
-### LocalMetadataRoomBundle (packages/breditor-collaboration/dist/selected_local_metadata_delivery/contract.d.ts)
+### LocalMetadataRoomBundle
 
 ```ts
 interface LocalMetadataRoomBundle {
@@ -21796,7 +21796,7 @@ interface LocalMetadataRoomBundle {
 }
 ```
 
-### LocalMetadataStoredSelection (packages/breditor-collaboration/dist/selected_local_metadata_delivery/resume_contract.d.ts)
+### LocalMetadataStoredSelection
 
 ```ts
 interface LocalMetadataStoredSelection {
@@ -21806,7 +21806,7 @@ interface LocalMetadataStoredSelection {
 }
 ```
 
-### LocalOperationBackupSelection (packages/breditor-collaboration/dist/independent_local_operation/portable_contract.d.ts)
+### LocalOperationBackupSelection
 
 ```ts
 interface LocalOperationBackupSelection {
@@ -21815,7 +21815,7 @@ interface LocalOperationBackupSelection {
 }
 ```
 
-### LocalOperationJournalBeginOptions (packages/breditor-collaboration/dist/independent_local_operation/journal_policy.d.ts)
+### LocalOperationJournalBeginOptions
 
 ```ts
 interface LocalOperationJournalBeginOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends LocalOperationJournalResumeOptions<P> {
@@ -21823,7 +21823,7 @@ interface LocalOperationJournalBeginOptions<P extends SharedSelectionPolicy = Sh
 }
 ```
 
-### LocalOperationJournalResumeOptions (packages/breditor-collaboration/dist/independent_local_operation/journal_policy.d.ts)
+### LocalOperationJournalResumeOptions
 
 ```ts
 interface LocalOperationJournalResumeOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21838,7 +21838,7 @@ interface LocalOperationJournalResumeOptions<P extends SharedSelectionPolicy = S
 }
 ```
 
-### LocalOperationOriginalProvider (packages/breditor-collaboration/dist/independent_local_operation/participant_contract.d.ts)
+### LocalOperationOriginalProvider
 
 ```ts
 interface LocalOperationOriginalProvider {
@@ -21847,7 +21847,7 @@ interface LocalOperationOriginalProvider {
 }
 ```
 
-### LocalOperationParticipantBeginOptions (packages/breditor-collaboration/dist/independent_local_operation/participant_contract.d.ts)
+### LocalOperationParticipantBeginOptions
 
 ```ts
 interface LocalOperationParticipantBeginOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends LocalOperationParticipantOptions<P> {
@@ -21855,7 +21855,7 @@ interface LocalOperationParticipantBeginOptions<P extends SharedSelectionPolicy 
 }
 ```
 
-### LocalOperationParticipantOptions (packages/breditor-collaboration/dist/independent_local_operation/participant_contract.d.ts)
+### LocalOperationParticipantOptions
 
 ```ts
 interface LocalOperationParticipantOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21868,7 +21868,7 @@ interface LocalOperationParticipantOptions<P extends SharedSelectionPolicy = Sha
 }
 ```
 
-### LocalOperationParticipantParts (packages/breditor-collaboration/dist/independent_local_operation/participant_contract.d.ts)
+### LocalOperationParticipantParts
 
 ```ts
 interface LocalOperationParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21880,7 +21880,7 @@ interface LocalOperationParticipantParts<P extends SharedSelectionPolicy = Share
 }
 ```
 
-### LocalOperationReadOptions (packages/breditor-collaboration/dist/independent_local_operation/portable_policy.d.ts)
+### LocalOperationReadOptions
 
 ```ts
 interface LocalOperationReadOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21891,7 +21891,7 @@ interface LocalOperationReadOptions<P extends SharedSelectionPolicy = SharedSele
 }
 ```
 
-### LocalOperationReferenceMetadata (packages/breditor-collaboration/dist/independent_local_operation/reference_capture.d.ts)
+### LocalOperationReferenceMetadata
 
 ```ts
 interface LocalOperationReferenceMetadata {
@@ -21908,7 +21908,7 @@ interface LocalOperationReferenceMetadata {
 }
 ```
 
-### LocalOperationReferenceState (packages/breditor-collaboration/dist/independent_local_operation/reference_capture.d.ts)
+### LocalOperationReferenceState
 
 ```ts
 interface LocalOperationReferenceState {
@@ -21919,7 +21919,7 @@ interface LocalOperationReferenceState {
 }
 ```
 
-### LocalParticipantBaseline (packages/breditor-collaboration/dist/independent_local_operation/participant_assets.d.ts)
+### LocalParticipantBaseline
 
 ```ts
 interface LocalParticipantBaseline {
@@ -21930,13 +21930,13 @@ interface LocalParticipantBaseline {
 }
 ```
 
-### LocalParticipantChoice (packages/breditor-collaboration/dist/independent_local_operation/participant_prepare.d.ts)
+### LocalParticipantChoice
 
 ```ts
 type LocalParticipantChoice<P extends SharedSelectionPolicy = SharedSelectionPolicy> = ReturnType<typeof snapshotLocalParticipant<P>>;
 ```
 
-### LocalParticipantOwners (packages/breditor-collaboration/dist/independent_local_operation/participant_owners.d.ts)
+### LocalParticipantOwners
 
 ```ts
 interface LocalParticipantOwners<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends LocalParticipantUploadOwners {
@@ -21944,7 +21944,7 @@ interface LocalParticipantOwners<P extends SharedSelectionPolicy = SharedSelecti
 }
 ```
 
-### LocalParticipantRecord (packages/breditor-collaboration/dist/independent_local_operation/participant_record.d.ts)
+### LocalParticipantRecord
 
 ```ts
 interface LocalParticipantRecord {
@@ -21956,7 +21956,7 @@ interface LocalParticipantRecord {
 }
 ```
 
-### LocalParticipantState (packages/breditor-collaboration/dist/independent_local_operation/participant_state.d.ts)
+### LocalParticipantState
 
 ```ts
 interface LocalParticipantState<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -21976,7 +21976,7 @@ interface LocalParticipantState<P extends SharedSelectionPolicy = SharedSelectio
 }
 ```
 
-### LocalParticipantUploadOwners (packages/breditor-collaboration/dist/independent_local_operation/participant_assets.d.ts)
+### LocalParticipantUploadOwners
 
 ```ts
 interface LocalParticipantUploadOwners {
@@ -21985,7 +21985,7 @@ interface LocalParticipantUploadOwners {
 }
 ```
 
-### LocalReviewDeliveryChoice (packages/breditor-collaboration/dist/selected_local_review_delivery/contract.d.ts)
+### LocalReviewDeliveryChoice
 
 ```ts
 interface LocalReviewDeliveryChoice {
@@ -22002,7 +22002,7 @@ interface LocalReviewDeliveryChoice {
 }
 ```
 
-### LocalReviewRoomBundle (packages/breditor-collaboration/dist/selected_local_review_delivery/contract.d.ts)
+### LocalReviewRoomBundle
 
 ```ts
 interface LocalReviewRoomBundle {
@@ -22018,19 +22018,19 @@ interface LocalReviewRoomBundle {
 }
 ```
 
-### MarkdownPasteSignal (packages/breditor-experimental-rich-content/dist/browser/markdown_paste_detection.d.ts)
+### MarkdownPasteSignal
 
 ```ts
 type MarkdownPasteSignal = "heading" | "fence" | "bullet-list" | "ordered-list" | "task-list" | "blockquote" | "table" | "strong" | "emphasis" | "strike" | "inline-code" | "link" | "image";
 ```
 
-### Metadata (packages/breditor-collaboration/dist/operation_read/protected_history_group.d.ts)
+### Metadata
 
 ```ts
 type Metadata = OperationalHistoryReferenceMetadata<OriginalRecordReferenceMetadata | GenerationRecordReferenceMetadata>;
 ```
 
-### MixedRoomOperationParts (packages/breditor-collaboration/dist/mixed_room_operation/custody.d.ts)
+### MixedRoomOperationParts
 
 ```ts
 interface MixedRoomOperationParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22038,7 +22038,7 @@ interface MixedRoomOperationParts<P extends SharedSelectionPolicy = SharedSelect
 }
 ```
 
-### MixedRoomParticipantParts (packages/breditor-collaboration/dist/mixed_room_operation/custody.d.ts)
+### MixedRoomParticipantParts
 
 ```ts
 type MixedRoomParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> = {
@@ -22052,7 +22052,7 @@ type MixedRoomParticipantParts<P extends SharedSelectionPolicy = SharedSelection
 };
 ```
 
-### NativeInputCutIntent (packages/breditor-collaboration/dist/native_input_operation/journal_contract.d.ts)
+### NativeInputCutIntent
 
 ```ts
 interface NativeInputCutIntent {
@@ -22066,7 +22066,7 @@ interface NativeInputCutIntent {
 }
 ```
 
-### NativeInputJournalChoice (packages/breditor-collaboration/dist/native_input_operation/journal_contract.d.ts)
+### NativeInputJournalChoice
 
 ```ts
 interface NativeInputJournalChoice {
@@ -22089,7 +22089,7 @@ interface NativeInputJournalChoice {
 }
 ```
 
-### NativeInputJournalFamily (packages/breditor-collaboration/dist/native_input_operation/journal_families.d.ts)
+### NativeInputJournalFamily
 
 ```ts
 class NativeInputJournalFamily<A, C extends NativeInputJournalChoice, O, R extends NativeInputCutIntent, F extends object> {
@@ -22098,7 +22098,7 @@ class NativeInputJournalFamily<A, C extends NativeInputJournalChoice, O, R exten
 }
 ```
 
-### NativeInputJournalIdentity (packages/breditor-collaboration/dist/native_input_operation/journal_contract.d.ts)
+### NativeInputJournalIdentity
 
 ```ts
 interface NativeInputJournalIdentity {
@@ -22110,7 +22110,7 @@ interface NativeInputJournalIdentity {
 }
 ```
 
-### NativeInputParticipantParts (packages/breditor-collaboration/dist/native_input_operation/participant_witness.d.ts)
+### NativeInputParticipantParts
 
 ```ts
 interface NativeInputParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22125,7 +22125,7 @@ interface NativeInputParticipantParts<P extends SharedSelectionPolicy = SharedSe
 }
 ```
 
-### NativeInputParticipantUploads (packages/breditor-collaboration/dist/native_input_operation/participant_uploads.d.ts)
+### NativeInputParticipantUploads
 
 ```ts
 class NativeInputParticipantUploads {
@@ -22146,7 +22146,7 @@ class NativeInputParticipantUploads {
 }
 ```
 
-### NativeInputUploadsOptions (packages/breditor-collaboration/dist/native_input_operation/participant_uploads.d.ts)
+### NativeInputUploadsOptions
 
 ```ts
 interface NativeInputUploadsOptions {
@@ -22157,7 +22157,7 @@ interface NativeInputUploadsOptions {
 }
 ```
 
-### Op (packages/breditor-collaboration/dist/types.d.ts)
+### Op
 
 ```ts
 type Op<K extends string, D> = Readonly<{
@@ -22166,7 +22166,7 @@ type Op<K extends string, D> = Readonly<{
 }>;
 ```
 
-### OpenOptions (packages/breditor-collaboration/dist/continued_room_catalog/storage.d.ts)
+### OpenOptions
 
 ```ts
 interface OpenOptions extends ContinuedRoomCatalogReadOptions {
@@ -22175,7 +22175,7 @@ interface OpenOptions extends ContinuedRoomCatalogReadOptions {
 }
 ```
 
-### OperationLineageHeader (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineageHeader
 
 ```ts
 interface OperationLineageHeader {
@@ -22188,7 +22188,7 @@ interface OperationLineageHeader {
 }
 ```
 
-### OperationLineageNode (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineageNode
 
 ```ts
 interface OperationLineageNode extends OperationLineageNodeBody {
@@ -22196,7 +22196,7 @@ interface OperationLineageNode extends OperationLineageNodeBody {
 }
 ```
 
-### OperationLineageNodeBody (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineageNodeBody
 
 ```ts
 interface OperationLineageNodeBody {
@@ -22207,7 +22207,7 @@ interface OperationLineageNodeBody {
 }
 ```
 
-### OperationLineagePart (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineagePart
 
 ```ts
 interface OperationLineagePart {
@@ -22217,7 +22217,7 @@ interface OperationLineagePart {
 }
 ```
 
-### OperationLineageReference (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineageReference
 
 ```ts
 type OperationLineageReference = Readonly<{
@@ -22226,7 +22226,7 @@ type OperationLineageReference = Readonly<{
 }>;
 ```
 
-### OperationLineageState (packages/breditor-collaboration/dist/independent_operation/lineage_contract.d.ts)
+### OperationLineageState
 
 ```ts
 interface OperationLineageState {
@@ -22235,7 +22235,7 @@ interface OperationLineageState {
 }
 ```
 
-### OperationPortableCut (packages/breditor-collaboration/dist/independent_operation/portable_contract.d.ts)
+### OperationPortableCut
 
 ```ts
 interface OperationPortableCut {
@@ -22244,7 +22244,7 @@ interface OperationPortableCut {
 }
 ```
 
-### OperationPortableFile (packages/breditor-collaboration/dist/independent_operation/portable_contract.d.ts)
+### OperationPortableFile
 
 ```ts
 interface OperationPortableFile {
@@ -22256,7 +22256,7 @@ interface OperationPortableFile {
 }
 ```
 
-### OperationalFlatLocalParticipant (packages/breditor-collaboration/dist/flat_local_operation/participant.d.ts)
+### OperationalFlatLocalParticipant
 
 ```ts
 class OperationalFlatLocalParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22266,7 +22266,7 @@ class OperationalFlatLocalParticipant<P extends SharedSelectionPolicy = SharedSe
     static resume<Q extends SharedSelectionPolicy>(provided: FlatLocalParticipantOptions<Q>): Promise<OperationalFlatLocalParticipant<Q>>;
     file(): Blob;
     blob(asset: string, generation: string): Blob | undefined;
-    readableSource(): import("../index.js").SharedIndependentHistoryRecovery;
+    readableSource(): import("<package>").SharedIndependentHistoryRecovery;
     progress(): Promise<{
         phase: "operational" | "prepared" | "preparing";
         pending: boolean;
@@ -22279,7 +22279,7 @@ class OperationalFlatLocalParticipant<P extends SharedSelectionPolicy = SharedSe
 }
 ```
 
-### OperationalHistoryOrigin (packages/breditor-collaboration/dist/operation_read/history_references.d.ts)
+### OperationalHistoryOrigin
 
 ```ts
 interface OperationalHistoryOrigin {
@@ -22289,7 +22289,7 @@ interface OperationalHistoryOrigin {
 }
 ```
 
-### OperationalHistoryReferenceMetadata (packages/breditor-collaboration/dist/operation_read/history_references.d.ts)
+### OperationalHistoryReferenceMetadata
 
 ```ts
 interface OperationalHistoryReferenceMetadata<M extends ParentReferenceSource> {
@@ -22304,7 +22304,7 @@ interface OperationalHistoryReferenceMetadata<M extends ParentReferenceSource> {
 }
 ```
 
-### OperationalIndependentDeliveryParticipant (packages/breditor-collaboration/dist/independent_operation/participant.d.ts)
+### OperationalIndependentDeliveryParticipant
 
 ```ts
 class OperationalIndependentDeliveryParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22320,14 +22320,14 @@ class OperationalIndependentDeliveryParticipant<P extends SharedSelectionPolicy 
         sequence: string;
     }>>;
     check(): Promise<void>;
-    readableSource(): import("../index.js").SharedIndependentDeliveryRecovery;
+    readableSource(): import("<package>").SharedIndependentDeliveryRecovery;
     intoParts(): Promise<Readonly<IndependentOperationParticipantParts<P>>>;
     close(): Promise<void>;
     discardAndClose(): Promise<void>;
 }
 ```
 
-### OperationalIndependentLocalParticipant (packages/breditor-collaboration/dist/independent_local_operation/participant.d.ts)
+### OperationalIndependentLocalParticipant
 
 ```ts
 class OperationalIndependentLocalParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22338,7 +22338,7 @@ class OperationalIndependentLocalParticipant<P extends SharedSelectionPolicy = S
     static resume<Q extends SharedSelectionPolicy>(input: LocalOperationParticipantOptions<Q>): Promise<OperationalIndependentLocalParticipant<Q>>;
     file(): Blob;
     blob(asset: string, generation: string): Blob | undefined;
-    readableSource(): import("../index.js").SharedIndependentHistoryRecovery;
+    readableSource(): import("<package>").SharedIndependentHistoryRecovery;
     progress(): Promise<Readonly<{
         phase: "operational" | "prepared" | "preparing";
         pending: boolean;
@@ -22351,7 +22351,7 @@ class OperationalIndependentLocalParticipant<P extends SharedSelectionPolicy = S
 }
 ```
 
-### OperationalRestoredLocalParticipant (packages/breditor-collaboration/dist/restored_local_operation/participant.d.ts)
+### OperationalRestoredLocalParticipant
 
 ```ts
 class OperationalRestoredLocalParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22361,7 +22361,7 @@ class OperationalRestoredLocalParticipant<P extends SharedSelectionPolicy = Shar
     static resume<Q extends SharedSelectionPolicy>(provided: RestoredLocalParticipantOptions<Q>): Promise<OperationalRestoredLocalParticipant<Q>>;
     file(): Blob;
     blob(asset: string, generation: string): Blob | undefined;
-    readableSource(): import("../index.js").SharedIndependentHistoryRecovery;
+    readableSource(): import("<package>").SharedIndependentHistoryRecovery;
     progress(): Promise<{
         phase: "operational" | "prepared" | "preparing";
         pending: boolean;
@@ -22374,7 +22374,7 @@ class OperationalRestoredLocalParticipant<P extends SharedSelectionPolicy = Shar
 }
 ```
 
-### OriginalOperationalReferenceOptions (packages/breditor-collaboration/dist/participant_operation/operation.d.ts)
+### OriginalOperationalReferenceOptions
 
 ```ts
 interface OriginalOperationalReferenceOptions {
@@ -22385,7 +22385,7 @@ interface OriginalOperationalReferenceOptions {
 }
 ```
 
-### OriginalRecordReferenceMetadata (packages/breditor-collaboration/dist/persistence/original_record_reference_capture.d.ts)
+### OriginalRecordReferenceMetadata
 
 ```ts
 interface OriginalRecordReferenceMetadata {
@@ -22399,7 +22399,7 @@ interface OriginalRecordReferenceMetadata {
 }
 ```
 
-### OriginalRecordReferenceState (packages/breditor-collaboration/dist/persistence/original_record_reference_capture.d.ts)
+### OriginalRecordReferenceState
 
 ```ts
 interface OriginalRecordReferenceState {
@@ -22410,25 +22410,25 @@ interface OriginalRecordReferenceState {
 }
 ```
 
-### OriginalReferenceEditor (packages/breditor-collaboration/dist/persistence/original_reference_replay.d.ts)
+### OriginalReferenceEditor
 
 ```ts
 type OriginalReferenceEditor = Omit<SharedEditorOptions<'document-v1'>, 'selectionEditing' | 'reviewedHistory' | 'searchHistory' | 'segmentedHistory'>;
 ```
 
-### OriginalReferenceRestore (packages/breditor-collaboration/dist/persistence/original_reference_replay.d.ts)
+### OriginalReferenceRestore
 
 ```ts
 type OriginalReferenceRestore = (checkpoint: string) => SharedRustOwner | Promise<SharedRustOwner>;
 ```
 
-### PairedRecord (packages/breditor-collaboration/dist/persistence/review_session.d.ts)
+### PairedRecord
 
 ```ts
 type PairedRecord = SharedPairedCheckpointRecord;
 ```
 
-### ParentReferenceSource (packages/breditor-collaboration/dist/operation_read/reference_read.d.ts)
+### ParentReferenceSource
 
 ```ts
 interface ParentReferenceSource {
@@ -22437,7 +22437,7 @@ interface ParentReferenceSource {
 }
 ```
 
-### PhysicalAssetNativePin (packages/breditor-collaboration/dist/physical_room_operation_v3/asset_read_contract.d.ts)
+### PhysicalAssetNativePin
 
 ```ts
 interface PhysicalAssetNativePin {
@@ -22457,7 +22457,7 @@ interface PhysicalAssetNativePin {
 }
 ```
 
-### PhysicalAssetSourcePin (packages/breditor-collaboration/dist/physical_room_operation_v3/asset_read_contract.d.ts)
+### PhysicalAssetSourcePin
 
 ```ts
 interface PhysicalAssetSourcePin {
@@ -22468,13 +22468,13 @@ interface PhysicalAssetSourcePin {
 }
 ```
 
-### PhysicalOperationV3Family (packages/breditor-collaboration/dist/physical_room_operation_v3/contract.d.ts)
+### PhysicalOperationV3Family
 
 ```ts
 type PhysicalOperationV3Family = PhysicalRoomCatalogV3Entry['family'];
 ```
 
-### PhysicalOperationV3HistoryRead (packages/breditor-collaboration/dist/physical_room_operation_v3/history_read_contract.d.ts)
+### PhysicalOperationV3HistoryRead
 
 ```ts
 interface PhysicalOperationV3HistoryRead {
@@ -22488,7 +22488,7 @@ interface PhysicalOperationV3HistoryRead {
 }
 ```
 
-### PhysicalOperationV3HistoryReadOptions (packages/breditor-collaboration/dist/physical_room_operation_v3/history_read_contract.d.ts)
+### PhysicalOperationV3HistoryReadOptions
 
 ```ts
 interface PhysicalOperationV3HistoryReadOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22501,7 +22501,7 @@ interface PhysicalOperationV3HistoryReadOptions<P extends SharedSelectionPolicy 
 }
 ```
 
-### PhysicalOperationV3Namespace (packages/breditor-collaboration/dist/physical_room_operation_v3/contract.d.ts)
+### PhysicalOperationV3Namespace
 
 ```ts
 interface PhysicalOperationV3Namespace {
@@ -22510,7 +22510,7 @@ interface PhysicalOperationV3Namespace {
 }
 ```
 
-### PhysicalOperationV3NativeParticipant (packages/breditor-collaboration/dist/physical_room_operation_v3/native_read_contract.d.ts)
+### PhysicalOperationV3NativeParticipant
 
 ```ts
 interface PhysicalOperationV3NativeParticipant {
@@ -22534,7 +22534,7 @@ interface PhysicalOperationV3NativeParticipant {
 }
 ```
 
-### PhysicalOperationV3NativeRead (packages/breditor-collaboration/dist/physical_room_operation_v3/native_read_contract.d.ts)
+### PhysicalOperationV3NativeRead
 
 ```ts
 interface PhysicalOperationV3NativeRead {
@@ -22550,7 +22550,7 @@ interface PhysicalOperationV3NativeRead {
 }
 ```
 
-### PhysicalOperationV3Record (packages/breditor-collaboration/dist/physical_room_operation_v3/record.d.ts)
+### PhysicalOperationV3Record
 
 ```ts
 interface PhysicalOperationV3Record {
@@ -22565,13 +22565,13 @@ interface PhysicalOperationV3Record {
 }
 ```
 
-### PhysicalOperationV3Role (packages/breditor-collaboration/dist/physical_room_operation_v3/contract.d.ts)
+### PhysicalOperationV3Role
 
 ```ts
 type PhysicalOperationV3Role = 'operation' | 'recovery' | 'document' | 'source' | 'uploads' | 'versions' | 'suggestions' | 'revisions' | 'journal' | 'recovery-source';
 ```
 
-### PhysicalOperationV3Source (packages/breditor-collaboration/dist/physical_room_operation_v3/record.d.ts)
+### PhysicalOperationV3Source
 
 ```ts
 interface PhysicalOperationV3Source {
@@ -22581,7 +22581,7 @@ interface PhysicalOperationV3Source {
 }
 ```
 
-### PhysicalOperationV3Target (packages/breditor-collaboration/dist/physical_room_operation_v3/contract.d.ts)
+### PhysicalOperationV3Target
 
 ```ts
 interface PhysicalOperationV3Target {
@@ -22591,7 +22591,7 @@ interface PhysicalOperationV3Target {
 }
 ```
 
-### PhysicalRoomCatalogV2Entry (packages/breditor-collaboration/dist/physical_room_catalog_v2/contract.d.ts)
+### PhysicalRoomCatalogV2Entry
 
 ```ts
 type PhysicalRoomCatalogV2Entry = SharedRoomRecoveryCatalogV2Entry | Readonly<{
@@ -22612,7 +22612,7 @@ type PhysicalRoomCatalogV2Entry = SharedRoomRecoveryCatalogV2Entry | Readonly<{
 }>;
 ```
 
-### PhysicalRoomCatalogV2GraphPolicy (packages/breditor-collaboration/dist/physical_room_catalog_v2/contract.d.ts)
+### PhysicalRoomCatalogV2GraphPolicy
 
 ```ts
 interface PhysicalRoomCatalogV2GraphPolicy {
@@ -22622,7 +22622,7 @@ interface PhysicalRoomCatalogV2GraphPolicy {
 }
 ```
 
-### PhysicalRoomCatalogV2Input (packages/breditor-collaboration/dist/physical_room_catalog_v2/contract.d.ts)
+### PhysicalRoomCatalogV2Input
 
 ```ts
 type PhysicalRoomCatalogV2Input = SharedRoomRecoveryCatalogV2Input | Readonly<{
@@ -22643,7 +22643,7 @@ type PhysicalRoomCatalogV2Input = SharedRoomRecoveryCatalogV2Input | Readonly<{
 }>;
 ```
 
-### PhysicalRoomCatalogV2ReadOptions (packages/breditor-collaboration/dist/physical_room_catalog_v2/contract.d.ts)
+### PhysicalRoomCatalogV2ReadOptions
 
 ```ts
 interface PhysicalRoomCatalogV2ReadOptions extends SharedArchiveIntegrityOptions {
@@ -22651,13 +22651,13 @@ interface PhysicalRoomCatalogV2ReadOptions extends SharedArchiveIntegrityOptions
 }
 ```
 
-### PhysicalRoomCatalogV2Selection (packages/breditor-collaboration/dist/physical_room_catalog_v2/contract.d.ts)
+### PhysicalRoomCatalogV2Selection
 
 ```ts
 type PhysicalRoomCatalogV2Selection = SharedPhysicalRoomRecoveryCatalogSelection;
 ```
 
-### PhysicalRoomCatalogV3Entry (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3Entry
 
 ```ts
 type PhysicalRoomCatalogV3Entry = PhysicalRoomCatalogV2Entry | Readonly<{
@@ -22668,7 +22668,7 @@ type PhysicalRoomCatalogV3Entry = PhysicalRoomCatalogV2Entry | Readonly<{
 }>;
 ```
 
-### PhysicalRoomCatalogV3Input (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3Input
 
 ```ts
 type PhysicalRoomCatalogV3Input = PhysicalRoomCatalogV2Input | Readonly<{
@@ -22679,13 +22679,13 @@ type PhysicalRoomCatalogV3Input = PhysicalRoomCatalogV2Input | Readonly<{
 }>;
 ```
 
-### PhysicalRoomCatalogV3LocalFamily (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3LocalFamily
 
 ```ts
 type PhysicalRoomCatalogV3LocalFamily = 'local-operation-snapshot' | 'local-operation-flat';
 ```
 
-### PhysicalRoomCatalogV3LocalPolicy (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3LocalPolicy
 
 ```ts
 interface PhysicalRoomCatalogV3LocalPolicy {
@@ -22696,7 +22696,7 @@ interface PhysicalRoomCatalogV3LocalPolicy {
 }
 ```
 
-### PhysicalRoomCatalogV3ReadOptions (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3ReadOptions
 
 ```ts
 interface PhysicalRoomCatalogV3ReadOptions extends PhysicalRoomCatalogV2ReadOptions {
@@ -22704,13 +22704,13 @@ interface PhysicalRoomCatalogV3ReadOptions extends PhysicalRoomCatalogV2ReadOpti
 }
 ```
 
-### PhysicalRoomCatalogV3Selection (packages/breditor-collaboration/dist/physical_room_catalog_v3/contract.d.ts)
+### PhysicalRoomCatalogV3Selection
 
 ```ts
 type PhysicalRoomCatalogV3Selection = PhysicalRoomCatalogV2Selection;
 ```
 
-### Position (packages/breditor-collaboration/dist/types.d.ts)
+### Position
 
 ```ts
 type Position = {
@@ -22719,19 +22719,19 @@ type Position = {
 };
 ```
 
-### PreparedIndependentDeliveryRecovery (packages/breditor-collaboration/dist/independent_delivery_recovery/prepare.d.ts)
+### PreparedIndependentDeliveryRecovery
 
 ```ts
 type PreparedIndependentDeliveryRecovery<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Awaited<ReturnType<typeof prepareIndependentDeliveryRecovery<P>>>;
 ```
 
-### PreparedIndependentRecovery (packages/breditor-collaboration/dist/independent_recovery/prepare.d.ts)
+### PreparedIndependentRecovery
 
 ```ts
 type PreparedIndependentRecovery<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Awaited<ReturnType<typeof prepareIndependentRecovery<P>>>;
 ```
 
-### Presentation (packages/breditor-experimental-rich-content/dist/browser/ui_locale.d.ts)
+### Presentation
 
 ```ts
 interface Presentation {
@@ -22751,7 +22751,7 @@ interface Presentation {
 }
 ```
 
-### ProtectedHistoryGroupMetadata (packages/breditor-collaboration/dist/operation_read/protected_history_group.d.ts)
+### ProtectedHistoryGroupMetadata
 
 ```ts
 interface ProtectedHistoryGroupMetadata {
@@ -22767,7 +22767,7 @@ interface ProtectedHistoryGroupMetadata {
 }
 ```
 
-### ProtectedHistoryParticipant (packages/breditor-collaboration/dist/operation_read/protected_history_group.d.ts)
+### ProtectedHistoryParticipant
 
 ```ts
 type ProtectedHistoryParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Readonly<{
@@ -22783,19 +22783,19 @@ type ProtectedHistoryParticipant<P extends SharedSelectionPolicy = SharedSelecti
 }>;
 ```
 
-### Publication (packages/breditor-experimental-rich-content/dist/browser/persistence/local_autosave.d.ts)
+### Publication
 
 ```ts
 type Publication = Pick<RichWritingToolsHost, "surface" | "writingState" | "subscribeWriting">;
 ```
 
-### RasterMime (packages/breditor-experimental-rich-content/dist/browser/assets/types.d.ts)
+### RasterMime
 
 ```ts
 type RasterMime = "image/png" | "image/jpeg" | "image/webp";
 ```
 
-### ReconciledServerPacketRecoveryCapture (packages/breditor-collaboration/dist/reconciled_server_packet_recovery/contract.d.ts)
+### ReconciledServerPacketRecoveryCapture
 
 ```ts
 interface ReconciledServerPacketRecoveryCapture {
@@ -22813,13 +22813,13 @@ interface ReconciledServerPacketRecoveryCapture {
 }
 ```
 
-### RecordPayloadFamily (packages/breditor-collaboration/dist/operation_read/record_payload.d.ts)
+### RecordPayloadFamily
 
 ```ts
 type RecordPayloadFamily = 'original' | 'generation' | 'independent-local' | 'independent-delivery' | 'restored-graph' | 'local-operation-snapshot' | 'local-operation-flat';
 ```
 
-### RecoveryLease (packages/breditor-collaboration/dist/participant_recovery/lease.d.ts)
+### RecoveryLease
 
 ```ts
 class RecoveryLease {
@@ -22831,13 +22831,13 @@ class RecoveryLease {
 }
 ```
 
-### RecoverySession (packages/breditor-collaboration/dist/participant_recovery/components.d.ts)
+### RecoverySession
 
 ```ts
 type RecoverySession<P extends SharedSelectionPolicy> = SharedPersistentSession<P> | SharedReviewPersistentSession<P>;
 ```
 
-### Resolved (packages/breditor-editor/dist/static_document.d.ts)
+### Resolved
 
 ```ts
 interface Resolved {
@@ -22849,13 +22849,13 @@ interface Resolved {
 }
 ```
 
-### RestartedListener (packages/breditor-editor/dist/shared_crash_recovery.d.ts)
+### RestartedListener
 
 ```ts
 type RestartedListener = (diagnostic: SharedCrashRestartedDiagnostic) => void;
 ```
 
-### RestoredGraphReaderInput (packages/breditor-collaboration/dist/restored_graph/reader_origin.d.ts)
+### RestoredGraphReaderInput
 
 ```ts
 type RestoredGraphReaderInput = Readonly<{
@@ -22870,7 +22870,7 @@ type RestoredGraphReaderInput = Readonly<{
 }>;
 ```
 
-### RestoredGraphReferenceMetadata (packages/breditor-collaboration/dist/restored_graph/reference_capture.d.ts)
+### RestoredGraphReferenceMetadata
 
 ```ts
 interface RestoredGraphReferenceMetadata {
@@ -22892,7 +22892,7 @@ interface RestoredGraphReferenceMetadata {
 }
 ```
 
-### RestoredGraphReferenceState (packages/breditor-collaboration/dist/restored_graph/reference_capture.d.ts)
+### RestoredGraphReferenceState
 
 ```ts
 interface RestoredGraphReferenceState {
@@ -22907,7 +22907,7 @@ interface RestoredGraphReferenceState {
 }
 ```
 
-### RestoredLocalIdentity (packages/breditor-collaboration/dist/restored_local_operation/head.d.ts)
+### RestoredLocalIdentity
 
 ```ts
 interface RestoredLocalIdentity {
@@ -22919,7 +22919,7 @@ interface RestoredLocalIdentity {
 }
 ```
 
-### RestoredLocalInputOptions (packages/breditor-collaboration/dist/restored_local_operation/policy.d.ts)
+### RestoredLocalInputOptions
 
 ```ts
 interface RestoredLocalInputOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22939,7 +22939,7 @@ interface RestoredLocalInputOptions<P extends SharedSelectionPolicy = SharedSele
 }
 ```
 
-### RestoredLocalOperationJournal (packages/breditor-collaboration/dist/restored_local_operation/journal.d.ts)
+### RestoredLocalOperationJournal
 
 ```ts
 class RestoredLocalOperationJournal {
@@ -22959,7 +22959,7 @@ class RestoredLocalOperationJournal {
 }
 ```
 
-### RestoredLocalParentRecord (packages/breditor-collaboration/dist/restored_local_operation/participant_record.d.ts)
+### RestoredLocalParentRecord
 
 ```ts
 interface RestoredLocalParentRecord {
@@ -22971,7 +22971,7 @@ interface RestoredLocalParentRecord {
 }
 ```
 
-### RestoredLocalParticipantOptions (packages/breditor-collaboration/dist/restored_local_operation/participant_contract.d.ts)
+### RestoredLocalParticipantOptions
 
 ```ts
 type RestoredLocalParticipantOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<RestoredLocalInputOptions<P>, 'cohort'> & {
@@ -22982,7 +22982,7 @@ type RestoredLocalParticipantOptions<P extends SharedSelectionPolicy = SharedSel
 };
 ```
 
-### RestoredLocalParticipantParts (packages/breditor-collaboration/dist/restored_local_operation/participant_contract.d.ts)
+### RestoredLocalParticipantParts
 
 ```ts
 interface RestoredLocalParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -22997,7 +22997,7 @@ interface RestoredLocalParticipantParts<P extends SharedSelectionPolicy = Shared
 }
 ```
 
-### RestoredLocalParticipantState (packages/breditor-collaboration/dist/restored_local_operation/participant_state.d.ts)
+### RestoredLocalParticipantState
 
 ```ts
 interface RestoredLocalParticipantState<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -23023,7 +23023,7 @@ interface RestoredLocalParticipantState<P extends SharedSelectionPolicy = Shared
 }
 ```
 
-### RestoredLocalParticipantUploads (packages/breditor-collaboration/dist/restored_local_operation/participant_assets.d.ts)
+### RestoredLocalParticipantUploads
 
 ```ts
 class RestoredLocalParticipantUploads {
@@ -23032,7 +23032,7 @@ class RestoredLocalParticipantUploads {
     static begin(owner: DetachedRestoredLocalInput, provided: RestoredLocalUploadsOptions): Promise<RestoredLocalParticipantUploads>;
     static resume(owner: DetachedRestoredLocalInput, provided: RestoredLocalUploadsOptions): Promise<RestoredLocalParticipantUploads>;
     check(): void;
-    identity(): import("./head.js").RestoredLocalIdentity;
+    identity(): import("<package>").RestoredLocalIdentity;
     file(): Blob;
     verify(provided: () => void, initial?: boolean): Promise<void>;
     release(): RichAssetStore;
@@ -23040,13 +23040,13 @@ class RestoredLocalParticipantUploads {
 }
 ```
 
-### RestoredLocalSourceFactory (packages/breditor-collaboration/dist/restored_local_operation/policy.d.ts)
+### RestoredLocalSourceFactory
 
 ```ts
 type RestoredLocalSourceFactory<P extends SharedSelectionPolicy = SharedSelectionPolicy> = Omit<SharedIndependentHistorySessionOptions<P>, 'database' | 'create'>;
 ```
 
-### RestoredLocalUploadsOptions (packages/breditor-collaboration/dist/restored_local_operation/participant_assets.d.ts)
+### RestoredLocalUploadsOptions
 
 ```ts
 interface RestoredLocalUploadsOptions {
@@ -23057,7 +23057,7 @@ interface RestoredLocalUploadsOptions {
 }
 ```
 
-### RestoredOperationGraphArchive (packages/breditor-collaboration/dist/restored_graph/archive.d.ts)
+### RestoredOperationGraphArchive
 
 ```ts
 class RestoredOperationGraphArchive {
@@ -23066,11 +23066,11 @@ class RestoredOperationGraphArchive {
     static read<P extends SharedSelectionPolicy>(file: Blob, input: IndependentOperationBackupSelection, options: IndependentOperationReadOptions<P>): Promise<RestoredOperationGraphArchive>;
     selection(): IndependentOperationBackupSelection;
     file(): Blob;
-    metadata(): import("./graph_codec.js").GraphHeader;
-    latestMetadata(): import("../independent_operation/portable_contract.js").IndependentOperationPortableHeader | import("./state_codec.js").RestoredOperationStateHeader;
+    metadata(): import("<package>").GraphHeader;
+    latestMetadata(): import("<package>").IndependentOperationPortableHeader | import("<package>").RestoredOperationStateHeader;
     liveSource(): SharedIndependentDeliveryRecovery;
-    currentCut(): import("../independent_history/contract.js").IndependentHistoryCut | null;
-    pendingCut(): import("../independent_history/contract.js").IndependentHistoryCut | null;
+    currentCut(): import("<package>").IndependentHistoryCut | null;
+    pendingCut(): import("<package>").IndependentHistoryCut | null;
     retainedReferenceStates(): {
         kind: 'snapshot-v1' | 'state-v2';
         manifestSha256: string;
@@ -23089,19 +23089,19 @@ class RestoredOperationGraphArchive {
 }
 ```
 
-### RestoredOperationInput (packages/breditor-collaboration/dist/restored_operation/input.d.ts)
+### RestoredOperationInput
 
 ```ts
 type RestoredOperationInput = Awaited<ReturnType<typeof readRestoredOperationInput>>;
 ```
 
-### RestoredOperationInputKind (packages/breditor-collaboration/dist/restored_operation/input_archive.d.ts)
+### RestoredOperationInputKind
 
 ```ts
 type RestoredOperationInputKind = 'snapshot-v1' | 'lineage-v1' | 'lineage-v2';
 ```
 
-### RestoredOperationInputOptions (packages/breditor-collaboration/dist/restored_operation/input.d.ts)
+### RestoredOperationInputOptions
 
 ```ts
 interface RestoredOperationInputOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends IndependentOperationReadOptions<P> {
@@ -23117,7 +23117,7 @@ interface RestoredOperationInputOptions<P extends SharedSelectionPolicy = Shared
 }
 ```
 
-### RestoredOperationParticipant (packages/breditor-collaboration/dist/restored_participant/participant.d.ts)
+### RestoredOperationParticipant
 
 ```ts
 class RestoredOperationParticipant<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -23126,7 +23126,7 @@ class RestoredOperationParticipant<P extends SharedSelectionPolicy = SharedSelec
     static begin<Q extends SharedSelectionPolicy>(file: Blob, options: RestoredParticipantOptions<Q>): Promise<RestoredOperationParticipant<Q>>;
     static resume<Q extends SharedSelectionPolicy>(options: RestoredParticipantOptions<Q>): Promise<RestoredOperationParticipant<Q>>;
     file(): Blob;
-    readableSource(): import("../index.js").SharedIndependentDeliveryRecovery;
+    readableSource(): import("<package>").SharedIndependentDeliveryRecovery;
     progress(): Promise<Readonly<{
         uploads: "complete" | "reserved" | "started";
         source: "complete" | "reserved" | "started";
@@ -23140,7 +23140,7 @@ class RestoredOperationParticipant<P extends SharedSelectionPolicy = SharedSelec
 }
 ```
 
-### RestoredOperationParticipantParts (packages/breditor-collaboration/dist/restored_participant/parts.d.ts)
+### RestoredOperationParticipantParts
 
 ```ts
 interface RestoredOperationParticipantParts<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -23151,7 +23151,7 @@ interface RestoredOperationParticipantParts<P extends SharedSelectionPolicy = Sh
 }
 ```
 
-### RestoredOperationStateBody (packages/breditor-collaboration/dist/restored_graph/state_codec.d.ts)
+### RestoredOperationStateBody
 
 ```ts
 type RestoredOperationStateBody = Omit<IndependentOperationPortableBody, 'format' | 'formatVersion'> & {
@@ -23160,7 +23160,7 @@ type RestoredOperationStateBody = Omit<IndependentOperationPortableBody, 'format
 };
 ```
 
-### RestoredOperationStateHeader (packages/breditor-collaboration/dist/restored_graph/state_codec.d.ts)
+### RestoredOperationStateHeader
 
 ```ts
 type RestoredOperationStateHeader = RestoredOperationStateBody & {
@@ -23168,7 +23168,7 @@ type RestoredOperationStateHeader = RestoredOperationStateBody & {
 };
 ```
 
-### RestoredParticipantOptions (packages/breditor-collaboration/dist/restored_participant/policy.d.ts)
+### RestoredParticipantOptions
 
 ```ts
 interface RestoredParticipantOptions<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends Omit<RestoredOperationInputOptions<P>, 'database' | 'sourceDatabase' | 'cohort'> {
@@ -23179,7 +23179,7 @@ interface RestoredParticipantOptions<P extends SharedSelectionPolicy = SharedSel
 }
 ```
 
-### RestoredParticipantRecord (packages/breditor-collaboration/dist/restored_participant/record.d.ts)
+### RestoredParticipantRecord
 
 ```ts
 interface RestoredParticipantRecord {
@@ -23191,7 +23191,7 @@ interface RestoredParticipantRecord {
 }
 ```
 
-### RetainedVersionPacket (packages/breditor-collaboration/dist/versions/types.d.ts)
+### RetainedVersionPacket
 
 ```ts
 interface RetainedVersionPacket {
@@ -23202,7 +23202,7 @@ interface RetainedVersionPacket {
 }
 ```
 
-### ReviewCheckpointRecord (packages/breditor-collaboration/dist/persistence/review_database.d.ts)
+### ReviewCheckpointRecord
 
 ```ts
 interface ReviewCheckpointRecord {
@@ -23220,7 +23220,7 @@ interface ReviewCheckpointRecord {
 }
 ```
 
-### ReviewObserverCheckpointRecord (packages/breditor-collaboration/dist/persistence/review_observer_database.d.ts)
+### ReviewObserverCheckpointRecord
 
 ```ts
 interface ReviewObserverCheckpointRecord extends Omit<ReviewRelayCheckpointRecord, "format" | "relay"> {
@@ -23231,7 +23231,7 @@ interface ReviewObserverCheckpointRecord extends Omit<ReviewRelayCheckpointRecor
 }
 ```
 
-### ReviewRelayCheckpointRecord (packages/breditor-collaboration/dist/persistence/review_relay_database.d.ts)
+### ReviewRelayCheckpointRecord
 
 ```ts
 interface ReviewRelayCheckpointRecord extends Omit<ReviewCheckpointRecord, "format"> {
@@ -23241,7 +23241,7 @@ interface ReviewRelayCheckpointRecord extends Omit<ReviewCheckpointRecord, "form
 }
 ```
 
-### ReviewedReviewCheckpointRecord (packages/breditor-collaboration/dist/persistence/reviewed_review_database.d.ts)
+### ReviewedReviewCheckpointRecord
 
 ```ts
 interface ReviewedReviewCheckpointRecord extends Omit<ReviewCheckpointRecord, "format"> {
@@ -23252,31 +23252,31 @@ interface ReviewedReviewCheckpointRecord extends Omit<ReviewCheckpointRecord, "f
 }
 ```
 
-### RichAgentDiffPart (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentDiffPart
 
 ```ts
 type RichAgentDiffPart = RichAiDiffPart;
 ```
 
-### RichAgentEditTool (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### RichAgentEditTool
 
 ```ts
 type RichAgentEditTool = keyof typeof editShapes;
 ```
 
-### RichAgentErrorCode (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentErrorCode
 
 ```ts
 type RichAgentErrorCode = "invalid_arguments" | "unknown_tool" | "unknown_block" | "not_text_block" | "invalid_range" | "invalid_text" | "too_large" | "unsupported" | "stale_revision" | "stale_target" | "conflict" | "read_only" | "busy" | "expected_text_mismatch" | "native_refused" | "disposed" | "nothing_staged";
 ```
 
-### RichAgentFormat (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### RichAgentFormat
 
 ```ts
 type RichAgentFormat = typeof richAgentFormats[number];
 ```
 
-### RichAgentJsonSchema (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### RichAgentJsonSchema
 
 ```ts
 interface RichAgentJsonSchema {
@@ -23298,19 +23298,19 @@ interface RichAgentJsonSchema {
 }
 ```
 
-### RichAgentMode (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentMode
 
 ```ts
 type RichAgentMode = "review" | "direct";
 ```
 
-### RichAgentPhase (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentPhase
 
 ```ts
 type RichAgentPhase = "idle" | "staged" | "applied" | "rejected" | "stale";
 ```
 
-### RichAgentPlan (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentPlan
 
 ```ts
 interface RichAgentPlan {
@@ -23318,7 +23318,7 @@ interface RichAgentPlan {
 }
 ```
 
-### RichAgentReview (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentReview
 
 ```ts
 interface RichAgentReview {
@@ -23329,7 +23329,7 @@ interface RichAgentReview {
 }
 ```
 
-### RichAgentReviewItem (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentReviewItem
 
 ```ts
 interface RichAgentReviewItem {
@@ -23342,7 +23342,7 @@ interface RichAgentReviewItem {
 }
 ```
 
-### RichAgentStep (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentStep
 
 ```ts
 type RichAgentStep = {
@@ -23380,7 +23380,7 @@ type RichAgentStep = {
 };
 ```
 
-### RichAgentToolDefinition (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### RichAgentToolDefinition
 
 ```ts
 interface RichAgentToolDefinition {
@@ -23391,13 +23391,13 @@ interface RichAgentToolDefinition {
 }
 ```
 
-### RichAgentToolName (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### RichAgentToolName
 
 ```ts
 type RichAgentToolName = "get_document" | "get_selection" | "find_text" | "replace_range" | "set_format" | "insert_blocks" | "delete_blocks" | "set_block_type" | "propose_changes";
 ```
 
-### RichAgentToolResult (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentToolResult
 
 ```ts
 type RichAgentToolResult = {
@@ -23412,7 +23412,7 @@ type RichAgentToolResult = {
 };
 ```
 
-### RichAgentTools (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentTools
 
 ```ts
 interface RichAgentTools {
@@ -23427,7 +23427,7 @@ interface RichAgentTools {
 }
 ```
 
-### RichAgentToolsHost (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentToolsHost
 
 ```ts
 interface RichAgentToolsHost {
@@ -23441,7 +23441,7 @@ interface RichAgentToolsHost {
 }
 ```
 
-### RichAgentToolsOptions (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentToolsOptions
 
 ```ts
 interface RichAgentToolsOptions {
@@ -23455,7 +23455,7 @@ interface RichAgentToolsOptions {
 }
 ```
 
-### RichAgentToolsState (packages/breditor-experimental-rich-content/dist/browser/ai_agent_tools.d.ts)
+### RichAgentToolsState
 
 ```ts
 interface RichAgentToolsState {
@@ -23469,7 +23469,7 @@ interface RichAgentToolsState {
 }
 ```
 
-### RichAiDiffPart (packages/breditor-experimental-rich-content/dist/browser/ai_diff.d.ts)
+### RichAiDiffPart
 
 ```ts
 interface RichAiDiffPart {
@@ -23478,7 +23478,7 @@ interface RichAiDiffPart {
 }
 ```
 
-### RichAiTransfer (packages/breditor-experimental-rich-content/dist/browser/ai_tools_host.d.ts)
+### RichAiTransfer
 
 ```ts
 interface RichAiTransfer {
@@ -23487,7 +23487,7 @@ interface RichAiTransfer {
 }
 ```
 
-### RichAiUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_ai.d.ts)
+### RichAiUiStrings
 
 ```ts
 interface RichAiUiStrings {
@@ -23549,7 +23549,7 @@ interface RichAiUiStrings {
 }
 ```
 
-### RichAiViewRead (packages/breditor-experimental-rich-content/dist/browser/ai_tools_host.d.ts)
+### RichAiViewRead
 
 ```ts
 interface RichAiViewRead {
@@ -23561,7 +23561,7 @@ interface RichAiViewRead {
 }
 ```
 
-### RichAssetHeldRestoreOptions (packages/breditor-experimental-rich-content/dist/browser/assets/archive/held_restore_policy.d.ts)
+### RichAssetHeldRestoreOptions
 
 ```ts
 interface RichAssetHeldRestoreOptions extends RichAssetRestoreOptions {
@@ -23569,7 +23569,7 @@ interface RichAssetHeldRestoreOptions extends RichAssetRestoreOptions {
 }
 ```
 
-### RichAssetOptions (packages/breditor-experimental-rich-content/dist/browser/assets/store.d.ts)
+### RichAssetOptions
 
 ```ts
 interface RichAssetOptions {
@@ -23578,7 +23578,7 @@ interface RichAssetOptions {
 }
 ```
 
-### RichAssetReconciliation (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/coordinator.d.ts)
+### RichAssetReconciliation
 
 ```ts
 class RichAssetReconciliation {
@@ -23600,7 +23600,7 @@ class RichAssetReconciliation {
 }
 ```
 
-### RichAssetReconciliationChoice (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/types.d.ts)
+### RichAssetReconciliationChoice
 
 ```ts
 interface RichAssetReconciliationChoice {
@@ -23609,7 +23609,7 @@ interface RichAssetReconciliationChoice {
 }
 ```
 
-### RichAssetReconciliationConflict (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/types.d.ts)
+### RichAssetReconciliationConflict
 
 ```ts
 interface RichAssetReconciliationConflict {
@@ -23619,7 +23619,7 @@ interface RichAssetReconciliationConflict {
 }
 ```
 
-### RichAssetReconciliationOptions (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/coordinator.d.ts)
+### RichAssetReconciliationOptions
 
 ```ts
 interface RichAssetReconciliationOptions {
@@ -23629,7 +23629,7 @@ interface RichAssetReconciliationOptions {
 }
 ```
 
-### RichAssetReconciliationPreview (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/types.d.ts)
+### RichAssetReconciliationPreview
 
 ```ts
 interface RichAssetReconciliationPreview {
@@ -23643,7 +23643,7 @@ interface RichAssetReconciliationPreview {
 }
 ```
 
-### RichAssetStoreCustody (packages/breditor-experimental-rich-content/dist/browser/assets/custody.d.ts)
+### RichAssetStoreCustody
 
 ```ts
 class RichAssetStoreCustody {
@@ -23655,7 +23655,7 @@ class RichAssetStoreCustody {
 }
 ```
 
-### RichAssetUploadState (packages/breditor-experimental-rich-content/dist/browser/assets/reconciliation/types.d.ts)
+### RichAssetUploadState
 
 ```ts
 interface RichAssetUploadState extends Readonly<AssetInfo> {
@@ -23663,13 +23663,13 @@ interface RichAssetUploadState extends Readonly<AssetInfo> {
 }
 ```
 
-### RichBlockDropSide (packages/breditor-experimental-rich-content/dist/browser/block_move.d.ts)
+### RichBlockDropSide
 
 ```ts
 type RichBlockDropSide = "before" | "after";
 ```
 
-### RichBlockDropTarget (packages/breditor-experimental-rich-content/dist/browser/block_move.d.ts)
+### RichBlockDropTarget
 
 ```ts
 interface RichBlockDropTarget {
@@ -23678,19 +23678,19 @@ interface RichBlockDropTarget {
 }
 ```
 
-### RichBlockMovePolicy (packages/breditor-experimental-rich-content/dist/browser/block_move.d.ts)
+### RichBlockMovePolicy
 
 ```ts
 type RichBlockMovePolicy = "sibling-v1" | "flow-v1";
 ```
 
-### RichBlockMoveRejection (packages/breditor-experimental-rich-content/dist/browser/block_move.d.ts)
+### RichBlockMoveRejection
 
 ```ts
 type RichBlockMoveRejection = "read_only" | "unknown_block" | "not_movable" | "invalid_target" | "cyclic" | "cross_container" | "grammar" | "empties_source" | "item_lead" | "boundary" | "too_many";
 ```
 
-### RichBookmarkIndex (packages/breditor-experimental-rich-content/dist/browser/bookmark.d.ts)
+### RichBookmarkIndex
 
 ```ts
 interface RichBookmarkIndex {
@@ -23709,13 +23709,13 @@ interface RichBookmarkIndex {
 }
 ```
 
-### RichCaseChangeMode (packages/breditor-experimental-rich-content/dist/browser/formatting_productivity.d.ts)
+### RichCaseChangeMode
 
 ```ts
 type RichCaseChangeMode = "upper" | "lower" | "title" | "cycle";
 ```
 
-### RichCheckedImageUrlPolicy (packages/breditor-experimental-rich-content/dist/browser/assets/image_url.d.ts)
+### RichCheckedImageUrlPolicy
 
 ```ts
 interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
@@ -23724,13 +23724,13 @@ interface RichCheckedImageUrlPolicy extends RichImageUrlFetchPolicy {
 }
 ```
 
-### RichCommandGroupKind (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### RichCommandGroupKind
 
 ```ts
 type RichCommandGroupKind = "replaceTextRange" | "replaceGeneralRangePlainText" | "setInlineFormat" | "changeInlineFormats" | "setHeading" | "insertBlocks" | "replaceBlocks" | "moveBlock";
 ```
 
-### RichCommandGroupStep (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### RichCommandGroupStep
 
 ```ts
 type RichCommandGroupStep = Extract<RichCommand, {
@@ -23738,13 +23738,13 @@ type RichCommandGroupStep = Extract<RichCommand, {
 }>;
 ```
 
-### RichCommandOutcome (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichCommandOutcome
 
 ```ts
 type RichCommandOutcome = "content" | "selection" | "typing" | "undo" | "redo" | "unchanged";
 ```
 
-### RichControlAttachPort (packages/breditor-experimental-rich-content/dist/browser/toolbar_control_view.d.ts)
+### RichControlAttachPort
 
 ```ts
 interface RichControlAttachPort {
@@ -23757,7 +23757,7 @@ interface RichControlAttachPort {
 }
 ```
 
-### RichControlPanelPort (packages/breditor-experimental-rich-content/dist/browser/toolbar_control_view.d.ts)
+### RichControlPanelPort
 
 ```ts
 interface RichControlPanelPort {
@@ -23769,7 +23769,7 @@ interface RichControlPanelPort {
 }
 ```
 
-### RichControlPresentation (packages/breditor-experimental-rich-content/dist/browser/toolbar_control_view.d.ts)
+### RichControlPresentation
 
 ```ts
 interface RichControlPresentation<C> {
@@ -23786,7 +23786,7 @@ interface RichControlPresentation<C> {
 }
 ```
 
-### RichCoverageDomain (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichCoverageDomain
 
 ```ts
 type RichCoverageDomain = {
@@ -23802,7 +23802,7 @@ type RichCoverageDomain = {
 };
 ```
 
-### RichDocumentEditorOptions (packages/breditor-experimental-rich-content/dist/browser/controller.d.ts)
+### RichDocumentEditorOptions
 
 ```ts
 type RichDocumentEditorOptions = Omit<RichEditorOptions<"document-v1">, "core" | "selectionEditing" | "rangeEditing"> & {
@@ -23812,7 +23812,7 @@ type RichDocumentEditorOptions = Omit<RichEditorOptions<"document-v1">, "core" |
 };
 ```
 
-### RichDomEditor (packages/breditor-experimental-rich-content/dist/browser/controller.d.ts)
+### RichDomEditor
 
 ```ts
 class RichDomEditor<P extends RichSelectionPolicy = "original"> {
@@ -23839,12 +23839,12 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     documentSource(this: RichDomEditor<"document-v1">): RichDocumentSourceHost;
     setPlaceholderLabel(label: string | null): void;
     supportsRetainedAssetReferences(): boolean;
-    retainedAssetReferences(revision?: string): import("./retained_asset_references_types.js").RichRetainedAssetReferencesRead;
-    checkRetainedAssetReferences(read: import("./retained_asset_references_types.js").RichRetainedAssetReferencesRead, revision?: string): void;
+    retainedAssetReferences(revision?: string): import("<package>").RichRetainedAssetReferencesRead;
+    checkRetainedAssetReferences(read: import("<package>").RichRetainedAssetReferencesRead, revision?: string): void;
     writingState(): RichWritingToolsHostState;
     subscribeWriting(listener: () => void): () => void;
     get fullscreenRoot(): HTMLElement;
-    fullscreenState(): import("./fullscreen_types.js").RichFullscreenHostState;
+    fullscreenState(): import("<package>").RichFullscreenHostState;
     subscribeFullscreen(listener: () => void): () => void;
     focusFullscreen(revision: string): void;
     readWritingTools(revision?: string): RichWritingToolsRead;
@@ -23870,7 +23870,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
 }
 ```
 
-### RichEditingAidsUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_editing_aids.d.ts)
+### RichEditingAidsUiStrings
 
 ```ts
 interface RichEditingAidsUiStrings {
@@ -23897,7 +23897,7 @@ interface RichEditingAidsUiStrings {
 }
 ```
 
-### RichEditorOptions (packages/breditor-experimental-rich-content/dist/browser/controller.d.ts)
+### RichEditorOptions
 
 ```ts
 interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends RenderOptions {
@@ -23927,13 +23927,13 @@ interface RichEditorOptions<P extends RichSelectionPolicy = "original"> extends 
 }
 ```
 
-### RichEditorView (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichEditorView
 
 ```ts
 type RichEditorView<P extends RichSelectionPolicy = "original"> = P extends "document-v1" ? RichDocumentView : RichView;
 ```
 
-### RichEmojiCategory (packages/breditor-experimental-rich-content/dist/browser/emoji.d.ts)
+### RichEmojiCategory
 
 ```ts
 interface RichEmojiCategory {
@@ -23943,7 +23943,7 @@ interface RichEmojiCategory {
 }
 ```
 
-### RichEmojiReplacement (packages/breditor-experimental-rich-content/dist/browser/emoji_session.d.ts)
+### RichEmojiReplacement
 
 ```ts
 interface RichEmojiReplacement {
@@ -23957,7 +23957,7 @@ interface RichEmojiReplacement {
 }
 ```
 
-### RichEmojiSearchOptions (packages/breditor-experimental-rich-content/dist/browser/emoji.d.ts)
+### RichEmojiSearchOptions
 
 ```ts
 interface RichEmojiSearchOptions {
@@ -23966,7 +23966,7 @@ interface RichEmojiSearchOptions {
 }
 ```
 
-### RichEmojiUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_emoji.d.ts)
+### RichEmojiUiStrings
 
 ```ts
 interface RichEmojiUiStrings {
@@ -23999,13 +23999,13 @@ interface RichEmojiUiStrings {
 }
 ```
 
-### RichHistoryPolicy (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichHistoryPolicy
 
 ```ts
 type RichHistoryPolicy = "explicit" | "typing-v1";
 ```
 
-### RichImageLinkIntent (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichImageLinkIntent
 
 ```ts
 type RichImageLinkIntent = {
@@ -24018,7 +24018,7 @@ type RichImageLinkIntent = {
 };
 ```
 
-### RichImageUrlAssetStore (packages/breditor-experimental-rich-content/dist/browser/assets/insert_image_url.d.ts)
+### RichImageUrlAssetStore
 
 ```ts
 interface RichImageUrlAssetStore {
@@ -24030,7 +24030,7 @@ interface RichImageUrlAssetStore {
 }
 ```
 
-### RichImageUrlControlSpec (packages/breditor-experimental-rich-content/dist/browser/image_url_control.d.ts)
+### RichImageUrlControlSpec
 
 ```ts
 interface RichImageUrlControlSpec<C> {
@@ -24045,7 +24045,7 @@ interface RichImageUrlControlSpec<C> {
 }
 ```
 
-### RichImageUrlFetchPolicy (packages/breditor-experimental-rich-content/dist/browser/assets/image_url.d.ts)
+### RichImageUrlFetchPolicy
 
 ```ts
 interface RichImageUrlFetchPolicy {
@@ -24057,13 +24057,13 @@ interface RichImageUrlFetchPolicy {
 }
 ```
 
-### RichImageUrlPolicy (packages/breditor-experimental-rich-content/dist/browser/assets/image_url.d.ts)
+### RichImageUrlPolicy
 
 ```ts
 type RichImageUrlPolicy = RichImageUrlFetchPolicy;
 ```
 
-### RichImageUrlRequest (packages/breditor-experimental-rich-content/dist/browser/assets/image_url.d.ts)
+### RichImageUrlRequest
 
 ```ts
 interface RichImageUrlRequest {
@@ -24073,7 +24073,7 @@ interface RichImageUrlRequest {
 }
 ```
 
-### RichImageUrlUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_image_url.d.ts)
+### RichImageUrlUiStrings
 
 ```ts
 interface RichImageUrlUiStrings {
@@ -24097,7 +24097,7 @@ interface RichImageUrlUiStrings {
 }
 ```
 
-### RichInlineSchema (packages/breditor-experimental-rich-content/dist/browser/inline_presentation.d.ts)
+### RichInlineSchema
 
 ```ts
 interface RichInlineSchema {
@@ -24107,25 +24107,25 @@ interface RichInlineSchema {
 }
 ```
 
-### RichInputRuleId (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichInputRuleId
 
 ```ts
 type RichInputRuleId = "markdown-v1" | "autolink-v1" | "typography-v1";
 ```
 
-### RichInputRulesOption (packages/breditor-experimental-rich-content/dist/browser/input_rule_intent.d.ts)
+### RichInputRulesOption
 
 ```ts
 type RichInputRulesOption = RichInputRuleId | RichTypographyRuleOption | readonly (RichInputRuleId | RichTypographyRuleOption)[];
 ```
 
-### RichListNumberStyle (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichListNumberStyle
 
 ```ts
 type RichListNumberStyle = "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman";
 ```
 
-### RichListNumberingPatch (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichListNumberingPatch
 
 ```ts
 interface RichListNumberingPatch {
@@ -24136,7 +24136,7 @@ interface RichListNumberingPatch {
 }
 ```
 
-### RichLocalAutosaveHost (packages/breditor-experimental-rich-content/dist/browser/persistence/local_autosave.d.ts)
+### RichLocalAutosaveHost
 
 ```ts
 type RichLocalAutosaveHost = {
@@ -24147,7 +24147,7 @@ type RichLocalAutosaveHost = {
 });
 ```
 
-### RichMarkdownPasteEvent (packages/breditor-experimental-rich-content/dist/browser/markdown_paste.d.ts)
+### RichMarkdownPasteEvent
 
 ```ts
 interface RichMarkdownPasteEvent {
@@ -24156,13 +24156,13 @@ interface RichMarkdownPasteEvent {
 }
 ```
 
-### RichMarkdownPasteOption (packages/breditor-experimental-rich-content/dist/browser/markdown_paste.d.ts)
+### RichMarkdownPasteOption
 
 ```ts
 type RichMarkdownPasteOption = "literal" | "detect";
 ```
 
-### RichMarkdownPasteReport (packages/breditor-experimental-rich-content/dist/browser/markdown_paste.d.ts)
+### RichMarkdownPasteReport
 
 ```ts
 interface RichMarkdownPasteReport {
@@ -24176,7 +24176,7 @@ interface RichMarkdownPasteReport {
 }
 ```
 
-### RichMention (packages/breditor-experimental-rich-content/dist/browser/mention.d.ts)
+### RichMention
 
 ```ts
 interface RichMention {
@@ -24186,13 +24186,13 @@ interface RichMention {
 }
 ```
 
-### RichMentionCancelReason (packages/breditor-experimental-rich-content/dist/browser/mention_session.d.ts)
+### RichMentionCancelReason
 
 ```ts
 type RichMentionCancelReason = RichSuggestionCancelReason;
 ```
 
-### RichMentionExecution (packages/breditor-experimental-rich-content/dist/browser/mention_session.d.ts)
+### RichMentionExecution
 
 ```ts
 interface RichMentionExecution {
@@ -24201,7 +24201,7 @@ interface RichMentionExecution {
 }
 ```
 
-### RichMentionFeed (packages/breditor-experimental-rich-content/dist/browser/mention_feeds.d.ts)
+### RichMentionFeed
 
 ```ts
 interface RichMentionFeed {
@@ -24212,13 +24212,13 @@ interface RichMentionFeed {
 }
 ```
 
-### RichMentionKind (packages/breditor-experimental-rich-content/dist/browser/mention.d.ts)
+### RichMentionKind
 
 ```ts
 type RichMentionKind = typeof richMentionKinds[number];
 ```
 
-### RichMentionMenuState (packages/breditor-experimental-rich-content/dist/browser/mention_feeds.d.ts)
+### RichMentionMenuState
 
 ```ts
 interface RichMentionMenuState extends RichSuggestionState {
@@ -24226,7 +24226,7 @@ interface RichMentionMenuState extends RichSuggestionState {
 }
 ```
 
-### RichMentionOptions (packages/breditor-experimental-rich-content/dist/browser/mention_session.d.ts)
+### RichMentionOptions
 
 ```ts
 interface RichMentionOptions extends Omit<RichSuggestionOptions<RichMentionSuggestion, RichMentionExecution>, "items"> {
@@ -24238,7 +24238,7 @@ interface RichMentionOptions extends Omit<RichSuggestionOptions<RichMentionSugge
 }
 ```
 
-### RichMentionPresentation (packages/breditor-experimental-rich-content/dist/browser/mention_presentation.d.ts)
+### RichMentionPresentation
 
 ```ts
 interface RichMentionPresentation {
@@ -24249,25 +24249,25 @@ interface RichMentionPresentation {
 }
 ```
 
-### RichMentionProvider (packages/breditor-experimental-rich-content/dist/browser/mention_feeds.d.ts)
+### RichMentionProvider
 
 ```ts
 type RichMentionProvider = readonly RichMentionSuggestion[] | ((query: string, request: RichSuggestionProviderRequest) => readonly RichMentionSuggestion[] | Promise<readonly RichMentionSuggestion[]>);
 ```
 
-### RichMentionRenderer (packages/breditor-experimental-rich-content/dist/browser/mention_presentation.d.ts)
+### RichMentionRenderer
 
 ```ts
 type RichMentionRenderer = (mention: RichMention) => RichMentionPresentation | null | undefined;
 ```
 
-### RichMentionState (packages/breditor-experimental-rich-content/dist/browser/mention_session.d.ts)
+### RichMentionState
 
 ```ts
 type RichMentionState = RichMentionMenuState;
 ```
 
-### RichMentionSuggestion (packages/breditor-experimental-rich-content/dist/browser/mention_feeds.d.ts)
+### RichMentionSuggestion
 
 ```ts
 interface RichMentionSuggestion {
@@ -24278,7 +24278,7 @@ interface RichMentionSuggestion {
 }
 ```
 
-### RichMentions (packages/breditor-experimental-rich-content/dist/browser/mention_session.d.ts)
+### RichMentions
 
 ```ts
 interface RichMentions {
@@ -24290,7 +24290,7 @@ interface RichMentions {
 }
 ```
 
-### RichNamedFormatPresetInput (packages/breditor-experimental-rich-content/dist/browser/named_format_presets.d.ts)
+### RichNamedFormatPresetInput
 
 ```ts
 interface RichNamedFormatPresetInput {
@@ -24304,7 +24304,7 @@ interface RichNamedFormatPresetInput {
 }
 ```
 
-### RichNamedFormatPresetOptions (packages/breditor-experimental-rich-content/dist/browser/named_format_presets.d.ts)
+### RichNamedFormatPresetOptions
 
 ```ts
 interface RichNamedFormatPresetOptions {
@@ -24314,19 +24314,19 @@ interface RichNamedFormatPresetOptions {
 }
 ```
 
-### RichNamedPresetFont (packages/breditor-experimental-rich-content/dist/browser/named_format_presets.d.ts)
+### RichNamedPresetFont
 
 ```ts
 type RichNamedPresetFont = "system" | "sans" | "serif" | "mono";
 ```
 
-### RichNamedPresetMark (packages/breditor-experimental-rich-content/dist/browser/named_format_presets.d.ts)
+### RichNamedPresetMark
 
 ```ts
 type RichNamedPresetMark = "bold" | "italic" | "underline" | "strike" | "code" | "subscript" | "superscript";
 ```
 
-### RichPasteUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_paste.d.ts)
+### RichPasteUiStrings
 
 ```ts
 interface RichPasteUiStrings {
@@ -24336,7 +24336,7 @@ interface RichPasteUiStrings {
 }
 ```
 
-### RichPresenceUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_presence.d.ts)
+### RichPresenceUiStrings
 
 ```ts
 interface RichPresenceUiStrings {
@@ -24355,19 +24355,19 @@ interface RichPresenceUiStrings {
 }
 ```
 
-### RichPresentationModel (packages/breditor-experimental-rich-content/dist/browser/model.d.ts)
+### RichPresentationModel
 
 ```ts
 type RichPresentationModel = RichModel<RichSelectionPolicy>;
 ```
 
-### RichPrintMargin (packages/breditor-experimental-rich-content/dist/browser/print.d.ts)
+### RichPrintMargin
 
 ```ts
 type RichPrintMargin = "narrow" | "normal" | "wide";
 ```
 
-### RichPrintOptions (packages/breditor-experimental-rich-content/dist/browser/print.d.ts)
+### RichPrintOptions
 
 ```ts
 interface RichPrintOptions {
@@ -24379,19 +24379,19 @@ interface RichPrintOptions {
 }
 ```
 
-### RichPrintOrientation (packages/breditor-experimental-rich-content/dist/browser/print.d.ts)
+### RichPrintOrientation
 
 ```ts
 type RichPrintOrientation = "portrait" | "landscape";
 ```
 
-### RichPrintPageSize (packages/breditor-experimental-rich-content/dist/browser/print.d.ts)
+### RichPrintPageSize
 
 ```ts
 type RichPrintPageSize = "A4" | "Letter";
 ```
 
-### RichProductivityReader (packages/breditor-experimental-rich-content/dist/browser/formatting_productivity.d.ts)
+### RichProductivityReader
 
 ```ts
 interface RichProductivityReader {
@@ -24401,7 +24401,7 @@ interface RichProductivityReader {
 }
 ```
 
-### RichProductivityUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_productivity.d.ts)
+### RichProductivityUiStrings
 
 ```ts
 interface RichProductivityUiStrings {
@@ -24421,7 +24421,7 @@ interface RichProductivityUiStrings {
 }
 ```
 
-### RichProfileDescriptor (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichProfileDescriptor
 
 ```ts
 interface RichProfileDescriptor {
@@ -24446,7 +24446,7 @@ interface RichProfileDescriptor {
 }
 ```
 
-### RichRasterDisplaySize (packages/breditor-experimental-rich-content/dist/browser/assets/inspect_raster.d.ts)
+### RichRasterDisplaySize
 
 ```ts
 interface RichRasterDisplaySize {
@@ -24455,7 +24455,7 @@ interface RichRasterDisplaySize {
 }
 ```
 
-### RichRenameBookmarkIntent (packages/breditor-experimental-rich-content/dist/browser/bookmark.d.ts)
+### RichRenameBookmarkIntent
 
 ```ts
 type RichRenameBookmarkIntent = {
@@ -24464,7 +24464,7 @@ type RichRenameBookmarkIntent = {
 };
 ```
 
-### RichRestrictedPolicy (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichRestrictedPolicy
 
 ```ts
 interface RichRestrictedPolicy {
@@ -24472,13 +24472,13 @@ interface RichRestrictedPolicy {
 }
 ```
 
-### RichSelectionPolicy (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichSelectionPolicy
 
 ```ts
 type RichSelectionPolicy = "original" | "document-v1";
 ```
 
-### RichSetBookmarkIntent (packages/breditor-experimental-rich-content/dist/browser/bookmark.d.ts)
+### RichSetBookmarkIntent
 
 ```ts
 type RichSetBookmarkIntent = {
@@ -24487,7 +24487,7 @@ type RichSetBookmarkIntent = {
 };
 ```
 
-### RichShellUiStrings (packages/breditor-experimental-rich-content/dist/browser/ui_locale_shell.d.ts)
+### RichShellUiStrings
 
 ```ts
 interface RichShellUiStrings {
@@ -24544,19 +24544,19 @@ interface RichShellUiStrings {
 }
 ```
 
-### RichShortcutGroup (packages/breditor-experimental-rich-content/dist/browser/shortcut_registry.d.ts)
+### RichShortcutGroup
 
 ```ts
 type RichShortcutGroup = "history" | "formatting" | "blocks" | "navigation" | "commands" | "interface";
 ```
 
-### RichShortcutPlatform (packages/breditor-experimental-rich-content/dist/browser/shortcut_registry.d.ts)
+### RichShortcutPlatform
 
 ```ts
 type RichShortcutPlatform = "apple" | "other";
 ```
 
-### RichSpecialCharacter (packages/breditor-experimental-rich-content/dist/browser/special_characters.d.ts)
+### RichSpecialCharacter
 
 ```ts
 interface RichSpecialCharacter {
@@ -24565,7 +24565,7 @@ interface RichSpecialCharacter {
 }
 ```
 
-### RichSpecialCharacterCatalog (packages/breditor-experimental-rich-content/dist/browser/special_characters.d.ts)
+### RichSpecialCharacterCatalog
 
 ```ts
 interface RichSpecialCharacterCatalog {
@@ -24573,7 +24573,7 @@ interface RichSpecialCharacterCatalog {
 }
 ```
 
-### RichSpecialCharacterMatch (packages/breditor-experimental-rich-content/dist/browser/special_characters.d.ts)
+### RichSpecialCharacterMatch
 
 ```ts
 interface RichSpecialCharacterMatch {
@@ -24583,7 +24583,7 @@ interface RichSpecialCharacterMatch {
 }
 ```
 
-### RichStandardScriptState (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichStandardScriptState
 
 ```ts
 type RichStandardScriptState = {
@@ -24602,7 +24602,7 @@ type RichStandardScriptState = {
 };
 ```
 
-### RichStandardScriptStateRead (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichStandardScriptStateRead
 
 ```ts
 interface RichStandardScriptStateRead {
@@ -24617,13 +24617,13 @@ interface RichStandardScriptStateRead {
 }
 ```
 
-### RichSuggestionCancelReason (packages/breditor-experimental-rich-content/dist/browser/suggestion_session.d.ts)
+### RichSuggestionCancelReason
 
 ```ts
 type RichSuggestionCancelReason = "dismissed" | "composition" | "trigger-invalidated" | "selection-left" | "query-ended" | "blur" | "read-only" | "editor-closed" | "disposed";
 ```
 
-### RichSuggestionOptions (packages/breditor-experimental-rich-content/dist/browser/suggestion_session.d.ts)
+### RichSuggestionOptions
 
 ```ts
 interface RichSuggestionOptions<I, E> {
@@ -24640,7 +24640,7 @@ interface RichSuggestionOptions<I, E> {
 }
 ```
 
-### RichSuggestionProviderRequest (packages/breditor-experimental-rich-content/dist/browser/suggestion_session.d.ts)
+### RichSuggestionProviderRequest
 
 ```ts
 interface RichSuggestionProviderRequest {
@@ -24651,7 +24651,7 @@ interface RichSuggestionProviderRequest {
 }
 ```
 
-### RichSuggestionState (packages/breditor-experimental-rich-content/dist/browser/suggestion_session.d.ts)
+### RichSuggestionState
 
 ```ts
 interface RichSuggestionState {
@@ -24674,7 +24674,7 @@ interface RichSuggestionState {
 }
 ```
 
-### RichTableColumnGeometry (packages/breditor-experimental-rich-content/dist/browser/table_column_resize.d.ts)
+### RichTableColumnGeometry
 
 ```ts
 interface RichTableColumnGeometry {
@@ -24688,7 +24688,7 @@ interface RichTableColumnGeometry {
 }
 ```
 
-### RichTableColumnResizeHostState (packages/breditor-experimental-rich-content/dist/browser/table_column_resize.d.ts)
+### RichTableColumnResizeHostState
 
 ```ts
 interface RichTableColumnResizeHostState {
@@ -24700,13 +24700,13 @@ interface RichTableColumnResizeHostState {
 }
 ```
 
-### RichTextPasteIntent (packages/breditor-experimental-rich-content/dist/browser/clipboard_interchange.d.ts)
+### RichTextPasteIntent
 
 ```ts
 type RichTextPasteIntent = "literal" | "detect-markdown";
 ```
 
-### RichTextSelection (packages/breditor-experimental-rich-content/dist/browser/ai_tools_host.d.ts)
+### RichTextSelection
 
 ```ts
 type RichTextSelection = Extract<RichSelection, {
@@ -24714,7 +24714,7 @@ type RichTextSelection = Extract<RichSelection, {
 }>;
 ```
 
-### RichToolbarField (packages/breditor-experimental-rich-content/dist/browser/toolbar_control_view.d.ts)
+### RichToolbarField
 
 ```ts
 interface RichToolbarField {
@@ -24736,7 +24736,7 @@ interface RichToolbarField {
 }
 ```
 
-### RichToolbarGroup (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout.d.ts)
+### RichToolbarGroup
 
 ```ts
 interface RichToolbarGroup {
@@ -24747,13 +24747,13 @@ interface RichToolbarGroup {
 }
 ```
 
-### RichToolbarGroupActivation (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout_view.d.ts)
+### RichToolbarGroupActivation
 
 ```ts
 type RichToolbarGroupActivation = "active" | "mixed" | "inactive" | "stateless";
 ```
 
-### RichToolbarLayout (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout.d.ts)
+### RichToolbarLayout
 
 ```ts
 interface RichToolbarLayout {
@@ -24762,13 +24762,13 @@ interface RichToolbarLayout {
 }
 ```
 
-### RichToolbarLayoutEntry (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout.d.ts)
+### RichToolbarLayoutEntry
 
 ```ts
 type RichToolbarLayoutEntry = string | RichToolbarSeparator | RichToolbarRowBreak | RichToolbarGroup;
 ```
 
-### RichToolbarLayoutState (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout_view.d.ts)
+### RichToolbarLayoutState
 
 ```ts
 interface RichToolbarLayoutState {
@@ -24781,7 +24781,7 @@ interface RichToolbarLayoutState {
 }
 ```
 
-### RichToolbarReading (packages/breditor-experimental-rich-content/dist/browser/toolbar_control_view.d.ts)
+### RichToolbarReading
 
 ```ts
 interface RichToolbarReading {
@@ -24795,7 +24795,7 @@ interface RichToolbarReading {
 }
 ```
 
-### RichToolbarRowBreak (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout.d.ts)
+### RichToolbarRowBreak
 
 ```ts
 interface RichToolbarRowBreak {
@@ -24803,7 +24803,7 @@ interface RichToolbarRowBreak {
 }
 ```
 
-### RichToolbarSeparator (packages/breditor-experimental-rich-content/dist/browser/toolbar_layout.d.ts)
+### RichToolbarSeparator
 
 ```ts
 interface RichToolbarSeparator {
@@ -24811,7 +24811,7 @@ interface RichToolbarSeparator {
 }
 ```
 
-### RichTriggerCompositeCommand (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### RichTriggerCompositeCommand
 
 ```ts
 type RichTriggerCompositeCommand = Extract<RichCommand, {
@@ -24819,13 +24819,13 @@ type RichTriggerCompositeCommand = Extract<RichCommand, {
 }>;
 ```
 
-### RichTriggerCompositeKind (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### RichTriggerCompositeKind
 
 ```ts
 type RichTriggerCompositeKind = "setHeading" | "setCodeBlock" | "wrapList" | "setListKind" | "wrapTaskList" | "wrapBlockquote" | "wrapDetails" | "insertHorizontalRule" | "insertTable" | "insertBlocks" | "insertPageBreak";
 ```
 
-### RichTypographyOptions (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichTypographyOptions
 
 ```ts
 interface RichTypographyOptions {
@@ -24835,7 +24835,7 @@ interface RichTypographyOptions {
 }
 ```
 
-### RichTypographyQuotes (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichTypographyQuotes
 
 ```ts
 type RichTypographyQuotes = "english" | "german" | "french" | "swiss" | "polish" | {
@@ -24845,7 +24845,7 @@ type RichTypographyQuotes = "english" | "german" | "french" | "swiss" | "polish"
 };
 ```
 
-### RichTypographyRuleOption (packages/breditor-experimental-rich-content/dist/browser/input_rule_intent.d.ts)
+### RichTypographyRuleOption
 
 ```ts
 type RichTypographyRuleOption = {
@@ -24853,7 +24853,7 @@ type RichTypographyRuleOption = {
 } & RichTypographyOptions;
 ```
 
-### RichWasmModule (packages/breditor-experimental-rich-content/dist/browser/core.d.ts)
+### RichWasmModule
 
 ```ts
 interface RichWasmModule {
@@ -24870,7 +24870,7 @@ interface RichWasmModule {
 }
 ```
 
-### RoomActivationBlobPin (packages/breditor-collaboration/dist/room_native_activation_intent/contract.d.ts)
+### RoomActivationBlobPin
 
 ```ts
 interface RoomActivationBlobPin {
@@ -24879,7 +24879,7 @@ interface RoomActivationBlobPin {
 }
 ```
 
-### RoomActivationCommitPolicy (packages/breditor-collaboration/dist/room_native_activation_intent/commit.d.ts)
+### RoomActivationCommitPolicy
 
 ```ts
 interface RoomActivationCommitPolicy {
@@ -24889,7 +24889,7 @@ interface RoomActivationCommitPolicy {
 }
 ```
 
-### RoomActivationPreparationPolicy (packages/breditor-collaboration/dist/room_native_activation_intent/prepare.d.ts)
+### RoomActivationPreparationPolicy
 
 ```ts
 interface RoomActivationPreparationPolicy {
@@ -24899,7 +24899,7 @@ interface RoomActivationPreparationPolicy {
 }
 ```
 
-### RoomAssetAdoptionRecord (packages/breditor-collaboration/dist/physical_room_asset_adoption/contract.d.ts)
+### RoomAssetAdoptionRecord
 
 ```ts
 interface RoomAssetAdoptionRecord {
@@ -24913,7 +24913,7 @@ interface RoomAssetAdoptionRecord {
 }
 ```
 
-### RoomAssetAdoptionTarget (packages/breditor-collaboration/dist/physical_room_asset_adoption/contract.d.ts)
+### RoomAssetAdoptionTarget
 
 ```ts
 interface RoomAssetAdoptionTarget {
@@ -24936,7 +24936,7 @@ interface RoomAssetAdoptionTarget {
 }
 ```
 
-### SearchReviewCheckpointRecord (packages/breditor-collaboration/dist/persistence/search_review_database.d.ts)
+### SearchReviewCheckpointRecord
 
 ```ts
 interface SearchReviewCheckpointRecord extends Omit<ReviewedReviewCheckpointRecord, "format" | "reviewedHistory"> {
@@ -24945,13 +24945,13 @@ interface SearchReviewCheckpointRecord extends Omit<ReviewedReviewCheckpointReco
 }
 ```
 
-### SegmentedRetainedKind (packages/breditor-collaboration/dist/segmented_relay/retained_contract.d.ts)
+### SegmentedRetainedKind
 
 ```ts
 type SegmentedRetainedKind = keyof SegmentedRetainedRecords;
 ```
 
-### SegmentedSessionIdentity (packages/breditor-collaboration/dist/persistence/segmented_contract.d.ts)
+### SegmentedSessionIdentity
 
 ```ts
 interface SegmentedSessionIdentity {
@@ -24966,7 +24966,7 @@ interface SegmentedSessionIdentity {
 }
 ```
 
-### SelectedDeliveryNativeCutRead (packages/breditor-collaboration/dist/selected_delivery_reconciliation/contract.d.ts)
+### SelectedDeliveryNativeCutRead
 
 ```ts
 interface SelectedDeliveryNativeCutRead extends Omit<SelectedNativeCutRead, 'format' | 'scope' | 'ownStreams'> {
@@ -24978,7 +24978,7 @@ interface SelectedDeliveryNativeCutRead extends Omit<SelectedNativeCutRead, 'for
 }
 ```
 
-### SelectedDeliveryProviderRead (packages/breditor-collaboration/dist/selected_delivery_reconciliation/contract.d.ts)
+### SelectedDeliveryProviderRead
 
 ```ts
 interface SelectedDeliveryProviderRead extends Omit<SelectedGenerationProviderRead, 'format' | 'control'> {
@@ -24987,7 +24987,7 @@ interface SelectedDeliveryProviderRead extends Omit<SelectedGenerationProviderRe
 }
 ```
 
-### SelectedDeliveryReconciliationRead (packages/breditor-collaboration/dist/selected_delivery_reconciliation/contract.d.ts)
+### SelectedDeliveryReconciliationRead
 
 ```ts
 interface SelectedDeliveryReconciliationRead {
@@ -25001,7 +25001,7 @@ interface SelectedDeliveryReconciliationRead {
 }
 ```
 
-### SelectedDocumentAuthor (packages/breditor-collaboration/dist/selected_room_reconciliation/contract.d.ts)
+### SelectedDocumentAuthor
 
 ```ts
 interface SelectedDocumentAuthor {
@@ -25012,7 +25012,7 @@ interface SelectedDocumentAuthor {
 }
 ```
 
-### SelectedGenerationHeadRequirement (packages/breditor-collaboration/dist/selected_room_reconciliation/generation_contract.d.ts)
+### SelectedGenerationHeadRequirement
 
 ```ts
 interface SelectedGenerationHeadRequirement {
@@ -25025,7 +25025,7 @@ interface SelectedGenerationHeadRequirement {
 }
 ```
 
-### SelectedGenerationProviderRead (packages/breditor-collaboration/dist/selected_room_reconciliation/generation_contract.d.ts)
+### SelectedGenerationProviderRead
 
 ```ts
 interface SelectedGenerationProviderRead extends Omit<SelectedRoomProviderRead, 'format' | 'control' | 'provider'> {
@@ -25035,7 +25035,7 @@ interface SelectedGenerationProviderRead extends Omit<SelectedRoomProviderRead, 
 }
 ```
 
-### SelectedNativeCutParticipant (packages/breditor-collaboration/dist/selected_room_reconciliation/contract.d.ts)
+### SelectedNativeCutParticipant
 
 ```ts
 interface SelectedNativeCutParticipant {
@@ -25051,7 +25051,7 @@ interface SelectedNativeCutParticipant {
 }
 ```
 
-### SelectedNativeCutRead (packages/breditor-collaboration/dist/selected_room_reconciliation/contract.d.ts)
+### SelectedNativeCutRead
 
 ```ts
 interface SelectedNativeCutRead {
@@ -25067,7 +25067,7 @@ interface SelectedNativeCutRead {
 }
 ```
 
-### SelectedReviewAuthor (packages/breditor-collaboration/dist/selected_room_reconciliation/contract.d.ts)
+### SelectedReviewAuthor
 
 ```ts
 interface SelectedReviewAuthor {
@@ -25077,7 +25077,7 @@ interface SelectedReviewAuthor {
 }
 ```
 
-### SelectedRoomCurrentFile (packages/breditor-collaboration/dist/selected_room_current/contract.d.ts)
+### SelectedRoomCurrentFile
 
 ```ts
 interface SelectedRoomCurrentFile {
@@ -25086,7 +25086,7 @@ interface SelectedRoomCurrentFile {
 }
 ```
 
-### SelectedRoomCurrentSelection (packages/breditor-collaboration/dist/selected_room_current/contract.d.ts)
+### SelectedRoomCurrentSelection
 
 ```ts
 interface SelectedRoomCurrentSelection {
@@ -25097,7 +25097,7 @@ interface SelectedRoomCurrentSelection {
 }
 ```
 
-### SelectedRoomProviderRead (packages/breditor-collaboration/dist/selected_room_provider/contract.d.ts)
+### SelectedRoomProviderRead
 
 ```ts
 interface SelectedRoomProviderRead {
@@ -25114,7 +25114,7 @@ interface SelectedRoomProviderRead {
 }
 ```
 
-### SelectedRoomUploadPin (packages/breditor-collaboration/dist/selected_room_provider/contract.d.ts)
+### SelectedRoomUploadPin
 
 ```ts
 interface SelectedRoomUploadPin {
@@ -25126,13 +25126,13 @@ interface SelectedRoomUploadPin {
 }
 ```
 
-### ServerPacketSourceFiles (packages/breditor-collaboration/dist/server_packet_recovery/source_files.d.ts)
+### ServerPacketSourceFiles
 
 ```ts
 type ServerPacketSourceFiles = Pick<ServerPacketRecoveryBundle, 'server' | 'inventory' | 'dependencies'>;
 ```
 
-### ServerPacketSourceInspection (packages/breditor-collaboration/dist/server_packet_recovery/inspect_source.d.ts)
+### ServerPacketSourceInspection
 
 ```ts
 interface ServerPacketSourceInspection {
@@ -25151,7 +25151,7 @@ interface ServerPacketSourceInspection {
 }
 ```
 
-### SharedAssetBytesSnapshot (packages/breditor-collaboration/dist/asset_bytes/types.d.ts)
+### SharedAssetBytesSnapshot
 
 ```ts
 interface SharedAssetBytesSnapshot {
@@ -25161,7 +25161,7 @@ interface SharedAssetBytesSnapshot {
 }
 ```
 
-### SharedCrashRecoveryBase (packages/breditor-editor/dist/shared_crash_recovery.d.ts)
+### SharedCrashRecoveryBase
 
 ```ts
 interface SharedCrashRecoveryBase {
@@ -25172,7 +25172,7 @@ interface SharedCrashRecoveryBase {
 }
 ```
 
-### SharedDocumentVersionsCursor (packages/breditor-collaboration/dist/versions/types.d.ts)
+### SharedDocumentVersionsCursor
 
 ```ts
 interface SharedDocumentVersionsCursor {
@@ -25182,7 +25182,7 @@ interface SharedDocumentVersionsCursor {
 }
 ```
 
-### SharedDocumentVersionsDescriptor (packages/breditor-collaboration/dist/versions/types.d.ts)
+### SharedDocumentVersionsDescriptor
 
 ```ts
 interface SharedDocumentVersionsDescriptor {
@@ -25193,7 +25193,7 @@ interface SharedDocumentVersionsDescriptor {
 }
 ```
 
-### SharedDocumentVersionsPage (packages/breditor-collaboration/dist/versions/types.d.ts)
+### SharedDocumentVersionsPage
 
 ```ts
 interface SharedDocumentVersionsPage {
@@ -25204,13 +25204,13 @@ interface SharedDocumentVersionsPage {
 }
 ```
 
-### SharedGenerationRecovery (packages/breditor-collaboration/dist/generation_source/validate_records.d.ts)
+### SharedGenerationRecovery
 
 ```ts
 type SharedGenerationRecovery = SharedSegmentedRecovery | SharedSegmentedRelayRecovery | SharedSegmentedRetainedRecovery | SharedContinuedHistoryBackup;
 ```
 
-### SharedNativeRoomPublicationBinding (packages/breditor-collaboration/dist/native_publication_control/contract.d.ts)
+### SharedNativeRoomPublicationBinding
 
 ```ts
 interface SharedNativeRoomPublicationBinding {
@@ -25219,7 +25219,7 @@ interface SharedNativeRoomPublicationBinding {
 }
 ```
 
-### SharedNativeSearchResults (packages/breditor-collaboration/dist/search_results.d.ts)
+### SharedNativeSearchResults
 
 ```ts
 interface SharedNativeSearchResults {
@@ -25229,7 +25229,7 @@ interface SharedNativeSearchResults {
 }
 ```
 
-### SharedProtocolBinding (packages/breditor-collaboration/dist/protocol.d.ts)
+### SharedProtocolBinding
 
 ```ts
 type SharedProtocolBinding = {
@@ -25261,7 +25261,7 @@ type SharedProtocolBinding = {
 });
 ```
 
-### SharedReadOnlyHistoryRustCapability (packages/breditor-collaboration/dist/read_only_history.d.ts)
+### SharedReadOnlyHistoryRustCapability
 
 ```ts
 interface SharedReadOnlyHistoryRustCapability {
@@ -25271,7 +25271,7 @@ interface SharedReadOnlyHistoryRustCapability {
 }
 ```
 
-### SharedSegmentedRustCapability (packages/breditor-collaboration/dist/segmented_history.d.ts)
+### SharedSegmentedRustCapability
 
 ```ts
 interface SharedSegmentedRustCapability {
@@ -25290,7 +25290,7 @@ interface SharedSegmentedRustCapability {
 }
 ```
 
-### SharedSuggestionRelayRequest (packages/breditor-collaboration/dist/relay/suggestion_types.d.ts)
+### SharedSuggestionRelayRequest
 
 ```ts
 type SharedSuggestionRelayRequest = {
@@ -25309,7 +25309,7 @@ type SharedSuggestionRelayRequest = {
 };
 ```
 
-### SharedSuggestionsCursor (packages/breditor-collaboration/dist/relay/suggestion_types.d.ts)
+### SharedSuggestionsCursor
 
 ```ts
 interface SharedSuggestionsCursor {
@@ -25319,7 +25319,7 @@ interface SharedSuggestionsCursor {
 }
 ```
 
-### SharedVersionDocumentStorage (packages/breditor-collaboration/dist/versions/types.d.ts)
+### SharedVersionDocumentStorage
 
 ```ts
 interface SharedVersionDocumentStorage<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -25329,7 +25329,7 @@ interface SharedVersionDocumentStorage<P extends SharedSelectionPolicy = SharedS
 }
 ```
 
-### StandardColorPolicyRecordV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardColorPolicyRecordV1
 
 ```ts
 interface StandardColorPolicyRecordV1 {
@@ -25338,13 +25338,13 @@ interface StandardColorPolicyRecordV1 {
 }
 ```
 
-### StandardColorSyntax (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardColorSyntax
 
 ```ts
 type StandardColorSyntax = "hex" | "rgb" | "hsl" | "named";
 ```
 
-### StandardColorValuesRecordV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardColorValuesRecordV1
 
 ```ts
 type StandardColorValuesRecordV1 = Readonly<{
@@ -25356,7 +25356,7 @@ type StandardColorValuesRecordV1 = Readonly<{
 }>;
 ```
 
-### StandardFontFamilyRecordV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardFontFamilyRecordV1
 
 ```ts
 interface StandardFontFamilyRecordV1 {
@@ -25366,7 +25366,7 @@ interface StandardFontFamilyRecordV1 {
 }
 ```
 
-### StandardFontMatch (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardFontMatch
 
 ```ts
 interface StandardFontMatch {
@@ -25375,13 +25375,13 @@ interface StandardFontMatch {
 }
 ```
 
-### StandardFontPresetToken (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardFontPresetToken
 
 ```ts
 type StandardFontPresetToken = "system" | "sans" | "serif" | "mono";
 ```
 
-### StandardHighlightColor (packages/breditor-experimental-rich-content/dist/browser/standard_inline_controls.d.ts)
+### StandardHighlightColor
 
 ```ts
 interface StandardHighlightColor {
@@ -25390,7 +25390,7 @@ interface StandardHighlightColor {
 }
 ```
 
-### StandardHighlightOptions (packages/breditor-experimental-rich-content/dist/browser/standard_inline_controls.d.ts)
+### StandardHighlightOptions
 
 ```ts
 interface StandardHighlightOptions {
@@ -25399,7 +25399,7 @@ interface StandardHighlightOptions {
 }
 ```
 
-### StandardInlineControlOptions (packages/breditor-experimental-rich-content/dist/browser/standard_inline_controls.d.ts)
+### StandardInlineControlOptions
 
 ```ts
 interface StandardInlineControlOptions {
@@ -25408,7 +25408,7 @@ interface StandardInlineControlOptions {
 }
 ```
 
-### StandardInlineValueAdmission (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardInlineValueAdmission
 
 ```ts
 type StandardInlineValueAdmission = Readonly<{
@@ -25419,13 +25419,13 @@ type StandardInlineValueAdmission = Readonly<{
 }>;
 ```
 
-### StandardInlineValueKind (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardInlineValueKind
 
 ```ts
 type StandardInlineValueKind = "text-color" | "background-color" | "text-size" | "font-family";
 ```
 
-### StandardInlineValueNotice (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardInlineValueNotice
 
 ```ts
 interface StandardInlineValueNotice {
@@ -25438,7 +25438,7 @@ interface StandardInlineValueNotice {
 }
 ```
 
-### StandardInlineValuePolicyRecordV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardInlineValuePolicyRecordV1
 
 ```ts
 interface StandardInlineValuePolicyRecordV1 {
@@ -25460,7 +25460,7 @@ interface StandardInlineValuePolicyRecordV1 {
 }
 ```
 
-### StandardInlineValuePolicyV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardInlineValuePolicyV1
 
 ```ts
 interface StandardInlineValuePolicyV1 {
@@ -25474,7 +25474,7 @@ interface StandardInlineValuePolicyV1 {
 }
 ```
 
-### StandardPaletteEntryRecordV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### StandardPaletteEntryRecordV1
 
 ```ts
 interface StandardPaletteEntryRecordV1 {
@@ -25483,7 +25483,7 @@ interface StandardPaletteEntryRecordV1 {
 }
 ```
 
-### StructureCore (packages/breditor-collaboration/dist/structure_v4.d.ts)
+### StructureCore
 
 ```ts
 interface StructureCore {
@@ -25495,7 +25495,7 @@ interface StructureCore {
 }
 ```
 
-### TableCellDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### TableCellDraft
 
 ```ts
 interface TableCellDraft {
@@ -25506,7 +25506,7 @@ interface TableCellDraft {
 }
 ```
 
-### TableColumnDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### TableColumnDraft
 
 ```ts
 interface TableColumnDraft {
@@ -25515,7 +25515,7 @@ interface TableColumnDraft {
 }
 ```
 
-### TableDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### TableDraft
 
 ```ts
 interface TableDraft {
@@ -25526,7 +25526,7 @@ interface TableDraft {
 }
 ```
 
-### TableRowDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### TableRowDraft
 
 ```ts
 interface TableRowDraft {
@@ -25536,7 +25536,7 @@ interface TableRowDraft {
 }
 ```
 
-### TextDraft (packages/breditor-experimental-rich-content/dist/browser/commands.d.ts)
+### TextDraft
 
 ```ts
 interface TextDraft {
@@ -25546,7 +25546,7 @@ interface TextDraft {
 }
 ```
 
-### TextNode (packages/breditor-experimental-rich-content/dist/browser/model.d.ts)
+### TextNode
 
 ```ts
 interface TextNode {
@@ -25556,7 +25556,7 @@ interface TextNode {
 }
 ```
 
-### TextRange (packages/breditor-collaboration/dist/ai_tools.d.ts)
+### TextRange
 
 ```ts
 type TextRange = Extract<RichSelection, {
@@ -25564,13 +25564,13 @@ type TextRange = Extract<RichSelection, {
 }>;
 ```
 
-### Values (packages/breditor-experimental-rich-content/dist/browser/ui_locale.d.ts)
+### Values
 
 ```ts
 type Values = Readonly<Record<string, string | number>>;
 ```
 
-### VerifyInput (packages/breditor-collaboration/dist/continued_room_activation/prepare.d.ts)
+### VerifyInput
 
 ```ts
 type VerifyInput = Readonly<{
@@ -25579,7 +25579,7 @@ type VerifyInput = Readonly<{
 }>;
 ```
 
-### VersionCatalogSnapshot (packages/breditor-collaboration/dist/versions/types.d.ts)
+### VersionCatalogSnapshot
 
 ```ts
 interface VersionCatalogSnapshot {
@@ -25588,7 +25588,7 @@ interface VersionCatalogSnapshot {
 }
 ```
 
-### VersionCatalogStore (packages/breditor-collaboration/dist/versions/store.d.ts)
+### VersionCatalogStore
 
 ```ts
 class VersionCatalogStore<P extends SharedSelectionPolicy = SharedSelectionPolicy> {
@@ -25630,7 +25630,7 @@ class VersionCatalogStore<P extends SharedSelectionPolicy = SharedSelectionPolic
 }
 ```
 
-### editShapes (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### editShapes
 
 ```ts
 const editShapes: {
@@ -25687,102 +25687,102 @@ const editShapes: {
 };
 ```
 
-### listNumberStyles (packages/breditor-experimental-rich-content/dist/browser/list_numbering_presentation.d.ts)
+### listNumberStyles
 
 ```ts
 const listNumberStyles: readonly ["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman"];
 ```
 
-### loadRevision (packages/breditor-collaboration/dist/suggestion_revisions/load.d.ts)
+### loadRevision
 
 ```ts
 function loadRevision<P extends SharedSelectionPolicy>(core: SharedRichEditor<P>, transport: SharedSuggestionTransport<P>, receipt: SharedSuggestionRevisionReceipt, check: () => void): Promise<{
-    revision: import("../suggestion_types.js").SharedSuggestionRevisionInfo;
+    revision: import("<package>").SharedSuggestionRevisionInfo;
     packet: string;
     previousPacket: string;
     childPacket: string;
-    source: import("../suggestion_types.js").SharedSuggestionRevisionSource;
+    source: import("<package>").SharedSuggestionRevisionSource;
 }>;
 ```
 
-### markdownPasteDetectorV1 (packages/breditor-experimental-rich-content/dist/browser/markdown_paste_detection.d.ts)
+### markdownPasteDetectorV1
 
 ```ts
 const markdownPasteDetectorV1 = "markdown-paste-detect-v1";
 ```
 
-### missing (packages/breditor-collaboration/dist/independent_recovery/prepare.d.ts)
+### missing
 
 ```ts
 const missing: () => never;
 ```
 
-### prepareIndependentDeliveryRecovery (packages/breditor-collaboration/dist/independent_delivery_recovery/prepare.d.ts)
+### prepareIndependentDeliveryRecovery
 
 ```ts
 function prepareIndependentDeliveryRecovery<P extends SharedSelectionPolicy>(base: ReturnType<typeof snapshotIndependentDeliveryRecovery<P>>, file: Blob): Promise<{
     options: {
         database: string;
-        expected: import("../index.js").SharedIndependentDeliveryParticipantSelection;
+        expected: import("<package>").SharedIndependentDeliveryParticipantSelection;
         destinations: Readonly<{
             source: string;
             uploads: string;
         }>;
-        session: import("./contract.js").SharedIndependentDeliveryRecoveryFactory<P>;
+        session: import("<package>").SharedIndependentDeliveryRecoveryFactory<P>;
         checkAuthority: () => void;
         signal?: AbortSignal;
         limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
     };
     guard: () => void;
     record: IndependentDeliveryRecoveryRecord;
-    backup: import("../index.js").SharedIndependentDeliveryParticipantBackup;
+    backup: import("<package>").SharedIndependentDeliveryParticipantBackup;
     recovery: SharedIndependentDeliveryRecovery;
     cut: {
         head: string;
-        files: readonly import("../independent_history/contract.js").IndependentHistoryFile[];
+        files: readonly import("<package>").IndependentHistoryFile[];
     };
     companion: IndependentDeliveryCompanion;
     factory: SharedIndependentDeliveryOptions<P>;
 }>;
 ```
 
-### prepareIndependentRecovery (packages/breditor-collaboration/dist/independent_recovery/prepare.d.ts)
+### prepareIndependentRecovery
 
 ```ts
 function prepareIndependentRecovery<P extends SharedSelectionPolicy>(base: ReturnType<typeof snapshotIndependentRecovery<P>>, file: Blob): Promise<{
     options: {
         database: string;
-        expected: import("../index.js").SharedIndependentParticipantSelection;
+        expected: import("<package>").SharedIndependentParticipantSelection;
         destinations: Readonly<{
             source: string;
             uploads: string;
         }>;
-        session: import("./contract.js").SharedIndependentRecoveryFactory<P>;
+        session: import("<package>").SharedIndependentRecoveryFactory<P>;
         checkAuthority: () => void;
         signal?: AbortSignal;
         limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
     };
     guard: () => void;
     record: IndependentRecoveryRecord;
-    backup: import("../index.js").SharedIndependentParticipantBackup;
-    recovery: import("../index.js").SharedIndependentHistoryRecovery;
-    cut: import("../independent_history/contract.js").IndependentHistoryCut;
+    backup: import("<package>").SharedIndependentParticipantBackup;
+    recovery: import("<package>").SharedIndependentHistoryRecovery;
+    cut: import("<package>").IndependentHistoryCut;
     factory: {
         room: string;
         writer: string;
         richLanguage: 1 | 2 | 3 | 4;
-        history: import("../types.js").SharedHistoryPolicy;
-        rangeEditing: import("../types.js").SharedRangePolicy;
+        history: import("<package>").SharedHistoryPolicy;
+        rangeEditing: import("<package>").SharedRangePolicy;
         searchHistory: "search-v1" | null;
-        reviewedHistory: import("../reviewed_history_types.js").SharedReviewedHistoryIdentity | null;
+        reviewedHistory: import("<package>").SharedReviewedHistoryIdentity | null;
         selectionEditing: P;
-        documentHistory: import("../index.js").IndependentDocumentHistoryOptions;
-        reviewHistory: import("../index.js").IndependentReviewHistoryOptions;
-        editor?: Omit<import("../types.js").SharedEditorOptions<'document-v1'>, 'selectionEditing' | 'reviewedHistory' | 'searchHistory' | 'segmentedHistory'>;
+        documentHistory: import("<package>").IndependentDocumentHistoryOptions;
+        reviewHistory: import("<package>").IndependentReviewHistoryOptions;
+        editor?: Omit<import("<package>").SharedEditorOptions<'document-v1'>, 'selectionEditing' | 'reviewedHistory' | 'searchHistory' | 'segmentedHistory'>;
         onError?: (error: unknown) => void;
-        onState?: (state: import("../index.js").SharedIndependentHistorySaveState) => void;
+        onState?: (state: import("<package>").SharedIndependentHistorySaveState) => void;
         readOnly: true;
-        review: Omit<import("../review_types.js").SharedReviewPolicy, 'access'> & {
+        review: Omit<import("<package>").SharedReviewPolicy, 'access'> & {
             readonly access: 'read_only';
         };
         database: string;
@@ -25791,14 +25791,14 @@ function prepareIndependentRecovery<P extends SharedSelectionPolicy>(base: Retur
 }>;
 ```
 
-### readDeliveryParentRecords (packages/breditor-collaboration/dist/independent_operation/read_parent_records.d.ts)
+### readDeliveryParentRecords
 
 ```ts
 function readDeliveryParentRecords<P extends SharedSelectionPolicy>(p: PreparedIndependentDeliveryRecovery<P>, db: IDBDatabase, check: () => void, signal: AbortSignal | undefined): Promise<{
     format: 'breditor/fresh-independent-delivery-parent-records';
     formatVersion: 1;
-    recovery: import("../independent_delivery_recovery/record.js").IndependentDeliveryRecoveryRecord;
-    original: import("../index.js").SharedIndependentDeliveryParticipantSelection;
+    recovery: import("<package>").IndependentDeliveryRecoveryRecord;
+    original: import("<package>").SharedIndependentDeliveryParticipantSelection;
     file: {
         role: 'recovery-origin';
         bytes: number;
@@ -25807,14 +25807,14 @@ function readDeliveryParentRecords<P extends SharedSelectionPolicy>(p: PreparedI
 }>;
 ```
 
-### readFlatLocalParentRecords (packages/breditor-collaboration/dist/flat_local_operation/read_parent_records.d.ts)
+### readFlatLocalParentRecords
 
 ```ts
 function readFlatLocalParentRecords<P extends SharedSelectionPolicy>(s: FlatLocalParticipantState<P>, check: () => void): Promise<{
     format: 'breditor/fresh-flat-local-parent-records';
     formatVersion: 1;
-    parent: import("./participant_record.js").FlatLocalParentRecord;
-    selection: import("../independent_local_operation/portable_contract.js").LocalOperationBackupSelection;
+    parent: import("<package>").FlatLocalParentRecord;
+    selection: import("<package>").LocalOperationBackupSelection;
     file: {
         role: 'parent-input';
         bytes: number;
@@ -25823,27 +25823,27 @@ function readFlatLocalParentRecords<P extends SharedSelectionPolicy>(s: FlatLoca
 }>;
 ```
 
-### readLocalInputReferenceStates (packages/breditor-collaboration/dist/native_input_operation/input_references.d.ts)
+### readLocalInputReferenceStates
 
 ```ts
 function readLocalInputReferenceStates<P extends SharedSelectionPolicy>(kind: 'snapshot-v1' | 'flat-local-v1', file: Blob, expected: LocalOperationBackupSelection, options: LocalOperationReadOptions<P>): Promise<{
     states: SharedIndependentHistoryRecovery[];
-    bindings: readonly import("../index.js").SharedAssetByteBinding[];
+    bindings: readonly import("<package>").SharedAssetByteBinding[];
 } | {
     states: readonly SharedIndependentHistoryRecovery[];
-    bindings: import("../index.js").SharedAssetByteBinding[];
+    bindings: import("<package>").SharedAssetByteBinding[];
 }>;
 ```
 
-### readLocalParentRecords (packages/breditor-collaboration/dist/independent_local_operation/read_parent_records.d.ts)
+### readLocalParentRecords
 
 ```ts
 function readLocalParentRecords<P extends SharedSelectionPolicy>(s: LocalParticipantState<P>, check: () => void, signal: AbortSignal | undefined): Promise<{
     format: 'breditor/fresh-independent-local-parent-records';
     formatVersion: 1;
-    parent: import("./participant_record.js").LocalParticipantRecord;
-    recovery: import("../independent_recovery/record.js").IndependentRecoveryRecord;
-    original: import("../index.js").SharedIndependentParticipantSelection;
+    parent: import("<package>").LocalParticipantRecord;
+    recovery: import("<package>").IndependentRecoveryRecord;
+    original: import("<package>").SharedIndependentParticipantSelection;
     file: {
         role: 'recovery-origin';
         bytes: number;
@@ -25852,16 +25852,16 @@ function readLocalParentRecords<P extends SharedSelectionPolicy>(s: LocalPartici
 }>;
 ```
 
-### readRestoredDeliveryParentRecords (packages/breditor-collaboration/dist/restored_participant/read_parent_records.d.ts)
+### readRestoredDeliveryParentRecords
 
 ```ts
 function readRestoredDeliveryParentRecords(db: IDBDatabase, input: RestoredOperationInput, plan: string, check: () => void, signal: AbortSignal | undefined): Promise<{
     format: 'breditor/fresh-restored-delivery-parent-records';
     formatVersion: 1;
-    parent: import("./record.js").RestoredParticipantRecord;
+    parent: import("<package>").RestoredParticipantRecord;
     input: {
-        kind: import("../restored_operation/input_archive.js").RestoredOperationInputKind;
-        selection: import("../independent_operation/portable_contract.js").IndependentOperationBackupSelection;
+        kind: import("<package>").RestoredOperationInputKind;
+        selection: import("<package>").IndependentOperationBackupSelection;
         fileSha256: string;
     };
     file: {
@@ -25872,7 +25872,7 @@ function readRestoredDeliveryParentRecords(db: IDBDatabase, input: RestoredOpera
 }>;
 ```
 
-### readRestoredOperationInput (packages/breditor-collaboration/dist/restored_operation/input.d.ts)
+### readRestoredOperationInput
 
 ```ts
 function readRestoredOperationInput<P extends SharedSelectionPolicy>(file: Blob, input: RestoredOperationInputOptions<P>): Promise<Readonly<{
@@ -25897,7 +25897,7 @@ function readRestoredOperationInput<P extends SharedSelectionPolicy>(file: Blob,
         database: string;
         sourceDatabase: string;
         writerRecovery: 'host-reacquired';
-        session: import("../index.js").SharedIndependentDeliveryRecoveryFactory<P>;
+        session: import("<package>").SharedIndependentDeliveryRecoveryFactory<P>;
         checkAuthority: () => void;
         signal?: AbortSignal;
         limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
@@ -25906,36 +25906,36 @@ function readRestoredOperationInput<P extends SharedSelectionPolicy>(file: Blob,
             uploadsDatabase: string;
         }>;
     };
-    originalData: import("../independent_delivery/contract.js").SharedIndependentDeliveryRecovery;
-    live: import("../independent_delivery/contract.js").SharedIndependentDeliveryRecovery;
+    originalData: import("<package>").SharedIndependentDeliveryRecovery;
+    live: import("<package>").SharedIndependentDeliveryRecovery;
     targets: readonly {
         head: string;
-        files: readonly import("../independent_history/contract.js").IndependentHistoryFile[];
+        files: readonly import("<package>").IndependentHistoryFile[];
     }[];
     uploads: Blob;
     uploadEntries: readonly import("@breditor/experimental-rich-content").RichAssetArchiveEntry[];
     blob: ((asset: string, generation: string) => Promise<Blob | undefined>) | ((asset: string, generation: string) => Blob | undefined);
     flatten: ((check: () => void) => Promise<{
-        states: import("../restored_graph/graph_codec.js").GraphState[];
-        nodes: import("../restored_graph/graph_codec.js").GraphNodeRow[];
+        states: import("<package>").GraphState[];
+        nodes: import("<package>").GraphNodeRow[];
         payloads: Map<string, Blob>;
     }>) | ((check: () => void) => Promise<{
-        states: import("../restored_graph/graph_codec.js").GraphState[];
-        nodes: import("../restored_graph/graph_codec.js").GraphNodeRow[];
+        states: import("<package>").GraphState[];
+        nodes: import("<package>").GraphNodeRow[];
         payloads: Map<string, Blob>;
     }>);
     dispose: (() => void) | (() => void);
 }>>;
 ```
 
-### readSnapshotLocalParentRecords (packages/breditor-collaboration/dist/restored_local_operation/read_parent_records.d.ts)
+### readSnapshotLocalParentRecords
 
 ```ts
 function readSnapshotLocalParentRecords<P extends SharedSelectionPolicy>(s: RestoredLocalParticipantState<P>, check: () => void): Promise<{
     format: 'breditor/fresh-snapshot-local-parent-records';
     formatVersion: 1;
-    parent: import("./participant_record.js").RestoredLocalParentRecord;
-    selection: import("../independent_local_operation/portable_contract.js").LocalOperationBackupSelection;
+    parent: import("<package>").RestoredLocalParentRecord;
+    selection: import("<package>").LocalOperationBackupSelection;
     file: {
         role: 'parent-input';
         bytes: number;
@@ -25944,7 +25944,7 @@ function readSnapshotLocalParentRecords<P extends SharedSelectionPolicy>(s: Rest
 }>;
 ```
 
-### resolveSelectedAssetBytes (packages/breditor-collaboration/dist/asset_bytes/resolve.d.ts)
+### resolveSelectedAssetBytes
 
 ```ts
 function resolveSelectedAssetBytes(references: readonly RichRetainedAssetReference[], resolveAsset: SharedAssetBytesResolver, limits: Readonly<AssetLimits>, sourceCheck: () => void, signal: AbortSignal): Promise<{
@@ -25957,19 +25957,19 @@ function resolveSelectedAssetBytes(references: readonly RichRetainedAssetReferen
 }>;
 ```
 
-### richAgentFormats (packages/breditor-experimental-rich-content/dist/browser/ai_agent_schema.d.ts)
+### richAgentFormats
 
 ```ts
 const richAgentFormats: readonly ["bold", "italic", "underline", "strikethrough", "code"];
 ```
 
-### richMentionKinds (packages/breditor-experimental-rich-content/dist/browser/mention.d.ts)
+### richMentionKinds
 
 ```ts
 const richMentionKinds: readonly ["user", "page", "tag"];
 ```
 
-### snapshotFlatLocalPolicy (packages/breditor-collaboration/dist/flat_local_operation/policy.d.ts)
+### snapshotFlatLocalPolicy
 
 ```ts
 function snapshotFlatLocalPolicy<P extends SharedSelectionPolicy>(provided: FlatLocalInputOptions<P>): Readonly<{
@@ -25986,36 +25986,36 @@ function snapshotFlatLocalPolicy<P extends SharedSelectionPolicy>(provided: Flat
     read: {
         options: {
             database: string;
-            expected: import("../index.js").SharedIndependentParticipantSelection;
+            expected: import("<package>").SharedIndependentParticipantSelection;
             destinations: Readonly<{
                 source: string;
                 uploads: string;
             }>;
-            session: import("../index.js").SharedIndependentRecoveryFactory<P>;
+            session: import("<package>").SharedIndependentRecoveryFactory<P>;
             checkAuthority: () => void;
             signal?: AbortSignal;
             limits: Readonly<AssetLimits>;
         };
         guard: () => void;
-        record: import("../independent_recovery/record.js").IndependentRecoveryRecord;
+        record: import("<package>").IndependentRecoveryRecord;
         file: Blob | undefined;
     };
     guard: () => void;
 }>;
 ```
 
-### snapshotIndependentDeliveryRecovery (packages/breditor-collaboration/dist/independent_delivery_recovery/prepare.d.ts)
+### snapshotIndependentDeliveryRecovery
 
 ```ts
 function snapshotIndependentDeliveryRecovery<P extends SharedSelectionPolicy>(provided: SharedIndependentDeliveryParticipantResumeOptions<P>, begin: boolean, requireReadOnly?: boolean): {
     options: {
         database: string;
-        expected: import("../index.js").SharedIndependentDeliveryParticipantSelection;
+        expected: import("<package>").SharedIndependentDeliveryParticipantSelection;
         destinations: Readonly<{
             source: string;
             uploads: string;
         }>;
-        session: import("./contract.js").SharedIndependentDeliveryRecoveryFactory<P>;
+        session: import("<package>").SharedIndependentDeliveryRecoveryFactory<P>;
         checkAuthority: () => void;
         signal?: AbortSignal;
         limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
@@ -26025,18 +26025,18 @@ function snapshotIndependentDeliveryRecovery<P extends SharedSelectionPolicy>(pr
 };
 ```
 
-### snapshotIndependentRecovery (packages/breditor-collaboration/dist/independent_recovery/prepare.d.ts)
+### snapshotIndependentRecovery
 
 ```ts
 function snapshotIndependentRecovery<P extends SharedSelectionPolicy>(provided: SharedIndependentParticipantResumeOptions<P>, begin: boolean): {
     options: {
         database: string;
-        expected: import("../index.js").SharedIndependentParticipantSelection;
+        expected: import("<package>").SharedIndependentParticipantSelection;
         destinations: Readonly<{
             source: string;
             uploads: string;
         }>;
-        session: import("./contract.js").SharedIndependentRecoveryFactory<P>;
+        session: import("<package>").SharedIndependentRecoveryFactory<P>;
         checkAuthority: () => void;
         signal?: AbortSignal;
         limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
@@ -26047,7 +26047,7 @@ function snapshotIndependentRecovery<P extends SharedSelectionPolicy>(provided: 
 };
 ```
 
-### snapshotLocalParticipant (packages/breditor-collaboration/dist/independent_local_operation/participant_prepare.d.ts)
+### snapshotLocalParticipant
 
 ```ts
 function snapshotLocalParticipant<P extends SharedSelectionPolicy>(provided: LocalOperationParticipantOptions<P> | LocalOperationParticipantBeginOptions<P>, begin: boolean): {
@@ -26056,7 +26056,7 @@ function snapshotLocalParticipant<P extends SharedSelectionPolicy>(provided: Loc
     sourceDatabase: string;
     context: IDBFactory;
     names: readonly string[];
-    session: import("../index.js").SharedIndependentHistorySessionOptions<P>;
+    session: import("<package>").SharedIndependentHistorySessionOptions<P>;
     life: {
         changed: boolean;
     };
@@ -26066,25 +26066,25 @@ function snapshotLocalParticipant<P extends SharedSelectionPolicy>(provided: Loc
     base: {
         options: {
             database: string;
-            expected: import("../index.js").SharedIndependentParticipantSelection;
+            expected: import("<package>").SharedIndependentParticipantSelection;
             destinations: Readonly<{
                 source: string;
                 uploads: string;
             }>;
-            session: import("../index.js").SharedIndependentRecoveryFactory<P>;
+            session: import("<package>").SharedIndependentRecoveryFactory<P>;
             checkAuthority: () => void;
             signal?: AbortSignal;
             limits: Readonly<import("@breditor/experimental-rich-content").AssetLimits>;
         };
-        record: import("../independent_recovery/record.js").IndependentRecoveryRecord;
+        record: import("<package>").IndependentRecoveryRecord;
         file: Blob | undefined;
         guard: () => void;
     };
-    recovered: import("../index.js").RecoveredSharedIndependentParticipant<P> | undefined;
+    recovered: import("<package>").RecoveredSharedIndependentParticipant<P> | undefined;
 };
 ```
 
-### snapshotRestoredLocalPolicy (packages/breditor-collaboration/dist/restored_local_operation/policy.d.ts)
+### snapshotRestoredLocalPolicy
 
 ```ts
 function snapshotRestoredLocalPolicy<P extends SharedSelectionPolicy>(provided: RestoredLocalInputOptions<P>): Readonly<{
@@ -26101,25 +26101,25 @@ function snapshotRestoredLocalPolicy<P extends SharedSelectionPolicy>(provided: 
     read: {
         options: {
             database: string;
-            expected: import("../index.js").SharedIndependentParticipantSelection;
+            expected: import("<package>").SharedIndependentParticipantSelection;
             destinations: Readonly<{
                 source: string;
                 uploads: string;
             }>;
-            session: import("../index.js").SharedIndependentRecoveryFactory<P>;
+            session: import("<package>").SharedIndependentRecoveryFactory<P>;
             checkAuthority: () => void;
             signal?: AbortSignal;
             limits: Readonly<AssetLimits>;
         };
         guard: () => void;
-        record: import("../independent_recovery/record.js").IndependentRecoveryRecord;
+        record: import("<package>").IndependentRecoveryRecord;
         file: Blob | undefined;
     };
     guard: () => void;
 }>;
 ```
 
-### standardInlineValuePolicyFormatV1 (packages/breditor-experimental-rich-content/dist/browser/standard_inline_value_policy.d.ts)
+### standardInlineValuePolicyFormatV1
 
 ```ts
 const standardInlineValuePolicyFormatV1 = "breditor/standard-inline-value-policy";

@@ -892,8 +892,8 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   ...candidateScriptContractGroups.map(({id,files})=>withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],
    id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{},
    [],14400000))),
-  // The frozen V1 source API (docs/API_CHANGE_POLICY.md): declaration shapes and name inventories.
-  withSharedRuntime(script("v1-api-snapshot","check-api-snapshot.mjs",["--build"])),
+  // The frozen V1 source API (docs/API_CHANGE_POLICY.md): declaration shapes and name inventories of the dist the editor-build stages emitted.
+  withSharedRuntime(script("v1-api-snapshot","check-api-snapshot.mjs")),
   script("readiness-inventory","check-v1-readiness.mjs",["--json"]),
  ];
  if(profile!=="functional")checks.push(

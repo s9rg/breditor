@@ -31,35 +31,57 @@ const declarationBuilds = [
     .map(name => [resolve(root, "node_modules/.bin/tsc"), ["-p", `packages/breditor-${name}/tsconfig.json`]]),
 ];
 
-/** Remove comments outside string and template literals; drop blank lines and trailing space. */
+/** JSDoc tags that change the support promise and therefore stay in the snapshot. */
+const keptTags = ["deprecated"];
+
+/** Remove comments outside string and template literals (nested `${}` included), keeping a
+ * `/** @tag *\/` marker for each kept JSDoc tag; drop blank lines and trailing space. */
 export function stripComments(text) {
   let out = "";
+  // Stack of open contexts: "`" inside a template's text, "{" inside a `${` substitution.
+  const stack = [];
   for (let i = 0; i < text.length;) {
     const c = text[i], n = text[i + 1];
-    if (c === "/" && n === "/") {
+    if (stack.at(-1) === "`") {
+      if (c === "\\") {out += text.slice(i, i + 2); i += 2; continue;}
+      if (c === "`") stack.pop();
+      else if (c === "$" && n === "{") {stack.push("{"); out += "${"; i += 2; continue;}
+      out += c; i += 1;
+    } else if (c === "/" && n === "/") {
       while (i < text.length && text[i] !== "\n") i += 1;
     } else if (c === "/" && n === "*") {
       const end = text.indexOf("*/", i + 2);
+      const body = text.slice(i + 2, end < 0 ? text.length : end);
+      const tags = keptTags.filter(tag => new RegExp(`@${tag}\\b`).test(body));
+      if (tags.length) out += `/** ${tags.map(tag => `@${tag}`).join(" ")} */`;
       i = end < 0 ? text.length : end + 2;
-    } else if (c === "\"" || c === "'" || c === "`") {
+    } else if (c === "\"" || c === "'") {
       let j = i + 1;
       while (j < text.length && text[j] !== c) j += text[j] === "\\" ? 2 : 1;
       out += text.slice(i, j + 1);
       i = j + 1;
+    } else if (c === "`") {
+      stack.push("`"); out += c; i += 1;
     } else {
-      out += c;
-      i += 1;
+      if (stack.at(-1) === "{" && c === "{") stack.push("{");
+      else if (stack.at(-1) === "{" && c === "}") stack.pop();
+      out += c; i += 1;
     }
   }
   return out.split("\n").map(line => line.trimEnd()).filter(line => line.trim() !== "").join("\n");
 }
+
+/** Relative module specifiers in `import("…")` types depend on file layout, not on the API. */
+export const normalizeImportSpecifiers = text => text.replace(/import\("\.{1,2}\/[^"]*"\)/g, 'import("<package>")');
 
 function packageRoutes({name, directory}) {
   const {exports} = JSON.parse(readFileSync(resolve(root, directory, "package.json"), "utf8"));
   const routes = [];
   for (const route of Object.keys(exports).sort()) {
     const entry = exports[route];
-    if (typeof entry !== "object" || !entry.types) continue; // binary assets such as ./wasm-binary
+    // Same rule as the installed check (source-boundary.mjs): every frozen route is typed ESM.
+    assert.ok(typeof entry === "object" && entry.types && entry.import,
+      `${name}${route.slice(1)} must declare "types" and "import"; a frozen package cannot add an untyped route`);
     const types = resolve(root, directory, entry.types);
     assert.ok(existsSync(types), `${name}${route.slice(1)}: ${relative(root, types)} is missing; build the packages first (--build)`);
     routes.push({specifier: route === "." ? name : `${name}${route.slice(1)}`, route, types});
@@ -75,12 +97,20 @@ const repositoryFile = path => {
 
 /** Text of one top-level declaration, without export/declare noise or comments. */
 function declarationText(node, SyntaxKind) {
+  // Start at the leading JSDoc so a kept tag such as @deprecated on the export itself is seen.
+  const withDoc = target => target.getSourceFile().text.slice(target.getStart(target.getSourceFile(), true), target.getEnd());
+  let text;
   if (node.kind === SyntaxKind.VariableDeclaration && node.parent?.parent?.kind === SyntaxKind.VariableStatement) {
+    const statement = node.parent.parent;
     const keyword = node.parent.getText().match(/^(const|let|var)\b/)?.[1] ?? "const";
-    return stripComments(`${keyword} ${node.getText()};`);
+    const doc = stripComments(withDoc(statement).slice(0, statement.getStart() - statement.getStart(statement.getSourceFile(), true)));
+    text = stripComments(`${doc}${doc ? "\n" : ""}${keyword} ${node.getText()};`);
+  } else {
+    // `export`, `declare` and `export declare` carry no shape; `export default` keeps `default`.
+    text = stripComments(withDoc(node))
+      .replace(/^((?:\/\*\* [^\n]*\*\/\s*)?)(?:export\s+)?(default\s+)?(?:declare\s+)?/, (_, doc, isDefault) => doc + (isDefault ?? ""));
   }
-  // `export`, `declare` and `export declare` carry no shape; `export default` keeps `default`.
-  return stripComments(node.getText()).replace(/^(?:export\s+)?(default\s+)?(?:declare\s+)?/, (_, isDefault) => isDefault ?? "");
+  return normalizeImportSpecifiers(text);
 }
 
 export async function observeApi() {
@@ -137,7 +167,7 @@ export async function observeApi() {
           [pkg.name, {routes: pkg.routes.map(({specifier}) => ({specifier, names: []})), declarations: [], internal: []}]));
         // Each declaration is printed once. A public one goes to the frozen package that declares it
         // if that package exports it, otherwise to the first frozen package exporting it.
-        const queue = [];
+        const owned = new Map(frozenPackages.map(pkg => [pkg.name, []]));
         for (const {symbol, routes: exportedAs} of publicSymbols.values()) {
           for (const {specifier, exported} of exportedAs) {
             result[packageOf(specifier)].routes.find(route => route.specifier === specifier)
@@ -146,44 +176,55 @@ export async function observeApi() {
           const exporters = frozenPackages.map(pkg => pkg.name).filter(name => exportedAs.some(({specifier}) => packageOf(specifier) === name));
           const owner = exporters.includes(declaringPackage(symbol)) ? declaringPackage(symbol) : exporters[0];
           result[owner].declarations.push({symbol, text: render(symbol)});
-          queue.push({symbol, owner});
+          owned.get(owner).push(symbol);
         }
         // Private declarations reachable from public shapes, inside repository-built declarations
-        // (any workspace package, including unfrozen ones such as the rich runtime). Each goes to
-        // the frozen package that declares it, otherwise to the package of its first referrer.
-        const seen = new Set(queue.map(({symbol}) => symbol.id));
-        for (let next = 0; next < queue.length; next += 1) {
-          const {symbol, owner: referrer} = queue[next];
-          const identifiers = [];
+        // (any workspace package, including unfrozen ones such as the rich runtime). The walk runs
+        // package by package in frozenPackages order, so a private declaration belongs to the frozen
+        // package that declares it, otherwise to the first package whose API reaches it at any depth;
+        // adding an export to a later package never moves it.
+        const seen = new Set(publicSymbols.keys());
+        const referenced = symbol => {
+          const identifiers = [], modules = [];
           for (const node of nodesOf(symbol)) {
             const visit = child => {
               if (child.kind === SyntaxKind.Identifier) identifiers.push(child);
+              // `typeof import("./x.js")` has no identifier: follow the whole module's exports.
+              if (child.kind === SyntaxKind.ImportType && !child.qualifier && child.argument?.literal) modules.push(child.argument.literal);
               child.forEachChild(visit);
             };
             node.forEachChild(visit);
           }
-          if (!identifiers.length) continue;
-          for (const found of checker.getSymbolAtLocation(identifiers)) {
-            if (!found) continue;
-            const target = resolveAlias(found);
-            if (!target || seen.has(target.id) || checker.isUnknownSymbol(target)) continue;
-            seen.add(target.id);
-            const declarations = nodesOf(target);
-            if (!declarations.length || !declarations.every(topLevel)) continue; // members, parameters, type parameters
-            if (filesOf(target).includes("external")) continue; // standard library, React, other third-party types
-            const owner = declaringPackage(target) ?? referrer;
-            result[owner].internal.push({symbol: target, text: render(target)});
-            queue.push({symbol: target, owner});
+          const found = identifiers.length ? checker.getSymbolAtLocation(identifiers) : [];
+          for (const module of modules.length ? checker.getSymbolAtLocation(modules) : []) {
+            if (module) found.push(...checker.getExportsOfModule(module));
+          }
+          return found;
+        };
+        for (const pkg of frozenPackages) {
+          const queue = [...owned.get(pkg.name)];
+          for (let next = 0; next < queue.length; next += 1) {
+            for (const found of referenced(queue[next])) {
+              if (!found) continue;
+              const target = resolveAlias(found);
+              if (!target || seen.has(target.id) || checker.isUnknownSymbol(target)) continue;
+              seen.add(target.id);
+              const declarations = nodesOf(target);
+              if (!declarations.length || !declarations.every(topLevel)) continue; // members, parameters, type parameters
+              if (filesOf(target).includes("external")) continue; // standard library, React, other third-party types
+              result[declaringPackage(target) ?? pkg.name].internal.push({symbol: target, text: render(target)});
+              queue.push(target);
+            }
           }
         }
-        // Keys are names; a name declared by more than one symbol is qualified by its files.
+        // Keys are names, so moving a file is not an API change; only a name declared by more
+        // than one symbol in the same section is qualified by its files.
         for (const api of Object.values(result)) {
           for (const list of [api.declarations, api.internal]) {
             const counts = new Map();
             for (const {symbol} of list) counts.set(symbol.name, (counts.get(symbol.name) ?? 0) + 1);
             for (const entry of list) {
-              const qualify = list === api.internal || counts.get(entry.symbol.name) > 1;
-              entry.key = qualify ? `${entry.symbol.name} (${filesOf(entry.symbol).join(", ")})` : entry.symbol.name;
+              entry.key = counts.get(entry.symbol.name) > 1 ? `${entry.symbol.name} (${filesOf(entry.symbol).join(", ")})` : entry.symbol.name;
               delete entry.symbol;
             }
           }
