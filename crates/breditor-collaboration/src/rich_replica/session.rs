@@ -732,7 +732,8 @@ impl RichReplica {
         self.execute_steps(commands, selection, pending, join, keep_open, false, lowering)
     }
 
-    #[allow(clippy::too_many_arguments)] // One private step runner shared by authoring and replay.
+    // One private step runner shared by authoring and replay.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     fn execute_steps(
         &mut self,
         commands: &[Command],
@@ -902,6 +903,7 @@ impl RichReplica {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // One exhaustive arm per journal entry kind.
     fn replay(&mut self, entry: &Entry, join: bool, keep_open: bool) -> Result<(), Error> {
         let before = self.doc.oplog_vv();
         let applied_before = self.doc.state_vv();

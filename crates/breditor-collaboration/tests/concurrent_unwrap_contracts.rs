@@ -14,7 +14,9 @@ type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const SCHEMA: &str = "example/shared-concurrent-unwrap";
 fn el(kind: &str, id: &str, children: Vec<Value>) -> Value {
-    json!({"kind":"element","type":format!("breditor/{kind}"),"entityId":null,"properties":{"breditor/block-id":id},"children":children})
+    let mut node = json!({"kind":"element","type":format!("breditor/{kind}"),"entityId":null,"properties":{"breditor/block-id":id}});
+    node["children"] = Value::Array(children);
+    node
 }
 fn para(id: &str, text: &str) -> Value {
     el("paragraph", id, vec![json!({"kind":"text","text":text,"formats":[]})])

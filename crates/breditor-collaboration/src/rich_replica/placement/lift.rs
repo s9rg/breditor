@@ -156,12 +156,11 @@ impl Lifting {
     }
 }
 
+/// A parent's projected children and the subset that is actually placed there.
+type Lifted = (Vec<String>, BTreeSet<String>);
+
 /// Whether `block` is projected below `parent` only because an unwrap lifted it.
-fn lifted(
-    doc: &LoroDoc,
-    block: &str,
-    parent: Option<&str>,
-) -> Result<Option<(Projection, Vec<String>, BTreeSet<String>)>, Error> {
+fn lifted(doc: &LoroDoc, block: &str, parent: Option<&str>) -> Result<Option<Lifted>, Error> {
     // The usual case: the anchor's preferred occurrence is already in this parent.
     if super::selection::preferred_parent(doc, block)?.as_deref() == parent {
         return Ok(None);
@@ -178,7 +177,7 @@ fn lifted(
     if !projected.iter().any(|child| child == block) {
         return Ok(None);
     }
-    Ok(Some((projection, projected, placed)))
+    Ok(Some((projected, placed)))
 }
 
 /// A birth anchored on a lifted child is defined before the next placed sibling.
@@ -187,7 +186,7 @@ pub(super) fn placed_anchor(
     block: &str,
     parent: Option<&str>,
 ) -> Result<Option<String>, Error> {
-    let Some((_, projected, placed)) = lifted(doc, block, parent)? else {
+    let Some((projected, placed)) = lifted(doc, block, parent)? else {
         return Ok(Some(block.to_owned()));
     };
     Ok(projected
@@ -206,7 +205,7 @@ pub(super) fn settle(
     parent: Option<&str>,
     stamp: Stamp,
 ) -> Result<(), Error> {
-    let Some((_, projected, placed)) = lifted(doc, block, parent)? else {
+    let Some((projected, placed)) = lifted(doc, block, parent)? else {
         return Ok(());
     };
     let mut next: Option<&str> = None;
