@@ -7,6 +7,18 @@ after building both paired runtimes to produce `target/candidate-runtime-size.js
 Use these measurements when selecting V1 download budgets. The existing
 default-package ceilings below still apply.
 
+The reference application had grown to 228,193 gzip bytes, over its 225,000
+budget. Language direction tables (#420) added 2,394 bytes and the shared
+link policy (#421) added 1,183. The fixed showcase build now recovers the
+excess without raising any ceiling:
+`examples/react/build-showcase-browser-profile.ts` folds
+`import.meta.breditorTextLanguage` to `false`, dropping text-language
+rendering and its direction tables, and a React example test fails if the
+showcase render manifest gains a `safeLanguageTagV1` recipe. The same plugin
+also strips thrown messages from the toolbar, render-manifest,
+keyboard-shortcut and compiled-presentation validators, which only check the
+fixed showcase constants. The SDK packages are unchanged.
+
 Unreleased WebKit boundary and fault-recovery fixes retain all ceilings. Fresh browser JavaScript
 measures 1,080,821 bytes; fresh React JavaScript measures 862,002 raw / 224,717
 gzip bytes, retaining 283 gzip bytes of application headroom. Wasm measures
