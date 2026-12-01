@@ -1,17 +1,18 @@
 import {Budget,fail,limits} from "./budget.js";
 import {attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {declarations,initialStyle,styleFor,type StyleState} from "./html_style.js";
+import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets} from "./html_stylesheet.js";
-import {canonicalLanguageTagV1} from "./language_tag.js";
+import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionFormat,mentionFromSpan} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
+import {bulletMarker,bulletMarkerKeyword} from "./bullet_markers.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const blocks=new Set(["p","div","h1","h2","h3","h4","h5","h6","ul","ol","li","pre","blockquote","table","figure","hr","section","article","main","header","footer"]);
@@ -92,6 +93,8 @@ function wordMarker(raw:string):{numbers:number[];styles:(number|undefined)[];ex
 export class HtmlConversion {
   #css=new WeakMap<HtmlElement,Map<string,string>>();#blockDescendant=new WeakMap<HtmlElement,boolean>();#word=new WeakMap<HtmlElement,FlatItem|null>();
   #markers=new WeakSet<HtmlElement>();#checkboxes=new WeakSet<HtmlElement>();
+  /** Ancestor lists of the list being converted; a bullet marker survives only as its depth's default. */
+  #listDepth=0;
   #preservedEnd=new WeakSet<Text>();#detailsDepth=0;
   /** V4: nodes whose forced-break declarations were consumed, and page breaks derived from block properties. */
   #breakConsumed=new WeakSet<HtmlElement>();#carrier=new WeakSet<HtmlElement>();#soft=new WeakSet<Element>();
@@ -147,7 +150,7 @@ export class HtmlConversion {
     const listStyle=this.#listStyleConsumed.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),source=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
-    const state=styleFor(source,parent,this.b,consumed||listStyle?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type"))):css);
+    const state=styleFor(source,parent,this.b,consumed||listStyle?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type"))):css,this.options.valuePolicy);
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
@@ -158,9 +161,24 @@ export class HtmlConversion {
    * block's runs. A well-formed tag is stored in canonical case. `lang=""` means unknown and
    * removes an inherited language without a notice. A malformed, private-use, extension or
    * over-long tag also removes it and reports `unsupported-attribute`. When both attributes are
-   * present `lang` is used and a disagreeing `xml:lang` is reported.
+   * present `lang` is used and a disagreeing `xml:lang` is reported. An inline element's explicit `ltr`/`rtl`
+   * opposite to the direction derived from its own language (`languageTagDirectionV1`) is reported.
    */
   #language(node:HtmlElement,state:StyleState):void {
+    this.#languageValue(node,state);
+    // Inline `dir` is not stored: export derives it from the run's language (docs/RICH_LANGUAGE_V4.md,
+    // "Inline direction"), so a Breditor export round trips. Only an element carrying its own language and an
+    // explicit direction opposite to the derived one is reported. A `dir` on an element without its own `lang`
+    // (an LTR phone number in Hebrew text, MediaWiki `<span dir>`) is dropped silently, as in V1-V3, and a tag
+    // already reported as malformed is not reported twice.
+    const dir=attribute(node,"dir")?.trim().toLowerCase();
+    const ownLanguage=attribute(node,"lang")!==undefined||attribute(node,"xml:lang")!==undefined;
+    if(ownLanguage&&inlineTags.has(node.tagName)&&(dir==="ltr"||dir==="rtl")){
+      const derived=languageTagDirectionV1(state.formats.get(textLanguageFormat)?.properties[textLanguageTag]);
+      if(derived!==null&&derived!=="auto"&&derived!==dir)this.b.loss("unsupported-attribute");
+    }
+  }
+  #languageValue(node:HtmlElement,state:StyleState):void {
     const plain=attribute(node,"lang"),xml=attribute(node,"xml:lang"),raw=plain??xml;
     if(raw===undefined)return;
     const value=raw.replace(htmlSpace,"");
@@ -172,6 +190,8 @@ export class HtmlConversion {
   }
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
+    // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
+    if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;
@@ -531,9 +551,17 @@ export class HtmlConversion {
       if(attribute(node,"type")!==undefined&&attribute(node,"type")!=="1"||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
       // Formerly reported while styling; the count per list is unchanged.
       if(css!==undefined&&css!=="decimal"&&cssListStyles.has(css))this.b.loss("list-numbering");
-    }else if(!ordered&&(attribute(node,"type")!==undefined&&attribute(node,"type")!=="disc"||attribute(node,"reversed")!==undefined))this.b.loss("list-numbering");
+    }else if(!ordered){
+      // No rich language stores a bullet style: a marker is kept exactly only when it is the default of its
+      // depth (disc, circle, square, repeating). CSS wins over the `type` hint; other CSS values were reported while styling.
+      const css=this.css(node).get("list-style-type"),type=attribute(node,"type");
+      const marker=bulletMarkerKeyword(css??type);
+      if(marker!==undefined&&marker!==bulletMarker(this.#listDepth)||css===undefined&&type!==undefined&&marker===undefined||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
+    }
     // A continuation that a reversed count drove below 1 cannot be stored; it restarts at 1 and is reported.
     const listProps=():Record<string,unknown>=>{let start=ordinal;if(start<1){this.b.loss("list-numbering");start=1;}return {"breditor/start":start,...numbering?.props};};
+    this.#listDepth++;
+    try{
     for(const child of node.childNodes){
       if(!isElement(child)){if(plainText(child).trim())fail("unsupported-content");continue;}
       // Google Docs and Cocoa HTML Writer (Notes/TextEdit/Pages) place a nested list directly in its
@@ -554,6 +582,7 @@ export class HtmlConversion {
       if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
       current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":attribute(checkbox!,"checked")!==undefined}:{}));ordinal+=step;
     }
+    }finally{this.#listDepth--;}
     if(!output.length)this.b.loss("block-structure");return output;
   }
   #wordItem(node:HtmlElement):FlatItem|null {

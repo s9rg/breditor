@@ -2,8 +2,10 @@
 mod capture_replacements;
 pub(super) mod domains;
 mod error;
+mod fold;
 mod matcher;
 mod preview_with_selection;
+mod protected;
 mod query;
 mod replace_all;
 mod replace_one;
@@ -18,7 +20,7 @@ mod semantic_replacement;
 
 pub use error::RichSearchError;
 pub use preview_with_selection::RichSearchPreview;
-pub use query::{RichSearchMode, RichSearchQuery};
+pub use query::{RichSearchEquivalence, RichSearchMode, RichSearchQuery};
 pub use replace_all::plan_rich_search_replace_all;
 pub use replace_one::plan_rich_search_replace_one;
 pub use replacement::{RichSearchReplacement, RichSearchReplacementMode};

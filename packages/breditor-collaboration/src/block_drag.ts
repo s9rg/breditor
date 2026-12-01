@@ -26,8 +26,9 @@ export interface SharedBlockDragOptions {
  /** Called after Rust accepted one move publication. `blocks` is present only for a multi-block range,
   * `pointerType` only for a touch or pen drag. */
  onMove?:(event:{block:string;parent:string|null;before:string|null;source:"pointer"|"keyboard";blocks?:readonly string[];pointerType?:string})=>void;
- /** Called when a pointer drop or keyboard request is refused before or by native admission. */
- onReject?:(event:{block:string;reason:SharedBlockMoveRejection|"native";blocks?:readonly string[]})=>void;
+ /** Called when a pointer drop or keyboard request is refused before or by native admission. When Rust
+  * refused the `move_block` with a typed reason (for example `item_lead` or `cyclic`), `native` names it. */
+ onReject?:(event:{block:string;reason:SharedBlockMoveRejection|"native";blocks?:readonly string[];native?:SharedBlockMoveRejection})=>void;
 }
 export interface SharedBlockDrag {
  readonly layer:HTMLDivElement;readonly handle:HTMLButtonElement;readonly indicator:HTMLDivElement;
@@ -48,6 +49,14 @@ export interface SharedBlockDrag {
 
 export const sharedBlockDragStyles=richBlockDragStyles;
 
+const NATIVE_MOVE_REASONS:ReadonlySet<string>=new Set<SharedBlockMoveRejection>(["unknown_block","cyclic","invalid_target","item_lead","grammar"]);
+/** The typed reason of a Rust `move_block` refusal (`move_block rejected (<reason>): ...`), if the error is one. */
+function sharedMoveRejection(error:unknown):SharedBlockMoveRejection|undefined{
+ const message=typeof error==="string"?error:error instanceof Error?error.message:"";
+ const reason=/move_block rejected \(([a-z_]+)\)/.exec(message)?.[1];
+ return reason!==undefined&&NATIVE_MOVE_REASONS.has(reason)?reason as SharedBlockMoveRejection:undefined;
+}
+
 export function mountSharedBlockDrag<P extends SharedSelectionPolicy>(editor:SharedDomEditor<P>,options:SharedBlockDragOptions={}):SharedBlockDrag{
  let cached:{revision:string;model:RichPresentationModel}|undefined;
  const lower=(move:RichBlockMove)=>({kind:"move_block" as const,data:{block:move.block,parent:move.parent,before:move.before}});
@@ -61,6 +70,7 @@ export function mountSharedBlockDrag<P extends SharedSelectionPolicy>(editor:Sha
   // One batch is one staged native group and one publication: every move or none, one Undo step.
   dispatchGroup(moves,focus,revision){editor.execute({commands:moves.map(lower)},focus,revision);},
   supportsGroup:()=>true,
+  nativeReason:sharedMoveRejection,
   subscribe:listener=>editor.subscribeContextUi(listener),
   focus:()=>editor.focus(),
   uiLocale:()=>editor.uiLocale(),

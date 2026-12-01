@@ -21,6 +21,311 @@ its durable formats and Wasm transport.
   revision, outcome and a timestamp from the clock injected through the new
   `DocumentServer::open_with_clock`. See
   [Document server API](docs/DOCUMENT_SERVER_API.md#versions).
+- **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
+  store a caption side: the caption is always the table's last child and the
+  table admits no presentation field, so every V4 caption stays below the rows
+  and there is no placement control. The V5 design (`breditor/caption-side`, a
+  command, a menu control and interchange) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#caption-placement). Interchange
+  changes for V4 owners:
+  - HTML import no longer reports `unsupported-style` for `caption-side: bottom`
+    on a `<table>` (it is inherited by the caption and matches Breditor's
+    layout); any other side on the table now reports it, as on the caption.
+  - DOCX import keeps a `Caption`-style paragraph directly after a table that has
+    no caption as that table's caption, instead of a separate paragraph, when it
+    ends its container or a paragraph with text follows it. A caption before a
+    table, or between two tables, still belongs to the next table; one followed by
+    an image, a page break or an empty paragraph stays a paragraph. Back-to-back
+    tables captioned below still give each caption to the next table.
+  - DOCX export keeps a captioned image's paragraph even when the image has no
+    bytes and no alternative text, so its caption is not read as the caption of
+    a table before it.
+
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
+- Shared `move_block` now enforces the list/task-item **lead-line rule** that the
+  local `moveBlock` already enforces: a live move that would leave a list or task item
+  without a leading paragraph or heading is refused with nothing published. Every
+  `move_block` refusal is now a typed `MoveBlockError` (`unknown_block`, `cyclic`,
+  `invalid_target`, `item_lead`, `grammar`) instead of an untyped contract violation, and
+  the shared block drag handle reports it as `onReject({reason: "native", native})`. Each
+  step of a batch is admitted on its own, as in the local command group. Remote merges
+  and journal replay are not re-judged: concurrent valid moves that together strip an
+  item converge on its projected fallback lead paragraph. No format change. See
+  [docs/SHARED_BLOCK_DRAG.md](docs/SHARED_BLOCK_DRAG.md#native-admission).
+
+- Rich **find and replace** gains opt-in Unicode-aware literal matching
+  (`RichSearchEquivalence::Canonical`, query JSON `"unicode":"canonical"`, search
+  panel `initialQuery.unicode`): canonical (NFD) equivalence, full Unicode case
+  folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
+  always cover whole grapheme clusters. The default stays exact. A documented
+  hidden/non-editable content policy is now enforced: footnote anchors are found
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
+  [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
+- **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
+  only horizontal alignment can be stored: it is the existing `block-align` on a
+  cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
+  field or Control/Command+Shift+L/E/R/J aligns every selected cell (merged source
+  bodies included) in one Undo step, locally and in shared rooms. V4 cells admit no
+  other field, so vertical alignment and a cell fill need a V5. The V5 design
+  (closed fields and a named, dark-mode-aware palette) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#cell-alignment-and-fill). Interchange
+  changes:
+  - HTML import reports cell `vertical-align`/`valign` other than `top` and cell,
+    row or table `background-color`/`bgcolor` with a new `table-cell-style` notice.
+    A CSS fill is still approximated as a text highlight and now reports
+    `table-cell-style` instead of `style-approximation`. A legacy `bgcolor` is
+    still dropped, now reported as `table-cell-style` instead of
+    `unsupported-attribute`. `vertical-align:super`
+    or `sub` on a cell no longer turns the whole cell into superscript or subscript
+    text, and `vertical-align:top`/`valign="top"` is no longer reported, because
+    Breditor lays cells out top-aligned.
+  - HTML export repeats a cell's uniform center, justify, left or right alignment
+    as `text-align` on the `<td>`/`<th>`.
+  - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
+  - The editor's notice catalog and its five locales gain the new code.
+- Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
+  The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
+  mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
+  admits link URLs, with a byte-identical copy in `@breditor/interchange`. It
+  serves live rendering, the link editor, Breditor clipboard HTML, static
+  rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
+  autolink. A shared case table runs against every one of those paths. It
+  covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Stored V4 document
+  admission and shared replay are unchanged. Behavior changes for new input,
+  rendering and export:
+  - Inline links canonicalize into the native subset. Raw `|`, `^`, `[`, `]`,
+    backticks and braces after the host are percent-encoded, so a link such as
+    `?var-x=a|b` still works as `?var-x=a%7Cb`. IPv6 hosts render as inert
+    anchors and are dropped on export.
+  - The link editor stores the canonical target (`HTTPS://Example.COM` →
+    `https://example.com/`), and its error message names what it rejects.
+  - New `xn--` labels must be valid punycode for a real non-ASCII label.
+    Stored ones that are not still load, but render as inert links and are
+    dropped on export with an `unsafe-link` notice.
+  - Markdown import no longer converts Unicode hosts to punycode, so Unicode
+    hosts are rejected everywhere. CommonMark percent-encoding of destinations
+    is kept.
+
+  See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
+
+- Add an **input-rule matrix** that covers every input rule: `markdown-v1`,
+  `autolink-v1`, every `typography-v1` rule and `emoji-shortcode-v1`. It is
+  driven from the rule registries, so a new rule cannot skip it. It proves three
+  things. Rules stay off during IME composition, including the committed text,
+  which never converts later. A peer's edits never trigger a local rule. One
+  Undo restores the literal typed text. It runs as Rust local and two-writer
+  contract tests and as Chromium Playwright specs with real CDP IME composition,
+  locally and on two shared writers. The matrix found no violations, so rule
+  behavior is unchanged. The policy is now documented in `docs/RICH_INPUT_RULES.md`:
+  only a plainly typed local trigger converts, and Backspace right after a
+  conversion is ordinary editing, not an undo of the rule.
+
+- **HTML import resource limits** (`@breditor/interchange`): node count, depth,
+  total text, attribute count and size, `style` attribute count and size,
+  `<style>` element count, total stylesheet size, CSS rules and declarations,
+  and link URL length are now named limits. They are checked while the tree is
+  built, so hostile input (deep nesting, giant attributes, huge style blocks,
+  entity floods) stops early. Hosts can lower them, or raise some up to a hard
+  maximum, with `createRichInterchange(core, {htmlImportLimits})`; defaults and
+  maxima are exported as `htmlImportLimitBounds`. Structure and text limits
+  refuse the import with `{error: "resource-limit", limit}` (import failures
+  only; `limit` is an open-ended string type). Presentation limits drop the item
+  and report a `resource-limit-…` loss notice. Parser work is now linear for tags
+  with very many attributes and for reopened formatting elements. Behavior
+  change: an oversized `style` attribute, too many CSS rules or declarations, or
+  more than 64 KiB of stylesheets used to refuse the whole import; they now drop
+  the excess and import the content. `<style>` elements past the 32nd and
+  attributes past the 64th per element are now dropped. Plain prose no longer
+  counts toward the HTML repair budget (now reported as `treeMutations`, not
+  `nodes`). A Markdown source that fits `sourceBytes` is no longer refused for
+  the length of its rendered HTML; rendered HTML over 1 MiB reports
+  `outputBytes`. The HTML source view names the exceeded limit. Removed: the
+  unused `interchangeLimits.treeMutations` and `interchangeLimits.styleBytes`
+  fields (the 8 KiB `style` attribute bound is now
+  `htmlImportLimitBounds.styleAttributeBytes`). See
+  [the package guide](packages/breditor-interchange/README.md#html-import-resource-limits).
+- Clipboard paste with an interchange adapter now says when foreign content had
+  **nothing to insert** (every element hidden or removed, such as
+  `<style>body{display:none}</style>`) or **exceeded an import size limit**,
+  instead of reporting every failure as "conversion was rejected".
+
+- Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
+  live and static renderers and HTML export now make the cycle explicit from the
+  fourth level (browsers stay on square there), matching DOCX export. Shallower
+  output is unchanged. HTML and DOCX import keep a bullet marker that is its
+  depth's default silently and now report any other marker (previously a
+  `<ul style="list-style-type:square">` was dropped silently) with
+  `list-numbering`; `decimal-leading-zero` (CSS, Markdown `01.`, DOCX
+  `decimalZero`) imports as decimal with `list-numbering`. Choosing a bullet
+  style or `decimal-leading-zero` needs a grammar change: frozen V1–V4 do not
+  admit it, so there is no command yet; the V5 design is in
+  docs/LIST_STRUCTURE.md.
+
+- **Writing tools** read counts and the heading outline only from the admitted
+  Rust document, and add a **paragraph count** (`breditor/rich-writing-tools`
+  format version 2, `counts.paragraphs`; version 1 reads still parse). Local and
+  shared owners keep a per-owner `RichWritingIndex` memo, so a read after each
+  publication re-segments only the edited blocks and the panel, contents list and
+  status displays share one read per publication. Remote edits update counts the
+  same way as local ones. Characters are grapheme clusters, non-text atoms count
+  nothing, and unspaced-script (CJK, Thai) word counting is documented. A shared
+  fixture checks that the earlier DOM measurement and the native counts agree.
+  **Fullscreen** now keeps focus and a collapsed or non-collapsed selection when
+  entering and exiting (including after a peer edit during the transition),
+  restores the page scroll on exit, and reveals the caret only when it is off
+  screen, without disturbing composition. See
+  [docs/RICH_WRITING_TOOLS.md](docs/RICH_WRITING_TOOLS.md).
+
+- The standard **Subscript** and **Superscript** controls now read one combined
+  native value instead of combining two per-kind reads. `inspect_standard_script_v1`
+  is exposed over Wasm as `breditor/standard-script-state` version 1: local
+  observations add `standardScriptStateJson()` (SDK `supportsStandardScriptState`
+  and `standardScriptState`) and shared owners add guarded
+  `standard_script_state_json`. Its `mixed` state now also says which scripts
+  appear (`StandardScriptStateV1::Mixed` gains `subscript` and `superscript`), so
+  a selection partly subscript and partly plain still reads unpressed on
+  Superscript. Control states are unchanged; an older module keeps the two-read
+  path. See the
+  [standard profile](packages/breditor-experimental-rich-content/README.md#subscript-and-superscript).
+
+- **Inline `dir` on rich V4 language runs.** Live and static rendering and HTML
+  export now write `dir` next to `lang` on `breditor/text-language` spans,
+  derived from the tag (`languageTagDirectionV1` in
+  `@breditor/browser/presentation`): a right-to-left script, a region-settled
+  or right-to-left language gives `rtl`; a left-to-right script or language
+  gives `ltr`; `und`, unknown tags and languages written in scripts of both
+  directions give `auto`. Each tagged run is therefore a bidi isolate. The
+  frozen V4 grammar and fingerprints are unchanged. V4 HTML import re-derives
+  `dir`, reports only an explicit `dir` on a language element that is opposite
+  to the derived one, and reads `dir` values case-insensitively.
+  See [docs/RICH_LANGUAGE_V4.md](docs/RICH_LANGUAGE_V4.md#inline-direction).
+
+- **Translated native refusals.** The shipped `de`, `fr`, `es`, `uk` and `ar`
+  catalogs map every native refusal code (`breditor_rich.*`, `breditor_wasm.*`
+  from Rust/Wasm and the rich-content wrapper) in `refusals`. A catalog that supplies `refusals` shows a
+  native code without an entry through the new `refusalUnknown` template, so the
+  code stays visible. The shipped-locale contract reads the code list from the
+  Rust and wrapper sources. Output with no catalog is unchanged. See
+  [docs/UI_LOCALIZATION.md](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
+- Add an opt-in **Markdown contents section**:
+  `exportMarkdown(json, {contents: true | {title, minLevel, maxLevel, position}})`
+  in `@breditor/interchange`. It prepends a title paragraph and a nested list of
+  links to the heading ids GitHub generates. The slug algorithm is GitHub's:
+  lowercase, delete everything outside `[\p{Word}\- ]` (Alphabetic, marks,
+  decimal digits, `_`, joiners), replace each space with `-`, and
+  de-duplicate with `-1`, `-2`, … across every rendered heading, including
+  raw HTML headings that export keeps for headings it cannot write as Markdown.
+  Footnote numbers in heading ids follow GitHub's numbering. Headings and
+  labels match the static HTML and DOCX contents (a parity test checks this)
+  and the level range. Empty and emoji-only headings are listed unlinked
+  (`markdown-feature`). Bookmarked V4 HTML headings link to `#bm-<name>`.
+  Omitting the option leaves the output
+  unchanged, byte for byte. `importMarkdown` deliberately reads the section
+  back as an ordinary list and does not detect contents. See
+  docs/RICH_INTERCHANGE.md ("Markdown contents section").
+- Test the DOCX contents field with a conforming XML parser
+  (`tests/docx_contents_xml.test.ts`). The test checks the well-formedness of
+  every part, the balance and order of `w:fldChar`, the exact
+  `TOC \o "1-N" \h \z \u` instruction for every depth, and that hostile
+  heading text never leaks into `w:instrText`. It found no defect.
+
+- Add **`mountLocalEditor`**, the stable lifecycle API for local editors in
+  non-React hosts. One call creates the owner and mounts it into a host element
+  with its toolbar and options. It returns a handle with `phase`, `editor`,
+  `ready`, `update({readOnly, onChange, onError})` (`null` clears a callback) and
+  a synchronous, idempotent `destroy()`. Destroying before Wasm is ready rejects
+  `ready` with an `AbortError`. Callers must handle that rejection on every chain
+  they derive from `ready` and filter it with `isLocalEditorMountAbort`. Startup
+  failures arrive only through `ready`, never `onError`. A mount after
+  `destroy()` on the same host waits for the cancelled opening, so React
+  StrictMode, HMR and key flips end with exactly one owner. Two active mounts on
+  one host are refused. `crashRecovery` is not a mount option: crash-recovery
+  hosts keep using `openLocalEditor`, which is unchanged. The decision record is
+  in the editor package README ("Lifecycle API decision"). The vanilla, Custom
+  Element and Vue examples and the Vue/Svelte/Angular snippets in
+  docs/STATIC_RENDERING.md now use it. The example `<breditor-editor>` factory
+  now takes `{mount: mountLocalEditor}` instead of `{open: openLocalEditor}`.
+- Add `npm run test:examples:frameworks:installed`
+  (`scripts/check-framework-examples-installed.mjs`). It packs the SDK archives,
+  installs them into temporary copies of the framework examples outside the
+  repository, then type-checks and builds each copy with its own TypeScript and
+  Vite. It asserts that no bundled module comes from outside the consumer and runs
+  the framework smoke spec against those builds.
+
+- Markdown import applies the **GFM tagfilter** to raw HTML: `<title>`,
+  `<textarea>`, `<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`,
+  `<script>` and `<plaintext>` tags import as literal text. Before, an unclosed
+  one in a paragraph silently dropped every later block, or turned later markup
+  into literal `</p> <p>` text. Raw `<script>`/`<style>` inside other HTML blocks
+  (a `<div>`, say) and inline now import as visible literal text, as on GitHub,
+  instead of being dropped. CommonMark's own raw `<script>`/`<style>`/`<textarea>`
+  blocks still drop their content; text after their close tag is filtered, and
+  one the Markdown block leaves open is closed at the block's end.
+  A new **GFM conformance harness** checks all 672 GFM spec examples (vendored
+  test data under CC-BY-SA 4.0) three ways: Markdown-to-HTML against the spec's
+  reference HTML (648/672, 647 before), imported document against the reference
+  HTML's import (654/672 plus 11 vacuous empty-on-both-sides, 653 before), and
+  Markdown round trip (661/672 plus 11 vacuous). A checked-in list classifies
+  every failure and pins the vacuous sets, failing on any regression or stale
+  exclusion. See [docs/GFM_CONFORMANCE.md](docs/GFM_CONFORMANCE.md).
+
+- Specify and pin the **versioned XML export** (`@breditor/interchange/xml`) for
+  the `xml-export` catalog case. Version 1 now ships W3C XML Schemas
+  (`schema/xml-1.xsd`, `schema/document-xml-1.xsd`, shared `schema/nodes-1.xsd`)
+  in the package. Property JSON is canonical: object keys are sorted at every
+  depth by Unicode code point, the order of the native record. Alpha-period
+  correction: v1 output changes only for property objects with integer-like keys
+  (such as `"9"` and `"10"`). The previous `JSON.stringify` of the parsed object
+  moved those keys first, out of native order. Unpaired surrogates in text become
+  U+FFFD with a `removed-content` loss, like the other XML-incompatible
+  characters. Golden fixtures pin the bytes, and `xmllint`
+  validates them against the schemas. See [docs/XML_EXPORT.md](docs/XML_EXPORT.md).
+
+- **Suggestion menus** (slash commands, mentions and emoji autocomplete) now
+  pass a monotonic request `token` with each provider call's `AbortSignal`.
+  Only the newest token's result is shown: a slow request that resolves after a
+  newer one is dropped, and every result is re-checked against the newest Rust
+  view (trigger range, caret and query) before display. While a new query loads
+  the previous query's options are cleared instead of briefly shown. Home and
+  End select the first and last option while options are shown. See
+  [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
+- **Editing aids** mark more invisible characters and prove they stay out of the
+  document: new `softBreak` (U+2028/U+2029), `zeroWidth` (ZWSP, ZWNJ, ZWJ outside
+  emoji sequences, word joiner, BOM) and `softHyphen` kinds with `↲ ¦ ¬` glyphs;
+  a light or dark palette picked from the surface background, with WCAG contrast
+  (labels 4.5:1, glyphs and outlines 3:1), custom properties and forced-colors
+  styles; and the two toggle chords listed in the shortcut help dialog. Browser
+  tests show that edits, IME composition, find, writing counts, Copy, static
+  rendering, HTML/Markdown export and Undo are byte-identical with the aids on
+  and off, and that axe-core reports no new violation and the accessibility tree
+  is unchanged. See [docs/EDITING_AIDS.md](docs/EDITING_AIDS.md).
+
 - Add opt-in **footnotes** as a first-party typed inline extension
   (`breditor-footnote/footnote`), with no grammar change: frozen V1–V4 grammars
   and fingerprints are unchanged, and a profile with the extension has its own

@@ -119,6 +119,7 @@ mod set_read_only;
 mod set_restricted_editing;
 mod set_selection;
 mod split_with_autolink;
+mod standard_script_state;
 mod structural_text;
 mod structure_v4_targets;
 mod suggestions;

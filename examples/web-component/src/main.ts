@@ -1,7 +1,7 @@
-import {createLocalProfile,openLocalEditor} from "@breditor/editor";
+import {createLocalProfile,mountLocalEditor} from "@breditor/editor";
 import {defineBreditorEditorElement,type BreditorEditorElement} from "./breditor_editor_element.js";
 
-defineBreditorEditorElement({open:openLocalEditor});
+defineBreditorEditorElement({mount:mountLocalEditor});
 
 const element=<T extends Element>(selector:string):T=>{
  const found=document.querySelector<T>(selector);

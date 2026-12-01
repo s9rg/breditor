@@ -12,6 +12,7 @@
 import type {FormatLiteral,RichInlineFormatState} from "./core.js";
 import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 import type {StandardInlineChange} from "./standard_inline_controls.js";
+import {createStandardInlineValuePolicyV1,standardInlineValueKindOf,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export type RichNamedPresetMark="bold"|"italic"|"underline"|"strike"|"code"|"subscript"|"superscript";
 export type RichNamedPresetFont="system"|"sans"|"serif"|"mono";
@@ -36,6 +37,8 @@ export interface RichNamedFormatPresetOptions {
  readonly styles?:readonly RichNamedFormatPresetInput[];
  /** Highlight presets (the `highlight-presets` dropdown). */
  readonly highlights?:readonly RichNamedFormatPresetInput[];
+ /** Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md): every preset value must be kept by it. */
+ readonly valuePolicy?:StandardInlineValuePolicyV1;
 }
 /** One compiled preset: its typed formats sorted by kind. */
 export interface RichNamedFormatPreset {
@@ -113,8 +116,16 @@ function compileGroup(input:unknown,group:RichNamedPresetGroup,name:string):read
 /** Validate and freeze a host preset registry. Throws a TypeError naming the first invalid entry. */
 export function createNamedFormatPresetRegistry(options:RichNamedFormatPresetOptions):RichNamedFormatPresetRegistry{
  const value=plain(options,"named-preset options");
- for(const key of Object.keys(value))if(key!=="styles"&&key!=="highlights")throw new TypeError(`Unknown named-preset option ${JSON.stringify(key)}`);
- return Object.freeze({styles:compileGroup(value["styles"],"style","styles"),highlights:compileGroup(value["highlights"],"highlight","highlights")});
+ for(const key of Object.keys(value))if(key!=="styles"&&key!=="highlights"&&key!=="valuePolicy")throw new TypeError(`Unknown named-preset option ${JSON.stringify(key)}`);
+ const registry=Object.freeze({styles:compileGroup(value["styles"],"style","styles"),highlights:compileGroup(value["highlights"],"highlight","highlights")});
+ if(value["valuePolicy"]!==undefined){
+  const policy=createStandardInlineValuePolicyV1(value["valuePolicy"]);
+  for(const preset of [...registry.styles,...registry.highlights])for(const format of preset.formats){
+   const kind=standardInlineValueKindOf(format.type),property=kind&&Object.values(format.properties)[0];
+   if(kind&&policy.admit(kind,property as number).kind!=="kept")throw new TypeError(`Named preset ${JSON.stringify(preset.id)} uses a ${kind} value outside the configured value policy`);
+  }
+ }
+ return registry;
 }
 
 /** Reads the native selection-format state of one kind (Rust owns the answer). */

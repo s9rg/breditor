@@ -36,7 +36,7 @@ describe("explicit parser staging contracts",()=>{
     const rules=Array.from({length:256},(_,i)=>`.scope${i} span{color:red}`).join("");
     const deep="<div>".repeat(12)+"<span>A</span>".repeat(120)+"</div>".repeat(12);
     const test=staging();
-    expect(test.adapter.importHtml(`<style>${rules}</style>${deep}`)).toEqual({ok:false,error:"resource-limit",losses:[]});
+    expect(test.adapter.importHtml(`<style>${rules}</style>${deep}`)).toEqual({ok:false,error:"resource-limit",limit:"selectorMatching",losses:[]});
     expect(test.calls).toBe(0);
   });
   it("handles bounded mixed child selectors without using the wrong ancestor",()=>{
@@ -260,9 +260,12 @@ describe("explicit parser staging contracts",()=>{
     const bad=createRichInterchange(owner,{resolveImage:()=>{throw Error("SECRET");}}).importHtml('<img src="x">');expect(bad).toEqual({ok:false,error:"asset-policy",losses:[]});
   });
   it("bounds source, construction, depth, CSS, table axes and Markdown before native admission",()=>{
-    const cases=["x".repeat(interchangeLimits.sourceBytes+1),"<div>".repeat(60)+"x"+"</div>".repeat(60),"<p>"+"<span>x</span>".repeat(18000)+"</p>",`<p style="color:${" ".repeat(8300)}red">x</p>`,`<table><tr><td colspan="129">x</td></tr></table>`];
-    for(const source of cases){const test=staging();expect(test.adapter.importHtml(source)).toMatchObject({ok:false,error:"resource-limit"});expect(test.calls).toBe(0);}
-    const md=staging();expect(md.adapter.importMarkdown("> ".repeat(60)+"deep")).toMatchObject({ok:false,error:"resource-limit"});expect(md.calls).toBe(0);
+    const cases:[string,string][]=[["x".repeat(interchangeLimits.sourceBytes+1),"sourceBytes"],["<div>".repeat(60)+"x"+"</div>".repeat(60),"depth"],["<p>"+"<span>x</span>".repeat(18000)+"</p>","nodes"],[`<table><tr><td colspan="129">x</td></tr></table>`,"tableColumns"]];
+    for(const [source,limit] of cases){const test=staging();expect(test.adapter.importHtml(source)).toMatchObject({ok:false,error:"resource-limit",limit});expect(test.calls).toBe(0);}
+    // An oversized style attribute is presentation only: it is dropped with a notice and the text imports.
+    const style=staging().adapter.importHtml(`<p style="color:${" ".repeat(8300)}red">x</p>`);
+    expect(style.ok).toBe(true);expect(style.losses).toEqual([{code:"resource-limit-style-attribute-bytes",count:1,effect:"loss"}]);
+    const md=staging();expect(md.adapter.importMarkdown("> ".repeat(60)+"deep")).toMatchObject({ok:false,error:"resource-limit",limit:"depth"});expect(md.calls).toBe(0);
   });
   it("rejects ill-formed scalars, malformed spans and forged source-cell partitions",()=>{
     for(const source of ["<p>\ud800</p>",'<table><tr><td colspan="-2">x</td></tr></table>','<table><tr><td colspan="2"><div data-breditor-cell-row="0" data-breditor-cell-column="0" data-breditor-cell-header="0">A</div></td></tr></table>']){const test=staging();expect(test.adapter.importHtml(source).ok).toBe(false);expect(test.calls).toBe(0);}

@@ -1,12 +1,15 @@
 //! Optional bounded writing read; no command, checkpoint or editable source proof.
 use super::json_size::JsonByteCounter;
-use crate::rich_content::{RichDocument, RichWritingError, inspect_rich_writing_tools};
+use crate::rich_content::{
+    RichDocument, RichWritingError, RichWritingIndex, RichWritingTools, inspect_rich_writing_tools,
+};
 use serde::Serialize;
 
 /// Independent immutable writing-read family, never a saved document setting.
 pub const RICH_WRITING_TOOLS_FORMAT: &str = "breditor/rich-writing-tools";
-/// Original writing-read contract revision.
-pub const RICH_WRITING_TOOLS_VERSION: u32 = 1;
+/// Writing-read contract revision. Version 2 adds `counts.paragraphs`; version 1
+/// readers (without that field) remain valid input for current SDK parsers.
+pub const RICH_WRITING_TOOLS_VERSION: u32 = 2;
 /// Complete encoded JSON ceiling; oversize rejects rather than returning a prefix.
 pub const RICH_WRITING_TOOLS_MAX_JSON_BYTES: usize = 8 * 1024 * 1024;
 
@@ -38,6 +41,7 @@ struct Counts {
     utf16_units: String,
     utf8_bytes: String,
     text_blocks: String,
+    paragraphs: String,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,7 +75,29 @@ pub fn encode_rich_writing_tools(
     document: &RichDocument,
     revision: u64,
 ) -> Result<String, RichWritingCodecError> {
-    let tools = inspect_rich_writing_tools(document)?;
+    encode(document, revision, &inspect_rich_writing_tools(document)?)
+}
+
+/// Same encoding as [`encode_rich_writing_tools`], segmenting only changed domains.
+///
+/// Owners keep one [`RichWritingIndex`] per live document so a read after each
+/// publication re-segments only edited blocks. The output is byte-identical to the
+/// uncached encoding of the same document and revision.
+/// # Errors
+/// Exactly the errors of [`encode_rich_writing_tools`].
+pub fn encode_rich_writing_tools_indexed(
+    document: &RichDocument,
+    revision: u64,
+    index: &mut RichWritingIndex,
+) -> Result<String, RichWritingCodecError> {
+    encode(document, revision, &index.inspect(document)?)
+}
+
+fn encode(
+    document: &RichDocument,
+    revision: u64,
+    tools: &RichWritingTools,
+) -> Result<String, RichWritingCodecError> {
     let counts = tools.counts();
     let schema = document.document().schema();
     let value = Read {
@@ -91,6 +117,7 @@ pub fn encode_rich_writing_tools(
             utf16_units: counts.utf16_units().to_string(),
             utf8_bytes: counts.utf8_bytes().to_string(),
             text_blocks: counts.text_blocks().to_string(),
+            paragraphs: counts.paragraphs().to_string(),
         },
         outline: tools
             .outline()

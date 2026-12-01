@@ -182,3 +182,27 @@ describe("slash-command session",()=>{
   expect(()=>createRichSlashCommands(defaultToolbar,[{id:"x",control:"heading"},{id:"x",control:"bullet"}])).toThrow("Duplicate");
  });
 });
+
+describe("slash menu keyboard accessibility and request tokens",()=>{
+ it("wraps arrows, supports Home/End, accepts with Tab and announces counts",()=>{
+  const t=setup();type(t.dom,"/h");
+  const status=menu().querySelector("[role=status]")!;expect(status.getAttribute("aria-live")).toBe("polite");expect(status.textContent).toBe("4 commands available");
+  const active=()=>t.dom.surface.getAttribute("aria-activedescendant"),option=(index:number)=>menu().querySelectorAll("[role=option]")[index]!;
+  expect(key(t.dom,"ArrowUp").defaultPrevented).toBe(true);expect(active()).toBe(option(3).id);
+  expect(key(t.dom,"ArrowDown").defaultPrevented).toBe(true);expect(active()).toBe(option(0).id);
+  expect(key(t.dom,"End").defaultPrevented).toBe(true);expect(t.slash.state().active).toBe(3);expect(option(3).getAttribute("aria-selected")).toBe("true");
+  expect(key(t.dom,"Home").defaultPrevented).toBe(true);expect(t.slash.state().active).toBe(0);expect(active()).toBe(option(0).id);
+  key(t.dom,"ArrowDown");expect(key(t.dom,"Tab").defaultPrevented).toBe(true);
+  expect(t.log.at(-1)).toMatchObject({kind:"setHeading",block:"a",level:2});expect(t.slash.state().open).toBe(false);expect(t.dom.surface.hasAttribute("aria-expanded")).toBe(false);
+ });
+ it("ignores a slow request resolving after a newer one and never shows old options while loading",async()=>{
+  const all=createRichSlashCommands(defaultToolbar),calls:{query:string;token:number;resolve:(items:readonly RichSlashItem[])=>void}[]=[];
+  const t=setup("",{items:(query,request)=>new Promise(resolve=>{calls.push({query,token:request.token,resolve});})});
+  type(t.dom,"/h");calls[1]!.resolve(filterRichSlashItems(all,"h"));await Promise.resolve();await Promise.resolve();
+  expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3","Text"]);
+  type(t.dom,"e");expect(t.slash.state()).toMatchObject({loading:true,items:[]});expect(menu().querySelectorAll("[role=option]")).toHaveLength(0);
+  type(t.dom,"a");expect(calls.map(call=>call.query)).toEqual(["","h","he","hea"]);expect(calls[3]!.token).toBeGreaterThan(calls[2]!.token);
+  calls[3]!.resolve(filterRichSlashItems(all,"hea"));calls[2]!.resolve(all);await Promise.resolve();await Promise.resolve();
+  expect(labels(t.slash)).toEqual(["Heading 1","Heading 2","Heading 3"]);
+ });
+});

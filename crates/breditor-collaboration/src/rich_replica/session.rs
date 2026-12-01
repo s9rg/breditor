@@ -210,6 +210,8 @@ pub struct RichReplica {
     pub(super) document: RichDocument,
     pub(super) canonical: String,
     projection_cache: super::projection_cache::ProjectionCache,
+    /// Per-owner writing-read segmentation memo; never replicated or journaled.
+    pub(super) writing_index: std::sync::Mutex<breditor_core::rich_content::RichWritingIndex>,
     replay_projections: super::replay_projections::ReplayProjections,
     token: Arc<()>,
     pub(super) metadata: Arc<Mutex<Channel>>,
@@ -390,6 +392,7 @@ impl RichReplica {
             document,
             canonical,
             projection_cache: super::projection_cache::ProjectionCache::default(),
+            writing_index: std::sync::Mutex::default(),
             replay_projections: super::replay_projections::ReplayProjections::default(),
             token: Arc::new(()),
             metadata,
@@ -663,8 +666,14 @@ impl RichReplica {
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
         let history = (candidate.undo_count(), candidate.redo_count());
-        let history_key =
-            candidate.execute(&commands, &selection_update, &pending_update, join, false)?;
+        let history_key = candidate.execute_steps(
+            &commands,
+            &selection_update,
+            &pending_update,
+            join,
+            false,
+            true,
+        )?;
         candidate.refresh_document()?;
         if expected.is_some_and(|expected| candidate.document.document() != expected.document()) {
             return Err(Error::Contract("selection formatting lowering differs from core"));
@@ -698,6 +707,8 @@ impl RichReplica {
         Ok(true)
     }
 
+    /// Replay re-executes entries that were admitted when they were authored, so it never
+    /// re-judges them with authoring-only admission (see [`Command::admit`]).
     fn execute(
         &mut self,
         commands: &[Command],
@@ -705,6 +716,18 @@ impl RichReplica {
         pending: &PendingFormatsUpdate,
         join: bool,
         keep_open: bool,
+    ) -> Result<String, Error> {
+        self.execute_steps(commands, selection, pending, join, keep_open, false)
+    }
+
+    fn execute_steps(
+        &mut self,
+        commands: &[Command],
+        selection: &SelectionUpdate,
+        pending: &PendingFormatsUpdate,
+        join: bool,
+        keep_open: bool,
+        authoring: bool,
     ) -> Result<String, Error> {
         if commands.is_empty() || commands.len() > 64 {
             return Err(Error::Limit("rich shared action steps"));
@@ -768,6 +791,7 @@ impl RichReplica {
         }
         for (ordinal, command) in commands.iter().enumerate() {
             let command_stamp = if ordinal == 0 { stamp } else { Stamp::next(&self.doc)? };
+            command.admit(&self.doc, authoring)?;
             command.apply(&self.doc, &self.codec, &self.document, command_stamp, ordinal)?;
             self.doc.commit();
             self.refresh_document()?;

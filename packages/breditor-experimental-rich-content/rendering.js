@@ -12,7 +12,7 @@ export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js
 export {applyBlockLayout} from "./dist/browser/block_layout_presentation.js";
 export {blockLayoutControls,blockLayoutShortcut} from "./dist/browser/block_layout_controls.js";
 export {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.js";
-export {applyListNumbering,listNumberingOf,listNumberStyles,listNumberHtmlTypes} from "./dist/browser/list_numbering_presentation.js";
+export {applyListNumbering,listNumberingOf,listNumberStyles,listNumberHtmlTypes,bulletListMarkers,bulletListMarker,explicitBulletListMarker,isListContainer} from "./dist/browser/list_numbering_presentation.js";
 export {legalListMarkers,legalListMarkersWith,legalListAttribute,legalListMarkerAttribute,richLegalListStyles,multiBlockListEnter,multiBlockListBackspace} from "./dist/browser/list_structure.js";
 export {encodeListNumberingPatch} from "./dist/browser/list_numbering_serialization.js";
 export {parseRichSearchMetadata} from "./dist/browser/search_metadata.js";
@@ -58,3 +58,4 @@ export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
+export * from "./dist/browser/standard_inline_value_policy.js";

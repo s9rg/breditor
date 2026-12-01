@@ -1,7 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {isImageLinkHrefV1} from "../src/image_link_href.js";
-import {readFileSync} from "node:fs";
 /** Parser-unit staging owner. Real native V4 admission is covered by the rich-browser Playwright spec. */
 function staging(links:boolean){
  const owner:InterchangeOwner={supportsClipboardInterchange:()=>true,admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:JSON.parse(source).kind??"flow",structuredJson:source,plainText:""};},...(links?{supportsImageLinks:()=>true}:{})};
@@ -24,10 +23,7 @@ describe("candidate rich V4 image-link interchange",()=>{
   const bad=["","https://example.com","HTTPS://example.com/","https://Example.com/","ftp://example.com/","javascript:alert(1)","mailto:someone@example.com","//example.com/","/relative","https://user:pass@example.com/","https://example.com:443/","http://example.com:80/","https://example.com:/","https://example.com:08/","https://example.com:65536/","https://exa%6dple.com/","https://example..com/","https://example.com./","https://127.1/","https://01.2.3.4/","https://256.1.1.1/","https://example.123/","https://0x7f/","https://[::1]/","https://example.com/a b","https://example.com\\evil/","https://example.com/\"q\"","https://example.com/<t>","https://example.com/`t`","https://example.com/{b}","https://example.com/a|b","https://example.com/a^b","https://example.com/./a","https://example.com/a/..","https://example.com/%2E%2e/a","https://example.com/%zz","https://example.com/?q='x'","https://example.com/#a#b","https://example.com/é"];
   for(const value of good){expect(isImageLinkHrefV1(value),value).toBe(true);expect(new URL(value).href).toBe(value);}
   for(const value of bad)expect(isImageLinkHrefV1(value),value).toBe(false);
-  // The browser copy is byte-identical from the character classes through isImageLinkHrefV1.
-  const body=(path:string)=>{const source=readFileSync(new URL(path,import.meta.url),"utf8"),start=source.indexOf("const PCHAR"),end=source.indexOf("\n}\n",source.indexOf("export function isImageLinkHrefV1"));return source.slice(start,end);};
-  const copy=body("../src/image_link_href.ts");expect(copy.length).toBeGreaterThan(1000);
-  expect(copy).toBe(body("../../breditor-browser/src/image_link_href.ts"));
+  // Byte parity with the browser policy module and the shared table: tests/safe_link_href.test.ts.
  });
  it("maps <a href><img></a> to the image link for V4 owners",()=>{
   const value=staging(true).importHtml('<p><a href="HTTPS://Example.com/x"><img src="a.png" alt="Chart"></a></p>');
@@ -70,6 +66,13 @@ describe("candidate rich V4 image-link interchange",()=>{
   const missing=adapter.exportHtml(doc([imageNode({"image-href":"https://example.com/"},false,"missing")]));if(!missing.ok)throw Error(missing.error);
   expect(missing.value).toBe('<p style="white-space:pre-wrap"><a href="https://example.com/">Chart</a></p>');
   expect(adapter.exportHtml(doc([imageNode({"image-href":"javascript:alert(1)"})]))).toMatchObject({ok:false,error:"native-admission"});
+  // A stored target admitted by the frozen document subset but not real punycode still exports, inert.
+  for(const href of ["https://xn--a.com/","https://xn--abc-.com/"]){
+   const stored=adapter.exportHtml(doc([imageNode({"image-href":href})]));if(!stored.ok)throw Error(stored.error);
+   expect(stored.value).not.toContain("<a ");expect(codes(stored)["unsafe-link"]).toBe(1);
+   const markdown=adapter.exportMarkdown(doc([imageNode({"image-href":href})]));if(!markdown.ok)throw Error(markdown.error);
+   expect(markdown.value).not.toContain("xn--");expect(codes(markdown)["unsafe-link"]).toBe(1);
+  }
  });
  it("exports [![alt](src)](href) Markdown that reimports to the same link, else HTML",()=>{
   const adapter=staging(true),markdown=adapter.exportMarkdown(doc([imageNode({"image-href":"https://example.com/x"})]));if(!markdown.ok)throw Error(markdown.error);

@@ -233,6 +233,30 @@ fn grammar_admits_one_trailing_caption_only_in_v4() -> Result {
     Ok(())
 }
 
+/// `docs/RICH_TABLES.md` "Caption placement": the frozen V4 has no field for a caption side.
+/// The caption's position is fixed by the grammar (last child, laid out below the rows), and
+/// neither the table nor its caption paragraph admits a placement property, so a top/bottom
+/// choice needs a V5.
+#[test]
+fn v4_has_no_caption_placement_field() -> Result {
+    let c = context(4)?;
+    for key in ["caption-side", "caption-placement", "caption-position", "style"] {
+        for value in [json!(1), json!(2), json!("top"), json!("bottom"), json!(true)] {
+            let mut on_table = table(vec![caption("Caption text")]);
+            on_table["properties"][format!("breditor/{key}")] = value.clone();
+            assert!(admit(&c, &document(vec![on_table])).is_err(), "table breditor/{key}");
+            let mut on_caption = caption("Caption text");
+            on_caption["properties"][format!("breditor/{key}")] = value;
+            assert!(
+                admit(&c, &document(vec![table(vec![on_caption])])).is_err(),
+                "caption breditor/{key}"
+            );
+        }
+    }
+    assert_eq!(c.schema().fingerprint().to_string(), V4_FINGERPRINT, "{FROZEN}");
+    Ok(())
+}
+
 #[test]
 fn add_and_remove_are_exact_history_groups_with_checkpoint_restore() -> Result {
     let c = context(4)?;

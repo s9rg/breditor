@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import {
+  editingContentSecurityPolicy,
+  literalTargetContentSecurityPolicy,
   strictContentSecurityPolicy,
   styleAttributeContentSecurityPolicy,
 } from "./policy.mjs";
@@ -23,6 +26,7 @@ declare global {
   interface Window {
     __cspViolations?: Violation[];
     __cspPwned?: unknown;
+    __cspInlineScriptRan?: unknown;
     csp?: {
       editor: {
         surface: HTMLElement;
@@ -37,6 +41,12 @@ declare global {
       renderStatic(documentJson?: unknown, options?: Record<string, unknown>): void;
     };
     cspShared?: { errors: string[] };
+    cspStrict?: {
+      editor: { surface: HTMLElement; execute(command: unknown): unknown; focus(): void };
+      errors: string[];
+      range(block: string, start: number, end?: number): unknown;
+      exportSelection(): { html: string; markdown: string; plain: string };
+    };
   }
 }
 
@@ -63,8 +73,11 @@ async function open(page: Page, path: string): Promise<void> {
   const response = await page.goto(path);
   const header = response?.headers()["content-security-policy"] ?? "";
   const nonce = /'nonce-([^']+)'/u.exec(header)?.[1] ?? "";
-  const relaxed = new URL(path, "http://fixture.invalid").searchParams.get("policy") === "style-attributes";
-  expect(header).toBe(relaxed ? styleAttributeContentSecurityPolicy(nonce) : strictContentSecurityPolicy(nonce));
+  const url = new URL(path, "http://fixture.invalid"), policy = url.searchParams.get("policy");
+  // The served header is the documented one byte for byte; `control` never changes it.
+  expect(header).toBe(url.pathname === "/strict.html"
+    ? policy === "literal-target" ? literalTargetContentSecurityPolicy() : editingContentSecurityPolicy(nonce)
+    : policy === "style-attributes" ? styleAttributeContentSecurityPolicy(nonce) : strictContentSecurityPolicy(nonce));
   await expect(page.locator("#ready")).toHaveText("Ready", { timeout: 15_000 });
 }
 
@@ -244,3 +257,132 @@ for (const relaxed of [false, true]) {
     }
   });
 }
+
+// The editing sample (strict.html): the hardened target with `trusted-types 'none'`. The editor creates
+// no Trusted Types policy unless static render output is inserted, so a typing, formatting, pasting and
+// exporting page allows none at all.
+const strictSurface = "#editor [contenteditable=true]";
+
+async function caretInStrict(page: Page, start: number, end = start): Promise<void> {
+  await page.evaluate(([from, to]) => {
+    const t = window.cspStrict!;
+    t.editor.execute({ kind: "setSelection", selection: t.range("body", from!, to) });
+    t.editor.focus();
+  }, [start, end]);
+}
+
+test("the editing policy refuses and reports an inline script, a nonce-less style and HTML strings", async ({ page, browserName }) => {
+  const recorder = await record(page);
+  // The server adds `<script>window.__cspInlineScriptRan=true</script>` to the markup; the header is unchanged.
+  await open(page, "/strict.html?control=inline-script");
+  expect(await page.evaluate(() => window.__cspInlineScriptRan)).toBeUndefined();
+  const result = await page.evaluate(() => {
+    const style = document.createElement("style");
+    style.textContent = "body{outline:1px solid red}";
+    document.head.append(style);
+    const blockedStyle = style.sheet === null;
+    style.remove();
+    const factory = (window as { trustedTypes?: { createPolicy(name: string, rules: object): unknown } }).trustedTypes;
+    let htmlRefused = false, policyRefused = false;
+    if (factory !== undefined) {
+      try { document.createElement("div").innerHTML = "<img src=x onerror=alert(1)>"; } catch { htmlRefused = true; }
+      // `trusted-types 'none'` refuses every policy name, including the editor's static one.
+      try { factory.createPolicy("breditor-static-html", { createHTML: (input: string) => input }); } catch { policyRefused = true; }
+    }
+    return { blockedStyle, trustedTypes: factory !== undefined, htmlRefused, policyRefused };
+  });
+  test.info().annotations.push({ type: "trusted-types", description: result.trustedTypes ? "enforced" : "not implemented (CSP only)" });
+  expect(result.blockedStyle).toBe(true);
+  expect(result.htmlRefused).toBe(result.trustedTypes);
+  expect(result.policyRefused).toBe(result.trustedTypes);
+  if (browserName === "chromium") expect(result.trustedTypes).toBe(true);
+  await expect.poll(async () => (await recorder.violations()).map(v => v.directive).sort())
+    .toEqual(result.trustedTypes
+      ? ["require-trusted-types-for", "script-src-elem", "style-src-elem", "trusted-types"]
+      : ["script-src-elem", "style-src-elem"]);
+  const inline = (await recorder.violations()).find(v => v.directive === "script-src-elem");
+  expect(inline?.blocked).toBe("inline");
+  // The editor itself still started under the same policy.
+  expect(await page.evaluate(() => window.cspStrict!.errors)).toEqual([]);
+  expect(recorder.pageErrors).toEqual([]);
+});
+
+test("typing, formatting, a malicious paste and export raise no violation under trusted-types 'none'", async ({ page }) => {
+  const recorder = await record(page);
+  await open(page, "/strict.html");
+  await caretInStrict(page, 0);
+  await page.keyboard.type("Hello world");
+  await expect(page.locator(strictSurface)).toContainText("Hello world");
+
+  // Format through the toolbar, as a user does.
+  const toolbar = page.locator("#editor");
+  await caretInStrict(page, 0, 5);
+  await toolbar.getByRole("button", { name: "Bold", exact: true }).click();
+  await caretInStrict(page, 6, 11);
+  await toolbar.getByRole("button", { name: "Italic", exact: true }).click();
+  await expect(page.locator(`${strictSurface} strong`)).toHaveText("Hello");
+  await expect(page.locator(`${strictSurface} em`)).toHaveText("world");
+
+  // A hostile clipboard: scripts, handlers, script URLs, frames, SVG, forms and a style element.
+  await caretInStrict(page, 11);
+  await page.evaluate(() => {
+    const html = '<p>Pasted <strong>bold</strong> <a href="javascript:window.__cspPwned=3">js</a> <a href="https://example.test/">link</a></p>' +
+      '<img src="x" onerror="window.__cspPwned=1"><script>window.__cspPwned=2</script>' +
+      '<iframe src="javascript:parent.__cspPwned=4"></iframe><svg onload="window.__cspPwned=5"><script>window.__cspPwned=6</script></svg>' +
+      '<form action="https://evil.example/"><button formaction="javascript:window.__cspPwned=7">go</button></form>' +
+      '<style>@import url(https://evil.example/x.css); p::after{content:url(https://evil.example/x.png)}</style><p onclick="window.__cspPwned=8">Tail</p>';
+    const plain = "Pasted bold js link Tail";
+    const data = new DataTransfer();
+    data.setData("text/html", html);
+    data.setData("text/plain", plain);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data });
+    if (event.clipboardData !== data) {
+      event.clipboardData!.setData("text/html", html);
+      event.clipboardData!.setData("text/plain", plain);
+    }
+    window.cspStrict!.editor.surface.dispatchEvent(event);
+  });
+  await expect(page.locator(strictSurface)).toContainText("Pasted bold");
+  await expect(page.locator(strictSurface)).toContainText("Tail");
+  await expect(page.locator(`${strictSurface} strong`)).toHaveText(["Hello", "bold"]);
+  const surfaceState = await page.locator(strictSurface).evaluate(element => ({
+    active: element.querySelectorAll("script, iframe, svg, form, button, style, img").length,
+    handlers: [...element.querySelectorAll("*")].flatMap(node => node.getAttributeNames().filter(name => name.startsWith("on"))),
+    scriptUrls: [...element.querySelectorAll("a")].filter(link => /^\s*javascript:/iu.test(link.getAttribute("href") ?? "")).length,
+  }));
+  expect(surfaceState).toEqual({ active: 0, handlers: [], scriptUrls: 0 });
+  expect(await page.evaluate(() => window.__cspPwned)).toBeUndefined();
+
+  // Export the whole document through the editor's copy path and save it as a blob: download.
+  await page.locator(strictSurface).focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  const [download, exported] = await Promise.all([
+    page.waitForEvent("download"),
+    page.evaluate(() => window.cspStrict!.exportSelection()),
+  ]);
+  expect(exported.plain).toContain("Hello world");
+  expect(exported.html).toMatch(/<strong>Hello<\/strong>/u);
+  expect(exported.html).toMatch(/<em>world<\/em>/u);
+  expect(exported.html).toContain("Tail");
+  expect(exported.html).not.toMatch(/<script|<iframe|<svg|<form|<style|\son[a-z]+=|javascript:/iu);
+  expect(exported.markdown).toContain("**Hello**");
+  expect(download.suggestedFilename()).toBe("breditor-export.html");
+  expect(await readFile(await download.path(), "utf8")).toBe(exported.html);
+
+  expect(await page.evaluate(() => window.cspStrict!.errors)).toEqual([]);
+  expect(await page.evaluate(() => window.__cspPwned)).toBeUndefined();
+  await expectClean(page, recorder);
+});
+
+test("the literal target without a style nonce refuses only the editor's runtime stylesheets", async ({ page }) => {
+  const recorder = await record(page);
+  await open(page, "/strict.html?policy=literal-target");
+  await caretInStrict(page, 0);
+  await page.keyboard.type("Unstyled");
+  await expect(page.locator(strictSurface)).toContainText("Unstyled");
+  // Wasm, scripts and editing work; every refusal is an editor `<style>` element (its chrome CSS).
+  await expect.poll(async () => [...new Set((await recorder.violations()).map(v => v.directive))]).toEqual(["style-src-elem"]);
+  expect(await page.evaluate(() => [...document.querySelectorAll("style")].every(style => style.sheet === null))).toBe(true);
+  expect(await page.evaluate(() => window.cspStrict!.errors)).toEqual([]);
+  expect(recorder.pageErrors).toEqual([]);
+});

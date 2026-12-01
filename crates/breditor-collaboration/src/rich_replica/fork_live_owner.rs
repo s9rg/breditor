@@ -49,6 +49,7 @@ impl RichReplica {
             document: self.document.clone(),
             canonical: self.canonical.clone(),
             projection_cache: ProjectionCache::default(),
+            writing_index: std::sync::Mutex::default(),
             replay_projections: ReplayProjections::default(),
             token: Arc::new(()),
             metadata,

@@ -62,6 +62,12 @@ describe("candidate rich V4 table-caption interchange",()=>{
   const placed=staging(true).importHtml(source.replace("<caption>",'<caption style="caption-side:top">'));
   expect(blocks(placed)).toEqual(blocks(staging(true).importHtml(source)));
   expect(codes(placed)).toEqual({"unsupported-style":1});
+  // `caption-side` inherits: a table's `bottom` is the layout V4 already uses; any other side is reported.
+  const tableBottom=staging(true).importHtml(source.replace("<table>",'<table style="caption-side:bottom">'));
+  expect(blocks(tableBottom)).toEqual(blocks(staging(true).importHtml(source)));
+  expect(tableBottom.losses).toEqual([]);
+  expect(codes(staging(true).importHtml(source.replace("<table>",'<table style="caption-side:top">')))).toEqual({"unsupported-style":1});
+  expect(codes(staging(true).importHtml('<p style="caption-side:bottom">x</p>'))).toEqual({"unsupported-style":1});
  });
  it("exports a leading <caption>, falls back to HTML in Markdown and round trips",()=>{
   const captioned=table(para("cap",[t("Legend "),t("bold",[{type:"breditor/strong",properties:{}}])]));
