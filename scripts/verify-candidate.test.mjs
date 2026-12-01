@@ -789,6 +789,37 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
  }
 });
 
+test("adjacent shard ranges execute each bound stage and prerequisite once in full-plan order",()=>{
+ const script=join(repository,"scripts/verify-candidate.mjs");
+ const full=candidateReleasePlan({environment:{}});
+ const ids=["joint-handover-source","joint-handover-installed","cold-joint-handover-source","cold-joint-handover-installed"];
+ const id=`${ids[0]}..${ids.at(-1)}`;
+ const singles=ids.map(name=>candidateShardPlan(full,name));
+ const selected=candidateShardPlan(full,id);
+ const expected=new Set(singles.flatMap(plan=>plan.checks.map(check=>check.id)));
+ const stages=singles.flatMap(plan=>plan.shard.stages);
+ assert.deepEqual(selected.shard,{id,stages,prerequisites:full.checks
+  .filter(check=>expected.has(check.id)&&!stages.includes(check.id)).map(check=>check.id)});
+ assert.deepEqual(selected.checks,full.checks.filter(check=>expected.has(check.id)));
+ assert.equal(selected.checks.filter(check=>check.id==="joint-handover-cohort-host").length,1);
+ assert.ok(selected.shard.stages.includes("joint-handover-cohort-host"));
+
+ const complete=candidateShardPlan(full,`${candidateShardIds[0]}..${candidateShardIds.at(-1)}`);
+ const end=full.checks.findIndex(check=>check.id==="readiness-inventory");
+ assert.deepEqual(complete.checks,full.checks.slice(0,end+1));
+ assert.deepEqual(complete.shard.prerequisites,[]);
+ const run=spawnSync(process.execPath,[script,"--shard",id,"--dry-run"],{encoding:"utf8"});
+ assert.equal(run.status,0,run.stderr);
+ assert.deepEqual(JSON.parse(run.stdout).shard,selected.shard);
+
+ for(const bad of ["cold-joint-handover-installed..joint-handover-source","runtime-packages..unknown","..local-history"]){
+  assert.throws(()=>candidateShardPlan(full,bad),/known shard or forward shard range/);
+  const result=spawnSync(process.execPath,[script,"--shard",bad,"--dry-run"],{encoding:"utf8"});
+  assert.equal(result.status,2);
+  assert.equal(result.stdout,"");
+ }
+});
+
 test("candidate shards partition the full plan through the readiness inventory",()=>{
  const full=candidateReleasePlan(),end=full.checks.findIndex(check=>check.id==="readiness-inventory");
  const byId=new Map(full.checks.map(check=>[check.id,check]));

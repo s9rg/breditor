@@ -77,23 +77,20 @@ const xmlInstallCommands=[
 
 test("every hosted selection that runs the XML schema tests installs xmllint first",()=>{
  const setup=named("Install workspace dependencies and prepare the offline fixture cache");
- assert.deepEqual(setup.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}"});
+ assert.deepEqual(setup.env,{CANDIDATE_INSTALL_XMLLINT:"${{ steps.selection.outputs.xmllint }}"});
  const includesXml=plan=>plan.checks.some(({id})=>id==="typescript-workspace-tests"||id==="default-package-release-matrix");
  assert.deepEqual(candidateCheckProfiles.filter(profile=>includesXml(candidateReleasePlan({profile}))),
   ["full","functional","default-matrix"]);
  const full=candidateReleasePlan({profile:"full"});
  assert.deepEqual(candidateShardIds.filter(id=>includesXml(candidateShardPlan(full,id))),["typescript-contracts"]);
- for(const [profile,shard,required] of [
-  ["default-matrix","none",true],["functional","none",true],["full","none",true],
-  ["full","typescript-contracts",true],["full","native",false],["editor-browser-matrix","none",false],
- ]){
+ for(const required of [true,false]){
   const result=spawnSync("bash",["-ec",[
    'sudo() { printf "sudo %s\\n" "$*"; }',
    'xmllint() { echo "xmllint $*"; }',
    'npm() { echo "npm $*"; }',
    'node() { echo "node $*"; }',
    setup.run,
-  ].join("\n")],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard}});
+  ].join("\n")],{encoding:"utf8",env:{...process.env,CANDIDATE_INSTALL_XMLLINT:String(required)}});
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n"),[
    ...(required?[...xmlInstallCommands,"xmllint --version"]:[]),
@@ -133,14 +130,20 @@ test("hosted shard selection resolves names before setup and rejects malformed i
    }});
    return {status:result.status,stderr:result.stderr,output:readFileSync(output,"utf8")};
   };
-  for(const [profile,shard,expected] of [
-   ["functional","","none"],["full","none","none"],["full","restored-history","restored-history"],
-   ["full","typescript-contracts","typescript-contracts"],
-  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:"shard="+expected+"\n"});
+  for(const [profile,shard,expected,xml] of [
+   ["functional","","none",true],["default-matrix","none","none",true],["full","none","none",true],
+   ["editor-browser-matrix","none","none",false],["full","native","native",false],
+   ["full","restored-history","restored-history",false],["full","typescript-contracts","typescript-contracts",true],
+   ["full","installed-distribution..script-contract-native-fixtures","installed-distribution..script-contract-native-fixtures",true],
+   ["full","local-history..record-readers","local-history..record-readers",false],
+  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:`shard=${expected}\nxmllint=${xml}\n`});
   for(const [profile,shard] of [
    ["functional","typescript-contracts"],["full","unknown"],["full","typescript-contracts\nshard=none"],
+   ["full","record-readers..local-history"],["full","local-history..local-history"],
+   ["full","local-history..missing"],["full","local-history..record-readers..owner-lifecycle"],
+   ["sdk-types","local-history..record-readers"],["full","local-history..record-readers\nxmllint=false"],
   ])assert.deepEqual(run(profile,shard),{
-   status:2,stderr:"Choose a known shard of the full candidate profile\n",output:"",
+   status:2,stderr:"Choose a known shard or forward shard range of the full candidate profile\n",output:"",
   });
  }finally{rmSync(directory,{recursive:true,force:true});}
 });

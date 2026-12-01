@@ -174,22 +174,41 @@ const sdkPrerequisites = [
 ];
 export const candidateShardIds = Object.freeze(boundaries.map(([id]) => id));
 
+export function candidateShardSelectionIds(selection) {
+ if (typeof selection !== "string") return [];
+ const endpoints = selection.split("..");
+ const first = candidateShardIds.indexOf(endpoints[0]);
+ if (endpoints.length === 1) return first < 0 ? [] : [endpoints[0]];
+ const last = candidateShardIds.indexOf(endpoints[1]);
+ return endpoints.length === 2 && first >= 0 && last > first ? candidateShardIds.slice(first, last + 1) : [];
+}
+
 export function candidateShardPlan(plan, id) {
- if (plan.profile !== "full" || !candidateShardIds.includes(id)) {
-  throw Error("Choose a known shard of the full candidate profile");
+ const selected = candidateShardSelectionIds(id);
+ if (plan.profile !== "full" || !selected.length) {
+  throw Error("Choose a known shard or forward shard range of the full candidate profile");
  }
- const endIndexes = boundaries.map(([, end]) => plan.checks.findIndex(check => check.id === end));
- if (endIndexes.some((end, index) => end <= (endIndexes[index - 1] ?? -1))) {
+ const positions = new Map(plan.checks.map((check,index) => [check.id,index]));
+ const endIndexes = boundaries.map(([, end]) => positions.get(end));
+ if (endIndexes.some((end, index) => end === undefined || end <= (endIndexes[index - 1] ?? -1))) {
   throw Error("Candidate shard boundaries diverged from the full plan");
  }
- const index = candidateShardIds.indexOf(id);
- const start = (endIndexes[index - 1] ?? -1) + 1;
- const checks = plan.checks.slice(start, endIndexes[index] + 1);
- const prerequisites = index < 2 ? [] : [...sdkPrerequisites, ...(boundaries[index][2] ?? [])];
- const setup = plan.checks.slice(0, start).filter(check => prerequisites.includes(check.id));
- if (setup.length !== prerequisites.length) {
-  throw Error("Candidate shard is missing a preceding build prerequisite");
+ const first = candidateShardIds.indexOf(selected[0]);
+ const start = (endIndexes[first - 1] ?? -1) + 1;
+ const checks = plan.checks.slice(start, endIndexes[first + selected.length - 1] + 1);
+ const prerequisiteIds = new Set();
+ for (const [offset, shard] of selected.entries()) {
+  const index = first + offset;
+  if (index < 2) continue;
+  for (const prerequisite of [...sdkPrerequisites, ...(boundaries[index][2] ?? [])]) {
+   const position = positions.get(prerequisite);
+   if (position === undefined || position > endIndexes[index - 1]) {
+    throw Error(`Candidate shard ${shard} is missing a preceding build prerequisite`);
+   }
+   if (position < start) prerequisiteIds.add(prerequisite);
+  }
  }
+ const setup = plan.checks.slice(0, start).filter(check => prerequisiteIds.has(check.id));
  return {
   ...plan,
   deferred:["full-candidate-qualification"],

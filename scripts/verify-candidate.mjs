@@ -4,7 +4,7 @@ import {resolve,relative} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {fileEvidence,sourceEvidence,saveEvidence,retainStageArtifact} from "./candidate-release/evidence.mjs";
-import {candidateShardPlan,candidateShardIds} from "./candidate-release/shards.mjs";
+import {candidateShardPlan,candidateShardIds,candidateShardSelectionIds} from "./candidate-release/shards.mjs";
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {retainCandidateActivationEvidence} from "./candidate-release/activation-evidence.mjs";
 import {sharedRuntimeForActivation} from "./candidate-release/shared-runtime-evidence.mjs";
@@ -79,7 +79,7 @@ export async function runCandidateChecks(plan,{root=repository,signal,report=con
  return {exitCode:result.status==="passed"?0:result.status==="interrupted"?130:1,manifest,result};
 }
 export async function main(args){
- if(args.length===1&&args[0]==="--help"){console.log(`Usage: node scripts/verify-candidate.mjs [${candidateCheckProfiles.filter(profile=>profile!=="full").map(profile=>"--"+profile).join(" | ")}] [--dry-run] [--shard <name>] [--activation-evidence <inputs> <reports>]\nDefault full includes the browser matrices and fail-closed reviewed readiness gate. --functional checks current Rust/rich/shared/interchange/review packages only; it is not V1 readiness. Focused profiles run individual matrices or build the retained dependency inventories. For a bounded part of the full profile, choose a shard: ${candidateShardIds.join(", ")}. Evidence and failure logs stay under target/v1-candidate-runs. Never pushes, tags, publishes or deploys.`);return 0;}
+ if(args.length===1&&args[0]==="--help"){console.log(`Usage: node scripts/verify-candidate.mjs [${candidateCheckProfiles.filter(profile=>profile!=="full").map(profile=>"--"+profile).join(" | ")}] [--dry-run] [--shard <name or first..last>] [--activation-evidence <inputs> <reports>]\nDefault full includes the browser matrices and fail-closed reviewed readiness gate. --functional checks current Rust/rich/shared/interchange/review packages only; it is not V1 readiness. Focused profiles run individual matrices or build the retained dependency inventories. Choose a shard or an inclusive forward range of adjacent shards in this order: ${candidateShardIds.join(", ")}. Evidence and failure logs stay under target/v1-candidate-runs. Never pushes, tags, publishes or deploys.`);return 0;}
  const flags=[...args],activationIndex=flags.indexOf("--activation-evidence");
  let activationEvidence;
  if(activationIndex!==-1){
@@ -93,8 +93,8 @@ export async function main(args){
  let shard;
  if(shardIndex!==-1){
   [,shard]=flags.splice(shardIndex,2);
-  if(!candidateShardIds.includes(shard)){
-   console.error("verify-candidate: choose a known shard; use --help");return 2;
+  if(!candidateShardSelectionIds(shard).length){
+   console.error("verify-candidate: choose a known shard or forward shard range; use --help");return 2;
   }
  }
  const profileFlags=flags.filter(flag=>flag!=="--dry-run");

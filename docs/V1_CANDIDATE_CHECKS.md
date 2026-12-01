@@ -282,7 +282,14 @@ bounded summary of failing TAP test numbers and known source locations.
 List shard names with `node scripts/verify-candidate.mjs --help`. For a GitHub
 Actions dispatch, select `full` and enter the name in the `shard` field.
 Run it locally with `node scripts/verify-candidate.mjs --shard <name>` and
-add `--dry-run` to inspect its checks. The `typescript-contracts` shard runs
+add `--dry-run` to inspect its checks. To run adjacent shards with one setup,
+enter `first..last` in the same field using the order shown by `--help`. For
+example, `joint-handover-source..cold-joint-handover-installed` runs all four
+source and installed shards in that range. Shared prerequisites run once, and
+the manifest names the range and every executed stage. The hosted time limit
+applies to the whole range.
+
+The `typescript-contracts` shard runs
 the workspace and diagnostics tests. The `script-contracts-*` shards cover
 every script test file in groups of up to 24, with separate jobs for the
 long-running joint recovery checks. The record-cut snapshot shard captures a
