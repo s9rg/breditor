@@ -1,6 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
 import {attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {declarations,initialStyle,styleFor,type StyleState} from "./html_style.js";
+import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
@@ -13,6 +13,7 @@ import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword} from "./bullet_markers.js";
+import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const blocks=new Set(["p","div","h1","h2","h3","h4","h5","h6","ul","ol","li","pre","blockquote","table","figure","hr","section","article","main","header","footer"]);
@@ -26,6 +27,10 @@ const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!is
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
 const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
+// Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
+const taskRoleAttributes:ReadonlySet<string>=new Set(["role","aria-checked"]);
+// Docs lays a checklist item's paragraph out beside its checkbox image; the native task item draws the box.
+const checklistLayoutProperties:ReadonlySet<string>=new Set(["display","vertical-align"]);
 // Word for the web flat-list metadata that structural conversion consumes.
 const flatListAttributes:ReadonlySet<string>=new Set(["data-aria-level","data-aria-posinset","data-listid","aria-setsize"]);
 const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Øüvqnl]$/;
@@ -93,6 +98,14 @@ function wordMarker(raw:string):{numbers:number[];styles:(number|undefined)[];ex
 export class HtmlConversion {
   #css=new WeakMap<HtmlElement,Map<string,string>>();#blockDescendant=new WeakMap<HtmlElement,boolean>();#word=new WeakMap<HtmlElement,FlatItem|null>();
   #markers=new WeakSet<HtmlElement>();#checkboxes=new WeakSet<HtmlElement>();
+  /** Leading `☐`/`☑`/`☒` task markers: text node → length of the glyph prefix the item text drops. */
+  #glyphs=new WeakMap<HtmlNode,number>();
+  /** Notion page-DOM to-do blocks' parts, and their further text leaves (converted as paragraphs of the task body). */
+  #notionTodoParts=new WeakMap<HtmlElement,NotionTodoParts>();#notionLeaves=new WeakSet<HtmlElement>();
+  /** Task lists converted from Notion's one-block-per-list `ul.to-do-list`, so adjacent ones join. */
+  #notionTaskLists=new WeakSet<Element>();
+  /** Docs checklist paragraphs whose `display`/`vertical-align` only place them beside the checkbox image. */
+  #checklistLayout=new WeakSet<HtmlElement>();
   /** Ancestor lists of the list being converted; a bullet marker survives only as its depth's default. */
   #listDepth=0;
   #preservedEnd=new WeakSet<Text>();#detailsDepth=0;
@@ -147,10 +160,10 @@ export class HtmlConversion {
     if(this.#anchors.has(node))interpreted=new Set([...(interpreted??[]),"name"]);
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
     const css=this.css(node),consumed=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
-    const listStyle=this.#listStyleConsumed.has(node);
+    const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),source=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
-    const state=styleFor(source,parent,this.b,consumed||listStyle?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type"))):css);
+    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy);
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
@@ -190,10 +203,14 @@ export class HtmlConversion {
   }
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
+    // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
+    if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;
     // Structural ARIA that only restates the list/paragraph structure being imported.
+    // GitHub link hovercard metadata and Notion's per-run `data-token-index` describe nothing the content keeps.
+    if(githubLinkMetadata(node,name)||name==="data-token-index"&&node.tagName==="span")return true;
     return name==="role"&&structuralRoles.has(value.trim().toLowerCase())||name==="aria-level"&&node.tagName==="li";
   }
   /** Bookmark-capable owners only: the bookmark name of an `<a href="#…">` fragment in the native grammar. */
@@ -263,10 +280,11 @@ export class HtmlConversion {
     const output:Node[]=[];
     const walk=(items:readonly HtmlNode[],parent:StyleState)=>{
       for(const node of items){
-        if(!isElement(node)){if(node.nodeName==="#text")this.#inlineText(output,plainText(node),parent);continue;}
+        if(!isElement(node)){if(node.nodeName==="#text")this.#inlineText(output,plainText(node).slice(this.#glyphs.get(node)??0),parent);continue;}
         if(!this.#safe(node)||this.#markers.has(node)||this.#checkboxes.has(node)||this.#paragraphMark(node)||node===this.interchangeNewline||this.#noteContainers.has(node))continue;
         // Opt-in footnote extension: a reference marker attaches its note to the preceding grapheme.
         const noteRef=this.#noteRef(node);if(noteRef!==undefined){this.#attachNote(output,noteRef);continue;}
+        // A due date, reminder or assignee inside a task item keeps its text but not its meaning.
         // V4: Word's `<br clear=all style='page-break-before:always'>` splits the paragraph at a page break.
         if(node.tagName==="br"&&this.#breakCarrier(node)){this.style(node,parent);output.push(this.#pageBreak(false));continue;}
         // Opt-in ruby extension: each base/`<rt>` pair becomes base text carrying the annotation.
@@ -340,7 +358,16 @@ export class HtmlConversion {
     for(let i=0;i<nodes.length;i++){
       const node=nodes[i]!;
       if(!isElement(node)){pending.push(node);continue;}
-      if(this.#noteContainers.has(node))continue;
+      if(this.#noteContainers.has(node)||this.#checkboxes.has(node))continue;
+      // Notion page DOM: consecutive to-do blocks with checkbox evidence are one task list. Every other
+      // Notion block (and a to-do without a checkbox or text leaf) converts as ordinary markup.
+      if(this.#notionTodo(node)){
+        flush();const run=[node];
+        for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}if(!isElement(n)||!this.#notionTodo(n))break;run.push(n);i=j;}
+        output.push(element(this.b,"task-list",run.map(block=>this.#notionTask(block,state,insideTable))));continue;
+      }
+      // A further text leaf of a Notion to-do: its text, as a paragraph of the task's body.
+      if(this.#notionLeaves.has(node)){flush();output.push(...this.prose(node.childNodes,state));continue;}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
@@ -358,10 +385,18 @@ export class HtmlConversion {
       flush();if(!this.#safe(node))continue;
       // V4: forced breaks declared on a content block become page breaks around its output.
       const breaks=this.#blockBreaks(node),mark=output.length;
-      const next=this.style(node,state),tag=node.tagName;
+      const tag=node.tagName,next=tag==="ul"||tag==="ol"?this.#listStyle(node,state):this.style(node,state);
       if(containers.has(tag))output.push(...this.flow(node.childNodes,next,insideTable));
       else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);}
-      else if(tag==="ul"||tag==="ol")output.push(...this.#list(node,next,insideTable));
+      else if(tag==="ul"||tag==="ol"){
+        const lists=this.#list(node,next,insideTable),previous=output.at(-1),first=lists[0];
+        // Notion writes each to-do block as its own `<ul class="to-do-list">`; with nothing between them
+        // (whitespace aside), adjacent ones are one task list.
+        const notion=tag==="ul"&&classTokens(node).includes("to-do-list");
+        if(notion&&first?.type==="breditor/task-list"&&previous&&this.#notionTaskLists.has(previous)){previous.children.push(...first.children);lists.shift();}
+        if(notion)for(const list of lists)if(list.type==="breditor/task-list")this.#notionTaskLists.add(list);
+        output.push(...lists);
+      }
       else if(tag==="blockquote"){const body=this.flow(node.childNodes,next,insideTable);output.push(element(this.b,"blockquote",body.length?body:[element(this.b,"paragraph")]));}
       else if(tag==="pre"){const anchors=this.#anchorCandidates(node),start=output.length;output.push(this.#code(node,next));this.#adoptAnchors(anchors,output,start);}
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
@@ -522,8 +557,38 @@ export class HtmlConversion {
     const props={...state.layout};if(language){if(/^[a-zA-Z0-9][a-zA-Z0-9+_.#-]{0,63}$/.test(language))props["breditor/language"]=language;else this.b.loss("unsupported-attribute");}
     return element(this.b,"code-block",runs,props);
   }
-  #checkbox(node:HtmlElement):HtmlElement|undefined {
-    for(const child of node.childNodes){if(!isElement(child)){if(plainText(child).trim())return undefined;continue;}if(child.tagName==="input"&&attribute(child,"type")?.toLowerCase()==="checkbox")return child;if(["p","span"].includes(child.tagName))return this.#checkbox(child);return undefined;}return undefined;
+  #listStyleType(node:HtmlElement):string|undefined{return this.css(node).get("list-style-type")?.trim().toLowerCase();}
+  /** Whether an item draws no marker of its own: its `list-style-type` (inherited from its list) is `none`. */
+  #markerNone(li:HtmlElement,listNone:boolean):boolean{const own=this.#listStyleType(li);return own===undefined?listNone:own==="none";}
+  /**
+   * Style a `<ul>`/`<ol>`. A checklist whose markers are suppressed (`list-style-type: none`) because each
+   * item draws its own checkbox consumes that declaration: the native task list draws the checkbox.
+   */
+  #listStyle(node:HtmlElement,state:StyleState):StyleState {
+    if(this.#listStyleType(node)==="none"){
+      const items=node.childNodes.filter((n):n is HtmlElement=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n));
+      if(items.length&&items.every(li=>taskMarker(li,this.#markerNone(li,true))!==undefined))this.#listStyleConsumed.add(node);
+    }
+    return this.style(node,state);
+  }
+  #notionParts(node:HtmlElement):NotionTodoParts{let parts=this.#notionTodoParts.get(node);if(!parts){parts=notionTodoParts(node);this.#notionTodoParts.set(node,parts);}return parts;}
+  /** A Notion page-DOM to-do block that converts as a task: visible, with checkbox evidence and a text leaf. */
+  #notionTodo(node:HtmlNode):boolean {
+    if(!isElement(node)||!notionTodoBlock(node)||this.#hidden(node))return false;
+    const parts=this.#notionParts(node);return parts.checked!==undefined&&parts.leaf!==undefined;
+  }
+  /**
+   * One Notion page-DOM to-do block: its first text leaf is the task's text; everything else that is not editor
+   * chrome (further leaves, child blocks, images, tables, stray text) follows in document order and converts as
+   * ordinary content, with that content's usual notices. Only chrome (empty layout wrappers, the checkbox) is dropped.
+   */
+  #notionTask(node:HtmlElement,state:StyleState,insideTable:boolean):Element {
+    const parts=this.#notionParts(node);
+    for(const n of parts.rest)if(isElement(n)&&notionLeaf(n))this.#notionLeaves.add(n);
+    const body=this.prose(parts.leaf!.childNodes,state);
+    this.#listDepth++;try{body.push(...this.flow(parts.rest,state,insideTable));}finally{this.#listDepth--;}
+    if(!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
+    return element(this.b,"task-item",body,{"breditor/checked":parts.checked===true});
   }
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
@@ -537,7 +602,7 @@ export class HtmlConversion {
   }
   #list(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
     const ordered=node.tagName==="ol",numbering=ordered&&this.capabilities.listNumbering?this.#numbering(node):undefined,step=numbering?.reversed?-1:1;
-    const rawStart=attribute(node,"start");
+    const rawStart=attribute(node,"start"),listNone=this.#listStyleType(node)==="none";
     // HTML counts a reversed list without `start` down from its item count; V4 stores that start explicitly.
     const items=node.childNodes.filter(n=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n)).length;
     const output:Element[]=[];let current:Element|undefined,ordinal=Number(rawStart??(numbering?.reversed?Math.max(items,1):1));
@@ -565,20 +630,28 @@ export class HtmlConversion {
       // Google Docs and Cocoa HTML Writer (Notes/TextEdit/Pages) place a nested list directly in its
       // parent list after the item it belongs to; HTML renders it there, so it nests into that item.
       if((child.tagName==="ul"||child.tagName==="ol")&&!this.#hidden(child)){
-        const nested=this.#list(child,this.style(child,state),insideTable),owner=current?.children.at(-1) as Element|undefined;
+        const nested=this.#list(child,this.#listStyle(child,state),insideTable),owner=current?.children.at(-1) as Element|undefined;
         if(owner)owner.children.push(...nested);
         else{this.b.loss("block-structure");current=element(this.b,ordered?"ordered-list":"bullet-list",[],ordered?listProps():{});output.push(current);current.children.push(element(this.b,"list-item",[element(this.b,"paragraph"),...nested]));ordinal+=step;}
         continue;
       }
       if(child.tagName!=="li"||this.#hidden(child))fail("unsupported-content");
-      const checkbox=this.#checkbox(child),task=checkbox!==undefined;if(checkbox)this.#checkboxes.add(checkbox);
+      const marker=taskMarker(child,this.#markerNone(child,listNone)),task=marker!==undefined;
+      if(marker){
+        for(const consumed of marker.consumed)this.#checkboxes.add(consumed);
+        if(marker.glyph)this.#glyphs.set(marker.glyph.node,marker.glyph.length);
+        if(marker.source==="docs-role")for(const n of child.childNodes)if(isElement(n)&&n.tagName==="p"&&attribute(n,"role")?.trim().toLowerCase()==="presentation")this.#checklistLayout.add(n);
+        // The item's own suppressed marker is the checkbox's place, not a list style.
+        if(this.#listStyleType(child)==="none")this.#listStyleConsumed.add(child);
+      }
       const explicit=attribute(child,"value");if(ordered&&explicit!==undefined){const n=Number(explicit);if(!Number.isSafeInteger(n)||n<1||n>1_000_000_000)fail("unsupported-content");if(n!==ordinal){current=undefined;ordinal=n;this.b.loss("list-numbering");}}
       const kind=task?"task-list":ordered?"ordered-list":"bullet-list";
       if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():{});output.push(current);}
       if(task&&ordered)this.b.loss("list-numbering");
-      const body=this.flow(child.childNodes,this.style(child,state),insideTable);
+      const body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);
       if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
-      current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":attribute(checkbox!,"checked")!==undefined}:{}));ordinal+=step;
+      if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
+      current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:{}));ordinal+=step;
     }
     }finally{this.#listDepth--;}
     if(!output.length)this.b.loss("block-structure");return output;

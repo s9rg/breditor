@@ -12,6 +12,10 @@ use breditor_collaboration::{
         selection::{Selection, TextPoint},
     },
 };
+use breditor_core::rich_content::{
+    RichSearchEquivalence, RichSearchError, RichSearchMode, RichSearchQuery, RichSearchReplacement,
+    RichSearchReplacementMode,
+};
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -189,5 +193,77 @@ fn an_over_bound_note_is_refused_atomically() -> Result {
     );
     assert_eq!(a.document_json(), before);
     assert_eq!(a.undo_count(), 0);
+    Ok(())
+}
+
+/// "not" + "e"[n1] + " note": the first "note" ends on the anchor, the second is plain.
+fn annotated(p: &SharedRichProfile) -> Result<RichReplica> {
+    let content = json!([{"kind":"text","text":"not","formats":[]},{"kind":"text","text":"e","formats":[note("n1","A note")]},{"kind":"text","text":" note","formats":[]}]);
+    Ok(p.create(&source(p, &content), "101".into())?)
+}
+fn canonical(pattern: &str) -> Result<RichSearchQuery> {
+    Ok(RichSearchQuery::try_new(pattern, RichSearchMode::Literal, false, false)?
+        .with_equivalence(RichSearchEquivalence::Canonical)?)
+}
+
+#[test]
+fn shared_search_finds_but_never_replaces_a_footnote_anchor_and_replays_as_recorded() -> Result {
+    let p = SharedRichProfile::from_standard_configuration_json_v4(&config(true))?;
+    let mut a = annotated(&p)?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    a.enable_search_history_guarded(&a.observe()?)?;
+    let found = a.find_text_guarded(&a.observe()?, &canonical("NOTE")?)?;
+    assert_eq!(found.results().matches().len(), 2);
+    let memo = RichSearchReplacement::try_new("memo", RichSearchReplacementMode::Literal)?;
+    let before = a.document_json().to_owned();
+    let refused = a.replace_search_one_guarded(&a.observe()?, &found, 0, &memo);
+    assert!(matches!(
+        refused,
+        Err(breditor_collaboration::Error::Search(RichSearchError::Protected))
+    ));
+    assert_eq!(a.document_json(), before);
+    assert_eq!(a.undo_count(), 0);
+    assert!(a.replace_search_all_guarded(&a.observe()?, &found, &memo)?);
+    let replaced = json!([
+        {"kind":"text","text":"not","formats":[]},
+        {"kind":"text","text":"e","formats":[note("n1","A note")]},
+        {"kind":"text","text":" memo","formats":[]}
+    ]);
+    assert_eq!(runs(&a)?, replaced);
+    assert_eq!(a.undo_count(), 1);
+    // The stored search entry replays exactly as recorded, keeping the note.
+    let mut restored = p.restore_search("room", &a.search_checkpoint()?)?;
+    assert_eq!(restored.document_json(), a.document_json());
+    for redo in [false, true] {
+        assert_eq!(
+            if redo { a.redo()? } else { a.undo()? },
+            if redo { restored.redo()? } else { restored.undo()? }
+        );
+        assert_eq!(restored.document_json(), a.document_json());
+        assert_eq!(restored.search_checkpoint()?, a.search_checkpoint()?);
+    }
+    assert_eq!(runs(&restored)?, replaced);
+    sync(&mut a, &mut b)?;
+    assert_eq!(runs(&b)?, replaced);
+    Ok(())
+}
+
+#[test]
+fn shared_change_case_keeps_a_footnote_anchor_and_its_note() -> Result {
+    let p = SharedRichProfile::from_standard_configuration_json_v4(&config(true))?;
+    let mut a = annotated(&p)?;
+    let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
+    let point = |offset| TextPoint { block: "p".into(), offset, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange { anchor: point(0), focus: point(9) }))?;
+    assert!(a.change_selection_case_json_guarded(&a.observe()?, r#"{"change":"upper"}"#)?);
+    let upper = json!([
+        {"kind":"text","text":"NOT","formats":[]},
+        {"kind":"text","text":"E","formats":[note("n1","A note")]},
+        {"kind":"text","text":" NOTE","formats":[]}
+    ]);
+    assert_eq!(runs(&a)?, upper);
+    assert_eq!(a.undo_count(), 1);
+    sync(&mut a, &mut b)?;
+    assert_eq!(runs(&b)?, upper);
     Ok(())
 }

@@ -527,12 +527,13 @@ refused by native admission. Remove the link first.
 
 ### URL policy (shared with inline links)
 
-The policy is the inline link policy `safeLinkV1` (`breditor-inline/link`):
+The policy is the one shared link URL policy `safeLinkV1` (see
+[`LINK_URL_POLICY.md`](LINK_URL_POLICY.md)), also used by `breditor-inline/link`:
 HTTP or HTTPS only (no `mailto:`, `javascript:`, `data:` or relative URLs), no
 credentials, no raw whitespace, controls or backslashes, at most 2,048 UTF-8
-bytes, WHATWG canonical spelling. Image links add **canonical storage**: the
-stored value must already be its own WHATWG serialization, and Rust enforces a
-closed fixed-point subset of it (`rich_content/image_link.rs`,
+bytes, WHATWG canonical spelling inside a closed fixed-point subset. Image links
+add **canonical storage**: the stored value must already be its own canonical
+serialization, which Rust enforces natively (`rich_content/safe_link_href.rs`,
 `RichImageHref::try_new`):
 
 ```text
@@ -546,21 +547,24 @@ query     = *(pchar / "/" / "?") except "'"
 fragment  = *(pchar / "/" / "?")
 ```
 
-IPv6 hosts, raw `"<>`^{}|` and similar characters (which a browser keeps or
-escapes differently) are outside the subset and rejected rather than repaired.
-Internationalized hosts use their `xn--` spelling; punycode validity itself is
-checked by the browser canonicalizer at input boundaries, and a value the
-renderer cannot canonicalize renders without a link.
+IPv6 hosts and raw `"<>`^{}|` characters are outside the subset. Native
+admission rejects them rather than repairing them. At input boundaries the
+canonicalizer percent-encodes `|`, `^`, `[`, `]`, backticks and braces after the
+authority, and an IPv6 host is still rejected. Internationalized hosts use their
+`xn--` spelling; a Unicode host is rejected, not converted. Document admission of
+a stored target is frozen and does not check punycode. New input (the
+canonicalizer, typed autolink) additionally requires each `xn--` label to be
+real punycode. A stored target that fails only that check loads but renders
+without a link (see [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md#two-admission-levels)).
 
-Every input boundary canonicalizes with the unchanged `safeLinkV1` canonicalizer
-first and then requires the subset: `canonicalImageLinkHrefV1` /
-`isImageLinkHrefV1` / `imageLinkRenderAttributesV1`
-(`@breditor/browser/presentation`, reusing `resolveInlineFormatRenderAttributes`
-with a `safeLinkV1` policy), `canonicalImageLinkHref` in
-`@breditor/experimental-rich-content`, and an identical copy of the subset check
-in `@breditor/interchange` (a test compares the copies byte for byte). The same
-accept/reject table runs in Rust, the browser package and interchange, and the
-browser test checks that every admitted value is its own `new URL(value).href`.
+Every input boundary canonicalizes with the shared `safeLinkV1` module
+(`packages/breditor-browser/src/safe_link_href.ts`), which requires the subset:
+`canonicalImageLinkHrefV1` / `isImageLinkHrefV1` / `imageLinkRenderAttributesV1`
+(`@breditor/browser/presentation`), `canonicalImageLinkHref` in
+`@breditor/experimental-rich-content`, and a byte-identical copy of the module in
+`@breditor/interchange`. One shared case table
+(`rich_content/safe_link_href_v1_cases.json`) runs in Rust and against every
+TypeScript consumer path.
 
 The optional typed autolink rule (`autolink-v1`, any profile with the standard
 link format; see [`RICH_INPUT_RULES.md`](RICH_INPUT_RULES.md#optional-autolink-autolink-v1))
@@ -1284,6 +1288,12 @@ owners).
   flow.
 - **HTML import, V1–V3 owners:** unchanged: `<caption>` content becomes flow
   before the table with one `block-structure` notice.
+- **Placement:** V4 stores no caption side and shows every caption below the
+  rows. `caption-side: bottom` on the caption or the table is exact; any other
+  declared side reports `unsupported-style`. DOCX import takes a `Caption`
+  paragraph before a table, or directly after one without a caption when only text or nothing follows. See
+  [RICH_TABLES.md](RICH_TABLES.md#caption-placement) for the full mapping and
+  the V5 design.
 - **HTML export:** `<table><caption><p style="white-space:pre-wrap">…</p></caption><colgroup>…`;
   V4 HTML round trips exactly. A hidden captioned table exports its caption as a
   paragraph (`table-geometry`).

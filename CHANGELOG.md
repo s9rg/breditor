@@ -25,6 +25,160 @@ its durable formats and Wasm transport.
   `ToolbarLayoutGroupDeclaration`, `ToolbarLayoutState`. See
   [docs/TOOLBAR.md](docs/TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
 
+- **Select All** results are now a documented, tested contract
+  (docs/SELECT_ALL.md). Select All followed by Delete leaves exactly one empty
+  paragraph, typing or pasting leaves one paragraph with the new text, Bold
+  formats every text run and keeps atoms (a document with code refuses rather
+  than skipping it), and block layout reaches every text block. Full keyboard
+  ranges (Shift+Ctrl+Home or Shift+Ctrl+End) give identical results in both
+  directions. Each edit is one Undo step that restores the exact document and
+  selection. Local and shared Rust matrices and a Chromium/Firefox/WebKit spec
+  cover documents with nested lists, captioned tables, images, mentions,
+  footnotes, rules, page breaks and code.
+
+- **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
+  store a caption side: the caption is always the table's last child and the
+  table admits no presentation field, so every V4 caption stays below the rows
+  and there is no placement control. The V5 design (`breditor/caption-side`, a
+  command, a menu control and interchange) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#caption-placement). Interchange
+  changes for V4 owners:
+  - HTML import no longer reports `unsupported-style` for `caption-side: bottom`
+    on a `<table>` (it is inherited by the caption and matches Breditor's
+    layout); any other side on the table now reports it, as on the caption.
+  - DOCX import keeps a `Caption`-style paragraph directly after a table that has
+    no caption as that table's caption, instead of a separate paragraph, when it
+    ends its container or a paragraph with text follows it. A caption before a
+    table, or between two tables, still belongs to the next table; one followed by
+    an image, a page break or an empty paragraph stays a paragraph. Back-to-back
+    tables captioned below still give each caption to the next table.
+  - DOCX export keeps a captioned image's paragraph even when the image has no
+    bytes and no alternative text, so its caption is not read as the caption of
+    a table before it.
+
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
+- Shared `move_block` now enforces the list/task-item **lead-line rule** that the
+  local `moveBlock` already enforces: a live move that would leave a list or task item
+  without a leading paragraph or heading is refused with nothing published. Every
+  `move_block` refusal is now a typed `MoveBlockError` (`unknown_block`, `cyclic`,
+  `invalid_target`, `item_lead`, `grammar`) instead of an untyped contract violation, and
+  the shared block drag handle reports it as `onReject({reason: "native", native})`. Each
+  step of a batch is admitted on its own, as in the local command group. Remote merges
+  and journal replay are not re-judged: concurrent valid moves that together strip an
+  item converge on its projected fallback lead paragraph. No format change. See
+  [docs/SHARED_BLOCK_DRAG.md](docs/SHARED_BLOCK_DRAG.md#native-admission).
+
+- Rich **find and replace** gains opt-in Unicode-aware literal matching
+  (`RichSearchEquivalence::Canonical`, query JSON `"unicode":"canonical"`, search
+  panel `initialQuery.unicode`): canonical (NFD) equivalence, full Unicode case
+  folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
+  always cover whole grapheme clusters. The default stays exact. A documented
+  hidden/non-editable content policy is now enforced: footnote anchors are found
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
+  [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
+- **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
+  only horizontal alignment can be stored: it is the existing `block-align` on a
+  cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
+  field or Control/Command+Shift+L/E/R/J aligns every selected cell (merged source
+  bodies included) in one Undo step, locally and in shared rooms. V4 cells admit no
+  other field, so vertical alignment and a cell fill need a V5. The V5 design
+  (closed fields and a named, dark-mode-aware palette) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#cell-alignment-and-fill). Interchange
+  changes:
+  - HTML import reports cell `vertical-align`/`valign` other than `top` and cell,
+    row or table `background-color`/`bgcolor` with a new `table-cell-style` notice.
+    A CSS fill is still approximated as a text highlight and now reports
+    `table-cell-style` instead of `style-approximation`. A legacy `bgcolor` is
+    still dropped, now reported as `table-cell-style` instead of
+    `unsupported-attribute`. `vertical-align:super`
+    or `sub` on a cell no longer turns the whole cell into superscript or subscript
+    text, and `vertical-align:top`/`valign="top"` is no longer reported, because
+    Breditor lays cells out top-aligned.
+  - HTML export repeats a cell's uniform center, justify, left or right alignment
+    as `text-align` on the `<td>`/`<th>`.
+  - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
+  - The editor's notice catalog and its five locales gain the new code.
+- Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
+  The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
+  mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
+  admits link URLs, with a byte-identical copy in `@breditor/interchange`. It
+  serves live rendering, the link editor, Breditor clipboard HTML, static
+  rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
+  autolink. A shared case table runs against every one of those paths. It
+  covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Stored V4 document
+  admission and shared replay are unchanged. Behavior changes for new input,
+  rendering and export:
+  - Inline links canonicalize into the native subset. Raw `|`, `^`, `[`, `]`,
+    backticks and braces after the host are percent-encoded, so a link such as
+    `?var-x=a|b` still works as `?var-x=a%7Cb`. IPv6 hosts render as inert
+    anchors and are dropped on export.
+  - The link editor stores the canonical target (`HTTPS://Example.COM` →
+    `https://example.com/`), and its error message names what it rejects.
+  - New `xn--` labels must be valid punycode for a real non-ASCII label.
+    Stored ones that are not still load, but render as inert links and are
+    dropped on export with an `unsafe-link` notice.
+  - Markdown import no longer converts Unicode hosts to punycode, so Unicode
+    hosts are rejected everywhere. CommonMark percent-encoding of destinations
+    is kept.
+
+  See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
+
+- Add an **input-rule matrix** that covers every input rule: `markdown-v1`,
+  `autolink-v1`, every `typography-v1` rule and `emoji-shortcode-v1`. It is
+  driven from the rule registries, so a new rule cannot skip it. It proves three
+  things. Rules stay off during IME composition, including the committed text,
+  which never converts later. A peer's edits never trigger a local rule. One
+  Undo restores the literal typed text. It runs as Rust local and two-writer
+  contract tests and as Chromium Playwright specs with real CDP IME composition,
+  locally and on two shared writers. The matrix found no violations, so rule
+  behavior is unchanged. The policy is now documented in `docs/RICH_INPUT_RULES.md`:
+  only a plainly typed local trigger converts, and Backspace right after a
+  conversion is ordinary editing, not an undo of the rule.
+
+- **Task items pasted from GitHub, Notion and Google Docs** (`@breditor/interchange`)
+  now become native task items with their checked state, nesting, text and
+  inline formatting. Recognized: GitHub's `task-list-item` checkbox inputs
+  (with drag handles and hovercard data on issue and mention links ignored),
+  Notion's `to-do-list` blocks (adjacent blocks join into one list, children
+  nest through `div.indented`) and its rendered page DOM (`notion-to_do-block`
+  with a checkbox; other Notion blocks convert as before, and a to-do keeps all
+  of its non-chrome content), Google Docs' `role="checkbox"` checklist items
+  with checkbox images or no list marker, and `☐`/`☑`/`☒` glyphs that stand in
+  for the marker of a `list-style-type: none` item. A `☐` in an ordinary
+  bulleted list, a form checkbox elsewhere in the text and ARIA checkboxes
+  outside list items or on ordinary bulleted items stay as they were. A strike
+  covering the whole leading paragraph of a checked Docs (box image), Notion or
+  glyph item is treated as checked-state presentation and dropped. No new notice
+  code: dates and mentions keep their text and report as they do elsewhere.
+  Markdown export of a task item whose first block needs HTML (styled
+  paragraphs, headings) now puts the checkbox inside that block, so it
+  re-imports into Breditor as the same task instead of an empty one (GitHub may
+  not render that HTML form as a task).
+  See [Task items from GitHub, Notion and Google Docs](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,
@@ -53,6 +207,7 @@ its durable formats and Wasm transport.
   **nothing to insert** (every element hidden or removed, such as
   `<style>body{display:none}</style>`) or **exceeded an import size limit**,
   instead of reporting every failure as "conversion was rejected".
+
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower

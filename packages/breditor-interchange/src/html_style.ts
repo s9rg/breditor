@@ -3,6 +3,7 @@ import {Budget,boundedBytes} from "./budget.js";
 import {attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
 import {safeUrl} from "./safe_url.js";
+import {admitValue,cssColor,cssFontNames,cssPixels,matchFont,type InterchangeValuePolicy} from "./value_policy.js";
 export interface StyleState {formats:Map<string,Literal>;layout:Record<string,unknown>;whiteSpace:"normal"|"pre"|"pre-line"}
 export const initialStyle=():StyleState=>({formats:new Map(),layout:{},whiteSpace:"normal"});
 const freeTags:Readonly<Record<string,string>>={b:"strong",strong:"strong",i:"italic",em:"italic",u:"underline",s:"strike",strike:"strike",del:"strike",code:"code",sub:"subscript",sup:"superscript"};
@@ -94,10 +95,48 @@ export function declarations(node:HtmlElement,b:Budget,important?:Set<string>):M
   for(const [key,value]of values)if(value.important)important?.add(key);
   return new Map([...values].map(([key,v])=>[key,v.value]));
 }
+/**
+ * Table structure. Rich V4 tables have no cell vertical alignment or fill (docs/RICH_TABLES.md): on these
+ * elements `vertical-align`/`valign` describe the cell box, never a sub/superscript run, and anything but
+ * `top` (how Breditor lays cells out) reports `table-cell-style`. A CSS cell/row/table background keeps the
+ * established approximation, a text highlight over the cell's runs, and reports `table-cell-style` too. The
+ * legacy `bgcolor` attribute is reported and dropped: layout tables in email and newsletter HTML set it on
+ * every table, and a highlight on every run would paint boxes (for example white ones in dark mode).
+ */
+export const tableStructure:ReadonlySet<string>=new Set(["table","thead","tbody","tfoot","tr","td","th"]);
+const cellVerticalAlign:ReadonlySet<string>=new Set(["top","middle","bottom","baseline"]);
 const olListStyles:ReadonlySet<string>=new Set(["lower-alpha","lower-latin","upper-alpha","upper-latin","lower-roman","upper-roman"]);
 const align:Readonly<Record<string,number>>={start:1,center:2,end:3,justify:4,left:5,right:6};
 const direction:Readonly<Record<string,number>>={ltr:1,rtl:2,auto:3};
-export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>):StyleState {
+const fontPresets:Readonly<Record<string,number>>={"monospace":4,"courier new":4,courier:4,"system-ui":1,"-apple-system":1,blinkmacsystemfont:1,"sans-serif":2,arial:2,helvetica:2,calibri:2,serif:3,"times new roman":3,times:3,georgia:3};
+/**
+ * The policy path of `color`, `background-color`, `font-size` and `font-family` (docs/FONT_AND_COLOR_POLICY.md).
+ * Malformed values and disallowed syntaxes report `unsupported-style`; the policy then keeps, adjusts
+ * (`style-approximation`) or rejects (`unsupported-style`) each candidate. Returns the literal to set, or null.
+ */
+function policyStyle(policy:InterchangeValuePolicy,name:string,value:string,b:Budget):{format:string;properties:Record<string,number>}|null {
+  const loss=(code:"style-approximation"|"unsupported-style")=>b.loss(code);
+  if(name==="color"||name==="background-color"){
+    const channel=name==="color"?"text":"background",parsed=cssColor(value);
+    if(!parsed||!parsed.opaque||!policy.colorSyntaxes(channel).includes(parsed.syntax)){loss("unsupported-style");return null;}
+    const rgb=admitValue(policy,name==="color"?"text-color":"background-color",parsed.rgb,loss);
+    return rgb===null?null:{format:name==="color"?"text-color":"background-color",properties:{"breditor-inline/rgb24":rgb}};
+  }
+  if(name==="font-size"){
+    const pixels=cssPixels(value);if(pixels===null){loss("unsupported-style");return null;}
+    const rounded=Math.round(Math.min(pixels,1e9));
+    const size=admitValue(policy,"text-size",rounded,loss);if(size===null)return null;
+    if(size===rounded&&rounded!==pixels)loss("style-approximation");
+    return {format:"text-size",properties:{"breditor-inline/pixels":size}};
+  }
+  const names=cssFontNames(value);if(names===null){loss("unsupported-style");return null;}
+  const matched=matchFont(policy,names),fallback=names.map(n=>fontPresets[n.toLowerCase()]).find(v=>typeof v==="number");
+  const candidate=matched?.family??fallback;if(candidate===undefined){loss("unsupported-style");return null;}
+  const family=admitValue(policy,"font-family",candidate,loss);if(family===null)return null;
+  if(family===candidate&&!matched?.first)loss("style-approximation");
+  return {format:"font-family",properties:{"breditor-inline/family":family}};
+}
+export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>,policy?:InterchangeValuePolicy):StyleState {
   const state:StyleState={formats:new Map(parent.formats),layout:{...parent.layout},whiteSpace:parent.whiteSpace};
   const set=(name:string,properties:Record<string,unknown>={})=>{const f=format(name,properties);state.formats.set(f.type,f);};
   const remove=(name:string)=>state.formats.delete(format(name).type);
@@ -110,7 +149,12 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   const initial=freeTags[node.tagName];if(typeof initial==="string")set(initial);
   // Scripts are mutually exclusive: the innermost `<sub>`/`<sup>` (or vertical-align) wins.
   if(node.tagName==="sub")remove("superscript");else if(node.tagName==="sup")remove("subscript");
-  if(node.tagName==="mark")set("background-color",{"breditor-inline/rgb24":0xffff00});
+  if(node.tagName==="mark"){
+    // The default highlight is yellow; under a host value policy it is admitted like any other color, unless
+    // the mark's own background-color declaration (admitted below) replaces it anyway.
+    if(!policy)set("background-color",{"breditor-inline/rgb24":0xffff00});
+    else if(!css.has("background-color")||css.get("background-color")!.trim().toLowerCase()==="transparent"){const rgb=admitValue(policy,"background-color",0xffff00,code=>b.loss(code));if(rgb!==null)set("background-color",{"breditor-inline/rgb24":rgb});}
+  }
   if(node.tagName==="a"){
     const target=attribute(node,"target")?.toLowerCase(),newWindow=target==="_blank",rel=(attribute(node,"rel")??"").toLowerCase().split(/\s+/).filter(Boolean);
     if(target!==undefined&&!['_blank','_self'].includes(target)||rel.some(v=>!['noopener','noreferrer'].includes(v))||rel.includes("noreferrer")&&!newWindow)b.loss("unsupported-attribute");
@@ -122,6 +166,13 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   const rawAlign=attribute(node,"align"),rawDir=attribute(node,"dir")?.trim().toLowerCase();
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}
   if(rawDir){if(typeof direction[rawDir]==="number")state.layout["breditor/block-direction"]=direction[rawDir];else b.loss("unsupported-attribute");}
+  const table=tableStructure.has(node.tagName);
+  if(table){
+    // Presentational hints lose to any CSS for the same property.
+    const valign=attribute(node,"valign")?.trim().toLowerCase(),bgcolor=attribute(node,"bgcolor")?.trim();
+    if(valign!==undefined&&!css.has("vertical-align")){if(!cellVerticalAlign.has(valign))b.loss("unsupported-attribute");else if(valign!=="top")b.loss("table-cell-style");}
+    if(bgcolor!==undefined&&!css.has("background-color"))b.loss(rgb(bgcolor)===null?"unsupported-attribute":"table-cell-style");
+  }
   const centered=node.tagName==="center";
   if(centered)state.layout["breditor/block-align"]=align["center"]!;
   let decorationLoss=false;
@@ -131,7 +182,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Font longhands override the element's intrinsic emphasis and weight.
       if(name==="font-weight"&&!parent.formats.has("breditor/strong"))remove("strong");
       if(name==="font-style"&&!parent.formats.has("breditor-inline/italic"))remove("italic");
-      if(name==="vertical-align")script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
+      if(name==="vertical-align"&&!table)script(parent.formats.has("breditor-inline/superscript")?"super":parent.formats.has("breditor-inline/subscript")?"sub":"baseline");
       if(centered&&name==="text-align"){
         const inherited=parent.layout["breditor/block-align"];
         if(inherited===undefined)delete state.layout["breditor/block-align"];
@@ -139,11 +190,19 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       }
       continue;
     }
+    if(policy&&["color","background-color","font-size","font-family"].includes(name)){
+      // Transparent paints nothing; an inherited highlight still shows through, so keep it.
+      if(name==="background-color"&&value==="transparent")continue;
+      const literal=policyStyle(policy,name,value,b);
+      if(literal){set(literal.format,literal.properties);if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}
+      continue;
+    }
     switch(name){
       case "font-weight":if(value==="bold"||value==="bolder"||/^([6-9]00|1000)$/.test(value))set("strong");else if(value==="normal"||/^[1-5]00$/.test(value))remove("strong");else b.loss("unsupported-style");break;
       // Initial/no-op values Office and Docs write on every run are not presentation loss.
       case "font-variant":case "font-stretch":if(value!=="normal")b.loss("unsupported-style");break;
       case "vertical-align":
+        if(table){if(value!=="top")b.loss("table-cell-style");break;}
         // `initial`/`unset` compute to `baseline` (vertical-align is not inherited).
         if(!script(value==="initial"||value==="unset"?"baseline":value))b.loss("unsupported-style");break;
       case "list-style-type":
@@ -166,7 +225,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
         break;
       }
       // Transparent paints nothing; an inherited highlight still shows through, so keep it.
-      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
+      case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&table)b.loss("table-cell-style");else if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
       case "font-size":{
         const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):NaN;
         if(pixels>=8&&pixels<=96){if(!Number.isInteger(pixels))b.loss("style-approximation");set("text-size",{"breditor-inline/pixels":Math.round(pixels)});}else b.loss("unsupported-style");break;
@@ -186,7 +245,8 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       case "mso-list":break;
       case "width":if(!["table","colgroup","col","td","th","img"].includes(node.tagName))b.loss("unsupported-style");break;
       case "height":if(node.tagName!=="img")b.loss("unsupported-style");break;
-      case "caption-side":if(node.tagName!=="caption"||value!=="bottom")b.loss("unsupported-style");break;
+      // V4 lays every table caption out below the rows: `bottom` (inherited from the table, too) is exact.
+      case "caption-side":if(!["caption","table"].includes(node.tagName)||value!=="bottom")b.loss("unsupported-style");break;
       default:b.loss("unsupported-style");
     }
   }

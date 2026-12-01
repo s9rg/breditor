@@ -205,6 +205,11 @@ are not task commands. Each accepted operation is one local history group and
 retains exact future Undo/Redo after checkpoint recovery. These are local V2
 contracts, not shared conflict rules or native input/accessibility qualification.
 
+Pasted checklists from GitHub, Notion and Google Docs arrive as task lists with
+their checked state and nesting through the HTML interchange adapter, which also
+writes `- [ ]`/`- [x]` Markdown and checkbox HTML back out; see
+[Task items from GitHub, Notion and Google Docs](RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
+
 ## Hard breaks in the existing language
 
 Local `RichLocalSession::insert_hard_break` and shared
@@ -431,6 +436,12 @@ independent browser contexts, offline changes, server restart, presence and
 image-byte transfer. Its controlled ingestion barrier reproduces the old remote
 publication race without relying on timing. The bounded-hold unit tests retain
 local-staleness rejection and release after ingestion failure.
+
+[Block contracts](BLOCK_CONTRACTS.md) summarize the quote, code and rule
+edge-key mapping, the code-language grammar and lifecycle, and the shared
+conflict outcomes. That includes the known limitation for blocks a peer
+creates inside a quote while it is being unwrapped. The pinning suites are
+`rich_block_contracts.rs` (core) and `block_contracts.rs` (collaboration).
 
 `node scripts/check-editor-browser.mjs` builds fresh installed archives and runs
 every discovered SDK spec once per engine in separate editing/network processes,

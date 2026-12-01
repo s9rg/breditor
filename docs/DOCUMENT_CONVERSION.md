@@ -379,7 +379,7 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | Column break, section break in a paragraph, headers/footers, multiple columns | not imported | `page-layout` |
 | Table (`w:tbl`) | `breditor/table`: `w:tblGrid` widths (twips ÷ 15, 32–4,096 px), `w:gridSpan`, `w:vMerge` restart/continue and legacy `w:hMerge` as merges, leading `w:tblHeader` rows as header cells | missing or clamped widths, `gridBefore`/`gridAfter`, ragged rows, unmatched or non-empty continued merges (content appended to the merged cell) → `table-geometry`; header rows after body rows → `style-approximation`; `w:tblCaption` → `unsupported-attribute` |
 | Table inside a table cell, at any depth | its cells' blocks in row-major order inside the outer cell | `nested-table`, once per flattened table |
-| `Caption` paragraph after an image / before a table (V4) | the image's caption / the table's caption | — |
+| `Caption` paragraph after an image / before a table, or (V4) directly after a table that has no caption when it ends its container or a paragraph with text follows | the image's caption / the table's caption (a caption between two tables, or before an image, page break or empty paragraph, is not taken by the previous table; V4 shows every table caption below the rows, see [RICH_TABLES.md](RICH_TABLES.md#caption-placement)) | — |
 | Inline or anchored DrawingML picture, VML `v:imagedata` | `breditor/image` with the host binding. The alt text comes from `descr`, then `title`. The size comes from `wp:extent` (EMU ÷ 9,525) or the VML style. Decorative pictures (`adec:decorative`) are kept, and an enclosing link or `a:hlinkClick` becomes the image link (V4). A paragraph with text and an image is split. | anchored → `style-approximation`; no alt text → "Image", `image-alt`; out-of-range size → `image-size`; split → `block-structure`; unsafe/internal image link or non-V4 owner → `unsafe-link` |
 | Missing media part, external (`r:link`) image, host returned `undefined`, no `image` callback | the alt text as text | `image-reference` |
 | Embedded EMF/WMF/SVG/TIFF/WebP and other formats | the alt text as text, no host call | `image-format` |
@@ -392,15 +392,23 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | Tracked revisions | per `trackedChanges` | `tracked-change` |
 | Comments / footnotes and endnotes | removed | `comment` / `note` |
 
+With `importDocx(owner, bytes, {valuePolicy})` the run colors, highlights/shading, sizes and fonts
+above are further admitted by the host's font/size/color policy: adjusted values report
+`style-approximation`, rejected ones `unsupported-style`. See [`FONT_AND_COLOR_POLICY.md`](FONT_AND_COLOR_POLICY.md).
+
 ### Losses
 
 The loss codes are the DOCX writer's vocabulary (`unsupported-element`,
 `unsupported-attribute`, `unsupported-style`, `style-approximation`,
 `unsafe-link`, `image-reference`, `image-format`, `block-structure`,
 `table-geometry`, `list-numbering`, `removed-content`) plus the interchange
-`image-alt` and `image-size`. Six import-only codes cover content that exists
+`image-alt` and `image-size`. Seven import-only codes cover content that exists
 only in a Word source: `tracked-change`, `comment`, `note`, `field`,
-`page-layout` and `nested-table`. As for export, losses are aggregated as
+`page-layout`, `nested-table` and `table-cell-style` (a cell `w:vAlign` other than
+`top`, or a `w:shd` fill other than `auto` or, on a cell that imports as a header
+cell, the export's own `F2F2F2` header shade: rich V4 cells have neither, see
+[RICH_TABLES.md](RICH_TABLES.md#cell-alignment-and-fill)). `table-cell-style` is
+also an HTML import code (cell `vertical-align`/`valign` and fills). As for export, losses are aggregated as
 `{code, count, effect:"loss"}` records sorted by code, and no source text, URL,
 part name or asset identifier is echoed.
 

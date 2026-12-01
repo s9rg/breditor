@@ -1,0 +1,1791 @@
+{
+ "format": "breditor/standard-inline-value-policy-fixtures",
+ "formatVersion": 1,
+ "policies": {
+  "narrow": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "sans",
+      "label": "Inter",
+      "stack": [
+       "Inter",
+       "Helvetica Neue",
+       "Arial",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Source Serif",
+      "stack": [
+       "Source Serif 4",
+       "Georgia",
+       "serif"
+      ]
+     },
+     {
+      "preset": "mono",
+      "label": "Code",
+      "stack": [
+       "JetBrains Mono",
+       "ui-monospace",
+       "monospace"
+      ]
+     }
+    ],
+    "unlisted": "default"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 10,
+    "maximum": 40,
+    "step": 2,
+    "outOfRange": "clamp"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Ink",
+       "color": "#1F2933"
+      },
+      {
+       "label": "Red",
+       "color": "#d92d20"
+      },
+      {
+       "label": "Blue",
+       "color": "#175cd3"
+      }
+     ],
+     "offPalette": "nearest"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Yellow",
+       "color": "#fef08a"
+      },
+      {
+       "label": "Green",
+       "color": "#bbf7d0"
+      }
+     ],
+     "offPalette": "reject"
+    }
+   }
+  },
+  "strict": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "system",
+      "label": "System",
+      "stack": [
+       "system-ui",
+       "sans-serif"
+      ]
+     }
+    ],
+    "unlisted": "reject"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 12,
+    "maximum": 24,
+    "step": 4,
+    "outOfRange": "reject"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   }
+  },
+  "schema": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "system",
+      "label": "System",
+      "stack": [
+       "system-ui",
+       "-apple-system",
+       "BlinkMacSystemFont",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "sans",
+      "label": "Sans serif",
+      "stack": [
+       "Arial",
+       "Helvetica",
+       "Calibri",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Serif",
+      "stack": [
+       "Georgia",
+       "Times New Roman",
+       "Times",
+       "serif"
+      ]
+     },
+     {
+      "preset": "mono",
+      "label": "Monospace",
+      "stack": [
+       "ui-monospace",
+       "Courier New",
+       "Courier",
+       "monospace"
+      ]
+     }
+    ],
+    "unlisted": "reject"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 8,
+    "maximum": 96,
+    "step": 1,
+    "outOfRange": "reject"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   }
+  }
+ },
+ "canonical": {
+  "narrow": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "sans",
+      "label": "Inter",
+      "stack": [
+       "Inter",
+       "Helvetica Neue",
+       "Arial",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Source Serif",
+      "stack": [
+       "Source Serif 4",
+       "Georgia",
+       "serif"
+      ]
+     },
+     {
+      "preset": "mono",
+      "label": "Code",
+      "stack": [
+       "JetBrains Mono",
+       "ui-monospace",
+       "monospace"
+      ]
+     }
+    ],
+    "unlisted": "default"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 10,
+    "maximum": 40,
+    "step": 2,
+    "outOfRange": "clamp"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Ink",
+       "color": "#1f2933"
+      },
+      {
+       "label": "Red",
+       "color": "#d92d20"
+      },
+      {
+       "label": "Blue",
+       "color": "#175cd3"
+      }
+     ],
+     "offPalette": "nearest"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Yellow",
+       "color": "#fef08a"
+      },
+      {
+       "label": "Green",
+       "color": "#bbf7d0"
+      }
+     ],
+     "offPalette": "reject"
+    }
+   }
+  },
+  "strict": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "system",
+      "label": "System",
+      "stack": [
+       "system-ui",
+       "sans-serif"
+      ]
+     }
+    ],
+    "unlisted": "reject"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 12,
+    "maximum": 24,
+    "step": 4,
+    "outOfRange": "reject"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   }
+  },
+  "schema": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "system",
+      "label": "System",
+      "stack": [
+       "system-ui",
+       "-apple-system",
+       "BlinkMacSystemFont",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "sans",
+      "label": "Sans serif",
+      "stack": [
+       "Arial",
+       "Helvetica",
+       "Calibri",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Serif",
+      "stack": [
+       "Georgia",
+       "Times New Roman",
+       "Times",
+       "serif"
+      ]
+     },
+     {
+      "preset": "mono",
+      "label": "Monospace",
+      "stack": [
+       "ui-monospace",
+       "Courier New",
+       "Courier",
+       "monospace"
+      ]
+     }
+    ],
+    "unlisted": "reject"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 8,
+    "maximum": 96,
+    "step": 1,
+    "outOfRange": "reject"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "free"
+    }
+   }
+  }
+ },
+ "invalid": [
+  {
+   "name": "not-json",
+   "inputText": "{",
+   "error": "shape"
+  },
+  {
+   "name": "array-root",
+   "input": [],
+   "error": "shape"
+  },
+  {
+   "name": "unknown-top-key",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "theme"
+     ],
+     "value": "dark"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "missing-text-size",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize"
+     ],
+     "delete": true
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "wrong-format",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "format"
+     ],
+     "value": "breditor/standard-inline-values"
+    }
+   ],
+   "error": "format"
+  },
+  {
+   "name": "future-version",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "formatVersion"
+     ],
+     "value": 2
+    }
+   ],
+   "error": "format"
+  },
+  {
+   "name": "string-version",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "formatVersion"
+     ],
+     "value": "1"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "no-families",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families"
+     ],
+     "value": []
+    }
+   ],
+   "error": "font-families"
+  },
+  {
+   "name": "duplicate-preset",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      1,
+      "preset"
+     ],
+     "value": "sans"
+    }
+   ],
+   "error": "font-families"
+  },
+  {
+   "name": "unknown-preset",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "preset"
+     ],
+     "value": "cursive"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "unlisted-clamp",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "unlisted"
+     ],
+     "value": "clamp"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "empty-label",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": ""
+    }
+   ],
+   "error": "label"
+  },
+  {
+   "name": "blank-label",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": "   "
+    }
+   ],
+   "error": "label"
+  },
+  {
+   "name": "control-label",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": "In\nter"
+    }
+   ],
+   "error": "label"
+  },
+  {
+   "name": "long-label",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ],
+   "error": "label"
+  },
+  {
+   "name": "empty-stack",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": []
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-without-generic",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "Inter",
+      "Arial"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-wrong-generic",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "Inter",
+      "serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-css-injection",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "Inter;color:red",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-quoted-name",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "\"Inter\"",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-expression",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "expression(alert(1))",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-var",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "var(--x)",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-duplicate",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "Arial",
+      "arial",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-too-long",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-number",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      1,
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "name-conflict",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      1,
+      "stack"
+     ],
+     "value": [
+      "Source Serif 4",
+      "ARIAL",
+      "serif"
+     ]
+    }
+   ],
+   "error": "font-name-conflict"
+  },
+  {
+   "name": "size-unit-pt",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "unit"
+     ],
+     "value": "pt"
+    }
+   ],
+   "error": "text-size-range"
+  },
+  {
+   "name": "size-below-schema",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "minimum"
+     ],
+     "value": 6
+    }
+   ],
+   "error": "text-size-range"
+  },
+  {
+   "name": "size-above-schema",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "maximum"
+     ],
+     "value": 1000000000
+    }
+   ],
+   "error": "text-size-range"
+  },
+  {
+   "name": "size-inverted",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "minimum"
+     ],
+     "value": 50
+    }
+   ],
+   "error": "text-size-range"
+  },
+  {
+   "name": "size-fraction",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "minimum"
+     ],
+     "value": 10.5
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "size-step-zero",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "step"
+     ],
+     "value": 0
+    }
+   ],
+   "error": "text-size-step"
+  },
+  {
+   "name": "size-step-uneven",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "step"
+     ],
+     "value": 4
+    }
+   ],
+   "error": "text-size-step"
+  },
+  {
+   "name": "size-out-of-range-nearest",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textSize",
+      "outOfRange"
+     ],
+     "value": "nearest"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "syntaxes-empty",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "syntaxes"
+     ],
+     "value": []
+    }
+   ],
+   "error": "color-syntaxes"
+  },
+  {
+   "name": "syntaxes-unordered",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "syntaxes"
+     ],
+     "value": [
+      "rgb",
+      "hex"
+     ]
+    }
+   ],
+   "error": "color-syntaxes"
+  },
+  {
+   "name": "syntaxes-duplicate",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "syntaxes"
+     ],
+     "value": [
+      "hex",
+      "hex"
+     ]
+    }
+   ],
+   "error": "color-syntaxes"
+  },
+  {
+   "name": "syntaxes-unknown",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "syntaxes"
+     ],
+     "value": [
+      "cmyk"
+     ]
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "palette-empty",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries"
+     ],
+     "value": []
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-short-hex",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries",
+      0,
+      "color"
+     ],
+     "value": "#fff"
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-named",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries",
+      0,
+      "color"
+     ],
+     "value": "red"
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-rgb-function",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries",
+      0,
+      "color"
+     ],
+     "value": "rgb(0,0,0)"
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-alpha",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries",
+      0,
+      "color"
+     ],
+     "value": "#1f2933ff"
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-duplicate",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries",
+      1,
+      "color"
+     ],
+     "value": "#1f2933"
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-too-long",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries"
+     ],
+     "value": [
+      {
+       "label": "c0",
+       "color": "#000000"
+      },
+      {
+       "label": "c1",
+       "color": "#000001"
+      },
+      {
+       "label": "c2",
+       "color": "#000002"
+      },
+      {
+       "label": "c3",
+       "color": "#000003"
+      },
+      {
+       "label": "c4",
+       "color": "#000004"
+      },
+      {
+       "label": "c5",
+       "color": "#000005"
+      },
+      {
+       "label": "c6",
+       "color": "#000006"
+      },
+      {
+       "label": "c7",
+       "color": "#000007"
+      },
+      {
+       "label": "c8",
+       "color": "#000008"
+      },
+      {
+       "label": "c9",
+       "color": "#000009"
+      },
+      {
+       "label": "c10",
+       "color": "#00000a"
+      },
+      {
+       "label": "c11",
+       "color": "#00000b"
+      },
+      {
+       "label": "c12",
+       "color": "#00000c"
+      },
+      {
+       "label": "c13",
+       "color": "#00000d"
+      },
+      {
+       "label": "c14",
+       "color": "#00000e"
+      },
+      {
+       "label": "c15",
+       "color": "#00000f"
+      },
+      {
+       "label": "c16",
+       "color": "#000010"
+      },
+      {
+       "label": "c17",
+       "color": "#000011"
+      },
+      {
+       "label": "c18",
+       "color": "#000012"
+      },
+      {
+       "label": "c19",
+       "color": "#000013"
+      },
+      {
+       "label": "c20",
+       "color": "#000014"
+      },
+      {
+       "label": "c21",
+       "color": "#000015"
+      },
+      {
+       "label": "c22",
+       "color": "#000016"
+      },
+      {
+       "label": "c23",
+       "color": "#000017"
+      },
+      {
+       "label": "c24",
+       "color": "#000018"
+      },
+      {
+       "label": "c25",
+       "color": "#000019"
+      },
+      {
+       "label": "c26",
+       "color": "#00001a"
+      },
+      {
+       "label": "c27",
+       "color": "#00001b"
+      },
+      {
+       "label": "c28",
+       "color": "#00001c"
+      },
+      {
+       "label": "c29",
+       "color": "#00001d"
+      },
+      {
+       "label": "c30",
+       "color": "#00001e"
+      },
+      {
+       "label": "c31",
+       "color": "#00001f"
+      },
+      {
+       "label": "c32",
+       "color": "#000020"
+      }
+     ]
+    }
+   ],
+   "error": "color-palette"
+  },
+  {
+   "name": "palette-off-clamp",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "offPalette"
+     ],
+     "value": "clamp"
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "values-unknown-kind",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values"
+     ],
+     "value": {
+      "kind": "theme"
+     }
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "free-with-entries",
+   "base": "strict",
+   "patch": [
+    {
+     "path": [
+      "textColor",
+      "values",
+      "entries"
+     ],
+     "value": []
+    }
+   ],
+   "error": "shape"
+  },
+  {
+   "name": "size-minimum-float-token",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": 10.0, \"maximum\": 40, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "shape"
+  },
+  {
+   "name": "version-float-token",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1.0, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": 10, \"maximum\": 40, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "shape"
+  },
+  {
+   "name": "version-exponent-token",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1e0, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": 10, \"maximum\": 40, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "shape"
+  },
+  {
+   "name": "size-maximum-beyond-safe-integer",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": 10, \"maximum\": 9007199254740993, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "text-size-range"
+  },
+  {
+   "name": "size-maximum-beyond-i64",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": 10, \"maximum\": 9223372036854775808, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "shape"
+  },
+  {
+   "name": "size-minimum-below-i64",
+   "inputText": "{\"format\": \"breditor/standard-inline-value-policy\", \"formatVersion\": 1, \"fontFamily\": {\"families\": [{\"preset\": \"sans\", \"label\": \"Inter\", \"stack\": [\"Inter\", \"Helvetica Neue\", \"Arial\", \"sans-serif\"]}, {\"preset\": \"serif\", \"label\": \"Source Serif\", \"stack\": [\"Source Serif 4\", \"Georgia\", \"serif\"]}, {\"preset\": \"mono\", \"label\": \"Code\", \"stack\": [\"JetBrains Mono\", \"ui-monospace\", \"monospace\"]}], \"unlisted\": \"default\"}, \"textSize\": {\"unit\": \"px\", \"minimum\": -9223372036854775809, \"maximum\": 40, \"step\": 2, \"outOfRange\": \"clamp\"}, \"textColor\": {\"syntaxes\": [\"hex\", \"rgb\", \"hsl\", \"named\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Ink\", \"color\": \"#1F2933\"}, {\"label\": \"Red\", \"color\": \"#d92d20\"}, {\"label\": \"Blue\", \"color\": \"#175cd3\"}], \"offPalette\": \"nearest\"}}, \"backgroundColor\": {\"syntaxes\": [\"hex\", \"rgb\"], \"values\": {\"kind\": \"palette\", \"entries\": [{\"label\": \"Yellow\", \"color\": \"#fef08a\"}, {\"label\": \"Green\", \"color\": \"#bbf7d0\"}], \"offPalette\": \"reject\"}}}",
+   "error": "shape"
+  },
+  {
+   "name": "label-bom-only",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": "﻿"
+    }
+   ],
+   "error": null
+  },
+  {
+   "name": "label-nbsp-only",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": " 　"
+    }
+   ],
+   "error": "label"
+  },
+  {
+   "name": "label-next-line",
+   "base": "narrow",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "label"
+     ],
+     "value": "Inter"
+    }
+   ],
+   "error": "label"
+  }
+ ],
+ "admissions": [
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 12,
+   "result": {
+    "kind": "kept",
+    "value": 12
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 11,
+   "result": {
+    "kind": "adjusted",
+    "value": 12
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 13,
+   "result": {
+    "kind": "adjusted",
+    "value": 14
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 9,
+   "result": {
+    "kind": "adjusted",
+    "value": 10
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 1000000000,
+   "result": {
+    "kind": "adjusted",
+    "value": 40
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": -5,
+   "result": {
+    "kind": "adjusted",
+    "value": 10
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-size",
+   "value": 40,
+   "result": {
+    "kind": "kept",
+    "value": 40
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 13,
+   "result": {
+    "kind": "adjusted",
+    "value": 12
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 14,
+   "result": {
+    "kind": "adjusted",
+    "value": 16
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 23,
+   "result": {
+    "kind": "adjusted",
+    "value": 24
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 25,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 11,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-size",
+   "value": 24,
+   "result": {
+    "kind": "kept",
+    "value": 24
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": 2042163,
+   "result": {
+    "kind": "kept",
+    "value": 2042163
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": 16711680,
+   "result": {
+    "kind": "adjusted",
+    "value": 14232864
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": 0,
+   "result": {
+    "kind": "adjusted",
+    "value": 2042163
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": 255,
+   "result": {
+    "kind": "adjusted",
+    "value": 1531091
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": -1,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "text-color",
+   "value": 16777216,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "background-color",
+   "value": 16707722,
+   "result": {
+    "kind": "kept",
+    "value": 16707722
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "background-color",
+   "value": 16776960,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "text-color",
+   "value": 1193046,
+   "result": {
+    "kind": "kept",
+    "value": 1193046
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "background-color",
+   "value": 16776960,
+   "result": {
+    "kind": "kept",
+    "value": 16776960
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "font-family",
+   "value": 2,
+   "result": {
+    "kind": "kept",
+    "value": 2
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "font-family",
+   "value": 1,
+   "result": {
+    "kind": "adjusted",
+    "value": 2
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "font-family",
+   "value": 5,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "narrow",
+   "kind": "font-family",
+   "value": 0,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "font-family",
+   "value": 2,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "strict",
+   "kind": "font-family",
+   "value": 1,
+   "result": {
+    "kind": "kept",
+    "value": 1
+   }
+  },
+  {
+   "policy": "schema",
+   "kind": "text-size",
+   "value": 8,
+   "result": {
+    "kind": "kept",
+    "value": 8
+   }
+  },
+  {
+   "policy": "schema",
+   "kind": "text-size",
+   "value": 97,
+   "result": {
+    "kind": "rejected"
+   }
+  },
+  {
+   "policy": "schema",
+   "kind": "font-family",
+   "value": 4,
+   "result": {
+    "kind": "kept",
+    "value": 4
+   }
+  }
+ ],
+ "fontMatches": [
+  {
+   "policy": "narrow",
+   "names": [
+    "Inter",
+    "sans-serif"
+   ],
+   "result": {
+    "preset": "sans",
+    "first": true
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "Comic Sans MS",
+    "Georgia",
+    "serif"
+   ],
+   "result": {
+    "preset": "serif",
+    "first": false
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "Times New Roman"
+   ],
+   "result": null
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "monospace"
+   ],
+   "result": {
+    "preset": "mono",
+    "first": true
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "system-ui",
+    "sans-serif"
+   ],
+   "result": {
+    "preset": "sans",
+    "first": false
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "ARIAL"
+   ],
+   "result": {
+    "preset": "sans",
+    "first": true
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [
+    "  jetbrains mono  "
+   ],
+   "result": {
+    "preset": "mono",
+    "first": true
+   }
+  },
+  {
+   "policy": "narrow",
+   "names": [],
+   "result": null
+  },
+  {
+   "policy": "strict",
+   "names": [
+    "sans-serif"
+   ],
+   "result": null
+  },
+  {
+   "policy": "strict",
+   "names": [
+    "system-ui"
+   ],
+   "result": {
+    "preset": "system",
+    "first": true
+   }
+  },
+  {
+   "policy": "schema",
+   "names": [
+    "-apple-system",
+    "Roboto"
+   ],
+   "result": {
+    "preset": "system",
+    "first": true
+   }
+  },
+  {
+   "policy": "schema",
+   "names": [
+    "Calibri"
+   ],
+   "result": {
+    "preset": "sans",
+    "first": true
+   }
+  }
+ ]
+}

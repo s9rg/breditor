@@ -117,6 +117,11 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
   md.validateLink=()=>true;
+  // ... keeping CommonMark's percent-encoding of destinations, but never markdown-it's Unicode-host →
+  // punycode conversion: a destination whose authority has a non-ASCII character reaches the policy
+  // unchanged, so a Unicode host is rejected here as on every other path (docs/LINK_URL_POLICY.md).
+  const normalizeLink=md.normalizeLink.bind(md);
+  md.normalizeLink=url=>/^(?:[A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^/?#]*[^\x00-\x7f]/u.test(url)?url:normalizeLink(url);
   const seen=new WeakSet<object>();let count=0;
   const observe=(token:Token)=>{if(!seen.has(token)){seen.add(token);if(++count>limits.markdownTokens)failLimit("markdownTokens");}return token;};
   const Block=md.block.State,Inline=md.inline.State;
@@ -352,7 +357,24 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       const ordered=n.type==="breditor/ordered-list",start=ordered?Number(property(n,"start")):1,bullet=flip?"*":"-";if(start+n.children.length>999999999)return fallback();
       // CommonMark has only ascending decimal markers: letter, roman or reversed V4 lists keep exact HTML.
       if(ordered&&(property(n,"list-reversed")!==undefined||property(n,"list-style")!==undefined&&property(n,"list-style")!==1))return fallback();
-      return n.children.map((item,i)=>{if(item.kind!=="element")fail("native-admission");const marker=ordered?`${start+i}${flip?")":"."} `:n.type==="breditor/task-list"?`${bullet} [${property(item,"checked")===true?"x":" "}] `:`${bullet} `,indent=ordered?marker.length:2,lines=sequence(item.children,depth+1).split("\n");return `${marker}${lines[0]}${lines.slice(1).map(line=>`\n${line?" ".repeat(indent):""}${line}`).join("")}`;}).join("\n");
+      return n.children.map((item,i)=>{
+        if(item.kind!=="element")fail("native-admission");
+        const checked=property(item,"checked")===true,head=item.children[0],task=n.type==="breditor/task-list";
+        // `- [x] ## Title` is a paragraph in CommonMark: a heading-led task item keeps its heading as HTML.
+        let body:string;
+        if(task&&head?.kind==="element"&&head.type==="breditor/heading"){
+          b.loss("markdown-feature");const out=html.blocks([head],depth+1);if(contents)recordFallbackHeadings(head,out,githubHeadings);
+          body=[htmlBlock(out),...(item.children.length>1?[sequence(item.children.slice(1),depth+1)]:[])].join("\n\n");
+        }else body=sequence(item.children,depth+1);
+        const lines=body.split("\n");
+        let marker=ordered?`${start+i}${flip?")":"."} `:task?`${bullet} [${checked?"x":" "}] `:`${bullet} `;
+        // A task item whose leading block needs HTML: `- [x] <p …>` would re-import as an empty task paragraph
+        // followed by that block, so the checkbox moves into the block (`- <p …><input …>`), where import finds it.
+        const open=task?/^<(?:p|h[1-6])(?=[\t\n\f\r >])[^>]*>/.exec(lines[0]!):null;
+        if(open){lines[0]=`${open[0]}<input type="checkbox" disabled${checked?" checked":""}>${lines[0]!.slice(open[0].length)}`;marker=`${bullet} `;}
+        const indent=ordered?marker.length:2;
+        return `${marker}${lines[0]}${lines.slice(1).map(line=>`\n${line?" ".repeat(indent):""}${line}`).join("")}`;
+      }).join("\n");
     }
     if(n.type==="breditor/table"){
       // GFM tables have no caption: a V4 captioned table keeps exact HTML (`markdown-feature`).
@@ -371,7 +393,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       const alt=property(n,"alt-text");
       if(n.children.length||Object.keys(n.properties).some(k=>!imageKeys.has(k))||typeof alt!=="string"||property(n,"decorative")!==(alt==="")||alt!==""&&!alt.trim())return fallback();
       const src=new HtmlExport(new Budget(),options).imageUrl(n);if(!src)return fallback();
-      const link=imageLink(n),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
+      const link=imageLink(n,b),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
       return imageRoundTrips(markdown,src,alt,link?.href)?markdown:fallback();
     }
     return fallback();
