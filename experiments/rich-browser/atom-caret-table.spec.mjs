@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import {directionAndWrapSuite,mountAtoms,at,blocks,errors,caret,node,press,focusAt,caretRootIndex,caretOffset} from "./atom-caret-support.mjs";
+import {directionAndWrapSuite,settle,mountAtoms,at,blocks,errors,caret,node,press,focusAt,caretRootIndex,caretOffset} from "./atom-caret-support.mjs";
 // Real keyboard caret reachability around a table over the actual Rust/Wasm V4 owner
 // (docs/RICH_FLOW_NAVIGATION.md, "Arrow keys and atoms"). A table is a whole-node flow stop for
 // logical navigation, but adjacent arrows enter its cells; leaving its first/last cell where no
@@ -53,7 +53,7 @@ test("table: as the first and last block, leaving the edge cell selects the tabl
  await focusAt(page,caret("x-r1b-p",5));
  await page.keyboard.press("ArrowRight");
  expect([await caretRootIndex(page),await caretOffset(page)]).toEqual([2,"0"]);
- await page.keyboard.press("ArrowUp");
+ await page.keyboard.press("ArrowUp");await settle(page);
  expect(await at(page)).toBe("x-r1b-p:5");
  expect(await errors(page)).toEqual([]);
 });
@@ -112,7 +112,7 @@ test("table: Shift+Enter beside a table is a soft break; typing replaces a selec
 test("table: deleting the last table and Select All + Delete always leave a caret, through Undo/Redo",async({page})=>{
  await mountAtoms(page,["table:x"]);
  await focusAt(page,caret("x-r1a-p",0));
- await page.keyboard.press("ArrowUp");
+ await page.keyboard.press("ArrowUp");await settle(page);
  expect(await at(page)).toBe("node:x");
  await page.keyboard.press("Backspace");
  expect(await blocks(page)).toEqual(["p:"]);
