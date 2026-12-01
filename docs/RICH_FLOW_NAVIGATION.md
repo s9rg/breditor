@@ -15,38 +15,65 @@ around atoms are routed separately (next section).
 
 ## Arrow keys and atoms
 
-The V2+ stock DOM controller (`atom_arrow_navigation.ts`) also routes plain,
-unmodified arrow keys around atom blocks when the owner supports flow
-navigation. The atom kinds come from the schema's flow-atom set
-(`selected_flow_atom` in Rust, `selectedFlowAtom` in TypeScript): images,
+The V2+ stock DOM controllers route plain, unmodified arrow keys around atom
+blocks when the owner supports flow navigation. Both the local controller and
+the shared (collaborative) `SharedDomEditor` use the same planner
+(`atom_arrow_navigation.ts`). The atom kinds come from the schema's flow-atom
+set (`selected_flow_atom` in Rust, `selectedFlowAtom` in TypeScript): images,
 visible tables, horizontal rules and page breaks. There are no other atom block
 kinds today; mentions and footnote references are inline.
 
 Before this routing, every engine left a selected atom selected on every arrow
-key (a node selection has no DOM range for the browser to move, and the
-controller ignores `selectionchange` while a logical selection is shown).
-Native movement also skipped rules and page breaks, dropped the caret into an
-image caption, and moved inconsistently into and out of tables (Firefox moved
-ArrowRight from the end of a paragraph before a table to its start; Chromium
-moved it to offset one before a rule).
+key. A node selection has no DOM range for the browser to move, and the
+controllers ignore `selectionchange` while a logical selection is shown.
+Native movement also skipped rules and page breaks and dropped the caret into
+an image caption. It moved inconsistently into and out of tables: Firefox moved
+ArrowRight from the end of a paragraph before a table to its start, and
+Chromium moved it to offset one before a rule.
 
-- **A selected atom.** Left/Up run `navigateFlow` before and Right/Down run it
-  after. The result is the adjacent text edge or atom. At a document, cell or
-  caption edge Rust reports a boundary, the atom stays selected and the key's
-  default is still prevented.
-- **Text next to an image, rule or page break.** A collapsed caret at the text
-  edge (offset 0 for Left, the end for Right, the first or last rendered line
-  for Up/Down) selects the atom. Up/Down from the middle of an edge line first
-  moves the caret to the text edge, then runs `navigateFlow`. Rust plans the
-  destination; the controller only decides which keys to route. Image captions
-  stay reachable by pointer. From a caption, native movement leaves the image.
+- **Direction.** Up/Down are logical: Up moves before and Down moves after.
+  Left/Right follow the computed direction of the text block, so in a
+  right-to-left block (block layout "Right to left" or an inherited `dir`)
+  ArrowLeft moves after and ArrowRight moves before. A selected atom uses its
+  own computed direction, which comes from the host. Mixed bidirectional text
+  inside one block is judged by the block's direction, not by the visual order
+  of the characters at the caret.
+- **A selected atom.** The backward key runs `navigateFlow` before and the
+  forward key runs it after. The result is the adjacent text edge or atom. At a
+  document, cell or caption edge Rust reports a boundary, the atom stays
+  selected and the key's default is still prevented.
+- **Text next to an image, rule or page break.** A horizontal key at the
+  logical text edge selects the atom: offset 0 for the backward key, the end
+  for the forward key. Rust plans the destination; the controller only decides
+  which keys to route.
+- **Vertical keys are checked after the native move.** A collapsed DOM range
+  at a soft-wrap point reports the wrong line in every engine. Chromium and
+  WebKit report the end of line one as the last line, and Firefox reports the
+  start of line two as the first line. So the controller never measures lines.
+  For Up/Down next to an atom or table (and at table-caption boundaries) it
+  records the caret and lets the native move run. If the caret is still inside
+  the same text block and has moved, the move was between wrapped lines, and
+  the new caret is synchronized as usual. If the caret left the block or did
+  not move, the controller instead applies the plan: move to the text edge,
+  then `navigateFlow` (or enter the table). Until then `selectionchange` is not
+  synchronized, and a later key settles the pending check first. An engine
+  that first moves Down to the end of the last line (macOS) reaches the atom
+  on the next Down.
+- **Status announcement.** A routed key that selects an atom announces it in
+  the editor's status region: "Image selected: <alt text>" (or "Image
+  selected" for a decorative or unlabelled image), "Horizontal rule selected",
+  "Page break selected" or "Table selected". The strings are localized
+  (`atomSelected*` catalog keys).
+- **Image captions.** Captions stay reachable by pointer. From a caption,
+  native movement leaves the image.
 - **Tables.** A table holds the caret, so arrow keys from adjacent text enter
-  its first cell text (Right/Down) or last cell text (Left/Up). Leaving the
-  first or last cell text (Left/Up from the first row, Right/Down from the last
-  row) enters an adjacent table or selects an adjacent atom. With no stop beyond
-  the table, the whole table is selected. Captioned tables keep their
-  [caption boundaries](RICH_TABLES.md). Other movement inside a table stays
-  native.
+  its first cell text (forward) or last cell text (backward). Leaving the first
+  or last cell text enters an adjacent table, or reaches the stop beyond the
+  table through Rust (select the table, then `navigateFlow`). Leaving means
+  backward from the first cell or row, forward from the last cell or row, with
+  the same direction rules. With no stop beyond the table, the whole table is
+  selected. Captioned tables keep their [caption boundaries](RICH_TABLES.md).
+  Other movement inside a table stays native.
 - **No gap cursor.** No caret position exists between two atoms, or before or
   after an atom at the document edge. That place is reached by selecting the
   atom: Enter adds an empty paragraph after it and Shift+Enter adds one before
@@ -59,10 +86,14 @@ moved it to offset one before a rule).
   caret. A published state always has a selection that resolves against its
   document.
 
-Shift+arrow extension, Home/End, PageUp/PageDown and bidirectional visual order
-are not routed. Native contracts are in `rich_atom_caret_reachability.rs`.
-Browser specs (`experiments/rich-browser/atom-caret-<kind>.spec.mjs`, one per
-atom kind) use real keyboard input in Chromium, Firefox and WebKit.
+Shift+arrow extension, Home/End and PageUp/PageDown are not routed. Native
+contracts are in `rich_atom_caret_reachability.rs`; planner unit tests are in
+`tests/atom_arrow_navigation.test.ts`. Browser specs use real keyboard input in
+Chromium, Firefox and WebKit:
+`experiments/rich-browser/atom-caret-<kind>.spec.mjs` has one file per atom
+kind, with right-to-left and wrapped-line cases, and
+`experiments/shared-browser/atom-caret-shared.spec.mjs` covers the shared
+editor.
 
 ## Native movement contract
 

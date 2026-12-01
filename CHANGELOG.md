@@ -6,13 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
-- **Arrow keys around atom blocks** (`@breditor/experimental-rich-content`,
-  structural rich languages with flow navigation): plain arrow keys now move
-  out of a selected image, table, horizontal rule or page break. Before, every
-  engine left the atom selected. From adjacent text they select an image, rule
-  or page break instead of skipping it or entering an image caption. They enter
-  a table's first or last cell, and leave a table's edge cell into an adjacent
-  table or atom, or select the table when nothing lies beyond it. Native
+- **Arrow keys around atom blocks** (`@breditor/experimental-rich-content` and
+  the shared `@breditor/collaboration` DOM editor, structural rich languages
+  with flow navigation): plain arrow keys now move out of a selected image,
+  table, horizontal rule or page break. Before, every engine left the atom
+  selected. From adjacent text they select an image, rule or page break
+  instead of skipping it or entering an image caption, and the selected atom
+  is announced in the status region (localized). They enter a table's first or
+  last cell. From a table's edge cell they move to an adjacent table or atom,
+  or select the table when nothing lies beyond it. Left/Right follow the text
+  block's direction (mirrored in right-to-left blocks). Up/Down let the native
+  move run first and route only when the caret leaves its block, so wrapped
+  lines are never skipped. Table-caption Up/Down now use the same check. Native
   `navigateFlow` plans each move. There is still no gap cursor: Enter or
   Shift+Enter on a selected atom adds a paragraph after or before it. See
   `docs/RICH_FLOW_NAVIGATION.md`.

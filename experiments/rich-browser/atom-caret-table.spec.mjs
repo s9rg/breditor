@@ -1,5 +1,5 @@
 import {test,expect} from "@playwright/test";
-import {mountAtoms,at,blocks,errors,caret,node,press,focusAt,caretRootIndex,caretOffset} from "./atom-caret-support.mjs";
+import {directionAndWrapSuite,mountAtoms,at,blocks,errors,caret,node,press,focusAt,caretRootIndex,caretOffset} from "./atom-caret-support.mjs";
 // Real keyboard caret reachability around a table over the actual Rust/Wasm V4 owner
 // (docs/RICH_FLOW_NAVIGATION.md, "Arrow keys and atoms"). A table is a whole-node flow stop for
 // logical navigation, but adjacent arrows enter its cells; leaving its first/last cell where no
@@ -137,3 +137,5 @@ test("table: deleting the last table and Select All + Delete always leave a care
  expect(await blocks(page)).toEqual(["p:A"]);
  expect(await errors(page)).toEqual([]);
 });
+
+directionAndWrapSuite(test,"table","table",{after:"x-r1a-p:0",before:"x-r1b-p:5"});
