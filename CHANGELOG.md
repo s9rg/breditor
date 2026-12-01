@@ -13,6 +13,7 @@ its durable formats and Wasm transport.
   connected clients to resync, and write an `uncertain` terminal audit record
   (never a second one when the terminal record was already written). `failed`
   now always means nothing was applied.
+
 - Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
   caption boundaries are now read logically (ArrowLeft moves forward in an RTL
   block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
