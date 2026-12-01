@@ -85,14 +85,15 @@ export const LTR_SCRIPTS_V1: ReadonlySet<string> = new Set([
 ]);
 /**
  * Primary languages written right to left in every script they are commonly written in (CLDR default script
- * right to left, no left-to-right alternative in common use).
+ * right to left, no left-to-right alternative in common use). Rohingya (`rhg`) is not listed: its CLDR
+ * default script Hanifi Rohingya is right to left, but the Latin orthography is in common use too.
  */
 export const RTL_LANGUAGES_V1: ReadonlySet<string> = new Set([
   "aao", "abh", "abv", "acm", "acq", "acw", "acx", "acy", "adf", "ae", "aeb", "aec",
   "afb", "aii", "ajp", "apc", "apd", "ar", "arb", "arc", "arq", "ars", "ary", "arz",
   "auz", "avl", "ayh", "ayl", "ayn", "ayp", "azb", "bal", "bqi", "ckb", "dv", "fa",
   "glk", "hbo", "he", "iw", "ji", "jpr", "jrb", "khw", "lki", "lrc", "mzn", "nqo",
-  "ota", "pbu", "pes", "pnb", "prs", "ps", "rhg", "sam", "sdh", "shu", "skr", "smp",
+  "ota", "pbu", "pes", "pnb", "prs", "ps", "sam", "sdh", "shu", "skr", "smp",
   "ssh", "syr", "ur", "uzs", "yi",
 ]);
 /**
@@ -120,19 +121,24 @@ export const LTR_LANGUAGES_V1: ReadonlySet<string> = new Set([
   "to", "tpi", "tr", "ts", "tsn", "tt", "tw", "ty", "tyv", "udm", "uk", "ve", "vec", "vi",
   "vo", "wa", "wo", "wuu", "xh", "yo", "yue", "za", "zgh", "zh", "zu",
 ]);
-/** Languages written in scripts of both directions whose region settles the CLDR default script. */
+/**
+ * Regions that settle the script of a language written in scripts of both directions: the CLDR likely
+ * script for that language and region (`pa-PK` is `pa-Arab-PK`). Tajik (`tg-PK` is `tg-Arab-PK`) and Turkmen
+ * are left to right by default but written in Arabic script in these regions. CLDR has no `tk-AF`/`tk-IR`
+ * entry (it falls back to `tk-Latn`), but Turkmen in Afghanistan and Iran is written in Arabic script.
+ */
 export const REGION_DIRECTIONS_V1: ReadonlyMap<string, "ltr" | "rtl"> = new Map([
   ["az-AZ", "ltr"], ["az-IQ", "rtl"], ["az-IR", "rtl"], ["kk-CN", "rtl"], ["kk-KZ", "ltr"],
   ["ku-TR", "ltr"], ["ky-CN", "rtl"], ["ky-KG", "ltr"], ["pa-IN", "ltr"], ["pa-PK", "rtl"],
-  ["sd-IN", "ltr"], ["sd-PK", "rtl"], ["ug-CN", "rtl"], ["ug-KZ", "ltr"], ["uz-AF", "rtl"],
-  ["uz-UZ", "ltr"],
+  ["sd-IN", "ltr"], ["sd-PK", "rtl"], ["tg-PK", "rtl"], ["tk-AF", "rtl"], ["tk-IR", "rtl"],
+  ["ug-CN", "rtl"], ["ug-KZ", "ltr"], ["uz-AF", "rtl"], ["uz-UZ", "ltr"],
 ]);
 
 /**
  * The `dir` a canonical text-language tag renders with (docs/RICH_LANGUAGE_V4.md, "Inline direction"):
  * 1. a script subtag on `RTL_SCRIPTS_V1` is `rtl`, on `LTR_SCRIPTS_V1` is `ltr`, any other script is `auto`;
  *    the special codes (`Z…`, `Qaaa`–`Qabx`) say nothing and fall through;
- * 2. a language written in both directions whose region is on `REGION_DIRECTIONS_V1` takes that direction;
+ * 2. a language whose region is on `REGION_DIRECTIONS_V1` takes that direction (the region's script);
  * 3. a language on `RTL_LANGUAGES_V1` is `rtl`, on `LTR_LANGUAGES_V1` is `ltr`;
  * 4. anything else (`und`, a language written in both directions, an unlisted language) is `auto`.
  * Returns `null` for a value that is not a canonical tag.
