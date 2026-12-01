@@ -234,5 +234,5 @@ test("column groups retain declared spans and fallback widths without shifting s
   check([130],[cells("A")],0,[loss("table-geometry",1)]),
   check([240],[cells("A")]),
   check([240,160],[cells("A","B")]),
- ],refused:[{ok:false,error:"malformed-table",losses:[]},{ok:false,error:"resource-limit",losses:[]}],unchanged:true});
+ ],refused:[{ok:false,error:"malformed-table",losses:[]},{ok:false,error:"resource-limit",limit:"tableColumns",losses:[]}],unchanged:true});
 });
