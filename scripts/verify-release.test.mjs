@@ -19,7 +19,7 @@ test("the plan covers each release boundary in a safe build order", () => {
   const checks = releaseChecks({});
   assert.deepEqual(checks.map(({ id }) => id), [
     "gate-tests", "rust-format", "rust-lint", "rust-tests", "rust-docs",
-    "wasm-target-tests", "package-consumers", "typescript-tests", "diagnostics-tests", "rich-browser-build", "typescript-types",
+    "wasm-target-tests", "package-consumers", "rich-browser-build", "typescript-tests", "diagnostics-tests", "typescript-types",
     "browser-test-types", "demo-test-types", "wasm-abi",
     "demo-production", "production-size", "browser-matrix", "demo-matrix",
     "csp-test-types", "csp-runtimes", "csp-build", "csp-matrix",
