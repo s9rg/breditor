@@ -11,6 +11,7 @@ export {taskContext} from "./dist/browser/task_actions_v2.js";
 export * from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
 export {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
+export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export * from "./dist/browser/block_layout_presentation.js";
 export * from "./dist/browser/block_layout_controls.js";
 export * from "./dist/browser/block_layout_serialization.js";

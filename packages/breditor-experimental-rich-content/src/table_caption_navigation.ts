@@ -6,6 +6,7 @@
 import type {RichCommand} from "./core.js";
 import {id,property,text,type ElementNode,type RichPresentationModel} from "./model.js";
 import {tableCaptionOf} from "./table_caption.js";
+import {isRightToLeft} from "./atom_arrow_navigation.js";
 
 type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
 const caret=(block:string,offset:number,affinity:"before"|"after"="after"):RichCommand=>{const point={block,offset:String(offset),affinity};return {kind:"setSelection",selection:{kind:"text",anchor:point,focus:{...point}}};};
@@ -33,12 +34,15 @@ function lastRowBlock(element:HTMLTableElement,pick:"first"|"last"):HTMLElement|
  * - In the last text block of a last-row cell: Down (last line) enters the caption start; Right at
  *   the end of the last cell enters it too.
  * - In a block directly after a captioned table: Up (first line) / Left (start) go to the caption end.
+ * Left/Right are logical: in a right-to-left text block ArrowLeft moves forward and ArrowRight backward, the
+ * same mapping as atom navigation, so "Left"/"Right" above read as backward/forward there.
  */
-export function captionArrowCommands(surface:HTMLElement,model:RichPresentationModel,key:Key):RichCommand[]|null{
+export function captionArrowCommands(surface:HTMLElement,model:RichPresentationModel,visualKey:Key):RichCommand[]|null{
  const s=model.view.selection;
  if(s?.kind!=="text"||s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return null;
  const block=s.focus.block,offset=Number(s.focus.offset),node=model.nodes.get(block);if(!node)return null;
  const length=text(node).length,element=blocks(surface).find(candidate=>candidate.dataset["richText"]===block);if(!element)return null;
+ const key:Key=(visualKey==="ArrowLeft"||visualKey==="ArrowRight")&&isRightToLeft(element)?visualKey==="ArrowLeft"?"ArrowRight":"ArrowLeft":visualKey;
  const parent=model.parents.get(block);
  // 1. Inside a caption.
  if(parent?.type==="breditor/table"&&tableCaptionOf(parent)===node){
