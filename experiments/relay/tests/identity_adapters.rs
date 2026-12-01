@@ -13,11 +13,12 @@ use base64::{
 };
 use breditor_collab_feasibility::{review::ReviewPrincipalId, rich_replica::SharedRichProfile};
 use breditor_collab_relay::{
-    DocumentVersionAdmission, Role,
+    DocumentVersionAdmission, Role, Room,
+    assets::asset_id,
     server::{
         Authentication, CachedJwks, CachedJwksPolicy, DocumentServer, DocumentServerConfiguration,
         DocumentServerIdentity, IdentityError, OidcJwtAdapter, OidcJwtConfiguration,
-        RevocationList,
+        RasterWorkerMonitor, RevocationList,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -149,6 +150,13 @@ fn jwks(signers: &[&Signer]) -> String {
     json!({"keys":signers.iter().map(|s| s.jwk()).collect::<Vec<_>>()}).to_string()
 }
 async fn fixture(recheck: Duration) -> Result<Fixture> {
+    Ok(fixture_with_worker(recheck, None).await?.0)
+}
+
+async fn fixture_with_worker(
+    recheck: Duration,
+    worker: Option<PathBuf>,
+) -> Result<(Fixture, Option<RasterWorkerMonitor>)> {
     let directory = Directory::new()?;
     let a = Signer::rsa("rsa-a", include_str!("identity_fixtures/rsa-2048-a.pk8.b64"))?;
     let b = Signer::ec("ec-b")?;
@@ -174,20 +182,35 @@ async fn fixture(recheck: Duration) -> Result<Fixture> {
         "servicePrincipal":"service:documents","creators":["alice"],"administrators":["admin"],
         "injection":{"enabled":true,"injectors":["alice","bob","carol"]},
         "versions":{"restore":true},"limits":{"maxRooms":4,"maxRequestBytes":65536}});
-    let server = DocumentServer::open_with_identity(
-        &directory.0,
-        Authentication::origins_only([ORIGIN.to_owned()])?,
-        identity,
-        DocumentServerConfiguration::from_json(&config.to_string())?,
-        clock,
-    )?;
+    let origins = Authentication::origins_only([ORIGIN.to_owned()])?;
+    let config = DocumentServerConfiguration::from_json(&config.to_string())?;
+    let (server, monitor) = if let Some(worker) = worker {
+        drop(Room::create_language_v4(
+            &directory.0.join("loaded.log"),
+            &configuration(),
+            &document(&profile()?).to_string(),
+            "alice",
+        )?);
+        let (server, monitor) = DocumentServer::open_with_identity_and_isolated_assets(
+            &directory.0,
+            origins,
+            identity,
+            config,
+            clock,
+            worker,
+            true,
+        )?;
+        (server, Some(monitor))
+    } else {
+        (DocumentServer::open_with_identity(&directory.0, origins, identity, config, clock)?, None)
+    };
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let router = server.router();
     tokio::spawn(async move {
         let _ = axum::serve(listener, router).await;
     });
-    Ok(Fixture { directory, server, address, now, source, cache, revocations, a, b })
+    Ok((Fixture { directory, server, address, now, source, cache, revocations, a, b }, monitor))
 }
 impl Fixture {
     fn seconds(&self) -> u64 {
@@ -211,21 +234,37 @@ impl Fixture {
         body: &Value,
     ) -> Result<(u16, String, String)> {
         let body = if body.is_null() { Vec::new() } else { serde_json::to_vec(body)? };
+        let (status, head, body) =
+            self.raw_bytes(method, path, token, extra, "application/json", &body).await?;
+        Ok((status, head, String::from_utf8_lossy(&body).into_owned()))
+    }
+
+    async fn raw_bytes(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        extra: &str,
+        media_type: &str,
+        body: &[u8],
+    ) -> Result<(u16, String, Vec<u8>)> {
         let mut stream = TcpStream::connect(self.address).await?;
         let auth = token.map_or(String::new(), |t| format!("authorization: Bearer {t}\r\n"));
         let mut request = format!(
-            "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}{extra}content-type: application/json\r\ncontent-length: {}\r\n\r\n",
+            "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}{extra}content-type: {media_type}\r\ncontent-length: {}\r\n\r\n",
             body.len()
         )
         .into_bytes();
-        request.extend_from_slice(&body);
+        request.extend_from_slice(body);
         stream.write_all(&request).await?;
         let mut response = Vec::new();
         stream.read_to_end(&mut response).await?;
-        let text = String::from_utf8_lossy(&response).into_owned();
-        let (head, body) = text.split_once("\r\n\r\n").ok_or("response")?;
+        let boundary =
+            response.windows(4).position(|window| window == b"\r\n\r\n").ok_or("response")?;
+        let body = response.split_off(boundary + 4);
+        let head = String::from_utf8_lossy(&response[..boundary]);
         let status = head.split_whitespace().nth(1).ok_or("status")?.parse()?;
-        Ok((status, head.to_ascii_lowercase(), body.to_owned()))
+        Ok((status, head.to_ascii_lowercase(), body))
     }
     async fn call(
         &self,
@@ -351,6 +390,61 @@ async fn connect(address: SocketAddr, principal: &str, token: &str) -> Result<(S
 }
 fn is_refusal(frame: &Value) -> bool {
     frame["result"]["kind"] == "error" && frame["result"]["code"] == "unauthenticated"
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn identity_authorizes_isolated_raster_transfers_for_loaded_and_new_rooms() -> Result {
+    let worker = PathBuf::from(env!("CARGO_BIN_EXE_breditor-collab-relay"));
+    let (f, monitor) = fixture_with_worker(Duration::from_secs(60), Some(worker)).await?;
+    let monitor = monitor.ok_or("missing raster worker monitor")?;
+    f.room().await?;
+
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 1).write_to(&mut encoded, image::ImageFormat::Png)?;
+    let png = encoded.into_inner();
+    let asset = asset_id(&png);
+    let refused_path = format!("/rooms/notes/assets/{asset}");
+    let origin = format!("origin: {ORIGIN}\r\n");
+    let reader = f.token("carol")?;
+    let owner = f.token("alice")?;
+    for (token, expected) in [(None, 401), (Some(reader.as_str()), 403)] {
+        let (status, _, _) =
+            f.raw_bytes("PUT", &refused_path, token, &origin, "image/png", &png).await?;
+        assert_eq!(status, expected);
+    }
+    let initial = monitor.snapshot();
+    assert_eq!(
+        (initial.admitted, initial.rejected, initial.timed_out, initial.failed),
+        (0, 0, 0, 0)
+    );
+
+    for room in ["loaded", "notes"] {
+        let path = format!("/rooms/{room}/assets/{asset}");
+        let (status, _, _) =
+            f.raw_bytes("PUT", &path, Some(&owner), &origin, "image/png", &png).await?;
+        assert_eq!(status, 200, "upload to {room}");
+        let (status, _, download) =
+            f.raw_bytes("GET", &path, Some(&owner), &origin, "image/png", &[]).await?;
+        assert_eq!(status, 200, "download from {room}");
+        assert_eq!(download, png);
+    }
+
+    let invalid = b"non-raster test data";
+    let invalid_path = format!("/rooms/notes/assets/{}", asset_id(invalid));
+    let (status, _, _) =
+        f.raw_bytes("PUT", &invalid_path, Some(&owner), &origin, "image/png", invalid).await?;
+    assert_eq!(status, 400);
+    let (status, _, _) =
+        f.raw_bytes("GET", &invalid_path, Some(&owner), &origin, "image/png", &[]).await?;
+    assert_eq!(status, 404);
+
+    tokio::time::timeout(Duration::from_secs(5), monitor.wait_for_idle()).await?;
+    let completed = monitor.snapshot();
+    assert_eq!(
+        (completed.admitted, completed.rejected, completed.timed_out, completed.failed),
+        (2, 1, 0, 0)
+    );
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -31,7 +31,11 @@ share the configured server transfer budget. A worker failure refuses the upload
 After HTTP ingress stops, the CLI drains those transfers and emits one
 `raster-worker-stats` event for the server. Embedders can use
 `DocumentServer::open_with_observed_isolated_assets` to provide the trusted
-worker executable and receive the same monitor. [Worker limits](../experiments/relay/README.md#authenticated-raster-assets)
+worker executable and receive the same monitor. Hosts using an identity
+adapter can use `DocumentServer::open_with_identity_and_isolated_assets` to
+authenticate room requests through that adapter and supervise raster decoding
+in the same server. After stopping ingress, wait on the returned monitor to
+drain transfers. [Worker limits](../experiments/relay/README.md#authenticated-raster-assets)
 
 The operations file can enable periodic per-room raster retention. The server
 records duplicate raster admissions before opening either existing or newly

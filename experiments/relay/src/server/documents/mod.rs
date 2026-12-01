@@ -219,18 +219,15 @@ impl DocumentServer {
         record_admissions: bool,
     ) -> Result<(Self, RasterWorkerMonitor)> {
         let worker = Arc::new(Worker::new(executable)?);
-        let monitor = worker.monitor();
-        let capacity = config.limits.concurrent_asset_transfers;
         let server = Self::open_rooms(
             directory,
             authentication,
             config,
             record_admissions,
-            Some(worker),
+            Some(worker.clone()),
             Arc::new(system_millis),
         )?;
-        let monitor =
-            monitor.with_transfer_slots(server.inner.traffic.asset_transfers.clone(), capacity);
+        let monitor = server.observe_raster_worker(&worker);
         Ok((server, monitor))
     }
 
@@ -279,6 +276,54 @@ impl DocumentServer {
         config: DocumentServerConfiguration,
         clock: DocumentServerClock,
     ) -> Result<Self> {
+        Self::open_identity_rooms(directory, origins, identity, config, clock, false, None)
+    }
+
+    /// Open with a host identity adapter and supervised one-shot raster admission in every room.
+    /// The trusted executable must implement this release's `raster-worker-v1` mode.
+    /// Use `record_admissions` to enable the admission tracking required by retention sweeps.
+    /// The returned monitor tracks worker outcomes and drains the server's shared transfer slots.
+    /// # Errors
+    /// As [`Self::open_with_identity`]. Also rejects a worker path that is not absolute.
+    pub fn open_with_identity_and_isolated_assets(
+        directory: &FsPath,
+        origins: Authentication,
+        identity: DocumentServerIdentity,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+        executable: PathBuf,
+        record_admissions: bool,
+    ) -> Result<(Self, RasterWorkerMonitor)> {
+        let worker = Arc::new(Worker::new(executable)?);
+        let server = Self::open_identity_rooms(
+            directory,
+            origins,
+            identity,
+            config,
+            clock,
+            record_admissions,
+            Some(worker.clone()),
+        )?;
+        let monitor = server.observe_raster_worker(&worker);
+        Ok((server, monitor))
+    }
+
+    fn observe_raster_worker(&self, worker: &Worker) -> RasterWorkerMonitor {
+        worker.monitor().with_transfer_slots(
+            self.inner.traffic.asset_transfers.clone(),
+            self.inner.config.limits.concurrent_asset_transfers,
+        )
+    }
+
+    fn open_identity_rooms(
+        directory: &FsPath,
+        origins: Authentication,
+        identity: DocumentServerIdentity,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+        record_admissions: bool,
+        raster_worker: Option<Arc<Worker>>,
+    ) -> Result<Self> {
         let gate = IdentityGate::new(
             identity.adapter,
             identity.revocation,
@@ -287,7 +332,15 @@ impl DocumentServer {
             false,
             identity.recheck,
         );
-        Self::start(directory, Arc::new(origins), gate, config, clock, false, None)
+        Self::start(
+            directory,
+            Arc::new(origins),
+            gate,
+            config,
+            clock,
+            record_admissions,
+            raster_worker,
+        )
     }
     fn start(
         directory: &FsPath,
