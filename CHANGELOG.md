@@ -15,6 +15,12 @@ its durable formats and Wasm transport.
   A `__proto__` key in an admitted fragment or command is kept as data instead
   of being dropped. See
   [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+- Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
+  caption boundaries are now read logically (ArrowLeft moves forward in an RTL
+  block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
+  arrow keys at caption boundaries the same way as `RichDomEditor`; before, the
+  native caret decided, which follows `<caption>`'s DOM position, not where it
+  is laid out.
 
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
