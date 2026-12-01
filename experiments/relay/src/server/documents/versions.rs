@@ -387,7 +387,7 @@ async fn run_restore(
     id: String,
     base: String,
     record: Record,
-    _permit: tokio::sync::OwnedSemaphorePermit,
+    _permit: std::sync::Arc<tokio::sync::OwnedSemaphorePermit>,
 ) -> (Step, bool) {
     use std::sync::atomic::Ordering::SeqCst;
     let audit = server.clone();
