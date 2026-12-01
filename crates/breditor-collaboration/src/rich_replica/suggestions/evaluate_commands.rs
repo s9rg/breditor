@@ -100,7 +100,7 @@ pub(super) fn evaluate_lowered(
     let mut canonical = canonical.to_owned();
     for (ordinal, command) in commands.iter().enumerate() {
         let stamp = if ordinal == 0 { stamp } else { Stamp::next(&doc)? };
-        command.apply_lowered(&doc, &owner.codec, &document, stamp, ordinal, lowering)?;
+        command.apply_lowered(&doc, &owner.codec, &document, stamp, ordinal, lowering, false)?;
         doc.commit();
         (document, canonical) = project(owner, &doc, &header)?;
     }

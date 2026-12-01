@@ -213,7 +213,10 @@ Lowering: the original wrap (`WrapList`/`WrapTaskList`), `MoveBlock` of the fres
 one-item list to the end of the target's last item, then `OutdentListItems`/
 `OutdentTaskItems` of that item; the transient list identity disappears in the
 same group. Literal (unchanged separate list): different kinds, a non-adjacent
-list, and a following list (no forward join).
+list, and a following list (no forward join). On a shared owner that `MoveBlock` is an
+authored `move_block` and passes its native item lead-line admission (it appends after
+the target item's lead line; see
+[SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md#native-admission)).
 
 **Nesting.** Typing `- ` (or another list/quote/code marker) at the start of an
 item's first line stays literal: an item head must remain prose, and the editors

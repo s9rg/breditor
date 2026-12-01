@@ -289,3 +289,47 @@ fn concurrent_valid_moves_that_strip_an_item_converge_to_its_fallback_lead() -> 
     sync(&mut a, &mut b)?;
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Journals and peers from before the rule (fixtures/shared-move-block-pre-lead-rule)
+// ---------------------------------------------------------------------------
+
+const PRE_RULE_JOURNAL: &str =
+    include_str!("fixtures/shared-move-block-pre-lead-rule/journal.json");
+const PRE_RULE_PEER: &str =
+    include_str!("fixtures/shared-move-block-pre-lead-rule/peer-frame.json");
+const PRE_RULE_DOCUMENTS: &str =
+    include_str!("fixtures/shared-move-block-pre-lead-rule/documents.json");
+
+#[test]
+fn journals_and_peers_from_before_the_rule_still_restore_and_merge() -> Result {
+    let journal = PRE_RULE_JOURNAL.strip_suffix('\n').ok_or("expected the terminal LF")?;
+    let peer = PRE_RULE_PEER.strip_suffix('\n').ok_or("expected the terminal LF")?;
+    let documents: Value = serde_json::from_str(PRE_RULE_DOCUMENTS)?;
+    let document = |owner: &RichReplica| serde_json::from_str::<Value>(owner.document_json());
+    let profile = profile()?;
+    // Replay never re-admits: the saved move that stranded I's nested list still restores,
+    // byte for byte, to the document the old code projected (I leads with its fallback).
+    let mut a = profile.restore("room", journal)?;
+    assert_eq!(a.checkpoint()?, journal);
+    assert_eq!(document(&a)?, documents["journal"]);
+    // A remote merge is never re-admitted either: the old peer emptied K, and the merge
+    // projects the same fallback leads the old code did.
+    a.receive_frame(peer)?;
+    assert_eq!(document(&a)?, documents["merged"]);
+    let mut b = profile.join_frame("room".into(), "103".into(), &a.update_frame()?)?;
+    assert_eq!(b.document_json(), a.document_json());
+    // New moves are admitted against that projection with the current rule: a paragraph may
+    // join K behind its fallback lead (and replaces it), but nothing may strand K again.
+    assert!(b.apply(vec![moved("a", Some("K"), None)])?);
+    assert_eq!(ids(&b, Some("K"))?, ["a"]);
+    assert_eq!(refused(&mut b, vec![moved("a", None, None)])?, lead("K"));
+    sync(&mut a, &mut b)?;
+    // The old move is still writer 101's own Undo step: lead returns to the front of I, and
+    // the current rule then keeps it there.
+    assert!(a.undo()?);
+    assert_eq!(ids(&a, Some("I"))?, ["lead", "N", "tail"]);
+    sync(&mut a, &mut b)?;
+    assert_eq!(refused(&mut a, vec![moved("lead", None, None)])?, lead("I"));
+    Ok(())
+}
