@@ -19,6 +19,50 @@ its durable formats and Wasm transport.
   - DOCX import keeps a `Caption`-style paragraph directly after a table that has
     no caption as that table's caption, instead of a separate paragraph. A
     caption before a table, or between two tables, still belongs to the next table.
+
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
+- Shared `move_block` now enforces the list/task-item **lead-line rule** that the
+  local `moveBlock` already enforces: a live move that would leave a list or task item
+  without a leading paragraph or heading is refused with nothing published. Every
+  `move_block` refusal is now a typed `MoveBlockError` (`unknown_block`, `cyclic`,
+  `invalid_target`, `item_lead`, `grammar`) instead of an untyped contract violation, and
+  the shared block drag handle reports it as `onReject({reason: "native", native})`. Each
+  step of a batch is admitted on its own, as in the local command group. Remote merges
+  and journal replay are not re-judged: concurrent valid moves that together strip an
+  item converge on its projected fallback lead paragraph. No format change. See
+  [docs/SHARED_BLOCK_DRAG.md](docs/SHARED_BLOCK_DRAG.md#native-admission).
+
+- Rich **find and replace** gains opt-in Unicode-aware literal matching
+  (`RichSearchEquivalence::Canonical`, query JSON `"unicode":"canonical"`, search
+  panel `initialQuery.unicode`): canonical (NFD) equivalence, full Unicode case
+  folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
+  always cover whole grapheme clusters. The default stays exact. A documented
+  hidden/non-editable content policy is now enforced: footnote anchors are found
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
+  [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
 - **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
   only horizontal alignment can be stored: it is the existing `block-align` on a
   cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
@@ -107,6 +151,7 @@ its durable formats and Wasm transport.
   **nothing to insert** (every element hidden or removed, such as
   `<style>body{display:none}</style>`) or **exceeded an import size limit**,
   instead of reporting every failure as "conversion was rejected".
+
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower

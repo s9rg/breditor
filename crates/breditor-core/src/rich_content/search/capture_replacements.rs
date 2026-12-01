@@ -32,6 +32,7 @@ impl RichSearchReplacePlan {
             source: document.clone(),
             edits: Vec::new(),
             selected_matches: replacements.len(),
+            protected_matches: 0,
             inserted_bytes: 0,
         };
         if replacements.is_empty() {

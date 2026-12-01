@@ -392,6 +392,10 @@ callback threw or returned something other than a binding or `undefined`), `empt
 | Tracked revisions | per `trackedChanges` | `tracked-change` |
 | Comments / footnotes and endnotes | removed | `comment` / `note` |
 
+With `importDocx(owner, bytes, {valuePolicy})` the run colors, highlights/shading, sizes and fonts
+above are further admitted by the host's font/size/color policy: adjusted values report
+`style-approximation`, rejected ones `unsupported-style`. See [`FONT_AND_COLOR_POLICY.md`](FONT_AND_COLOR_POLICY.md).
+
 ### Losses
 
 The loss codes are the DOCX writer's vocabulary (`unsupported-element`,

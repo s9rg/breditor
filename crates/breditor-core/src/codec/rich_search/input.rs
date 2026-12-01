@@ -2,8 +2,8 @@
 use super::RichSearchCodecError;
 use crate::rich_content::{
     RICH_SEARCH_MAX_MATCHES, RICH_SEARCH_MAX_PATTERN_BYTES, RICH_SEARCH_MAX_REPLACEMENT_BYTES,
-    RichSearchDirection, RichSearchMode, RichSearchQuery, RichSearchReplacement,
-    RichSearchReplacementMode, RichSearchResults,
+    RichSearchDirection, RichSearchEquivalence, RichSearchMode, RichSearchQuery,
+    RichSearchReplacement, RichSearchReplacementMode, RichSearchResults,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -14,6 +14,9 @@ struct Query {
     mode: String,
     case_sensitive: bool,
     whole_words: bool,
+    /// Optional; absent means `"exact"`. Old runtimes reject the unknown field.
+    #[serde(default)]
+    unicode: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -35,6 +38,11 @@ fn parse<'a, T: Deserialize<'a>>(
 /// Rejects unknown/duplicate/missing fields, wrong types and native pattern bounds.
 pub fn decode_rich_search_query(input: &str) -> Result<RichSearchQuery, RichSearchCodecError> {
     let value: Query = parse(input, RICH_SEARCH_MAX_PATTERN_BYTES * 6 + 1024)?;
+    let equivalence = match value.unicode.as_deref() {
+        None | Some("exact") => RichSearchEquivalence::Exact,
+        Some("canonical") => RichSearchEquivalence::Canonical,
+        Some(_) => return Err(RichSearchCodecError::Input),
+    };
     Ok(RichSearchQuery::try_new(
         value.pattern,
         match value.mode.as_str() {
@@ -44,7 +52,8 @@ pub fn decode_rich_search_query(input: &str) -> Result<RichSearchQuery, RichSear
         },
         value.case_sensitive,
         value.whole_words,
-    )?)
+    )?
+    .with_equivalence(equivalence)?)
 }
 /// Decode explicit literal/capture replacement without executing or persisting it.
 /// # Errors

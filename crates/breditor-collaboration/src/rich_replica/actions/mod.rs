@@ -93,7 +93,7 @@ pub use join_text_blocks::JoinTextBlocks;
 pub use list_style::{ListStyle, NestedList};
 use loro::LoroDoc;
 pub use merge_cells::MergeCells;
-pub use move_block::MoveBlock;
+pub use move_block::{MoveBlock, MoveBlockError};
 pub use move_column::MoveColumn;
 pub use outdent_list_items::OutdentListItems;
 pub use outdent_task_items::OutdentTaskItems;
@@ -415,6 +415,14 @@ impl Command {
             Self::DeletePageBreak(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
             Self::RemoveTableCaption(value) => value.prepare(doc)?,
+        }
+        Ok(())
+    }
+    /// Authoring-only admission of one step against the projection the previous steps left.
+    /// Remote merges never call it, and journal replay passes `authoring: false`.
+    pub(super) fn admit(&self, doc: &LoroDoc, authoring: bool) -> Result<(), Error> {
+        if authoring && let Self::MoveBlock(value) = self {
+            value.admit(doc)?;
         }
         Ok(())
     }
