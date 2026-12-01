@@ -22,9 +22,11 @@ import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-br
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
 import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
+import {sdkActivationBuildReport} from "../sdk-native-activation-plan.mjs";
 import {nativeProcessBuildReport} from "../native-process-recovery-plan.mjs";
 import {recoveryRasterBuildReport} from "../recovery-raster-plan.mjs";
 import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
+import {sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./sealed-restart-choices.mjs";
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
 export const deferredFunctionalGates=Object.freeze([
  "default-package-release-matrix","installed-editor-browser-matrix","shared-browser-matrix",
@@ -898,15 +900,22 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("typescript-workspace-tests",npm,["run","test","--workspaces","--if-present"]),
   stage("typescript-diagnostics-tests",npm,["run","test:diagnostics"]),
   script("sdk-native-publication-fixture","build-sdk-native-publication.mjs",["--release"],[{path:nativePublicationBuildReport,fresh:true}],2100000),
+  script("sdk-native-activation-fixture","build-sdk-native-activation.mjs",[],[{path:sdkActivationBuildReport,fresh:true}],2100000),
   script("native-joint-process-fixture","build-native-joint-process.mjs",[],[{path:"target/native-joint-process-native-build.json",fresh:true}],2100000),
   script("native-recovery-raster-fixture","build-recovery-raster.mjs",[],[{path:recoveryRasterBuildReport,fresh:true}],2100000),
   script("native-process-recovery-fixture","build-native-process-recovery.mjs",[],[{path:nativeProcessBuildReport,fresh:true}],2100000),
   withSharedRuntime(script("record-cut-snapshot-fixture","prepare-record-cut-snapshot.mjs",[recordCutSnapshotDirectory],
    ["cut.archive","selection.json"].map(file=>({path:recordCutSnapshotDirectory+"/"+file,fresh:true})))),
   // Script tests use the source-bound Native fixtures and paired compilation.
-  ...candidateScriptContractGroups.map(({id,files})=>withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],
-   id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{},
-   [],14400000))),
+  ...candidateScriptContractGroups.map(({id,files})=>{
+   const producesSealedChoices=id===sealedRestartChoicesStage;
+   const env={
+    ...(id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{}),
+    ...(producesSealedChoices||files.includes(sealedRestartChoicesTest)?{[sealedRestartChoicesVariable]:resolve(repository,sealedRestartChoicesReport)}:{}),
+   };
+   const artifacts=producesSealedChoices?[{path:sealedRestartChoicesReport,fresh:true,retain:true}]:[];
+   return withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],env,artifacts,14400000));
+  }),
   script("readiness-inventory","check-v1-readiness.mjs",["--json"]),
  ];
  if(profile!=="functional")checks.push(

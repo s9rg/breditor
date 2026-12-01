@@ -34,6 +34,8 @@ import {previewMetadataContinuationPreparation,prepareMetadataContinuationDelive
 import {independentHistoryNative} from '../packages/breditor-collaboration/dist/independent_history/native_port.js';
 import {SharedWriterLease} from '../packages/breditor-collaboration/dist/persistence/writer_lease.js';
 import {ReviewWriterLease} from '../packages/breditor-collaboration/dist/persistence/review_writer_lease.js';
+import {fileURLToPath} from 'node:url';
+import {retainSealedRestartChoices} from './candidate-release/sealed-restart-choices.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const save=(directory,name,value)=>{const bytes=Buffer.from(JSON.stringify(value,null,2)+'\n'),file=join(directory,name);writeFileSync(file,bytes,{flag:'wx',mode:0o600});assert.deepEqual(readFileSync(file),bytes);return{file,bytes:bytes.length,sha256:sha(bytes)};};
 test('actual cold joint continuation reopens full intent, confirms the same Native owner and publishes before original protocol delivery',{timeout:14400000},()=>testMetadataMaterialization('local-only-content',{reconcileAssets:true,cacheCatalogPackets:false,verifyFutureHistories:true,nativeHostRoot:nativePublicationPredecessorRoot,nativeHostFactory:(root,options)=>selectedDeliveryNativeHost(root,{...options,nativeActivation:true,nativePublication:true}),onRetainedReconciliation:async input=>{
@@ -127,6 +129,7 @@ test('actual cold joint continuation reopens full intent, confirms the same Nati
   // original closure still cleans only its retired sources. No owner is faked.
   const close=input.session.close;Object.defineProperty(input.session,'owner',{configurable:true,get:()=>replacement});input.session.close=async()=>{await replacement?.discardAndClose();await close();};handedBack=true;
   const report={format:'breditor/cold-joint-complete-native-observation',formatVersion:1,actualNativeParticipants:7,actualFreshColdActors:14,retainedOfflineLanes:14,actualLocalMetadataLanes:3,actualNativeRequests:commitRequests,actualPublicationRequests:publicationRequests,lostNativeReplyConfirmedBySameOwner:true,lostPublicationReplyConfirmedBySameOwner:true,independentPlanBeforeAllRequests:true,metadataContinuedBeforePublication:true,originalSourceContentPreserved:true,originalSourcesImmutableAfterCheckpoint:true,finalSelectedAssetStatesVerified:finalAssetStates.length,originalProtocolDeliveries:14,exactFutureDocumentAndCommentHistories:true,nativeEvidence,plan:{bytes:plan.bytes,sha256:plan.sha256},warmJointWorkflow:false,sameNativeControlColdWorkflow:true,actualInterruptedWarmTarget:true,warmOwnerClosedBeforeCold:true,savedReceiptDidNotGrantReadiness:true,physicalDurabilityQualified:false,coldJointOwnerReconstructionQualified:false};console.log('COLD_JOINT_COMPLETE_NATIVE '+JSON.stringify(save(input.host.directory,'actual-cold-joint-complete-observation.json',report)));
+  retainSealedRestartChoices(fileURLToPath(new URL('../',import.meta.url)),input.host.directory);
  },
  ()=>{SharedWriterLease.acquire=acquireDocument;ReviewWriterLease.acquire=acquireReview;globalThis.fetch=fetch;},
  ()=>inspection?.close(),

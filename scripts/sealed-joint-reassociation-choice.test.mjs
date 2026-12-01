@@ -4,6 +4,7 @@ import test,{before,beforeEach,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {IDBFactory,IDBObjectStore,forceCloseDatabase} from 'fake-indexeddb';
 import * as native from '../packages/breditor-collaboration/dist/runtime/breditor_shared.js';
@@ -33,7 +34,12 @@ const namespace=name=>indexedDB.databases().then(rows=>rows.some(row=>row.name==
 let root,continued,directory,reset;
 before(async()=>{
  await native.default({module_or_path:readFileSync(new URL('../packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm',import.meta.url))});
- directory=process.env.BREDITOR_SEALED_RESTART_CHOICES;
+ if(process.env.BREDITOR_SEALED_RESTART_CHOICES_RECEIPT!==undefined){
+  const {sealedRestartChoicesDirectory}=await import('./candidate-release/sealed-restart-choices.mjs');
+  directory=sealedRestartChoicesDirectory(fileURLToPath(new URL('../',import.meta.url)));
+ }else{
+  directory=process.env.BREDITOR_SEALED_RESTART_CHOICES;
+ }
  assert.ok(directory,'Select the output directory of the actual sealed whole-room fixture');
  const read=suffix=>JSON.parse(readFileSync(join(directory,'actual-joint-complete-'+suffix+'.json'),'utf8'));
  root=read('independent-plan');

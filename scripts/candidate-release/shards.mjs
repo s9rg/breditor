@@ -2,6 +2,7 @@
 import {nativeColdCaseIds,nativeColdTests} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds} from "../reconciled-packet-recovery-plan.mjs";
 import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
+import {sealedRestartChoicesStage,sealedRestartChoicesTest} from "./sealed-restart-choices.mjs";
 const activationHostedBuilds = ["native-suggestion-room-host", "native-handover-activation-host-build"];
 const jointHandoverBuilds = [...activationHostedBuilds, "joint-handover-cohort-host"];
 const localMetadataBuilds = ["native-suggestion-room-host"];
@@ -19,6 +20,11 @@ const scriptContractBuilds = [
  "functional-native-fixtures", "sdk-native-publication-fixture",
 ];
 const scriptContractFixtures = [
+ [sealedRestartChoicesStage, [sealedRestartChoicesTest]],
+ ["sdk-native-activation-fixture", [
+  "scripts/native-activation-coordinated.test.mjs",
+  "scripts/native-joint-source-unknown-native.test.mjs",
+ ]],
  ["native-cold-restart-native-host", nativeColdTests.map(name=>"scripts/"+name)],
  ["native-joint-process-fixture", [
   "scripts/joint-reassociation-complete-native.test.mjs",

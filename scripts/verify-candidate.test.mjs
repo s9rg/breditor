@@ -8,6 +8,7 @@ import {basename,dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
+import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
 import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
@@ -626,6 +627,8 @@ test("bounded jobs execute every workspace script test after its required produc
   "typescript-workspace-tests","typescript-diagnostics-tests",
  ]);
  const scriptFixtures=[
+  ["sdk-native-activation-fixture","sdk-native-activation",["native-activation-coordinated.test.mjs",
+   "native-joint-source-unknown-native.test.mjs"]],
   ["native-cold-restart-native-host","native-cold-restart",["native-cold-restart-authentication.test.mjs",
    "native-cold-current-reconciliation.test.mjs"],"native-cold-restart-native-build.json"],
   ["native-joint-process-fixture","native-joint-process",["joint-reassociation-complete-native.test.mjs",
@@ -787,6 +790,40 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
   assert.deepEqual(checks[browser].artifacts,[
    {path:"target/"+feature+"-installed-browser.json",fresh:true,retain:true},
   ]);
+ }
+});
+
+test("the sealed choice contracts require the real cold activation fixture and verify its receipt",()=>{
+ const group=candidateScriptContractGroups.find(({files})=>files.includes(sealedRestartChoicesTest));
+ assert.ok(group);
+ const {checks,shard}=candidateShardPlan(candidateReleasePlan(),group.id);
+ const producer=checks.findIndex(check=>check.id===sealedRestartChoicesStage);
+ const consumer=checks.findIndex(check=>check.id===group.id);
+ assert.ok(producer>=0&&producer<consumer);
+ assert.ok(shard.prerequisites.includes(sealedRestartChoicesStage));
+ assert.deepEqual(checks[producer].artifacts,[{path:sealedRestartChoicesReport,fresh:true,retain:true}]);
+ assert.equal(checks[producer].env[sealedRestartChoicesVariable],join(repository,sealedRestartChoicesReport));
+ assert.equal(checks[consumer].env[sealedRestartChoicesVariable],checks[producer].env[sealedRestartChoicesVariable]);
+
+ const root=temporary(),prior=process.env[sealedRestartChoicesVariable];
+ try{
+  execFileSync("git",["init","-q"],{cwd:root});
+  writeFileSync(join(root,".gitignore"),"target/\n");
+  const directory=join(root,"target","sealed-fixture"),intent=join(directory,"actual-joint-prepared-native-intent-evidence");
+  mkdirSync(intent,{recursive:true});
+  const plan=join(directory,"actual-joint-complete-independent-plan.json");
+  for(const file of [plan,join(directory,"actual-joint-complete-continued-choice.json"),join(intent,"choice.json"),join(intent,"graph.json")]){
+   writeFileSync(file,"{}");
+  }
+  process.env[sealedRestartChoicesVariable]=join(root,sealedRestartChoicesReport);
+  retainSealedRestartChoices(root,directory);
+  assert.equal(sealedRestartChoicesDirectory(root),directory);
+  writeFileSync(plan,"{}\n");
+  assert.throws(()=>sealedRestartChoicesDirectory(root),/Sealed choice fixture changed/);
+ }finally{
+  if(prior===undefined)delete process.env[sealedRestartChoicesVariable];
+  else process.env[sealedRestartChoicesVariable]=prior;
+  rmSync(root,{recursive:true,force:true});
  }
 });
 
