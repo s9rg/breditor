@@ -2,7 +2,7 @@
 // file the authoritative Rust record runs (crates/breditor-core/tests/standard_inline_value_policy_v1.rs).
 import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
-import {admitStandardInlineFormats,applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,StandardInlineValuePolicyError,
+import {admitStandardInlineClipboard,admitStandardInlineFormats,applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,StandardInlineValuePolicyError,
  StandardInlineValueRejectedError,standardInlineStylesForPolicyV1,standardInlineValuePolicySchemaDefaultV1,type StandardInlineValueKind} from "../src/standard_inline_value_policy.js";
 import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "../src/standard_inline_v1.js";
 import type {RichCommand} from "../src/commands.js";
@@ -79,6 +79,38 @@ describe("policy-derived CSS and format admission",()=>{
   expect(applyStandardInlineValuePolicyToCommand(narrow,highlight,new Set(["background-color:16776960"])).notices).toEqual([]);
   const plain:RichCommand={kind:"insertPlainText",text:"x"};
   expect(applyStandardInlineValuePolicyToCommand(narrow,plain)).toEqual({command:plain,notices:[]});
+ });
+ it("gives positional commands no selection or caret exemption",()=>{
+  const narrow=policy("narrow"),yellow=JSON.stringify([{type:k.backgroundColor,properties:{[p.rgb24]:0xffff00}}]);
+  const draft={kind:"paragraph",block:"p1",text:"x",formatsJson:yellow};
+  // Every key is "already at the caret": a selection-scoped literal is carried, a positional one is not.
+  const everywhere=()=>true;
+  const selectionScoped:RichCommand={kind:"insertFormattedText",data:{text:"x",formatsJson:yellow}};
+  expect(applyStandardInlineValuePolicyToCommand(narrow,selectionScoped,everywhere).command).toEqual(selectionScoped);
+  const positional:RichCommand[]=[
+   {kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}},
+   {kind:"replaceBlocks",data:{first:"a",last:"b",blocks:[draft as never]}},
+   {kind:"setImageCaption",data:{image:"i",caption:{block:"c",text:"x",formatsJson:yellow}}},
+   {kind:"deleteImage",data:{image:"i",replacement:draft as never}},
+   // Nested inside a group, the positional step still has no exemption.
+   {kind:"commandGroup",data:{commands:[{kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}}]}} as never,
+  ];
+  for(const command of positional){
+   const seen:unknown[]=[];
+   expect(()=>applyStandardInlineValuePolicyToCommand(narrow,command,(key,targets)=>{seen.push(targets);return true;}),command.kind).toThrow(StandardInlineValueRejectedError);
+   // Not even consulted: a positional literal is admitted like a new value.
+   expect(seen,command.kind).toEqual([]);
+   expect(()=>applyStandardInlineValuePolicyToCommand(narrow,command,new Set(["background-color:16776960"])),command.kind).toThrow(StandardInlineValueRejectedError);
+  }
+ });
+ it("re-serializes every admitted clipboard fragment, even an untouched one",()=>{
+  // Duplicate keys: JSON.parse keeps the last, another parser might keep the first; the core gets what was admitted.
+  const text='{"kind":"flow","kind":"flow","blocks":[]}';
+  const admitted=admitStandardInlineClipboard(policy("narrow"),text);
+  expect(admitted.clipboardJson).toBe('{"kind":"flow","blocks":[]}');
+  expect(admitted.notices).toEqual([]);
+  const run='{"kind":"text","text":"x","formats":[{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}},{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}}]}';
+  expect(JSON.parse(admitStandardInlineClipboard(policy("narrow"),run).clipboardJson).formats).toEqual([]);
  });
 });
 

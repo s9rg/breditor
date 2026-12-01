@@ -307,11 +307,12 @@ export function admitStandardInlineFormats(policy:StandardInlineValuePolicyV1,fo
 }
 /**
  * Admit every standard literal of a native clipboard fragment (any `{kind:"text",formats:[...]}` run at any
- * depth). Adjusted values are rewritten, rejected formats dropped; both are reported. Other content is unchanged,
- * and an untouched fragment is returned byte-identical.
+ * depth). Adjusted values are rewritten, rejected formats dropped; both are reported. Other content is unchanged.
+ * The result is always re-serialized from the parsed value that was admitted, so a fragment with duplicate keys
+ * (or anything else a different JSON parser could read differently) reaches the core exactly as inspected.
  */
 export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,clipboardJson:string):{readonly clipboardJson:string;readonly notices:readonly StandardInlineValueNotice[]}{
- const notices=new Notices();let changed=false;
+ const notices=new Notices();
  const walk=(value:unknown,depth:number):unknown=>{
   if(!value||typeof value!=="object")return value;
   if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
@@ -321,14 +322,21 @@ export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,
    if(key==="formats"&&source["kind"]==="text"&&Array.isArray(v)){
     const admitted=admitStandardInlineFormats(policy,v as FormatLiteral[]);
     for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);
-    if(admitted.notices.length)changed=true;out[key]=admitted.formats;
+    out[key]=admitted.formats;
    }else out[key]=walk(v,depth+1);
   }
   return out;
  };
  const result=walk(JSON.parse(clipboardJson) as unknown,0);
- return {clipboardJson:changed?JSON.stringify(result):clipboardJson,notices:notices.list()};
+ return {clipboardJson:JSON.stringify(result),notices:notices.list()};
 }
+/**
+ * Commands that write content at an explicit position (new blocks, a replacement block, an image caption) rather
+ * than formatting the current selection or caret. Their literals are never exempt: what the caret or selection
+ * already carries says nothing about the place they write to.
+ */
+const positionalCommandKinds:ReadonlySet<string>=new Set(["insertBlocks","replaceBlocks","setImageCaption","deleteHorizontalRule","deleteTable","deleteImage"]);
+const noExemption:StandardInlineValueTargets=Object.freeze([]);
 /** Target ranges of one change (`null`: the change acts on the current selection or caret). */
 export type StandardInlineValueTargets=readonly Readonly<{block:string;start:string;end:string}>[]|null;
 /** Whether a `kind:value` key is already carried by every range a change acts on (then it is not re-admitted). */
@@ -339,7 +347,8 @@ export type StandardInlineValueCarried=(key:string,targets:StandardInlineValueTa
  * (adjusted or dropped like a paste). Admission always runs on the parsed content, so JSON escapes cannot hide a
  * format name. A literal the policy would adjust or refuse is still carried unchanged when `existing` says every
  * range its own change acts on already has it: its nearest enclosing `targets` (per command and per
- * `commandGroup` step), or the selection/caret when there are none. An adjusted value is rewritten and reported;
+ * `commandGroup` step), or the selection/caret when there are none. Positional commands (`insertBlocks`,
+ * `replaceBlocks`, `setImageCaption` and the block deletions that carry a replacement) have no exemption. An adjusted value is rewritten and reported;
  * a refused one throws `StandardInlineValueRejectedError` and nothing is applied. Removals (`kind:"remove"`)
  * carry placeholder literals and are never inspected.
  */
@@ -350,7 +359,7 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
  const admitAll=(formats:readonly FormatLiteral[],targets:StandardInlineValueTargets):FormatLiteral[]=>formats.map(format=>{
   const kind=standardInlineValueKindOf(format?.type);if(!kind)return format;
   const name=propertyOf[kind],value=format.properties?.[name],admission=policy.admit(kind,value as number);
-  if(admission.kind==="kept"||carried(standardInlineValueKey(format)!,targets))return format;
+  if(admission.kind==="kept"||targets!==noExemption&&carried(standardInlineValueKey(format)!,targets))return format;
   if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind,value);
   notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
  });
@@ -363,7 +372,7 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   if(Array.isArray(value))return value.map(v=>walk(v,depth+1,targets));
   const source=value as Record<string,unknown>;
   if(source["kind"]==="remove")return value;
-  const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):targets;
+  const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):typeof source["kind"]==="string"&&positionalCommandKinds.has(source["kind"])?noExemption:targets;
   const out:Record<string,unknown>={};
   for(const [key,v] of Object.entries(source)){
    if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{out[key]=v;continue;}out[key]=Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[],scope)):v;}

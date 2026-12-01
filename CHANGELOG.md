@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Tighten the opt-in font/size/color `valuePolicy` of `RichDomEditor`:
+  positional commands (`insertBlocks`, `replaceBlocks`, `setImageCaption`, and
+  the block deletions that carry a replacement block) no longer inherit the
+  exemption of values already at the caret or in the selection, since they
+  write somewhere else; every literal they carry is admitted like a new value.
+  Admitted clipboard fragments are now always re-serialized from the inspected
+  value, so JSON that parsers could read differently (duplicate keys) reaches
+  the core exactly as admitted. See
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
   (for example Enter in a quoted paragraph, a list or task split, or a rule
