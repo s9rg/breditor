@@ -41,6 +41,8 @@ function table(content,side){
 export const workloads={
  paragraphs:{format:"breditor/installed-input-latency",sizes:[16,128],samples:20,
   engines:["chrome"],prepare:paragraphs},
- tables:{format:"breditor/installed-table-input-latency",sizes:[8,16,32],samples:12,
+ // The seeded document admits a 49 × 49 table. A 50 × 50 table in this
+ // fixture exceeds the document property-value budget.
+ tables:{format:"breditor/installed-table-input-latency",sizes:[8,16,32,49],samples:12,
   engines:["chrome","firefox","webkit"],prepare:table},
 };

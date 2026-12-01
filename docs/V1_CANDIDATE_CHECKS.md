@@ -175,9 +175,10 @@ report also records IndexedDB recovery through a page reload.
 Select `installed-input-performance` to measure startup, document open, typing,
 plain-text paste and Undo in Playwright's locked Chromium, Firefox and WebKit.
 The profile installs fresh SDK archives and tests two paragraph workloads and
-64-, 256- and 1,024-cell tables. It verifies the edit in the native document
-and compares the restored document bytes after each Undo. The paste event uses
-fixture clipboard data.
+64-, 256-, 1,024- and 2,401-cell tables. The 49 × 49 table approaches the
+document property-value limit in this fixture. It verifies the edit in the
+native document and compares the restored document bytes after each Undo. The
+paste event uses fixture clipboard data.
 
 The run retains the combined measurements, both Playwright reports, and the
 exact production HTML, JavaScript, CSS and Wasm resources loaded by the
