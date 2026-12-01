@@ -136,6 +136,24 @@ describe("candidate rich V4 caption arrow boundaries",()=>{
   expect(captionArrowCommands(surface,model(caret("q",0),false),"ArrowLeft")).toBeNull();
   surface.remove();
  });
+ it("reads Left/Right logically in right-to-left blocks",()=>{
+  const surface=document.createElement("div");surface.dir="rtl";document.body.append(surface);
+  const at=(selection:RichView["selection"])=>{const value=model(selection);render(surface,value,{});return value;};
+  const to=(block:string,offset:number,affinity="before")=>({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(offset),affinity},focus:{block,offset:String(offset),affinity}}});
+  // ArrowRight is backward and ArrowLeft forward: the mirror image of the LTR boundaries.
+  expect(captionArrowCommands(surface,at(caret("cap",0)),"ArrowRight")).toEqual([to("p-r2-b",3)]);
+  expect(captionArrowCommands(surface,at(caret("cap",6)),"ArrowLeft")).toEqual([to("cap",6),{kind:"navigateFlow",data:{movement:"after"}}]);
+  expect(captionArrowCommands(surface,at(caret("p-r2-b",3)),"ArrowLeft")).toEqual([to("cap",0,"after")]);
+  expect(captionArrowCommands(surface,at(caret("q",0)),"ArrowRight")).toEqual([to("cap",6)]);
+  // The visual LTR keys no longer cross a boundary in RTL.
+  expect(captionArrowCommands(surface,at(caret("cap",0)),"ArrowLeft")).toBeNull();
+  expect(captionArrowCommands(surface,at(caret("cap",6)),"ArrowRight")).toBeNull();
+  expect(captionArrowCommands(surface,at(caret("p-r2-b",3)),"ArrowRight")).toBeNull();
+  expect(captionArrowCommands(surface,at(caret("q",0)),"ArrowLeft")).toBeNull();
+  // Up/Down are unaffected by direction.
+  expect(captionArrowCommands(surface,at(caret("q",0)),"ArrowUp")).toEqual([to("cap",6)]);
+  surface.remove();
+ });
 });
 
 describe("explicit V4 Wasm factory boundary for table captions",()=>{
