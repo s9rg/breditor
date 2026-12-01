@@ -111,7 +111,14 @@ background behind the decorations: labels 4.5:1 (text), glyphs and outlines
 nearest mostly opaque `background-color` from the surface up, else a dark
 root `color-scheme`) and sets `data-aid-scheme="light"` or `"dark"` on the
 layer, which switches to a light-on-dark palette; a host dark theme that darkens
-the surface therefore needs no extra configuration. Hosts can retune either
+the surface therefore needs no extra configuration. Backgrounds are read in
+every computed form browsers report: `rgb()`, `hsl()`, `hwb()`, `lab()`,
+`lch()`, `oklab()`, `oklch()` (Tailwind v4 themes) and `color()` in each
+predefined space; anything else (an unresolved `color-mix()`) is resolved
+through a 2D canvas when one is available. The scheme is re-evaluated when an
+ancestor of the surface changes an attribute (a theme class, `data-theme` or
+inline style) and when `prefers-color-scheme` changes; a theme applied only by
+swapping stylesheets needs `aids.refresh()`. Hosts can retune either
 palette with custom properties (`--breditor-aid-ink`, `--breditor-aid-special-ink`,
 `--breditor-aid-outline`, `--breditor-aid-label-ink`,
 `--breditor-aid-label-background`, and the same names with `-dark-` after

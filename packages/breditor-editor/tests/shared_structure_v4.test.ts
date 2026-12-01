@@ -26,10 +26,11 @@ const section=()=>el("details","sec",[el("details-summary","sum",[{kind:"text",t
 type Command=SharedDispatch["commands"][number];
 const slices=["listNumberingVersion","textLanguageVersion","imageLinkVersion","detailsVersion","mentionVersion","tableCaptionVersion","pageBreakVersion","bookmarkVersion"];
 /** Minimal stand-in for a shared V4 native owner: one snapshot Undo group per dispatch. */
-function fakeOwner(initial:N[],{structure=true,blockFields=false}={}){
+function fakeOwner(initial:N[],{structure=true,blockFields=false,flow=false}={}){
+ const withTables=flow;
  let root:N={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:initial},revision=0,selection:RichSelection|null=caret(idOf(initial[0]!),0);
  const undo:{root:string;selection:RichSelection|null}[]=[],dispatched:SharedDispatch[]=[];
- const view=()=>({format:"breditor/shared-rich-view",formatVersion:1,revision:String(revision),documentJson:JSON.stringify({schema:{name:"test/shared-v4",version:1},schemaFingerprint:"fixture",root}),selection,pendingFormatsJson:null,undoDepth:undo.length,redoDepth:0,historyCapacity:1000,grid:null,tables:[]});
+ const view=()=>({format:"breditor/shared-rich-view",formatVersion:1,revision:String(revision),documentJson:JSON.stringify({schema:{name:"test/shared-v4",version:1},schemaFingerprint:"fixture",root}),selection,pendingFormatsJson:null,undoDepth:undo.length,redoDepth:0,historyCapacity:1000,grid:null,tables:withTables?[{id:"t",hidden:false,rows:["r1"],columns:[{id:"c1",width:120},{id:"c2",width:120}],cells:["c1","c2"].map(column=>{const base={table:"t",row:"r1",column};return {base,master:base,rowSpan:1,columnSpan:1,sources:[base]};})}]:[]});
  const need=(block:string)=>{const hit=find(root,block);if(!hit)throw Error(`unknown block ${block}`);return hit;};
  const apply=(command:Command):void=>{
   const d=command.data as Record<string,never>;
@@ -51,6 +52,10 @@ function fakeOwner(initial:N[],{structure=true,blockFields=false}={}){
   block_layout_version:()=>"1",block_layout_state_json:()=>JSON.stringify({kind:"unavailable"}),change_selection_layout:vi.fn(),rich_language_version:()=>"4",
   list_numbering_version:()=>"1",text_language_version:()=>"1",image_link_version:()=>"1",details_version:()=>"1",mention_version:()=>"1",table_caption_version:()=>"1",page_break_version:()=>"1",bookmark_version:()=>"1",
   ...(structure?{structure_commands_v4_version:()=>"1"}:{}),
+  // Flow navigation out of a caption: the caret lands at the start of the block after its table.
+  ...(flow?{flow_navigation_version:()=>"1",insert_paragraph_adjacent:vi.fn(()=>true),navigate_flow:vi.fn((_o:unknown,movement:string)=>{
+   const s=selection as Text,{parent}=need(s.focus.block),table=need(idOf(parent));if(movement!=="after"||parent.type!=="breditor/table")return false;
+   const next=table.parent.children[table.index+1];if(!next)return false;selection=caret(idOf(next),0);revision++;return true;})}:{}),
   ...(blockFields?{v4_block_fields_version:()=>"1",set_details_open:vi.fn(()=>true),bookmark_index_json:()=>JSON.stringify({bookmarks:[],links:[],brokenLinks:[]})}:{}),
   dispatch:vi.fn((_o:unknown,input:string)=>{
    const request=JSON.parse(input) as SharedDispatch;dispatched.push(request);const saved={root:JSON.stringify(root),selection};
@@ -67,7 +72,7 @@ function fakeOwner(initial:N[],{structure=true,blockFields=false}={}){
 }
 const mounted:(()=>void)[]=[];
 afterEach(()=>{for(const release of mounted.splice(0))release();document.body.replaceChildren();vi.restoreAllMocks();});
-function setup(children:N[],options:{structure?:boolean;blockFields?:boolean}={}){
+function setup(children:N[],options:{structure?:boolean;blockFields?:boolean;flow?:boolean}={}){
  const owner=fakeOwner(children,options),core=new SharedRichEditor(owner.raw as unknown as SharedRustOwner);
  mounted.push(()=>core.dispose());
  let next=0;const allocate=(kind:string)=>`${kind}-${++next}`;
@@ -185,5 +190,26 @@ describe("shared V4 structure commands",()=>{
   const oldDom=mountSharedEditor(oldHost,{core:old.core,coreOwnership:"borrow",toolbar:[]} as never);mounted.push(()=>{oldDom.dispose();oldHost.remove();});
   old.select(caret("sum",1));count=old.dispatched.length;oldDom.surface.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertParagraph",bubbles:true,cancelable:true}));
   expect(old.dispatched.length).toBe(count);
+ });
+ it("routes arrow keys at table caption boundaries like the local editor, mirrored in RTL",()=>{
+  const t=setup([p("a","Before"),table(p("cap","Legend")),p("z","After")],{flow:true}),host=document.createElement("div");document.body.append(host);
+  const errors:unknown[]=[];
+  const dom=mountSharedEditor(host,{core:t.core,coreOwnership:"borrow",toolbar:[],onError:(error:unknown)=>errors.push(error)} as never);
+  mounted.push(()=>expect(errors).toEqual([]));mounted.push(()=>{dom.dispose();host.remove();});
+  const key=(name:string)=>{const event=new KeyboardEvent("keydown",{key:name,bubbles:true,cancelable:true});dom.surface.dispatchEvent(event);return event;};
+  const at=()=>{const s=t.core.view().selection as Text;return `${s.focus.block}:${s.focus.offset}`;};
+  // Left at the start of the block after the table enters the caption end.
+  t.select(caret("z",0));const first=key("ArrowLeft");expect(first.defaultPrevented).toBe(true);expect(at()).toBe("cap:6");
+  // Left at the caption start goes to the end of the last row's last cell.
+  t.select(caret("cap",0));expect(key("ArrowLeft").defaultPrevented).toBe(true);expect(at()).toBe("p-1-c2:1");
+  // Right at the end of the last cell enters the caption; Right at the caption end leaves after the table.
+  expect(key("ArrowRight").defaultPrevented).toBe(true);expect(at()).toBe("cap:0");
+  t.select(caret("cap",6));expect(key("ArrowRight").defaultPrevented).toBe(true);expect(at()).toBe("z:0");
+  // Interior offsets stay native.
+  t.select(caret("cap",3));expect(key("ArrowLeft").defaultPrevented).toBe(false);expect(at()).toBe("cap:3");
+  // Right to left: the visual keys swap.
+  host.dir="rtl";
+  t.select(caret("z",0));expect(key("ArrowLeft").defaultPrevented).toBe(false);expect(key("ArrowRight").defaultPrevented).toBe(true);expect(at()).toBe("cap:6");
+  t.select(caret("cap",6));expect(key("ArrowLeft").defaultPrevented).toBe(true);expect(at()).toBe("z:0");
  });
 });

@@ -146,6 +146,21 @@ describe("RichDomEditor valuePolicy",()=>{
   expect(()=>f.dom.execute({kind:"insertBlocks",data:deep} as never)).toThrow(/nests deeper/);
   f.dom.dispose();
  });
+ it("admits positional blocks and captions even when the caret or selection carries the value",()=>{
+  // The selection covers the highlighted "def" and the caret carries family 1: both values exist there, but a
+  // positional command writes elsewhere, so neither is carried over.
+  const f=mount(range("p",3,6),[family(1),highlight(0xffff00)]);
+  const block=(formats:unknown[])=>({kind:"paragraph",block:"n",text:"t",formatsJson:JSON.stringify(formats)});
+  expect(()=>f.dom.execute({kind:"insertBlocks",data:{position:{kind:"end"},blocks:[block([highlight(0xffff00)])]}} as never)).toThrow(StandardInlineValueRejectedError);
+  expect(()=>f.dom.execute({kind:"replaceBlocks",data:{first:"q",last:"q",blocks:[block([highlight(0xffff00)])]}} as never)).toThrow(StandardInlineValueRejectedError);
+  expect(()=>f.dom.execute({kind:"setImageCaption",data:{image:"i",caption:{block:"c",text:"t",formatsJson:JSON.stringify([highlight(0xffff00)])}}} as never)).toThrow(StandardInlineValueRejectedError);
+  f.dom.execute({kind:"insertBlocks",data:{position:{kind:"end"},blocks:[block([family(1)])]}} as never);
+  expect(JSON.stringify(f.commands.at(-1))).toContain(JSON.stringify(JSON.stringify([family(2)])).slice(1,-1));
+  // The same highlight on the selection itself is still carried (toolbar over existing text).
+  f.dom.execute({kind:"insertFormattedText",data:{text:"x",formatsJson:JSON.stringify([highlight(0xffff00)])}} as never);
+  expect(JSON.stringify(f.commands.at(-1))).toContain("16776960");
+  f.dom.dispose();
+ });
 });
 
 describe("RichDomEditor document-v1 valuePolicy",()=>{

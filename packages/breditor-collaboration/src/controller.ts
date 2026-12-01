@@ -10,7 +10,7 @@ import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom} from "@breditor/experimental-rich-content/rendering";
-import {atomArrowPlan,crossedBlock,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
+import {atomArrowPlan,crossedBlock,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
@@ -372,6 +372,16 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(!mod&&!event.altKey&&["Backspace","Delete","Enter"].includes(event.key)){event.preventDefault();this.#attempt(()=>this.#perform(c=>this.#replaceDocumentInput(c,event.key==="Enter"&&event.shiftKey?"\n":"",false)));return;}
    if(!mod&&!event.altKey&&[...event.key].length===1){event.preventDefault();this.#attempt(()=>this.#perform(c=>this.#replaceDocumentInput(c,event.key,true)));return;}
    if(side&&event.shiftKey)this.#logical=false;
+  }
+  // V4 table captions: <caption> is first in the DOM but laid out after the rows, so the arrow keys at the four
+  // caption boundaries are routed exactly as in the local coordinator (table_caption_navigation.ts).
+  if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&this.#options.core.supportsTableCaptions()&&this.#options.core.supportsFlowNavigation()){
+   let deferred=false;
+   this.#attempt(()=>{this.#sync();const commands=captionArrowCommands(this.surface,this.#model as never,event.key as "ArrowUp");if(!commands)return;
+    const probe=event.key==="ArrowUp"||event.key==="ArrowDown"?caretProbe(this.surface,this.#model as never):null;
+    if(probe){this.#deferVertical({commands,probe});deferred=true;return;}
+    event.preventDefault();this.#applyArrowPlan({commands});});
+   if(deferred||event.defaultPrevented)return;
   }
   // Atom blocks: the same routing as the local coordinator; Rust plans every destination.
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){

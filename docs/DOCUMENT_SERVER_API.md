@@ -277,6 +277,12 @@ appended).
   audit record and notifies connected clients, so both follow what actually
   happened. Re-read the snapshot (or the audit log) before retrying; a retry
   with the old base is refused as stale if the first attempt landed.
+- **Uncertain outcomes.** If the room transaction fails after the restore
+  began (the transaction thread panicked, or a custody check after it
+  refused), the restore may or may not be durable: the caller gets
+  `503 outcome_uncertain`, connected clients are told to resync, and the
+  terminal audit record is `uncertain` (never `failed`). Re-read the snapshot
+  before retrying, exactly as after a timeout.
 - **Authority.** The caller needs current Editor access, and the service
   principal must currently hold Editor (the owner's `service-access` grant);
   otherwise the restore fails with `403 permission_denied` after a `started`
@@ -317,8 +323,10 @@ Every **authenticated** restore attempt on an enabled server is appended to
 - `outcome` is `started` (an authorized, current-revision restore is about to
   mutate the room) or a terminal `restored`, `unchanged`, `denied`
   (`permission_denied`), `stale` (`toRevision` is the current revision),
-  `not_found`, `rejected` (bad body; `code` says which) or `failed` (`code` is
-  the stable error code). Denied attempts are recorded.
+  `not_found`, `rejected` (bad body; `code` says which), `failed` (`code` is
+  the stable error code; nothing was applied) or `uncertain` (the transaction
+  failed after the restore began; read the outcome from the room). Denied
+  attempts are recorded.
 - **Bounded records.** `version`, `fromRevision` and `toRevision` are kept
   verbatim only when they are at most 128 bytes of printable ASCII; anything
   else is recorded as `digest-sha256:<hex>` of its bytes. `denied` and
