@@ -1,7 +1,7 @@
 /** Additive whole-generation execution stages cannot replace any older gate. */
 import test from 'node:test';import assert from 'node:assert/strict';import {candidateReleasePlan} from './candidate-release/plan.mjs';import {generationNativeExecutionWorkload as workload} from './generation-native-execution-workload.mjs';import {nativeExecutionWorkload as physical} from './native-execution-workload.mjs';import {selectedGenerationReconciliationWorkload as prior} from './selected-generation-reconciliation-workload.mjs';
 import {candidateShardPlan} from './candidate-release/shards.mjs';
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {appendFileSync,mkdtempSync,rmSync,truncateSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {summarizeNativeContractFailure,verifyNativeContractLog} from './candidate-release/native-contract-log.mjs';
@@ -40,7 +40,12 @@ test('Native failure evidence retains bounded test locations without TAP titles 
   assert.throws(()=>verifyNativeContractLog(file,2),{
    message:/^Unexpected Native contract pass total/,actual:"0",expected:"2",
   });
-  writeFileSync(file,'private raw log '.repeat(20_000)+'\n'+Array.from({length:24},(_,i)=>`not ok ${i+1} - private`).join('\n'));
+  appendFileSync(file,'\n'+('private raw log\n').repeat(20_000));
+  assert.deepEqual(summarizeNativeContractFailure(file,[testFile]),{
+   available:true,truncated:false,failures:[{test:3,file:testFile,line:14,column:1},{test:5}],omitted:0,
+  });
+  truncateSync(file,16*1024*1024+1);
+  appendFileSync(file,'\n'+Array.from({length:24},(_,i)=>`not ok ${i+1} - private`).join('\n'));
   const summary=summarizeNativeContractFailure(file,[testFile]);
   assert.equal(summary.truncated,true);
   assert.equal(summary.failures.length,20);

@@ -16,25 +16,27 @@ export function verifyNativeContractLog(path,assertions){
  }
 }
 
-function readFailureTail(path){
+function readFailureLog(path){
  const fd=openSync(path,"r");
  try{
   const stat=fstatSync(fd);
   if(!stat.isFile())throw Error("Expected a Native contract log file");
-  const offset=Math.max(0,stat.size-failureTailBytes),buffer=Buffer.alloc(stat.size-offset);
+  const truncated=stat.size>maximumLogBytes;
+  const offset=truncated?stat.size-failureTailBytes:0;
+  const buffer=Buffer.alloc(stat.size-offset);
   const bytesRead=readSync(fd,buffer,0,buffer.length,offset);
-  const lines=buffer.toString("utf8",0,bytesRead).split(/\r?\n/u);
-  if(offset)lines.shift();
-  return {truncated:offset>0,lines};
+  const output=buffer.toString("utf8",0,bytesRead);
+  const firstLineEnd=truncated?output.indexOf("\n"):-1;
+  return {truncated,output:truncated&&firstLineEnd===-1?"":output.slice(firstLineEnd+1)};
  }finally{closeSync(fd);}
 }
 
 export function summarizeNativeContractFailure(path,testFiles){
- let tail;
- try{tail=readFailureTail(path);}catch{return {available:false};}
+ let log;
+ try{log=readFailureLog(path);}catch{return {available:false};}
  const files=new Set(testFiles),failures=[];
  let current,omitted=0;
- for(const line of tail.lines){
+ for(const [line] of log.output.matchAll(/^(?:not ok |ok |  location: )[^\r\n]*/gmu)){
   const result=/^(not ok|ok) ([1-9][0-9]{0,7})(?: - |$)/u.exec(line);
   if(result){
    current=undefined;
@@ -50,7 +52,7 @@ export function summarizeNativeContractFailure(path,testFiles){
   const file=location[1].replace(/^bundled-/u,"");
   if(files.has(file))Object.assign(current,{file,line:Number(location[2]),column:Number(location[3])});
  }
- return {available:true,truncated:tail.truncated,failures,omitted};
+ return {available:true,truncated:log.truncated,failures,omitted};
 }
 
 export function reportNativeContractFailure(name,path,testFiles){

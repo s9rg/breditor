@@ -71,7 +71,8 @@ function runInputMeasurement(workload,inputs,{candidate,versions,replay=false}){
  }
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
   "experiments/editor-browser-latency/playwright.config.mjs",candidate?"--reporter=line,json":"--reporter=line"],{
-  cwd:root,env,encoding:"utf8",timeout:engines.length*240_000,maxBuffer:1024*1024,
+  // Playwright handles SIGINT by stopping its workers and loopback web server.
+  cwd:root,env,encoding:"utf8",timeout:engines.length*240_000,killSignal:"SIGINT",maxBuffer:1024*1024,
  });
  if(stdout)process.stdout.write(stdout);
  if(stderr)process.stderr.write(stderr);
