@@ -245,7 +245,8 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       case "mso-list":break;
       case "width":if(!["table","colgroup","col","td","th","img"].includes(node.tagName))b.loss("unsupported-style");break;
       case "height":if(node.tagName!=="img")b.loss("unsupported-style");break;
-      case "caption-side":if(node.tagName!=="caption"||value!=="bottom")b.loss("unsupported-style");break;
+      // V4 lays every table caption out below the rows: `bottom` (inherited from the table, too) is exact.
+      case "caption-side":if(!["caption","table"].includes(node.tagName)||value!=="bottom")b.loss("unsupported-style");break;
       default:b.loss("unsupported-style");
     }
   }

@@ -631,13 +631,19 @@ export class DocxConverter {
   // ---- structure -----------------------------------------------------------------------
   /** Captions, quotes, code-paragraph runs and lists, in that order, over one container's items. */
   #build(items:Item[],root:boolean):Element[] {
-    // Captions: after an image, or (rich V4) before a table.
+    // Captions: after an image; (rich V4) before a table (Word's default "above"), otherwise right
+    // after a table that has none yet ("below"). "Below" is taken only when nothing after the caption
+    // could be what it labels: the caption ends the container or is followed by a paragraph with text.
+    // Before an image, a table, a page break or an empty spacer it stays flow (it may be "above" that).
     const kept:Item[]=[];
     for(let i=0;i<items.length;i++){
       const item=items[i]!,prev=kept.at(-1),next=items[i+1];
       if(item.caption&&item.block.type==="breditor/paragraph"){
         if(prev&&prev.block.type==="breditor/image"&&!prev.block.children.length&&!prev.list){prev.block.children.push(item.block);continue;}
         if(next?.table&&this.options.capabilities.tableCaptions){next.block.children.push(item.block);continue;}
+        const last=prev?.block.children.at(-1);
+        const closes=next===undefined||next.block.type==="breditor/paragraph"&&!next.pageBreak&&next.block.children.some(n=>n.kind!=="text"||n.text.trim()!=="");
+        if(closes&&prev?.table&&!prev.list&&this.options.capabilities.tableCaptions&&!(last?.kind==="element"&&last.type==="breditor/paragraph")){prev.block.children.push(item.block);continue;}
       }
       // Paragraph-style code: consecutive paragraphs are one code block's lines.
       if(item.mergeCode&&prev?.mergeCode&&!item.list&&!prev.list&&prev.block.type==="breditor/code-block"&&item.block.type==="breditor/code-block"&&item.quote===prev.quote){

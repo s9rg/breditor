@@ -3,7 +3,8 @@
 This note covers two parts of the `advanced-tables` V1 parity entry: accessible
 column resize handles, and the explicit nested-table policy. Table captions
 exist in rich V4 only (one trailing caption paragraph per
-table; see [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md), Slice 6). Table/cell
+table, always shown below the rows; see [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md),
+Slice 6, and [Caption placement](#caption-placement) below). Table/cell
 presentation panels and broader rich paste are separate work.
 
 ## Horizontal table scrolling
@@ -268,6 +269,125 @@ data by fingerprint.
   locks, a V5 lock, commands over single, multi and merged cells with exact Undo,
   shared concurrency and selective Undo, live/static rendering parity in light and
   dark, palette contrast, and import/export round trips per format.
+
+## Caption placement
+
+Audit row `advanced-tables`, captions: let the author put a table's caption
+above or below the table, with a toolbar control, rendering and interchange.
+
+### Finding: the frozen V4 has no field for it
+
+V4 is frozen, so a placement can only ship if V4 already stores it. It does not:
+
+- **Position is fixed by the grammar.** A V4 caption is the table's **last**
+  child, a `breditor/paragraph` after every row
+  ([RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md), Slice 6). A paragraph before or
+  between the rows is rejected, so child order cannot encode "above".
+- **The table admits no presentation field.** The sealed rules admit exactly
+  `block-id`, `table-id`, `columns`, `merges` and `retracted-merges` on a
+  `breditor/table` (`required_properties` and `allows_property` in
+  `crates/breditor-core/src/rich_content/ast_properties.rs`).
+- **The caption paragraph's fields mean something else.** It admits the ordinary
+  paragraph fields (block layout, formats, language). Reusing one, for example
+  `block-direction` or `block-indent`, as a side flag would change how the caption
+  text renders in every other V4 runtime.
+
+`v4_has_no_caption_placement_field` in
+`crates/breditor-core/tests/rich_table_caption_v4.rs` pins this: the V4
+fingerprint is unchanged and a table or caption with `caption-side`,
+`caption-placement`, `caption-position` or `style` (string or integer) is refused.
+**A top/bottom choice therefore needs a V5** (design below). There is no V4
+command or toolbar control, because there is nothing to toggle.
+
+### What V4 does
+
+Every V4 caption is laid out **below** the rows, the order in which it is stored,
+read, searched and copied.
+
+- **Rendering.** The live renderer sets `caption.style.captionSide = "bottom"`
+  through CSSOM, so it works under a strict `style-src` CSP
+  ([CONTENT_SECURITY_POLICY.md](CONTENT_SECURITY_POLICY.md)). The static renderer
+  writes the same value as `style="caption-side:bottom"` in its escaped output.
+
+| Source | V4 result | Notice |
+| --- | --- | --- |
+| HTML `<caption>` with no `caption-side` (browsers show it above) | the table's caption, shown below | none (unchanged: the plain caption is the common case, and its text, formats and table are kept) |
+| HTML `caption-side: bottom` on the `<caption>` or, inherited, on the `<table>` | the table's caption, exact | none. Before this change the `<table>` declaration reported `unsupported-style`. |
+| HTML any other `caption-side` (`top`, …) on the `<caption>` or `<table>` | the table's caption, shown below | `unsupported-style` (unchanged for the caption; now also on the table) |
+| HTML `<figure><table>…</table><figcaption>` | the table's caption, exact | none (unchanged) |
+| DOCX `Caption`-style paragraph directly before a table (Word's default, "above") | the table's caption, shown below | none (unchanged; the DOCX export's own form) |
+| DOCX `Caption`-style paragraph directly after a table without one (Word's "below"), when it ends its container or a paragraph with text follows it | the table's caption, exact | none. Before this change it stayed a paragraph after the table. |
+| DOCX `Caption` paragraph after a table and followed by an image, a page break, an empty spacer paragraph or any non-paragraph block | a paragraph, as before (it may be the caption "above" what follows) | none |
+| DOCX `Caption` paragraph between two tables | the **next** table's caption, as before | none |
+
+DOCX has no caption side: a `Caption` paragraph is matched to a table by
+position only, so the "below" rule is deliberately narrow. Its known limit is a
+document that captions **every** table below and puts tables back to back
+(table A, "Table 1", table B, "Table 2"): "Table 1" goes to B, the next table,
+and "Table 2" stays a paragraph, because the same sequence is also a document
+that captions tables above. The DOCX export keeps an image's paragraph (empty
+when the image has no bytes and no alternative text) whenever the image has a
+caption, so that caption never directly follows a preceding table.
+| Markdown | GFM has no caption: a captioned table is the safe HTML table (`markdown-feature`), which re-imports as above | — |
+
+V1–V3 owners keep the original conversions (HTML caption text becomes flow before
+the table with `block-structure`; a DOCX `Caption` paragraph stays a paragraph).
+
+Export writes what V4 shows, except where a format has its own convention:
+
+- HTML: `<caption style="caption-side:bottom">` as the table's first child, so
+  browsers, email clients and re-import all place it below.
+- DOCX: a `Caption`-style paragraph **before** the table, Word's default caption
+  position. A DOCX reader therefore shows the caption above the table, while
+  Breditor shows it below. Import maps it back, so a DOCX round trip keeps the
+  caption on its table.
+- Markdown: the HTML table fallback above.
+
+### V5 candidate (not started; a decision for the owner)
+
+Part of the same V5 as the cell fields above, with its own bootstrap format,
+fingerprint, rule revision, shared configuration, causal model and journal. V1–V4
+stay exact. A V4 document opens unchanged in a V5 owner, and V4 owners refuse V5
+data by fingerprint.
+
+- **Property delta (table only).** One optional integer field on
+  `breditor/table`: `breditor/caption-side`, 1 top, 2 bottom. Absence means
+  bottom, so no V4 document changes appearance. The field is admitted with or
+  without a caption, so removing and re-adding a caption keeps the choice. The
+  caption stays the table's last child in every case: storage, reading, search,
+  clipboard, Undo and every row index keep today's order, and only the
+  presentation moves. No logical `block-start`/`inline-start` values.
+- **Command.** One action, `SetTableCaptionSide(table, Option<side>)` (set or
+  clear), refused for a missing table and non-V5 contexts, an admitted no-op
+  when unchanged. Local
+  `{kind:"setTableCaptionSide",data:{table,side:"top"|"bottom"|null}}` and the
+  shared equivalent are atomic, one Undo step, and keep the selection. In a shared
+  room the field is one register owned per table (`caption-side`), with the
+  layout fields' ordering: concurrent edits converge, and the author's selective
+  Undo removes only the author's value.
+- **Rendering.** A `data-caption-side="top"` attribute on the `<table>` (bottom
+  writes none). The live renderer sets `caption.style.captionSide` through CSSOM
+  and the editor's constructed stylesheet also maps the attribute, so a strict
+  CSP needs no inline style. Static rendering emits the same attribute and
+  `caption-side`. A top caption changes the keyboard boundaries: the caption
+  navigation in `table_caption_navigation.ts` must follow the visual side (Up
+  from the first row enters a top caption, Down from it returns to the first row,
+  and so on), and logical flow navigation still treats the table as one stop.
+- **Control.** The V4 **Table caption** toggle becomes a menu: *No caption*,
+  *Caption above*, *Caption below*, with localized labels through the existing
+  per-control locale map (new strings in all five shipped locales). It is enabled
+  where the toggle is today and reads the field.
+- **Import.** HTML `caption-side: top`/`bottom` on the caption or table maps
+  exactly; the default (no declaration) maps to top for V5 owners, because that is
+  where browsers draw it, which also makes the current V4 silent default exact.
+  `<figure>` with a `<figcaption>` before or after the table maps to top or
+  bottom. DOCX `Caption` paragraph before → top, after → bottom.
+- **Export.** HTML `caption-side` with the stored side; DOCX writes the `Caption`
+  paragraph before or after the table to match; Markdown keeps the HTML fallback.
+- **Tests to add.** Admission bounds, the V1–V4 fingerprint locks and a V5 lock,
+  command and exact Undo with and without a caption, shared concurrency and
+  selective Undo, live/static rendering parity under a strict CSP, caption
+  keyboard navigation for both sides, and import/export round trips per format.
 
 ## Nested-table policy
 
