@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Select All** results are now a documented, tested contract
+  (docs/SELECT_ALL.md). Select All followed by Delete leaves exactly one empty
+  paragraph, typing or pasting leaves one paragraph with the new text, Bold
+  formats every text run and keeps atoms (a document with code refuses rather
+  than skipping it), and block layout reaches every text block. Full keyboard
+  ranges (Shift+Ctrl+Home or Shift+Ctrl+End) give identical results in both
+  directions. Each edit is one Undo step that restores the exact document and
+  selection. Local and shared Rust matrices and a Chromium/Firefox/WebKit spec
+  cover documents with nested lists, captioned tables, images, mentions,
+  footnotes, rules, page breaks and code.
+
 - **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
   store a caption side: the caption is always the table's last child and the
   table admits no presentation field, so every V4 caption stays below the rows
