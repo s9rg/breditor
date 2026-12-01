@@ -107,20 +107,21 @@ readers refuse such journals.
 See [concurrent unwrap compatibility](BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 
 [Shared journal upgrade and rollback](../crates/breditor-collaboration/tests/shared_journal_upgrade_rollback.rs)
-pins the routes across the V3 to V4 boundary:
+pins behavior across the V3 to V4 boundary. It is the native counterpart of the
+installed historical layout reader:
 
 - **Runtime upgrade.** The current runtime reopens the first V3 SDK journal
   byte-for-byte. Each of the producer's five history steps reproduces the
   checkpoint hash that the original SDK recorded. A new edit keeps the room in
   journal 14 with its earlier history.
-- **Language upgrade.** No reader migrates another language's journal: V4
+- **Language change.** No reader migrates another language's journal: V4
   refuses the V3 journal, V3 refuses V4, and V2 refuses V3, each with
-  `rich replica journal version`. The only route from V3 to V4 is an explicit
-  host re-seed: bind the current V3 document to the V4 schema and create a new
-  room. Every node and layout field carries over, but history does not.
-- **Language rollback.** A V4 document goes back to V3 the same way only while
-  it contains no V4-only node. With one, V3 refuses the whole document with
-  `rich replica schema admission` rather than dropping the node.
+  `rich replica journal version`. There is no migration route. A host may seed
+  a new room from the visible document under the other profile. That room
+  starts with no history. Because V4 is a superset of V3, V3 content is
+  admitted (shown for the fixture document). A target refuses a node it lacks:
+  V3 refuses a document with a V4 page break as a whole, with
+  `rich replica schema admission`, and does not drop the node.
 - **Runtime rollback.** Reopening with an older runtime is not supported. The
   reader refuses a newer journal version with `rich replica journal version`.
   It refuses an unknown field, an unknown entry kind or a missing field as an
