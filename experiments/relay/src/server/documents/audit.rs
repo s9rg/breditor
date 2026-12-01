@@ -2,8 +2,9 @@
 //! `ROOMS_DIR/version-audit.jsonl` (0600), written and `sync_data`'d before the call returns.
 //!
 //! The log never reads a clock: every record takes `at` (Unix milliseconds) from the caller, which
-//! takes it from the server's injected clock. The file is only ever opened for appending; nothing
-//! here truncates, rewrites or compacts it. A crash can leave a torn final line, which readers skip.
+//! takes it from the server's injected clock. Records are only ever appended; complete lines are
+//! never rewritten or compacted. A crash can leave a torn (unacknowledged) final line: readers skip
+//! it and the next open cuts it back to the last complete line.
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -17,10 +18,30 @@ use std::{
 pub(super) const FILE: &str = "version-audit.jsonl";
 /// The audit record format identifier.
 pub(super) const FORMAT: &str = "breditor/relay-version-audit";
-/// A revision longer than this is recorded as `null` so every record stays bounded.
-const MAX_REVISION_BYTES: usize = 64 * 1024;
-/// Upper bound of one encoded record (two bounded revisions plus small bounded fields).
-const MAX_RECORD_BYTES: u64 = 256 * 1024;
+/// Caller-influenced values (version ID, revisions) longer than this, or containing anything but
+/// printable ASCII, are recorded as `digest-sha256:<hex>` of their bytes, so every record stays
+/// small and needs no JSON escaping beyond quotes and backslashes.
+const MAX_VERBATIM_BYTES: usize = 128;
+/// Upper bound of one encoded line. Fields are bounded far below this (actor ≤ 128 bytes from the
+/// authenticated account, room ≤ 64, three ≤ 128-byte values, fixed strings), so `append` refusing
+/// a longer line is a defensive invariant, never an expected outcome.
+const MAX_RECORD_BYTES: usize = 8 * 1024;
+/// Chunk size for scanning backwards to the last complete line when sealing a torn tail.
+const SEAL_CHUNK: u64 = 64 * 1024;
+
+fn bounded(value: &str) -> String {
+    use sha2::Digest as _;
+    if value.len() <= MAX_VERBATIM_BYTES && value.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+        return value.into();
+    }
+    let digest = sha2::Sha256::digest(value.as_bytes());
+    let mut text = String::from("digest-sha256:");
+    for byte in digest {
+        text.push(char::from(b"0123456789abcdef"[usize::from(byte >> 4)]));
+        text.push(char::from(b"0123456789abcdef"[usize::from(byte & 15)]));
+    }
+    text
+}
 
 /// One audit record. `outcome` is `started` (an authorized restore is about to mutate the room),
 /// or a terminal `restored`, `unchanged`, `denied`, `stale`, `not_found`, `rejected` or `failed`.
@@ -48,7 +69,7 @@ impl Record {
             event: "version.restore".into(),
             actor: actor.into(),
             room: room.into(),
-            version: Some(version.into()),
+            version: Some(bounded(version)),
             from_revision: None,
             to_revision: None,
             outcome: String::new(),
@@ -56,11 +77,16 @@ impl Record {
         }
     }
     pub(super) fn base_revision(mut self, revision: &str) -> Self {
-        self.from_revision = (revision.len() <= MAX_REVISION_BYTES).then(|| revision.into());
+        self.from_revision = Some(bounded(revision));
+        self
+    }
+    /// Drop the caller-supplied base revision (for refused callers).
+    pub(super) fn without_base(mut self) -> Self {
+        self.from_revision = None;
         self
     }
     pub(super) fn result_revision(mut self, revision: &str) -> Self {
-        self.to_revision = (revision.len() <= MAX_REVISION_BYTES).then(|| revision.into());
+        self.to_revision = Some(bounded(revision));
         self
     }
     pub(super) fn outcome(mut self, outcome: &str, code: Option<&str>) -> Self {
@@ -94,34 +120,44 @@ impl AuditLog {
     /// Drop an unterminated final line left by a crash mid-append. That line was never
     /// acknowledged (its `sync_data` never returned), so removing it loses no audited outcome and
     /// keeps the next record from being glued onto it. Complete lines are never touched.
+    /// Scans backwards in bounded chunks to the last newline, however long the torn tail is, so a
+    /// damaged tail never blocks the log permanently.
     fn seal(file: &mut fs::File) -> Result<()> {
         use std::io::{Read, Seek, SeekFrom};
         let length = file.metadata()?.len();
-        if length == 0 {
+        let mut end = length;
+        let mut keep = 0;
+        while end > 0 {
+            let start = end.saturating_sub(SEAL_CHUNK);
+            file.seek(SeekFrom::Start(start))?;
+            let mut chunk = Vec::new();
+            Read::by_ref(file).take(end - start).read_to_end(&mut chunk)?;
+            if end == length && chunk.last() == Some(&b'\n') {
+                return Ok(());
+            }
+            if let Some(at) = chunk.iter().rposition(|b| *b == b'\n') {
+                keep = start + at as u64 + 1;
+                break;
+            }
+            end = start;
+        }
+        if keep == length {
             return Ok(());
         }
-        let window = length.min(MAX_RECORD_BYTES);
-        file.seek(SeekFrom::Start(length - window))?;
-        let mut tail = Vec::new();
-        file.take(window).read_to_end(&mut tail)?;
-        if tail.last() == Some(&b'\n') {
-            return Ok(());
-        }
-        let keep = match tail.iter().rposition(|b| *b == b'\n') {
-            Some(at) => length - window + at as u64 + 1,
-            None if window == length => 0,
-            None => return Err(Error::Contract("version audit log damaged")),
-        };
         file.set_len(keep)?;
         file.sync_all()?;
         Ok(())
     }
-    /// Append one record durably. A failed write drops the handle, so the next append reopens.
+    /// Append one record durably. A failed write drops the handle, so the next append reopens
+    /// (and seals any partial line the failed write left).
     /// # Errors
     /// Storage failures; the caller decides whether the guarded action may proceed.
     pub(super) fn append(&self, record: &Record) -> Result<()> {
         let mut line = serde_json::to_vec(record)?;
         line.push(b'\n');
+        if line.len() > MAX_RECORD_BYTES {
+            return Err(Error::Contract("version audit record budget"));
+        }
         let mut file = self.file.lock().map_err(|_| Error::NeedsRecovery)?;
         if file.is_none() {
             *file = Some(Self::open(&self.path)?);
@@ -187,11 +223,39 @@ mod tests {
         fs::write(&path, &bytes)?;
         // A new process seals the torn tail, then appends after every complete record.
         AuditLog::new(&directory).append(&second)?;
-        assert_eq!(read(&fs::read(&path)?)?, vec![first, second.clone(), second]);
+        assert_eq!(read(&fs::read(&path)?)?, vec![first, second.clone(), second.clone()]);
         let mut damaged = b"garbage\n".to_vec();
         damaged.extend_from_slice(&fs::read(&path)?);
         assert!(read(&damaged).is_err());
+        // A torn tail longer than one scan chunk is still cut back to the last complete line.
+        let complete = fs::read(&path)?;
+        let mut torn = complete.clone();
+        torn.extend(std::iter::repeat_n(b'x', 3 * 64 * 1024 + 5));
+        fs::write(&path, &torn)?;
+        AuditLog::new(&directory).append(&second)?;
+        let mut expected = complete;
+        expected.extend_from_slice(&serde_json::to_vec(&second)?);
+        expected.push(b'\n');
+        assert_eq!(fs::read(&path)?, expected);
+        // A file holding only a torn line is emptied, then appended to.
+        fs::write(&path, b"{\"torn")?;
+        AuditLog::new(&directory).append(&second)?;
+        assert_eq!(read(&fs::read(&path)?)?, vec![second]);
         let _ = fs::remove_dir_all(&directory);
         Ok(())
+    }
+    #[test]
+    fn caller_influenced_values_are_bounded() {
+        let short = Record::restore(1, "alice", "notes", "sha256:ab").base_revision("rev-1");
+        assert_eq!(short.version.as_deref(), Some("sha256:ab"));
+        assert_eq!(short.from_revision.as_deref(), Some("rev-1"));
+        let long = "r".repeat(129);
+        let hashed = Record::restore(1, "alice", "notes", "x").base_revision(&long);
+        let digest = hashed.from_revision.clone().unwrap_or_default();
+        assert!(digest.starts_with("digest-sha256:") && digest.len() == 14 + 64, "{digest}");
+        assert_eq!(bounded(&long), digest);
+        assert_ne!(bounded("é"), "é");
+        assert!(bounded("a\nb").starts_with("digest-sha256:"));
+        assert_eq!(hashed.without_base().from_revision, None);
     }
 }

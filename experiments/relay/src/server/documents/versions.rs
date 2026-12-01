@@ -2,8 +2,9 @@
 //! list, one version's document snapshot, and restore as a NEW forward edit.
 //!
 //! Reads need current Reader access and restore current Editor access. Both are checked inside the
-//! room transaction before a version ID is parsed or looked up, so a denied caller learns nothing
-//! about which versions exist. Restore never rewrites history: the service writer authors one
+//! room transaction before the catalog, a version ID or a revision is examined, so a denied caller
+//! learns nothing about which versions exist. Only request-syntax checks that read no room state
+//! (query bounds, ID length, body shape) run earlier. Restore never rewrites history: the service writer authors one
 //! ordinary native group (a guarded restore plan: fresh-identity paste of the version's content plus
 //! deletion of the observed current root blocks) and the room admits it through `Room::admit`, the
 //! same path as a browser submission. Connected clients converge through the ordinary catch-up
@@ -150,6 +151,26 @@ enum Step {
     Unchanged(String),
     Failed(Error),
 }
+impl Step {
+    /// The terminal audit record for this outcome. Denied and not-found records omit the
+    /// caller-supplied base revision, so refused callers cannot grow the log with their input.
+    fn record(&self, record: Record) -> Record {
+        match self {
+            Self::Denied => record.without_base().outcome("denied", Some("permission_denied")),
+            Self::NotFound => record.without_base().outcome("not_found", Some("not_found")),
+            Self::Stale(current) => {
+                record.result_revision(current).outcome("stale", Some("stale_revision"))
+            }
+            Self::Unchanged(revision) => {
+                record.result_revision(revision).outcome("unchanged", None)
+            }
+            Self::Restored(_, revision) => {
+                record.result_revision(revision).outcome("restored", None)
+            }
+            Self::Failed(error) => record.outcome("failed", Some(&error_code(error))),
+        }
+    }
+}
 fn restore_step(
     room: &mut crate::Room,
     principal: &str,
@@ -174,6 +195,13 @@ fn restore_step(
     if base != current {
         return Ok(Step::Stale(current));
     }
+    // Restoring the exact current content is a no-op: nothing is authored or appended.
+    let saved: Value = serde_json::from_str(&packet)?;
+    let saved: Value = serde_json::from_str(saved["data"]["documentJson"].as_str().unwrap_or(""))?;
+    let now: Value = serde_json::from_str(&room.document_snapshot(principal)?.document)?;
+    if saved == now {
+        return Ok(Step::Unchanged(current));
+    }
     // Fail closed: no mutation without a durable `started` audit record.
     started()?;
     // A fresh identity namespace, consumed even if this restore fails.
@@ -191,6 +219,19 @@ fn restore_step(
 fn error_code(error: &Error) -> String {
     super::super::wire::error(error)["code"].as_str().unwrap_or("invalid_request").to_owned()
 }
+/// Append one audit record on a blocking thread; the `sync_data` never runs on an async worker.
+async fn append(server: &DocumentServer, record: Record) -> Result<()> {
+    let server = server.clone();
+    tokio::task::spawn_blocking(move || server.inner.audit.append(&record))
+        .await
+        .map_err(|_| Error::NeedsRecovery)?
+}
+async fn audited(server: &DocumentServer, record: Record, response: Response) -> Response {
+    match append(server, record).await {
+        Ok(()) => response,
+        Err(_) => code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable"),
+    }
+}
 
 pub(super) async fn restore(
     State(server): State<DocumentServer>,
@@ -199,8 +240,11 @@ pub(super) async fn restore(
     request: Request,
 ) -> Response {
     let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.version_restore {
+        return code(StatusCode::NOT_FOUND, "version_restore_disabled");
+    }
     // No room can have an invalid name, and over-long IDs are not catalog IDs: neither reaches a
-    // room, so neither is an attempt on a real version and both stay out of the bounded audit log.
+    // room, so neither is an attempt on a real version and both stay out of the audit log.
     if !valid_name(&name) {
         return code(StatusCode::NOT_FOUND, "not_found");
     }
@@ -208,23 +252,14 @@ pub(super) async fn restore(
         return code(StatusCode::BAD_REQUEST, "invalid_request");
     }
     let record = Record::restore((server.inner.clock)(), &principal, &name, &id);
-    let audited = |record: Record, response: Response| -> Response {
-        match server.inner.audit.append(&record) {
-            Ok(()) => response,
-            Err(_) => code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable"),
-        }
-    };
     let Some(entry) = server.entry(&name) else {
-        return audited(
-            record.outcome("not_found", Some("not_found")),
-            code(StatusCode::NOT_FOUND, "not_found"),
-        );
+        let record = record.outcome("not_found", Some("not_found"));
+        return audited(&server, record, code(StatusCode::NOT_FOUND, "not_found")).await;
     };
     let Some(service) = entry.service.clone() else {
-        return audited(
-            record.outcome("rejected", Some("injection_disabled")),
-            code(StatusCode::NOT_FOUND, "injection_disabled"),
-        );
+        // Unreachable while configuration requires a service principal for restore.
+        let record = record.outcome("rejected", Some("injection_disabled"));
+        return audited(&server, record, code(StatusCode::NOT_FOUND, "injection_disabled")).await;
     };
     let base = match server.read_body(request).await.map(|body| {
         serde_json::from_slice::<RestoreRequest>(&body)
@@ -233,82 +268,95 @@ pub(super) async fn restore(
     }) {
         Ok(Some(request)) => request.base_revision,
         Ok(None) => {
-            return audited(
-                record.outcome("rejected", Some("invalid_request")),
-                code(StatusCode::BAD_REQUEST, "invalid_request"),
-            );
+            let record = record.outcome("rejected", Some("invalid_request"));
+            return audited(&server, record, code(StatusCode::BAD_REQUEST, "invalid_request"))
+                .await;
         }
         Err(response) => {
             let status = response.status().as_u16().to_string();
-            return audited(record.outcome("rejected", Some(&status)), response);
+            return audited(&server, record.outcome("rejected", Some(&status)), response).await;
         }
     };
     let record = record.base_revision(&base);
-    let step = run_restore(&server, &entry, principal, service, id.clone(), base.clone(), &record);
-    let step = match step.await {
-        Ok(step) => step,
-        Err(response) => {
-            // A room-transaction timeout can leave admission uncertain; re-read the room.
-            return audited(record.outcome("failed", Some("deadline_exceeded")), response);
+    // The transaction runs in its own task: if the handler's deadline expires first, the restore
+    // may still be admitted later. That task (not the handler) writes the terminal audit record
+    // and notifies connected clients, so the log and the clients follow what actually happened.
+    let task = tokio::spawn(run_restore(
+        server.clone(),
+        entry,
+        principal,
+        service,
+        id.clone(),
+        base.clone(),
+        record,
+    ));
+    let (step, recorded) =
+        match tokio::time::timeout(server.inner.config.limits.deadline, task).await {
+            Ok(Ok(done)) => done,
+            Ok(Err(_)) => return failure(&Error::NeedsRecovery),
+            Err(_) => return code(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
+        };
+    let response = match step {
+        Step::Denied => failure(&Error::Permission),
+        Step::NotFound => code(StatusCode::NOT_FOUND, "not_found"),
+        Step::Stale(current) => reply(
+            StatusCode::CONFLICT,
+            &json!({"kind":"error","code":"stale_revision","revision":current}),
+        ),
+        Step::Unchanged(revision) => {
+            reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision}))
         }
-    };
-    match step {
-        Step::Denied => audited(
-            record.outcome("denied", Some("permission_denied")),
-            failure(&Error::Permission),
-        ),
-        Step::NotFound => audited(
-            record.outcome("not_found", Some("not_found")),
-            code(StatusCode::NOT_FOUND, "not_found"),
-        ),
-        Step::Stale(current) => audited(
-            record.result_revision(&current).outcome("stale", Some("stale_revision")),
-            reply(
-                StatusCode::CONFLICT,
-                &json!({"kind":"error","code":"stale_revision","revision":current}),
-            ),
-        ),
-        Step::Unchanged(revision) => audited(
-            record.result_revision(&revision).outcome("unchanged", None),
-            reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision})),
-        ),
-        Step::Failed(error) => {
-            let code = error_code(&error);
-            audited(record.outcome("failed", Some(&code)), failure(&error))
-        }
+        Step::Failed(error) => failure(&error),
+        // Already durable, with its `started` record. A failed terminal record does not turn a
+        // durable edit into an error; the room revision is the truth.
         Step::Restored(receipt, revision) => {
-            entry.host.notify();
-            // The restore is already durable and its `started` record exists. A failed terminal
-            // record does not turn a durable edit into an error; the room revision is the truth.
-            let _ = server
-                .inner
-                .audit
-                .append(&record.clone().result_revision(&revision).outcome("restored", None));
-            reply(
+            return reply(
                 StatusCode::OK,
                 &json!({"kind":"restored","room":name,"version":id,
                     "author":server.inner.config.service_principal,
                     "fromRevision":base,"revision":revision,"receipt":receipt}),
-            )
+            );
         }
-    }
+    };
+    if recorded { response } else { code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable") }
 }
+/// One serialized room transaction: authorize, check the precondition, write `started`, restore,
+/// then write the terminal record, all on the blocking transaction thread. Clients are notified
+/// after a durable restore whether or not the HTTP caller is still waiting.
 async fn run_restore(
-    server: &DocumentServer,
-    entry: &Entry,
+    server: DocumentServer,
+    entry: Entry,
     principal: String,
     service: std::sync::Arc<std::sync::Mutex<injection::ServiceWriter>>,
     id: String,
     base: String,
-    record: &Record,
-) -> std::result::Result<Step, Response> {
-    let started = record.clone().outcome("started", None);
+    record: Record,
+) -> (Step, bool) {
     let audit = server.clone();
-    server
-        .run(&entry.host, move |room| {
+    let terminal = record.clone();
+    let result = entry
+        .host
+        .transaction(move |room| {
+            let started = record.clone().outcome("started", None);
             let started = || audit.inner.audit.append(&started);
-            Ok(restore_step(room, &principal, &service, &id, &base, &started)
-                .unwrap_or_else(Step::Failed))
+            let step = restore_step(room, &principal, &service, &id, &base, &started)
+                .unwrap_or_else(Step::Failed);
+            let recorded = audit.inner.audit.append(&step.record(record)).is_ok();
+            Ok((step, recorded))
         })
-        .await
+        .await;
+    match result {
+        Ok((step, recorded)) => {
+            if matches!(step, Step::Restored(..)) {
+                entry.host.notify();
+            }
+            (step, recorded)
+        }
+        // The closure never ran (for example a deployment fence refused the transaction).
+        Err(error) => {
+            let step = Step::Failed(error);
+            let recorded = append(&server, step.record(terminal)).await.is_ok();
+            (step, recorded)
+        }
+    }
 }

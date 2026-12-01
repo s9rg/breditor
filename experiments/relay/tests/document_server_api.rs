@@ -110,6 +110,7 @@ fn api_config(webhooks: &Value) -> Value {
         "servicePrincipal":"service:documents",
         "creators":["alice"],"administrators":["admin"],
         "injection":{"enabled":true,"injectors":["alice","bob"]},
+        "versions":{"restore":true},
         "limits":{"maxRooms":4,"maxRequestBytes":65536,"maxCommands":4},
         "webhooks":webhooks})
 }
@@ -156,10 +157,32 @@ impl Client<'_> {
             "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}{extra}content-type: application/json\r\ncontent-length: {}\r\n\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).await?;
-        stream.write_all(body).await?;
+        // One write, so a small request reaches the server whole and an early refusal leaves no
+        // unread bytes behind (which would make the server's close a TCP reset).
+        let mut request = head.into_bytes();
+        request.extend_from_slice(body);
+        // No write half-close: hyper treats it as the client going away and drops the response.
+        let written = stream.write_all(&request).await;
         let mut response = Vec::new();
-        stream.read_to_end(&mut response).await?;
+        let mut chunk = [0_u8; 8192];
+        loop {
+            match stream.read(&mut chunk).await {
+                Ok(0) => break,
+                Ok(n) => response.extend_from_slice(&chunk[..n]),
+                // A server that refuses before reading a large body closes with unread bytes,
+                // which resets the connection. The response it already sent is still valid.
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::ConnectionReset
+                        && response.windows(4).any(|w| w == b"\r\n\r\n") =>
+                {
+                    break;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if response.is_empty() {
+            written?;
+        }
         let text = String::from_utf8_lossy(&response);
         let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
         let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
@@ -1127,12 +1150,13 @@ async fn durable_webhooks_resume_after_restart_and_dead_letters_are_administered
 async fn serve_clocked(
     directory: &Directory,
     accounts: &Accounts,
+    config: &Value,
     clock: DocumentServerClock,
 ) -> Result<(DocumentServer, SocketAddr)> {
     let server = DocumentServer::open_with_clock(
         &directory.0,
         Authentication::from_json(&accounts.json)?,
-        DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
         clock,
     )?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -1193,8 +1217,13 @@ async fn version_list_and_get_are_bounded_paginated_and_never_leak_to_unauthoriz
 -> Result {
     let directory = Directory::new()?;
     let accounts = Accounts::new()?;
-    let (server, address) =
-        serve_clocked(&directory, &accounts, Arc::new(|| 1_800_000_000_000)).await?;
+    let (server, address) = serve_clocked(
+        &directory,
+        &accounts,
+        &api_config(&json!({})),
+        Arc::new(|| 1_800_000_000_000),
+    )
+    .await?;
     let client = Client { address, accounts: &accounts };
     assert_eq!(
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
@@ -1319,6 +1348,7 @@ async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_an
     let (server, address) = serve_clocked(
         &directory,
         &accounts,
+        &api_config(&json!({})),
         Arc::new(move || clock.fetch_add(1, Ordering::Relaxed)),
     )
     .await?;
@@ -1500,12 +1530,12 @@ async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_an
         assert_eq!(record["event"], "version.restore");
     }
     assert_eq!(records[0]["at"], 1_800_000_000_000_u64);
-    assert_eq!(records[0]["fromRevision"], observed);
-    assert_eq!(records[0]["toRevision"], restored["fromRevision"]);
+    assert_eq!(records[0]["fromRevision"], audited(&observed));
+    assert_eq!(records[0]["toRevision"], audited(&restored["fromRevision"]));
     assert_eq!(records[0]["version"].as_str(), Some(&*version));
     assert_eq!(records[1]["at"], records[2]["at"]);
-    assert_eq!(records[2]["fromRevision"], restored["fromRevision"]);
-    assert_eq!(records[2]["toRevision"], restored["revision"]);
+    assert_eq!(records[2]["fromRevision"], audited(&restored["fromRevision"]));
+    assert_eq!(records[2]["toRevision"], audited(&restored["revision"]));
     assert_eq!(records[5]["version"].as_str(), Some(&*unknown));
     assert_eq!(records[8]["room"], "missing");
     let times: Vec<u64> = records.iter().filter_map(|r| r["at"].as_u64()).collect();
@@ -1519,5 +1549,246 @@ async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_an
             .map(Vec::len),
         Some(1)
     );
+    Ok(())
+}
+
+/// How the audit log records a caller-influenced value: verbatim when short printable ASCII,
+/// otherwise a SHA-256 digest.
+fn audited(value: &Value) -> Value {
+    use sha2::{Digest, Sha256};
+    let text = value.as_str().unwrap_or_default();
+    if text.len() <= 128 && text.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+        return json!(text);
+    }
+    let hex = Sha256::digest(text.as_bytes()).iter().fold(String::new(), |mut hex, b| {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{b:02x}");
+        hex
+    });
+    json!(format!("digest-sha256:{hex}"))
+}
+fn create_body_with(name: &str, root: Value) -> Result<Value> {
+    let mut body = create_body(name, true)?;
+    body["document"]["root"] = root;
+    Ok(body)
+}
+async fn current_revision(server: &DocumentServer) -> Result<Value> {
+    Ok(server
+        .with_room("notes", |room| Ok(json!(room.document_snapshot("alice")?.revision)))
+        .await?)
+}
+async fn revision(client: &Client<'_>, room: &str) -> Result<Value> {
+    let (status, snapshot) =
+        client.call("GET", &format!("/documents/v1/rooms/{room}"), "alice", &Value::Null).await?;
+    if status != 200 {
+        return Err(format!("snapshot status {status}").into());
+    }
+    Ok(snapshot["revision"].clone())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn version_restore_is_gated_bounded_no_op_when_unchanged_and_all_or_nothing_over_limits()
+-> Result {
+    // Off unless the host enables it: the endpoint does nothing and records nothing.
+    {
+        let directory = Directory::new()?;
+        let accounts = Accounts::new()?;
+        let mut config = api_config(&json!({}));
+        config.as_object_mut().ok_or("config")?.remove("versions");
+        let (server, address) = serve(&directory, &accounts, &config).await?;
+        let client = Client { address, accounts: &accounts };
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+        let version = publish_version(&server, "notes", "Initial").await?;
+        let body = json!({"baseRevision":revision(&client, "notes").await?});
+        let path = format!("/documents/v1/rooms/notes/versions/{version}/restore");
+        assert_eq!(
+            client.call("POST", &path, "alice", &body).await?,
+            (404, json!({"kind":"error","code":"version_restore_disabled"}))
+        );
+        assert!(audit_records(&directory)?.is_empty());
+    }
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    let client = Client { address, accounts: &accounts };
+    client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    let version = publish_version(&server, "notes", "Initial").await?;
+    let restore =
+        |room: &str, id: &str| format!("/documents/v1/rooms/{room}/versions/{id}/restore");
+
+    // Restoring content identical to the current document authors nothing.
+    let log = directory.0.join("notes.log");
+    let before = fs::read(&log)?;
+    let base = revision(&client, "notes").await?;
+    let (status, unchanged) = client
+        .call("POST", &restore("notes", &version), "alice", &json!({"baseRevision":base}))
+        .await?;
+    assert_eq!((status, &unchanged), (200, &json!({"kind":"unchanged","revision":base})));
+    assert_eq!(fs::read(&log)?, before);
+    let records = audit_records(&directory)?;
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["outcome"], "unchanged");
+    assert_eq!(records[0]["toRevision"], audited(&base));
+
+    // Over-long IDs and impossible room names never reach a room and are not audited.
+    let long = "a".repeat(129);
+    let body = json!({"baseRevision":base});
+    assert_eq!(client.call("POST", &restore("notes", &long), "alice", &body).await?.0, 400);
+    assert_eq!(client.call("POST", &restore("Bad_Name", &version), "alice", &body).await?.0, 404);
+    assert_eq!(client.call("POST", &restore("notes", &long), "mallory", &body).await?.0, 400);
+    // A 128-byte malformed ID reaches the room: denied for strangers, invalid for Editors.
+    let malformed = "b".repeat(128);
+    assert_eq!(client.call("POST", &restore("notes", &malformed), "mallory", &body).await?.0, 403);
+    assert_eq!(client.call("POST", &restore("notes", &malformed), "alice", &body).await?.0, 400);
+    let records = audit_records(&directory)?;
+    assert_eq!(records.len(), 3);
+    assert_eq!(records[1]["outcome"], "denied");
+    assert_eq!(records[1]["fromRevision"], Value::Null, "refused callers' input is not kept");
+    assert_eq!(records[2]["outcome"], "failed");
+    // A huge caller-supplied revision is recorded as a bounded digest.
+    let huge = "r".repeat(60_000);
+    let (status, _) = client
+        .call("POST", &restore("notes", &version), "alice", &json!({"baseRevision":huge}))
+        .await?;
+    assert_eq!(status, 409);
+    let records = audit_records(&directory)?;
+    assert_eq!(records[3]["fromRevision"], audited(&json!(huge)));
+    assert!(fs::metadata(directory.0.join("version-audit.jsonl"))?.len() < 8 * 1024);
+
+    // A version over the native 64-command / 64-block restore limit is refused all-or-nothing.
+    let mut root = root();
+    let blocks: Vec<Value> = (0..70).map(|n| el("paragraph", &format!("p{n}"), "Line")).collect();
+    root["children"] = json!(blocks);
+    assert_eq!(
+        client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body_with("large", root)?)
+            .await?
+            .0,
+        201
+    );
+    let large = publish_version(&server, "large", "Seventy blocks").await?;
+    let base = revision(&client, "large").await?;
+    let edit = json!({"baseRevision":base,"commands":[serde_json::to_value(Command::InsertText(InsertText{block:"p0".into(),offset:0,text:"Edited ".into()}))?]});
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms/large/injections", "alice", &edit).await?.0,
+        200
+    );
+    let base = revision(&client, "large").await?;
+    let history = fs::read(directory.0.join("large.log"))?;
+    let (status, refused) = client
+        .call("POST", &restore("large", &large), "alice", &json!({"baseRevision":base}))
+        .await?;
+    assert_eq!(status, 400, "{refused}");
+    assert_eq!(fs::read(directory.0.join("large.log"))?, history, "nothing was appended");
+    assert_eq!(revision(&client, "large").await?, base);
+    let records = audit_records(&directory)?;
+    let tail: Vec<&str> =
+        records[records.len() - 2..].iter().filter_map(|r| r["outcome"].as_str()).collect();
+    assert_eq!(tail, ["started", "failed"]);
+    // The service writer is still usable afterwards.
+    let edit = json!({"baseRevision":base,"commands":[serde_json::to_value(Command::InsertText(InsertText{block:"p1".into(),offset:0,text:"Again ".into()}))?]});
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms/large/injections", "alice", &edit).await?.0,
+        200
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn version_restore_after_the_handler_deadline_is_still_audited_and_delivered() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["deadlineMillis"] = json!(1000);
+    let (server, address) =
+        serve_clocked(&directory, &accounts, &config, Arc::new(|| 1_800_000_000_000)).await?;
+    let client = Client { address, accounts: &accounts };
+    client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    // Setup avoids deadline-bound REST calls so a loaded machine cannot time them out: the
+    // version and the later edit go through `with_room` and the socket, which have no deadline.
+    let version = publish_version(&server, "notes", "Initial").await?;
+    let (mut socket, authenticated) = connect(address, "notes", &accounts).await?;
+    let frame = payload(&authenticated)["frame"].as_str().ok_or("frame")?.to_owned();
+    let registered = request(&mut socket, "register", json!({"kind":"register"})).await?;
+    let writer = payload(&registered)["registration"]["lease"]["writer"]
+        .as_str()
+        .ok_or("writer")?
+        .to_owned();
+    let mut replica: RichReplica = profile()?.join_frame("notes".into(), writer, &frame)?;
+    replica.apply(vec![Command::InsertText(InsertText {
+        block: "body".into(),
+        offset: 0,
+        text: "Edited ".into(),
+    })])?;
+    let groups: Value =
+        serde_json::from_str(&replica.writer_groups_guarded(&replica.observe()?, "0")?)?;
+    let submitted =
+        request(&mut socket, "submit", json!({"kind":"submit","group":groups["groups"][0]}))
+            .await?;
+    assert_eq!(payload(&submitted)["kind"], "durable");
+    let base = current_revision(&server).await?;
+
+    // Another transaction holds the room well past the handler deadline.
+    let holder = server.clone();
+    let (held, holding) = tokio::sync::oneshot::channel();
+    let hold = tokio::spawn(async move {
+        holder
+            .with_room("notes", move |_| {
+                let _ = held.send(());
+                std::thread::sleep(Duration::from_millis(4000));
+                Ok(())
+            })
+            .await
+    });
+    holding.await?;
+    let (status, timed_out) = client
+        .call(
+            "POST",
+            &format!("/documents/v1/rooms/notes/versions/{version}/restore"),
+            "alice",
+            &json!({"baseRevision":base}),
+        )
+        .await?;
+    assert_eq!((status, timed_out["code"].as_str()), (503, Some("deadline_exceeded")));
+    hold.await??;
+
+    // The restore is admitted once the room is free: clients are notified and converge, and the
+    // audit log holds the real outcome, not a handler-side guess.
+    // `with_room` queues behind the restore's transaction, so this reads its result.
+    let mut target = None;
+    for _ in 0..100 {
+        let now = current_revision(&server).await?;
+        if now != base {
+            target = Some(now);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let target = target.ok_or("restore never landed")?;
+    let mut converged = false;
+    for _ in 0..64 {
+        let message = next(&mut socket).await?;
+        if let Some(frame) = payload(&message)["frame"].as_str() {
+            replica.receive_frame(frame)?;
+            if json!(replica.causal_version()) == target {
+                converged = true;
+                break;
+            }
+        }
+    }
+    assert!(converged, "connected client was not notified of the late restore");
+    let mut outcomes = Vec::new();
+    for _ in 0..50 {
+        outcomes = audit_records(&directory)?
+            .iter()
+            .filter_map(|r| r["outcome"].as_str().map(str::to_owned))
+            .collect();
+        if outcomes.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(outcomes, ["started", "restored"]);
+    assert_eq!(audit_records(&directory)?[1]["toRevision"], audited(&target));
     Ok(())
 }
