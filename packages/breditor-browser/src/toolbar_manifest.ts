@@ -167,10 +167,45 @@ export interface ToolbarInlineFormatFormDeclaration {
 export type ToolbarControlDeclaration =
   ToolbarButtonDeclaration | ToolbarInlineFormatFormDeclaration;
 
+/** Maximum number of layout groups declared by one toolbar layout. */
+export const MAX_TOOLBAR_LAYOUT_GROUPS = 32;
+
+/** Highest layout group priority; higher priorities stay visible longer. */
+export const MAX_TOOLBAR_LAYOUT_PRIORITY = 1_000;
+
+/**
+ * One contiguous run of controls in a laid-out toolbar.
+ *
+ * Controls join a group through their `group` field. `priority` decides which
+ * groups leave for the overflow menu first (lowest first; on a tie the later
+ * group leaves first). `rowBreakBefore` starts a new toolbar row.
+ */
+export interface ToolbarLayoutGroupDeclaration {
+  readonly id: string;
+  readonly label: string;
+  readonly priority: number;
+  readonly rowBreakBefore: boolean;
+}
+
+/**
+ * Optional, presentation-only toolbar arrangement.
+ *
+ * `overflow` keeps every declared row on one line and moves the lowest-priority
+ * groups into a "More" menu when a row does not fit. `wrap` lets groups wrap
+ * onto further lines at group boundaries and never hides a control.
+ */
+export interface ToolbarLayoutDeclaration {
+  readonly mode: "overflow" | "wrap";
+  readonly overflowLabel: string;
+  readonly groups: readonly ToolbarLayoutGroupDeclaration[];
+}
+
 /** Immutable, bounded toolbar presentation data with no executable members. */
 export interface ToolbarManifest {
   readonly label: string;
   readonly controls: readonly ToolbarControlDeclaration[];
+  /** Optional grouped layout added by `withToolbarLayout`; absent keeps the flat toolbar. */
+  readonly layout?: ToolbarLayoutDeclaration;
 }
 
 const OWNED_MANIFESTS = new WeakSet<object>();
@@ -318,6 +353,11 @@ export function createToolbarManifest(value: unknown): ToolbarManifest {
     );
   }
 
+  if (optionalOwnDataProperty(manifest, "layout", "toolbar layout") !== undefined) {
+    throw new TypeError(
+      "toolbar layout is not accepted here: remove `layout` and call withToolbarLayout(createToolbarManifest(rest), layout)",
+    );
+  }
   const safeManifest: ToolbarManifest = Object.freeze({
     label,
     controls: Object.freeze(safeControls),
@@ -624,6 +664,22 @@ function snapshotInlineFormatFormField(
   });
 }
 
+const LAYOUT_FACTORIES = new WeakMap<object, unknown>();
+
+/** Registers a laid-out manifest and its layout runtime. @internal */
+export function adoptLaidOutToolbarManifest(
+  manifest: ToolbarManifest,
+  factory: unknown,
+): void {
+  OWNED_MANIFESTS.add(manifest);
+  LAYOUT_FACTORIES.set(manifest, factory);
+}
+
+/** The layout runtime registered for a manifest, if any. @internal */
+export function toolbarLayoutFactory(manifest: ToolbarManifest): unknown {
+  return LAYOUT_FACTORIES.get(manifest);
+}
+
 /** Returns whether a value is a manifest produced by this module. */
 export function isOwnedToolbarManifest(
   value: unknown,
@@ -806,7 +862,8 @@ function ownPropertyDescriptor(
   }
 }
 
-function validLabel(value: unknown): value is string {
+/** @internal Shared toolbar label rule. */
+export function validLabel(value: unknown): value is string {
   return (
     typeof value === "string" &&
     measureBoundedUnicodeText(
