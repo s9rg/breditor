@@ -385,6 +385,15 @@ impl JwksProvider for CachedJwks {
         }
         let claimed = {
             let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
+            // A refresh may have finished since `usable` read the set: look again under the lock,
+            // or a just-rotated kid would be refused by the rate limit below.
+            let limit = millis(self.policy.max_age).saturating_add(millis(self.policy.stale_grace));
+            if let Some((set, at)) = &state.set
+                && now.saturating_sub(*at) < limit
+                && let Some(key) = set.key(kid)
+            {
+                return Ok(Some(key.clone()));
+            }
             if state.refreshing {
                 // The fetch in flight may bring this kid (a rotation): retryable, not a bad token.
                 return Err(IdentityError::Unavailable);
