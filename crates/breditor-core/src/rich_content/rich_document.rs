@@ -5,14 +5,14 @@ use std::{collections::BTreeMap, sync::Arc};
 use thiserror::Error;
 
 use crate::{
-    document::{Document, NodeRef},
+    document::{Document, ElementNode, NodeRef},
     position::{NodePath, NodePathCursor},
     schema::{CompiledSchema, DocumentLimits, ValidationReport},
 };
 
 use super::{
     BlockId, CellId, DocumentId, ImageBinding, ImageId, RichTableView, RowId, TableId,
-    ast_properties,
+    actions::RichActionError, ast_properties,
 };
 
 /// Admission/read failure without leaking document text or asset credentials.
@@ -36,8 +36,8 @@ pub enum RichDocumentError {
 ///
 /// The immutable [`Document`] remains the single AST; this value adds indices,
 /// not another content store. IDs survive reordering, but returned [`NodePath`]
-/// values belong only to this snapshot. Rebuild the directory after an edit or
-/// collaboration materialization. No unsafe constructor or `Deserialize` exists.
+/// values belong only to this snapshot. Text-only branch rewrites can share
+/// the directory when the new snapshot retains every indexed path.
 #[derive(Clone, Debug)]
 pub struct RichDocument {
     document: Document,
@@ -92,6 +92,35 @@ impl RichDocument {
         // AST copy is made, and the prior proof bounds this recursive walk.
         directory.index(document.root(), &mut NodePathCursor::default(), None, None)?;
         Ok(Self { document, id, directory: Arc::new(directory) })
+    }
+
+    pub(super) fn try_replace_branch(
+        &self,
+        schema: &CompiledSchema,
+        limits: &DocumentLimits,
+        path: &NodePath,
+        replacement: &NodeRef,
+    ) -> Result<Self, RichActionError> {
+        let (root, previous) = replace_branch(self.document.root(), path.as_slice(), replacement)?;
+        let document = Document::try_new(schema, root, limits)?;
+        // The persistent rewrite keeps ancestor metadata and sibling positions.
+        // Neither side of a text-only leaf replacement contains indexed descendants.
+        if self.document.is_proven_for(schema, limits)
+            && replacement.as_element().is_some_and(|next| {
+                previous.kind() == next.kind()
+                    && previous.entity_id() == next.entity_id()
+                    && previous.properties() == next.properties()
+                    && previous.children().iter().all(|child| child.as_text().is_some())
+                    && next.children().iter().all(|child| child.as_text().is_some())
+            })
+        {
+            return Ok(Self {
+                document,
+                id: self.id.clone(),
+                directory: Arc::clone(&self.directory),
+            });
+        }
+        Ok(Self::try_admit(schema, document, limits)?)
     }
 
     /// Underlying single immutable AST.
@@ -195,6 +224,24 @@ impl RichDocument {
     }
 }
 
+fn replace_branch<'a>(
+    node: &'a NodeRef,
+    path: &[u32],
+    replacement: &NodeRef,
+) -> Result<(NodeRef, &'a ElementNode), RichActionError> {
+    let element = node.as_element().ok_or(RichActionError::Rewrite)?;
+    let Some((index, rest)) = path.split_first() else {
+        return Ok((replacement.clone(), element));
+    };
+    let index = usize::try_from(*index).map_err(|_| RichActionError::Rewrite)?;
+    let child = element.children().get(index).ok_or(RichActionError::Rewrite)?;
+    let (updated, previous) = replace_branch(child, rest, replacement)?;
+    let mut children = element.children().to_vec();
+    children[index] = updated;
+    let rewritten = element.try_with_children(children).map_err(|_| RichActionError::Rewrite)?;
+    Ok((NodeRef::element(rewritten), previous))
+}
+
 impl IdentityDirectory {
     fn index(
         &mut self,
@@ -268,6 +315,7 @@ mod tests {
     use super::*;
     use crate::{
         codec::DocumentJsonCodecV2,
+        document::{FormatSet, PropertyMap, PropertyValue, TextNode},
         extension::{ExtensionLimits, ExtensionSet},
         identity::QualifiedName,
         schema::{SchemaId, SchemaVersion},
@@ -288,6 +336,70 @@ mod tests {
         let cloned = rich.clone();
         assert!(Arc::ptr_eq(&rich.directory, &cloned.directory));
         assert_eq!(rich.document().root(), cloned.document().root());
+        Ok(())
+    }
+
+    #[test]
+    fn replacing_text_only_leaves_reuses_the_directory_after_full_validation()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let schema = CompiledSchema::try_compile_rich_content_profile(
+            SchemaId::new(
+                QualifiedName::try_new("example/directory-rewrite")?,
+                SchemaVersion::try_new(1)?,
+            ),
+            &ExtensionSet::try_new(vec![], ExtensionLimits::default())?,
+        )?;
+        let limits = DocumentLimits::default().with_max_text_bytes(4);
+        let paragraph = |id: &str, text: &str| -> Result<NodeRef, Box<dyn std::error::Error>> {
+            Ok(NodeRef::element(ElementNode::try_new(
+                QualifiedName::try_new("breditor/paragraph")?,
+                None,
+                PropertyMap::try_from_sorted(vec![(
+                    QualifiedName::try_new("breditor/block-id")?,
+                    PropertyValue::from_string(id),
+                )])?,
+                vec![NodeRef::text(TextNode::try_new(text.to_owned(), FormatSet::default())?)],
+            )?))
+        };
+        let root = NodeRef::element(ElementNode::try_new(
+            QualifiedName::try_new("breditor/document")?,
+            None,
+            PropertyMap::try_from_sorted(vec![(
+                QualifiedName::try_new("breditor/document-id")?,
+                PropertyValue::from_string("document-one"),
+            )])?,
+            vec![paragraph("paragraph-one", "old")?, paragraph("paragraph-two", "next")?],
+        )?);
+        let rich =
+            RichDocument::try_admit(&schema, Document::try_new(&schema, root, &limits)?, &limits)?;
+        let first = BlockId::try_new("paragraph-one")?;
+        let second = BlockId::try_new("paragraph-two")?;
+        let path = NodePath::try_from_indices(vec![0])?;
+        let edited = paragraph("paragraph-one", "new")?;
+        let updated = rich.try_replace_branch(&schema, &limits, &path, &edited)?;
+        assert!(Arc::ptr_eq(&rich.directory, &updated.directory));
+        assert_eq!(updated.block_path(&first), Some(&path));
+        assert_eq!(updated.block_path(&second), rich.block_path(&second));
+        assert_eq!(updated.document().node_at(&path)?, &edited);
+
+        assert!(matches!(
+            rich.try_replace_branch(
+                &schema,
+                &limits,
+                &path,
+                &paragraph("paragraph-one", "longer")?
+            ),
+            Err(RichActionError::Validation(_))
+        ));
+        let rekeyed = rich.try_replace_branch(
+            &schema,
+            &limits,
+            &path,
+            &paragraph("paragraph-three", "new")?,
+        )?;
+        assert!(!Arc::ptr_eq(&rich.directory, &rekeyed.directory));
+        assert_eq!(rekeyed.block_path(&first), None);
+        assert_eq!(rekeyed.block_path(&BlockId::try_new("paragraph-three")?), Some(&path));
         Ok(())
     }
 }
