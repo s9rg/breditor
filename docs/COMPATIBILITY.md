@@ -177,10 +177,11 @@ rooms/logs are not upgraded in place. See the
 [review contract](RICH_REVIEW.md), [shared history archives](SHARED_SESSION_BACKUPS.md)
 and [default-package backup contract](SESSION_BACKUPS.md).
 
-These are current opt-in source contracts, not a frozen V1 API or an unlimited
-history/asset-retention promise. The [candidate checks](V1_CANDIDATE_CHECKS.md)
-exercise current recovery and installed consumers. Historical fixtures, complete
-migration/support promises and immutable RC qualification remain release gates.
+The [V1 API change policy](API_CHANGE_POLICY.md) governs the frozen JavaScript
+source API. Each opt-in storage family has its own capacity and recovery limits.
+The [candidate checks](V1_CANDIDATE_CHECKS.md) exercise current recovery and
+installed consumers. Migration and support policy and qualification of the
+exact release candidate remain release gates.
 
 ### Current bounded lifetime
 
