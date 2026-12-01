@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix a lost Up/Down key in the shared (collaborative) editor next to an atom
+  or table when a remote update arrived between the keydown and the check
+  after the native move. The remote re-render restored the old caret and the
+  routed move was dropped as stale. Remote frames are now held until the move
+  settles and applied right after it. The docs now also state that Down into a
+  table lands in its first cell (and Up in its last), whatever the caret's
+  column. See
+  [docs/RICH_FLOW_NAVIGATION.md](docs/RICH_FLOW_NAVIGATION.md).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

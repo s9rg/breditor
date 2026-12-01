@@ -67,6 +67,8 @@ function fakeOwner(initial:N[],{structure=true,blockFields=false,flow=false}={})
   insert_plain_text:vi.fn((_o:unknown,value:string)=>{const s=selection as Text,{node}=need(s.focus.block),offset=Number(s.focus.offset),before=textOf(node);
    undo.push({root:JSON.stringify(root),selection});node.children=[{kind:"text",text:before.slice(0,offset)+value+before.slice(offset),formats:[]}];selection=caret(s.focus.block,offset+value.length);revision++;return true;}),
   insert_hard_break:vi.fn(()=>true),set_pending_formats:vi.fn(),navigate_grid:vi.fn(()=>JSON.stringify({kind:"unchanged"})),copy_clipboard:vi.fn(),
+  // A remote frame here is `{"block","text"}`: another writer replaced that paragraph's text.
+  receive_frame:vi.fn((frame:string)=>{const {block,text}=JSON.parse(frame) as {block:string;text:string};need(block).node.children=[{kind:"text",text,formats:[]}];revision++;}),
  };
  return {raw,dispatched,root:()=>root,undoDepth:()=>undo.length,select:(s:RichSelection)=>{selection=s;revision++;}};
 }
@@ -190,6 +192,31 @@ describe("shared V4 structure commands",()=>{
   const oldDom=mountSharedEditor(oldHost,{core:old.core,coreOwnership:"borrow",toolbar:[]} as never);mounted.push(()=>{oldDom.dispose();oldHost.remove();});
   old.select(caret("sum",1));count=old.dispatched.length;oldDom.surface.dispatchEvent(new InputEvent("beforeinput",{inputType:"insertParagraph",bubbles:true,cancelable:true}));
   expect(old.dispatched.length).toBe(count);
+ });
+ it("holds a remote update that arrives while a vertical move waits for its native default, then applies it",async()=>{
+  const t=setup([p("a","Before"),table(),p("z","After")],{flow:true}),host=document.createElement("div");document.body.append(host);
+  const errors:unknown[]=[];
+  const dom=mountSharedEditor(host,{core:t.core,coreOwnership:"borrow",toolbar:[],onError:(error:unknown)=>errors.push(error)} as never);
+  mounted.push(()=>expect(errors).toEqual([]));mounted.push(()=>{dom.dispose();host.remove();});
+  const key=(name:string)=>{const event=new KeyboardEvent("keydown",{key:name,bubbles:true,cancelable:true});dom.surface.dispatchEvent(event);return event;};
+  const at=()=>{const s=t.core.view().selection as Text;return `${s.focus.block}:${s.focus.offset}`;};
+  const textAt=(block:string)=>textOf(find(t.root(),block)!.node);
+  const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+  // Up from the paragraph after the table waits for the native move (no preventDefault) before entering the last cell.
+  t.select(caret("z",0));expect(key("ArrowUp").defaultPrevented).toBe(false);expect(at()).toBe("z:0");
+  // A remote frame arriving before the move settles is held: no re-render can restore the old caret or stale the plan.
+  const remote=t.core.receiveFrame(JSON.stringify({block:"a",text:"Remote"}));
+  expect(t.core.pendingRemote().frames).toBe(1);expect(textAt("a")).toBe("Before");
+  await tick();
+  // The move settled against the publication it was planned from, then the remote frame was applied and rendered.
+  expect(at()).toBe("p-1-c2:1");expect(await remote).toBe(true);expect(t.core.pendingRemote().frames).toBe(0);
+  expect(textAt("a")).toBe("Remote");expect(dom.surface.textContent).toContain("Remote");
+  // A later key settles the pending move first, and the held frame is applied right after it.
+  t.select(caret("z",0));key("ArrowUp");const second=t.core.receiveFrame(JSON.stringify({block:"a",text:"Again"}));
+  expect(t.core.pendingRemote().frames).toBe(1);key("Shift");expect(at()).toBe("p-1-c2:1");expect(await second).toBe(true);expect(textAt("a")).toBe("Again");
+  // Disposing the editor with a move still pending releases the held frame instead of stranding it.
+  t.select(caret("z",0));key("ArrowUp");const third=t.core.receiveFrame(JSON.stringify({block:"a",text:"Third"}));
+  expect(t.core.pendingRemote().frames).toBe(1);dom.dispose();expect(await third).toBe(true);expect(t.core.pendingRemote().frames).toBe(0);expect(textAt("a")).toBe("Third");
  });
  it("routes arrow keys at table caption boundaries like the local editor, mirrored in RTL",()=>{
   const t=setup([p("a","Before"),table(p("cap","Legend")),p("z","After")],{flow:true}),host=document.createElement("div");document.body.append(host);

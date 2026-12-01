@@ -8,7 +8,8 @@
 //   page break selects that atom. Rust plans the destination; this module only decides which keys
 //   to route.
 // Tables are containers for the caret: from adjacent text the key enters the first/last cell text
-// (native movement skips or mis-enters them in some engines). From the first/last cell text of a
+// (native movement skips or mis-enters them in some engines). Up/Down do the same, so Down lands in the
+// first cell whatever the caret's column: the column is not measured (see below). From the first/last cell text of a
 // table, the key enters an adjacent table or moves to the stop beyond the table; with no stop
 // beyond the table it selects the whole table so Enter/Shift+Enter can add a paragraph after/before it.
 // Other cell, caption and text-to-text movement stays native.
