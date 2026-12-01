@@ -1,6 +1,6 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState,type ReactElement} from "react";
 import {openLocalDocumentEditor,type LocalDocumentEditor,type LocalDocumentEditorOptions} from "./local_document.js";
-import {applyReactReadOnly,type RecoverableLocalDocumentEditor} from "./crash_recovery_owner.js";
+import {applyReactReadOnly} from "./crash_recovery_owner.js";
 import {reactCrashRecovery,type ReactLocalEditorPhase} from "./react_crash_recovery.js";
 import type {RichCommand,RichDocumentView,RichCommandOutcome,RichClipboardTextProjection} from "@breditor/experimental-rich-content";
 import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-content";
@@ -8,13 +8,13 @@ import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-c
 export interface BreditorDocumentEditorProps {
  initialOptions:Omit<LocalDocumentEditorOptions,"host"|"signal"|"onChange"|"onError">;
  sessionKey?:string;className?:string;readOnly?:boolean;
- onReady?:(editor:LocalDocumentEditor|RecoverableLocalDocumentEditor)=>void;
+ onReady?:(editor:LocalDocumentEditor)=>void;
  onChange?:(view:RichDocumentView,outcome:RichCommandOutcome)=>void;
  onPasteLoss?:(report:RichClipboardTextProjection)=>void;onError?:(error:unknown)=>void;
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
 }
 export interface BreditorDocumentEditorHandle {
- getEditor():LocalDocumentEditor|RecoverableLocalDocumentEditor|null;focus():void;checkpointJson():string|null;
+ getEditor():LocalDocumentEditor|null;focus():void;checkpointJson():string|null;
  execute(command:RichCommand,focus?:boolean,revision?:string):RichCommandOutcome|"queued"|null;
  selectDocument(revision?:string):RichCommandOutcome|"queued"|null;
  replaceDocumentPlainText(text:string,revision?:string):RichCommandOutcome|"queued"|null;

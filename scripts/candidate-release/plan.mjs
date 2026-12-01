@@ -917,6 +917,8 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
    const artifacts=producesSealedChoices?[{path:sealedRestartChoicesReport,fresh:true,retain:true}]:[];
    return withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],env,artifacts,14400000));
   }),
+  // Check the committed declaration shapes against the built SDKs.
+  withSharedRuntime(script("v1-api-snapshot","check-api-snapshot.mjs")),
   script("readiness-inventory","check-v1-readiness.mjs",["--json"]),
  ];
  if(profile!=="functional")checks.push(

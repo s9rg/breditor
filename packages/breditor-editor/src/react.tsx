@@ -1,6 +1,6 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState,type ReactElement} from "react";
 import {openLocalEditor,type LocalEditor,type LocalEditorOptions} from "./local.js";
-import {applyReactReadOnly,type RecoverableLocalEditor} from "./crash_recovery_owner.js";
+import {applyReactReadOnly} from "./crash_recovery_owner.js";
 import {reactCrashRecovery,type ReactLocalEditorPhase} from "./react_crash_recovery.js";
 import type {RichCommand,RichView,RichCommandOutcome,RichClipboardTextProjection} from "@breditor/experimental-rich-content";
 import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-content";
@@ -21,14 +21,14 @@ export interface BreditorEditorProps {
  sessionKey?:string;className?:string;
  /** Live policy updates do not recreate the native owner or reset its history. */
  readOnly?:boolean;
- onReady?:(editor:LocalEditor|RecoverableLocalEditor)=>void;
+ onReady?:(editor:LocalEditor)=>void;
  onChange?:(view:RichView,outcome:RichCommandOutcome)=>void;
  onError?:(error:unknown)=>void;
  onPasteLoss?:(report:RichClipboardTextProjection)=>void;
  onInterchange?:(report:RichClipboardInterchangeReport)=>void;
 }
 export interface BreditorEditorHandle {
- getEditor():LocalEditor|RecoverableLocalEditor|null;
+ getEditor():LocalEditor|null;
  focus():void;
  checkpointJson():string|null;
  execute(command:RichCommand,focus?:boolean,revision?:string):RichCommandOutcome|"queued"|null;

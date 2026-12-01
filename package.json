@@ -59,6 +59,7 @@
     "test:examples:frameworks:installed": "node scripts/check-framework-examples-installed.mjs",
     "demo:clipboard": "npm run build && vite --config vite.browser.config.ts --host 127.0.0.1 --port 4185 --strictPort",
     "check:wasm-package": "npm run check --workspace @breditor/wasm",
+    "check:api": "node scripts/check-api-snapshot.mjs --build",
     "check:size": "npm run build && node scripts/check-size-budgets.mjs",
     "smoke:packages": "./scripts/smoke-npm-packages.sh",
     "test": "npm run test --workspaces --if-present && npm run test:diagnostics && npm run test:scripts",
