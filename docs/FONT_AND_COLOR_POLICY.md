@@ -205,6 +205,11 @@ refuse. A `kind:value` is carried unchanged when:
   every run it overlaps. One already-yellow target cannot launder yellow onto
   another target, and an earlier group step cannot cover a later one. A range
   that is only partly yellow is not exempt.
+- **the command carries its own `data.selection`** (`replaceGeneralRangeText`):
+  every run of *that* range carries the value (at a collapsed range, the runs
+  touching it). The editor's current selection and caret formats do not count,
+  so an already-yellow selection cannot launder yellow into a replacement
+  elsewhere.
 - **the change has no `targets`**: the value is in the caret formats, or every
   run of the current non-empty text selection carries it (the whole document
   under a document selection).

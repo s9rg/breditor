@@ -87,6 +87,12 @@ describe("policy-derived CSS and format admission",()=>{
   const everywhere=()=>true;
   const selectionScoped:RichCommand={kind:"insertFormattedText",data:{text:"x",formatsJson:yellow}};
   expect(applyStandardInlineValuePolicyToCommand(narrow,selectionScoped,everywhere).command).toEqual(selectionScoped);
+  // A command carrying its own data.selection is judged against that selection, never the editor's (null).
+  const general:RichCommand={kind:"replaceGeneralRangeText",data:{selection:{kind:"text",anchor:{block:"q",offset:"0",affinity:"after"},focus:{block:"q",offset:"3",affinity:"after"}} as never,runs:[{text:"x",formatsJson:yellow}],prefix:"g"}};
+  const scopes:unknown[]=[];
+  expect(()=>applyStandardInlineValuePolicyToCommand(narrow,general,(key,targets)=>{scopes.push(targets);return targets!==null;})).not.toThrow();
+  expect(scopes).toEqual([{selection:{anchor:{block:"q",offset:"0"},focus:{block:"q",offset:"3"}}}]);
+  expect(()=>applyStandardInlineValuePolicyToCommand(narrow,general,(_key,targets)=>targets===null)).toThrow(StandardInlineValueRejectedError);
   const positional:RichCommand[]=[
    {kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}},
    {kind:"replaceBlocks",data:{first:"a",last:"b",blocks:[draft as never]}},

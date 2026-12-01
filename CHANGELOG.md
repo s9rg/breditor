@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix the standard inline value policy exempting `replaceGeneralRangeText` run
+  literals against the editor's current selection and caret formats instead of
+  the range the command replaces. Its literals are now carried unchanged only
+  when every run of its own `data.selection` already has the value. See
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every
