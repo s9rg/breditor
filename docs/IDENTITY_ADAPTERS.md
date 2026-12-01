@@ -115,7 +115,13 @@ The relay never fetches keys over the network. The host supplies them:
   a flood of tokens with invented `kid`s cannot drive fetches; while the source
   fails (or returns an invalid set), the last good set is served until it is
   `max_age + stale_grace` old, after which lookups are `Unavailable` (`503`).
-  Fetches are serialized; `fetches()` exposes a counter.
+  At most one fetch is in flight, and it runs without holding the cache lock:
+  while it is pending, other lookups answer from the cached set (if still
+  within `max_age + stale_grace`) or, with none, fail fast as `Unavailable`
+  rather than wait (an unknown `kid` is also `Unavailable` then, since the
+  pending fetch may bring it), so a hung `JwksSource` cannot stall every authentication
+  or exhaust the blocking pool. Bound the fetch with the host's own HTTP
+  timeout. `fetches()` exposes a counter.
 
 **Rotation.** Publish the new key next to the old one: the first token naming
 the new `kid` refreshes the cache (subject to the refresh interval). Remove

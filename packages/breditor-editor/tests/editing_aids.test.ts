@@ -157,6 +157,50 @@ describe("editing aids",()=>{
   aids.dispose();
  });
 
+ it("reads modern color spaces as browsers report them for dark themes",()=>{
+  // Tailwind v4 neutral-900 and neutral-50, and the same darks in every other computed form.
+  const dark=["oklch(0.205 0 0)","oklch(20.5% 0 0deg)","oklab(0.2 0.01 -0.02)","lab(10 0 0)","lch(12% 4 260)","color(srgb 0.1 0.1 0.12)","color(display-p3 0.1 0.1 0.12)","color(srgb-linear 0.01 0.01 0.01)","color(xyz-d65 0.01 0.012 0.02)","color(rec2020 0.1 0.1 0.1)","color(a98-rgb 0.1 0.1 0.1)","color(prophoto-rgb 0.1 0.1 0.1)","hsl(220 13% 9%)","hsl(220deg, 13%, 9%)","hwb(220 5% 90%)","oklch(0.2 0.02 260 / 0.9)"];
+  for(const color of dark)expect(richColorLuminance(color),color).toBeLessThan(0.18);
+  const light=["oklch(0.985 0 0)","lab(97 0 0)","color(srgb 0.98 0.98 0.98)","color(display-p3 1 1 1)","hsl(0 0% 98%)","hwb(0 95% 0%)","oklab(0.95 0 0)"];
+  for(const color of light)expect(richColorLuminance(color),color).toBeGreaterThan(0.18);
+  // Exact anchors: white and black in each space, and OKLab/sRGB agreement.
+  expect(richColorLuminance("oklch(1 0 0)")).toBeCloseTo(1,4);expect(richColorLuminance("lab(100 0 0)")).toBeCloseTo(1,4);
+  expect(richColorLuminance("color(srgb 1 1 1)")).toBeCloseTo(1,6);expect(richColorLuminance("oklab(0 0 0)")).toBe(0);
+  expect(richColorLuminance("oklch(0.6279 0.2577 29.23)")).toBeCloseTo(richColorLuminance("rgb(255 0 0)")!,2);
+  expect(richColorLuminance("hsl(120 100% 25%)")).toBeCloseTo(richColorLuminance("rgb(0 127.5 0)")!,6);
+  // Mostly transparent, malformed or unresolved values are unknown, so the next ancestor decides.
+  for(const color of ["oklch(0.2 0 0 / 0.2)","color(srgb 0 0 0 / 10%)","color(unknown 0 0 0)","oklch(0.2 0)","lab(x 0 0)","color-mix(in oklab, currentcolor, black)","none"])expect(richColorLuminance(color),color).toBeUndefined();
+  expect(richColorLuminance("oklch(none 0 0)")).toBe(0);
+ });
+
+ it("repaints with the matching palette when the host theme or OS scheme changes",async()=>{
+  // An OS scheme query the test can flip.
+  const query=Object.assign(new EventTarget(),{matches:false,media:"(prefers-color-scheme: dark)"});
+  const original=window.matchMedia;window.matchMedia=(()=>query) as unknown as typeof window.matchMedia;
+  try{
+   const f=fixture();f.dom.surface.style.background="transparent";
+   const aids=mountRichEditingAids(f.dom,{invisibles:true});flush();
+   expect(aids.overlay.dataset["aidScheme"]).toBe("light");
+   // A host theme switch restyles an ancestor; no explicit aids.refresh() is needed.
+   const painted=aids.overlay.firstElementChild;
+   f.host.style.backgroundColor="oklch(0.205 0 0)";await Promise.resolve();flush();
+   expect(aids.overlay.dataset["aidScheme"]).toBe("dark");
+   // Only the palette attribute changed: the overlay was not rebuilt.
+   expect(aids.overlay.firstElementChild).toBe(painted);
+   f.host.style.backgroundColor="";await Promise.resolve();flush();
+   expect(aids.overlay.dataset["aidScheme"]).toBe("light");
+   // With every background transparent, a dark color-scheme root follows the OS preference as it changes.
+   document.documentElement.style.colorScheme="light dark";await Promise.resolve();flush();
+   expect(aids.overlay.dataset["aidScheme"]).toBe("light");
+   query.matches=true;query.dispatchEvent(new Event("change"));flush();
+   expect(aids.overlay.dataset["aidScheme"]).toBe("dark");
+   aids.dispose();
+   // Disposed aids no longer listen.
+   query.matches=false;query.dispatchEvent(new Event("change"));f.host.style.backgroundColor="rgb(1, 1, 1)";await Promise.resolve();
+   expect(frames.length).toBe(0);
+  }finally{window.matchMedia=original;document.documentElement.style.colorScheme="";}
+ });
+
  it("lists its toggle chords in the shortcut help registry while mounted",()=>{
   const f=fixture(),entries=()=>richActiveShortcuts({surface:f.dom.surface}).filter(entry=>entry.id.startsWith("ui:aids-"));
   const aids=mountRichEditingAids(f.dom,{ui:arabicUi});

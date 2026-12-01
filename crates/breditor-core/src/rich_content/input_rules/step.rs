@@ -34,6 +34,97 @@ pub enum RichInputRuleKind {
     /// Optional `typography-v1`: recognized characters replaced by their typographic form.
     Typography(super::RichTypographyRule),
 }
+impl RichInputRuleKind {
+    /// One value of every kind `markdown-v1` and `autolink-v1` can match: each heading rank, both
+    /// list kinds, both task states, plain and language code, each inline format in
+    /// [`super::RICH_MARKDOWN_INLINE_DELIMITERS`], and so on. Typography kinds come from
+    /// [`super::RichTypographyRule::all`] instead. Coverage matrices enumerate this catalog. A new
+    /// variant must be listed here; new payload values of an existing variant (another list kind or
+    /// heading rank) must be added by hand, since only inline formats come from a registry.
+    #[must_use]
+    pub fn markdown_catalog() -> Vec<Self> {
+        let ordered = || {
+            RichListKind::Ordered(
+                crate::block::OrderedListStart::try_new(1)
+                    .unwrap_or_else(|_| unreachable!("1 is a valid ordered list start")),
+            )
+        };
+        let language = CodeLanguage::try_new("rust")
+            .unwrap_or_else(|_| unreachable!("rust is a valid code language token"));
+        let mut all: Vec<Self> = (1..=6).map(Self::Heading).collect();
+        all.extend([
+            Self::List(RichListKind::Bullet),
+            Self::List(ordered()),
+            Self::Blockquote,
+            Self::Task(false),
+            Self::Task(true),
+            Self::Code(None),
+            Self::Code(Some(language)),
+            Self::HorizontalRule,
+        ]);
+        for &(_, format) in super::RICH_MARKDOWN_INLINE_DELIMITERS {
+            if !all.contains(&Self::Inline(format)) {
+                all.push(Self::Inline(format));
+            }
+        }
+        all.extend([
+            Self::Link,
+            Self::ListJoin(RichListKind::Bullet),
+            Self::ListJoin(ordered()),
+            Self::TaskJoin(false),
+            Self::TaskJoin(true),
+            Self::ListItemTask(false),
+            Self::ListItemTask(true),
+            Self::CodeExit,
+        ]);
+        all
+    }
+}
+
+#[cfg(test)]
+mod catalog_guard {
+    use super::RichInputRuleKind as K;
+
+    /// Exhaustive on purpose (no wildcard): a new variant fails to compile here. Give it the next
+    /// unused family number and raise [`FAMILIES`] (the test below then fails until the variant is
+    /// in `markdown_catalog`). The count is maintained by hand: reusing a number, or not raising
+    /// `FAMILIES`, lets an uncatalogued variant through, so review this match with every new kind.
+    const fn family(kind: &K) -> usize {
+        match kind {
+            K::Heading(_) => 0,
+            K::List(_) => 1,
+            K::Blockquote => 2,
+            K::Task(_) => 3,
+            K::Code(_) => 4,
+            K::HorizontalRule => 5,
+            K::Inline(_) => 6,
+            K::Link => 7,
+            K::ListJoin(_) => 8,
+            K::TaskJoin(_) => 9,
+            K::ListItemTask(_) => 10,
+            K::CodeExit => 11,
+            K::Typography(_) => 12,
+        }
+    }
+    const FAMILIES: usize = 13;
+    const TYPOGRAPHY: usize = 12;
+
+    #[test]
+    fn the_markdown_catalog_lists_every_non_typography_family() {
+        let mut seen = [false; FAMILIES];
+        for kind in K::markdown_catalog() {
+            let family = family(&kind);
+            assert!(family < FAMILIES, "raise FAMILIES for {kind:?}");
+            seen[family] = true;
+        }
+        seen[TYPOGRAPHY] = true;
+        assert!(seen.iter().all(|seen| *seen), "a kind family is missing from markdown_catalog");
+        let catalog = K::markdown_catalog();
+        for (index, kind) in catalog.iter().enumerate() {
+            assert!(!catalog[index + 1..].contains(kind), "{kind:?} is listed twice");
+        }
+    }
+}
 
 /// Already planned scalar-safe edits, in dependent execution order.
 /// These values are not an operation decoder, write authority or durable rule recipe.

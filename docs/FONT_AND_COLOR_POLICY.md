@@ -209,6 +209,13 @@ refuse. A `kind:value` is carried unchanged when:
   run of the current non-empty text selection carries it (the whole document
   under a document selection).
 
+- **the command writes at an explicit position** (`insertBlocks`,
+  `replaceBlocks`, `setImageCaption`, `insertTable`, `insertTableRow`,
+  `insertTableColumn`, `insertImage`, and the `deleteHorizontalRule`,
+  `deleteTable` and `deleteImage` replacements): never. What the caret or
+  selection carries says nothing about the place these write to, so every
+  literal they carry is admitted like a new value.
+
 So Ctrl+B or a toolbar change at a caret inside older off-policy text keeps that
 text's family or size. Copying a value from *elsewhere* is admitted like a new
 value. Format-painting an off-policy yellow from one paragraph onto another,
@@ -334,7 +341,10 @@ and DOCX cases.
   policy. Its local paste (including native fragments) and `execute` are not
   filtered.
 - Paste admission rewrites the fragment in TypeScript before the native paste
-  command. A host that calls native paste methods on the core directly, rather
+  command. An untouched fragment keeps its exact bytes (re-serializing would
+  reorder integer-like keys, which the core's sorted-key decoder refuses). JSON
+  that another parser could read differently from `JSON.parse` (duplicate keys)
+  is refused by that same strict decoder, so it never applies unadmitted. A host that calls native paste methods on the core directly, rather
   than through `RichDomEditor`, must call `admitStandardInlineClipboard` itself.
 - A grid (table cell) or node selection contributes no exempt values. There,
   only caret formats and explicit `targets` are carried over.

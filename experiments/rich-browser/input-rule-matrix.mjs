@@ -1,7 +1,10 @@
 // The browser input-rule matrix (docs/RICH_INPUT_RULES.md, "Rule matrix"), shared by the local and shared
 // IME specs. It mirrors crates/breditor-core/tests/support/input_rule_matrix.rs, where Rust proves every
-// native kind is covered; here `coverage` checks the browser registries (rule ids, TYPOGRAPHY_RULE_GROUPS and
-// the emoji shortcode id) against the table, so a new browser rule or typography rule fails the spec.
+// native kind is covered and checks in the resulting labels (crates/breditor-core/tests/fixtures/
+// input-rule-matrix-labels.json, derived from the native kind catalog and typography registry). Here
+// `coverage` checks that list, the browser registries (rule ids, TYPOGRAPHY_RULE_GROUPS and the emoji
+// shortcode id) and every native label against the table, so a new native or browser rule fails the spec.
+import {readFileSync} from "node:fs";
 const md=(label,prefix,trigger=" ",fixture="body",caret=0)=>({label,rule:"markdown-v1",prefix,trigger,fixture,caret});
 export const markdownCases=[
  ...["#","##","###","####","#####","######"].map((marker,i)=>md(`heading-${i+1}`,marker)),
@@ -27,9 +30,12 @@ export const emojiCases=[{label:"emoji-shortcode",rule:"emoji-shortcode-v1",pref
 export const cases=[...markdownCases,...autolinkCases,...typographyCases,...emojiCases];
 /** Every typography group, including the non-default `misc`, so each registered rule is live. */
 export const allTypography={rule:"typography-v1",include:["typography","quotes","symbols","mathematical","misc"]};
-/** The browser registries: input-rule ids, typography rules and the emoji shortcode rule. */
+/** Every label the native registries can produce, as the Rust matrix test checks it in. */
+export const nativeLabels=JSON.parse(readFileSync(new URL("../../crates/breditor-core/tests/fixtures/input-rule-matrix-labels.json",import.meta.url),"utf8"));
+/** The browser registries (input-rule ids, typography rules, the emoji shortcode rule) and every native label. */
 export function coverage({ruleIds,typographyGroups,emojiRuleId}){
  const missing=[];
+ for(const label of nativeLabels)if(!cases.some(c=>c.label===label))missing.push(label);
  for(const id of [...ruleIds,emojiRuleId])if(!cases.some(c=>c.rule===id))missing.push(id);
  for(const name of Object.values(typographyGroups).flat())if(!cases.some(c=>c.label===`typography-${name}`))missing.push(name);
  return missing;

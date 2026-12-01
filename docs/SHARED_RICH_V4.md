@@ -310,7 +310,10 @@ removal and the command are one Undo step. Keyboard: Backspace at a summary star
 unwraps the section, Delete at a summary end enters an open body, Backspace at the
 first body start moves to the summary end, Backspace in an empty caption removes
 it (other caption boundaries do nothing), Enter in a caption inserts a line break
-and Enter at any summary caret is the local `enterDetailsBody`: one guarded batch
+and Enter at any summary caret is the local `enterDetailsBody`. Arrow keys at the four
+table-caption boundaries are routed exactly as in the local editor
+(`captionArrowCommands`; Up/Down are deferred until the native move leaves the
+block), with Left/Right read logically in right-to-left blocks: one guarded batch
 inserts one empty first body paragraph, expands a collapsed section in the same
 batch (`insert_blocks` then `set_details_open {open:true}`), places the caret in
 the new paragraph and clears pending formats, so it is one writer-local Undo step

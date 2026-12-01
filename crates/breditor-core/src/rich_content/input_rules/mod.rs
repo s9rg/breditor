@@ -21,6 +21,7 @@ mod typography_config;
 
 pub use autolink::{RichAutolinkCandidate, rich_autolink_candidate};
 pub use error::RichInputRuleError;
+pub use inline_rule::RICH_MARKDOWN_INLINE_DELIMITERS;
 pub use outcome::RichInputRuleOutcome;
 pub use plan::{
     RichInputRulePlan, plan_rich_input_rule, plan_rich_markdown_input_rule,
