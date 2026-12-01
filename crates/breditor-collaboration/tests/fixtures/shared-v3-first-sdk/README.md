@@ -26,7 +26,10 @@ node "$fixture/capture.mjs" "$runtime/breditor_shared.js" \
   "$runtime/breditor_shared_bg.wasm" | cmp - "$fixture/journal.json"
 ```
 
-The current check runs in the installed SDK's collaboration-only consumer. Its
+The current check runs in the installed SDK's collaboration-only consumer.
+`tests/shared_journal_upgrade_rollback.rs` is its native counterpart. It
+pins this file's SHA-256 and the five producer checkpoint hashes. It also
+covers the V3/V4 refusals and runtime-rollback shapes. Its
 scope is the original explicit journal and ordinary native/SDK recovery.
 The recorded capture used Rust 1.98.0 and `wasm-bindgen` 0.2.127. Its Wasm
 SHA-256 was `eefe0c8428a16a0b689fced430373e68fa5a23f13161892881c1b71948b41579`.
