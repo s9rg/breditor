@@ -170,6 +170,10 @@ package/dist/toolbar_inline_format_rgb24.d.ts
 package/dist/toolbar_inline_format_rgb24.js
 package/dist/toolbar_keyboard_return.d.ts
 package/dist/toolbar_keyboard_return.js
+package/dist/toolbar_layout.d.ts
+package/dist/toolbar_layout.js
+package/dist/toolbar_layout_view.d.ts
+package/dist/toolbar_layout_view.js
 package/dist/toolbar_manifest.d.ts
 package/dist/toolbar_manifest.js
 package/dist/toolbar_profile_contract.d.ts

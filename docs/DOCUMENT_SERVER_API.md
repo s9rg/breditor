@@ -75,8 +75,18 @@ or `"memory"`).
 
 ## Authentication and authority
 
-- Every `/documents/v1` call uses the relay's existing account tokens:
-  `Authorization: Bearer TOKEN` and `X-Breditor-Principal`. It is a
+- Every `/documents/v1` call authenticates through one **identity adapter**
+  ([Identity adapters](IDENTITY_ADAPTERS.md)). With `DocumentServer::open` it
+  is the relay's existing account tokens (`Authorization: Bearer TOKEN` and
+  `X-Breditor-Principal`), unchanged: any refusal is `403 permission_denied`.
+  With `DocumentServer::open_with_identity` it is a host adapter such as the
+  reference OIDC/JWT adapter (`Authorization: Bearer <JWT>`): refusals are
+  `401 unauthenticated` (`WWW-Authenticate: Bearer`) or, when the adapter or
+  revocation store cannot decide, `503 identity_unavailable`, never naming the
+  failing check. A host revocation check runs on every request, and room
+  sockets admitted through the adapter are closed when revoked or expired
+  (promptly after `DocumentServer::revocations_changed()`, otherwise within the
+  recheck interval). It is a
   server-to-server API: no CORS is offered, and a request that *does* carry an
   `Origin` must match the configured allowlist.
 - Authentication never grants a room role. Reads need current Reader access,
@@ -321,7 +331,8 @@ appended).
   version over the restore limits `400`.
 
 **Authorization and existence.** Every version endpoint authenticates first
-(unauthenticated: `403`, nothing else is evaluated). Before the room
+(unauthenticated: `403` with static accounts, `401` in identity-adapter mode;
+nothing else is evaluated). Before the room
 transaction, only checks that read **no room state** run: room-name syntax
 (`404 not_found`, the same as a missing room), list `limit`/`cursor` syntax,
 restore version-ID length (> 128 bytes: `400`) and restore body shape (`400`).
@@ -377,6 +388,9 @@ Every **authenticated** restore attempt on an enabled server is appended to
   is cut back to the last complete line, however long it is, so the next record
   starts on its own line. The log is unbounded; hosts rotate or ship it out of
   band.
+- In identity-adapter mode a restore attempt by a valid but **revoked**
+  identity is recorded as `denied` with code `revoked` and the verified subject
+  as `actor` (no `fromRevision`).
 - Not recorded: unauthenticated requests (no verified actor), calls while
   restore is disabled, restore paths with an invalid room name or a version ID
   longer than 128 bytes (they cannot address a real room or version), and reads
@@ -564,9 +578,16 @@ audited as `started`/`restored`). `src/server/documents/audit.rs` unit-tests
 line framing, 0600 mode, torn-tail sealing on reopen (including tails longer
 than the scan chunk), value bounding and corruption detection.
 
+Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
+server behind the OIDC/JWT adapter, with every identity error class, role
+denial on every endpoint above, mid-session revocation and key rotation; see
+[Identity adapters](IDENTITY_ADAPTERS.md#tests).
+
 ## Not done
 
-No JWT/identity-provider integration, version publication or catalog
+Identity-provider integration is limited to the reference OIDC/JWT adapter
+with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
+lists its gaps). No version publication or catalog
 enabling over this API (versions are published through the native catalog
 lane), a restore preview/diff endpoint, an audit-log read endpoint or
 rotation, bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing

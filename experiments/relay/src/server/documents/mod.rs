@@ -17,7 +17,10 @@ mod webhooks;
 
 use super::{
     Authentication, DocumentTrafficBudget, HOST_CONNECTIONS, Host, RasterWorkerMonitor,
-    continued_assets::HttpRasterStore, create_shared_host, http, raster_worker::Worker,
+    continued_assets::HttpRasterStore,
+    create_shared_host, http,
+    identity::{IdentityAdapter, IdentityGate, RevocationCheck},
+    raster_worker::Worker,
 };
 use crate::{Error, Result, Role, Room, assets::AssetStore};
 use axum::{
@@ -65,6 +68,49 @@ struct Inner {
     record_admissions: bool,
     audit: audit::AuditLog,
     clock: DocumentServerClock,
+    /// Every `/documents/v1` call authenticates through this gate.
+    identity: Arc<IdentityGate>,
+    /// Adapter mode only: the same gate, handed to each room's sockets and asset routes.
+    room_identity: Option<Arc<IdentityGate>>,
+}
+
+/// Identity for [`DocumentServer::open_with_identity`]: a host [`IdentityAdapter`], an optional
+/// [`RevocationCheck`] and the live-socket recheck interval.
+pub struct DocumentServerIdentity {
+    adapter: Arc<dyn IdentityAdapter>,
+    revocation: Option<Arc<dyn RevocationCheck>>,
+    recheck: std::time::Duration,
+}
+impl DocumentServerIdentity {
+    /// Authenticate every request through `adapter`, with no revocation check and a 5 s
+    /// live-socket recheck (expiry) interval.
+    #[must_use]
+    pub fn new(adapter: Arc<dyn IdentityAdapter>) -> Self {
+        Self { adapter, revocation: None, recheck: std::time::Duration::from_secs(5) }
+    }
+    /// Consult `check` on every request, every socket message and every live-socket recheck.
+    #[must_use]
+    pub fn with_revocation(mut self, check: Arc<dyn RevocationCheck>) -> Self {
+        self.revocation = Some(check);
+        self
+    }
+    /// How often each live socket rechecks expiry and revocation without a
+    /// [`DocumentServer::revocations_changed`] signal (100 ms–60 s).
+    /// # Errors
+    /// Rejects values out of range.
+    pub fn with_recheck_interval(mut self, interval: std::time::Duration) -> Result<Self> {
+        let range = std::time::Duration::from_millis(100)..=std::time::Duration::from_secs(60);
+        if !range.contains(&interval) {
+            return Err(Error::Contract("identity recheck interval out of range"));
+        }
+        self.recheck = interval;
+        Ok(self)
+    }
+}
+/// An identity refusal already rendered for HTTP; `revoked` names a verified but revoked subject.
+struct Refused {
+    response: Response,
+    revoked: Option<String>,
 }
 
 /// Host-supplied wall clock in Unix milliseconds, injected so audit timestamps are deterministic
@@ -196,6 +242,62 @@ impl DocumentServer {
         raster_worker: Option<Arc<Worker>>,
         clock: DocumentServerClock,
     ) -> Result<Self> {
+        let authentication = Arc::new(authentication);
+        let adapter: Arc<dyn IdentityAdapter> = authentication.clone();
+        let identity = IdentityGate::new(
+            adapter,
+            None,
+            clock.clone(),
+            config.service_principal.clone(),
+            true,
+            std::time::Duration::from_secs(5),
+        );
+        Self::start(
+            directory,
+            authentication,
+            identity,
+            config,
+            clock,
+            record_admissions,
+            raster_worker,
+        )
+    }
+
+    /// Open with identities from a host [`IdentityAdapter`] (for example
+    /// [`super::OidcJwtAdapter`]) instead of static accounts. `origins` supplies the exact
+    /// browser-Origin allowlist (see [`Authentication::origins_only`]); its static accounts, if
+    /// any, are not used for login. REST refusals become `401 unauthenticated` /
+    /// `503 identity_unavailable`; room sockets and asset routes authenticate through the same
+    /// adapter, and live sockets are closed once their identity expires or is revoked.
+    /// `clock` (Unix milliseconds) also times identity expiry.
+    /// # Errors
+    /// As [`DocumentServer::open`].
+    pub fn open_with_identity(
+        directory: &FsPath,
+        origins: Authentication,
+        identity: DocumentServerIdentity,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+    ) -> Result<Self> {
+        let gate = IdentityGate::new(
+            identity.adapter,
+            identity.revocation,
+            clock.clone(),
+            config.service_principal.clone(),
+            false,
+            identity.recheck,
+        );
+        Self::start(directory, Arc::new(origins), gate, config, clock, false, None)
+    }
+    fn start(
+        directory: &FsPath,
+        authentication: Arc<Authentication>,
+        identity: IdentityGate,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+        record_admissions: bool,
+        raster_worker: Option<Arc<Worker>>,
+    ) -> Result<Self> {
         tokio::runtime::Handle::try_current()
             .map_err(|_| Error::Contract("document server requires a Tokio runtime"))?;
         if let Some(service) = &config.service_principal
@@ -203,11 +305,15 @@ impl DocumentServer {
         {
             return Err(Error::Contract("service principal must not be a login account"));
         }
+        let identity = Arc::new(identity);
+        let room_identity = (!identity.legacy()).then(|| identity.clone());
         let (webhooks, workers) = webhooks::Webhooks::start(&config.webhooks, directory)?;
         let server = Self {
             inner: Arc::new(Inner {
                 directory: directory.to_path_buf(),
-                authentication: Arc::new(authentication),
+                identity,
+                room_identity,
+                authentication,
                 webhooks,
                 _workers: workers,
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
@@ -260,13 +366,14 @@ impl DocumentServer {
         if self.inner.record_admissions {
             assets.record_admissions();
         }
-        let host = create_shared_host(
+        let mut host = create_shared_host(
             room,
             self.inner.authentication.clone(),
             Some(assets),
             Some(&self.inner.traffic),
             self.inner.raster_worker.clone(),
         );
+        host.identity.clone_from(&self.inner.room_identity);
         let service = self.inner.config.service_principal.clone().map(|principal| {
             Arc::new(Mutex::new(injection::ServiceWriter::new(self.service_state(name), principal)))
         });
@@ -326,6 +433,12 @@ impl DocumentServer {
         entry.host.notify_document_suggestions();
         result
     }
+    /// Tell every live room socket to recheck its identity now. Call it after revoking a subject,
+    /// token or session in the host's [`RevocationCheck`]: affected sockets are refused and closed
+    /// promptly instead of at their next periodic recheck. A no-op for static accounts.
+    pub fn revocations_changed(&self) {
+        self.inner.identity.notify();
+    }
     /// Build the routes: `/health`, per-room `/rooms/{room}/ws` and `/rooms/{room}/assets/{id}`,
     /// and the authenticated `/documents/v1/...` API.
     pub fn router(&self) -> Router {
@@ -353,24 +466,34 @@ impl DocumentServer {
             .with_state(self.clone())
     }
     /// Authenticate an API call: a present Origin must be allowed (no CORS is offered; this is a
-    /// server-to-server API), then bearer token + principal, then the bounded operation budget.
-    fn admit(
+    /// server-to-server API), then the identity gate (adapter, claimed principal, revocation),
+    /// then the bounded operation budget.
+    async fn admit(
         &self,
         headers: &HeaderMap,
-    ) -> std::result::Result<(String, Arc<OwnedSemaphorePermit>), Response> {
+    ) -> std::result::Result<(String, Arc<OwnedSemaphorePermit>), Refused> {
+        let plain = |response| Refused { response, revoked: None };
         if headers.get("origin").is_some_and(|origin| {
             origin.to_str().map_or(true, |o| !self.inner.authentication.origin(o))
         }) {
-            return Err(code(StatusCode::FORBIDDEN, "origin_rejected"));
+            return Err(plain(code(StatusCode::FORBIDDEN, "origin_rejected")));
         }
-        let principal = http::account_for(&self.inner.authentication, headers)
-            .map_err(|error| failure(&error))?;
+        let (bearer, claimed) = http::presented(headers);
+        let principal = match self.inner.identity.admit(bearer, claimed).await {
+            Ok(principal) => principal.subject().to_owned(),
+            Err(refusal) => {
+                return Err(Refused {
+                    response: http::refused(&self.inner.identity, refusal.error),
+                    revoked: refusal.revoked,
+                });
+            }
+        };
         let permit = self
             .inner
             .operations
             .clone()
             .try_acquire_owned()
-            .map_err(|_| code(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+            .map_err(|_| plain(code(StatusCode::SERVICE_UNAVAILABLE, "busy")))?;
         Ok((principal, Arc::new(permit)))
     }
     async fn read_body(&self, request: Request) -> std::result::Result<Bytes, Response> {
@@ -445,9 +568,9 @@ async fn asset_preflight(
 
 macro_rules! admitted {
     ($server:expr, $headers:expr) => {
-        match $server.admit(&$headers) {
+        match $server.admit(&$headers).await {
             Ok(admitted) => admitted,
-            Err(response) => return response,
+            Err(refused) => return refused.response,
         }
     };
 }
