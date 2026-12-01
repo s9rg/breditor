@@ -7,6 +7,7 @@ import {resolve,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {relayNoticePaths} from "./build-relay-notices.mjs";
 import {fileEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
+import {copyInstalledEditorArchives} from "./candidate-release/installed-editor-archives.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserDiagnostics,installedEditorBrowserDiscoveryPath,
  installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,
@@ -75,7 +76,8 @@ if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.ur
   const options={cwd:root,stdio:"inherit",shell:false};
   execFileSync(...plan.build,options);
   const receipt=readFileSync(resolve(root,installedEditorReceiptPath));
-  const env=installedBrowserEnvironment(JSON.parse(receipt));
+  const installation=JSON.parse(receipt);
+  const env=installedBrowserEnvironment(installation);
   if(relay){
    env.BREDITOR_BROWSER_RELAY_EXE=relay;
    const relaySha256=sha256(readFileSync(relay));
@@ -84,6 +86,7 @@ if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.ur
    const installationSha256=sha256(receipt);
    assert.equal(fileEvidence(root,installedEditorReceiptPath).sha256,installationSha256,"Editor install report changed during its browser tests");
    assert.equal(sha256(readFileSync(relay)),relaySha256,"Native relay changed during the installed browser tests");
+   copyInstalledEditorArchives(root,installation);
    saveEvidence(resolve(root,installedEditorBrowserPath),{format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,installationSha256,relaySha256,batches});
   }else{
    for(const [command,arguments_] of plan.runs)execFileSync(command,arguments_,{...options,env});

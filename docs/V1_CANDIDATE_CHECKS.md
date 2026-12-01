@@ -54,10 +54,12 @@ The run artifact retains completed runtime size reports and the dependency
 inventories and notice files from the paired Wasm packages and native relay.
 Reviewers can compare the exact files and their recorded hashes across builds.
 The installed editor matrix retains Playwright discovery and execution for every
-batch, the installed archive receipt, and the hash of the release relay from
-the native dependency stage. The candidate checks that every discovered case
-passes exactly once in each engine. Coverage review repeats the comparison and
-checks the recorded installation and relay against their producer receipts.
+batch, the installed archive receipt, the four exact npm archives, and the hash
+of the release relay from the native dependency stage. The candidate checks that
+every discovered case passes exactly once in each engine. Coverage review repeats
+the comparison and checks the archive bytes and relay against their producer
+receipts. The retained tarballs allow native-browser qualification to install
+the same package files.
 On a failed matrix the workflow keeps the latest batch's bounded discovery and
 available execution report.
 

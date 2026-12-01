@@ -21,6 +21,7 @@ import {metadataReconciliationHostReceipt,selectedDeliveryHostReceipt,selectedDe
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
 import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
+import {installedEditorArchivePaths} from "./installed-editor-archives.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
 import {sdkActivationBuildReport} from "../sdk-native-activation-plan.mjs";
 import {nativeProcessBuildReport} from "../native-process-recovery-plan.mjs";
@@ -79,7 +80,7 @@ const focusedStageIds = {
 export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds)]);
 /** Functional success is deliberately not V1 readiness. Full adds existing browser/default
  * release checks and the fail-closed readiness ledger; it cannot approve manual gates. */
-export function candidateReleasePlan({profile="full",environment=process.env,richBrowserDiscovery=true,defaultBrowserEvidence=true,installedEditorBrowserEvidence=true}={}){
+export function candidateReleasePlan({profile="full",environment=process.env,richBrowserDiscovery=true,defaultBrowserEvidence=true,installedEditorBrowserEvidence=true,installedEditorArchiveEvidence=true}={}){
  if(!candidateCheckProfiles.includes(profile))throw Error("Unknown candidate verification profile");
  const tool=(name,override)=>{const local=resolve(homedir(),`.cargo/bin/${name}`);return override??(existsSync(local)?local:name);};
  const cargo=tool("cargo",environment.BREDITOR_CARGO??environment.CARGO_BIN),rustc=tool("rustc",environment.BREDITOR_RUSTC??environment.RUSTC_BIN??environment.RUSTC),bindgen=tool("wasm-bindgen",environment.BREDITOR_WASM_BINDGEN??environment.WASM_BINDGEN_BIN),runner=tool("wasm-bindgen-test-runner",environment.WASM_BINDGEN_TEST_RUNNER_BIN),npm=environment.BREDITOR_NPM??environment.NPM_BIN??"npm",node=process.execPath;
@@ -953,7 +954,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("default-package-release-matrix","verify-release.mjs",defaultBrowserEvidence?["--candidate-evidence"]:[],
    defaultBrowserEvidence?defaultReleaseBrowserChecks.map(check=>({path:defaultReleaseBrowserPath(check),fresh:true,retain:true})):[],7200000),
   script(installedEditorBrowserStage,"check-editor-browser.mjs",["--candidate-relay"],
-   [installedEditorReceiptPath,...(installedEditorBrowserEvidence?[installedEditorBrowserPath]:[])].map(path=>({path,fresh:true,retain:true})),7200000),
+   [installedEditorReceiptPath,...(installedEditorBrowserEvidence?[installedEditorBrowserPath]:[]),
+    ...(installedEditorBrowserEvidence&&installedEditorArchiveEvidence?installedEditorArchivePaths:[])]
+    .map(path=>({path,fresh:true,retain:true})),7200000),
   script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
    [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
     .map(path=>({path,fresh:true,retain:true})),3600000),

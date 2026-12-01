@@ -9,6 +9,7 @@ import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
 import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../experiments/editor-browser/relay-raster-workload.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
+import {copyInstalledEditorArchives,installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
  installedEditorReceiptPath,validateInstalledEditorBrowserBatch,verifyInstalledEditorBrowserStage,
@@ -68,7 +69,7 @@ test("retained installed browser coverage requires the planned batches and exact
   write(join(root,"scripts/candidate-release/installed-editor-browser-report.mjs"),"");
   for(const file of ["example.spec.mjs","shared-structural-network.spec.mjs"])write(join(root,"experiments/editor-browser",file),"");
   const retain=(stage,path,value)=>{
-   const retainedPath=`artifacts/${stage}/${path}`,bytes=Buffer.from(JSON.stringify(value));
+   const retainedPath=`artifacts/${stage}/${path}`,bytes=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value));
    write(join(results,retainedPath),bytes);
    return {path,retainedPath,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
   };
@@ -82,8 +83,8 @@ test("retained installed browser coverage requires the planned batches and exact
    return {...batch,discovery:report,report};
   });
   const evidence={format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,relaySha256,installationSha256:install.sha256,batches};
-  const review=value=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
-   artifacts:[install,retain(installedEditorBrowserStage,installedEditorBrowserPath,value)]},[{id:relayId,status:"passed",artifacts:[relay]}]);
+  const review=(value,installation=install,archives=[])=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
+   artifacts:[installation,retain(installedEditorBrowserStage,installedEditorBrowserPath,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}]);
   review(evidence);
   assert.throws(()=>review({...evidence,installationSha256:"0".repeat(64)}),/another editor installation/);
   assert.throws(()=>review({...evidence,relaySha256:"0".repeat(64)}),/differs from the inventoried build/);
@@ -102,6 +103,25 @@ test("retained installed browser coverage requires the planned batches and exact
   assert.throws(()=>review(incomplete),/Invalid four-peer recovery timings/);
   attachment.body=Buffer.from(JSON.stringify({...sample,peerEngines:sample.peerEngines.slice(0,3)})).toString("base64");
   assert.throws(()=>review(incomplete),/Expected values to be strictly deep-equal/);
+
+  write(join(root,"scripts/candidate-release/installed-editor-archives.mjs"),"");
+  const consumer=join(fixture,"fresh","consumer"),archives=join(fixture,"fresh","archives");
+  mkdirSync(consumer,{recursive:true});
+  const archiveEvidence=["browser","experimental-rich-content","collaboration","editor"].map(name=>{
+   const version="1.0.0-rc.1",filename=`breditor-${name}-${version}.tgz`,bytes=Buffer.from(name);
+   write(join(archives,filename),bytes);
+   return {name:`@breditor/${name}`,version,filename,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),
+    integrity:`sha512-${createHash("sha512").update(bytes).digest("base64")}`};
+  });
+  const installation={consumer,archiveEvidence,archives:archiveEvidence.map(({filename})=>join(archives,filename))};
+  copyInstalledEditorArchives(root,installation);
+  const retainedInstall=retain(installedEditorBrowserStage,installedEditorReceiptPath,installation);
+  const retainedArchives=installedEditorArchivePaths.map(path=>retain(installedEditorBrowserStage,path,readFileSync(join(root,path))));
+  const archiveEvidenceReport={...evidence,installationSha256:retainedInstall.sha256};
+  review(archiveEvidenceReport,retainedInstall,retainedArchives);
+  assert.throws(()=>review(archiveEvidenceReport,retainedInstall,retainedArchives.slice(1)),/Missing retained installed editor browser evidence/);
+  const differentArchive=retain(installedEditorBrowserStage,installedEditorArchivePaths[0],Buffer.from("browsEr"));
+  assert.throws(()=>review(archiveEvidenceReport,retainedInstall,[differentArchive,...retainedArchives.slice(1)]),/Installed editor archive hash differs/);
  }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{

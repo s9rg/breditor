@@ -6,6 +6,7 @@ import {resolve} from "node:path";
 import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../../experiments/editor-browser/relay-raster-workload.mjs";
 import {relayNoticePaths} from "../build-relay-notices.mjs";
 import {fileEvidence} from "./evidence.mjs";
+import {usesInstalledEditorArchiveEvidence,verifyInstalledEditorArchives} from "./installed-editor-archives.mjs";
 import {validateSharedBrowserDiscovery,validateSharedBrowserReport} from "./shared-browser-report.mjs";
 
 export const installedEditorBrowserStage="installed-editor-browser-matrix";
@@ -118,6 +119,9 @@ export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding
  assert.equal(evidence.formatVersion,installedEditorBrowserFormatVersion);
  const installation=readRetained(directory,stage,installedEditorReceiptPath);
  assert.equal(evidence.installationSha256,installation.sha256,"Browser report belongs to another editor installation");
+ if(usesInstalledEditorArchiveEvidence(root)){
+  verifyInstalledEditorArchives(JSON.parse(installation.bytes),path=>readRetained(directory,stage,path).bytes);
+ }
  const relayStage=preceding.find(producer=>producer.id==="relay-native-dependency-notices"&&producer.status==="passed");
  assert.ok(relayStage,"Missing preceding installed editor browser relay build");
  const relay=JSON.parse(readRetained(directory,relayStage,relayNoticePaths[0]).bytes);

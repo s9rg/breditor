@@ -13,6 +13,7 @@ import {verifyDirectStageEvidence} from "./candidate-release/direct-stage-eviden
 import {usesRichBrowserDiscovery,verifyRichBrowserStage} from "./candidate-release/rich-browser-report.mjs";
 import {usesDefaultReleaseBrowserEvidence,verifyDefaultReleaseBrowserStage} from "./candidate-release/default-release-browser-evidence.mjs";
 import {usesInstalledEditorBrowserEvidence,verifyInstalledEditorBrowserStage} from "./candidate-release/installed-editor-browser-report.mjs";
+import {usesInstalledEditorArchiveEvidence} from "./candidate-release/installed-editor-archives.mjs";
 import {verifyApplicationNetworkStage} from "./candidate-release/application-network-report.mjs";
 import {installedInputStage,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {installedGenerationStage,verifyInstalledGenerationStage} from "./candidate-release/installed-generation-report.mjs";
@@ -45,7 +46,8 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
  const source=sourceEvidence(root);
  assert.ok(source.commit&&!source.dirty,"Check out one clean candidate before reviewing its evidence");
  const options={environment:{},richBrowserDiscovery:usesRichBrowserDiscovery(root),
-  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root),installedEditorBrowserEvidence:usesInstalledEditorBrowserEvidence(root)};
+  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root),installedEditorBrowserEvidence:usesInstalledEditorBrowserEvidence(root),
+  installedEditorArchiveEvidence:usesInstalledEditorArchiveEvidence(root)};
  const full=candidateReleasePlan(options),covered=new Set(),evidence=[];
  for(const input of manifests){
   const path=resolve(input),directory=dirname(path);

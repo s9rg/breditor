@@ -8,6 +8,7 @@ import {basename,dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
+import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
@@ -1151,8 +1152,11 @@ test("the candidate retains the exact installed editor, interchange and mixed wo
  for(const profile of ["full","editor-browser-matrix"]){
   const stages=candidateReleasePlan({profile}).checks;
   assert.deepEqual(stages.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
-   [...editorReport,{path:"target/installed-editor-browser-report.json",fresh:true,retain:true}]);
+   [...editorReport,...["target/installed-editor-browser-report.json",...installedEditorArchivePaths].map(path=>({path,fresh:true,retain:true}))]);
  }
+ assert.deepEqual(candidateReleasePlan({installedEditorArchiveEvidence:false}).checks
+  .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
+ [...editorReport,{path:"target/installed-editor-browser-report.json",fresh:true,retain:true}]);
  assert.deepEqual(candidateReleasePlan({installedEditorBrowserEvidence:false}).checks
   .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,editorReport);
 });
