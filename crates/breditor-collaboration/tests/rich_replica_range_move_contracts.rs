@@ -88,16 +88,19 @@ fn a_sibling_range_moves_as_one_batch_and_one_undo_step_on_every_replica() -> Re
 }
 
 #[test]
-fn the_planner_reverse_order_reaches_the_same_tree_as_one_undo_step() -> Result {
-    // Moving [lead, N] after tail. The shared batch admits the grammar of the final tree only, so
-    // both orders agree here; the planner still emits the reverse order because the local
-    // `commandGroup` admits every `MoveBlock` step on its own.
+fn only_the_planner_reverse_order_publishes_as_one_undo_step() -> Result {
+    // Moving [lead, N] after tail. Shared `move_block` admits the item lead line per step, like
+    // the local `commandGroup`, so the forward order (which strands N first after its first step)
+    // is refused as a whole and only the planner's reverse order publishes.
     let mut forward = seed("1")?;
-    forward.apply(vec![moved("lead", Some("I"), None), moved("N", Some("I"), None)])?;
+    let checkpoint = forward.checkpoint()?;
+    assert!(
+        forward.apply(vec![moved("lead", Some("I"), None), moved("N", Some("I"), None)]).is_err()
+    );
+    assert_eq!(forward.checkpoint()?, checkpoint);
     let mut a = seed("1")?;
     a.apply(vec![moved("N", Some("I"), None), moved("lead", Some("I"), Some("N"))])?;
     assert_eq!(ids(&item(&a)?), ["tail", "lead", "N"]);
-    assert_eq!(ids(&item(&forward)?), ids(&item(&a)?));
     a.undo()?;
     assert_eq!(ids(&item(&a)?), ["lead", "N", "tail"]);
     Ok(())
