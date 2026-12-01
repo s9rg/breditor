@@ -137,3 +137,37 @@ conformance certificate and does not replace manual VoiceOver, NVDA, JAWS,
 TalkBack, switch-control, high-contrast, or real-device IME testing. See
 [`docs/BROWSER_SUPPORT_AND_ACCESSIBILITY.md`](docs/BROWSER_SUPPORT_AND_ACCESSIBILITY.md)
 for the exact claim boundary.
+
+## Pull request CI
+
+Every pull request to `main` runs two workflows on the proposed merge. Both
+also run on pushes to `main`, which keeps the npm and Cargo caches warm for
+later pull requests.
+
+[`pr-readiness.yml`](.github/workflows/pr-readiness.yml) (`readiness-contracts`)
+runs the release ledger, candidate runner and workflow contract tests. It needs
+no package installation.
+
+[`pr-checks.yml`](.github/workflows/pr-checks.yml) runs four parallel jobs:
+
+| Job | What it runs | Builds it needs first |
+| --- | --- | --- |
+| `typescript-units` | `vitest` for `packages/breditor-interchange`, `packages/breditor-experimental-rich-content` and `packages/breditor-browser` | `@breditor/browser` build, rich-content `tsc`, and `xmllint` (`libxml2-utils`), which `xml_golden.test.ts` requires |
+| `editor-units` | `vitest` for `packages/breditor-editor`, all files. This includes the shipped-locale contract `tests/ui_locale_shipped_contract.test.ts` | as above, plus `@breditor/collaboration` `tsc` and the rich Wasm runtime (`node scripts/build-rich-runtime.mjs`). `footnote`, `ruby` and `react` tests import it |
+| `size-budgets` | `npm run check:size`: every workspace build, including the default Wasm package and the React reference app, then `scripts/check-size-budgets.mjs` (see [Size budgets](docs/SIZE_BUDGETS.md)) | itself |
+| `cargo-lockfiles` | `cargo metadata --locked` and `cargo tree --locked --target all` for the root workspace, `crates/breditor-collaboration`, `experiments/relay` and `experiments/collaboration` | none |
+
+These jobs catch what two individually green pull requests can break together
+after both merge: a new refusal code missing from a shipped locale, a test
+expectation that a new field invalidates, a size budget pushed over by two
+small additions, or a `Cargo.lock` left stale by a manifest change. To
+reproduce a failure locally, run the same commands. Each job's steps in
+`pr-checks.yml` list them in order.
+
+PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the
+Playwright browser matrices, the clean-consumer package smoke test, the
+example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
+the readiness contracts. Run those locally as listed above. The manual
+[candidate qualification workflow](.github/workflows/candidate-qualification.yml)
+runs them for a release candidate. `scripts/pr-readiness-ci.test.mjs` pins the
+coverage of both PR workflows, so narrowing either one fails `readiness-contracts`.
