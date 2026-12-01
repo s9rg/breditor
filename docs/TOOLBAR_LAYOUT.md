@@ -133,8 +133,10 @@ group or "Show more items" button.
 ## Scope and limitations
 
 - Applies to the rich and shared coordinators' standard toolbars. The
-  manifest-driven `BreditorToolbar` in `@breditor/browser` keeps its flat
-  layout.
+  manifest-driven `BreditorToolbar` in `@breditor/browser` has its own
+  declarative equivalent, the manifest `layout` (groups with priorities, row
+  breaks, overflow or wrap mode); see
+  [TOOLBAR.md](TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
 - Popups are absolutely positioned under their button; they are not clamped to
   the viewport.
 - Verified with jsdom contracts for local and shared coordinators

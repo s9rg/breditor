@@ -61,8 +61,8 @@ pub use deployment_fence::{
     router_with_assets_and_deployment_lease, router_with_deployment_lease,
 };
 pub use documents::{
-    DocumentServer, DocumentServerConfiguration, WEBHOOK_SIGNATURE_HEADER, sign_webhook,
-    verify_webhook_signature,
+    DocumentServer, DocumentServerClock, DocumentServerConfiguration, WEBHOOK_SIGNATURE_HEADER,
+    sign_webhook, verify_webhook_signature,
 };
 pub use generation_backup::{
     LogGenerationHandoverStatus, LogGenerationServerBackupHandle, PreparedLogGenerationHandover,

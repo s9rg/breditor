@@ -35,6 +35,8 @@ struct Raw {
     #[serde(default)]
     injection: RawInjection,
     #[serde(default)]
+    versions: RawVersions,
+    #[serde(default)]
     limits: RawLimits,
     #[serde(default)]
     webhooks: RawWebhooks,
@@ -46,6 +48,12 @@ struct RawInjection {
     enabled: bool,
     #[serde(default)]
     injectors: Vec<String>,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawVersions {
+    #[serde(default)]
+    restore: bool,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -124,6 +132,8 @@ pub struct DocumentServerConfiguration {
     pub(super) administrators: BTreeSet<String>,
     pub(super) injection: bool,
     pub(super) injectors: BTreeSet<String>,
+    /// `versions.restore`: version restore through the service writer (off by default).
+    pub(super) version_restore: bool,
     pub(super) limits: Limits,
     pub(super) webhooks: Webhooks,
 }
@@ -233,6 +243,9 @@ impl DocumentServerConfiguration {
         if raw.injection.enabled && raw.service_principal.is_none() {
             return Err(Error::Contract("injection requires a service principal"));
         }
+        if raw.versions.restore && raw.service_principal.is_none() {
+            return Err(Error::Contract("version restore requires a service principal"));
+        }
         let limits = Limits {
             max_rooms: bounded(raw.limits.max_rooms, 64, 1, 256)?,
             max_request_bytes: bounded(
@@ -258,6 +271,7 @@ impl DocumentServerConfiguration {
             administrators: principals(raw.administrators)?,
             injection: raw.injection.enabled,
             injectors: principals(raw.injection.injectors)?,
+            version_restore: raw.versions.restore,
             limits,
             webhooks: Webhooks {
                 debounce: std::time::Duration::from_millis(bounded(
@@ -313,7 +327,7 @@ mod tests {
     #[test]
     fn defaults_enable_nothing_and_invalid_inputs_reject() -> Result<()> {
         let config = DocumentServerConfiguration::from_json(&base().to_string())?;
-        assert!(!config.injection && config.creators.is_empty());
+        assert!(!config.injection && !config.version_restore && config.creators.is_empty());
         assert!(config.webhooks.endpoints.is_empty());
         assert!(config.webhooks.durable, "hosts that configure nothing get the durable outbox");
         // Age is the primary bound: 300 attempts outlast 24 h at the 300 s backoff cap.
@@ -331,12 +345,13 @@ mod tests {
             let explicit = DocumentServerConfiguration::from_json(&explicit.to_string())?;
             assert_eq!(explicit.webhooks.max_attempts, attempts);
         }
-        for variant in 0..11 {
+        for variant in 0..12 {
             let mut c = base();
             match variant {
                 0 => c["formatVersion"] = json!(2),
                 1 => c["extra"] = json!(1),
                 2 => c["injection"] = json!({"enabled":true}),
+                11 => c["versions"] = json!({"restore":true}),
                 3 => c["limits"] = json!({"maxRooms":0}),
                 4 => {
                     c["webhooks"] = json!({"endpoints":[{"id":"a","url":"https://x/","secret":"s".repeat(32),"events":["room.created"]}]});

@@ -89,6 +89,8 @@ export {
   MAX_TOOLBAR_INLINE_FORMAT_FORM_STRING_UTF8,
   MAX_TOOLBAR_LABEL_UTF16,
   MAX_TOOLBAR_LABEL_UTF8,
+  MAX_TOOLBAR_LAYOUT_GROUPS,
+  MAX_TOOLBAR_LAYOUT_PRIORITY,
   MAX_TOOLBAR_QUALIFIED_NAME_ASCII,
   MIN_TOOLBAR_CONTROLS,
   MIN_TOOLBAR_INLINE_FORMAT_FORM_FIELDS,
@@ -103,8 +105,14 @@ export {
   type ToolbarInlineFormatFormIntegerSelectFieldDeclaration,
   type ToolbarInlineFormatFormIntegerSelectOptionDeclaration,
   type ToolbarInlineFormatFormStringFieldDeclaration,
+  type ToolbarLayoutDeclaration,
+  type ToolbarLayoutGroupDeclaration,
   type ToolbarManifest,
 } from "./toolbar_manifest.js";
+export {
+  withToolbarLayout,
+  type ToolbarLayoutState,
+} from "./toolbar_layout_view.js";
 export {
   TOOLBAR_INLINE_FORMAT_FORM_REMOVE_INPUT_JSON,
   createToolbarInlineFormatFormRemoveInputJson,

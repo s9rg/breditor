@@ -2,8 +2,15 @@ import { minifySync, parseSync, Visitor } from "rolldown/utils";
 import type { Plugin } from "vite";
 
 const browserOutput = /\/(?:packages\/breditor-browser|node_modules\/@breditor\/browser)\/dist\/([^/]+\.js)$/u;
-const internalBoundaries = /^(wasm_|browser_event_|composition_|dom_renderer|clipboard_controller|editor_command|dom_selection|browser_editor)/u;
+// Modules whose thrown messages are internal or developer-facing manifest
+// validation for the fixed showcase constants; the example shows its own
+// setup-failure text instead.
+const internalBoundaries = /^(toolbar|inline_format_render_|keyboard_shortcut_|compiled_browser_presentation|wasm_|browser_event_|composition_|dom_renderer|clipboard_controller|editor_command|dom_selection|browser_editor)/u;
 const errorConstructors = new Set(["Error", "TypeError", "RangeError"]);
+// Build-profile flags this showcase folds to `false`. `breditorTextLanguage`
+// removes text-language rendering and its direction tables; the showcase has no
+// `safeLanguageTagV1` recipe (src/showcaseBuildProfile.test.ts guards this).
+const foldedFlags = new Set(["breditorExperimentalBlockProfiles", "breditorTextLanguage"]);
 
 type Edit = Readonly<{ start: number; end: number; replacement: string }>;
 
@@ -25,7 +32,7 @@ export function buildShowcaseBrowserProfile(): Plugin {
         MemberExpression(node) {
           if (!node.computed && node.object.type === "MetaProperty" &&
             node.object.meta.name === "import" && node.property.type === "Identifier" &&
-            node.property.name === "breditorExperimentalBlockProfiles") {
+            foldedFlags.has(node.property.name)) {
             edits.push({ start: node.start, end: node.end, replacement: "false" });
           }
         },
