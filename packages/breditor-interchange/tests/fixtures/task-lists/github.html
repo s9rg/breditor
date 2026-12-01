@@ -1,0 +1,19 @@
+<!-- Breditor task-list fixture: GitHub rendered Markdown (issue/pull request body, README) text/html clipboard flavor.
+RECONSTRUCTED from GitHub's documented task-list rendering (`ul.contains-task-list` > `li.task-list-item` with a leading disabled `input.task-list-item-checkbox`, nested task lists inside the item, loose items wrapped in `<p dir="auto">`, ordinary items mixed into the same list, issue/PR references and @mentions as `a.issue-link`/`a.user-mention` with hovercard data attributes, and the older editable-issue drag handle `span.handle` with an SVG icon). It is NOT a captured, certified clipboard dump; the repository, users and issue numbers are invented. -->
+<meta charset="utf-8"><h3 dir="auto">Release checklist</h3>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox" checked=""> Merge <a class="issue-link js-issue-link" data-error-text="Failed to load title" data-id="1874021" data-permission-text="Title is private" data-url="https://github.com/example-org/widgets/issues/42" data-hovercard-type="pull_request" data-hovercard-url="/example-org/widgets/pull/42/hovercard" href="https://github.com/example-org/widgets/pull/42">#42</a></li>
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox"> Update <code class="notranslate">CHANGELOG.md</code> for <strong>v2.1</strong>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox" checked=""> <em>Breaking</em> changes</li>
+<li class="task-list-item"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox"> Ask <a class="user-mention notranslate" data-hovercard-type="user" data-hovercard-url="/users/octo-example/hovercard" data-octo-click="hovercard-link-click" data-octo-dimensions="link_type:self" href="https://github.com/octo-example">@octo-example</a> to review</li>
+</ul>
+</li>
+<li>Plain note (not a task)</li>
+<li class="task-list-item">
+<p dir="auto"><input type="checkbox" id="" disabled="" class="task-list-item-checkbox"> <del>Old step</del> replaced</p>
+</li>
+</ul>
+<ul class="contains-task-list">
+<li class="task-list-item enabled"><span class="handle"><svg class="drag-handle" aria-hidden="true" width="16" height="15" version="1.1" viewBox="0 0 16 15"><path d="M12,4V5H4V4h8ZM4,8h8V7H4V8Zm0,3h8V10H4v1Z"></path></svg></span><input type="checkbox" class="task-list-item-checkbox" checked="" disabled=""> Tag the release</li>
+</ul>

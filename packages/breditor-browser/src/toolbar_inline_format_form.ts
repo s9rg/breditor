@@ -430,7 +430,7 @@ export class BreditorToolbarInlineFormatForm {
     }
   }
 
-  validateCanonicalDom(toolbarRoot: HTMLElement): boolean {
+  validateCanonicalDom(launcherParent: HTMLElement): boolean {
     if (this.#disposed) return false;
     try {
       const panelFacts = nativeHtmlHostFacts(this.#panel);
@@ -442,7 +442,7 @@ export class BreditorToolbarInlineFormatForm {
         panelFacts.ownerDocument === this.#ownerDocument &&
         panelFacts.tagName === "FORM" &&
         nativeParentElement(this.#panel) === this.#host &&
-        nativeParentElement(this.#launcher) === toolbarRoot &&
+        nativeParentElement(this.#launcher) === launcherParent &&
         nativeTreeRoot(this.#panel) === this.#treeRoot &&
         nativeTreeRoot(this.#launcher) === this.#treeRoot &&
         nativeGetAttribute(this.#panel, "id") === this.#panelId &&

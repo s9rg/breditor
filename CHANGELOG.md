@@ -23,6 +23,37 @@ its durable formats and Wasm transport.
   bounded from/to revisions, outcome and a timestamp from the clock injected
   through the new `DocumentServer::open_with_clock`. See
   [Document server API](docs/DOCUMENT_SERVER_API.md#versions).
+
+- Add an optional manifest **`layout`** (`withToolbarLayout(manifest, layout)`)
+  to the framework-neutral
+  `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a
+  priority, groups can start a new row, and `mode: "overflow"` moves the
+  lowest-priority groups into a keyboard-accessible **More** disclosure (a
+  `role="group"` overflow list, not an ARIA menu) when a
+  row does not fit (measured with `ResizeObserver`, chosen by the pure
+  `computeToolbarOverflow` exported from `@breditor/browser/advanced`), while
+  `mode: "wrap"` wraps at group boundaries. Roving focus keeps one tab stop
+  across rows and the overflow boundary and mirrors Left/Right under RTL.
+  Manifests without `layout` render exactly as before, and applications that
+  never call `withToolbarLayout` do not bundle the layout runtime (the reference
+  application stays within its gzip budget). `createToolbarManifest` now rejects
+  a `layout` field instead of silently dropping it. New exports:
+  `withToolbarLayout`, `MAX_TOOLBAR_LAYOUT_GROUPS`,
+  `MAX_TOOLBAR_LAYOUT_PRIORITY`, `ToolbarLayoutDeclaration`,
+  `ToolbarLayoutGroupDeclaration`, `ToolbarLayoutState`. See
+  [docs/TOOLBAR.md](docs/TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
+
+- **Select All** results are now a documented, tested contract
+  (docs/SELECT_ALL.md). Select All followed by Delete leaves exactly one empty
+  paragraph, typing or pasting leaves one paragraph with the new text, Bold
+  formats every text run and keeps atoms (a document with code refuses rather
+  than skipping it), and block layout reaches every text block. Full keyboard
+  ranges (Shift+Ctrl+Home or Shift+Ctrl+End) give identical results in both
+  directions. Each edit is one Undo step that restores the exact document and
+  selection. Local and shared Rust matrices and a Chromium/Firefox/WebKit spec
+  cover documents with nested lists, captioned tables, images, mentions,
+  footnotes, rules, page breaks and code.
+
 - **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
   store a caption side: the caption is always the table's last child and the
   table admits no presentation field, so every V4 caption stays below the rows
@@ -146,6 +177,26 @@ its durable formats and Wasm transport.
   only a plainly typed local trigger converts, and Backspace right after a
   conversion is ordinary editing, not an undo of the rule.
 
+- **Task items pasted from GitHub, Notion and Google Docs** (`@breditor/interchange`)
+  now become native task items with their checked state, nesting, text and
+  inline formatting. Recognized: GitHub's `task-list-item` checkbox inputs
+  (with drag handles and hovercard data on issue and mention links ignored),
+  Notion's `to-do-list` blocks (adjacent blocks join into one list, children
+  nest through `div.indented`) and its rendered page DOM (`notion-to_do-block`
+  with a checkbox; other Notion blocks convert as before, and a to-do keeps all
+  of its non-chrome content), Google Docs' `role="checkbox"` checklist items
+  with checkbox images or no list marker, and `☐`/`☑`/`☒` glyphs that stand in
+  for the marker of a `list-style-type: none` item. A `☐` in an ordinary
+  bulleted list, a form checkbox elsewhere in the text and ARIA checkboxes
+  outside list items or on ordinary bulleted items stay as they were. A strike
+  covering the whole leading paragraph of a checked Docs (box image), Notion or
+  glyph item is treated as checked-state presentation and dropped. No new notice
+  code: dates and mentions keep their text and report as they do elsewhere.
+  Markdown export of a task item whose first block needs HTML (styled
+  paragraphs, headings) now puts the checkbox inside that block, so it
+  re-imports into Breditor as the same task instead of an empty one (GitHub may
+  not render that HTML form as a task).
+  See [Task items from GitHub, Notion and Google Docs](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,

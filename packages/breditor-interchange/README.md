@@ -256,6 +256,27 @@ and complete loss notices for each.
   is a transparent wrapper.
 - `file:` image sources (Office/LibreOffice temporary clip files) are reported as
   `image-reference` without being offered to `resolveImage`; alt text stays.
+- Checklists become native task items with their checked state, nesting and
+  inline formatting (all owners): GitHub `li.task-list-item` checkbox inputs,
+  Notion `ul.to-do-list` blocks (adjacent ones join; `div.indented` children
+  nest) and rendered `notion-to_do-block` page DOM with a checkbox (every other
+  Notion block converts as ordinary markup, and nothing in a to-do beyond its
+  editor chrome is dropped), Google Docs `li[role=checkbox][aria-checked]` items
+  with checkbox images or no list marker, and leading `☐`/`☑`/`☒` glyphs in
+  items whose `list-style-type` is `none`. A glyph in an item with a visible
+  marker, `role="checkbox"` on an ordinary bulleted item and a checkbox anywhere
+  but an item's start stay ordinary content. A checked Docs (box image), Notion
+  or glyph item loses its strike-through only when it covers the whole leading
+  paragraph (see the limits in the full rules). No notice is task-specific:
+  Notion `<time>` mentions report `unsupported-element` as anywhere. GitHub issue
+  and mention links stay links without notices. `tests/fixtures/task-lists/`
+  holds the reconstructed fixtures. Full rules: [Task items from GitHub, Notion
+  and Google Docs](../../docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
+- Markdown export writes task items as `- [ ]` / `- [x]`. A task item whose
+  leading paragraph or heading needs HTML is written as `- <p …><input
+  type="checkbox" disabled checked>…</p>`, which re-imports into Breditor as
+  the same task; other renderers may not show it as a task (GitHub's sanitizer
+  may drop the `<input>`).
 
 Syntax that carries no content reports nothing: namespace declarations
 (`xmlns`, `xmlns:*`), `xml:lang`, structural `role` (`presentation`, `none`,
