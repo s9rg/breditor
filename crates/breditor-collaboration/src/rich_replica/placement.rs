@@ -90,13 +90,16 @@ pub(super) fn define(
     site_id: String,
 ) -> Result<(), Error> {
     let order = prepare(doc, parent)?;
+    let mut requested = None;
     let anchor = if let Some(before) = before {
         doc.commit();
-        // A birth has no owned stamp to settle a lifted anchor with; it is defined before
-        // the next placed sibling instead. Lowerers that need the exact slot move it later.
-        lift::placed_anchor(doc, before, parent)?
-            .map(|before| selection::anchor_site(doc, &before, parent))
-            .transpose()?
+        // A birth has no owned stamp to settle a lifted anchor with. It is defined before
+        // the next placed sibling, and its publication owns the requested slot (`own_slot`).
+        let placed = lift::placed_anchor(doc, before, parent)?;
+        if placed.as_deref() != Some(before) {
+            requested = Some(before);
+        }
+        placed.map(|before| selection::anchor_site(doc, &before, parent)).transpose()?
     } else {
         None
     };
@@ -117,14 +120,52 @@ pub(super) fn define(
         serde_json::to_string(&Site { block: block.into(), parent: parent.map(str::to_owned) })?,
     )?;
     metadata(doc, block)?.insert("origin-site", site_id.clone())?;
+    if let Some(before) = requested {
+        metadata(doc, block)?.insert(REQUESTED_BEFORE, before)?;
+    }
     escape::reserve(doc, block, parent, &site_id)?;
     order.insert(index, site_id)?;
     Ok(())
 }
-/// Whether `block` is projected below `parent` only because an explicit unwrap lifted it.
-/// Reads committed contributions only.
-pub(super) fn lifted(doc: &LoroDoc, block: &str, parent: Option<&str>) -> Result<bool, Error> {
-    lift::placed_anchor(doc, block, parent).map(|anchor| anchor.as_deref() != Some(block))
+/// Immutable record of a birth's requested before-anchor when that anchor was only lifted
+/// into the parent at preparation. Older runtimes ignore the unknown metadata key.
+const REQUESTED_BEFORE: &str = "lifted-before";
+
+/// Publishing a birth defined next to a lifted anchor owns the exact requested slot,
+/// under the publishing stamp, after settling the lift (see `lift::settle`).
+pub(super) fn own_slot(doc: &LoroDoc, block: &str, stamp: Stamp) -> Result<(), Error> {
+    let Some(before) = metadata(doc, block)?.get(REQUESTED_BEFORE) else {
+        return Ok(());
+    };
+    let before = before
+        .as_value()
+        .and_then(loro::LoroValue::as_string)
+        .ok_or(Error::Contract("shared requested birth anchor"))?
+        .to_string();
+    doc.commit();
+    let parent = origin_parent(doc, block)?;
+    // Earlier steps of the same group may have moved the anchor elsewhere; then the
+    // birth keeps its defined occurrence.
+    if !children(doc, parent.as_deref())?.contains(&before) {
+        return Ok(());
+    }
+    lift::settle(doc, &before, parent.as_deref(), stamp)?;
+    place(
+        doc,
+        block,
+        parent.as_deref(),
+        Some(&before),
+        &format!("slot:{}:{block}", stamp.key()),
+        stamp,
+    )?;
+    doc.commit();
+    Ok(())
+}
+/// Whether any wrapper is currently read as unwrapped (so planning may consult lifting).
+pub(super) fn lifting_active(doc: &LoroDoc) -> Result<bool, Error> {
+    let raw = doc.get_map("metadata").get_deep_value().to_json_value();
+    let directory = raw.as_object().ok_or(Error::Contract("placement metadata directory"))?;
+    lift::Lifting::read(doc, directory).map(|lifting| lifting.active())
 }
 pub(super) fn children(doc: &LoroDoc, parent: Option<&str>) -> Result<Vec<String>, Error> {
     Projection::read(doc)?.children(doc, parent)

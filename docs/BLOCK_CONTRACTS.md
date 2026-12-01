@@ -123,7 +123,10 @@ children by the children still placed inside it (`placement/lift.rs`). Each one
 follows the nearest earlier sibling in the wrapper's own order that now sits in
 the parent, or takes the wrapper's position if there is none. Live list and
 task items inside an unwrapped list are lifted through, and nested unwrapped
-wrappers are flattened. The reading is pure and depends only on the replicated
+wrappers are flattened. When wrappers at two levels were unwrapped by different
+writers, a lifted child can also follow a sibling that is itself lifted, or a
+placed unwrapped wrapper's expansion, so a split-off block still lands right
+after its source. The reading is pure and depends only on the replicated
 state, so every replica produces the same order whatever the delivery order.
 
 Lifted blocks are ordinary blocks for later edits. Text edits address them by
@@ -131,9 +134,12 @@ identity. When a later local command anchors a move on a lifted block (Enter in
 it, a rule inserted before it, a wrap of its neighbor), the lowering first gives
 every lifted child of that parent an owned placement at its projected position,
 under that command's stamp. The document does not change, and Undo of that
-command returns them to the lifted reading. A block created by preparation
-(`InsertBlocks`, pasted flow) anchored on a lifted block is defined before the
-next placed sibling, and `InsertBlocks` then moves it to the requested slot.
+command returns them to the lifted reading. A block created by preparation and
+anchored on a lifted block (`InsertBlocks`, `PasteBlocks`, a rule or page break,
+a rule's replacement floor, document paste, general-range floors) is defined
+before the next placed sibling and records the requested anchor in an immutable
+`lifted-before` metadata key, which older runtimes ignore. Publishing the birth
+settles the lift and owns the requested slot under the publishing stamp.
 After such a settling command, the unwrapper's Undo no longer pulls the settled
 blocks back into the restored wrapper, like any later move by another writer.
 
@@ -146,9 +152,14 @@ blocks back into the restored wrapper, like any later move by another writer.
   hidden until that unwrap is undone. `concurrent_unwrap_contracts.rs` restores
   a [pre-marker journal](../crates/breditor-collaboration/tests/fixtures/shared-unwrap-pre-marker/README.md)
   and checks every document of its history against the producer's output.
-- **New journals.** An entry with an unwrap command records `"lowering": 1`.
-  Entries without an unwrap are unchanged. An older runtime refuses to restore
-  a journal with such an entry (unknown field); downgrade is not supported.
+- **New journals.** An entry records `"lowering": 1` when it contains an unwrap
+  or was planned while some wrapper was read as unwrapped (so later changes to
+  lifting can select the reading per entry). Other entries are unchanged.
+- **Downgrade is not supported once these features are used.** An older runtime
+  cannot restore a journal that contains a marked unwrap or an edit planned
+  against lifted blocks. It refuses the `lowering` field, and even without it,
+  replay of a settling edit fails because the older projection does not show
+  the anchored block (`visible or earlier-declared shared target`).
 - **Mixed-version rooms.** No rich language, causal model, journal version or
   frozen V1–V4 grammar fingerprint changes. The marker is an empty patch, which
   an older runtime reads as a no-op, so it accepts and relays marked unwraps. It
@@ -156,11 +167,15 @@ blocks back into the restored wrapper, like any later move by another writer.
   peers lift them. The replicated state is identical, so the projections agree
   once every peer is upgraded, and a settling command from an upgraded peer
   makes the lift ordinary placements that older peers also show.
-- **Mixed-version limits.** A journal written by an older runtime that received
-  a marked unwrap racing a concurrent birth projects that birth differently
-  after upgrade. If that writer later authored structural edits next to the
-  hidden block, the upgraded replay can fail with a replay mismatch; the room
-  state is unaffected and the writer can rejoin. A suggestion effect accepted
+- **Mixed-version limits.** Suppose an older runtime received a marked unwrap
+  that raced a concurrent birth, then authored edits whose planning depends on
+  the hidden block's absence (for example a structural edit next to it). After
+  upgrade, its saved journal replays those entries against the lifted reading.
+  Restoring it fails with a replay mismatch: the journal is refused, nothing is
+  partially adopted, and the room state is unaffected. The writer rejoins the
+  room from a peer or relay. Only that writer's edits the room has not yet
+  acknowledged (offline work never delivered) are at risk, together with its
+  local Undo/Redo history. A suggestion effect accepted
   by an older runtime is verified against both lowerings; an older verifier
   refuses an unwrap suggestion accepted by an upgraded writer.
 - No API reports to a host that a peer's block was lifted.

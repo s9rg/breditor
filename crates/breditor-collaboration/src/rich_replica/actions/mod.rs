@@ -164,9 +164,14 @@ impl Lowering {
             _ => Err(Error::Contract("shared lowering revision")),
         }
     }
-    /// The revision a new group records: only unwraps lower differently.
-    pub(super) fn of(commands: &[Command]) -> Self {
-        if commands.iter().any(Command::unwraps) { Self::CURRENT } else { Self::Original }
+    /// The revision a new group records: unwraps lower differently, and any planning in a
+    /// state with an unwrapped wrapper can consult the lifting projection.
+    pub(super) fn of(commands: &[Command], lifting: bool) -> Self {
+        if lifting || commands.iter().any(Command::unwraps) {
+            Self::CURRENT
+        } else {
+            Self::Original
+        }
     }
     pub(super) const fn marks_unwraps(self) -> bool {
         matches!(self, Self::UnwrapMarker)

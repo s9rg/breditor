@@ -13,7 +13,8 @@ undoes it again. `cursors.json` records the saved document and every document of
 full history traversal (three Undo steps, then four Redo steps), reopening the
 journal before each step.
 
-`historical_unwrap_journal.rs` checks that the current reader reopens the bytes
+`a_pre_marker_journal_replays_to_the_same_documents` in
+`concurrent_unwrap_contracts.rs` checks that the current reader reopens the bytes
 unchanged, projects the same document at every cursor (old unwraps keep their old
 semantics, so `q3` stays hidden until the quote unwrap is undone) and saves and
 reopens a further edit.

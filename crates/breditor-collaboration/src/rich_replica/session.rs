@@ -78,8 +78,9 @@ pub(super) enum Entry {
         after_ui: UiState,
         history_key: String,
         expected: Value,
-        /// Lowering revision ([`super::actions::Lowering`]); absent (0) in every entry
-        /// written before the unwrap marker and in entries without an unwrap.
+        /// Lowering revision ([`super::actions::Lowering`]). Absent (0) in every entry
+        /// written before the unwrap marker, and in entries that neither unwrap nor were
+        /// planned while some wrapper was read as unwrapped.
         #[serde(default, skip_serializing_if = "original_lowering")]
         lowering: u32,
     },
@@ -674,7 +675,10 @@ impl RichReplica {
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
         let history = (candidate.undo_count(), candidate.redo_count());
-        let lowering = super::actions::Lowering::of(&commands);
+        let lowering = super::actions::Lowering::of(
+            &commands,
+            super::placement::lifting_active(&candidate.doc)?,
+        );
         let history_key = candidate.execute_steps(
             &commands,
             &selection_update,

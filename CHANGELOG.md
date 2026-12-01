@@ -18,8 +18,11 @@ its durable formats and Wasm transport.
   Undo of the unwrap still restores the wrapper with every child. Unwraps in
   journals and peers that predate the marker keep their original meaning, and
   journal entries without an unwrap are byte-identical to before. A new journal
-  entry that contains an unwrap records `"lowering": 1`, which older runtimes
-  refuse to restore. A runtime that predates the marker keeps hiding such
+  entry that unwraps, or that was planned while a wrapper was read as unwrapped,
+  records `"lowering": 1`; downgrade is not supported once these features are
+  used. Blocks inserted or pasted next to a lifted block land in the requested
+  slot, and nested wrappers unwrapped by different writers keep split-off
+  blocks after their sources. A runtime that predates the marker keeps hiding such
   blocks until it is upgraded; the shared state is the same, so upgraded peers
   converge. See [Block contracts](docs/BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 

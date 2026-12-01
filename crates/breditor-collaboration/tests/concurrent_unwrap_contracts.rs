@@ -2,12 +2,21 @@
 //! task lists and sections, plus exact replay of journals written before the unwrap marker.
 //! See `docs/BLOCK_CONTRACTS.md` ("Shared conflict policy" and "Concurrent unwrap
 //! compatibility").
-use breditor_collaboration::rich_replica::{
-    Command, RichReplica, SharedRichProfile,
-    actions::{
-        InsertText, SplitListItem, SplitTaskItem, SplitTextBlock, UnwrapBlockquote, UnwrapDetails,
-        UnwrapList, UnwrapTaskList,
+use breditor_collaboration::{
+    anchor::Affinity,
+    rich_replica::{
+        Command, RichReplica, SharedRichProfile,
+        actions::{
+            DeleteBlock, DeleteHorizontalRule, InsertBlocks, InsertHorizontalRule, InsertPageBreak,
+            InsertText, PasteBlocks, SplitListItem, SplitTaskItem, SplitTextBlock,
+            UnwrapBlockquote, UnwrapDetails, UnwrapList, UnwrapTaskList,
+        },
+        selection::{Selection, TextPoint},
     },
+};
+use breditor_core::{
+    document::{FormatSet, TextFragment, TextRun},
+    rich_content::BlockId,
 };
 use serde_json::{Value, json};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -288,6 +297,284 @@ fn only_new_unwrap_entries_record_the_lowering_revision() -> Result {
     assert_eq!(entries.len(), 2);
     assert!(entries[0].get("lowering").is_none());
     assert_eq!(entries[1]["lowering"], 1);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Nested wrappers unwrapped at two levels by different writers
+// ---------------------------------------------------------------------------
+
+/// A unwraps the outer wrapper, B the inner one, and C splits paragraphs at both levels.
+/// Every split-off block follows its source in every delivery order.
+fn nested(children: &[Value], unwraps: &[Command; 2], splits: &[Command]) -> Result<Vec<String>> {
+    let mut orders = vec![];
+    for reversed in [false, true] {
+        let (profile, mut r) = room(children.to_vec())?;
+        let [outer, inner] = unwraps.clone();
+        apply(&mut r[0], vec![outer])?;
+        apply(&mut r[1], vec![inner])?;
+        apply(&mut r[2], splits.to_vec())?;
+        let frames = [r[0].update_frame()?, r[1].update_frame()?, r[2].update_frame()?];
+        let mut observer = profile.join_frame("room".into(), "404".into(), &frames[0])?;
+        for index in if reversed { [2, 1, 0] } else { [0, 1, 2] } {
+            observer.receive_frame(&frames[index])?;
+        }
+        converge(&mut r)?;
+        assert_eq!(observer.document_json(), r[0].document_json());
+        orders.push(ids(&ast(&r[0])?));
+        for owner in &mut r {
+            replay(&profile, owner)?;
+        }
+    }
+    assert_eq!(orders[0], orders[1]);
+    Ok(orders.remove(0))
+}
+
+#[test]
+fn nested_quote_unwraps_by_different_writers_keep_split_blocks_after_their_sources() -> Result {
+    let order = nested(
+        &[
+            para("before", "B"),
+            el(
+                "blockquote",
+                "outer",
+                vec![
+                    para("p1", "One"),
+                    el("blockquote", "inner", vec![para("p2", "Two"), para("p3", "Three")]),
+                    para("p4", "Four"),
+                ],
+            ),
+            para("after", "A"),
+        ],
+        &[
+            Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "outer".into() }),
+            Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "inner".into() }),
+        ],
+        &[split("p2", 1, "p2b"), split("p1", 1, "p1b"), split("p3", 1, "p3b")],
+    )?;
+    assert_eq!(order, ["before", "p1", "p1b", "p2", "p2b", "p3", "p3b", "p4", "after"]);
+    Ok(())
+}
+
+#[test]
+fn nested_list_unwraps_by_different_writers_keep_a_split_item_after_its_source() -> Result {
+    let item = |id: &str, head: &str, text: &str, more: Vec<Value>| {
+        let mut children = vec![para(head, text)];
+        children.extend(more);
+        el("list-item", id, children)
+    };
+    let inner = el(
+        "bullet-list",
+        "inner",
+        vec![item("i1", "ip1", "Alpha", vec![]), item("i2", "ip2", "Beta", vec![])],
+    );
+    let order = nested(
+        &[
+            para("before", "B"),
+            el(
+                "bullet-list",
+                "outer",
+                vec![item("o1", "op1", "One", vec![inner]), item("o2", "op2", "Two", vec![])],
+            ),
+            para("after", "A"),
+        ],
+        &[
+            Command::UnwrapList(UnwrapList { container: "outer".into() }),
+            Command::UnwrapList(UnwrapList { container: "inner".into() }),
+        ],
+        &[Command::SplitListItem(SplitListItem {
+            block: "ip1".into(),
+            offset: 1,
+            new_item: "i1b".into(),
+            right: "ip1b".into(),
+            right_heading: None,
+        })],
+    )?;
+    assert_eq!(order, ["before", "op1", "ip1", "ip1b", "ip2", "op2", "after"]);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Edits anchored on lifted blocks
+// ---------------------------------------------------------------------------
+
+/// After the race: root is `[lead?, q1, q1b, q2, q3, after]` with q1b and q3 lifted.
+fn lifted_room(lead: bool) -> Result<(SharedRichProfile, Vec<RichReplica>)> {
+    let mut children = vec![el("blockquote", "quote", vec![para("q1", "One"), para("q2", "Two")])];
+    children.push(para("after", "A"));
+    let (profile, mut r) = room(children)?;
+    apply(
+        &mut r[0],
+        vec![Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "quote".into() })],
+    )?;
+    let mut peer = vec![split("q1", 1, "q1b"), split("q2", 1, "q3")];
+    if lead {
+        peer.push(Command::InsertHorizontalRule(InsertHorizontalRule {
+            block: "lead".into(),
+            parent: Some("quote".into()),
+            before: Some("q1".into()),
+        }));
+    }
+    apply(&mut r[1], peer)?;
+    converge(&mut r)?;
+    let mut expected = vec!["q1", "q1b", "q2", "q3", "after"];
+    if lead {
+        expected.insert(0, "lead");
+    }
+    assert_eq!(ids(&ast(&r[0])?), expected);
+    Ok((profile, r))
+}
+
+#[test]
+fn births_anchored_on_lifted_blocks_land_in_the_requested_slot() -> Result {
+    let cases: Vec<(&str, Command, Vec<&str>)> = vec![
+        (
+            "paste before q3",
+            Command::PasteBlocks(PasteBlocks {
+                parent: None,
+                before: Some("q3".into()),
+                nodes: vec![para("pz", "Z")],
+            }),
+            vec!["q1", "q1b", "q2", "pz", "q3", "after"],
+        ),
+        (
+            "paste before q1b",
+            Command::PasteBlocks(PasteBlocks {
+                parent: None,
+                before: Some("q1b".into()),
+                nodes: vec![para("pz", "Z"), para("pz2", "Y")],
+            }),
+            vec!["q1", "pz", "pz2", "q1b", "q2", "q3", "after"],
+        ),
+        (
+            "insert before q3",
+            Command::InsertBlocks(InsertBlocks {
+                parent: None,
+                before: Some("q3".into()),
+                nodes: vec![para("pz", "Z")],
+            }),
+            vec!["q1", "q1b", "q2", "pz", "q3", "after"],
+        ),
+        (
+            "page break before q1b",
+            Command::InsertPageBreak(InsertPageBreak {
+                block: "pb".into(),
+                before: Some("q1b".into()),
+            }),
+            vec!["q1", "pb", "q1b", "q2", "q3", "after"],
+        ),
+        (
+            "rule before q3",
+            Command::InsertHorizontalRule(InsertHorizontalRule {
+                block: "rz".into(),
+                parent: None,
+                before: Some("q3".into()),
+            }),
+            vec!["q1", "q1b", "q2", "rz", "q3", "after"],
+        ),
+    ];
+    for (label, command, expected) in cases {
+        let (profile, mut r) = lifted_room(false)?;
+        r[2].apply(vec![command]).map_err(|error| format!("{label}: {error}"))?;
+        assert_eq!(ids(&ast(&r[2])?), expected, "{label}");
+        converge(&mut r)?;
+        assert_eq!(ids(&ast(&r[0])?), expected, "{label}");
+        for owner in &mut r {
+            replay(&profile, owner)?;
+        }
+        // Undo of the edit keeps the settled projection unchanged apart from the birth.
+        assert!(r[2].undo()?);
+        converge(&mut r)?;
+        assert_eq!(ids(&ast(&r[0])?), ["q1", "q1b", "q2", "q3", "after"], "{label}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_lifted_rule_deleted_with_a_replacement_floor_takes_its_slot() -> Result {
+    // `outer` keeps only the rule after C deletes q1, so deleting it needs a floor.
+    let (profile, mut r) = room(vec![
+        el("blockquote", "outer", vec![el("blockquote", "quote", vec![para("q1", "One")])]),
+        para("after", "A"),
+    ])?;
+    apply(
+        &mut r[0],
+        vec![Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "quote".into() })],
+    )?;
+    apply(
+        &mut r[1],
+        vec![Command::InsertHorizontalRule(InsertHorizontalRule {
+            block: "rule".into(),
+            parent: Some("quote".into()),
+            before: None,
+        })],
+    )?;
+    apply(&mut r[2], vec![Command::DeleteBlock(DeleteBlock { block: "q1".into() })])?;
+    converge(&mut r)?;
+    assert_eq!(ids(find(&ast(&r[0])?, "outer").ok_or("outer")?), ["rule"]);
+    let mut floor = para("floor", "");
+    floor["children"] = json!([]);
+    apply(
+        &mut r[0],
+        vec![Command::DeleteHorizontalRule(DeleteHorizontalRule {
+            block: "rule".into(),
+            replacement: Some(floor),
+        })],
+    )?;
+    converge(&mut r)?;
+    assert_eq!(ids(find(&ast(&r[0])?, "outer").ok_or("outer")?), ["floor"]);
+    for owner in &mut r {
+        replay(&profile, owner)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_document_paste_over_a_leading_lifted_block_replaces_the_whole_document() -> Result {
+    let (profile, mut r) = lifted_room(true)?;
+    let a = &mut r[0];
+    a.enable_document_selection_guarded(&a.observe()?)?;
+    let point = |offset| TextPoint { block: "after".into(), offset, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange { anchor: point(0), focus: point(1) }))?;
+    let clip =
+        a.copy_document_clipboard_guarded(&a.observe_document()?)?.ok_or("text copy")?.rich_json;
+    a.select_document_guarded(&a.observe_document()?)?;
+    assert!(a.paste_document_clipboard_namespace_json_guarded(
+        &a.observe_document()?,
+        &json!({"clipboardJson":clip,"prefix":"pasted"}).to_string()
+    )?);
+    let root = ast(a)?;
+    assert_eq!(root["children"].as_array().ok_or("root")?.len(), 1);
+    assert_eq!(root["children"][0]["children"], json!([{"kind":"text","text":"A","formats":[]}]));
+    let checkpoint = a.document_checkpoint()?;
+    let restored = profile.restore_document("room", &checkpoint)?;
+    assert_eq!(restored.document_json(), r[0].document_json());
+    Ok(())
+}
+
+#[test]
+fn a_general_range_across_lifted_blocks_replaces_exactly() -> Result {
+    let (profile, mut r) = lifted_room(false)?;
+    let a = &mut r[2];
+    a.enable_general_ranges_guarded(&a.observe()?)?;
+    let point =
+        |block: &str, offset| TextPoint { block: block.into(), offset, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange {
+        anchor: point("q1b", 1),
+        focus: point("q3", 1),
+    }))?;
+    let inserted: TextFragment =
+        TextRun::try_new("X", FormatSet::try_from_formats(vec![])?)?.into();
+    let plan = a.plan_general_selection_text_guarded(&a.observe()?, &inserted)?;
+    let floors = (0..plan.empty_blocks().len())
+        .map(|index| BlockId::try_new(format!("floor-{index}")))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    assert!(a.replace_general_selection_text_guarded(&a.observe()?, &inserted, &floors)?);
+    assert_eq!(text(a, "q1b")?, "nXo");
+    let checkpoint = a.general_checkpoint()?;
+    let restored = profile.restore_general("room", &checkpoint)?;
+    assert_eq!(restored.document_json(), r[2].document_json());
+    converge(&mut r)?;
     Ok(())
 }
 

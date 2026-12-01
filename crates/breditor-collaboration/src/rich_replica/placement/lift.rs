@@ -59,7 +59,16 @@ impl Lifting {
         Ok(lifting)
     }
 
+    pub fn active(&self) -> bool {
+        !self.unwrapped.is_empty()
+    }
+
     /// Replace each unwrapped wrapper among `placed` by the children it still holds.
+    ///
+    /// A lifted child follows the nearest earlier sibling (in its wrapper's order) that is
+    /// itself projected here: a placed child, another lifted child (when wrappers at two
+    /// levels were unwrapped by different writers) or a placed unwrapped wrapper, whose
+    /// expansion it then follows.
     pub fn expand(
         &self,
         doc: &LoroDoc,
@@ -69,16 +78,24 @@ impl Lifting {
         if !placed.iter().any(|block| self.unwrapped.contains(block)) {
             return Ok(placed);
         }
-        let present: BTreeSet<&str> = placed
-            .iter()
-            .filter(|block| !self.unwrapped.contains(*block))
-            .map(String::as_str)
-            .collect();
-        let mut leading: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-        let mut after: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut sequences = vec![];
+        let mut lifted = BTreeSet::new();
         for wrapper in placed.iter().filter(|block| self.unwrapped.contains(*block)) {
             let mut steps = vec![];
             self.flatten(doc, projection, wrapper, 0, &mut steps)?;
+            for step in &steps {
+                if let Step::Lift(block) = step {
+                    lifted.insert(block.clone());
+                }
+            }
+            sequences.push((wrapper.as_str(), steps));
+        }
+        let present: BTreeSet<&str> =
+            placed.iter().map(String::as_str).chain(lifted.iter().map(String::as_str)).collect();
+        let mut leading: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        let mut after: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut order = vec![];
+        for (wrapper, steps) in sequences {
             let mut anchor: Option<String> = None;
             for step in steps {
                 match step {
@@ -87,21 +104,33 @@ impl Lifting {
                             anchor = Some(block);
                         }
                     }
-                    Step::Lift(block) => match &anchor {
-                        Some(anchor) => after.entry(anchor.clone()).or_default().push(block),
-                        None => leading.entry(wrapper.as_str()).or_default().push(block),
-                    },
+                    Step::Lift(block) => {
+                        order.push(block.clone());
+                        match &anchor {
+                            Some(anchor) => after.entry(anchor.clone()).or_default().push(block),
+                            None => leading.entry(wrapper).or_default().push(block),
+                        }
+                    }
                 }
             }
         }
-        let mut output = Vec::with_capacity(placed.len());
+        let mut output = Vec::with_capacity(placed.len() + lifted.len());
+        let mut emitted = BTreeSet::new();
         for block in &placed {
             if self.unwrapped.contains(block) {
-                output.extend(leading.remove(block.as_str()).unwrap_or_default());
+                for child in leading.remove(block.as_str()).unwrap_or_default() {
+                    emit(child, &mut after, &mut emitted, &mut output);
+                }
+                for child in after.remove(block).unwrap_or_default() {
+                    emit(child, &mut after, &mut emitted, &mut output);
+                }
             } else {
-                output.push(block.clone());
-                output.extend(after.remove(block).unwrap_or_default());
+                emit(block.clone(), &mut after, &mut emitted, &mut output);
             }
+        }
+        // Anchors that only reach each other (moves forming a cycle) end the parent.
+        for block in order {
+            emit(block, &mut after, &mut emitted, &mut output);
         }
         if output.len() > 20_000 {
             return Err(Error::Limit("shared placement occurrences"));
@@ -217,4 +246,22 @@ pub(super) fn settle(
         next = Some(child);
     }
     Ok(())
+}
+
+/// Emit `block` and, recursively, the lifted children anchored after it.
+fn emit(
+    block: String,
+    after: &mut BTreeMap<String, Vec<String>>,
+    emitted: &mut BTreeSet<String>,
+    output: &mut Vec<String>,
+) {
+    let mut stack = vec![block];
+    while let Some(block) = stack.pop() {
+        if !emitted.insert(block.clone()) {
+            continue;
+        }
+        let children = after.remove(&block).unwrap_or_default();
+        output.push(block);
+        stack.extend(children.into_iter().rev());
+    }
 }
