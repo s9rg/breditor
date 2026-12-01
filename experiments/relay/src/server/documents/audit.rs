@@ -173,6 +173,40 @@ impl AuditLog {
     }
 }
 
+/// A revoked identity records at most one `denied`/`revoked` record per this window.
+const REVOKED_WINDOW_MS: u64 = 60_000;
+/// At most this many revoked actors are tracked at once.
+const MAX_REVOKED_ACTORS: usize = 1024;
+
+/// Bounds the records a verified but revoked holder can append: one per actor per minute. Its
+/// further attempts in that minute are refused exactly the same way but not recorded again. While
+/// more than [`MAX_REVOKED_ACTORS`] distinct revoked actors are within their window, attempts by
+/// actors not yet tracked are not recorded either, so neither the log nor this table grows without
+/// bound under a flood of revoked credentials.
+#[derive(Default)]
+pub(super) struct RevokedDenials {
+    last: Mutex<std::collections::BTreeMap<String, u64>>,
+}
+impl RevokedDenials {
+    /// Whether a revoked attempt by `actor` at `at` should be recorded (and, if so, remember it).
+    pub(super) fn admit(&self, actor: &str, at: u64) -> bool {
+        // A poisoned table is still a valid map of timestamps.
+        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let fresh = |recorded: u64| at.saturating_sub(recorded) >= REVOKED_WINDOW_MS;
+        if last.get(actor).is_some_and(|recorded| !fresh(*recorded)) {
+            return false;
+        }
+        if !last.contains_key(actor) && last.len() >= MAX_REVOKED_ACTORS {
+            last.retain(|_, recorded| !fresh(*recorded));
+            if last.len() >= MAX_REVOKED_ACTORS {
+                return false;
+            }
+        }
+        last.insert(actor.to_owned(), at);
+        true
+    }
+}
+
 /// Parse an audit log's complete lines, skipping an unterminated (torn) final line.
 /// # Errors
 /// A complete line that does not parse is corruption, not a torn tail.
@@ -244,6 +278,24 @@ mod tests {
         assert_eq!(read(&fs::read(&path)?)?, vec![second]);
         let _ = fs::remove_dir_all(&directory);
         Ok(())
+    }
+    #[test]
+    fn revoked_denials_are_recorded_once_per_actor_per_window() {
+        let denials = RevokedDenials::default();
+        assert!(denials.admit("bob", 1_000));
+        assert!(!denials.admit("bob", 1_000));
+        assert!(!denials.admit("bob", 60_999));
+        assert!(denials.admit("carol", 2_000));
+        assert!(denials.admit("bob", 61_000));
+        // The table is bounded: once full of actors inside their window, new actors are not
+        // recorded; expired entries are pruned to make room.
+        let denials = RevokedDenials::default();
+        for n in 0..MAX_REVOKED_ACTORS {
+            assert!(denials.admit(&format!("a{n}"), 0));
+        }
+        assert!(!denials.admit("late", 59_999));
+        assert!(denials.admit("late", 60_000));
+        assert_eq!(denials.last.lock().map_or(0, |last| last.len()), 1);
     }
     #[test]
     fn caller_influenced_values_are_bounded() {

@@ -15,6 +15,16 @@ its durable formats and Wasm transport.
   column. See
   [docs/RICH_FLOW_NAVIGATION.md](docs/RICH_FLOW_NAVIGATION.md).
 
+- Tighten the reference document server's identity adapters
+  (`experiments/relay`, feature `server`): the OIDC/JWT adapter refuses a token
+  whose `jti` or `sid` is not a 1–256-byte string without control characters
+  (it could never be revoked) and a header with any `crit` member, including
+  `crit: null`. `CachedJwksPolicy::with_fetch_timeout` (default 60 s) stops a
+  JWKS fetch that never returns from holding the single refresh slot forever.
+  A revoked identity's restore attempts are audited at most once per actor per
+  minute. The RSA identity test fixtures are documented as test-only. See
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md).
+
 - **Suggestion menus** (slash commands, mentions and emoji autocomplete) no
   longer flicker while an async provider loads: the previous query's options
   stay listed (busy, dimmed and not choosable) until the new results replace
