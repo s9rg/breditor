@@ -11,6 +11,10 @@ use crate::{
 use std::path::Path;
 
 /// Result of reopening and verifying the exact committed operational room.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Preserve the public shape of verified restart custody"
+)]
 pub enum SealedNativeRestartHostCoverage {
     /// The original operational custody and a fresh proof for this host.
     Verified {

@@ -1,0 +1,147 @@
+// Plain arrow keys around atom blocks (docs/RICH_FLOW_NAVIGATION.md, "Arrow keys and atoms").
+// Images, horizontal rules and page breaks are contenteditable=false, so native caret movement
+// skips them (or, for images, drops into the caption), and a logical node selection has no DOM
+// range for the browser to move. These keys are therefore routed to native `navigateFlow`:
+// - a selected atom (image, visible table, rule or page break) leaves to the previous/next stop;
+//   at a document or domain edge the selection is kept (Enter/Shift+Enter add a paragraph);
+// - a collapsed caret at the edge of a text block whose adjacent flow stop is an image, rule or
+//   page break selects that atom. Rust plans the destination; this module only decides which keys
+//   to route.
+// Tables are containers for the caret: from adjacent text the key enters the first/last cell text
+// (native movement skips or mis-enters them in some engines). From the first/last cell text of a
+// table, the key enters an adjacent table or moves to the stop beyond the table; with no stop
+// beyond the table it selects the whole table so Enter/Shift+Enter can add a paragraph after/before it.
+// Other cell, caption and text-to-text movement stays native.
+//
+// Left/Right follow the text block's computed direction: in a right-to-left block ArrowLeft moves
+// forward (logically after). Up/Down are never measured: a collapsed DOM range at a soft-wrap point
+// reports the wrong line in every engine. Instead a vertical plan carries a `probe`; the caller lets
+// the native move run and applies the commands only if the caret left the text block or did not
+// move (`crossedBlock`). Movement between wrapped lines of one block therefore stays native.
+import type {RichCommand} from "./core.js";
+import {id,isText,property,text,type ElementNode,type RichPresentationModel} from "./model.js";
+
+type Key="ArrowUp"|"ArrowDown"|"ArrowLeft"|"ArrowRight";
+const FLOW_ATOMS=["breditor/image","breditor/table","breditor/horizontal-rule","breditor/page-break"];
+/** Atoms selected from adjacent text. Tables are entered natively, cell by cell, instead. */
+const CARET_ATOMS=["breditor/image","breditor/horizontal-rule","breditor/page-break"];
+const CONTAINERS=["breditor/bullet-list","breditor/ordered-list","breditor/list-item","breditor/blockquote","breditor/task-list","breditor/task-item","breditor/details"];
+const visible=(node:ElementNode):readonly ElementNode[]=>{
+ const children=node.children.filter((child):child is ElementNode=>child.kind==="element");
+ return node.type==="breditor/details"&&property(node,"details-open")!==true?children.slice(0,1):children;
+};
+/** The first/last stop inside `node` (transparent containers are descended), or the node itself. */
+function edge(node:ElementNode,forward:boolean):ElementNode|undefined{
+ let current:ElementNode|undefined=node;
+ while(current&&CONTAINERS.includes(current.type)){const children=visible(current);current=forward?children[0]:children[children.length-1];}
+ return current;
+}
+/** The adjacent flow stop of a text block in its editing domain, mirroring Rust's sibling/ancestor walk. */
+export function adjacentFlowStop(model:RichPresentationModel,block:string,forward:boolean):ElementNode|undefined{
+ let current=model.nodes.get(block);
+ while(current){
+  const parent=model.parents.get(id(current));
+  if(!parent||["breditor/table-cell","breditor/image","breditor/table"].includes(parent.type))return undefined;
+  const siblings=visible(parent),index=siblings.indexOf(current),next=siblings[index+(forward?1:-1)];
+  if(next)return edge(next,forward);
+  if(parent===model.root)return undefined;
+  current=parent;
+ }
+ return undefined;
+}
+const caretAt=(block:string,offset:number,affinity:"before"|"after"):RichCommand=>{const point={block,offset:String(offset),affinity};return {kind:"setSelection",selection:{kind:"text",anchor:point,focus:{...point}}};};
+const textElements=(root:Element):HTMLElement[]=>[...root.querySelectorAll<HTMLElement>("[data-rich-text]")];
+function tableElement(surface:HTMLElement,block:string):HTMLTableElement|undefined{
+ return [...surface.querySelectorAll<HTMLTableElement>("table[data-rich-table]")].find(element=>element.dataset["richBlock"]===block);
+}
+/** Text blocks of a table's own cells in DOM (visual) order; merged-away cells are not rendered. */
+function cellTexts(table:HTMLTableElement):HTMLElement[]{
+ return textElements(table).filter(element=>{const cell=element.closest("td,th");return !!cell&&cell.closest("table")===table;});
+}
+/** Leaving a table's first/last cell text where no stop exists beyond the table selects the table. */
+function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLElement,vertical:boolean,forward:boolean,offset:number,length:number):RichCommand[]|null{
+ const cell=element.closest<HTMLTableCellElement>("td,th"),table=cell?.closest<HTMLTableElement>("table[data-rich-table]");
+ if(!cell||!table||!surface.contains(table))return null;
+ const block=table.dataset["richBlock"],texts=cellTexts(table),own=textElements(cell).filter(candidate=>candidate.closest("td,th")===cell);
+ const rows=table.tBodies[0]?.rows;
+ if(!block||!rows?.length||!model.nodes.has(block))return null;
+ const leaving=vertical
+  ?forward?cell.parentElement===rows[rows.length-1]&&own.at(-1)===element&&!table.caption:cell.parentElement===rows[0]&&own[0]===element
+  :forward?element===texts.at(-1)&&offset===length&&!table.caption:element===texts[0]&&offset===0;
+ if(!leaving)return null;
+ const next=adjacentFlowStop(model,block,forward);
+ if(!next)return [{kind:"setSelection",selection:{kind:"node",block}}];
+ if(next.type==="breditor/table")return enterTable(surface,model,next,forward);
+ // Text or another atom: Rust plans the stop beyond the whole table.
+ return [{kind:"setSelection",selection:{kind:"node",block}},{kind:"navigateFlow",data:{movement:forward?"after":"before"}}];
+}
+/** Enter a visible table at its first (forward) or last cell text; a hidden table keeps native movement. */
+function enterTable(surface:HTMLElement,model:RichPresentationModel,target:ElementNode,forward:boolean):RichCommand[]|null{
+ const table=tableElement(surface,id(target)),texts=table?cellTexts(table):[],entry=forward?texts[0]:texts.at(-1),entryNode=entry?model.nodes.get(entry.dataset["richText"]??""):undefined;
+ return entry&&entryNode?[caretAt(id(entryNode),forward?0:text(entryNode).length,forward?"after":"before")]:null;
+}
+/** Whether `element` lays out right to left (block layout direction or an inherited `dir`). */
+export function isRightToLeft(element:Element):boolean{
+ return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";
+}
+/** DOM caret before a vertical key; `crossedBlock` compares the caret after the native move. */
+export interface VerticalProbe{readonly element:HTMLElement;readonly node:Node|null;readonly offset:number}
+/** Routed commands for one key. A `probe` means: apply only if the native vertical move crossed the block. */
+export interface AtomArrowPlan{readonly commands:readonly RichCommand[];readonly probe:VerticalProbe|null}
+/** After the native default of a vertical key: did the caret leave the text block, or not move? */
+export function crossedBlock(probe:VerticalProbe):boolean{
+ const selection=probe.element.ownerDocument.getSelection();
+ if(!selection||selection.rangeCount===0||!selection.focusNode)return true;
+ if(!probe.element.contains(selection.focusNode))return true;
+ return selection.focusNode===probe.node&&selection.focusOffset===probe.offset;
+}
+/** The current DOM caret as a probe for `element`. */
+export function probeVerticalMove(element:HTMLElement):VerticalProbe{
+ const selection=element.ownerDocument.getSelection();
+ return {element,node:selection?.focusNode??null,offset:selection?.focusOffset??0};
+}
+const blockElement=(surface:HTMLElement,block:string):HTMLElement|undefined=>[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(candidate=>candidate.dataset["richBlock"]===block);
+/**
+ * The plan for one unmodified arrow key next to/on an atom, or `null` to keep native movement.
+ * Horizontal keys are resolved now (by offset and direction); vertical keys from a caret carry a probe.
+ */
+export function atomArrowPlan(surface:HTMLElement,model:RichPresentationModel,key:Key):AtomArrowPlan|null{
+ const s=model.view.selection,vertical=key==="ArrowUp"||key==="ArrowDown";
+ const logicalForward=(element:Element|undefined):boolean=>vertical?key==="ArrowDown":(key==="ArrowRight")!==(element?isRightToLeft(element):false);
+ if(s?.kind==="node"){
+  const node=model.nodes.get(s.block);if(!node||!FLOW_ATOMS.includes(node.type))return null;
+  return {commands:[{kind:"navigateFlow",data:{movement:logicalForward(blockElement(surface,s.block)??surface)?"after":"before"}}],probe:null};
+ }
+ if(s?.kind!=="text"||s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return null;
+ const node=model.nodes.get(s.focus.block);if(!node||!isText(node))return null;
+ const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===id(node));if(!element)return null;
+ const forward=logicalForward(element),offset=Number(s.focus.offset),length=text(node).length,edgeOffset=forward?length:0;
+ if(!vertical&&offset!==edgeOffset)return null;
+ const probe=vertical?probeVerticalMove(element):null;
+ const exit=tableExit(surface,model,element,vertical,forward,offset,length);if(exit)return {commands:exit,probe};
+ const target=adjacentFlowStop(model,id(node),forward);if(!target)return null;
+ if(target.type==="breditor/table"){const commands=enterTable(surface,model,target,forward);return commands?{commands,probe}:null;}
+ if(!CARET_ATOMS.includes(target.type))return null;
+ const commands:RichCommand[]=[];
+ if(offset!==edgeOffset)commands.push(caretAt(id(node),edgeOffset,forward?"before":"after"));
+ commands.push({kind:"navigateFlow",data:{movement:forward?"after":"before"}});
+ return {commands,probe};
+}
+/** The status announcement for a selected flow atom, or `null` for any other selection. */
+export function selectedAtomAnnouncement(model:RichPresentationModel,ui:{text(key:"atomSelectedImage"|"atomSelectedImageAlt"|"atomSelectedRule"|"atomSelectedPageBreak"|"atomSelectedTable",values?:Readonly<Record<string,string>>):string}):string|null{
+ const s=model.view.selection,node=s?.kind==="node"?model.nodes.get(s.block):undefined;
+ switch(node?.type){
+  case "breditor/image":{const alt=property(node,"alt-text");return typeof alt==="string"&&alt!==""&&property(node,"decorative")!==true?ui.text("atomSelectedImageAlt",{alt}):ui.text("atomSelectedImage");}
+  case "breditor/horizontal-rule":return ui.text("atomSelectedRule");
+  case "breditor/page-break":return ui.text("atomSelectedPageBreak");
+  case "breditor/table":return ui.text("atomSelectedTable");
+  default:return null;
+ }
+}
+/** A vertical probe for the current collapsed text caret's block, or `null` for any other selection. */
+export function caretProbe(surface:HTMLElement,model:RichPresentationModel):VerticalProbe|null{
+ const s=model.view.selection;
+ if(s?.kind!=="text"||s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return null;
+ const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===s.focus.block);
+ return element?probeVerticalMove(element):null;
+}

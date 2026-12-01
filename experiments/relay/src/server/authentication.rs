@@ -1,4 +1,5 @@
 //! Host-configured account authentication, separate from durable room permission and writers.
+use super::identity::{AuthenticatedPrincipal, Credentials, IdentityAdapter, IdentityError};
 use crate::{Error, Result, access, credentials};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,6 +26,24 @@ pub struct Authentication {
     accounts: BTreeMap<String, [u8; 32]>,
     origins: BTreeSet<String>,
 }
+fn origins(list: Vec<String>) -> Result<BTreeSet<String>> {
+    let mut origins = BTreeSet::new();
+    for origin in list {
+        if origin.len() > 256
+            || !origin.is_ascii()
+            || origin.contains(['\r', '\n', '*'])
+            || !(origin.starts_with("http://") || origin.starts_with("https://"))
+            || !origins.insert(origin)
+        {
+            return Err(Error::Contract("exact browser origin required"));
+        }
+    }
+    Ok(origins)
+}
+
+/// Issuer reported for principals authenticated by static `breditor/relay-auth` accounts.
+pub const STATIC_ACCOUNT_ISSUER: &str = "breditor/relay-auth";
+
 impl Authentication {
     /// Compile bounded original `breditor/relay-auth` V1 host configuration.
     /// # Errors
@@ -53,18 +72,19 @@ impl Authentication {
                 return Err(Error::Contract("duplicate account identity or token"));
             }
         }
-        let mut origins = BTreeSet::new();
-        for origin in c.origins {
-            if origin.len() > 256
-                || !origin.is_ascii()
-                || origin.contains(['\r', '\n', '*'])
-                || !(origin.starts_with("http://") || origin.starts_with("https://"))
-                || !origins.insert(origin)
-            {
-                return Err(Error::Contract("exact browser origin required"));
-            }
+        Ok(Self { accounts, origins: origins(c.origins)? })
+    }
+    /// An exact browser-Origin allowlist with no static accounts, for a document server whose
+    /// identities come from an [`IdentityAdapter`] (see `DocumentServer::open_with_identity`).
+    /// Every static-account check against it fails.
+    /// # Errors
+    /// Rejects an empty or over-long (32) list, duplicates and wildcard/null origins.
+    pub fn origins_only(origins: impl IntoIterator<Item = String>) -> Result<Self> {
+        let list: Vec<String> = origins.into_iter().take(33).collect();
+        if list.is_empty() || list.len() > 32 {
+            return Err(Error::Contract("authentication configuration"));
         }
-        Ok(Self { accounts, origins })
+        Ok(Self { accounts: BTreeMap::new(), origins: self::origins(list)? })
     }
     pub(super) fn has_account(&self, principal: &str) -> bool {
         self.accounts.contains_key(principal)
@@ -72,10 +92,11 @@ impl Authentication {
     pub(super) fn origin(&self, origin: &str) -> bool {
         self.origins.contains(origin)
     }
+    /// The original static-account check, now a thin wrapper over [`IdentityAdapter::identify`]:
+    /// every refusal class is the same `Permission` error it always was.
     pub(super) fn authenticate(&self, principal: &str, token: &str) -> Result<()> {
-        access::principal(principal).map_err(|_| Error::Permission)?;
-        let digest = credentials::hash(token).map_err(|_| Error::Permission)?;
-        self.authenticate_digest(principal, &digest)
+        let credentials = Credentials { bearer: Some(token), claimed_principal: Some(principal) };
+        self.identify(&credentials).map(|_| ()).map_err(|_| Error::Permission)
     }
     // Server-private retained account guard. Never accepted from HTTP or a portable record.
     pub(super) fn authenticate_digest(&self, principal: &str, digest: &[u8; 32]) -> Result<()> {
@@ -93,6 +114,25 @@ impl Authentication {
         let token = credentials::issue()?;
         let digest = credentials::hash(&token)?;
         Ok((token, digest))
+    }
+}
+
+/// Static accounts as an identity adapter: both the claimed principal and its bearer token are
+/// required; the token must be the account's 64-hex-digit secret.
+impl IdentityAdapter for Authentication {
+    fn identify(
+        &self,
+        presented: &Credentials<'_>,
+    ) -> std::result::Result<AuthenticatedPrincipal, IdentityError> {
+        let (Some(principal), Some(token)) = (presented.claimed_principal, presented.bearer) else {
+            return Err(IdentityError::Missing);
+        };
+        access::principal(principal).map_err(|_| IdentityError::Malformed)?;
+        let digest = credentials::hash(token).map_err(|_| IdentityError::Malformed)?;
+        if self.authenticate_digest(principal, &digest).is_err() {
+            return Err(IdentityError::Rejected);
+        }
+        AuthenticatedPrincipal::new(principal, STATIC_ACCOUNT_ISSUER)
     }
 }
 

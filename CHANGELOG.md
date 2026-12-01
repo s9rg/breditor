@@ -23,6 +23,41 @@ its durable formats and Wasm transport.
   blocks until it is upgraded; the shared state is the same, so upgraded peers
   converge. See [Block contracts](docs/BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
 
+- Add **identity adapters** to the opt-in reference document server
+  (`experiments/relay`, feature `server`): an `IdentityAdapter` trait turns a
+  request's credentials into an `AuthenticatedPrincipal` (stable subject,
+  issuer, optional display name) with typed `IdentityError`s that map to a
+  non-detailed `401 unauthenticated` or `503 identity_unavailable`. The static
+  `breditor/relay-auth` accounts now implement it with unchanged behavior.
+  `DocumentServer::open_with_identity` serves REST, room sockets and assets
+  through a host adapter such as the new reference `OidcJwtAdapter` (RS256 and
+  ES256 only; `alg: none`, HMAC and algorithm/key confusion refused; `iss`,
+  `aud`, `exp`/`nbf`/`iat` with bounded skew on an injected clock; keys by
+  `kid` from a host JWKS via `StaticJwks` or `CachedJwks` with bounded
+  refresh; never a network fetch by the relay). A host `RevocationCheck` (by
+  subject, `jti` or `sid`; `RevocationList` reference) runs on every request
+  and socket message; `DocumentServer::revocations_changed()` closes revoked
+  live sockets at once, and otherwise they close within the recheck interval
+  (default 5 s). Revoked restore attempts are audited. Adds the optional `ring`
+  dependency (server feature only). See
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md).
+
+- **Arrow keys around atom blocks** (`@breditor/experimental-rich-content` and
+  the shared `@breditor/collaboration` DOM editor, structural rich languages
+  with flow navigation): plain arrow keys now move out of a selected image,
+  table, horizontal rule or page break. Before, every engine left the atom
+  selected. From adjacent text they select an image, rule or page break
+  instead of skipping it or entering an image caption, and the selected atom
+  is announced in the status region (localized). They enter a table's first or
+  last cell. From a table's edge cell they move to an adjacent table or atom,
+  or select the table when nothing lies beyond it. Left/Right follow the text
+  block's direction (mirrored in right-to-left blocks). Up/Down let the native
+  move run first and route only when the caret leaves its block, so wrapped
+  lines are never skipped. Table-caption Up/Down now use the same check. Native
+  `navigateFlow` plans each move. There is still no gap cursor: Enter or
+  Shift+Enter on a selected atom adds a paragraph after or before it. See
+  `docs/RICH_FLOW_NAVIGATION.md`.
+
 - Add **version endpoints** to the opt-in reference document server
   (`experiments/relay`, feature `server`): `GET /documents/v1/rooms/{room}/versions`
   (Reader; frozen, `limit`-bounded pages over the room's immutable named-version

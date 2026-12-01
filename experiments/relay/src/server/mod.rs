@@ -27,6 +27,7 @@ mod documents;
 mod generation_backup;
 mod generation_recovery;
 mod http;
+mod identity;
 mod operations_configuration;
 mod publication_connections;
 mod recovered_discussions;
@@ -38,7 +39,7 @@ use crate::{Error, Result, Room};
 pub use asset_retention::{
     AssetRetentionHandle, router_with_asset_retention, sweep_unreferenced_room_assets,
 };
-pub use authentication::Authentication;
+pub use authentication::{Authentication, STATIC_ACCOUNT_ISSUER};
 use axum::{
     Router,
     extract::{State, WebSocketUpgrade},
@@ -61,8 +62,8 @@ pub use deployment_fence::{
     router_with_assets_and_deployment_lease, router_with_deployment_lease,
 };
 pub use documents::{
-    DocumentServer, DocumentServerClock, DocumentServerConfiguration, WEBHOOK_SIGNATURE_HEADER,
-    sign_webhook, verify_webhook_signature,
+    DocumentServer, DocumentServerClock, DocumentServerConfiguration, DocumentServerIdentity,
+    WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signature,
 };
 pub use generation_backup::{
     LogGenerationHandoverStatus, LogGenerationServerBackupHandle, PreparedLogGenerationHandover,
@@ -119,6 +120,12 @@ pub use generation_recovery::{
     repair_sealed_native_tail, repair_sealed_native_tail_and_raster,
     retire_sealed_native_raster_upload,
 };
+pub use identity::{
+    AuthenticatedPrincipal, CachedJwks, CachedJwksPolicy, Credentials, IdentityAdapter,
+    IdentityClock, IdentityError, JsonWebKey, JsonWebKeySet, JwksProvider, JwksSource,
+    JwsAlgorithm, MAX_CREDENTIAL_BYTES, OidcJwtAdapter, OidcJwtConfiguration, RevocationCheck,
+    RevocationList, StaticJwks,
+};
 pub use operations_configuration::{
     AssetRetentionConfiguration, DEFAULT_ASSET_RETENTION_INTERVAL_SECONDS,
     DEFAULT_EVENT_LOG_FILE_BYTES, DEFAULT_EVENT_LOG_FILES, EventLogConfiguration,
@@ -165,6 +172,9 @@ pub(super) struct Host {
     publication_connections: Option<Arc<publication_connections::Connections>>,
     deployment: deployment_fence::HostDeployment,
     relay_segment_custody: Option<Arc<crate::room::RelaySegmentServingCustody>>,
+    /// Document-server identity adapter mode only: sockets and assets authenticate through it
+    /// and live sockets are rechecked for expiry and revocation. `None` keeps static accounts.
+    identity: Option<Arc<identity::IdentityGate>>,
 }
 impl Host {
     pub async fn transaction<T: Send + 'static>(
@@ -335,6 +345,7 @@ fn create_shared_host(
         publication_connections: None,
         deployment: deployment_fence::HostDeployment::unfenced(),
         relay_segment_custody: None,
+        identity: None,
     }
 }
 fn routes(host: Host) -> Router {

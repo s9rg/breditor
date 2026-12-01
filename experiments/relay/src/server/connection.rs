@@ -1,6 +1,7 @@
 //! Account-authenticated socket lifecycle and native transaction dispatch.
 use super::{
     Host,
+    identity::AuthenticatedPrincipal,
     wire::{self, Envelope, Request},
 };
 use crate::{Admission, Error, Lease, Result, ReviewLease, Room};
@@ -255,7 +256,8 @@ async fn grant(
     Ok(json!({"kind":"granted"}))
 }
 
-async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool, ConnectionState)> {
+type Handshake = (String, bool, ConnectionState, Option<AuthenticatedPrincipal>);
+async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     let incoming = tokio::select! {
         () = super::publication_connections::stopped(host.publication_connections.as_deref()) => return None,
         incoming = tokio::time::timeout(Duration::from_secs(5), socket.recv()) => incoming,
@@ -263,13 +265,16 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
     let Ok(Some(Ok(Message::Text(input)))) = incoming else {
         return None;
     };
-    if input.len() > 2048 {
+    // An identity adapter's bearer token (up to MAX_CREDENTIAL_BYTES) needs more room than the
+    // original 64-hex-digit account token.
+    let limit = if host.identity.is_some() { 16 * 1024 } else { 2048 };
+    if input.len() > limit {
         return None;
     }
     let Ok(envelope) = Envelope::decode(&input) else {
         return None;
     };
-    let Request::Authenticate { principal, token, capabilities } = envelope.request else {
+    let Request::Authenticate { mut principal, token, capabilities } = envelope.request else {
         return None;
     };
     if !capabilities::valid(&capabilities) {
@@ -290,7 +295,25 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
     };
     let supported =
         capabilities.into_iter().filter(|c| c != "assets" || assets_enabled).collect::<Vec<_>>();
-    let authentication = host.authentication.authenticate(&principal, &token);
+    let mut session = None;
+    let authentication = match &host.identity {
+        Some(gate) => {
+            let claimed = (!principal.is_empty()).then(|| principal.clone());
+            match gate.admit(Some(token), claimed).await {
+                Ok(admitted) => {
+                    admitted.subject().clone_into(&mut principal);
+                    session = Some(admitted);
+                    Ok(())
+                }
+                Err(refusal) => {
+                    let refused = json!({"kind":"error","code":refusal.error.code()});
+                    send(socket, Some(&envelope.id), refused).await;
+                    return None;
+                }
+            }
+        }
+        None => host.authentication.authenticate(&principal, &token),
+    };
     let accepted = match authentication {
         Ok(()) => {
             let p = principal.clone();
@@ -333,7 +356,27 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<(String, bool,
             versions,
             suggestions,
         },
+        session,
     ))
+}
+/// Identity-adapter sessions only: recheck expiry and revocation. A refused session gets the same
+/// non-detailed code as a refused handshake (answering `id` when it was a request) and closes.
+async fn still_admitted(
+    host: &Host,
+    session: Option<&AuthenticatedPrincipal>,
+    socket: &mut WebSocket,
+    id: Option<&str>,
+) -> bool {
+    let (Some(gate), Some(principal)) = (&host.identity, session) else {
+        return true;
+    };
+    match gate.recheck(principal).await {
+        Ok(()) => true,
+        Err(error) => {
+            send(socket, id, json!({"kind":"error","code":error.code()})).await;
+            false
+        }
+    }
 }
 pub(super) async fn run(
     host: Host,
@@ -348,9 +391,12 @@ pub(super) async fn run(
     let mut suggestions_changed = host.suggestions_changed.subscribe();
     let mut heartbeat = tokio::time::interval(Duration::from_secs(5));
     heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let Some((principal, assets_enabled, mut state)) = handshake(&host, &mut socket).await else {
+    let mut signals = IdentitySignals::new(&host);
+    let Some((principal, assets_enabled, mut state, session)) = handshake(&host, &mut socket).await
+    else {
         return Ok(());
     };
+    let session = session.as_ref();
     loop {
         if host.publication_connections.as_ref().is_some_and(|owner| owner.is_stopped()) {
             break;
@@ -364,6 +410,9 @@ pub(super) async fn run(
                             Ok(e) => e,
                             Err(error) => { if !send(&mut socket, None, wire::error(&error)).await { break; } continue; }
                         };
+                        // Every message (and so every write) is refused once the identity is
+                        // expired or revoked; the socket then closes.
+                        if !still_admitted(&host, session, &mut socket, Some(&envelope.id)).await { break; }
                         let result = dispatch(&host, &principal, &mut state, envelope.request).await;
                         let failed_storage = matches!(result, Err(Error::NeedsRecovery | Error::Io(_)));
                         let value = result.unwrap_or_else(|e| wire::error(&e));
@@ -379,6 +428,7 @@ pub(super) async fn run(
             update = changed.changed() => {
                 if update.is_err() { break; }
                 changed.borrow_and_update();
+                if !still_admitted(&host, session, &mut socket, None).await { break; }
                 match snapshot(&host, &principal, &state).await {
                     Ok(value) => if !send(&mut socket, None, value).await { break; },
                     Err(error) => { send(&mut socket, None, wire::error(&error)).await; break; }
@@ -422,6 +472,9 @@ pub(super) async fn run(
                 versions_changed.borrow_and_update();
                 if !send_versions_changed(&host,&principal,&state,&mut socket).await {break;}
             }
+            signal = signals.next(), if session.is_some() => {
+                if signal.is_err() || !still_admitted(&host, session, &mut socket, None).await { break; }
+            }
             update=suggestions_changed.changed(), if state.suggestions.enabled() => {
                 if update.is_err(){break;}
                 suggestions_changed.borrow_and_update();
@@ -430,6 +483,42 @@ pub(super) async fn run(
         }
     }
     release_connection(&host, state).await
+}
+/// What wakes an identity-adapter socket for a recheck: the server's revocation signal or the
+/// periodic recheck tick. Created before the handshake, so a revocation signalled while the
+/// handshake runs is not missed.
+struct IdentitySignals {
+    revocations: Option<tokio::sync::watch::Receiver<u64>>,
+    recheck: tokio::time::Interval,
+}
+impl IdentitySignals {
+    fn new(host: &Host) -> Self {
+        let (revocations, period) = match &host.identity {
+            Some(gate) => (Some(gate.subscribe()), gate.recheck_interval()),
+            None => (None, Duration::from_secs(3600)),
+        };
+        let mut recheck = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+        recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        Self { revocations, recheck }
+    }
+    /// Cancel-safe: both the watch receiver and the interval keep their state across `select!`.
+    async fn next(&mut self) -> std::result::Result<(), tokio::sync::watch::error::RecvError> {
+        let Self { revocations, recheck } = self;
+        let revoked = async {
+            match revocations.as_mut() {
+                Some(receiver) => {
+                    let changed = receiver.changed().await;
+                    receiver.borrow_and_update();
+                    changed
+                }
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            changed = revoked => changed,
+            _ = recheck.tick() => Ok(()),
+        }
+    }
 }
 async fn release_connection(host: &Host, state: ConnectionState) -> Result<()> {
     if state.lease.is_some() || state.review_lease.is_some() {

@@ -3,7 +3,7 @@
 use super::{
     Host,
     continued_assets::HttpRasterStore,
-    http::{account, cors, failure, origin, retained_body},
+    http::{cors, failure, identified, origin, retained_body},
 };
 use crate::{
     Error, Result,
@@ -88,9 +88,9 @@ pub(super) async fn download(
     let Some(store) = HttpRasterStore::of(&host) else {
         return cors(StatusCode::NOT_FOUND.into_response(), allowed);
     };
-    let principal = match account(&host, &headers) {
+    let principal = match identified(&host, &headers).await {
         Ok(p) => p,
-        Err(e) => return cors(failure(&e), allowed),
+        Err(response) => return cors(response, allowed),
     };
     let Ok(permit) = host.asset_operations.permits.clone().try_acquire_owned() else {
         return cors(StatusCode::SERVICE_UNAVAILABLE.into_response(), allowed);
@@ -123,9 +123,9 @@ pub(super) async fn upload(
     let Some(store) = HttpRasterStore::of(&host) else {
         return cors(StatusCode::NOT_FOUND.into_response(), allowed);
     };
-    let principal = match account(&host, &parts.headers) {
+    let principal = match identified(&host, &parts.headers).await {
         Ok(p) => p,
-        Err(e) => return cors(failure(&e), allowed),
+        Err(response) => return cors(response, allowed),
     };
     let Ok(permit) = host.asset_operations.permits.clone().try_acquire_owned() else {
         return cors(StatusCode::SERVICE_UNAVAILABLE.into_response(), allowed);
