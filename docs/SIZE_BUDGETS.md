@@ -616,7 +616,10 @@ document hashes, and installed bundle provenance to
 `target/installed-table-input-latency.json`. The measured sizes are workload
 points for comparison across candidates and machines. In the seeded fixture,
 49 × 49 cells used 9,886 of the default document budget of 10,000 property
-values. A 50 × 50 table with the same fixture content exceeded that budget.
+values. After timing, the workload checks that the editor rejects a column that
+would exceed the budget and keeps the original table and checkpoint. It also
+checks that opening a 50 × 50 table leaves the host intact and that the last
+valid checkpoint reopens there with its Redo and Undo history.
 
 Run `node scripts/verify-candidate.mjs --installed-input-performance` to
 measure both paragraph and table workloads with the locked Playwright Chromium,

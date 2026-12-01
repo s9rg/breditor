@@ -92,6 +92,11 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
+ if(workload==="tables")await test.step("The table budget preserves the live document and its saved Redo branch",async()=>{
+  const overflow=JSON.parse(initial);
+  prepare(overflow,sizes.at(-1)+1);
+  await verifyTableBudget(page,JSON.stringify(overflow));
+ });
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
   ...(candidate||workload==="tables"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
@@ -100,6 +105,47 @@ test("measure installed local typing, paste and Undo through browser input",asyn
  await info.attach("installed-input-latency",{contentType:"application/json",body});
  console.log(body);
 });
+
+async function verifyTableBudget(page,oversizedDocument){
+ const proof=await page.evaluate(async ({oversizedDocument,pasteText})=>{
+  const {sdk,inputTiming}=window,{editor,block,path,text}=inputTiming;
+  const checkpoint=editor.checkpointJson(),documentJson=editor.view().documentJson,surface=editor.surface.innerHTML;
+  const table=editor.view().tables.find(table=>table.id==="probe-grid");
+  const column="over-budget-column";
+  let commandCode;
+  try{
+   editor.execute({kind:"insertTableColumn",data:{table:table.id,before:null,column:{id:column,width:120},
+    cells:table.rows.map(row=>({row,cell:{block:`extra-cell-${row}`,column,header:false,
+     body:[{kind:"paragraph",block:`extra-text-${row}`,text:"",formatsJson:"[]"}]}}))}},false);
+  }catch(error){commandCode=error.code;}
+  const nativeUnchanged=editor.checkpointJson()===checkpoint;
+  const tableUnchanged=editor.surface.innerHTML===surface;
+
+  const host=document.createElement("div"),sentinel=document.createElement("p");
+  sentinel.textContent="Original host contents";
+  host.append(sentinel);
+  document.body.append(host);
+  const options={host,history:"typing-v1"};
+  try{
+   const documentCode=await sdk.openLocalEditor({...options,initial:{kind:"document",documentJson:oversizedDocument}})
+    .then(owner=>{owner.dispose();return null;},error=>error.code);
+   const hostUnchanged=host.firstChild===sentinel&&host.childNodes.length===1;
+   const restored=await sdk.openLocalEditor({...options,initial:{kind:"typingCheckpoint",checkpointJson:checkpoint}});
+   try{
+    const exactReopen=restored.checkpointJson()===checkpoint;
+    restored.execute({kind:"redo"},false);
+    const root=JSON.parse(restored.view().documentJson).root;
+    const edited=path.reduce((node,index)=>node.children[index],root);
+    const exactRedo=edited.properties["breditor/block-id"]===block&&edited.children.map(child=>child.text).join("")===pasteText+text;
+    restored.execute({kind:"undo"},false);
+    return {documentCode,commandCode,hostUnchanged,nativeUnchanged,tableUnchanged,exactReopen,exactRedo,
+     exactUndo:restored.view().documentJson===documentJson};
+   }finally{restored.dispose();}
+  }finally{host.remove();}
+ },{oversizedDocument,pasteText});
+ expect(proof).toEqual({documentCode:"breditor_rich.document_rejected",commandCode:"breditor_rich.command_rejected",
+  hostUnchanged:true,nativeUnchanged:true,tableUnchanged:true,exactReopen:true,exactRedo:true,exactUndo:true});
+}
 
 async function undo(page,key,inserted){
  await page.evaluate(inserted=>{
