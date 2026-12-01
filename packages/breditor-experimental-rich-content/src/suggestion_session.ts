@@ -140,7 +140,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   this.#root.addEventListener("pointerdown",event=>event.preventDefault(),{signal:this.#abort.signal});
   this.#root.addEventListener("mousedown",event=>event.preventDefault(),{signal:this.#abort.signal});
   const indexSelector=`[data-${attributes.index.replace(/[A-Z]/g,letter=>`-${letter.toLowerCase()}`)}]`;
-  this.#root.addEventListener("click",event=>{const option=(event.target as Element|null)?.closest?.(indexSelector);if(!option||!this.#session)return;event.preventDefault();this.#attempt(()=>this.choose(Number((option as HTMLElement).dataset[attributes.index])));},{signal:this.#abort.signal});
+  this.#root.addEventListener("click",event=>{const option=(event.target as Element|null)?.closest?.(indexSelector);if(!option||!this.#session)return;event.preventDefault();if(this.#session.loading)return;this.#attempt(()=>this.choose(Number((option as HTMLElement).dataset[attributes.index])));},{signal:this.#abort.signal});
   // Capture on the document runs before the coordinator's own surface listeners.
   const owned=(target:EventTarget|null):boolean=>target instanceof window.Node&&(target===surface||surface.contains(target));
   document.addEventListener("beforeinput",event=>{const input=event as InputEvent;if(!owned(input.target)||input.isComposing||this.#session||input.inputType!=="insertText"||!input.data?.endsWith(spec.trigger))return;this.#arm();},{capture:true,signal:this.#abort.signal});
@@ -208,7 +208,8 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
  }
  #request(session:Session<I>,check:Extract<Check,{ok:true}>):void{
   // Supersede: the previous request is aborted and its token retired before the provider runs again.
-  session.abort?.abort();session.query=check.query;session.error=null;
+  // A new query's results start at the first option; a re-filter for the same query keeps the active one.
+  const changed=session.query!==check.query;session.abort?.abort();session.query=check.query;session.error=null;
   const token=++this.#tokens,query=check.query,provider=this.#options.items,spec=this.#spec;session.token=token;
   if(this.#dormant(session)){session.token=0;session.abort=undefined;session.items=[];session.active=0;session.loading=false;this.#render();return;}
   const realm=this.#host.surface.ownerDocument.defaultView as unknown as {AbortController:typeof AbortController};const abort=new realm.AbortController();session.abort=abort;
@@ -225,14 +226,14 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
    if(current.query!==query){this.#request(session,current);return;}
    const context=this.#context(current.model,current.view.revision);
    session.items=admitted.filter(item=>{try{return spec.enabled(item,context);}catch{return false;}}).slice(0,this.#maxItems);
-   session.active=Math.min(session.active,Math.max(0,session.items.length-1));session.loading=false;this.#render();
+   session.active=changed?0:Math.min(session.active,Math.max(0,session.items.length-1));session.loading=false;this.#render();
   };
   let result:unknown;
   try{result=typeof provider==="function"?provider(query,Object.freeze({signal:abort.signal,revision:check.view.revision,session:session.id,token})):spec.filter(spec.admit(provider,this.#ui),check.query);}
   catch(error){session.loading=false;session.items=[];this.#report(error);return;}
   if(result&&typeof (result as Promise<unknown>).then==="function"){
-   // No flash of old results: the previous query's options are cleared while the new request loads.
-   session.loading=true;session.items=[];session.active=0;this.#render();
+   // No flicker: the previous query's options stay listed (busy, not choosable) until this request settles.
+   session.loading=true;this.#render();
    (result as Promise<unknown>).then(items=>{if(!live())return;try{apply(items);}catch(error){session.loading=false;session.items=[];this.#report(error);}},error=>{if(!live())return;session.loading=false;session.items=[];this.#report(error);});
    return;
   }
@@ -243,8 +244,8 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
   if(!session||this.#dormant(session)||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||!(event.target instanceof surface.ownerDocument.defaultView!.Node)||!(event.target===surface||surface.contains(event.target)))return;
   const consume=():void=>{event.preventDefault();event.stopImmediatePropagation();};
   if(event.key==="ArrowDown"||event.key==="ArrowUp"){consume();this.move(event.key==="ArrowDown"?1:-1);return;}
-  // Home/End pick the first/last option only while there are options; otherwise they move the caret as usual.
-  if((event.key==="Home"||event.key==="End")&&!event.shiftKey&&session.items.length&&!session.loading){consume();session.active=event.key==="Home"?0:session.items.length-1;this.#render();return;}
+  // Home/End are never captured: they always move the caret in the editor (the editable-combobox pattern),
+  // so their meaning does not depend on whether options are shown or still loading.
   if(event.key==="Escape"){consume();this.cancel("dismissed");return;}
   if((event.key==="Enter"&&!event.shiftKey||event.key==="Tab"&&!event.shiftKey)&&session.items.length&&!session.loading){consume();this.#attempt(()=>{this.choose();});}
  }
@@ -298,7 +299,7 @@ export class RichSuggestionSession<I extends {readonly id:string;readonly label:
    if(dormant){this.#root.hidden=true;this.#list.replaceChildren();this.#status.textContent="";surface.removeAttribute("aria-activedescendant");return;}
   }
   const options=session.items.map((item,index)=>{const option=document.createElement("div");option.id=`${this.#prefix}-option-${index}`;option.setAttribute("role","option");option.dataset[attributes.index]=String(index);option.dataset[attributes.item]=item.id;option.setAttribute("aria-selected",String(index===session.active));option.textContent=item.label;option.style.cssText=`padding:6px 8px;border-radius:4px;cursor:pointer;${index===session.active?"background:#dcebe5;":""}`;if(item.description){const detail=document.createElement("span");detail.textContent=` ${item.description}`;detail.style.cssText="color:#4a615b;font-size:12px";option.append(detail);}return option;});
-  this.#list.replaceChildren(...options);this.#list.setAttribute("aria-busy",String(session.loading));
+  this.#list.replaceChildren(...options);this.#list.setAttribute("aria-busy",String(session.loading));this.#list.style.opacity=session.loading?"0.6":"";
   const active=options[session.active];if(active&&!session.loading)surface.setAttribute("aria-activedescendant",active.id);else surface.removeAttribute("aria-activedescendant");
   this.#status.textContent=session.error??(session.loading?this.#ui.text(strings.loading):session.items.length===1?this.#ui.text(strings.countOne):session.items.length?this.#ui.text(strings.count,{count:session.items.length}):this.#ui.text(strings.empty));
   this.#root.hidden=false;this.#position();active?.scrollIntoView?.({block:"nearest"});
