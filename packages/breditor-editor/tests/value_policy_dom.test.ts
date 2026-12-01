@@ -97,6 +97,22 @@ describe("RichDomEditor valuePolicy",()=>{
   expect(other.dom.execute({kind:"setInlineFormat",data:{change:{kind:"set",formatsJson:JSON.stringify([highlight(0xffff00)])},targets:[{block:"p",start:"3",end:"6"}]}} as never)).toBe("content");
   other.dom.dispose();
  });
+ it("scopes replaceGeneralRangeText literals to its own data.selection, not the editor's selection",()=>{
+  const yellow=JSON.stringify([highlight(0xffff00)]);
+  const replace=(selection:RichSelection)=>({kind:"replaceGeneralRangeText",data:{selection,runs:[{text:"x",formatsJson:yellow}],prefix:"g"}}) as never;
+  // The editor's selection and caret formats carry yellow, but the command replaces q[0..3], which has none.
+  const laundering=mount(range("p",3,6),[highlight(0xffff00)]);
+  expect(()=>laundering.dom.execute(replace(range("q",0,3)))).toThrow(StandardInlineValueRejectedError);
+  expect(laundering.commands.some(c=>c.kind==="replaceGeneralRangeText")).toBe(false);
+  laundering.dom.dispose();
+  // The editor's selection has no yellow, but the command's own range p[3..6] does: carried.
+  const own=mount(range("q",0,3),[]);
+  expect(own.dom.execute(replace(range("p",3,6)))).toBe("content");
+  // A range only partly yellow, or one spanning into q, is not exempt.
+  expect(()=>own.dom.execute(replace(range("p",2,6)))).toThrow(StandardInlineValueRejectedError);
+  expect(()=>own.dom.execute(replace({kind:"text",anchor:{block:"p",offset:"3",affinity:"after"},focus:{block:"q",offset:"1",affinity:"after"}}))).toThrow(StandardInlineValueRejectedError);
+  own.dom.dispose();
+ });
  it("refuses laundering a value through an extra target or a commandGroup step",()=>{
   const f=mount(range("q",0,3),[]);
   const yellow=JSON.stringify([highlight(0xffff00)]);

@@ -25,6 +25,12 @@ its durable formats and Wasm transport.
   minute. The RSA identity test fixtures are documented as test-only. See
   [Identity adapters](docs/IDENTITY_ADAPTERS.md).
 
+- Fix the standard inline value policy exempting `replaceGeneralRangeText` run
+  literals against the editor's current selection and caret formats instead of
+  the range the command replaces. Its literals are now carried unchanged only
+  when every run of its own `data.selection` already has the value. See
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
 - **Suggestion menus** (slash commands, mentions and emoji autocomplete) no
   longer flicker while an async provider loads: the previous query's options
   stay listed (busy, dimmed and not choosable) until the new results replace
