@@ -239,12 +239,30 @@ pub(super) async fn restore(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    // No room can have an invalid name, and over-long IDs are not catalog IDs: neither reaches a
+    // room, so neither is an attempt on a real version and both stay out of the audit log.
+    let addressable = server.inner.config.version_restore
+        && valid_name(&name)
+        && id.len() <= MAX_VERSION_ID_BYTES;
+    let (principal, _permit) = match server.admit(&headers).await {
+        Ok(admitted) => admitted,
+        // A verified but revoked identity is a real actor: its attempt is audited as denied.
+        // Every other refusal has no verified actor and stays out of the log.
+        Err(refused) => {
+            return match refused.revoked.filter(|_| addressable) {
+                Some(actor) => {
+                    let at = (server.inner.clock)();
+                    let record = Record::restore(at, &actor, &name, &id);
+                    audited(&server, record.outcome("denied", Some("revoked")), refused.response)
+                        .await
+                }
+                None => refused.response,
+            };
+        }
+    };
     if !server.inner.config.version_restore {
         return code(StatusCode::NOT_FOUND, "version_restore_disabled");
     }
-    // No room can have an invalid name, and over-long IDs are not catalog IDs: neither reaches a
-    // room, so neither is an attempt on a real version and both stay out of the audit log.
     if !valid_name(&name) {
         return code(StatusCode::NOT_FOUND, "not_found");
     }
