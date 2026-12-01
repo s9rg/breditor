@@ -129,6 +129,26 @@ its durable formats and Wasm transport.
   only a plainly typed local trigger converts, and Backspace right after a
   conversion is ordinary editing, not an undo of the rule.
 
+- **Task items pasted from GitHub, Notion and Google Docs** (`@breditor/interchange`)
+  now become native task items with their checked state, nesting, text and
+  inline formatting. Recognized: GitHub's `task-list-item` checkbox inputs
+  (with drag handles and hovercard data on issue and mention links ignored),
+  Notion's `to-do-list` blocks (adjacent blocks join into one list, children
+  nest through `div.indented`) and its rendered page DOM (`notion-to_do-block`
+  with a checkbox; other Notion blocks convert as before, and a to-do keeps all
+  of its non-chrome content), Google Docs' `role="checkbox"` checklist items
+  with checkbox images or no list marker, and `☐`/`☑`/`☒` glyphs that stand in
+  for the marker of a `list-style-type: none` item. A `☐` in an ordinary
+  bulleted list, a form checkbox elsewhere in the text and ARIA checkboxes
+  outside list items or on ordinary bulleted items stay as they were. A strike
+  covering the whole leading paragraph of a checked Docs (box image), Notion or
+  glyph item is treated as checked-state presentation and dropped. No new notice
+  code: dates and mentions keep their text and report as they do elsewhere.
+  Markdown export of a task item whose first block needs HTML (styled
+  paragraphs, headings) now puts the checkbox inside that block, so it
+  re-imports into Breditor as the same task instead of an empty one (GitHub may
+  not render that HTML form as a task).
+  See [Task items from GitHub, Notion and Google Docs](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,

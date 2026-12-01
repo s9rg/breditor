@@ -322,6 +322,106 @@ longer produces notices. All resource bounds are unchanged.
 Word for the web ordered items that are not provably decimal (CSS
 `list-style-type: decimal` plus `%N.`/`%N)` level text) report `list-numbering` for owners without V4 list numbering.
 
+### Task items from GitHub, Notion and Google Docs
+
+Every rich language (V2 and later) has `breditor/task-list` > `breditor/task-item`
+with a Boolean `breditor/checked`, a leading paragraph or heading and any flow
+after it, including nested task lists. HTML import maps each producer's checklist
+markup onto that shape for all owners (no capability is needed). The rules live in
+`packages/breditor-interchange/src/task_items.ts`.
+
+| Producer markup | Task item | Checked when |
+| --- | --- | --- |
+| A leading `<input type="checkbox">` in an `<li>`, directly or inside a leading `<p>`, `<span>` or heading (GitHub `li.task-list-item`, Markdown `- [ ]`, Breditor's own HTML) | yes | the input has `checked` |
+| GitHub's editable-issue drag handle (`span.handle` holding only an SVG) before that input | skipped silently | — |
+| Notion export and clipboard: `<ul class="to-do-list"><li><div class="checkbox checkbox-on\|checkbox-off"></div> <span class="to-do-children-…">` | yes; children in `div.indented` nest | `checkbox-on` |
+| Notion rendered page DOM: `div.notion-to_do-block` with a `role="checkbox"` + `aria-checked="true\|false"` box (or an older `div.checkbox-on\|off`) and a `data-content-editable-leaf` text element | yes; the first leaf is the text, everything else that is not chrome follows as the body | `aria-checked="true"` / `checkbox-on` |
+| Google Docs: `<li role="checkbox" aria-checked="true\|false">` with a leading `<img aria-roledescription="checkbox">`, or with `list-style-type: none` | yes | `aria-checked="true"` |
+| A leading `<img aria-roledescription="checkbox" alt="checked\|unchecked">` without the item role | yes | `alt="checked"` |
+| A leading `☐` (unchecked), `☑` or `☒` (checked) glyph in an item whose `list-style-type` (its own, or inherited from its list, inline or from a stylesheet) is `none` | yes; the glyph and the spaces after it are dropped | `☑`/`☒` |
+
+Ordinary items in the same list stay ordinary: a run of task items and a run of
+ordinary items become adjacent task and bullet lists, as before. Notion writes
+every to-do block as its own `<ul class="to-do-list">`, so adjacent ones (with
+only whitespace between) join into one task list.
+
+Notion page DOM is handled only for `notion-to_do-block` blocks; every other
+Notion block (text, headers, callouts, tables, images, toggles…) converts exactly
+as the same markup without Notion's classes would. A to-do block converts as a
+task only with checkbox evidence (`aria-checked` `true`/`false` or
+`checkbox-on`/`off`) and a text leaf; otherwise it too converts as ordinary
+markup, so it never silently becomes an unchecked task. Inside a to-do, only
+chrome is dropped: layout wrappers that hold no text and no content element, the
+checkbox and its SVG, and the first leaf's own styles (its checked-state
+line-through). Everything else in the block follows the first leaf, in document
+order, as the task's body: further leaves become paragraphs, child to-dos become a
+nested task list, other child blocks, images, tables and stray text convert as
+ordinary markup with that markup's usual notices. Consecutive to-do blocks are one
+task list. `data-token-index` on a `<span>` (Notion's run index) reports nothing
+anywhere.
+
+Consumed checklist markup reports nothing: the checkbox inputs, images and boxes,
+Docs' `role="checkbox"`/`aria-checked`, the suppressed marker
+(`list-style-type: none` on the item, or on a list whose every item is a task),
+the `display`/`vertical-align` that place a Docs checklist paragraph beside its
+box, and GitHub's hovercard and analytics data on issue, pull request, commit and
+mention links (`a.issue-link`, `a.user-mention`, `a.team-mention`,
+`a.commit-link`). Those references stay ordinary links to the same URL.
+
+**Strike-through heuristic.** Google Docs, Notion and glyph checklists draw a
+checked item's text struck through as checked-state presentation, and Breditor
+renders the checked state itself. A strike is therefore removed only when all of
+these hold: the item is checked; its checkbox evidence comes from a producer that
+strikes checked items (Docs' checkbox image, Notion's `div.checkbox` box, a
+glyph); and every text run of the item's leading paragraph or heading is struck.
+Limits: the heuristic cannot tell an author's deliberate whole-item strike on such
+an item from the producer's, so that strike is lost too; a strike on later blocks
+of the item is never touched. Partly struck items, unchecked items, GitHub and
+Markdown items (`<input>`), Docs role items without the box image, and Notion page
+DOM (whose strike is on the leaf's own style, which is not imported) keep strikes
+exactly. Other inline formatting (bold, italic, code, links, colors and sizes,
+with the usual Docs notices) is kept.
+
+No notice is specific to task items: content a task item keeps only as text
+converts and reports exactly as it does elsewhere. Notion date and reminder
+mentions (`<time>@December 4, 2026</time>`) keep their text and report
+`unsupported-element`; person mentions (`<span class="user">@Ada</span>`) keep
+their text; page-DOM mention tokens keep their text and report their editor
+attributes and styles.
+
+False positives are avoided by position and context:
+
+- A `☐`/`☑`/`☒` in an item that draws its own bullet or number, later in an
+  item's text, or outside lists is ordinary text.
+- A checkbox that is not the item's first content (`<li>Pick <input
+  type="checkbox"> one</li>`), inside a `<label>`, or outside a list item is a
+  form control: it is removed with `removed-content`, as before.
+- `role="checkbox"` outside a list item, with `aria-checked="mixed"`, or on an
+  item that still draws its own bullet and has no Docs checkbox image (a settings
+  list) is not a task; the attributes report `unsupported-attribute` and any
+  strike is kept.
+- A checkbox image with another `alt` stays an ordinary (unresolved) image.
+
+Export and round trip: HTML export writes `<ul><li><input type="checkbox" disabled
+checked>…</li></ul>` and Markdown export writes `- [ ]` / `- [x]`, nested by
+indentation; both re-import to the same task tree. When a task item's leading
+block needs HTML in Markdown (a styled paragraph, a block direction, Docs' font
+runs, or any heading, since `- [x] ## Title` is a paragraph in CommonMark), the
+item is written as `- <p …><input type="checkbox" disabled checked>…</p>` (or
+`<h2 …>`), which import reads back as the same checked task. That form is for
+Breditor round trips first: it is valid CommonMark raw HTML, but other renderers
+need not show it as a task. GitHub's HTML sanitizer, for example, may drop the
+`<input>`, leaving a plain bullet whose checked state is lost there (the
+`markdown-feature` compatibility notice already marks the block as HTML).
+
+The fixtures in `packages/breditor-interchange/tests/fixtures/task-lists/` are
+**reconstructed** from each producer's documented markup and say so in their
+headers; none is a captured clipboard dump. `tests/task_list_producers.test.ts`
+asserts their exact outline, marks and notices, the false positives and the
+round trips; `experiments/rich-browser/task-list-paste.spec.mjs` admits the same
+fixtures through the real Rust/Wasm V4 owner, pastes, checkpoints, reopens and
+round trips them.
+
 Rich V4 owners, local and shared (`SharedRichEditor` over a V4 room reports the same
 capabilities as a local V4 owner), report `supportsListNumbering()`.
 For them, `<ol type>`, `list-style-type` and `reversed` map to native ordered-list
