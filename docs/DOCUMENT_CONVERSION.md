@@ -105,7 +105,10 @@ exportDocx(documentJson, {
 The option is validated before the document is read or any image is loaded.
 A malformed value (an unknown key, a level outside 1–6, `minLevel > maxLevel`,
 another `position`, a blank or over-long title, a non-Boolean `updateFields`)
-fails with `invalid-source`.
+fails with `invalid-source`, the DOCX code for every malformed input. The
+Markdown `contents` option refuses the same values with `unsupported-content`,
+the `RichInterchange` option code
+([Markdown contents section](RICH_INTERCHANGE.md#markdown-contents-section)).
 
 Output:
 

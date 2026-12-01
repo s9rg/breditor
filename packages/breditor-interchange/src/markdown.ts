@@ -266,24 +266,26 @@ function markdownRun(n:Node,b:Budget):string {
 /**
  * Every heading of the output in output order with the text GitHub derives its id from: a Markdown
  * heading's rendered text, or the text content of the raw `<h1>`–`<h6>` an HTML fallback wrote
- * (`html`). `undefined` when that text cannot be predicted (no non-space text, or a fallback whose
- * headings could not be matched).
+ * (`html`). `undefined` when that text cannot be predicted (a fallback whose headings could not be
+ * matched).
  */
-type GithubHeadings=Map<Element,{readonly text:string|undefined;readonly html:boolean}>;
+export type GithubHeadings=Map<Element,{readonly text:string|undefined;readonly html:boolean}>;
 /** Headings below and including `node`, in document order. */
 function headingsOf(node:Node,out:Element[]=[]):Element[] {
   if(node.kind==="element"){if(node.type==="breditor/heading")out.push(node);for(const child of node.children)headingsOf(child,out);}
   return out;
 }
 /** Record the headings of one HTML fallback block by matching its rendered `<hN>` elements in order. */
-function recordFallbackHeadings(node:Element,htmlSource:string,headings:GithubHeadings):void {
+export function recordFallbackHeadings(node:Element,htmlSource:string,headings:GithubHeadings):void {
   const native=headingsOf(node);if(!native.length)return;
   let rendered:string[]|undefined;
   try{
     const found:string[]=[],walk=(n:HtmlNode):void=>{if(!isElement(n))return;if(/^h[1-6]$/.test(n.tagName)){found.push(plainText(n));return;}n.childNodes.forEach(walk);};
     htmlTree(htmlSource,new Budget()).forEach(walk);rendered=found.length===native.length?found:undefined;
   }catch{rendered=undefined;}
-  native.forEach((heading,i)=>{const text=rendered?.[i];headings.set(heading,{text:text!==undefined&&text.trim()?text:undefined,html:true});});
+  // GitHub slugs the text content as is: `<h2>   </h2>` takes `---` (one `-` per space) and an empty
+  // `<h2></h2>` takes the empty id, which still counts in de-duplication but is never linked.
+  native.forEach((heading,i)=>headings.set(heading,{text:rendered?.[i],html:true}));
 }
 /**
  * Opt-in contents section: a title paragraph and a nested list of links to the ids GitHub generates

@@ -23,6 +23,12 @@ its durable formats and Wasm transport.
   the first/last option only once loading had finished. See
   [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
 
+- Fix the Markdown contents section (`exportMarkdown(json, {contents})`) leaving
+  a whitespace-only heading unlinked: it is kept as raw HTML, which GitHub slugs
+  as one `-` per space (`<h2>   </h2>` → `#---`), so its "Untitled heading"
+  entry now links that id and it counts for de-duplication. See
+  [Markdown contents section](docs/RICH_INTERCHANGE.md#markdown-contents-section).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

@@ -167,8 +167,15 @@ trimmed). `minLevel`/`maxLevel` default to 1 and 6, and `position` may only be
 `minLevel > maxLevel`, a blank or over-long title) fails with
 `unsupported-content` before the source is read. This is the code that every
 `RichInterchange` option uses. The DOCX exporter accepts and rejects the same
-`contents` values, but reports `invalid-source` for them. Omitting the option or
-passing `false` leaves the output unchanged, byte for byte.
+`contents` values, but reports `invalid-source` for them. The difference is
+intended: each code follows its own API's closed error set. `RichInterchange`
+reports every malformed option (HTML page and email presets too) as
+`unsupported-content`. The DOCX and EPUB exporters (`DocxErrorCode`,
+`EpubErrorCode`) have only `invalid-source`, `resource-limit` and
+`asset-policy`, and report every malformed input, options included, as
+`invalid-source`. Changing either code would break hosts that already branch
+on it. Omitting the option or passing `false` leaves the output unchanged, byte
+for byte.
 
 The section comes before the content. It is the title as a plain paragraph,
 then a `*` bullet list with one `[label](#id)` link per heading in the level
@@ -229,13 +236,25 @@ non-ASCII characters in `href`, and browsers match the decoded fragment.
 GitHub prefixes generated ids with `user-content-` and resolves plain `#id`
 links to them.
 
-Two kinds of heading are listed as plain, unlinked text, and each reports
+Empty and whitespace-only headings have no Markdown form, so export keeps
+them as raw HTML, and GitHub slugs that HTML like any other:
+
+- A whitespace-only heading (`<h2>   </h2>`) gets one `-` per space (`---`),
+  and de-duplication counts it (a second one is `----1`). Its entry is
+  "Untitled heading" linking that id. Tabs and line breaks are deleted in
+  step 4, so `" \t "` gives `--`.
+- An empty heading (`<h2></h2>`) gets the empty id. It still counts for
+  de-duplication.
+
+Some headings are listed as plain, unlinked text, and each reports
 `markdown-feature`:
 
-- An empty or whitespace-only heading, because its generated id is not
-  predictable. It is also kept out of de-duplication.
-- A heading whose slug is empty (only emoji or symbols), because it has no
-  usable fragment.
+- A heading whose slug is empty: an empty heading, or one with only emoji or
+  symbols. It has no usable fragment.
+- A heading in an HTML fallback block whose rendered `<h1>`–`<h6>` elements
+  cannot be matched one to one with the block's headings, so their text is
+  not predictable. This is a safeguard; Breditor's own HTML export always
+  matches. These headings are left out of de-duplication.
 
 Other renderers may need their own ids. In that case, leave the option off
 and let the renderer build its contents.
