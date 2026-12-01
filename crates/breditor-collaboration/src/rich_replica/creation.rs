@@ -156,6 +156,7 @@ pub(super) fn publish(
     model::metadata(doc, block)?
         .ensure_mergeable_map("births")?
         .insert(&stamp.key(), stamp.contribution(true.into()))?;
+    placement::own_slot(doc, block, stamp)?;
     let kind = node["type"].as_str().ok_or(Error::Contract("shared creation kind"))?;
     if super::protocol::Protocol::read(doc)?.text(kind) {
         super::layout_fields::publish_node(doc, node, stamp)?;

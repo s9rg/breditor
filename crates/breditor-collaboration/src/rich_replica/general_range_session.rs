@@ -22,6 +22,10 @@ impl RichReplica {
             return Err(Error::Contract("general semantic history required"));
         }
         let mut candidate = self.staged()?;
+        // The plan was made against this same state, so this records whether it could
+        // have consulted lifted anchors.
+        let lowering =
+            super::actions::Lowering::of(&[], super::placement::lifting_active(&candidate.doc)?);
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
         let history_key =
@@ -39,6 +43,7 @@ impl RichReplica {
             after_ui,
             history_key,
             expected,
+            lowering: lowering.revision(),
         });
         if let Some(request) = typing {
             candidate.typing_after(request)?;

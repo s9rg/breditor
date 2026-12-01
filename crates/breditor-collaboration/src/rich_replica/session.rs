@@ -69,6 +69,10 @@ pub(super) enum Entry {
         after_ui: UiState,
         history_key: String,
         expected: Value,
+        /// Lowering revision, recorded under the same rule as [`Entry::Local`]: its
+        /// floors are pasted blocks whose placement can consult lifted anchors.
+        #[serde(default, skip_serializing_if = "original_lowering")]
+        lowering: u32,
     },
     Local {
         commands: Vec<Command>,
@@ -78,6 +82,11 @@ pub(super) enum Entry {
         after_ui: UiState,
         history_key: String,
         expected: Value,
+        /// Lowering revision ([`super::actions::Lowering`]). Absent (0) in every entry
+        /// written before the unwrap marker, and in entries that neither unwrap nor were
+        /// planned while some wrapper was read as unwrapped.
+        #[serde(default, skip_serializing_if = "original_lowering")]
+        lowering: u32,
     },
     Remote {
         bytes: Vec<u8>,
@@ -96,6 +105,10 @@ pub(super) enum Entry {
         popped: Vec<String>,
         expected: Value,
     },
+}
+#[allow(clippy::trivially_copy_pass_by_ref)] // Serde's `skip_serializing_if` passes a reference.
+const fn original_lowering(revision: &u32) -> bool {
+    *revision == 0
 }
 impl Entry {
     pub(super) const fn reviewed_only(&self) -> bool {
@@ -666,6 +679,10 @@ impl RichReplica {
         let before = candidate.doc.oplog_vv();
         let before_ui = candidate.journal.ui.clone();
         let history = (candidate.undo_count(), candidate.redo_count());
+        let lowering = super::actions::Lowering::of(
+            &commands,
+            super::placement::lifting_active(&candidate.doc)?,
+        );
         let history_key = candidate.execute_steps(
             &commands,
             &selection_update,
@@ -673,6 +690,7 @@ impl RichReplica {
             join,
             false,
             true,
+            lowering,
         )?;
         candidate.refresh_document()?;
         if expected.is_some_and(|expected| candidate.document.document() != expected.document()) {
@@ -694,6 +712,7 @@ impl RichReplica {
             after_ui,
             history_key,
             expected,
+            lowering: lowering.revision(),
         });
         if join {
             let index = u32::try_from(candidate.journal.entries.len() - 1)
@@ -716,10 +735,13 @@ impl RichReplica {
         pending: &PendingFormatsUpdate,
         join: bool,
         keep_open: bool,
+        lowering: super::actions::Lowering,
     ) -> Result<String, Error> {
-        self.execute_steps(commands, selection, pending, join, keep_open, false)
+        self.execute_steps(commands, selection, pending, join, keep_open, false, lowering)
     }
 
+    // One private step runner shared by authoring and replay.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     fn execute_steps(
         &mut self,
         commands: &[Command],
@@ -728,6 +750,7 @@ impl RichReplica {
         join: bool,
         keep_open: bool,
         authoring: bool,
+        lowering: super::actions::Lowering,
     ) -> Result<String, Error> {
         if commands.is_empty() || commands.len() > 64 {
             return Err(Error::Limit("rich shared action steps"));
@@ -756,7 +779,7 @@ impl RichReplica {
                 if !super::text_flow::prepared(&self.doc, block) {
                     return Err(Error::Contract("shared typing join preparation"));
                 }
-                command.prepare(&self.doc, &self.codec, &self.document)?;
+                command.prepare_lowered(&self.doc, &self.codec, &self.document, lowering)?;
             }
             self.doc.commit();
             if self.doc.oplog_vv() != before {
@@ -767,7 +790,7 @@ impl RichReplica {
             let before_preparation = self.doc.state_frontiers();
             self.undo.pause();
             for command in commands {
-                command.prepare(&self.doc, &self.codec, &self.document)?;
+                command.prepare_lowered(&self.doc, &self.codec, &self.document, lowering)?;
             }
             self.doc.commit();
             self.undo.resume();
@@ -792,7 +815,14 @@ impl RichReplica {
         for (ordinal, command) in commands.iter().enumerate() {
             let command_stamp = if ordinal == 0 { stamp } else { Stamp::next(&self.doc)? };
             command.admit(&self.doc, authoring)?;
-            command.apply(&self.doc, &self.codec, &self.document, command_stamp, ordinal)?;
+            command.apply_lowered(
+                &self.doc,
+                &self.codec,
+                &self.document,
+                command_stamp,
+                ordinal,
+                lowering,
+            )?;
             self.doc.commit();
             self.refresh_document()?;
         }
@@ -881,6 +911,7 @@ impl RichReplica {
         }
     }
 
+    #[allow(clippy::too_many_lines)] // One exhaustive arm per journal entry kind.
     fn replay(&mut self, entry: &Entry, join: bool, keep_open: bool) -> Result<(), Error> {
         let before = self.doc.oplog_vv();
         let applied_before = self.doc.state_vv();
@@ -915,7 +946,11 @@ impl RichReplica {
                 after_ui,
                 history_key,
                 expected,
+                lowering,
             } => {
+                // Recorded so a future reading can be selected per entry; replay is the
+                // same for every revision today.
+                super::actions::Lowering::from_revision(*lowering)?;
                 self.journal.ui.clone_from(before_ui);
                 self.validate_ui()?;
                 if join
@@ -939,11 +974,19 @@ impl RichReplica {
                 after_ui,
                 history_key,
                 expected,
+                lowering,
             } => {
                 self.journal.ui.clone_from(before_ui);
                 self.validate_ui()?;
-                if self.execute(commands, selection_update, pending_update, join, keep_open)?
-                    != *history_key
+                let lowering = super::actions::Lowering::from_revision(*lowering)?;
+                if self.execute(
+                    commands,
+                    selection_update,
+                    pending_update,
+                    join,
+                    keep_open,
+                    lowering,
+                )? != *history_key
                     || self.journal.ui != *after_ui
                 {
                     return Err(Error::ReplayMismatch);

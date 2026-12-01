@@ -8,6 +8,7 @@ use crate::{
     Error,
     rich_replica::{
         RichReplica, SharedObservation, WriterDependency, WriterReceiptRetention,
+        actions::Lowering,
         review_anchor::check_source_cut,
         session::writer_id,
         writer_transport::{atomic_digest_for_doc, counter},
@@ -151,28 +152,47 @@ impl RichReplica {
         let header = super::super::materialize::header(&doc)?;
         let (document, canonical) = evaluate_commands::project(self, &doc, &header)?;
         original_dependencies(self, &packet, &basis_vector, &doc, &canonical)?;
-        let evaluated = evaluate_commands::evaluate_as_writer(
-            self,
-            &doc,
-            &document,
-            &canonical,
-            &packet.data.draft,
-            writer,
-        )?;
-        let before = vector(&evaluated.doc, &evaluated.before)?;
-        let after = vector(&evaluated.doc, &evaluated.after)?;
-        if before.get(&writer).copied().unwrap_or(0) != semantic_from
-            || after.get(&writer).copied().unwrap_or(0) != through
-            || after.iter().any(|(peer, end)| {
-                *peer != writer && before.get(peer).copied().unwrap_or(0) != *end
-            })
-            || atomic_digest_for_doc(self, &evaluated.doc, writer, from, through)?
-                != effect.writer_group.group_digest
-            || atomic_digest_for_doc(self, &evaluated.doc, writer, 0, through)?
-                != effect.writer_group.prefix_digest
-        {
-            return Err(Error::Contract("suggestion effect differs from original native lowering"));
+        // An unwrap accepted by a runtime that predates the unwrap marker carries no marker;
+        // it is proven against that original lowering rather than refused.
+        let unwraps = matches!(
+            &packet.data.draft.edit,
+            super::packet::DocumentSuggestionEdit::Commands(commands)
+                if commands.iter().any(crate::rich_replica::Command::unwraps)
+        );
+        let mut lowerings = vec![Lowering::CURRENT];
+        if unwraps {
+            lowerings.push(Lowering::Original);
         }
+        let mut proven = None;
+        for lowering in lowerings {
+            let evaluated = evaluate_commands::evaluate_lowered(
+                self,
+                &doc,
+                &document,
+                &canonical,
+                &packet.data.draft,
+                writer,
+                lowering,
+            )?;
+            let before = vector(&evaluated.doc, &evaluated.before)?;
+            let after = vector(&evaluated.doc, &evaluated.after)?;
+            if before.get(&writer).copied().unwrap_or(0) == semantic_from
+                && after.get(&writer).copied().unwrap_or(0) == through
+                && after.iter().all(|(peer, end)| {
+                    *peer == writer || before.get(peer).copied().unwrap_or(0) == *end
+                })
+                && atomic_digest_for_doc(self, &evaluated.doc, writer, from, through)?
+                    == effect.writer_group.group_digest
+                && atomic_digest_for_doc(self, &evaluated.doc, writer, 0, through)?
+                    == effect.writer_group.prefix_digest
+            {
+                proven = Some((evaluated, before, after));
+                break;
+            }
+        }
+        let Some((evaluated, before, after)) = proven else {
+            return Err(Error::Contract("suggestion effect differs from original native lowering"));
+        };
         // Re-derived frontiers name the exact retained IDs, not private-fork-only operations.
         if vector(&self.doc, &evaluated.before)? != before
             || vector(&self.doc, &evaluated.after)? != after
