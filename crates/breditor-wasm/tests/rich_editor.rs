@@ -1207,3 +1207,50 @@ fn multi_block_list_items_join_as_blocks_and_split_at_a_later_block() -> TestRes
     assert_eq!(list["children"][1]["children"][0]["properties"]["breditor/block-id"], "second");
     Ok(())
 }
+
+#[test]
+fn standard_inline_value_policy_is_validated_and_admitted_in_rust() -> TestResult {
+    use breditor_wasm::{
+        rich_standard_inline_value_admission_json, rich_standard_inline_value_policy_json,
+    };
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../breditor-core/tests/fixtures/standard-inline-value-policy-v1.json"
+    ))?;
+    let narrow = fixture["policies"]["narrow"].to_string();
+    let canonical: Value = serde_json::from_str(
+        &rich_standard_inline_value_policy_json(&narrow).value().ok_or("ok")?,
+    )?;
+    assert_eq!(canonical, fixture["canonical"]["narrow"]);
+    let mut bad = fixture["policies"]["narrow"].clone();
+    bad["textSize"]["step"] = json!(4);
+    let error = rich_standard_inline_value_policy_json(&bad.to_string()).error().ok_or("error")?;
+    assert_eq!(error.code(), "breditor_rich.value_policy_text_size_step");
+    let error = rich_standard_inline_value_policy_json("{").error().ok_or("error")?;
+    assert_eq!(error.code(), "breditor_rich.value_policy_shape");
+    let admit = |request: Value| {
+        rich_standard_inline_value_admission_json(&narrow, &request.to_string())
+            .value()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    };
+    assert_eq!(
+        admit(json!({"kind":"text-size","value":1_000_000_000})),
+        Some(json!({"kind":"adjusted","value":40}))
+    );
+    assert_eq!(
+        admit(json!({"kind":"background-color","value":0x00ff_ff00})),
+        Some(json!({"kind":"rejected"}))
+    );
+    assert_eq!(
+        admit(json!({"kind":"font-stack","names":["Comic Sans MS","Georgia"]})),
+        Some(json!({"kind":"matched","preset":"serif","first":false}))
+    );
+    for request in [
+        json!({"kind":"text-size"}),
+        json!({"kind":"text-size","value":12,"extra":1}),
+        json!({"kind":"unknown","value":1}),
+        json!({"kind":"font-stack","names":[1]}),
+    ] {
+        assert!(admit(request).is_none());
+    }
+    Ok(())
+}

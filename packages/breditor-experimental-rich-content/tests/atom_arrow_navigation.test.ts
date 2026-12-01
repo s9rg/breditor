@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import {describe,expect,it} from "vitest";
+import {adjacentFlowStop,atomArrowPlan,crossedBlock,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
+
+const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
+const p=(block:string,value=""):ElementNode=>({...element("paragraph",block),children:value?[{kind:"text",text:value,formats:[]}]:[]});
+/** The gate only reads root/nodes/parents, like the projection built from a native view. */
+function model(children:ElementNode[],selection:unknown=null):RichPresentationModel{
+ const root:ElementNode={kind:"element",type:"breditor/document",properties:{},children},nodes=new Map<string,ElementNode>(),parents=new Map<string,ElementNode>();
+ const walk=(node:ElementNode,parent?:ElementNode):void=>{if(parent){nodes.set(id(node),node);parents.set(id(node),parent);}for(const child of node.children)if(child.kind==="element")walk(child,node);};
+ walk(root);
+ return {root,nodes,parents,textBlocks:[],view:{selection} as unknown as RichPresentationModel["view"],schema:{name:"t",version:4,fingerprint:"f"}};
+}
+const stop=(value:RichPresentationModel,block:string,forward:boolean)=>{const node=adjacentFlowStop(value,block,forward);return node?id(node):null;};
+
+describe("adjacent flow stop gate for arrow keys",()=>{
+ it("finds the neighbouring atom of every kind and nothing at the document edge",()=>{
+  for(const kind of ["image","table","horizontal-rule","page-break"]){
+   const value=model([p("a"),element(kind,"x"),p("b")]);
+   expect([stop(value,"a",true),stop(value,"b",false),stop(value,"a",false),stop(value,"b",true)]).toEqual(["x","x",null,null]);
+  }
+ });
+ it("walks out of transparent containers and into the edge of the next one, like Rust",()=>{
+  const value=model([element("bullet-list","l",[element("list-item","i1",[p("one")]),element("list-item","i2",[p("two")])]),element("horizontal-rule","r"),element("blockquote","q",[p("quoted")])]);
+  expect(stop(value,"two",true)).toBe("r");
+  expect(stop(value,"one",true)).toBe("two");
+  expect(stop(value,"quoted",false)).toBe("r");
+ });
+ it("keeps cell and caption domains closed and exposes only a collapsed section's summary",()=>{
+  const cell=element("table-cell","c",[p("in-cell")]),table=element("table","t",[element("table-row","row",[cell])]);
+  const image=element("image","img",[p("caption")]);
+  const value=model([element("horizontal-rule","r"),table,image,element("details","d",[element("details-summary","s"),p("hidden")]),element("page-break","pb")]);
+  expect(stop(value,"in-cell",false)).toBeNull();
+  expect(stop(value,"caption",true)).toBeNull();
+  expect(stop(value,"s",true)).toBe("pb");
+  expect(stop(value,"t",false)).toBe("r");
+ });
+});
+
+const caretAt=(block:string,offset:number)=>({kind:"text",anchor:{block,offset:String(offset),affinity:"after"},focus:{block,offset:String(offset),affinity:"after"}});
+/** A minimal rendered surface: text blocks carry data-rich-text, atoms data-rich-block, tables real cells. */
+function surface(html:string,rtl=false):HTMLElement{
+ document.body.innerHTML=`<div id="s" ${rtl?'style="direction:rtl"':""}>${html}</div>`;
+ return document.querySelector<HTMLElement>("#s")!;
+}
+const rule='<hr data-rich-block="x" data-select-node="x">';
+const table='<table data-rich-table data-rich-block="t"><tbody><tr><td><p data-rich-text="c1">one</p></td><td><p data-rich-text="c2">two</p></td></tr></tbody></table>';
+const tableModel=(selection:unknown,before=true,after=true)=>model([...(before?[p("a","Before")]:[]),element("table","t",[element("table-row","r",[element("table-cell","k1",[p("c1","one")]),element("table-cell","k2",[p("c2","two")])])]),...(after?[p("b","After")]:[])],selection);
+const ruleModel=(selection:unknown)=>model([p("a","Before"),element("horizontal-rule","x"),p("b","After")],selection);
+const flow=(movement:"before"|"after")=>({kind:"navigateFlow",data:{movement}});
+
+describe("arrow key plans next to and on atoms",()=>{
+ it("routes horizontal keys at the text edge and keeps interior and opposite edges native",()=>{
+  const dom=surface(`<p data-rich-text="a">Before</p>${rule}<p data-rich-text="b">After</p>`);
+  expect(atomArrowPlan(dom,ruleModel(caretAt("a",6)),"ArrowRight")).toEqual({commands:[flow("after")],probe:null});
+  expect(atomArrowPlan(dom,ruleModel(caretAt("b",0)),"ArrowLeft")).toEqual({commands:[flow("before")],probe:null});
+  expect(atomArrowPlan(dom,ruleModel(caretAt("a",3)),"ArrowRight")).toBeNull();
+  expect(atomArrowPlan(dom,ruleModel(caretAt("a",0)),"ArrowLeft")).toBeNull();
+  expect(atomArrowPlan(dom,ruleModel(caretAt("b",5)),"ArrowRight")).toBeNull();
+ });
+ it("mirrors Left/Right in a right-to-left block and for a selected atom there",()=>{
+  const dom=surface(`<p data-rich-text="a">Before</p>${rule}<p data-rich-text="b">After</p>`,true);
+  expect(atomArrowPlan(dom,ruleModel(caretAt("a",6)),"ArrowLeft")?.commands).toEqual([flow("after")]);
+  expect(atomArrowPlan(dom,ruleModel(caretAt("a",6)),"ArrowRight")).toBeNull();
+  expect(atomArrowPlan(dom,ruleModel(caretAt("b",0)),"ArrowLeft")).toBeNull();
+  expect(atomArrowPlan(dom,ruleModel(caretAt("b",0)),"ArrowRight")?.commands).toEqual([flow("before")]);
+  expect(atomArrowPlan(dom,ruleModel({kind:"node",block:"x"}),"ArrowLeft")?.commands).toEqual([flow("after")]);
+  expect(atomArrowPlan(dom,ruleModel({kind:"node",block:"x"}),"ArrowUp")?.commands).toEqual([flow("before")]);
+ });
+ it("gives vertical keys a probe and moves an interior caret to the edge first",()=>{
+  const dom=surface(`<p data-rich-text="a">Before</p>${rule}`);
+  const plan=atomArrowPlan(dom,model([p("a","Before"),element("horizontal-rule","x")],caretAt("a",2)),"ArrowDown");
+  expect(plan?.commands).toEqual([{kind:"setSelection",selection:{kind:"text",anchor:{block:"a",offset:"6",affinity:"before"},focus:{block:"a",offset:"6",affinity:"before"}}},flow("after")]);
+  expect(plan?.probe?.element.dataset["richText"]).toBe("a");
+ });
+ it("enters tables at the first/last cell and leaves them by table stop rules",()=>{
+  const dom=surface(`<p data-rich-text="a">Before</p>${table}<p data-rich-text="b">After</p>`);
+  const caret=(block:string,offset:number,affinity:"before"|"after")=>({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(offset),affinity},focus:{block,offset:String(offset),affinity}}});
+  expect(atomArrowPlan(dom,tableModel(caretAt("a",6)),"ArrowRight")?.commands).toEqual([caret("c1",0,"after")]);
+  expect(atomArrowPlan(dom,tableModel(caretAt("b",0)),"ArrowLeft")?.commands).toEqual([caret("c2",3,"before")]);
+  // Leaving the first cell towards text: select the table, then Rust plans the stop beyond it.
+  expect(atomArrowPlan(dom,tableModel(caretAt("c1",0)),"ArrowLeft")?.commands).toEqual([{kind:"setSelection",selection:{kind:"node",block:"t"}},flow("before")]);
+  // Interior cells keep native movement.
+  expect(atomArrowPlan(dom,tableModel(caretAt("c1",2)),"ArrowRight")).toBeNull();
+  // With nothing beyond, the whole table is selected.
+  const alone=surface(table);
+  expect(atomArrowPlan(alone,tableModel(caretAt("c2",3),false,false),"ArrowRight")?.commands).toEqual([{kind:"setSelection",selection:{kind:"node",block:"t"}}]);
+  expect(atomArrowPlan(alone,tableModel(caretAt("c1",1),false,false),"ArrowUp")?.commands).toEqual([{kind:"setSelection",selection:{kind:"node",block:"t"}}]);
+ });
+ it("crossedBlock: a vertical move inside the block is native, leaving or staying put is routed",()=>{
+  const dom=surface('<p data-rich-text="a">line one</p><p data-rich-text="b">next</p>');
+  const a=dom.querySelector<HTMLElement>('[data-rich-text="a"]')!,b=dom.querySelector<HTMLElement>('[data-rich-text="b"]')!,selection=document.getSelection()!;
+  selection.collapse(a.firstChild,2);const probe=probeVerticalMove(a);
+  expect(crossedBlock(probe)).toBe(true);
+  selection.collapse(a.firstChild,6);expect(crossedBlock(probe)).toBe(false);
+  selection.collapse(b.firstChild,1);expect(crossedBlock(probe)).toBe(true);
+ });
+ it("announces each selected atom kind",()=>{
+  const ui={text:(key:string,values?:Readonly<Record<string,string>>)=>values?`${key}:${JSON.stringify(values)}`:key};
+  const atoms=[element("image","i",[],{"breditor/alt-text":"Chart","breditor/decorative":false}),element("image","d",[],{"breditor/alt-text":"","breditor/decorative":true}),element("horizontal-rule","r"),element("page-break","pb"),element("table","t")];
+  expect(["i","d","r","pb","t"].map(block=>selectedAtomAnnouncement(model(atoms,{kind:"node",block}),ui))).toEqual(['atomSelectedImageAlt:{"alt":"Chart"}',"atomSelectedImage","atomSelectedRule","atomSelectedPageBreak","atomSelectedTable"]);
+  expect(selectedAtomAnnouncement(model(atoms,null),ui)).toBeNull();
+ });
+});

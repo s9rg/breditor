@@ -211,6 +211,55 @@ describe("DOCX import nested tables",()=>{
   });
 });
 
+describe("DOCX import table caption placement",()=>{
+  const styles='<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>';
+  const tbl=(text:string)=>`<w:tbl><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc>${para(run(text))}</w:tc></w:tr></w:tbl>`;
+  const cap=(text:string)=>para(run(text),'<w:pStyle w:val="Caption"/>');
+  // Each root block as [type, caption text or own text]; a table's caption is its trailing paragraph.
+  const outline=(root:any)=>root.children.map((b:any)=>{
+    const last=b.children.at(-1);
+    return b.type==="breditor/table"?["table",texts(b.children[0]).join(""),last.type==="breditor/paragraph"?texts(last).join(""):null]:[b.type.slice(9),texts(b).join("")];
+  });
+  const load=async(body:string,capable=true)=>importDocx(stagingOwner(capable).owner,docx({body,styles}));
+  it("keeps a Caption paragraph below a table as the V4 table caption (Breditor lays it out below), silently",async()=>{
+    const result=await load(tbl("A")+cap("Below")+para(run("After")));
+    expect(outline(rootOf(result))).toEqual([["table","A","Below"],["paragraph","After"]]);
+    expect(result.losses).toEqual([]);
+  });
+  it("keeps the caption-above convention and gives a caption between two tables to the next one",async()=>{
+    expect(outline(rootOf(await load(cap("Above")+tbl("A"))))).toEqual([["table","A","Above"]]);
+    expect(outline(rootOf(await load(tbl("A")+cap("Between")+tbl("B"))))).toEqual([["table","A",null],["table","B","Between"]]);
+    // A table holds one caption: a second Caption paragraph below it stays flow.
+    expect(outline(rootOf(await load(cap("Above")+tbl("A")+cap("Second"))))).toEqual([["table","A","Above"],["paragraph","Second"]]);
+  });
+  it("never takes a caption below a table when it may label what follows",async()=>{
+    // Caption above an image right after an uncaptioned table.
+    const figure=await importDocx(stagingOwner().owner,docx({body:tbl("A")+cap("Figure 1")+para(imageRun("rIdA","pic")),styles,rels:[["rIdA","image","media/a.png"]],media:{"a.png":PNG}}),{image:()=>({asset:"a",generation:"1"})});
+    expect(outline(rootOf(figure)).slice(0,2)).toEqual([["table","A",null],["paragraph","Figure 1"]]);
+    expect(rootOf(figure).children[2].type).toBe("breditor/image");
+    // Caption above a table, separated by an empty spacer or a page break: the next table's caption
+    // is not stolen by the previous one (it stays flow, as before this rule).
+    for(const between of [para(""),para('<w:r><w:br w:type="page"/></w:r>')]){
+      const blocks=outline(rootOf(await load(tbl("A")+cap("Table 2")+between+tbl("B"))));
+      expect(blocks[0]).toEqual(["table","A",null]);expect(blocks[1]).toEqual(["paragraph","Table 2"]);expect(blocks.at(-1)).toEqual(["table","B",null]);
+    }
+    // At the end of the body, a caption below the last table is taken.
+    expect(outline(rootOf(await load(tbl("A")+cap("End"))))).toEqual([["table","A","End"]]);
+  });
+  it("round trips an uncaptioned table followed by a captioned image whose bytes are missing",async()=>{
+    ids=0;
+    const source=doc(el("table",{"table-id":"t",columns:[{id:"c1",width:120}],merges:[],"retracted-merges":[]},[el("table-row",{"row-id":"r1"},[cell("c1",false,p(t("A")))])]),
+      el("image",{"image-id":"i1","asset-id":"a","asset-generation":"1","alt-text":"",decorative:true},[p(t("Image caption"))]));
+    const exported=exportDocx(source,{image:()=>undefined});if(!exported.ok)throw Error(exported.error);
+    const blocks=outline(rootOf(await importDocx(stagingOwner().owner,exported.value)));
+    expect(blocks[0]).toEqual(["table","A",null]);
+    expect(blocks.some((b:unknown[])=>b[0]==="paragraph"&&b[1]==="Image caption")).toBe(true);
+  });
+  it("keeps the original flow paragraph for owners without table captions",async()=>{
+    expect(outline(rootOf(await load(tbl("A")+cap("Below"),false)))).toEqual([["table","A",null],["paragraph","Below"]]);
+  });
+});
+
 describe("DOCX import refusals and bounds",()=>{
   const fail=async(source:Uint8Array,error:string,owner=stagingOwner())=>{const result=await importDocx(owner.owner,source);expect(result).toMatchObject({ok:false,error});expect(owner.calls).toBe(0);};
   it("refuses non-DOCX input and DTDs before native admission",async()=>{
@@ -252,7 +301,7 @@ describe("DOCX import entry isolation",()=>{
     visit(entry);return[...seen].sort();
   };
   it("imports neither the HTML/Markdown parser graph nor the DOCX writer",()=>{
-    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_link_href.ts","safe_url.ts","types.ts","wire.ts"]);
+    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_link_href.ts","safe_url.ts","types.ts","value_policy.ts","wire.ts"]);
     // And no other entry reaches the importer.
     for(const entry of ["index.ts","docx.ts","epub.ts","xml.ts"])expect(graph(entry).some(path=>path.startsWith("docx_import")),entry).toBe(false);
     const manifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));

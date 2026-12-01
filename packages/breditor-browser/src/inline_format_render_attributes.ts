@@ -17,6 +17,8 @@ import {
   languageTagDirectionV1,
 } from "./language_tag.js";
 
+const TEXT_LANGUAGE = import.meta.breditorTextLanguage !== false;
+
 /** Exact UTF-8 ceiling accepted by the built-in safe-link policy. */
 export const MAX_INLINE_FORMAT_SAFE_LINK_HREF_UTF8_BYTES = MAX_SAFE_LINK_HREF_V1_BYTES;
 
@@ -161,7 +163,7 @@ export function createInlineFormatRenderAttributePolicy(
     }
     return Object.freeze({ kind: policyKind });
   }
-  if (RICH_INLINE_PRESENTATION && policyKind === "safeLanguageTagV1") {
+  if (TEXT_LANGUAGE && policyKind === "safeLanguageTagV1") {
     const record=readExactDataRecord(value,["kind","propertyName"],"inline-format language policy");
     const propertyName=record["propertyName"];
     if(!isQualifiedName(propertyName))throw new TypeError("inline-format language property name is invalid");
@@ -242,7 +244,7 @@ export function inlineFormatRenderAttributePolicyMatchesFormatDescriptor(
     }
     const style = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(style!==null)return formatMatchesRequiredInteger(format,style.propertyName,style.minimum,style.maximum);
-    const languageProperty = RICH_INLINE_PRESENTATION ? safeLanguageTagPropertyName(policy) : null;
+    const languageProperty = TEXT_LANGUAGE ? safeLanguageTagPropertyName(policy) : null;
     if(languageProperty!==null)return formatMatchesLanguageTag(format,languageProperty);
     const integerToken = safeIntegerTokenPolicyFields(policy);
     if (integerToken !== null) {
@@ -297,7 +299,7 @@ export function resolveInlineFormatRenderAttributes(
   properties: readonly InlineFormatPropertyProjection[],
 ): readonly InlineFormatRenderAttribute[] {
   try {
-    const languageProperty = RICH_INLINE_PRESENTATION ? safeLanguageTagPropertyName(policy) : null;
+    const languageProperty = TEXT_LANGUAGE ? safeLanguageTagPropertyName(policy) : null;
     if(languageProperty!==null){
       if(exactDenseArrayLength(properties,1)!==1)return EMPTY_ATTRIBUTES;
       const property=ownArrayValue(properties,0);
@@ -481,7 +483,7 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
   value: unknown,
 ): value is readonly InlineFormatRenderAttribute[] {
   try {
-    if (RICH_INLINE_PRESENTATION && safeLanguageTagPropertyName(policy) !== null) {
+    if (TEXT_LANGUAGE && safeLanguageTagPropertyName(policy) !== null) {
       if(exactDenseArrayLength(value,2)!==2)return false;
       const lang=readExactRenderAttribute(ownArrayValue(value,0)),dir=readExactRenderAttribute(ownArrayValue(value,1));
       return lang?.name==="lang"&&dir?.name==="dir"&&languageTagDirectionV1(lang.value)===dir.value;
@@ -762,7 +764,7 @@ function readExactRenderAttribute(
   const name = ownDataValue(value, "name");
   const attributeValue = ownDataValue(value, "value");
   return (name === INLINE_FORMAT_SAFE_INTEGER_TOKEN_V1_ATTRIBUTE ||
-      (RICH_INLINE_PRESENTATION && (name === "dir" || name === "lang")) ||
+      (TEXT_LANGUAGE && (name === "dir" || name === "lang")) ||
       name === "href" || name === "rel" || name === "style" ||
       name === "target") &&
       typeof attributeValue === "string"

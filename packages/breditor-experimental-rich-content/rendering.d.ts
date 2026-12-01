@@ -10,6 +10,7 @@ export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export * from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
+export {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
 export * from "./dist/browser/block_layout_presentation.js";
 export * from "./dist/browser/block_layout_controls.js";
 export * from "./dist/browser/block_layout_serialization.js";
@@ -55,3 +56,4 @@ export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionTextAttribute,richMentionDisplayAttribute,type RichMentionPresentation,type RichMentionRenderer,type RichMentionChipPresentation} from "./dist/browser/mention_presentation.js";
 export * from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView,type RichToolbarGroupActivation} from "./dist/browser/toolbar_layout_view.js";
+export * from "./dist/browser/standard_inline_value_policy.js";

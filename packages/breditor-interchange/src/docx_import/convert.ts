@@ -1,3 +1,4 @@
+import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
  * WordprocessingML → native rich node records (the same neutral DTOs the HTML importer stages
  * for `admitClipboardRoot`). Pure and synchronous: image bindings are resolved before conversion,
@@ -42,6 +43,8 @@ export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
   readonly styles:Styles;readonly numbering:Numbering;
+  /** Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). */
+  readonly valuePolicy?:InterchangeValuePolicy|undefined;
   readonly rels:ReadonlyMap<string,Relationship>;
   /** Internal part name of an image relationship id, if it resolves inside the archive. */
   readonly imagePart:(id:string)=>string|undefined;
@@ -403,18 +406,32 @@ export class DocxConverter {
     if(p.strike||p.dstrike){out.push(format("strike"));if(p.dstrike&&!p.strike)losses.add("style-approximation");}
     if(p.vert==="superscript"||p.vert==="subscript")out.push(format(p.vert));
     else if(p.vert!==undefined&&p.vert!=="baseline")losses.add("unsupported-style");
-    if(p.color!==undefined&&p.color!==base.color&&!(inLink&&linkColors.has(p.color)))out.push(format("text-color",{"breditor-inline/rgb24":parseInt(p.color,16)}));
+    const policy=this.options.valuePolicy,loss=(code:"style-approximation"|"unsupported-style")=>losses.add(code);
+    // With a host value policy every candidate is kept, adjusted (`style-approximation`) or dropped (`unsupported-style`).
+    const admitted=(kind:InterchangeValueKind,value:number):number|null=>policy?admitValue(policy,kind,value,loss):value;
+    const color=(kind:"text-color"|"background-color",value:number)=>{const v=admitted(kind,value);if(v!==null)out.push(format(kind,{"breditor-inline/rgb24":v}));};
+    if(p.color!==undefined&&p.color!==base.color&&!(inLink&&linkColors.has(p.color)))color("text-color",parseInt(p.color,16));
     const highlight=p.highlight===undefined?undefined:highlights.get(p.highlight);
     if(p.highlight!==undefined&&highlight===undefined)losses.add("unsupported-style");
-    if(highlight!==undefined)out.push(format("background-color",{"breditor-inline/rgb24":highlight}));
-    else if(p.fill!==undefined&&p.fill!==base.fill)out.push(format("background-color",{"breditor-inline/rgb24":parseInt(p.fill,16)}));
+    if(highlight!==undefined)color("background-color",highlight);
+    else if(p.fill!==undefined&&p.fill!==base.fill)color("background-color",parseInt(p.fill,16));
     if(p.size!==undefined&&p.size!==base.size){
       const px=p.size/1.5,rounded=Math.round(px);
-      if(rounded>=8&&rounded<=96){out.push(format("text-size",{"breditor-inline/pixels":rounded}));if(Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}
+      if(policy){const v=admitted("text-size",rounded);if(v!==null){out.push(format("text-size",{"breditor-inline/pixels":v}));if(v===rounded&&Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}}
+      else if(rounded>=8&&rounded<=96){out.push(format("text-size",{"breditor-inline/pixels":rounded}));if(Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}
       else losses.add("unsupported-style");
     }
     let code=p.code===true;
-    if(p.font!==undefined&&p.font!==base.font){
+    if(policy&&p.font!==undefined&&p.font!==base.font){
+      // Built-in monospace names stay inline code; otherwise the policy stacks decide before the built-in table.
+      const key=p.font.trim().toLowerCase(),builtIn=exactFonts.get(key)??approximateFonts.get(key);
+      if(builtIn==="code"){code=true;if(exactFonts.get(key)===undefined&&p.code!==true)losses.add("style-approximation");}
+      else{
+        const matched=matchFont(policy,[p.font]),candidate=matched?.family??builtIn;
+        if(candidate===undefined)losses.add("unsupported-style");
+        else if(!code){const v=admitted("font-family",candidate);if(v!==null){out.push(format("font-family",{"breditor-inline/family":v}));if(v===candidate&&!matched&&exactFonts.get(key)===undefined)losses.add("style-approximation");}}
+      }
+    }else if(p.font!==undefined&&p.font!==base.font){
       const key=p.font.trim().toLowerCase(),exact=exactFonts.get(key),approx=exact===undefined?approximateFonts.get(key):undefined,family=exact??approx;
       if(family==="code")code=true;
       else if(family!==undefined&&!code)out.push(format("font-family",{"breditor-inline/family":family}));
@@ -614,13 +631,19 @@ export class DocxConverter {
   // ---- structure -----------------------------------------------------------------------
   /** Captions, quotes, code-paragraph runs and lists, in that order, over one container's items. */
   #build(items:Item[],root:boolean):Element[] {
-    // Captions: after an image, or (rich V4) before a table.
+    // Captions: after an image; (rich V4) before a table (Word's default "above"), otherwise right
+    // after a table that has none yet ("below"). "Below" is taken only when nothing after the caption
+    // could be what it labels: the caption ends the container or is followed by a paragraph with text.
+    // Before an image, a table, a page break or an empty spacer it stays flow (it may be "above" that).
     const kept:Item[]=[];
     for(let i=0;i<items.length;i++){
       const item=items[i]!,prev=kept.at(-1),next=items[i+1];
       if(item.caption&&item.block.type==="breditor/paragraph"){
         if(prev&&prev.block.type==="breditor/image"&&!prev.block.children.length&&!prev.list){prev.block.children.push(item.block);continue;}
         if(next?.table&&this.options.capabilities.tableCaptions){next.block.children.push(item.block);continue;}
+        const last=prev?.block.children.at(-1);
+        const closes=next===undefined||next.block.type==="breditor/paragraph"&&!next.pageBreak&&next.block.children.some(n=>n.kind!=="text"||n.text.trim()!=="");
+        if(closes&&prev?.table&&!prev.list&&this.options.capabilities.tableCaptions&&!(last?.kind==="element"&&last.type==="breditor/paragraph")){prev.block.children.push(item.block);continue;}
       }
       // Paragraph-style code: consecutive paragraphs are one code block's lines.
       if(item.mergeCode&&prev?.mergeCode&&!item.list&&!prev.list&&prev.block.type==="breditor/code-block"&&item.block.type==="breditor/code-block"&&item.quote===prev.quote){

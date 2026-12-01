@@ -57,6 +57,8 @@
         "MAX_TOOLBAR_INLINE_FORMAT_FORM_STRING_UTF8",
         "MAX_TOOLBAR_LABEL_UTF16",
         "MAX_TOOLBAR_LABEL_UTF8",
+        "MAX_TOOLBAR_LAYOUT_GROUPS",
+        "MAX_TOOLBAR_LAYOUT_PRIORITY",
         "MAX_TOOLBAR_QUALIFIED_NAME_ASCII",
         "MAX_WASM_BOOTSTRAP_HISTORY_CAPACITY",
         "MAX_WASM_PROFILE_BOOTSTRAP_JSON_BYTES",
@@ -71,7 +73,8 @@
         "createToolbarInlineFormatFormRemoveInputJson",
         "createToolbarInlineFormatFormSetInputJson",
         "createToolbarManifest",
-        "openBreditorBrowserEditor"
+        "openBreditorBrowserEditor",
+        "withToolbarLayout"
       ],
       "typeOnly": [
         "ActionStateStoreError",
@@ -141,6 +144,9 @@
         "ToolbarInlineFormatFormIntegerSelectOptionDeclaration",
         "ToolbarInlineFormatFormStringFieldDeclaration",
         "ToolbarInlineFormatFormValues",
+        "ToolbarLayoutDeclaration",
+        "ToolbarLayoutGroupDeclaration",
+        "ToolbarLayoutState",
         "ToolbarManifest"
       ]
     },
@@ -255,6 +261,8 @@
         "MAX_TOOLBAR_INLINE_FORMAT_FORM_STRING_UTF8",
         "MAX_TOOLBAR_LABEL_UTF16",
         "MAX_TOOLBAR_LABEL_UTF8",
+        "MAX_TOOLBAR_LAYOUT_GROUPS",
+        "MAX_TOOLBAR_LAYOUT_PRIORITY",
         "MAX_TOOLBAR_LIFECYCLE_SUBSCRIBERS",
         "MAX_TOOLBAR_QUALIFIED_NAME_ASCII",
         "MAX_TOOLBAR_STATE_ENTRIES",
@@ -284,6 +292,7 @@
         "compileKeyboardShortcutManifest",
         "compiledKeyboardShortcutBindingFor",
         "compiledKeyboardShortcutBindingsForState",
+        "computeToolbarOverflow",
         "consumeSemanticProjection",
         "consumeSemanticProjectionUpdate",
         "consumeSemanticSelection",
@@ -340,7 +349,8 @@
         "toolbarCommandDispatchResult",
         "toolbarCommandRequest",
         "translateBeforeInput",
-        "translateKeyDown"
+        "translateKeyDown",
+        "withToolbarLayout"
       ],
       "typeOnly": [
         "ActionStateStoreError",
@@ -573,7 +583,13 @@
         "ToolbarInlineFormatFormValues",
         "ToolbarInvocationCommand",
         "ToolbarJsonIntentCommand",
+        "ToolbarLayoutDeclaration",
+        "ToolbarLayoutGroupDeclaration",
+        "ToolbarLayoutState",
         "ToolbarManifest",
+        "ToolbarOverflowArrangement",
+        "ToolbarOverflowGroupInput",
+        "ToolbarOverflowInput",
         "WasmActionStateEntryStatus",
         "WasmActionStateErrorView",
         "WasmActionStateExpectedSnapshot",

@@ -6,6 +6,108 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Arrow keys around atom blocks** (`@breditor/experimental-rich-content` and
+  the shared `@breditor/collaboration` DOM editor, structural rich languages
+  with flow navigation): plain arrow keys now move out of a selected image,
+  table, horizontal rule or page break. Before, every engine left the atom
+  selected. From adjacent text they select an image, rule or page break
+  instead of skipping it or entering an image caption, and the selected atom
+  is announced in the status region (localized). They enter a table's first or
+  last cell. From a table's edge cell they move to an adjacent table or atom,
+  or select the table when nothing lies beyond it. Left/Right follow the text
+  block's direction (mirrored in right-to-left blocks). Up/Down let the native
+  move run first and route only when the caret leaves its block, so wrapped
+  lines are never skipped. Table-caption Up/Down now use the same check. Native
+  `navigateFlow` plans each move. There is still no gap cursor: Enter or
+  Shift+Enter on a selected atom adds a paragraph after or before it. See
+  `docs/RICH_FLOW_NAVIGATION.md`.
+
+- Add **version endpoints** to the opt-in reference document server
+  (`experiments/relay`, feature `server`): `GET /documents/v1/rooms/{room}/versions`
+  (Reader; frozen, `limit`-bounded pages over the room's immutable named-version
+  catalog), `GET …/versions/{id}` (Reader; that version's Document V2 snapshot)
+  and `POST …/versions/{id}/restore` (Editor; off unless the host sets
+  `"versions": { "restore": true }`). Restore is a new forward edit, never
+  a history rewrite: the service writer authors the native guarded restore plan as
+  one ordinary writer group admitted through `Room::admit`, so connected clients
+  converge through normal catch-up. The room log attributes the content to the
+  service principal. A `baseRevision` precondition refuses a restore over unseen
+  edits with `409 stale_revision`. For every well-formed request, callers without
+  the role get the same `403 permission_denied` whether or not a version exists.
+  Every authenticated restore attempt, including denials, is appended to the
+  append-only `ROOMS_DIR/version-audit.jsonl` with the real actor, room, version,
+  bounded from/to revisions, outcome and a timestamp from the clock injected
+  through the new `DocumentServer::open_with_clock`. See
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions).
+
+- Add an optional manifest **`layout`** (`withToolbarLayout(manifest, layout)`)
+  to the framework-neutral
+  `BreditorToolbar` (`@breditor/browser`): controls join labelled groups with a
+  priority, groups can start a new row, and `mode: "overflow"` moves the
+  lowest-priority groups into a keyboard-accessible **More** disclosure (a
+  `role="group"` overflow list, not an ARIA menu) when a
+  row does not fit (measured with `ResizeObserver`, chosen by the pure
+  `computeToolbarOverflow` exported from `@breditor/browser/advanced`), while
+  `mode: "wrap"` wraps at group boundaries. Roving focus keeps one tab stop
+  across rows and the overflow boundary and mirrors Left/Right under RTL.
+  Manifests without `layout` render exactly as before, and applications that
+  never call `withToolbarLayout` do not bundle the layout runtime (the reference
+  application stays within its gzip budget). `createToolbarManifest` now rejects
+  a `layout` field instead of silently dropping it. New exports:
+  `withToolbarLayout`, `MAX_TOOLBAR_LAYOUT_GROUPS`,
+  `MAX_TOOLBAR_LAYOUT_PRIORITY`, `ToolbarLayoutDeclaration`,
+  `ToolbarLayoutGroupDeclaration`, `ToolbarLayoutState`. See
+  [docs/TOOLBAR.md](docs/TOOLBAR.md#manifest-layout-groups-row-breaks-and-overflow).
+
+- **Select All** results are now a documented, tested contract
+  (docs/SELECT_ALL.md). Select All followed by Delete leaves exactly one empty
+  paragraph, typing or pasting leaves one paragraph with the new text, Bold
+  formats every text run and keeps atoms (a document with code refuses rather
+  than skipping it), and block layout reaches every text block. Full keyboard
+  ranges (Shift+Ctrl+Home or Shift+Ctrl+End) give identical results in both
+  directions. Each edit is one Undo step that restores the exact document and
+  selection. Local and shared Rust matrices and a Chromium/Firefox/WebKit spec
+  cover documents with nested lists, captioned tables, images, mentions,
+  footnotes, rules, page breaks and code.
+
+- **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
+  store a caption side: the caption is always the table's last child and the
+  table admits no presentation field, so every V4 caption stays below the rows
+  and there is no placement control. The V5 design (`breditor/caption-side`, a
+  command, a menu control and interchange) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#caption-placement). Interchange
+  changes for V4 owners:
+  - HTML import no longer reports `unsupported-style` for `caption-side: bottom`
+    on a `<table>` (it is inherited by the caption and matches Breditor's
+    layout); any other side on the table now reports it, as on the caption.
+  - DOCX import keeps a `Caption`-style paragraph directly after a table that has
+    no caption as that table's caption, instead of a separate paragraph, when it
+    ends its container or a paragraph with text follows it. A caption before a
+    table, or between two tables, still belongs to the next table; one followed by
+    an image, a page break or an empty paragraph stays a paragraph. Back-to-back
+    tables captioned below still give each caption to the next table.
+  - DOCX export keeps a captioned image's paragraph even when the image has no
+    bytes and no alternative text, so its caption is not read as the caption of
+    a table before it.
+
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
 - Shared `move_block` now enforces the list/task-item **lead-line rule** that the
   local `moveBlock` already enforces: a live move that would leave a list or task item
   without a leading paragraph or heading is refused with nothing published. Every
@@ -91,6 +193,26 @@ its durable formats and Wasm transport.
   only a plainly typed local trigger converts, and Backspace right after a
   conversion is ordinary editing, not an undo of the rule.
 
+- **Task items pasted from GitHub, Notion and Google Docs** (`@breditor/interchange`)
+  now become native task items with their checked state, nesting, text and
+  inline formatting. Recognized: GitHub's `task-list-item` checkbox inputs
+  (with drag handles and hovercard data on issue and mention links ignored),
+  Notion's `to-do-list` blocks (adjacent blocks join into one list, children
+  nest through `div.indented`) and its rendered page DOM (`notion-to_do-block`
+  with a checkbox; other Notion blocks convert as before, and a to-do keeps all
+  of its non-chrome content), Google Docs' `role="checkbox"` checklist items
+  with checkbox images or no list marker, and `☐`/`☑`/`☒` glyphs that stand in
+  for the marker of a `list-style-type: none` item. A `☐` in an ordinary
+  bulleted list, a form checkbox elsewhere in the text and ARIA checkboxes
+  outside list items or on ordinary bulleted items stay as they were. A strike
+  covering the whole leading paragraph of a checked Docs (box image), Notion or
+  glyph item is treated as checked-state presentation and dropped. No new notice
+  code: dates and mentions keep their text and report as they do elsewhere.
+  Markdown export of a task item whose first block needs HTML (styled
+  paragraphs, headings) now puts the checkbox inside that block, so it
+  re-imports into Breditor as the same task instead of an empty one (GitHub may
+  not render that HTML form as a task).
+  See [Task items from GitHub, Notion and Google Docs](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,

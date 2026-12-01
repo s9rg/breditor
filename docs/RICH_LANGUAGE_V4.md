@@ -1241,7 +1241,12 @@ facade `supportsTableCaptions()`. A V4 profile or owner without them is refused
   its first line and Left at its start return to the last row; Down from its last
   line and Right at its end continue after the table (native flow navigation);
   Up/Left at the start of the block right after the table reach the caption end.
-  Every other arrow key, and Shift-extended selections, stay native. Logical
+  "First/last line" is not measured: Up/Down let the native move run and are
+  routed only if the caret left its block or did not move (see "Arrow keys and
+  atoms" in [RICH_FLOW_NAVIGATION.md](RICH_FLOW_NAVIGATION.md)). A collapsed
+  range at a soft-wrap point reports the wrong line, so measuring it skipped
+  wrapped lines. Every other arrow key, and Shift-extended selections, stay
+  native. Logical
   flow navigation (`navigateFlow`, Alt+PageUp/PageDown) keeps the table one
   outer stop: from the caption start it selects the table, from the caption end it
   continues after the table, and it never stops in a caption from outside.
@@ -1288,6 +1293,12 @@ owners).
   flow.
 - **HTML import, V1–V3 owners:** unchanged: `<caption>` content becomes flow
   before the table with one `block-structure` notice.
+- **Placement:** V4 stores no caption side and shows every caption below the
+  rows. `caption-side: bottom` on the caption or the table is exact; any other
+  declared side reports `unsupported-style`. DOCX import takes a `Caption`
+  paragraph before a table, or directly after one without a caption when only text or nothing follows. See
+  [RICH_TABLES.md](RICH_TABLES.md#caption-placement) for the full mapping and
+  the V5 design.
 - **HTML export:** `<table><caption><p style="white-space:pre-wrap">…</p></caption><colgroup>…`;
   V4 HTML round trips exactly. A hidden captioned table exports its caption as a
   paragraph (`table-geometry`).

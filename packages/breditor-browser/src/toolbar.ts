@@ -2,10 +2,16 @@ import {
   createToolbarManifest,
   isOwnedToolbarManifest,
   snapshotToolbarCommandDeclaration,
+  toolbarLayoutFactory,
   type ToolbarCommandDeclaration,
   type ToolbarControlDeclaration,
   type ToolbarManifest,
 } from "./toolbar_manifest.js";
+import type {
+  ToolbarLayoutController,
+  ToolbarLayoutFactory,
+  ToolbarLayoutState,
+} from "./toolbar_layout_view.js";
 import {
   browserCommandJsonIsAdmissible,
   preserveSelectionSync,
@@ -471,6 +477,7 @@ export class BreditorToolbar {
   readonly #subscribers: ToolbarSubscriberSlot[] = [];
   #unsubscribe: (() => void) | undefined;
   #activeIndex = 0;
+  #layout: ToolbarLayoutController | undefined;
   #formDispatching = false;
   #state: BreditorToolbarState = "live";
 
@@ -545,7 +552,24 @@ export class BreditorToolbar {
         throw new TypeError("toolbar host changed during construction");
       }
       nativeAppendChild(host, element);
+      const layout = toolbarLayoutFactory(this.#manifest) as
+        | ToolbarLayoutFactory
+        | undefined;
+      this.#layout = layout?.(
+        {
+          ownerDocument: this.#ownerDocument,
+          host,
+          root: element,
+          records: this.#buttons,
+          forms: this.#forms,
+          live: () => this.#state === "live",
+          guard: (callback) => this.#guardEvent(callback),
+          fault: () => this.#fault(),
+        },
+        this.#manifest,
+      );
       this.#installButtons();
+      this.#layout?.install();
       const unsubscribe = Reflect.apply(subscribe, stateStore, [
         this.#refreshFromStore,
       ]);
@@ -558,6 +582,7 @@ export class BreditorToolbar {
         if (this.#state === "live" && !this.validateCanonicalDom()) {
           throw new TypeError("toolbar host changed during construction");
         }
+        this.#layout?.start();
       } else {
         this.#releaseSubscription();
       }
@@ -587,6 +612,11 @@ export class BreditorToolbar {
     return this.#manifest;
   }
 
+  /** Arrangement of a manifest layout by group id; `undefined` without one. */
+  get layoutState(): ToolbarLayoutState | undefined {
+    return this.#layout?.state();
+  }
+
   /** Current lifecycle; callback contract violations fail the toolbar closed. */
   get state(): BreditorToolbarState {
     return this.#state;
@@ -614,34 +644,41 @@ export class BreditorToolbar {
           this.#baselineChildren.length + 1 + this.#forms.length &&
         nodeSequenceHasPrefix(hostChildren, this.#baselineChildren) &&
         hostChildren[this.#baselineChildren.length] === this.#element &&
-        rootAttributeNames.length === 4 &&
+        rootAttributeNames.length === (this.#layout ? 5 : 4) &&
         nativeHasAttribute(this.#element, "data-breditor-toolbar-root") &&
         nativeGetAttribute(this.#element, "data-breditor-toolbar-root") === "" &&
         nativeGetAttribute(this.#element, "role") === "toolbar" &&
         nativeGetAttribute(this.#element, "aria-label") === this.#manifest.label &&
         nativeGetAttribute(this.#element, "aria-orientation") === "horizontal" &&
-        rootChildren.length === this.#buttons.length &&
-        this.#buttons.every(
-          (record, index) =>
-            rootChildren[index] === record.button &&
-            isCanonicalToolbarButton(
-              record,
-              this.#element,
-              this.#ownerDocument,
-              index,
-              this.#activeIndex,
-            ),
+        (this.#layout?.valid(rootChildren) ??
+          (rootChildren.length === this.#buttons.length &&
+            this.#buttons.every(
+              (record, index) => rootChildren[index] === record.button,
+            ))) &&
+        this.#buttons.every((record, index) =>
+          isCanonicalToolbarButton(
+            record,
+            this.#parent(index),
+            this.#ownerDocument,
+            this.#layout?.tabStop(index) ?? index === this.#activeIndex,
+          ),
         ) &&
         this.#forms.every(
           (form, index) =>
             hostChildren[this.#baselineChildren.length + index + 1] ===
               form.panel &&
-            form.validateCanonicalDom(this.#element),
+            form.validateCanonicalDom(
+              this.#parent(this.#buttons.findIndex((r) => r.form === form)),
+            ),
         )
       );
     } catch {
       return false;
     }
+  }
+
+  #parent(index: number): HTMLElement {
+    return this.#layout?.parent(index) ?? this.#element;
   }
 
   /**
@@ -769,7 +806,7 @@ export class BreditorToolbar {
       nativeAddEventListener(button, "focus", onFocus);
       nativeAddEventListener(button, "keydown", onKeyDown);
       nativeAddEventListener(button, "click", onClick);
-      nativeAppendChild(this.#element, button);
+      nativeAppendChild(this.#parent(index), button);
       if (declaration.kind === "inlineFormatForm") {
         const form = new BreditorToolbarInlineFormatForm(
           this.#ownerDocument,
@@ -925,6 +962,12 @@ export class BreditorToolbar {
     ) {
       return;
     }
+    if (this.#layout) {
+      if (this.#layout.key(index, key.key) && !preventDomEventDefault(event).ok) {
+        this.#fault();
+      }
+      return;
+    }
     let next: number | undefined;
     switch (key.key) {
       case "ArrowRight":
@@ -953,6 +996,10 @@ export class BreditorToolbar {
 
   #setActiveIndex(index: number, focus: boolean): void {
     if (index < 0 || index >= this.#buttons.length) return;
+    if (this.#layout) {
+      this.#layout.activate(index, focus && this.#state === "live");
+      return;
+    }
     this.#activeIndex = index;
     for (let candidate = 0; candidate < this.#buttons.length; candidate += 1) {
       const button = this.#buttons[candidate]?.button;
@@ -996,9 +1043,10 @@ export class BreditorToolbar {
       this.#fault();
       return;
     }
+    const index = this.#buttons.indexOf(record);
     if (
       this.#state !== "live" ||
-      !isMountedToolbarButton(record.button, this.#element)
+      !isMountedToolbarButton(record.button, this.#parent(index))
     ) {
       return;
     }
@@ -1033,8 +1081,11 @@ export class BreditorToolbar {
         this.#fault();
         return;
       }
+      if (this.#state === "live" && this.#layout?.afterRun(index, restoreToolbarFocus)) {
+        return;
+      }
       if (restoreToolbarFocus && this.#state === "live") {
-        if (!isMountedToolbarButton(record.button, this.#element)) {
+        if (!isMountedToolbarButton(record.button, this.#parent(index))) {
           this.#fault();
           return;
         }
@@ -1124,6 +1175,7 @@ export class BreditorToolbar {
     if (this.#state !== "live") return;
     this.#state = "faulted";
     this.#releaseSubscription();
+    this.#layout?.dispose();
     for (const record of this.#buttons) {
       record.enabled = false;
       if (record.form !== undefined) {
@@ -1151,6 +1203,7 @@ export class BreditorToolbar {
   }
 
   #disposeInstalledDom(): void {
+    this.#layout?.dispose();
     for (const form of this.#forms) bestEffort(() => form.dispose());
     this.#forms.splice(0, this.#forms.length);
     for (const record of this.#buttons) {
@@ -1212,8 +1265,7 @@ function isCanonicalToolbarButton(
   record: ButtonRecord,
   toolbarRoot: HTMLElement,
   ownerDocument: Document,
-  index: number,
-  activeIndex: number,
+  tabStop: boolean,
 ): boolean {
   const { button, declaration } = record;
   const facts = nativeHtmlHostFacts(button);
@@ -1245,8 +1297,7 @@ function isCanonicalToolbarButton(
     nativeGetAttribute(button, "aria-label") === declaration.label &&
     nativeGetAttribute(button, "aria-disabled") ===
       (record.enabled ? "false" : "true") &&
-    nativeGetAttribute(button, "tabindex") ===
-      (index === activeIndex ? "0" : "-1") &&
+    nativeGetAttribute(button, "tabindex") === (tabStop ? "0" : "-1") &&
     nativeGetAttribute(button, "data-breditor-state-id") ===
       declaration.stateId &&
     (record.keyShortcuts === undefined

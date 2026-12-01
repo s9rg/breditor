@@ -7,6 +7,7 @@
 //! transactions, writer leases, WebSocket protocol and asset store.
 // Handlers short-circuit with an already-rendered HTTP response; boxing it buys nothing here.
 #![allow(clippy::result_large_err)]
+mod audit;
 mod config;
 mod injection;
 mod outbox;
@@ -62,6 +63,17 @@ struct Inner {
     traffic: DocumentTrafficBudget,
     raster_worker: Option<Arc<Worker>>,
     record_admissions: bool,
+    audit: audit::AuditLog,
+    clock: DocumentServerClock,
+}
+
+/// Host-supplied wall clock in Unix milliseconds, injected so audit timestamps are deterministic
+/// under test and never read implicitly by request handling.
+pub type DocumentServerClock = Arc<dyn Fn() -> u64 + Send + Sync>;
+fn system_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// Opt-in authenticated document server over a host-owned directory of room logs.
@@ -121,7 +133,19 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
-        Self::open_rooms(directory, authentication, config, false, None)
+        Self::open_with_clock(directory, authentication, config, Arc::new(system_millis))
+    }
+
+    /// [`Self::open`] with an injected clock (Unix milliseconds) for version-restore audit records.
+    /// # Errors
+    /// As [`Self::open`].
+    pub fn open_with_clock(
+        directory: &FsPath,
+        authentication: Authentication,
+        config: DocumentServerConfiguration,
+        clock: DocumentServerClock,
+    ) -> Result<Self> {
+        Self::open_rooms(directory, authentication, config, false, None, clock)
     }
 
     /// Open the document server and record duplicate raster admissions in every room from startup.
@@ -133,7 +157,7 @@ impl DocumentServer {
         authentication: Authentication,
         config: DocumentServerConfiguration,
     ) -> Result<Self> {
-        Self::open_rooms(directory, authentication, config, true, None)
+        Self::open_rooms(directory, authentication, config, true, None, Arc::new(system_millis))
     }
 
     /// Supervise raster uploads for existing and newly created rooms in one-shot processes.
@@ -151,8 +175,14 @@ impl DocumentServer {
         let worker = Arc::new(Worker::new(executable)?);
         let monitor = worker.monitor();
         let capacity = config.limits.concurrent_asset_transfers;
-        let server =
-            Self::open_rooms(directory, authentication, config, record_admissions, Some(worker))?;
+        let server = Self::open_rooms(
+            directory,
+            authentication,
+            config,
+            record_admissions,
+            Some(worker),
+            Arc::new(system_millis),
+        )?;
         let monitor =
             monitor.with_transfer_slots(server.inner.traffic.asset_transfers.clone(), capacity);
         Ok((server, monitor))
@@ -164,6 +194,7 @@ impl DocumentServer {
         config: DocumentServerConfiguration,
         record_admissions: bool,
         raster_worker: Option<Arc<Worker>>,
+        clock: DocumentServerClock,
     ) -> Result<Self> {
         tokio::runtime::Handle::try_current()
             .map_err(|_| Error::Contract("document server requires a Tokio runtime"))?;
@@ -186,6 +217,8 @@ impl DocumentServer {
                         config.limits.concurrent_asset_transfers as usize,
                     )),
                 },
+                audit: audit::AuditLog::new(directory),
+                clock,
                 config,
                 raster_worker,
                 rooms: RwLock::new(BTreeMap::new()),
@@ -308,6 +341,12 @@ impl DocumentServer {
             .route("/documents/v1/rooms/{room}/threads", get(threads))
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
+            .route("/documents/v1/rooms/{room}/versions", get(versions::list))
+            .route("/documents/v1/rooms/{room}/versions/{version}", get(versions::get))
+            .route(
+                "/documents/v1/rooms/{room}/versions/{version}/restore",
+                axum::routing::post(versions::restore),
+            )
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
@@ -428,6 +467,8 @@ macro_rules! ran {
         }
     };
 }
+// Declared after the handler macros so the version handlers can use them.
+mod versions;
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
     let (principal, permit) = admitted!(server, headers);
