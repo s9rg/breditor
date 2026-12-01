@@ -202,7 +202,10 @@ A separate block (`ui_locale_emoji.ts`, translated in all shipped catalogs):
   check that a composed `:smile:` or a composed closing `:` stays literal,
   locally and on two shared writers. They also check that a peer's `:smile:`
   never converts at the receiver, and that one Undo restores the literal
-  shortcode.
+  shortcode. Their menu rows check that a composed `:smi` never opens the menu,
+  that Enter and Tab accept with one Undo back to `:smi`, that a peer's `:smi`
+  never opens the receiver's menu, and the remote race: a peer edit in another
+  block keeps the open menu, one before the trigger closes it.
 - Not yet run: an OS input method or dead-key input, screen readers and native
   emoji panels. The OS emoji picker inserts through ordinary input and is
   unaffected.
