@@ -2136,6 +2136,13 @@ against proposed merges to `main`. It uses the pinned Node toolchain and
 requires no package installation or native build. The manual candidate
 workflow below runs the actual release qualification.
 
+The [PR checks](../.github/workflows/pr-checks.yml) run in parallel with it.
+They cover the interchange, rich-content, browser and editor `vitest` suites,
+with the editor suite running against a freshly built rich Wasm runtime. They
+also run the `check:size` gate and `--locked` resolution of all four Cargo
+workspaces. [Contributing](../CONTRIBUTING.md#pull-request-ci) lists what each
+job builds and what PR CI leaves to this manual qualification.
+
 The manual workflow in
 [GitHub Actions](../.github/workflows/candidate-qualification.yml) defaults to the
 full profile and offers the functional profile explicitly. It has read-only
