@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix editing aids picking the light palette on dark themes whose background
+  is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
+  `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every
+  computed CSS color form, with a canvas fallback for the rest. The light/dark
+  scheme is also re-evaluated when a surface ancestor's attributes change (a
+  theme class or inline style) and when `prefers-color-scheme` changes, instead
+  of only on the next unrelated repaint. See [Editing aids](docs/EDITING_AIDS.md).
+
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
   (for example Enter in a quoted paragraph, a list or task split, or a rule

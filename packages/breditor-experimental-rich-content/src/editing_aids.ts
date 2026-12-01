@@ -85,18 +85,106 @@ export function richInvisibleKindAt(text:string,index:number):RichInvisibleKind|
  if(kind==="zeroWidth"&&text[index]==="\u200d"&&emojiJoinerBase.test(text.slice(Math.max(0,index-2),index)))return undefined;
  return kind;
 }
-/** Relative luminance (WCAG 2) of a computed `rgb()`/`rgba()` color, or undefined when transparent or unparsable. */
+const srgbChannel=(c:number):number=>{const v=Math.abs(c),sign=c<0?-1:1;return sign*(v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);};
+const clamp01=(value:number):number=>Math.min(1,Math.max(0,value));
+/** WCAG luminance of linear-light sRGB channels (out-of-gamut channels are clamped). */
+const linearSrgbLuminance=(r:number,g:number,b:number):number=>0.2126*clamp01(r)+0.7152*clamp01(g)+0.0722*clamp01(b);
+/** Linear-light sRGB of an OKLab color (Björn Ottosson's reference matrices). */
+const oklabLuminance=(l:number,a:number,b:number):number=>{
+ const l_=(l+0.3963377774*a+0.2158037573*b)**3,m_=(l-0.1055613458*a-0.0638541728*b)**3,s_=(l-0.0894841775*a-1.2914855480*b)**3;
+ return linearSrgbLuminance(4.0767416621*l_-3.3077115913*m_+0.2309699292*s_,-1.2684380046*l_+2.6097574011*m_-0.3413193965*s_,-0.0041960863*l_-0.7034186147*m_+1.7076147010*s_);
+};
+/** CIE Y from CIE L* (the a*, b* axes carry no luminance). */
+const labLuminance=(l:number):number=>{const fy=(l+16)/116;return clamp01(fy**3>216/24389?fy**3:l/(24389/27));};
+/** Linear transfer and the Y row of each predefined `color()` space's RGB-to-XYZ matrix. */
+const predefinedSpaces:Readonly<Record<string,{transfer:(c:number)=>number;y:readonly [number,number,number]}>>={
+ "srgb":{transfer:srgbChannel,y:[0.2126,0.7152,0.0722]},
+ "srgb-linear":{transfer:c=>c,y:[0.2126,0.7152,0.0722]},
+ "display-p3":{transfer:srgbChannel,y:[0.2289746,0.6917385,0.0792869]},
+ "a98-rgb":{transfer:c=>Math.sign(c)*Math.abs(c)**(563/256),y:[0.2973769,0.6273491,0.0752741]},
+ "prophoto-rgb":{transfer:c=>{const v=Math.abs(c);return Math.sign(c)*(v<=16/512?v/16:v**1.8);},y:[0.2880711,0.7118741,0.0000857]},
+ "rec2020":{transfer:c=>{const v=Math.abs(c),alpha=1.09929682680944,beta=0.018053968510807;return Math.sign(c)*(v<beta*4.5?v/4.5:((v+alpha-1)/alpha)**(1/0.45));},y:[0.2627002,0.6779981,0.0593017]},
+};
+/**
+ * Relative luminance (WCAG 2) of a computed CSS color: `rgb()`/`rgba()`, `hsl()`, `hwb()`, `lab()`, `lch()`,
+ * `oklab()`, `oklch()` and `color()` in every predefined space (what browsers report for Tailwind v4 and other
+ * modern themes, and for a resolved `color-mix()`). Undefined when the color is less than half opaque, or not
+ * one of these forms (an unresolved `color-mix()`, a system color).
+ */
 export function richColorLuminance(color:string):number|undefined{
- const match=/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(color.trim());if(!match)return undefined;
- const alpha=match[4]===undefined?1:match[4].endsWith("%")?Number.parseFloat(match[4])/100:Number(match[4]);if(!(alpha>=0.5))return undefined;
- const channel=(value:string)=>{const c=Math.min(255,Number(value))/255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4;};
- return 0.2126*channel(match[1]!)+0.7152*channel(match[2]!)+0.0722*channel(match[3]!);
+ const match=/^([a-z0-9-]+)\(\s*(.*?)\s*\)$/i.exec(color.trim());if(!match)return undefined;
+ const name=match[1]!.toLowerCase();let body=match[2]!;
+ let space:string|undefined;
+ if(name==="color"){const head=/^([a-z0-9-]+)\s+(.*)$/i.exec(body);if(!head)return undefined;space=head[1]!.toLowerCase();body=head[2]!;}
+ // Legacy comma syntax and modern space syntax with an optional `/ alpha`.
+ const [channelText,alphaText,extra]=body.includes("/")?body.split("/"):body.split(",").length===4?[body.split(",").slice(0,3).join(" "),body.split(",")[3]]:[body];
+ if(extra!==undefined)return undefined;
+ const parts=channelText!.split(/[\s,]+/).filter(Boolean);if(parts.length!==3)return undefined;
+ const number=(text:string,percent:number):number|undefined=>{
+  if(text==="none")return 0;
+  const unit=/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(%|deg|rad|grad|turn)?$/i.exec(text);if(!unit)return undefined;
+  const value=Number(unit[1]);if(!Number.isFinite(value))return undefined;
+  switch(unit[2]?.toLowerCase()){case "%":return value/100*percent;case "rad":return value*180/Math.PI;case "grad":return value*0.9;case "turn":return value*360;default:return value;}
+ };
+ const alpha=alphaText===undefined?1:number(alphaText.trim(),1);if(alpha===undefined||!(alpha>=0.5))return undefined;
+ const hue=(text:string)=>number(text,0);
+ if(name==="rgb"||name==="rgba"){
+  const c=parts.map(part=>number(part,255));if(c.some(v=>v===undefined))return undefined;
+  const [r,g,b]=c as number[];return linearSrgbLuminance(srgbChannel(Math.min(255,r!)/255),srgbChannel(Math.min(255,g!)/255),srgbChannel(Math.min(255,b!)/255));
+ }
+ if(name==="hsl"||name==="hsla"||name==="hwb"){
+  const h=hue(parts[0]!),x=number(parts[1]!,1),y=number(parts[2]!,1);if(h===undefined||x===undefined||y===undefined)return undefined;
+  // Unitless saturation/lightness in the modern syntax are percentages.
+  const p1=parts[1]!.endsWith("%")?x:x/100,p2=parts[2]!.endsWith("%")?y:y/100;
+  const hslRgb=(hh:number,sat:number,light:number):[number,number,number]=>{const f=(n:number)=>{const k=(n+hh/30)%12,a=sat*Math.min(light,1-light);return light-a*Math.max(-1,Math.min(k-3,9-k,1));};return [f(0),f(8),f(4)];};
+  const wrapped=((h%360)+360)%360;let rgb:[number,number,number];
+  if(name==="hwb"){const sum=p1+p2;if(sum>=1)rgb=[p1/sum,p1/sum,p1/sum];else{const base=hslRgb(wrapped,1,0.5);rgb=base.map(v=>v*(1-p1-p2)+p1) as [number,number,number];}}
+  else rgb=hslRgb(wrapped,clamp01(p1),clamp01(p2));
+  return linearSrgbLuminance(srgbChannel(rgb[0]),srgbChannel(rgb[1]),srgbChannel(rgb[2]));
+ }
+ if(name==="lab"||name==="lch"){const l=number(parts[0]!,100);return l===undefined?undefined:labLuminance(Math.max(0,l));}
+ if(name==="oklab"||name==="oklch"){
+  const l=number(parts[0]!,1);if(l===undefined)return undefined;
+  if(name==="oklab"){const a=number(parts[1]!,0.4),b=number(parts[2]!,0.4);return a===undefined||b===undefined?undefined:oklabLuminance(l,a,b);}
+  const c=number(parts[1]!,0.4),h=hue(parts[2]!);if(c===undefined||h===undefined)return undefined;
+  return oklabLuminance(l,c*Math.cos(h*Math.PI/180),c*Math.sin(h*Math.PI/180));
+ }
+ if(space!==undefined){
+  const c=parts.map(part=>number(part,1));if(c.some(v=>v===undefined))return undefined;
+  if(space==="xyz"||space==="xyz-d65"||space==="xyz-d50")return clamp01(c[1]!);
+  const known=predefinedSpaces[space];if(!known)return undefined;
+  const [r,g,b]=(c as number[]).map(known.transfer) as [number,number,number];
+  return clamp01(known.y[0]*clamp01(r)+known.y[1]*clamp01(g)+known.y[2]*clamp01(b));
+ }
+ return undefined;
+}
+const canvasLuminance=new Map<string,number|null>();
+/** A color the parser does not know (an unresolved `color-mix()`, a system color), resolved by a 2D canvas. */
+function resolvedLuminance(document:Document,color:string):number|undefined{
+ const known=richColorLuminance(color);if(known!==undefined||!color.includes("(")||/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i.test(color.trim()))return known;
+ if(!canvasLuminance.has(color)){
+  let value:number|null=null;
+  try{
+   const context=document.createElement("canvas").getContext("2d",{willReadFrequently:true}) as CanvasRenderingContext2D|null;
+   if(context){
+    context.fillStyle="#010203";context.fillStyle=color;
+    // An unparsable color leaves the sentinel in place.
+    if(String(context.fillStyle)!=="#010203"||color.trim().toLowerCase()==="#010203"){
+     context.clearRect(0,0,1,1);context.fillRect(0,0,1,1);const [r,g,b,a]=context.getImageData(0,0,1,1).data;
+     value=richColorLuminance(`rgb(${r} ${g} ${b} / ${(a??0)/255})`)??null;
+    }
+   }
+  }catch{/* No canvas: treat as unknown. */}
+  if(canvasLuminance.size>=256)canvasLuminance.clear();
+  canvasLuminance.set(color,value);
+ }
+ return canvasLuminance.get(color)??undefined;
 }
 /** `dark` when the first mostly opaque background behind `element` is dark, else `light` (the default canvas). */
 export function richEditingAidsScheme(element:Element):"light"|"dark"{
  const view=element.ownerDocument.defaultView;if(!view)return "light";
  for(let node:Element|null=element;node;node=node.parentElement){
-  const luminance=richColorLuminance(view.getComputedStyle(node).backgroundColor);
+  const luminance=resolvedLuminance(element.ownerDocument,view.getComputedStyle(node).backgroundColor);
   if(luminance!==undefined)return luminance<0.18?"dark":"light";
  }
  // Every background is transparent: the canvas is dark only under a dark `color-scheme` on the root element.
@@ -260,6 +348,13 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   if(settings.focus)updateFocus();refresh();minimap?.refresh();
  }):undefined;
  mutation?.observe(surface,{childList:true,subtree:true,characterData:true,attributes:true});
+ // A host theme switch (a class, attribute or inline style on an ancestor, or the OS color scheme) repaints with
+ // the matching palette. Ancestors are observed without their subtrees, so ordinary page changes stay quiet.
+ const theme=realm.MutationObserver?new realm.MutationObserver(()=>refresh()):undefined;
+ const observeAncestors=():void=>{theme?.disconnect();for(let node:Element|null=surface.parentElement;node;node=node.parentElement)theme?.observe(node,{attributes:true});};
+ observeAncestors();
+ const schemeQuery=window.matchMedia?.("(prefers-color-scheme: dark)");
+ schemeQuery?.addEventListener?.("change",()=>refresh(),{signal});
  window.addEventListener("scroll",()=>{refresh();minimap?.track();},{signal,capture:true,passive:true});window.addEventListener("resize",()=>{refresh();minimap?.refresh();},{signal});
  document.addEventListener("fullscreenchange",()=>{place();refresh();minimap?.refresh();},{signal});
  document.addEventListener("selectionchange",()=>{if(settings.focus)updateFocus();},{signal});
@@ -289,9 +384,9 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   setMinimap(on){live();bool(on,"minimap",false);if(!minimap)throw Error("No minimap container was given");if(minimap.visible===on)return;minimap.setVisible(on);notify();},
   toggleMinimap(){aids.setMinimap(!minimap?.visible);return !!minimap?.visible;},
   subscribe(listener){live();if(typeof listener!=="function")throw new TypeError("Expected a listener function");listeners.add(listener);return ()=>{listeners.delete(listener);};},
-  refresh:()=>{refresh();minimap?.refresh();},uiLocale:()=>ui,
+  refresh:()=>{observeAncestors();refresh();minimap?.refresh();},uiLocale:()=>ui,
   dispose(){
-   if(closed)return;closed=true;abort.abort();for(const release of releaseShortcuts)release();minimap?.dispose();resize?.disconnect();mutation?.disconnect();if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
+   if(closed)return;closed=true;abort.abort();for(const release of releaseShortcuts)release();minimap?.dispose();resize?.disconnect();mutation?.disconnect();theme?.disconnect();if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
    focused?.removeAttribute(richFocusedBlockAttribute);focused=undefined;overlay.remove();style?.remove();mounted.delete(surface);
    for(const listener of [...listeners])try{listener();}catch{/* Retirement notification only. */}
    listeners.clear();
