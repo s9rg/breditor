@@ -65,6 +65,50 @@ for(const editor of editors){
  });
 }
 
+test("installed Arabic shared editor shell keeps RTL keyboard navigation and restores editing focus",async({page})=>{
+ const surface=await openEditor(page,{
+  path:"/shared-structural.html?shell=ar",
+  host:"#a",
+  label:"محرر النص المنسق المشترك",
+  toolbar:"أدوات النص المنسق المشترك",
+ });
+ const menubar=page.locator("#a").getByRole("menubar");
+ await expect(menubar).toHaveCSS("direction","rtl");
+ await expect(menubar).toHaveAttribute("lang","ar");
+ const edit=menubar.getByRole("menuitem",{name:"تحرير",exact:true});
+ const insert=menubar.getByRole("menuitem",{name:"إدراج",exact:true});
+ const editorState=()=>page.evaluate(()=>{
+  const {documentJson,selection,undoDepth,redoDepth}=window.sharedV2.a.view();
+  return {documentJson,selection,undoDepth,redoDepth};
+ });
+
+ await surface.focus();
+ const before=await editorState();
+ await page.keyboard.press("Alt+F9");
+ await expect(edit).toBeFocused();
+ await page.keyboard.press("ArrowLeft");
+ await expect(insert).toBeFocused();
+ await page.keyboard.press("ArrowRight");
+ await expect(edit).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(surface).toBeFocused();
+
+ await page.keyboard.press("Alt+Digit0");
+ const help=page.getByRole("dialog",{name:"اختصارات لوحة المفاتيح",exact:true});
+ await expect(help).toBeVisible();
+ await expect(help).toHaveAttribute("aria-modal","true");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Tab");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Shift+Tab");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Escape");
+ await expect(help).toBeHidden();
+ await expect(surface).toBeFocused();
+ expect(await editorState()).toEqual(before);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
+
 test.describe("phone-width touch targets",()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844}});
  for(const editor of editors){
