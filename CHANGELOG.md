@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The input-rule matrix now probes receive time on two writers: receiving a
+  peer's marker (literal or converted) must leave the sender's document and
+  create no receiver edit, Undo step or pending format. The browser matrix adds
+  autolink on Enter and `:` emoji menu rows (accept with Enter and Tab, a
+  composed query, a peer's query, and a peer edit while the menu is open). See
+  [Rich input rules](docs/RICH_INPUT_RULES.md#rule-matrix-composition-remote-edits-and-undo).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

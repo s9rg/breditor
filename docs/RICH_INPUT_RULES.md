@@ -517,15 +517,31 @@ puts the markers back. Undo is the only way back to the literal text.
   checks that:
   - A peer's literal marker arrives literal, cannot be undone by the receiver
     and is not converted by the receiver's next key.
+  - Receipt itself is probed (receive-time recognition): with the receiver's
+    caret where the peer types, receiving leaves exactly the sender's
+    document, no receiver Undo/Redo step or pending formats, and no edits of
+    the receiver's own (the sender's causal updates are byte-identical after
+    it receives the receiver's frame back). This holds for a peer's literal
+    marker and for a peer's own conversion.
   - A peer's own conversion arrives as edits the receiver cannot undo.
   - One local Undo restores the literal for both writers.
 - Browser, with real IME composition through Chromium CDP
   (`Input.imeSetComposition` + `Input.insertText`):
   - `experiments/rich-browser/input-rules-ime.spec.mjs` (local) and
     `experiments/shared-browser/input-rules-ime.spec.mjs` (two writers) cover
-    `markdown-v1`, `autolink-v1`, every `typography-v1` rule (including
-    `misc`) and `emoji-shortcode-v1`. The cases are in
-    `experiments/rich-browser/input-rule-matrix.mjs`.
+    `markdown-v1`, `autolink-v1` (on a space and on Enter), every
+    `typography-v1` rule (including `misc`) and `emoji-shortcode-v1`. The
+    cases are in `experiments/rich-browser/input-rule-matrix.mjs`. Rows marked
+    `split` (autolink on Enter) compare documents with the new block's
+    allocated id replaced, since every writer allocates its own; the peer's
+    literal form is the text plus an ordinary block split.
+  - The `:` emoji menu has its own rows (`emojiMenuCases`, accept with Enter
+    and with Tab): a composed query never opens the menu, a typed one does, the
+    accept is one Undo step back to the typed query, a peer's typed query never
+    opens the receiver's menu, and in the remote race a peer edit in another
+    block keeps the open menu (the accept lands at the trigger) while one
+    before the trigger closes it (`trigger-invalidated`) and the key then
+    converts nothing.
   - Each spec checks its table against the browser registries
     (`TYPOGRAPHY_RULE_GROUPS`, the rule ids and `richEmojiShortcodeRuleId`) and
     against every native label in `input-rule-matrix-labels.json`, so a new
@@ -538,8 +554,10 @@ puts the markers back. Undo is the only way back to the literal text.
   - Backspace after a conversion is checked as ordinary editing.
 
 Limits: the IME is Chromium's CDP emulation, not an OS input method. WebKit and
-Firefox are not part of this matrix, and Enter (code exit) has no composed
-form. The specs need `packages/breditor-editor/dist/emoji_data.js` (a `tsc`
+Firefox are not part of this matrix, and Enter (code exit, autolink) has no
+composed form. The native matrices do not cover autolink on Enter (it is a
+separate split-and-link call, not the typing call they drive); its native
+contracts are the autolink tests. The specs need `packages/breditor-editor/dist/emoji_data.js` (a `tsc`
 build of `@breditor/editor`).
 
 ## Planning and admission
