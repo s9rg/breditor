@@ -11,7 +11,7 @@ const root=resolve(new URL('../',import.meta.url).pathname);
 const {sourceEvidence,saveEvidence}=await import(pathToFileURL(join(root,'scripts/candidate-release/evidence.mjs')));
 const {searchConsumerLock,verifySearchConsumerRegistry}=await import(pathToFileURL(join(root,'scripts/search-consumer-lock.mjs')));
 if(process.argv.length!==2)throw Error('Run all metadata continuation cases without filters');
-const expectedCases=64;
+const expectedCases=67;
 const tests=['scripts/lineage-payload-storage.test.mjs','scripts/independent-operation-lineage.test.mjs','scripts/restored-graph-roundtrip.test.mjs','scripts/restored-graph-identity.test.mjs','scripts/restored-graph-assets.test.mjs','scripts/restored-graph-recovery.test.mjs','scripts/restored-graph-lifetime.test.mjs','scripts/restored-graph-contracts.test.mjs'];
 const source=sourceEvidence(root),directory=fs.mkdtempSync(join(fs.realpathSync(tmpdir()),'breditor-lineage-payload-installed-')),archives=join(directory,'archives'),consumer=join(directory,'consumer'),sha=data=>createHash('sha256').update(data).digest('hex');fs.mkdirSync(archives);fs.mkdirSync(consumer);
 const folders=['breditor-browser','breditor-experimental-rich-content','breditor-collaboration'],mapping=new Map(folders.map(name=>[name,JSON.parse(fs.readFileSync(join(root,'packages',name,'package.json'))).name]));

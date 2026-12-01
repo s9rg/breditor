@@ -13,7 +13,12 @@ export async function ownedLineagePayload(input:Blob,sha256:string,check:()=>voi
  check();if(!(input instanceof Blob)||input.size>MAX_INDEPENDENT_DELIVERY_PARTICIPANT_BYTES)throw independentDeliveryParticipantFailure('independent_delivery_participant_budget');
  const file=new Blob([input],{type:input.type});if(file.size!==input.size)throw integrityFailure();const chunks:Blob[]=[];
  for(let offset=0;offset<file.size;offset+=LINEAGE_PAYLOAD_COPY_CHUNK_BYTES){
-  check();const expected=Math.min(LINEAGE_PAYLOAD_COPY_CHUNK_BYTES,file.size-offset),bytes=await arrayBuffer.call(slice.call(file,offset,offset+expected)),observed=bytes.byteLength;check();
+  check();
+  const expected=Math.min(LINEAGE_PAYLOAD_COPY_CHUNK_BYTES,file.size-offset);
+  // A small lineage payload can already be a slice of a larger archive.
+  const selected=offset===0&&expected===file.size?file:slice.call(file,offset,offset+expected);
+  const bytes=await arrayBuffer.call(selected),observed=bytes.byteLength;
+  check();
   if(observed!==expected||bytes.byteLength!==expected)throw lineagePayloadReadFailure(integrityFailure,file.size,offset,expected,observed,bytes.byteLength);chunks.push(new Blob([bytes]));
  }
  const owned=new Blob(chunks,{type:file.type});check();if(owned.size!==file.size||await independentDeliveryParticipantDigest(owned)!==sha256)throw integrityFailure();check();return owned;
