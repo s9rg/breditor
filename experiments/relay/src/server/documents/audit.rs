@@ -171,6 +171,29 @@ impl AuditLog {
         }
         Ok(())
     }
+    /// Move the current log to `destination` (same file system, must not exist) under the append
+    /// lock, so no record is lost or split between files; the next append starts a new log.
+    /// `Ok(false)` when there is no log yet.
+    /// # Errors
+    /// An existing destination, a cross-device destination, or storage failures; the log then
+    /// stays in place and appends continue into it.
+    pub(super) fn rotate(&self, destination: &Path) -> Result<bool> {
+        let mut file = self.file.lock().map_err(|_| Error::NeedsRecovery)?;
+        if !self.path.try_exists()? {
+            return Ok(false);
+        }
+        // A hard link never replaces an existing file; the original name is removed only after
+        // the archive name durably exists.
+        fs::hard_link(&self.path, destination)?;
+        *file = None;
+        fs::remove_file(&self.path)?;
+        for directory in [destination.parent(), self.path.parent()].into_iter().flatten() {
+            let directory =
+                if directory.as_os_str().is_empty() { Path::new(".") } else { directory };
+            fs::File::open(directory)?.sync_all()?;
+        }
+        Ok(true)
+    }
 }
 
 /// Parse an audit log's complete lines, skipping an unterminated (torn) final line.
@@ -242,6 +265,33 @@ mod tests {
         fs::write(&path, b"{\"torn")?;
         AuditLog::new(&directory).append(&second)?;
         assert_eq!(read(&fs::read(&path)?)?, vec![second]);
+        let _ = fs::remove_dir_all(&directory);
+        Ok(())
+    }
+    #[test]
+    fn rotation_moves_complete_logs_and_never_overwrites() -> Result<()> {
+        let directory = std::env::temp_dir().join(format!(
+            "breditor-version-audit-rotate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        fs::create_dir(&directory)?;
+        let log = AuditLog::new(&directory);
+        let archive = directory.join("version-audit.1.jsonl");
+        assert!(!log.rotate(&archive)?, "nothing to rotate yet");
+        let first = Record::restore(1, "alice", "notes", "v").outcome("denied", None);
+        let second = Record::restore(2, "bob", "notes", "v").outcome("denied", None);
+        log.append(&first)?;
+        assert!(log.rotate(&archive)?);
+        log.append(&second)?;
+        assert_eq!(read(&fs::read(&archive)?)?, vec![first]);
+        assert_eq!(read(&fs::read(directory.join(FILE))?)?, vec![second.clone()]);
+        // An existing archive is never replaced; the live log stays and keeps appending.
+        assert!(log.rotate(&archive).is_err());
+        log.append(&second)?;
+        assert_eq!(read(&fs::read(directory.join(FILE))?)?.len(), 2);
         let _ = fs::remove_dir_all(&directory);
         Ok(())
     }

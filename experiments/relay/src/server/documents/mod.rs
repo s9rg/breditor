@@ -324,6 +324,16 @@ impl DocumentServer {
     pub fn revocations_changed(&self) {
         self.inner.identity.notify();
     }
+    /// Rotate the restore audit log: move `ROOMS_DIR/version-audit.jsonl` to `destination` (on
+    /// the same file system; an existing file is never replaced) while holding the append lock,
+    /// so every record lands complete in exactly one file. The next record starts a new log.
+    /// Blocking file I/O: call it from a blocking context (for example
+    /// `tokio::task::spawn_blocking`). Returns `false` when there is no log yet.
+    /// # Errors
+    /// An existing or cross-device destination, or storage failures; the log then stays in place.
+    pub fn rotate_version_audit_log(&self, destination: &std::path::Path) -> Result<bool> {
+        self.inner.audit.rotate(destination)
+    }
     /// Build the routes: `/health`, per-room `/rooms/{room}/ws` and `/rooms/{room}/assets/{id}`,
     /// and the authenticated `/documents/v1/...` API.
     pub fn router(&self) -> Router {
@@ -474,6 +484,8 @@ macro_rules! ran {
     };
 }
 // Declared after the handler macros so the version handlers can use them.
+#[cfg(test)]
+mod restore_tests;
 mod versions;
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {

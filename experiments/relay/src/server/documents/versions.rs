@@ -150,8 +150,9 @@ enum Step {
     Restored(crate::DurableReceipt, String),
     Unchanged(String),
     Failed(Error),
-    /// The transaction failed after the restore closure began (a panic, or a custody check
-    /// after it), so the restore may or may not be durable; read the outcome from the room.
+    /// The transaction failed after the `started` record was written (a panic, or a custody
+    /// check after the closure), so the restore may or may not be durable; read the outcome from
+    /// the room.
     Uncertain(Error),
 }
 impl Step {
@@ -204,7 +205,14 @@ fn restore_step(
     let saved: Value = serde_json::from_str(saved["data"]["documentJson"].as_str().unwrap_or(""))?;
     let now: Value = serde_json::from_str(&room.document_snapshot(principal)?.document)?;
     if saved == now {
-        return Ok(Step::Unchanged(current));
+        // Nothing is authored, but the answer must not depend on it: the service principal needs
+        // its current Editor grant exactly as for a real restore.
+        let writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
+        return match room.require_editor(writer.principal()) {
+            Ok(()) => Ok(Step::Unchanged(current)),
+            Err(Error::Permission) => Ok(Step::Failed(Error::Permission)),
+            Err(error) => Err(error),
+        };
     }
     // Fail closed: no mutation without a durable `started` audit record.
     started()?;
@@ -248,7 +256,7 @@ pub(super) async fn restore(
     let addressable = server.inner.config.version_restore
         && valid_name(&name)
         && id.len() <= MAX_VERSION_ID_BYTES;
-    let (principal, _permit) = match server.admit(&headers).await {
+    let (principal, permit) = match server.admit(&headers).await {
         Ok(admitted) => admitted,
         // A verified but revoked identity is a real actor: its attempt is audited as denied.
         // Every other refusal has no verified actor and stays out of the log.
@@ -303,6 +311,8 @@ pub(super) async fn restore(
     // The transaction runs in its own task: if the handler's deadline expires first, the restore
     // may still be admitted later. That task (not the handler) writes the terminal audit record
     // and notifies connected clients, so the log and the clients follow what actually happened.
+    // It also holds the operation permit, so a timed-out restore still counts against
+    // `concurrentOperations` until its transaction and audit record are done.
     let task = tokio::spawn(run_restore(
         server.clone(),
         entry,
@@ -311,6 +321,7 @@ pub(super) async fn restore(
         id.clone(),
         base.clone(),
         record,
+        permit,
     ));
     let (step, recorded) =
         match tokio::time::timeout(server.inner.config.limits.deadline, task).await {
@@ -345,7 +356,9 @@ pub(super) async fn restore(
 }
 /// One serialized room transaction: authorize, check the precondition, write `started`, restore,
 /// then write the terminal record, all on the blocking transaction thread. Clients are notified
-/// after a durable restore whether or not the HTTP caller is still waiting.
+/// after a durable restore whether or not the HTTP caller is still waiting. `_permit` (the
+/// caller's operation slot) is released only when this task ends.
+#[allow(clippy::too_many_arguments)]
 async fn run_restore(
     server: DocumentServer,
     entry: Entry,
@@ -354,26 +367,41 @@ async fn run_restore(
     id: String,
     base: String,
     record: Record,
+    _permit: tokio::sync::OwnedSemaphorePermit,
 ) -> (Step, bool) {
+    use std::sync::atomic::Ordering::SeqCst;
     let audit = server.clone();
     let terminal = record.clone();
-    // How far the closure got: a transaction error after it began may follow a durable restore,
-    // and one after its terminal record must not append a second.
-    let stage = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(NOT_ENTERED));
+    // How far the closure got. Only a transaction error after `started` was durably written can
+    // follow a mutation (and so is `uncertain`); one after the terminal record must not append a
+    // second.
+    let stage = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let reached = stage.clone();
+    #[cfg(test)]
+    let room_name = terminal.room.clone();
     let result = entry
         .host
         .transaction(move |room| {
-            reached.store(ENTERED, std::sync::atomic::Ordering::SeqCst);
+            reached.fetch_or(ENTERED, SeqCst);
+            #[cfg(test)]
+            faults::inject(&room_name, faults::Fault::Entered)?;
             let started = record.clone().outcome("started", None);
-            let started = || audit.inner.audit.append(&started);
+            let started = || {
+                audit.inner.audit.append(&started)?;
+                reached.fetch_or(STARTED, SeqCst);
+                Ok(())
+            };
             let step = restore_step(room, &principal, &service, &id, &base, &started)
                 .unwrap_or_else(Step::Failed);
+            #[cfg(test)]
+            faults::inject(&room_name, faults::Fault::BeforeTerminal)?;
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();
-            // Only a terminal record that was actually written stands in for the `uncertain` one.
+            // Only a terminal record that was actually written stands in for a fallback one.
             if recorded {
-                reached.store(TERMINAL, std::sync::atomic::Ordering::SeqCst);
+                reached.fetch_or(TERMINAL, SeqCst);
             }
+            #[cfg(test)]
+            faults::inject(&room_name, faults::Fault::AfterTerminal)?;
             Ok((step, recorded))
         })
         .await;
@@ -384,30 +412,57 @@ async fn run_restore(
             }
             (step, recorded)
         }
-        Err(error) => match stage.load(std::sync::atomic::Ordering::SeqCst) {
-            // The closure never ran (for example a deployment fence refused the transaction), so
-            // nothing was written.
-            NOT_ENTERED => {
-                let step = Step::Failed(error);
-                let recorded = append(&server, step.record(terminal)).await.is_ok();
-                (step, recorded)
-            }
-            // The closure ran, then the transaction failed: a panic surfacing as a `JoinError`, or
-            // a custody check after it. The restore may be durable, so clients resync and the log
-            // says `uncertain`, never `failed`. A terminal record already written stands.
-            reached => {
+        Err(error) => {
+            let reached = stage.load(SeqCst);
+            // `started` was written, then the transaction failed (a panic surfacing as a
+            // `JoinError`, or a custody check after the closure): the restore may be durable, so
+            // clients resync and the outcome is `uncertain`, never `failed`. Before that (the
+            // closure never ran, or failed before `started`, including a post-check failing after
+            // a denied/stale/not-found terminal record) nothing was applied: `failed`.
+            let step = if reached & STARTED == 0 {
+                Step::Failed(error)
+            } else {
                 entry.host.notify();
-                let step = Step::Uncertain(error);
-                let recorded =
-                    reached == TERMINAL || append(&server, step.record(terminal)).await.is_ok();
-                (step, recorded)
-            }
-        },
+                Step::Uncertain(error)
+            };
+            let recorded =
+                reached & TERMINAL != 0 || append(&server, step.record(terminal)).await.is_ok();
+            (step, recorded)
+        }
     }
 }
-const NOT_ENTERED: u8 = 0;
+/// Stage bits of [`run_restore`]'s transaction closure.
 const ENTERED: u8 = 1;
-const TERMINAL: u8 = 2;
+const STARTED: u8 = 2;
+const TERMINAL: u8 = 4;
+
+/// Test-only fault injection: fail the restore transaction (as a post-check would) at one stage,
+/// for one room name, once.
+#[cfg(test)]
+pub(super) mod faults {
+    use crate::{Error, Result};
+    use std::sync::Mutex;
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(in crate::server) enum Fault {
+        Entered,
+        BeforeTerminal,
+        AfterTerminal,
+    }
+    static ARMED: Mutex<Vec<(String, Fault)>> = Mutex::new(Vec::new());
+    pub(in crate::server) fn arm(room: &str, fault: Fault) {
+        ARMED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((room.into(), fault));
+    }
+    pub(super) fn inject(room: &str, at: Fault) -> Result<()> {
+        let mut armed = ARMED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        match armed.iter().position(|(name, fault)| name == room && *fault == at) {
+            Some(index) => {
+                armed.remove(index);
+                Err(Error::NeedsRecovery)
+            }
+            None => Ok(()),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

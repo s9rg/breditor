@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix gaps in the reference document server's version restore
+  (`experiments/relay`, feature `server`): a restore that outlives the
+  handler's deadline now keeps its `concurrentOperations` slot until its
+  transaction ends; restoring content equal to the current document still
+  requires the service principal's Editor grant (`403` instead of
+  `unchanged`); and `uncertain` is now exact: only a transaction failure after
+  the `started` record is `uncertain`, an earlier one is `failed` (or keeps the
+  terminal record already written). New `DocumentServer::rotate_version_audit_log`
+  rotates the restore audit log without losing or splitting records. See
+  [Document server API](docs/DOCUMENT_SERVER_API.md).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

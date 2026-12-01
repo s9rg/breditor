@@ -75,6 +75,10 @@ impl ServiceWriter {
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
+    /// The service principal this writer authors as.
+    pub(super) fn principal(&self) -> &str {
+        &self.principal
+    }
     fn persist(&self, room: &Room, session: &Session) -> Result<()> {
         let stored = Stored {
             format: "breditor/relay-service-writer".into(),
