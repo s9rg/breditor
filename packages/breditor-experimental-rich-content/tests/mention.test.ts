@@ -226,17 +226,24 @@ describe("suggestion request tokens and stale-result guard",()=>{
   expect(t.mentions.state().items.map(item=>item.label)).toEqual(["Ann Lee","Andrew","Annual plan"]);expect(optionLabels()).toEqual(["Ann Lee","Andrew","Annual plan"]);
   expect(t.onError).not.toHaveBeenCalled();
  });
- it("shows no old results while a new query loads and announces loading and counts",async()=>{
+ it("keeps the previous options (busy, not choosable) while a new query loads and announces loading and counts",async()=>{
   const p=deferred(),t=setup("",{items:p.items});
   type(t.dom,"@an");p.calls.at(-1)!.resolve(filterRichMentionSuggestions(people,"an"));await settle();
   expect(optionLabels()).toEqual(["Ann Lee","Andrew","Annual plan"]);expect(status().textContent).toBe("3 suggestions available");
+  key(t.dom,"ArrowDown");key(t.dom,"ArrowDown");expect(t.mentions.state().active).toBe(2);
   type(t.dom,"d");
-  // No flash of the previous query's options while "and" loads.
-  expect(t.mentions.state()).toMatchObject({loading:true,query:"and",items:[]});expect(optionLabels()).toEqual([]);
+  // No flicker: the previous query's options stay listed until the "and" results arrive.
+  expect(t.mentions.state()).toMatchObject({loading:true,query:"and"});expect(optionLabels()).toEqual(["Ann Lee","Andrew","Annual plan"]);
   expect(menu().querySelector("[role=listbox]")!.getAttribute("aria-busy")).toBe("true");expect(t.dom.surface.hasAttribute("aria-activedescendant")).toBe(false);
   expect(status().textContent).toBe("Loading suggestions…");expect(menu().hidden).toBe(false);
-  p.calls.at(-1)!.resolve([people[1]!]);await settle();
-  expect(optionLabels()).toEqual(["Andrew"]);expect(status().textContent).toBe("1 suggestion available");
+  // They answer the old query, so they cannot be chosen: Enter/Tab pass through, a click and choose() do nothing.
+  const log=t.log.length;expect(key(t.dom,"Enter").defaultPrevented).toBe(false);expect(key(t.dom,"Tab").defaultPrevented).toBe(false);
+  const click=new MouseEvent("click",{bubbles:true,cancelable:true});menu().querySelector("[role=option]")!.dispatchEvent(click);
+  expect(()=>t.mentions.choose(0)).toThrow("still loading");expect(t.log.length).toBe(log);expect(t.onExecute).not.toHaveBeenCalled();expect(t.onError).not.toHaveBeenCalled();
+  p.calls.at(-1)!.resolve([people[1]!,people[2]!]);await settle();
+  // New results replace them and start at the first option.
+  expect(optionLabels()).toEqual(["Andrew","Annual plan"]);expect(status().textContent).toBe("2 suggestions available");expect(t.mentions.state()).toMatchObject({loading:false,active:0});
+  expect(menu().querySelector("[role=listbox]")!.getAttribute("aria-busy")).toBe("false");
   expect(t.dom.surface.getAttribute("aria-activedescendant")).toBe(menu().querySelector("[role=option]")!.id);
  });
  it("aborts the outstanding request and drops its result when the session closes for any reason",async()=>{
@@ -295,7 +302,7 @@ describe("suggestion request tokens and stale-result guard",()=>{
 });
 
 describe("suggestion menu keyboard accessibility",()=>{
- it("wraps ArrowUp/ArrowDown, supports Home/End and mirrors the active option in ARIA",()=>{
+ it("wraps ArrowUp/ArrowDown, leaves Home/End to the editor and mirrors the active option in ARIA",()=>{
   const t=setup("Hi ");t.dom.surface.focus();const focused=document.activeElement;
   type(t.dom,"@an");
   const list=menu().querySelector("[role=listbox]")!,options=[...list.querySelectorAll("[role=option]")];
@@ -309,17 +316,20 @@ describe("suggestion menu keyboard accessibility",()=>{
   press("ArrowUp");expect(active()).toBe(option(2).id);expect(selected()).toEqual(["false","false","true"]);
   press("ArrowDown");expect(active()).toBe(option(0).id);
   press("ArrowDown");press("ArrowDown");expect(t.mentions.state().active).toBe(2);press("ArrowDown");expect(t.mentions.state().active).toBe(0);
-  press("End");expect(t.mentions.state().active).toBe(2);expect(active()).toBe(option(2).id);
-  press("Home");expect(t.mentions.state().active).toBe(0);expect(active()).toBe(option(0).id);
-  // Shift+Home/End keep their editing meaning (extend the selection).
-  expect(key(t.dom,"End").defaultPrevented).toBe(true);const shifted=new KeyboardEvent("keydown",{key:"Home",shiftKey:true,bubbles:true,cancelable:true});t.dom.surface.dispatchEvent(shifted);expect(t.mentions.state().active).toBe(2);
+  // Home/End (with or without Shift) always belong to the editor, never to the menu.
+  press("ArrowDown");expect(t.mentions.state().active).toBe(1);
+  for(const name of ["Home","End"])for(const shiftKey of [false,true]){
+   const event=new KeyboardEvent("keydown",{key:name,shiftKey,bubbles:true,cancelable:true});t.dom.surface.dispatchEvent(event);
+   expect(event.defaultPrevented,name).toBe(false);expect(t.mentions.state().active).toBe(1);expect(active()).toBe(option(1).id);
+  }
+  press("ArrowUp");expect(t.mentions.state().active).toBe(0);
   // Keys never move DOM focus into the menu, and options are not focusable.
   expect(document.activeElement).toBe(focused);expect(menu().querySelector("[tabindex]")).toBeNull();
   const pointer=new Event("pointerdown",{bubbles:true,cancelable:true}),mouse=new MouseEvent("mousedown",{bubbles:true,cancelable:true});
   option(1).dispatchEvent(pointer);option(1).dispatchEvent(mouse);
   expect(pointer.defaultPrevented).toBe(true);expect(mouse.defaultPrevented).toBe(true);expect(document.activeElement).toBe(focused);
  });
- it("announces result counts through a polite live region and lets Home/End through with no options",()=>{
+ it("announces result counts through a polite live region and lets Home/End/Tab through with no options",()=>{
   const t=setup();type(t.dom,"@a");
   expect(status().getAttribute("role")).toBe("status");expect(status().getAttribute("aria-live")).toBe("polite");
   expect(status().textContent).toBe("3 suggestions available");
@@ -328,7 +338,7 @@ describe("suggestion menu keyboard accessibility",()=>{
   expect(key(t.dom,"Home").defaultPrevented).toBe(false);expect(key(t.dom,"End").defaultPrevented).toBe(false);expect(key(t.dom,"Tab").defaultPrevented).toBe(false);
  });
  it("accepts with Enter or Tab and closes with Escape keeping the typed text",()=>{
-  let t=setup("Hi ");type(t.dom,"@an");key(t.dom,"End");
+  let t=setup("Hi ");type(t.dom,"@an");key(t.dom,"ArrowUp");
   expect(key(t.dom,"Tab").defaultPrevented).toBe(true);expect(t.blocks()[0]!.text).toBe("Hi @Annual plan ");expect(t.mentions.state().open).toBe(false);
   t=setup("Hi ");type(t.dom,"@an");key(t.dom,"ArrowDown");
   expect(key(t.dom,"Enter").defaultPrevented).toBe(true);expect(t.blocks()[0]!.text).toBe("Hi @Andrew ");
