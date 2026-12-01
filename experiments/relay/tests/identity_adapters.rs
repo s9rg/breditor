@@ -16,8 +16,8 @@ use breditor_collab_relay::{
     DocumentVersionAdmission, Role,
     server::{
         Authentication, CachedJwks, CachedJwksPolicy, DocumentServer, DocumentServerConfiguration,
-        DocumentServerIdentity, IdentityError, OidcJwtAdapter, OidcJwtConfiguration,
-        RevocationList,
+        DocumentServerIdentity, IdentityError, JwksProvider as _, OidcJwtAdapter,
+        OidcJwtConfiguration, RevocationList,
     },
 };
 use futures_util::{SinkExt, StreamExt};
@@ -635,5 +635,101 @@ async fn key_rotation_accepts_new_kids_and_rejects_removed_ones() -> Result {
         assert_eq!(f.raw("GET", path, Some(&f.token("alice")?), "", &Value::Null).await?.0, 401);
     }
     assert!(f.cache.fetches() <= fetches + 1, "{} fetches", f.cache.fetches());
+    Ok(())
+}
+
+/// A source whose fetches can be held open, standing in for a hung identity provider.
+struct GatedSource {
+    body: Mutex<String>,
+    hold: Mutex<bool>,
+    released: std::sync::Condvar,
+    entered: Mutex<std::sync::mpsc::Sender<()>>,
+}
+impl GatedSource {
+    fn release(&self) -> Result {
+        *self.hold.lock().map_err(|_| "lock")? = false;
+        self.released.notify_all();
+        Ok(())
+    }
+}
+type Gated = (Arc<CachedJwks>, Arc<GatedSource>, Arc<AtomicU64>, std::sync::mpsc::Receiver<()>);
+fn gated_cache(body: String, stale_grace: Duration) -> Result<Gated> {
+    let (entered, entries) = std::sync::mpsc::channel();
+    let gate = Arc::new(GatedSource {
+        body: Mutex::new(body),
+        hold: Mutex::new(false),
+        released: std::sync::Condvar::new(),
+        entered: Mutex::new(entered),
+    });
+    let now = Arc::new(AtomicU64::new(START_MS));
+    let clock = {
+        let now = now.clone();
+        Arc::new(move || now.load(Ordering::SeqCst))
+    };
+    let source = gate.clone();
+    let cache = Arc::new(CachedJwks::new(
+        Box::new(move || {
+            let _ = source.entered.lock().map_err(|_| IdentityError::Unavailable)?.send(());
+            let mut hold = source.hold.lock().map_err(|_| IdentityError::Unavailable)?;
+            while *hold {
+                hold = source.released.wait(hold).map_err(|_| IdentityError::Unavailable)?;
+            }
+            drop(hold);
+            Ok(source.body.lock().map_err(|_| IdentityError::Unavailable)?.clone())
+        }),
+        CachedJwksPolicy::new(Duration::from_secs(300), Duration::from_secs(5), stale_grace)?,
+        clock,
+    ));
+    Ok((cache, gate, now, entries))
+}
+
+#[test]
+fn a_hung_jwks_fetch_does_not_block_other_lookups() -> Result {
+    let a = Signer::rsa("rsa-a", include_str!("identity_fixtures/rsa-2048-a.pk8.b64"))?;
+    let (cache, gate, now, entries) = gated_cache(jwks(&[&a]), Duration::from_secs(600))?;
+    assert!(cache.lookup("rsa-a")?.is_some());
+    entries.recv_timeout(Duration::from_secs(1))?;
+    // The set expires; the next refresh hangs.
+    now.fetch_add(301_000, Ordering::SeqCst);
+    *gate.hold.lock().map_err(|_| "lock")? = true;
+    let pending = {
+        let cache = cache.clone();
+        std::thread::spawn(move || cache.lookup("rsa-a").map(|key| key.is_some()))
+    };
+    entries.recv_timeout(Duration::from_secs(5))?;
+    // Meanwhile the stale set still answers, unknown kids are refused without a second fetch, and
+    // nothing waits on the hung source.
+    let started = std::time::Instant::now();
+    for _ in 0..50 {
+        assert!(cache.lookup("rsa-a")?.is_some());
+        assert!(cache.lookup("unknown")?.is_none());
+    }
+    assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
+    assert_eq!(cache.fetches(), 2);
+    assert!(entries.try_recv().is_err(), "a second fetch started while one was in flight");
+    gate.release()?;
+    assert!(pending.join().map_err(|_| "join")??);
+    // The refreshed set is installed and the slot is free again.
+    now.fetch_add(301_000, Ordering::SeqCst);
+    assert!(cache.lookup("rsa-a")?.is_some());
+    assert_eq!(cache.fetches(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_cold_cache_fails_fast_while_the_first_fetch_hangs() -> Result {
+    let a = Signer::rsa("rsa-a", include_str!("identity_fixtures/rsa-2048-a.pk8.b64"))?;
+    let (cache, gate, _now, entries) = gated_cache(jwks(&[&a]), Duration::ZERO)?;
+    *gate.hold.lock().map_err(|_| "lock")? = true;
+    let pending = {
+        let cache = cache.clone();
+        std::thread::spawn(move || cache.lookup("rsa-a").map(|key| key.is_some()))
+    };
+    entries.recv_timeout(Duration::from_secs(5))?;
+    assert!(matches!(cache.lookup("rsa-a"), Err(IdentityError::Unavailable)));
+    gate.release()?;
+    assert!(pending.join().map_err(|_| "join")??);
+    assert!(cache.lookup("rsa-a")?.is_some());
+    assert_eq!(cache.fetches(), 1);
     Ok(())
 }

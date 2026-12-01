@@ -267,12 +267,17 @@ struct CacheState {
     set: Option<(Arc<JsonWebKeySet>, u64)>,
     last_attempt: Option<u64>,
     fetches: u64,
+    refreshing: bool,
 }
 /// A JWKS cache over a host [`JwksSource`]. A set older than `max_age` is refreshed before use;
 /// an unknown `kid` triggers a refresh only if the previous attempt was at least
 /// `min_refresh_interval` ago, so new keys are picked up promptly after rotation and removed keys
-/// stop verifying after the next refresh. Fetches are serialized; time comes from the injected
-/// clock.
+/// stop verifying after the next refresh. Time comes from the injected clock.
+///
+/// At most one fetch is in flight, and it runs without holding the cache lock: while it is
+/// pending, other lookups answer from the cached set (still within `max_age + stale_grace`), or
+/// fail fast with [`IdentityError::Unavailable`] when there is none, so a slow or hung source never
+/// queues every authentication behind it.
 pub struct CachedJwks {
     source: Box<dyn JwksSource>,
     policy: CachedJwksPolicy,
@@ -281,6 +286,19 @@ pub struct CachedJwks {
 }
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+/// Clears the in-flight flag even if the source panics, so a later lookup can refresh again.
+struct RefreshClaim<'a> {
+    state: &'a Mutex<CacheState>,
+}
+impl Drop for RefreshClaim<'_> {
+    fn drop(&mut self) {
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        state.refreshing = false;
+    }
 }
 impl CachedJwks {
     /// A cache that fetches lazily on first use.
@@ -294,7 +312,12 @@ impl CachedJwks {
             source,
             policy,
             clock,
-            state: Mutex::new(CacheState { set: None, last_attempt: None, fetches: 0 }),
+            state: Mutex::new(CacheState {
+                set: None,
+                last_attempt: None,
+                fetches: 0,
+                refreshing: false,
+            }),
         }
     }
     /// How many times the source has been fetched (for host metrics and tests).
@@ -302,41 +325,74 @@ impl CachedJwks {
     pub fn fetches(&self) -> u64 {
         self.state.lock().map_or(0, |state| state.fetches)
     }
-    fn refresh(&self, state: &mut CacheState, now: u64) {
+    /// Claims the single refresh slot when it is free and the rate limit allows; the caller then
+    /// fetches with the lock released.
+    fn claim(&self, state: &mut CacheState, now: u64) -> bool {
+        let due = state
+            .last_attempt
+            .is_none_or(|at| now.saturating_sub(at) >= millis(self.policy.min_refresh_interval));
+        if state.refreshing || !due {
+            return false;
+        }
+        state.refreshing = true;
         state.last_attempt = Some(now);
         state.fetches = state.fetches.saturating_add(1);
+        true
+    }
+    /// Fetches with no lock held, then installs the set. `claim` must have succeeded.
+    fn refresh(&self, now: u64) -> std::result::Result<(), IdentityError> {
+        let claim = RefreshClaim { state: &self.state };
         let fetched = self.source.fetch().and_then(|text| {
             JsonWebKeySet::from_json(&text).map_err(|_| IdentityError::Unavailable)
         });
+        let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
         if let Ok(set) = fetched {
-            state.set = Some((Arc::new(set), now));
+            // A concurrent claim cannot exist, but never let an older fetch replace a newer set.
+            if state.set.as_ref().is_none_or(|(_, at)| *at <= now) {
+                state.set = Some((Arc::new(set), now));
+            }
         }
+        drop(state);
+        drop(claim);
+        Ok(())
     }
-    fn may_refresh(&self, state: &CacheState, now: u64) -> bool {
-        state
-            .last_attempt
-            .is_none_or(|at| now.saturating_sub(at) >= millis(self.policy.min_refresh_interval))
+    /// The current set if it is still usable at `now`.
+    fn usable(&self, now: u64) -> std::result::Result<Option<Arc<JsonWebKeySet>>, IdentityError> {
+        let state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
+        let limit = millis(self.policy.max_age).saturating_add(millis(self.policy.stale_grace));
+        Ok(state
+            .set
+            .as_ref()
+            .filter(|(_, at)| now.saturating_sub(*at) < limit)
+            .map(|(set, _)| set.clone()))
     }
 }
 impl JwksProvider for CachedJwks {
     fn lookup(&self, kid: &str) -> std::result::Result<Option<JsonWebKey>, IdentityError> {
-        let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
         let now = (self.clock)();
-        let age = |state: &CacheState| state.set.as_ref().map(|(_, at)| now.saturating_sub(*at));
-        if age(&state).is_none_or(|age| age >= millis(self.policy.max_age))
-            && self.may_refresh(&state, now)
-        {
-            self.refresh(&mut state, now);
+        let expired = {
+            let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
+            let expired = state
+                .set
+                .as_ref()
+                .is_none_or(|(_, at)| now.saturating_sub(*at) >= millis(self.policy.max_age));
+            expired && self.claim(&mut state, now)
+        };
+        if expired {
+            self.refresh(now)?;
         }
-        let usable = millis(self.policy.max_age).saturating_add(millis(self.policy.stale_grace));
-        if age(&state).is_none_or(|age| age >= usable) {
-            return Err(IdentityError::Unavailable);
+        let set = self.usable(now)?.ok_or(IdentityError::Unavailable)?;
+        if let Some(key) = set.key(kid) {
+            return Ok(Some(key.clone()));
         }
-        let found = state.set.as_ref().and_then(|(set, _)| set.key(kid).cloned());
-        if found.is_some() || !self.may_refresh(&state, now) {
-            return Ok(found);
+        let claimed = {
+            let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
+            self.claim(&mut state, now)
+        };
+        if !claimed {
+            return Ok(None);
         }
-        self.refresh(&mut state, now);
-        Ok(state.set.as_ref().and_then(|(set, _)| set.key(kid).cloned()))
+        self.refresh(now)?;
+        Ok(self.usable(now)?.and_then(|set| set.key(kid).cloned()))
     }
 }

@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix the reference document server's `CachedJwks` (`experiments/relay`, feature
+  `server`) holding its lock across the host's JWKS fetch, so one slow or hung
+  identity provider request stalled every authentication behind it. At most one
+  refresh is in flight and it runs unlocked; meanwhile other lookups answer from
+  the cached set (within `max_age + stale_grace`) or, with no usable set, fail
+  fast as `Unavailable` instead of queueing on the blocking pool.
+
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
   (for example Enter in a quoted paragraph, a list or task split, or a rule
