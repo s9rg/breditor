@@ -232,6 +232,12 @@ describe("Notion page-DOM to-do blocks keep everything beyond their first text l
     expect(nodes(r).filter(n=>n.kind==="text").map(n=>n.text)).toContain("Child text");
     expect(result.losses.some(l=>l.code==="image-reference")).toBe(true);
   });
+  it("keeps a bare content element placed directly inside the to-do block",()=>{
+    const result=adapter.importHtml(todo(box(true),leaf("Lead")+'<img src="https://example.com/a.png" alt="Shot"><hr>')),r=root(result);
+    expect(outline(r).slice(0,4)).toEqual(["task-list","  task-item [x]","    paragraph Lead","    paragraph Shot"]);
+    expect(result.losses.some(l=>l.code==="image-reference")).toBe(true);
+    expect(nodes(r).some(n=>n.type==="breditor/horizontal-rule")).toBe(true);
+  });
   it("treats a to-do block without checkbox evidence or without a text leaf as ordinary markup",()=>{
     const generic=(html:string)=>adapter.importHtml(html.replaceAll("notion-to_do-block","x-to-do"));
     for(const html of [todo('<div class="notion-focusable" tabindex="0"></div>',leaf("No box")),todo(`<div role="checkbox" aria-checked="mixed"></div>`,leaf("Mixed")),todo(box(false),"<div>No leaf</div>")]){

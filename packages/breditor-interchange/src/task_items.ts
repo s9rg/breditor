@@ -134,7 +134,7 @@ export function notionTodoParts(node:HtmlElement):NotionTodoParts {
     const box=checked===undefined?notionCheckbox(child):undefined;
     if(box!==undefined&&!holdsContent(child)){checked=box;continue;}
     if(holdsStructure(child)){scan(child);continue;}
-    if(holdsContent(child))rest.push(child);
+    if(contentElements.has(child.tagName)||holdsContent(child))rest.push(child);
   }};
   scan(node);return{checked,leaf,rest};
 }
