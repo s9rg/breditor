@@ -1,4 +1,5 @@
-// The fixed-profile showcase folds this module-local value at build time.
+// The fixed-profile showcase folds these module-local values at build time.
 interface ImportMeta {
   readonly breditorExperimentalBlockProfiles?: boolean;
+  readonly breditorTextLanguage?: boolean;
 }
