@@ -493,9 +493,13 @@ puts the markers back. Undo is the only way back to the literal text.
   `crates/breditor-core/tests/support/input_rule_matrix.rs` has one typed
   sample per kind. The expected labels come from the native registries, not
   from the test: `RichInputRuleKind::markdown_catalog()` (one value of every
-  Markdown and autolink kind, guarded in core by an exhaustive match that fails
-  to compile, then fails a unit test, until a new variant is catalogued) and
-  every `RichTypographyRule::all()` entry. Labels are an exhaustive match with
+  Markdown and autolink kind) and every `RichTypographyRule::all()` entry. In
+  core, an exhaustive match fails to compile until a new variant has a family
+  number, and a unit test then fails until that family is catalogued; the
+  family count is raised by hand, so the guard relies on review. New payload
+  values of an existing variant (another list kind or heading rank) and new
+  block spellings (`+`, `7)`, `***`) are not registry-driven and need a hand
+  sample. Labels are an exhaustive match with
   no wildcard; inline labels come from each format's qualified name, and every
   spelling in `RICH_MARKDOWN_INLINE_DELIMITERS` (the table the recognizer
   reads) must close one sample. The resulting labels are checked in as

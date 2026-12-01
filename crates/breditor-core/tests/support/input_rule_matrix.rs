@@ -2,8 +2,9 @@
 //!
 //! Shared by the local (`rich_input_rule_matrix.rs`) and causal (`input_rule_matrix_contracts.rs`)
 //! contract tests. Coverage is derived from the native registries, not from this list:
-//! [`expected_labels`] is `RichInputRuleKind::markdown_catalog()` (itself guarded by an exhaustive
-//! match in core) plus every `RichTypographyRule::all()` entry, [`label`] is an exhaustive match
+//! [`expected_labels`] is `RichInputRuleKind::markdown_catalog()` (whose variant families a core
+//! unit test checks; payload values such as list kinds are listed by hand) plus every
+//! `RichTypographyRule::all()` entry, [`label`] is an exhaustive match
 //! with no wildcard, inline labels come from each format's qualified name, and every
 //! `RICH_MARKDOWN_INLINE_DELIMITERS` spelling must close one sample. The same labels are checked in
 //! as `tests/fixtures/input-rule-matrix-labels.json`, which the browser matrix must cover too.
@@ -108,7 +109,10 @@ pub(crate) fn missing_inline_spellings(cases: &[Case]) -> Vec<&'static str> {
                 case.label == label
                     && typed.ends_with(marker)
                     && typed[..typed.len() - marker.len()].contains(marker)
-                    && !typed.ends_with(&format!("{}{}", &marker[..1], marker))
+                    && !marker
+                        .chars()
+                        .next()
+                        .is_some_and(|first| typed.ends_with(&format!("{first}{marker}")))
             })
         })
         .map(|(marker, _)| *marker)

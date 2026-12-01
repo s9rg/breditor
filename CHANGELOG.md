@@ -9,8 +9,9 @@ its durable formats and Wasm transport.
 - Add `RichInputRuleKind::markdown_catalog()` and `RICH_MARKDOWN_INLINE_DELIMITERS`
   to `breditor-core` (`experimental-rich-content`): one value of every Markdown and
   autolink kind, and the exact delimiter table the inline recognizer reads. The
-  input-rule matrix now derives every expected label from these registries (a
-  core unit test fails until a new kind is catalogued), checks that every
+  input-rule matrix now derives every expected label from these registries
+  (new kind families are guarded in core; new payload values such as another
+  list kind still need a hand-added sample), checks that every
   inline delimiter spelling has a sample, and checks in the labels so the
   browser IME matrix must cover each native kind as well. See
   [Rich input rules](docs/RICH_INPUT_RULES.md#rule-matrix-composition-remote-edits-and-undo).

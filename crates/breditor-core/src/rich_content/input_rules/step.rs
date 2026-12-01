@@ -38,8 +38,9 @@ impl RichInputRuleKind {
     /// One value of every kind `markdown-v1` and `autolink-v1` can match: each heading rank, both
     /// list kinds, both task states, plain and language code, each inline format in
     /// [`super::RICH_MARKDOWN_INLINE_DELIMITERS`], and so on. Typography kinds come from
-    /// [`super::RichTypographyRule::all`] instead. Coverage matrices enumerate this catalog, so a new
-    /// variant is not covered until it is listed here; a unit test below fails until it is.
+    /// [`super::RichTypographyRule::all`] instead. Coverage matrices enumerate this catalog. A new
+    /// variant must be listed here; new payload values of an existing variant (another list kind or
+    /// heading rank) must be added by hand, since only inline formats come from a registry.
     #[must_use]
     pub fn markdown_catalog() -> Vec<Self> {
         let ordered = || {
@@ -61,7 +62,7 @@ impl RichInputRuleKind {
             Self::Code(Some(language)),
             Self::HorizontalRule,
         ]);
-        for (_, format) in super::RICH_MARKDOWN_INLINE_DELIMITERS {
+        for &(_, format) in super::RICH_MARKDOWN_INLINE_DELIMITERS {
             if !all.contains(&Self::Inline(format)) {
                 all.push(Self::Inline(format));
             }
@@ -85,7 +86,9 @@ mod catalog_guard {
     use super::RichInputRuleKind as K;
 
     /// Exhaustive on purpose (no wildcard): a new variant fails to compile here. Give it the next
-    /// family number, raise [`FAMILIES`], and add it to `markdown_catalog` (or to typography).
+    /// unused family number and raise [`FAMILIES`] (the test below then fails until the variant is
+    /// in `markdown_catalog`). The count is maintained by hand: reusing a number, or not raising
+    /// `FAMILIES`, lets an uncatalogued variant through, so review this match with every new kind.
     const fn family(kind: &K) -> usize {
         match kind {
             K::Heading(_) => 0,
