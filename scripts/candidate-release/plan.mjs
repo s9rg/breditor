@@ -119,6 +119,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("relay-lint",cargo,["clippy","--manifest-path","experiments/relay/Cargo.toml","--features","server","--all-targets","--locked","--offline","--release","--","-D","warnings"],{CARGO_TARGET_DIR:relay}),
   relayCargo("relay-no-server-lint",["clippy","--no-default-features","--all-targets","--locked","--offline","--release","--","-D","warnings"]),
   relayCargo("relay-native",["test","--features","server","--locked","--offline","--release"]),
+  script("relay-tenant-staging","check-relay-tenant-staging.mjs",[],[
+   {path:"target/relay-tenant-staging.json",fresh:true,retain:true},
+  ],1800000),
   stage("relay-native-dependency-notices",node,["scripts/build-relay-notices.mjs"],{CARGO_TARGET_DIR:relay},
    relayNoticePaths.map(path=>({path,fresh:true,retain:true}))),
   stage('sealed-room-cli-plan-contracts',node,['--test','scripts/sealed-room-cli-candidate-plan.test.mjs']),

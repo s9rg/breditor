@@ -51,6 +51,11 @@ path = "examples/network_demo.rs"
 required-features = ["server"]
 
 [[example]]
+name = "identity_staging_functional"
+path = "examples/identity_staging_functional.rs"
+required-features = ["server"]
+
+[[example]]
 name = "transport_v2_functional"
 path = "examples/transport_v2_functional.rs"
 required-features = ["server"]

@@ -912,6 +912,17 @@ test("nested default and candidate builds receive the same selected toolchain wi
  for(const c of candidateReleasePlan({environment}).checks){assert.equal(c.env.CARGO_BIN,environment.BREDITOR_CARGO);assert.equal(c.env.BREDITOR_CARGO,environment.BREDITOR_CARGO);assert.equal(c.env.RUSTC,environment.BREDITOR_RUSTC);assert.equal(c.env.RUSTC_BIN,environment.BREDITOR_RUSTC);assert.equal(c.env.BREDITOR_RUSTC,environment.BREDITOR_RUSTC);assert.equal(c.env.WASM_BINDGEN_BIN,environment.BREDITOR_WASM_BINDGEN);assert.equal(c.env.BREDITOR_WASM_BINDGEN,environment.BREDITOR_WASM_BINDGEN);assert.equal(c.env.WASM_BINDGEN_TEST_RUNNER_BIN,environment.WASM_BINDGEN_TEST_RUNNER_BIN);assert.equal(c.env.NPM_BIN,environment.BREDITOR_NPM);assert.equal(c.env.NODE_BIN,process.execPath);}
  const old=candidateReleasePlan({environment:{CARGO_BIN:"/legacy/cargo",RUSTC_BIN:"/legacy/rustc",WASM_BINDGEN_BIN:"/legacy/bindgen",NPM_BIN:"/legacy/npm"}});assert.equal(old.checks[0].env.CARGO_BIN,"/legacy/cargo");assert.equal(old.checks[0].env.BREDITOR_RUSTC,"/legacy/rustc");assert.equal(old.checks[0].env.BREDITOR_WASM_BINDGEN,"/legacy/bindgen");assert.equal(old.checks.find(c=>c.id==="default-typescript-build").command,"/legacy/npm");
 });
+test("both candidate plans retain source-bound relay tenant staging evidence",()=>{
+ for(const profile of ["functional","full"]){
+  const {checks}=candidateReleasePlan({profile});
+  const native=checks.findIndex(check=>check.id==="relay-native");
+  const staging=checks.findIndex(check=>check.id==="relay-tenant-staging");
+  assert.ok(native>=0&&staging>native);
+  assert.deepEqual(checks[staging].args,["scripts/check-relay-tenant-staging.mjs"]);
+  assert.deepEqual(checks[staging].artifacts,[{path:"target/relay-tenant-staging.json",fresh:true,retain:true}]);
+ }
+});
+
 test("source identity includes dirty/untracked inputs but ignores generated cache bytes",()=>{
  const root=temporary();try{
   execFileSync("git",["init","--quiet"],{cwd:root});writeFileSync(join(root,".gitignore"),"cache/\n");writeFileSync(join(root,"input.rs"),"original source");execFileSync("git",["add","--",".gitignore","input.rs"],{cwd:root});execFileSync("git",["-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","--quiet","-m","Fixture"],{cwd:root});
