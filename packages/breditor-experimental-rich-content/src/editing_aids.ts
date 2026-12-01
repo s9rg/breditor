@@ -161,7 +161,7 @@ export function richColorLuminance(color:string):number|undefined{
 const canvasLuminance=new Map<string,number|null>();
 /** A color the parser does not know (an unresolved `color-mix()`, a system color), resolved by a 2D canvas. */
 function resolvedLuminance(document:Document,color:string):number|undefined{
- const known=richColorLuminance(color);if(known!==undefined||!color.includes("(")||/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/i.test(color.trim()))return known;
+ const known=richColorLuminance(color);if(known!==undefined||!color.includes("(")||/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i.test(color.trim()))return known;
  if(!canvasLuminance.has(color)){
   let value:number|null=null;
   try{
@@ -350,11 +350,16 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
  mutation?.observe(surface,{childList:true,subtree:true,characterData:true,attributes:true});
  // A host theme switch (a class, attribute or inline style on an ancestor, or the OS color scheme) repaints with
  // the matching palette. Ancestors are observed without their subtrees, so ordinary page changes stay quiet.
- const theme=realm.MutationObserver?new realm.MutationObserver(()=>refresh()):undefined;
+ // Only the palette depends on the theme, so a theme change updates the scheme attribute (at most once per
+ // frame) and never rebuilds the overlay: hosts may animate ancestor styles every frame.
+ let schemeFrame:number|undefined;
+ const updateScheme=():void=>{schemeFrame=undefined;if(closed||!settings.showBlocks&&!settings.invisibles)return;const scheme=richEditingAidsScheme(surface);if(overlay.dataset["aidScheme"]!==scheme)overlay.dataset["aidScheme"]=scheme;};
+ const rescheme=():void=>{if(!closed&&schemeFrame===undefined)schemeFrame=window.requestAnimationFrame(updateScheme);};
+ const theme=realm.MutationObserver?new realm.MutationObserver(rescheme):undefined;
  const observeAncestors=():void=>{theme?.disconnect();for(let node:Element|null=surface.parentElement;node;node=node.parentElement)theme?.observe(node,{attributes:true});};
  observeAncestors();
  const schemeQuery=window.matchMedia?.("(prefers-color-scheme: dark)");
- schemeQuery?.addEventListener?.("change",()=>refresh(),{signal});
+ schemeQuery?.addEventListener?.("change",rescheme,{signal});
  window.addEventListener("scroll",()=>{refresh();minimap?.track();},{signal,capture:true,passive:true});window.addEventListener("resize",()=>{refresh();minimap?.refresh();},{signal});
  document.addEventListener("fullscreenchange",()=>{place();refresh();minimap?.refresh();},{signal});
  document.addEventListener("selectionchange",()=>{if(settings.focus)updateFocus();},{signal});
@@ -386,7 +391,7 @@ export function mountRichEditingAids(host:RichEditingAidsHost|HTMLElement,option
   subscribe(listener){live();if(typeof listener!=="function")throw new TypeError("Expected a listener function");listeners.add(listener);return ()=>{listeners.delete(listener);};},
   refresh:()=>{observeAncestors();refresh();minimap?.refresh();},uiLocale:()=>ui,
   dispose(){
-   if(closed)return;closed=true;abort.abort();for(const release of releaseShortcuts)release();minimap?.dispose();resize?.disconnect();mutation?.disconnect();theme?.disconnect();if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
+   if(closed)return;closed=true;abort.abort();for(const release of releaseShortcuts)release();minimap?.dispose();resize?.disconnect();mutation?.disconnect();theme?.disconnect();if(schemeFrame!==undefined)window.cancelAnimationFrame(schemeFrame);schemeFrame=undefined;if(frame!==undefined)window.cancelAnimationFrame(frame);frame=undefined;
    focused?.removeAttribute(richFocusedBlockAttribute);focused=undefined;overlay.remove();style?.remove();mounted.delete(surface);
    for(const listener of [...listeners])try{listener();}catch{/* Retirement notification only. */}
    listeners.clear();

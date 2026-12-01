@@ -178,12 +178,15 @@ describe("editing aids",()=>{
   const query=Object.assign(new EventTarget(),{matches:false,media:"(prefers-color-scheme: dark)"});
   const original=window.matchMedia;window.matchMedia=(()=>query) as unknown as typeof window.matchMedia;
   try{
-   const f=fixture();f.dom.surface.style.backgroundColor="transparent";
+   const f=fixture();f.dom.surface.style.background="transparent";
    const aids=mountRichEditingAids(f.dom,{invisibles:true});flush();
    expect(aids.overlay.dataset["aidScheme"]).toBe("light");
    // A host theme switch restyles an ancestor; no explicit aids.refresh() is needed.
+   const painted=aids.overlay.firstElementChild;
    f.host.style.backgroundColor="oklch(0.205 0 0)";await Promise.resolve();flush();
    expect(aids.overlay.dataset["aidScheme"]).toBe("dark");
+   // Only the palette attribute changed: the overlay was not rebuilt.
+   expect(aids.overlay.firstElementChild).toBe(painted);
    f.host.style.backgroundColor="";await Promise.resolve();flush();
    expect(aids.overlay.dataset["aidScheme"]).toBe("light");
    // With every background transparent, a dark color-scheme root follows the OS preference as it changes.
