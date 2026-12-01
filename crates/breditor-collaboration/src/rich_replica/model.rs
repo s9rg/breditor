@@ -153,6 +153,47 @@ pub(super) fn any_deleted(doc: &LoroDoc, values: Option<&Value>) -> Result<bool,
     Ok(deleted)
 }
 
+/// Owned field of the explicit unwrap marker. Its contribution is an empty patch, so a
+/// runtime that predates the marker projects exactly what it did before.
+pub(super) const UNWRAP_FIELD: &str = "unwrap";
+
+/// Record that this action's wrapper deletion removes one layer instead of a subtree.
+/// The contribution shares the deletion's stamp key; Undo retracts both together.
+pub(super) fn mark_unwrapped(doc: &LoroDoc, block: &str, stamp: Stamp) -> Result<(), Error> {
+    write_patch(doc, block, UNWRAP_FIELD, &Patch { sets: BTreeMap::new(), removes: vec![] }, stamp)
+}
+
+/// A wrapper is unwrapped when every live deletion of it carries an unwrap marker with
+/// the same stamp. A plain concurrent deletion keeps the whole subtree hidden.
+pub(super) fn unwrapped(doc: &LoroDoc, raw: &Value) -> Result<bool, Error> {
+    let Some(markers) = raw.get("effects").and_then(|effects| effects.get(UNWRAP_FIELD)) else {
+        return Ok(false);
+    };
+    let markers = markers.as_object().ok_or(Error::Contract("shared unwrap markers"))?;
+    let Some(deletions) = raw.get("deletions") else {
+        return Ok(false);
+    };
+    let deletions =
+        deletions.as_object().ok_or(Error::Contract("shared deletion contributions"))?;
+    if deletions.len() > 1000 || markers.len() > 1000 {
+        return Err(Error::Limit("shared deletion contributions"));
+    }
+    for (key, value) in markers {
+        read_contribution(doc, key, value)?;
+    }
+    let mut any = false;
+    for (key, value) in deletions {
+        let (_, value) = read_contribution(doc, key, value)?;
+        if value.as_bool().ok_or(Error::Contract("shared deletion effect"))? {
+            if !markers.contains_key(key) {
+                return Ok(false);
+            }
+            any = true;
+        }
+    }
+    Ok(any)
+}
+
 pub(super) fn deleted(doc: &LoroDoc, block: &str) -> Result<bool, Error> {
     let raw = metadata(doc, block)?.get_deep_value().to_json_value();
     any_deleted(doc, raw.get("deletions"))

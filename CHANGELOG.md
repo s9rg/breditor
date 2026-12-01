@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
+  inside a quote, list, task list or section while another writer unwrapped it
+  (for example Enter in a quoted paragraph, a list or task split, or a rule
+  inserted in the quote). Such blocks stayed in history but disappeared on every
+  replica until the unwrap was undone. A shared unwrap now records an explicit
+  unwrap marker next to its wrapper deletion, and the projection lifts children
+  still inside a marked wrapper into the wrapper's former position, right after
+  the sibling they followed, the same way on every replica and in every delivery
+  order. A list or task list unwrap also lifts through a concurrently created item.
+  Undo of the unwrap still restores the wrapper with every child. Unwraps in
+  journals and peers that predate the marker keep their original meaning, and
+  journal entries without an unwrap are byte-identical to before. A new journal
+  entry that unwraps, or that was planned while a wrapper was read as unwrapped,
+  records `"lowering": 1`; downgrade is not supported once these features are
+  used. Blocks inserted or pasted next to a lifted block land in the requested
+  slot, and nested wrappers unwrapped by different writers keep split-off
+  blocks after their sources. A runtime that predates the marker keeps hiding such
+  blocks until it is upgraded; the shared state is the same, so upgraded peers
+  converge. See [Block contracts](docs/BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
+
 - Add **identity adapters** to the opt-in reference document server
   (`experiments/relay`, feature `server`): an `IdentityAdapter` trait turns a
   request's credentials into an `AuthenticatedPrincipal` (stable subject,
