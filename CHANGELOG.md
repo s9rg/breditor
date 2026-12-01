@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix the reference document server's `CachedJwks` (`experiments/relay`, feature
+  `server`) holding its lock across the host's JWKS fetch, so one slow or hung
+  identity provider request stalled every authentication behind it. At most one
+  refresh is in flight and it runs unlocked; meanwhile other lookups answer from
+  the cached set (within `max_age + stale_grace`) or, with no usable set, fail
+  fast as `Unavailable` instead of queueing on the blocking pool.
+
 - Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
   caption boundaries are now read logically (ArrowLeft moves forward in an RTL
   block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
