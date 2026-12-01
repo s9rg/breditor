@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add `RichInputRuleKind::markdown_catalog()` and `RICH_MARKDOWN_INLINE_DELIMITERS`
+  to `breditor-core` (`experimental-rich-content`): one value of every Markdown and
+  autolink kind, and the exact delimiter table the inline recognizer reads. The
+  input-rule matrix now derives every expected label from these registries (a
+  core unit test fails until a new kind is catalogued), checks that every
+  inline delimiter spelling has a sample, and checks in the labels so the
+  browser IME matrix must cover each native kind as well. See
+  [Rich input rules](docs/RICH_INPUT_RULES.md#rule-matrix-composition-remote-edits-and-undo).
+
 - Fix shared editing (`breditor-collaboration`) hiding blocks that a peer created
   inside a quote, list, task list or section while another writer unwrapped it
   (for example Enter in a quoted paragraph, a list or task split, or a rule

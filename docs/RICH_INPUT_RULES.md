@@ -491,10 +491,16 @@ puts the markers back. Undo is the only way back to the literal text.
 
 - Native rules:
   `crates/breditor-core/tests/support/input_rule_matrix.rs` has one typed
-  sample per kind. It has an exhaustive `RichInputRuleKind` match, so a new
-  kind fails to compile until it has a label. Coverage is checked against every
-  `RichTypographyRule::all()` entry, so a new typography rule fails until it
-  has a sample.
+  sample per kind. The expected labels come from the native registries, not
+  from the test: `RichInputRuleKind::markdown_catalog()` (one value of every
+  Markdown and autolink kind, guarded in core by an exhaustive match that fails
+  to compile, then fails a unit test, until a new variant is catalogued) and
+  every `RichTypographyRule::all()` entry. Labels are an exhaustive match with
+  no wildcard; inline labels come from each format's qualified name, and every
+  spelling in `RICH_MARKDOWN_INLINE_DELIMITERS` (the table the recognizer
+  reads) must close one sample. The resulting labels are checked in as
+  `crates/breditor-core/tests/fixtures/input-rule-matrix-labels.json`
+  (regenerate with `BREDITOR_BLESS=1`).
 - Local owner: `rich_input_rule_matrix.rs` checks the following for each
   sample, with plain and natural typing history:
   - The literal path (composition commit and remote text) never converts.
@@ -516,8 +522,10 @@ puts the markers back. Undo is the only way back to the literal text.
     `markdown-v1`, `autolink-v1`, every `typography-v1` rule (including
     `misc`) and `emoji-shortcode-v1`. The cases are in
     `experiments/rich-browser/input-rule-matrix.mjs`.
-  - Each spec checks its table against the browser registries:
-    `TYPOGRAPHY_RULE_GROUPS`, the rule ids and `richEmojiShortcodeRuleId`.
+  - Each spec checks its table against the browser registries
+    (`TYPOGRAPHY_RULE_GROUPS`, the rule ids and `richEmojiShortcodeRuleId`) and
+    against every native label in `input-rule-matrix-labels.json`, so a new
+    native kind fails the browser specs until it has a browser case.
   - Each case composes the whole marker, then composes only the trigger after a
     typed prefix, and expects the literal text and no retroactive conversion.
   - The shared spec also checks that a peer's literal text or IME composition

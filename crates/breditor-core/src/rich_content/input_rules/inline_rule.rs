@@ -11,19 +11,22 @@ pub(super) struct Inline {
 fn escaped(text: &str, at: usize) -> bool {
     text.as_bytes()[..at].iter().rev().take_while(|b| **b == b'\\').count() % 2 == 1
 }
+/// Every `markdown-v1` inline delimiter and the format it applies, in recognition order (a longer
+/// marker before its single-character prefix). The recognizer reads exactly this table, so tests
+/// and documentation derived from it cannot miss a delimiter.
+pub const RICH_MARKDOWN_INLINE_DELIMITERS: [(&str, StandardInlineFormatV1); 6] = [
+    ("**", StandardInlineFormatV1::Strong),
+    ("__", StandardInlineFormatV1::Strong),
+    ("~~", StandardInlineFormatV1::Strike),
+    ("`", StandardInlineFormatV1::Code),
+    ("*", StandardInlineFormatV1::Italic),
+    ("_", StandardInlineFormatV1::Italic),
+];
 pub(super) fn recognize(
     source: &Source<'_>,
     trigger: &str,
 ) -> Result<Option<Inline>, RichInputRuleError> {
-    use StandardInlineFormatV1 as F;
-    for (marker, format) in [
-        ("**", F::Strong),
-        ("__", F::Strong),
-        ("~~", F::Strike),
-        ("`", F::Code),
-        ("*", F::Italic),
-        ("_", F::Italic),
-    ] {
+    for (marker, format) in RICH_MARKDOWN_INLINE_DELIMITERS {
         if !marker.ends_with(trigger) || !source.prefix.ends_with(marker) {
             continue;
         }
