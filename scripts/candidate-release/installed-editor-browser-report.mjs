@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {existsSync,readFileSync,readdirSync} from "node:fs";
 import {resolve} from "node:path";
+import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../../experiments/editor-browser/relay-raster-workload.mjs";
 import {relayNoticePaths} from "../build-relay-notices.mjs";
 import {fileEvidence} from "./evidence.mjs";
 import {validateSharedBrowserDiscovery,validateSharedBrowserReport} from "./shared-browser-report.mjs";
@@ -48,12 +49,54 @@ export function validateInstalledEditorBrowserBatch({files,projects},discovery,r
  return validateSharedBrowserDiscovery(discovery,report,new Map(files.map(file=>[file,projects]))).length;
 }
 
+function fourPeerMeasurement(batch,title){
+ const [browser]=batch.projects;
+ const suite=batch.report.suites.find(({file})=>file===network);
+ const cases=suite.specs.filter(spec=>spec.title===title);
+ assert.equal(cases.length,1,`Missing unique four-peer recovery case for ${browser}`);
+ const attachments=(cases[0].tests[0].results[0].attachments??[]).filter(item=>item.name===fourPeerRelayMeasurement.attachment);
+ assert.equal(attachments.length,1,`Missing unique four-peer recovery measurement for ${browser}`);
+ const {body,contentType}=attachments[0];
+ assert.ok(contentType==="application/json"&&typeof body==="string"&&body.length<=4096,"Invalid four-peer recovery attachment");
+ const sample=JSON.parse(Buffer.from(body,"base64"));
+ const {format,formatVersion,host,raster,checkpointBytes}=sample;
+ assert.equal(format,fourPeerRelayMeasurement.format);
+ assert.equal(formatVersion,fourPeerRelayMeasurement.formatVersion);
+ assert.deepEqual([sample.browser,sample.peers,sample.round],[browser,fourPeerRelayAccounts.length,1]);
+ assert.match(sample.browserVersion,/^\d+(?:\.\d+)+$/u);
+ assert.ok([sample.platform,sample.arch,host.cpu,host.osRelease].every(value=>typeof value==="string"&&value.trim()),"Missing four-peer benchmark host identity");
+ assert.ok([host.logicalCpus,host.memoryBytes,checkpointBytes].every(value=>Number.isSafeInteger(value)&&value>0),"Invalid four-peer host or checkpoint size");
+ assert.deepEqual([raster.width,raster.height],[2048,1536]);
+ assert.ok(Number.isSafeInteger(raster.encodedBytes)&&raster.encodedBytes>9*1024*1024&&raster.encodedBytes<=10*1024*1024,"Invalid four-peer raster size");
+ assert.match(raster.sha256,/^[a-f0-9]{64}$/u);
+ assert.ok([sample.initialConvergenceMs,sample.offlineRasterCommitMs,sample.offlineReopenMs,sample.offlineReplayMs,sample.relayRestartMs]
+  .every(value=>Number.isFinite(value)&&value>0),"Invalid four-peer recovery timings");
+ assert.ok([sample.exactOfflineReopen,sample.exactRenderedRaster,sample.exactRelayRasterAfterRestart,sample.selectiveUndoRedo]
+  .every(value=>value===true),"Incomplete four-peer recovery proof");
+ return sample;
+}
+
 export function validateInstalledEditorNetworkParity(batches){
- const cases=batches.filter(({files})=>files[0]===network).map(({projects,report})=>
+ const networkBatches=batches.filter(({files})=>files[0]===network);
+ const cases=networkBatches.map(({projects,report})=>
   validateSharedBrowserReport(report,new Map([[network,projects]])).get(network));
  for(const engineCases of cases.slice(1)){
   assert.deepEqual(engineCases,cases[0],"Installed network cases differ between browser projects");
  }
+ assert.deepEqual(networkBatches.flatMap(batch=>batch.projects),projects,"Missing four-peer browser projects");
+ const single=networkBatches.map(batch=>fourPeerMeasurement(batch,fourPeerRelayCases.single));
+ const mixed=networkBatches.map(batch=>fourPeerMeasurement(batch,fourPeerRelayCases.mixed));
+ const versions=new Map(single.map(sample=>[sample.browser,sample.browserVersion]));
+ for(const sample of single)assert.equal(sample.peerEngines,undefined,"Single-engine measurements must come from the single-engine case");
+ for(const sample of mixed){
+  assert.equal(sample.browserVersion,versions.get(sample.browser),"Mixed-engine measurement uses a different project browser build");
+  const peers=sample.peerEngines;
+  assert.ok(Array.isArray(peers),"Missing mixed-engine peer inventory");
+  assert.deepEqual(peers.map(peer=>peer.principal),fourPeerRelayAccounts);
+  assert.deepEqual(peers.map(peer=>peer.engine),[sample.browser,...projects.filter(project=>project!==sample.browser),sample.browser]);
+  assert.deepEqual(peers.map(peer=>peer.browserVersion),peers.map(peer=>versions.get(peer.engine)),"Mixed-engine peers use different browser builds");
+ }
+ for(const sample of [...single,...mixed])assert.deepEqual(sample.raster,single[0].raster,"Four-peer runs used different raster bytes");
 }
 
 function readRetained(directory,stage,path){

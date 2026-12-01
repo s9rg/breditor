@@ -6,6 +6,7 @@ import type {FlowPosition,RichCommand,RichCommandOutcome,RichCoreEditor,RichSele
 import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
 import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
+import {TableTextRender} from "./table_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
@@ -122,6 +123,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly toolbar:HTMLDivElement;
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
+ readonly #tableText:TableTextRender;
  #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<BorrowedControl<ToolbarControl<P>,ActionContext<P>>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
@@ -161,6 +163,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
+  this.#tableText=new TableTextRender(this.surface);
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   this.status=document.createElement("p");this.status.className="breditor-rich-status";this.status.setAttribute("role","status");ui.applyChrome(this.status);
   this.#markdownPaste=new MarkdownPasteSession(markdownPaste,{ui,anchor:this.status,notice:options.markdownPasteNotice===true,onEvent:event=>this.#options.onMarkdownPaste?.(event),report:error=>this.#report(error),signal:this.#abort.signal});
@@ -175,7 +178,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    this.#controls.push({control,view});
   }
   this.#bookmarks=options.core.supportsBookmarks?.()===true;
-  render(this.surface,this.#model,this.#renderOptions());this.#refreshControls();this.#layout?.arrange();
+  this.#render();this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("richStatusReadOnly",{revision:this.#model.view.revision});
   this.surface.addEventListener("beforeinput",event=>this.#input(event as InputEvent),{signal:this.#abort.signal});
@@ -257,7 +260,13 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
- #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();render(this.surface,this.#model,this.#renderOptions());restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
+ #render(previous?:RichModel<P>):void {
+  if(previous&&this.#tableText.update(previous,this.#model))return;
+  const options=this.#renderOptions();
+  render(this.surface,this.#model,options);
+  this.#tableText.observe(this.#model,options);
+ }
+ #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#render();restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
  #sync():void {
   if(this.#composition||this.#busy||this.#logicalSelection||this.#vertical)return;
   // Rendering while a host control owns focus can leave a collapsed browser
@@ -405,20 +414,20 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    let published=false,display=true,inputRuleOutcome:RichInputRuleOutcome|undefined;
    try {
     const active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
-    let outcome:RichCommandOutcome;const before=this.#model.root;
+    let outcome:RichCommandOutcome;const before=this.#model;
     if(work.inputRule){inputRuleOutcome=publishMarkdownInput(this.#options.core,work.inputRule,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.paragraph){inputRuleOutcome=this.#options.core.insertParagraphWithAutolink!(work.paragraph,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.region)outcome=this.#options.core.navigateRestrictedRegion!(work.region==="next",work.revision);
     else if(work.search)outcome=publishRichSearchIntent(this.#options.core,work.search,work.revision);
     else if(isDocumentIntent(work.command)){if(!this.#document)throw Error("Use the explicit document-selection DOM owner");outcome=publishDocumentIntent(this.#document,work.command,work.revision);}else outcome=this.#options.core.execute(work.command,work.revision);
     published=true;first??=outcome;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#markdownPaste.sync(this.#model.view.revision);
-    if(outcome==="content"||outcome==="undo"||outcome==="redo")render(this.surface,this.#model,this.#renderOptions());else paintSelection(this.surface,this.#model);
+    if(outcome==="content"||outcome==="undo"||outcome==="redo")this.#render(before);else paintSelection(this.surface,this.#model);
     // An asynchronous focus:false edit must retain an already-owned caret after
     // replacing children, but must not steal focus from an outside host control.
     if(work.focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
     this.#refreshControls();this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"richStatusReadOnlyOutcome":"richStatusOutcome",{outcome,revision:this.#model.view.revision});
     // Opt-in footnotes: a local edit that removed references says so (never blocks the edit).
-    if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
+    if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before.root,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
     if(outcome!=="unchanged")this.#options.onChange?.(this.#options.core.view(),outcome);
    }catch(error){display=false;if(!published)work.completion?.reject(error);if(first===undefined)throw error;this.#report(error);}
    finally{if(published){work.completion?.resolve();work.accepted?.(display);if(inputRuleOutcome==="refused")this.#inputRuleRefused();}}
@@ -842,7 +851,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#tableText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */

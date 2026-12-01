@@ -1,6 +1,15 @@
 import {createHash} from "node:crypto";
 import {crc32,deflateSync} from "node:zlib";
 
+export const fourPeerRelayCases=Object.freeze({
+ single:"four independent browser peers retain offline edits and selective history across relay restart",
+ mixed:"four peers across Chromium, Firefox and WebKit retain offline edits and selective history across relay restart",
+});
+export const fourPeerRelayAccounts=Object.freeze(["alice","bob","charlie","diana"]);
+export const fourPeerRelayMeasurement=Object.freeze({
+ attachment:"four-peer-relay-latency",format:"breditor/installed-relay-four-peer-latency",formatVersion:3,
+});
+
 function pngChunk(name,data) {
  const type=Buffer.from(name),length=Buffer.alloc(4),checksum=Buffer.alloc(4);
  length.writeUInt32BE(data.length);
