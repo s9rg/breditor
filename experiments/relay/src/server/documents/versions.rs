@@ -370,7 +370,10 @@ async fn run_restore(
             let step = restore_step(room, &principal, &service, &id, &base, &started)
                 .unwrap_or_else(Step::Failed);
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();
-            reached.store(TERMINAL, std::sync::atomic::Ordering::SeqCst);
+            // Only a terminal record that was actually written stands in for the `uncertain` one.
+            if recorded {
+                reached.store(TERMINAL, std::sync::atomic::Ordering::SeqCst);
+            }
             Ok((step, recorded))
         })
         .await;
