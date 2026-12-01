@@ -1,0 +1,369 @@
+{
+ "journal": {
+  "format": "breditor/document",
+  "formatVersion": 2,
+  "schema": {
+   "name": "example/shared-move-lead",
+   "version": 2
+  },
+  "schemaFingerprint": "sha256:94f9a159554cf1c82330eb35d461a655c764406c9ceb71f1dccbfeca11dd7447",
+  "root": {
+   "kind": "element",
+   "type": "breditor/document",
+   "entityId": null,
+   "properties": {
+    "breditor/document-id": "room"
+   },
+   "children": [
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "lead"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "lead",
+       "formats": []
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "a"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "a",
+       "formats": []
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/bullet-list",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "L"
+     },
+     "children": [
+      {
+       "kind": "element",
+       "type": "breditor/list-item",
+       "entityId": null,
+       "properties": {
+        "breditor/block-id": "I"
+       },
+       "children": [
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "breditor-virtual:flow:a7d1ccdf210c63b25a0eaf9c10d2ba04d348921b1e8a6b8d5cefaa5ab3a228fb"
+         },
+         "children": []
+        },
+        {
+         "kind": "element",
+         "type": "breditor/bullet-list",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "N"
+         },
+         "children": [
+          {
+           "kind": "element",
+           "type": "breditor/list-item",
+           "entityId": null,
+           "properties": {
+            "breditor/block-id": "n"
+           },
+           "children": [
+            {
+             "kind": "element",
+             "type": "breditor/paragraph",
+             "entityId": null,
+             "properties": {
+              "breditor/block-id": "np"
+             },
+             "children": [
+              {
+               "kind": "text",
+               "text": "np",
+               "formats": []
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "tail"
+         },
+         "children": [
+          {
+           "kind": "text",
+           "text": "tail",
+           "formats": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/task-list",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "T"
+     },
+     "children": [
+      {
+       "kind": "element",
+       "type": "breditor/task-item",
+       "entityId": null,
+       "properties": {
+        "breditor/block-id": "K",
+        "breditor/checked": false
+       },
+       "children": [
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "kp"
+         },
+         "children": [
+          {
+           "kind": "text",
+           "text": "kp",
+           "formats": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "z"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "z",
+       "formats": []
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "merged": {
+  "format": "breditor/document",
+  "formatVersion": 2,
+  "schema": {
+   "name": "example/shared-move-lead",
+   "version": 2
+  },
+  "schemaFingerprint": "sha256:94f9a159554cf1c82330eb35d461a655c764406c9ceb71f1dccbfeca11dd7447",
+  "root": {
+   "kind": "element",
+   "type": "breditor/document",
+   "entityId": null,
+   "properties": {
+    "breditor/document-id": "room"
+   },
+   "children": [
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "lead"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "lead",
+       "formats": []
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "a"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "a",
+       "formats": []
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/bullet-list",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "L"
+     },
+     "children": [
+      {
+       "kind": "element",
+       "type": "breditor/list-item",
+       "entityId": null,
+       "properties": {
+        "breditor/block-id": "I"
+       },
+       "children": [
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "breditor-virtual:flow:a7d1ccdf210c63b25a0eaf9c10d2ba04d348921b1e8a6b8d5cefaa5ab3a228fb"
+         },
+         "children": []
+        },
+        {
+         "kind": "element",
+         "type": "breditor/bullet-list",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "N"
+         },
+         "children": [
+          {
+           "kind": "element",
+           "type": "breditor/list-item",
+           "entityId": null,
+           "properties": {
+            "breditor/block-id": "n"
+           },
+           "children": [
+            {
+             "kind": "element",
+             "type": "breditor/paragraph",
+             "entityId": null,
+             "properties": {
+              "breditor/block-id": "np"
+             },
+             "children": [
+              {
+               "kind": "text",
+               "text": "np",
+               "formats": []
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "tail"
+         },
+         "children": [
+          {
+           "kind": "text",
+           "text": "tail",
+           "formats": []
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/task-list",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "T"
+     },
+     "children": [
+      {
+       "kind": "element",
+       "type": "breditor/task-item",
+       "entityId": null,
+       "properties": {
+        "breditor/block-id": "K",
+        "breditor/checked": false
+       },
+       "children": [
+        {
+         "kind": "element",
+         "type": "breditor/paragraph",
+         "entityId": null,
+         "properties": {
+          "breditor/block-id": "breditor-virtual:flow:8c02749b00e0a2df6012917338b360eb267bdfc261031042edf97f40e8632b75"
+         },
+         "children": []
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "z"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "z",
+       "formats": []
+      }
+     ]
+    },
+    {
+     "kind": "element",
+     "type": "breditor/paragraph",
+     "entityId": null,
+     "properties": {
+      "breditor/block-id": "kp"
+     },
+     "children": [
+      {
+       "kind": "text",
+       "text": "kp",
+       "formats": []
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

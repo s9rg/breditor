@@ -727,7 +727,7 @@ impl RichReplica {
     }
 
     /// Replay re-executes entries that were admitted when they were authored, so it never
-    /// re-judges them with authoring-only admission (see [`Command::admit`]).
+    /// re-judges them with authoring-only admission (see [`Command::apply_lowered`]).
     fn execute(
         &mut self,
         commands: &[Command],
@@ -814,7 +814,6 @@ impl RichReplica {
         }
         for (ordinal, command) in commands.iter().enumerate() {
             let command_stamp = if ordinal == 0 { stamp } else { Stamp::next(&self.doc)? };
-            command.admit(&self.doc, authoring)?;
             command.apply_lowered(
                 &self.doc,
                 &self.codec,
@@ -822,6 +821,7 @@ impl RichReplica {
                 command_stamp,
                 ordinal,
                 lowering,
+                authoring,
             )?;
             self.doc.commit();
             self.refresh_document()?;

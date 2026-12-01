@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared `move_block` now reads the projection once and runs its shape checks once per
+  step. Before, an authored step ran them twice, in admission and again in apply. New
+  fixtures written by the pre-rule code pin two compatibility cases: a journal with a move
+  the lead-line rule now refuses still restores, and an old peer's invalid move still
+  merges. `docs/SHARED_BLOCK_DRAG.md` now documents two more behaviors. The planner's
+  `empties_source` and native `item_lead` both refuse emptying an item. Markdown list
+  joining is an authored move that passes the rule.
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every
