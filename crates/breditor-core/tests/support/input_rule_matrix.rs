@@ -1,14 +1,17 @@
 //! The input-rule matrix (`docs/RICH_INPUT_RULES.md`, "Rule matrix"): one typed sample per native rule.
 //!
 //! Shared by the local (`rich_input_rule_matrix.rs`) and causal (`input_rule_matrix_contracts.rs`)
-//! contract tests. Coverage is derived from the registries, not from this list: [`label`] is an
-//! exhaustive match over `RichInputRuleKind` (a new kind fails to compile here until it has a
-//! label), and [`expected_labels`] enumerates every `RichTypographyRule::all()` entry, so a new
-//! typography rule fails the coverage assertion until a sample is added below.
+//! contract tests. Coverage is derived from the native registries, not from this list:
+//! [`expected_labels`] is `RichInputRuleKind::markdown_catalog()` (whose variant families a core
+//! unit test checks; payload values such as list kinds are listed by hand) plus every
+//! `RichTypographyRule::all()` entry, [`label`] is an exhaustive match
+//! with no wildcard, inline labels come from each format's qualified name, and every
+//! `RICH_MARKDOWN_INLINE_DELIMITERS` spelling must close one sample. The same labels are checked in
+//! as `tests/fixtures/input-rule-matrix-labels.json`, which the browser matrix must cover too.
 use super::fixture;
 use breditor_core::rich_content::{
-    RICH_TYPOGRAPHY_GROUPS, RichInputRuleKind, RichInputRuleSet, RichListKind, RichQuoteStyle,
-    RichTypographyConfig, RichTypographyRule, StandardInlineFormatV1,
+    RICH_MARKDOWN_INLINE_DELIMITERS, RICH_TYPOGRAPHY_GROUPS, RichInputRuleKind, RichInputRuleSet,
+    RichListKind, RichQuoteStyle, RichTypographyConfig, RichTypographyRule, StandardInlineFormatV1,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -79,45 +82,41 @@ pub(crate) fn label(kind: &RichInputRuleKind) -> String {
         RichInputRuleKind::Typography(rule) => format!("typography-{}", rule.name()),
     }
 }
-fn inline(format: StandardInlineFormatV1) -> &'static str {
-    match format {
-        StandardInlineFormatV1::Strong => "strong",
-        StandardInlineFormatV1::Italic => "italic",
-        StandardInlineFormatV1::Strike => "strike",
-        StandardInlineFormatV1::Code => "code",
-        _ => "unexpected",
-    }
+/// The local part of the format's qualified name (`breditor/strong` is `strong`).
+fn inline(format: StandardInlineFormatV1) -> String {
+    let kind = format.kind();
+    let name = kind.as_str();
+    name.rsplit_once('/').map_or(name, |(_, local)| local).to_owned()
 }
 
-/// Every label the native policies can produce: the Markdown kinds, then the typography registry.
+/// Every label the native policies can produce: the Markdown catalog, then the typography registry.
 pub(crate) fn expected_labels() -> BTreeSet<String> {
-    let mut labels: BTreeSet<String> = (1..=6).map(|level| format!("heading-{level}")).collect();
-    for fixed in [
-        "list-bullet",
-        "list-ordered",
-        "blockquote",
-        "task-false",
-        "task-true",
-        "code",
-        "code-language",
-        "horizontal-rule",
-        "inline-strong",
-        "inline-italic",
-        "inline-strike",
-        "inline-code",
-        "link",
-        "list-join-bullet",
-        "list-join-ordered",
-        "task-join-false",
-        "task-join-true",
-        "list-item-task-false",
-        "list-item-task-true",
-        "code-exit",
-    ] {
-        labels.insert(fixed.into());
-    }
+    let mut labels: BTreeSet<String> =
+        RichInputRuleKind::markdown_catalog().iter().map(label).collect();
     labels.extend(RichTypographyRule::all().map(|rule| format!("typography-{}", rule.name())));
     labels
+}
+
+/// Inline delimiter spellings with no sample that closes on them.
+pub(crate) fn missing_inline_spellings(cases: &[Case]) -> Vec<&'static str> {
+    RICH_MARKDOWN_INLINE_DELIMITERS
+        .iter()
+        .filter(|(marker, format)| {
+            let label = format!("inline-{}", inline(*format));
+            !cases.iter().any(|case| {
+                let typed = format!("{}{}", case.prefix, case.trigger);
+                // The sample closes on this marker and opens with it too (`a **b**`).
+                case.label == label
+                    && typed.ends_with(marker)
+                    && typed[..typed.len() - marker.len()].contains(marker)
+                    && !marker
+                        .chars()
+                        .next()
+                        .is_some_and(|first| typed.ends_with(&format!("{first}{marker}")))
+            })
+        })
+        .map(|(marker, _)| *marker)
+        .collect()
 }
 
 fn p(id: &str, text: &str) -> Value {

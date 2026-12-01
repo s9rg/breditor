@@ -87,13 +87,26 @@ fn selection(owner: &RichLocalSession) -> String {
 }
 
 #[test]
-fn the_matrix_covers_every_registered_rule() {
-    let covered: BTreeSet<String> = matrix::cases().into_iter().map(|case| case.label).collect();
-    assert_eq!(covered, matrix::expected_labels());
+fn the_matrix_covers_every_registered_rule() -> Result {
+    let cases = matrix::cases();
+    assert_eq!(matrix::missing_inline_spellings(&cases), Vec::<&str>::new());
+    let covered: BTreeSet<String> = cases.into_iter().map(|case| case.label).collect();
+    let expected = matrix::expected_labels();
+    assert_eq!(covered, expected);
+    // The browser matrix (experiments/rich-browser/input-rule-matrix.mjs) covers this checked-in
+    // list; regenerate it with BREDITOR_BLESS=1 when a native rule is added.
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/input-rule-matrix-labels.json");
+    let current = serde_json::to_string_pretty(&expected)? + "\n";
+    if std::env::var_os("BREDITOR_BLESS").is_some() {
+        std::fs::write(path, &current)?;
+    }
+    let checked_in = std::fs::read_to_string(path)?;
+    assert_eq!(checked_in, current, "{path} is stale: rerun with BREDITOR_BLESS=1");
     assert!(
         !RichInputRuleSet::MARKDOWN_V1.union(RichInputRuleSet::AUTOLINK_V1).is_trigger(NEUTRAL)
     );
     assert!(!matrix::Rules::Typography.set().is_trigger(NEUTRAL));
+    Ok(())
 }
 
 #[test]
