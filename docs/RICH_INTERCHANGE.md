@@ -137,7 +137,9 @@ before, so no stored or exchanged Markdown changes meaning for existing hosts,
 and no new dialect version is needed. With the option, a literal is linked only
 when the editor's typed `autolink-v1` rule would link it: the same candidate
 grammar and trailing punctuation, the same `www.` → `https://www.` and empty-path
-repair, and the same canonical `safeLinkV1` target subset as native image links.
+repair, and the same canonical `safeLinkV1` target subset as native image links
+(the one shared link URL policy, [`LINK_URL_POLICY.md`](LINK_URL_POLICY.md); HTML,
+Markdown and DOCX import and export use it too).
 Code spans and blocks, existing links, `<…>` autolinks, image labels, raw `<a>`
 and `<code>` HTML, and literals touching a backslash escape or entity stay text;
 rejected candidates are not notices. Markdown export writes a link whose text is
@@ -476,6 +478,22 @@ not fall through to another representation. Rich/foreign content wins over an
 accompanying image file; file-only insertion retains the explicit asset host.
 Grid selections request native grid admission, rejecting incompatible shapes
 atomically rather than converting them to prose.
+
+A failed conversion leaves the document unchanged and reports one error to the
+status line and `onError`. Two adapter codes get their own wording, and no other
+error detail is shown:
+
+- `empty`: "Clipboard html had nothing to insert: all of its content is hidden
+  or removed". Every element was hidden or removed, for example by
+  `<style>body{display:none}</style>` or `<p hidden>`. The content is not
+  rejected; there is just nothing visible to paste. A stylesheet that hides only
+  some elements (`<style>p{display:none}</style><p>Hi</p><h1>X</h1>`) imports
+  the rest and reports `removed-content`.
+- `resource-limit`: "Clipboard html exceeded an import size limit" (see the
+  package guide's
+  [HTML import resource limits](../packages/breditor-interchange/README.md#html-import-resource-limits)).
+
+Every other failure is "Clipboard html conversion was rejected" (or `markdown`).
 
 Copy/Cut prepares HTML and Markdown before touching the clipboard. It writes
 plain text, the private fragment and both foreign formats, verifying retention

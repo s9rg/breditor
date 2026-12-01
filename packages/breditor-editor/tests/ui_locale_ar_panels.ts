@@ -123,8 +123,9 @@ export const arabicPanelStrings:RichUiPanelStrings={
 export const arabicNotices:Readonly<Record<RichUiNoticeCode,string>>={
  "html-repaired":"أُصلح HTML","removed-content":"حُذف محتوى","unsupported-element":"عناصر غير مدعومة","unsupported-attribute":"سمات غير مدعومة","unsupported-style":"أنماط غير مدعومة",
  "style-approximation":"أنماط تقريبية","unsafe-link":"روابط غير آمنة","image-reference":"صور بلا مرجع","image-alt":"وصف صور مفقود","image-size":"مقاس صور",
- "block-structure":"بنية الكتل","table-geometry":"شكل الجدول","table-width":"عرض الجدول","list-numbering":"ترقيم القوائم","markdown-feature":"ميزة ماركداون",
+ "block-structure":"بنية الكتل","table-geometry":"شكل الجدول","table-width":"عرض الجدول","table-cell-style":"تنسيق خلايا الجدول","list-numbering":"ترقيم القوائم","markdown-feature":"ميزة ماركداون",
  "inline-formatting":"التنسيق الداخلي","block-properties":"خصائص الكتل","embedded-content":"محتوى مضمّن",
+ "resource-limit-attributes":"سمات HTML كثيرة جدًا","resource-limit-attribute-bytes":"سمات HTML كبيرة جدًا","resource-limit-style-attributes":"سمات أنماط كثيرة جدًا","resource-limit-style-attribute-bytes":"سمات أنماط كبيرة جدًا","resource-limit-style-elements":"أوراق أنماط كثيرة جدًا","resource-limit-stylesheet-bytes":"أوراق أنماط كبيرة جدًا","resource-limit-css-rules":"قواعد CSS كثيرة جدًا","resource-limit-css-declarations":"تصريحات CSS كثيرة جدًا","resource-limit-url-bytes":"عناوين روابط طويلة جدًا",
 };
 export const arabicRefusals:Readonly<Record<string,string>>={
  "breditor_rich.read_only":"المستند للقراءة فقط.","breditor_rich.search_query":"نص البحث غير صالح.","breditor_rich.writing_tools_read":"تعذّرت قراءة إحصاءات الكتابة.",

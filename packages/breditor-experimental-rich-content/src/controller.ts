@@ -46,6 +46,8 @@ import {createDocumentSourceHost} from "./source_view_host.js";
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
+import type {FormatLiteral} from "./commands.js";
+import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -87,6 +89,19 @@ export interface RichEditorOptions<P extends RichSelectionPolicy="original"> ext
  toolbarContainer?:HTMLElement;
  /** A document-aware asset host must retain this guard and submit one whole-document rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
+ /**
+  * Opt-in font/size/color policy (docs/FONT_AND_COLOR_POLICY.md), validated strictly at mount.
+  * - `execute`: every standard value a command **introduces** (not already present in the document or at the
+  *   caret) is admitted before queueing. An adjusted value (clamped, snapped, nearest palette colour, default
+  *   family) is rewritten; a rejected one throws `StandardInlineValueRejectedError` and nothing is applied.
+  * - Paste and drop: every native rich fragment, including fragments converted by `clipboardInterchange` from
+  *   HTML or Markdown and the `application/x-breditor-rich+json` type any page can write, is admitted run by run;
+  *   adjusted values are rewritten and rejected formats dropped.
+  * Notices go to `onValuePolicy` after the edit is applied.
+  */
+ valuePolicy?:StandardInlineValuePolicyV1;
+ /** Per-value `style-approximation`/`unsupported-style` notices (kind, source value, admitted value) for an applied edit. */
+ onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
 }
 export type RichDocumentEditorOptions=Omit<RichEditorOptions<"document-v1">,"core"|"selectionEditing"|"rangeEditing">&{core:RichDocumentCoreEditor;selectionEditing:"document-v1";rangeEditing?:"general-v1"};
 function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null):boolean {
@@ -119,11 +134,14 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
  #external:RichExternalToolbar|undefined;
+ readonly #valuePolicy:StandardInlineValuePolicyV1|null;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
   const policy=options.selectionEditing??"original";
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
   if((options.core.selectionPolicy?.()??"original")!==policy)throw Error("DOM selection policy must match its explicitly selected native owner");
   this.#selectionPolicy=policy as P;this.#document=policy==="document-v1"?requireDocumentBrowserCore(options.core):undefined;
+  this.#valuePolicy=options.valuePolicy===undefined?null:createStandardInlineValuePolicyV1(options.valuePolicy);
+  if(options.onValuePolicy!==undefined&&typeof options.onValuePolicy!=="function")throw new TypeError("onValuePolicy must be a function");
   this.#interchange=requireClipboardInterchange(options.clipboardInterchange,options.core);
   const markdownPaste=requireMarkdownPaste(options.markdownPaste,this.#interchange,options.markdownPasteNotice);
   this.#inputRuleIds=requireInputRules(options.inputRules,options.core);this.#typography=inputRuleTypography(options.inputRules);this.#inputRules=this.#inputRuleIds!==null;
@@ -297,8 +315,53 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Commands prepared by asynchronous hosts should pass their observed revision. */
  execute(command:RichCommand,focus=true,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   if(isDocumentIntent(command))throw Error("Use the named document-selection DOM methods, not the original execute protocol");
-  return this.#executeIntent(command,focus,expectedRevision);
+  if(!this.#valuePolicy)return this.#executeIntent(command,focus,expectedRevision);
+  // Admission always runs on the decoded command; existing values are read only if a literal needs them.
+  const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#carriedValues());
+  return this.#executeIntent(guarded.command,focus,expectedRevision,guarded.notices.length?()=>this.#valuePolicyNotices(guarded.notices):undefined);
  }
+ /**
+  * Lazy exemption test for one execute. A `kind:value` is carried over without admission only when the change
+  * that carries it acts on text that already has it everywhere it acts:
+  * - with explicit `targets`, every target range must contain a run with that value;
+  * - without targets, the caret formats or the current selection (the whole document under a document
+  *   selection) must contain it.
+  * Values copied from elsewhere (format painting another range, or adding an unrelated target) are admitted
+  * like new ones. Nothing is read unless a literal would otherwise be adjusted or refused.
+  */
+ #carriedValues():StandardInlineValueCarried{
+  const model=this.#model,ranges=new Map<string,ReadonlySet<string>>();let selection:ReadonlySet<string>|undefined;
+  const collect=(add:(formats:readonly FormatLiteral[]|undefined)=>void,block:string,from:number,to:number)=>{let offset=0;for(const run of model.nodes.get(block)?.children??[]){if(run.kind!=="text")continue;const start=offset;offset+=run.text.length;if(offset>from&&start<to||from===to&&offset>=from&&start<=to)add(run.formats);}};
+  // Keys every overlapping run carries: a value present on only part of the range is not exempt there.
+  const keysOf=(fill:(add:(formats:readonly FormatLiteral[]|undefined)=>void)=>void):Set<string>=>{let keys:Set<string>|undefined;fill(formats=>{const own=new Set<string>();for(const f of formats??[]){const key=standardInlineValueKey(f);if(key)own.add(key);}keys=keys?new Set([...keys].filter(k=>own.has(k))):own;});return keys??new Set();};
+  const range=(t:{block:string;start:string;end:string}):ReadonlySet<string>=>{
+   const id=`${t.block}\u0000${t.start}\u0000${t.end}`;let keys=ranges.get(id);
+   if(!keys){keys=keysOf(add=>collect(add,t.block,Number(t.start),Number(t.end)));ranges.set(id,keys);}return keys;
+  };
+  const selected=():ReadonlySet<string>=>selection??=(()=>{
+   const keys=new Set<string>();
+   try{for(const f of this.#options.core.caretFormats?.()??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}}catch{/* no caret format read */}
+   const current=model.view.selection;if(current?.kind!=="text"&&current?.kind!=="document")return keys;
+   if(current.kind==="text"&&current.anchor.block===current.focus.block&&current.anchor.offset===current.focus.offset)return keys;
+   for(const key of keysOf(add=>{
+   const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
+   if(current?.kind==="document")all(model.root as never,0);
+   else if(current?.kind==="text"){
+    const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
+    const a={block:current.anchor.block,offset:Number(current.anchor.offset)},f={block:current.focus.block,offset:Number(current.focus.offset)};
+    if(a.block===f.block)collect(add,a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));
+    else{
+     const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
+     collect(add,first.block,first.offset,Infinity);collect(add,last.block,0,last.offset);
+     for(const block of order.slice(order.indexOf(first.block)+1,Math.max(order.indexOf(first.block)+1,order.indexOf(last.block))))collect(add,block,0,Infinity);
+    }
+   }
+   }))keys.add(key);
+   return keys;
+  })();
+  return (key,targets)=>targets===null?selected().has(key):targets.length>0&&targets.every(t=>range(t).has(key));
+ }
+ #valuePolicyNotices(notices:readonly StandardInlineValueNotice[]):void{if(!notices.length||this.#disposed)return;try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
  /** Explicit extended scope entry point; original execute remains closed. */
  selectDocument(this:RichDomEditor<"document-v1">,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   return this.#executeIntent({kind:"selectDocument"},true,expectedRevision);
@@ -309,7 +372,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#boundary();this.#attempt(()=>this.#pasteInput(grid=>readClipboardText(source,this.#interchange,grid,intent)));
  }
  pasteDocumentClipboard(this:RichDomEditor<"document-v1">,clipboardJson:string,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
-  return this.#executeIntent({kind:"pasteDocumentClipboard",clipboardJson,prefix:this.#allocate("paste")},true,expectedRevision);
+  // The source view applies through here: its fragment is admitted like any other paste.
+  let notices:readonly StandardInlineValueNotice[]=[];
+  if(this.#valuePolicy){const admitted=admitStandardInlineClipboard(this.#valuePolicy,clipboardJson);clipboardJson=admitted.clipboardJson;notices=admitted.notices;}
+  return this.#executeIntent({kind:"pasteDocumentClipboard",clipboardJson,prefix:this.#allocate("paste")},true,expectedRevision,notices.length?()=>this.#valuePolicyNotices(notices):undefined);
  }
  replaceDocumentPlainText(this:RichDomEditor<"document-v1">,text:string,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   return this.#executeIntent({kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text},true,expectedRevision);
@@ -668,6 +734,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #pasteInput(read:(grid:boolean)=>ClipboardInput):void {
   this.#sync();const model=this.#model,revision=model.view.revision,selection=model.view.selection,context={...this.#context(),model};
   let input=read(selection?.kind==="grid");
+  // The host value policy admits every native fragment, whatever produced it (native MIME type, HTML, Markdown).
+  let policyNotices:readonly StandardInlineValueNotice[]=[];
+  if(this.#valuePolicy&&input.fragment){const admitted=admitStandardInlineClipboard(this.#valuePolicy,input.fragment);input={...input,fragment:admitted.clipboardJson};policyNotices=admitted.notices;}
   // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
   if(input.markdownPaste&&selection?.kind==="text"&&(model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy?.()===true&&this.#options.core.projectClipboardText!(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const clipboard=input.fragment;
@@ -683,7 +752,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    }else command={kind:"pasteFlowClipboard",data:{clipboardJson:clipboard,allocation,position:positionAfter(context)}};
   }else {const plain=input.plain;if(!plain)return;command=this.#general&&selection?.kind==="text"?{kind:"replaceGeneralRangePlainText",data:{selection,text:plain,prefix:this.#allocate("range")}}:isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsAtomEditing?.()===true&&selectedFlowAtom(model)?{kind:"replaceAtomPlainText",data:{paragraph:this.#allocate("p"),text:plain}}:{kind:"insertPlainText",text:plain};}
   const detected=input;
-  this.#executeIntent(command,true,revision,display=>{this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
+  this.#executeIntent(command,true,revision,display=>{this.#valuePolicyNotices(policyNotices);this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#model.view.revision,display,(after,plain)=>this.#undoMarkdownPaste(after,plain));});
  }
  /** One native Undo of the accepted conversion, then one literal paste at the restored selection. */
  #undoMarkdownPaste(revision:string,plain:string):boolean {

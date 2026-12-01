@@ -97,11 +97,7 @@ fn caret_pending_formats_are_read_without_content_changes() -> Result {
     select(&mut a, &text(3, 3))?;
     assert_eq!(state(&a)?, json!({"kind":"baseline"}));
     let document = read(a.observe().document_json())?;
-    run(
-        &mut a,
-        &json!({"kind":"changeSelectionFormats","data":{"changes":[set(SUB)]}}),
-        "typing",
-    )?;
+    run(&mut a, &json!({"kind":"changeSelectionFormats","data":{"changes":[set(SUB)]}}), "typing")?;
     assert_eq!(state(&a)?, json!({"kind":"subscript"}));
     // The exclusive switch replaces the pending script.
     run(

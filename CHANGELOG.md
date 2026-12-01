@@ -17,6 +17,138 @@ its durable formats and Wasm transport.
   cover documents with nested lists, captioned tables, images, mentions,
   footnotes, rules, page breaks and code.
 
+- Add an opt-in, validated **font, size and color policy**
+  (`breditor/standard-inline-value-policy` version 1) for the standard inline
+  formats. The record lists the allowed font families with their CSS stacks, a
+  pixel size range and step, and per channel the accepted CSS color syntaxes
+  plus free colors or a palette. It also sets the clamp/nearest/default or
+  reject handling of values outside the policy. Rust validates the record
+  strictly, with typed error codes, and exposes it over the rich Wasm build
+  (`richStandardInlineValuePolicyJson`, `richStandardInlineValueAdmissionJson`).
+  `createStandardInlineValuePolicyV1` is the TypeScript mirror; both run one
+  shared fixture. Local, selection and shared toolbar controls then offer only
+  configured values. Named presets and HTML, Markdown and DOCX imports clamp or
+  reject values with `style-approximation` or `unsupported-style` loss notices.
+  In `RichDomEditor` only, `valuePolicy` also admits values newly introduced by
+  `execute` commands and every pasted or source-view fragment. `SharedDomEditor`
+  local paste and `execute` are not filtered yet. Without a policy nothing
+  changes. See
+  [docs/FONT_AND_COLOR_POLICY.md](docs/FONT_AND_COLOR_POLICY.md).
+
+- Shared `move_block` now enforces the list/task-item **lead-line rule** that the
+  local `moveBlock` already enforces: a live move that would leave a list or task item
+  without a leading paragraph or heading is refused with nothing published. Every
+  `move_block` refusal is now a typed `MoveBlockError` (`unknown_block`, `cyclic`,
+  `invalid_target`, `item_lead`, `grammar`) instead of an untyped contract violation, and
+  the shared block drag handle reports it as `onReject({reason: "native", native})`. Each
+  step of a batch is admitted on its own, as in the local command group. Remote merges
+  and journal replay are not re-judged: concurrent valid moves that together strip an
+  item converge on its projected fallback lead paragraph. No format change. See
+  [docs/SHARED_BLOCK_DRAG.md](docs/SHARED_BLOCK_DRAG.md#native-admission).
+
+- Rich **find and replace** gains opt-in Unicode-aware literal matching
+  (`RichSearchEquivalence::Canonical`, query JSON `"unicode":"canonical"`, search
+  panel `initialQuery.unicode`): canonical (NFD) equivalence, full Unicode case
+  folding (`ß`/`SS`, `ﬁ`/`fi`) without Turkic tailoring, and match ranges that
+  always cover whole grapheme clusters. The default stays exact. A documented
+  hidden/non-editable content policy is now enforced: footnote anchors are found
+  but never replaced (Replace One refuses with `breditor_rich.search_protected`,
+  Replace All skips and counts them), and a hit whose insertion would extend a
+  mention or footnote is protected the same way. Change Case and shared replay
+  keep every format. Replace All stays one Undo step locally and in shared
+  editors. `unicode-normalization` and `tinyvec` ship in the experimental
+  rich-content and shared runtimes. See
+  [docs/RICH_SEARCH.md](docs/RICH_SEARCH.md).
+
+- **Table cell alignment and fill** (`advanced-tables`). Under the frozen rich V4
+  only horizontal alignment can be stored: it is the existing `block-align` on a
+  cell's text blocks. A grid selection with `changeSelectionLayout`, the Alignment
+  field or Control/Command+Shift+L/E/R/J aligns every selected cell (merged source
+  bodies included) in one Undo step, locally and in shared rooms. V4 cells admit no
+  other field, so vertical alignment and a cell fill need a V5. The V5 design
+  (closed fields and a named, dark-mode-aware palette) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#cell-alignment-and-fill). Interchange
+  changes:
+  - HTML import reports cell `vertical-align`/`valign` other than `top` and cell,
+    row or table `background-color`/`bgcolor` with a new `table-cell-style` notice.
+    A CSS fill is still approximated as a text highlight and now reports
+    `table-cell-style` instead of `style-approximation`. A legacy `bgcolor` is
+    still dropped, now reported as `table-cell-style` instead of
+    `unsupported-attribute`. `vertical-align:super`
+    or `sub` on a cell no longer turns the whole cell into superscript or subscript
+    text, and `vertical-align:top`/`valign="top"` is no longer reported, because
+    Breditor lays cells out top-aligned.
+  - HTML export repeats a cell's uniform center, justify, left or right alignment
+    as `text-align` on the `<td>`/`<th>`.
+  - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
+  - The editor's notice catalog and its five locales gain the new code.
+- Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
+  The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
+  mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
+  admits link URLs, with a byte-identical copy in `@breditor/interchange`. It
+  serves live rendering, the link editor, Breditor clipboard HTML, static
+  rendering, HTML/Markdown/DOCX import and export, and Markdown and typed
+  autolink. A shared case table runs against every one of those paths. It
+  covers obfuscated `javascript:`, `data:`, `vbscript:`, relative and
+  protocol-relative links, `mailto:`/`tel:` and IDN hosts. Stored V4 document
+  admission and shared replay are unchanged. Behavior changes for new input,
+  rendering and export:
+  - Inline links canonicalize into the native subset. Raw `|`, `^`, `[`, `]`,
+    backticks and braces after the host are percent-encoded, so a link such as
+    `?var-x=a|b` still works as `?var-x=a%7Cb`. IPv6 hosts render as inert
+    anchors and are dropped on export.
+  - The link editor stores the canonical target (`HTTPS://Example.COM` →
+    `https://example.com/`), and its error message names what it rejects.
+  - New `xn--` labels must be valid punycode for a real non-ASCII label.
+    Stored ones that are not still load, but render as inert links and are
+    dropped on export with an `unsafe-link` notice.
+  - Markdown import no longer converts Unicode hosts to punycode, so Unicode
+    hosts are rejected everywhere. CommonMark percent-encoding of destinations
+    is kept.
+
+  See [docs/LINK_URL_POLICY.md](docs/LINK_URL_POLICY.md).
+
+- Add an **input-rule matrix** that covers every input rule: `markdown-v1`,
+  `autolink-v1`, every `typography-v1` rule and `emoji-shortcode-v1`. It is
+  driven from the rule registries, so a new rule cannot skip it. It proves three
+  things. Rules stay off during IME composition, including the committed text,
+  which never converts later. A peer's edits never trigger a local rule. One
+  Undo restores the literal typed text. It runs as Rust local and two-writer
+  contract tests and as Chromium Playwright specs with real CDP IME composition,
+  locally and on two shared writers. The matrix found no violations, so rule
+  behavior is unchanged. The policy is now documented in `docs/RICH_INPUT_RULES.md`:
+  only a plainly typed local trigger converts, and Backspace right after a
+  conversion is ordinary editing, not an undo of the rule.
+
+- **HTML import resource limits** (`@breditor/interchange`): node count, depth,
+  total text, attribute count and size, `style` attribute count and size,
+  `<style>` element count, total stylesheet size, CSS rules and declarations,
+  and link URL length are now named limits. They are checked while the tree is
+  built, so hostile input (deep nesting, giant attributes, huge style blocks,
+  entity floods) stops early. Hosts can lower them, or raise some up to a hard
+  maximum, with `createRichInterchange(core, {htmlImportLimits})`; defaults and
+  maxima are exported as `htmlImportLimitBounds`. Structure and text limits
+  refuse the import with `{error: "resource-limit", limit}` (import failures
+  only; `limit` is an open-ended string type). Presentation limits drop the item
+  and report a `resource-limit-…` loss notice. Parser work is now linear for tags
+  with very many attributes and for reopened formatting elements. Behavior
+  change: an oversized `style` attribute, too many CSS rules or declarations, or
+  more than 64 KiB of stylesheets used to refuse the whole import; they now drop
+  the excess and import the content. `<style>` elements past the 32nd and
+  attributes past the 64th per element are now dropped. Plain prose no longer
+  counts toward the HTML repair budget (now reported as `treeMutations`, not
+  `nodes`). A Markdown source that fits `sourceBytes` is no longer refused for
+  the length of its rendered HTML; rendered HTML over 1 MiB reports
+  `outputBytes`. The HTML source view names the exceeded limit. Removed: the
+  unused `interchangeLimits.treeMutations` and `interchangeLimits.styleBytes`
+  fields (the 8 KiB `style` attribute bound is now
+  `htmlImportLimitBounds.styleAttributeBytes`). See
+  [the package guide](packages/breditor-interchange/README.md#html-import-resource-limits).
+- Clipboard paste with an interchange adapter now says when foreign content had
+  **nothing to insert** (every element hidden or removed, such as
+  `<style>body{display:none}</style>`) or **exceeded an import size limit**,
+  instead of reporting every failure as "conversion was rejected".
+
 - Nested bullet lists cycle **disc → circle → square** by depth everywhere: the
   live and static renderers and HTML export now make the cycle explicit from the
   fourth level (browsers stay on square there), matching DOCX export. Shallower

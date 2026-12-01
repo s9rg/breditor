@@ -160,7 +160,6 @@ describe("inline-format render attributes", () => {
     for (const href of [
       "http://example.test/",
       "HTTPS://Example.COM:443/path@segment?q=user@example.test#@fragment",
-      "https://[::1]/path",
       "https://xn--xample-9ua.test/path",
       "https://example.test/caf%C3%A9/é?q=%E2%9C%93#résumé",
     ]) {
@@ -232,6 +231,10 @@ describe("inline-format render attributes", () => {
       "https://exa\ufeffmple.test/",
       "https://ex%61mple.test/",
       "https://éxample.test/",
+      // Canonical WHATWG output outside the native Rust subset (shared link URL policy).
+      "https://[::1]/path",
+      "https://example.test/%zz",
+      "https://xn--a.test/",
       "https://exa\u00admple.test/",
       "https://exa\u034fmple.test/",
       "https://exa\u2060mple.test/",

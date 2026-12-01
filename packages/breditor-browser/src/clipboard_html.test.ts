@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import SAFE_LINK_HREF_TABLE from "../../../crates/breditor-core/src/rich_content/safe_link_href_v1_cases.json" with { type: "json" };
 
 import {
   MAX_CLIPBOARD_HTML_DEPTH,
@@ -249,6 +250,35 @@ describe("parseClipboardHtmlToPlainText", () => {
         ok: false,
         error: { code: "clipboard.html.unsupported_structure" },
       });
+    }
+  });
+
+  it("pastes Breditor link HTML only when the shared link URL policy table admits the href", () => {
+    const { presentation } = presentationFor(
+      [SAFE_LINK_FORMAT],
+      [{
+        formatKind: "example/link",
+        element: "a",
+        classes: ["breditor-link"],
+        attributes: {
+          kind: "safeLinkV1",
+          hrefProperty: "example/href",
+          openInNewWindowProperty: "example/open-in-new-window",
+        },
+      }],
+    );
+    const table: { cases: readonly { input: string; html?: string; admitted: string | null }[] } = SAFE_LINK_HREF_TABLE;
+    expect(table.cases.length).toBeGreaterThan(60);
+    for (const row of table.cases) {
+      if (row.input.includes("\u0000")) continue;
+      const source = row.html ?? row.input.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const result = parseClipboardHtmlToPlainText(
+        `<p><a class="breditor-link" href="${source}">x</a></p>`,
+        presentation,
+      );
+      // Breditor's own clipboard carries only canonical policy output; anything else is foreign.
+      expect(result.ok, JSON.stringify(row.html ?? row.input)).toBe(row.admitted === row.input);
     }
   });
 

@@ -1,10 +1,10 @@
 import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
-import {Budget,bytes,fail,limits} from "./budget.js";
+import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
 import {languageTagDirectionV1} from "./language_tag.js";
-import {isImageLinkHrefV1} from "./image_link_href.js";
+import {isEmittableImageLinkHrefV1,isImageLinkHrefV1} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -41,7 +41,7 @@ export class HtmlExport {
     return semantic.length?` style="${semantic.join(";")}"`:"";
   }
   #compactly(work:()=>string):string{this.#compact++;try{return work();}finally{this.#compact--;}}
-  #visit():void{if(++this.#visited>limits.outputNodes)fail("resource-limit");}
+  #visit():void{if(++this.#visited>limits.outputNodes)failLimit("outputNodes");}
   /** Opt-in footnotes: note texts in output order; each marker's number is its position + 1. */
   readonly notes:string[]=[];
   inline(nodes:readonly Node[]):string{
@@ -126,7 +126,7 @@ export class HtmlExport {
     return `${this.#style(tag,style,variant)}${dirAttribute}`;
   }
   blocks(nodes:readonly Node[],depth=0):string {
-    if(depth>limits.depth)fail("resource-limit");return nodes.map(node=>{
+    if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
       const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;}};
       switch(node.type){
@@ -171,7 +171,7 @@ export class HtmlExport {
   }
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";
-    const link=imageLink(node);
+    const link=imageLink(node,this.b);
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
@@ -190,20 +190,39 @@ export class HtmlExport {
     const body=rows.map((_row,r)=>`<tr>${columnIds.map((_column,c)=>{
       const merge=occupied.get(`${r}:${c}`);if(merge&&(merge.r!==r||merge.c!==c))return"";
       const cell=cells[r]![c]!,tag=property(cell,"header")===true?"th":"td";
-      let content;
-      if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
-      else content=this.#compactly(()=>this.blocks(cell.children,depth+1));
-      return `<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag)}>${content}</${tag}>`;
+      let content;const sources:Element[]=[];
+      if(merge){const partitions:string[]=[];for(let y=r;y<r+merge.rs;y++)for(let x=c;x<c+merge.cs;x++){const source=cells[y]![x]!;sources.push(source);partitions.push(`<div data-breditor-cell-partition="1" data-breditor-cell-row="${y-r}" data-breditor-cell-column="${x-c}" data-breditor-cell-header="${property(source,"header")===true?1:0}">${this.#compactly(()=>this.blocks(source.children,depth+1))}</div>`);}content=partitions.join("");}
+      else{sources.push(cell);content=this.#compactly(()=>this.blocks(cell.children,depth+1));}
+      const align=cellAlignment(sources);
+      return `<${tag}${merge?` rowspan="${merge.rs}" colspan="${merge.cs}"`:""}${this.#style(tag,align?[`text-align:${align}`]:[])}>${content}</${tag}>`;
     }).join("")}</tr>`).join("");
     const legacy=this.email?emailTableAttributes.map(([name,value])=>` ${name}="${value}"`).join(""):"";
     return `<table${legacy}${this.#style("table")}>${caption}<colgroup>${columns.map(c=>{if(!Number.isInteger(c.width)||c.width<32||c.width>4096)fail("native-admission");return `<col width="${c.width}">`;}).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }
 }
-/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption). */
-export function imageLink(node:Element):{href:string;newWindow:boolean;open:string}|undefined {
+const cellAlignments:Readonly<Record<number,string>>={2:"center",4:"justify",5:"left",6:"right"};
+/**
+ * The cell-level `text-align` of one exported cell: the alignment every text block in its source cells
+ * shares, when it is physical or center/justify. Rich V4 stores horizontal alignment only on the cell's
+ * text blocks (which keep their own `text-align`); the cell copy is for spreadsheet and email readers that
+ * look at the `<td>`. Logical start/end, inheritance or mixed values add nothing, so re-import is exact.
+ */
+export function cellAlignment(cells:readonly Element[]):string|undefined {
+  let value:unknown,uniform=true;
+  const walk=(nodes:readonly Node[])=>{for(const n of nodes){if(n.kind!=="element"||!uniform)continue;
+    if(n.type==="breditor/paragraph"||n.type==="breditor/heading"||n.type==="breditor/code-block"){const own=property(n,"block-align");if(own===undefined||value!==undefined&&own!==value)uniform=false;else value=own;}
+    else walk(n.children);}};
+  walk(cells.flatMap(cell=>cell.children));
+  return uniform&&typeof value==="number"?cellAlignments[value]:undefined;
+}
+/** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption).
+ * A stored target admitted only by the frozen document subset (e.g. an `xn--` label that is not real
+ * punycode) renders inert, so it is exported without the link and reported as `unsafe-link`. */
+export function imageLink(node:Element,b?:Budget):{href:string;newWindow:boolean;open:string}|undefined {
   const href=property(node,"image-href"),newWindow=property(node,"image-link-new-window");
   if(href===undefined&&newWindow===undefined)return undefined;
   if(!isImageLinkHrefV1(href)||newWindow!==undefined&&newWindow!==true||property(node,"decorative")!==false)fail("native-admission");
+  if(!isEmittableImageLinkHrefV1(href)){b?.loss("unsafe-link");return undefined;}
   return {href,newWindow:newWindow===true,open:`<a href="${a(href)}"${newWindow===true?' target="_blank" rel="noopener noreferrer"':""}>`};
 }
 export function imageBinding(node:Element):ImportedAsset {
@@ -217,12 +236,12 @@ export function exportEmailRoot(nodes:Node[],b:Budget,options:InterchangeOptions
   direction:"ltr"|"rtl"|"auto"="ltr"):string {
   if(kind==="text")b.loss("block-structure");
   const writer=new HtmlExport(b,options,bookmarks,undefined,true,direction),result=writer.blocks(nodes)+writer.notesSection();
-  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
 export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,kind:"text"|"flow"|"grid",bookmarks=false,
   preparedImage?:(binding:ImportedAsset)=>string|undefined):string {
   const writer=new HtmlExport(b,options,bookmarks,preparedImage),wrapper=nodes[0];
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
-  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)fail("resource-limit");return result;
+  const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
 }
