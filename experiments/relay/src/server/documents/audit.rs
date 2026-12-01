@@ -44,7 +44,8 @@ fn bounded(value: &str) -> String {
 }
 
 /// One audit record. `outcome` is `started` (an authorized restore is about to mutate the room),
-/// or a terminal `restored`, `unchanged`, `denied`, `stale`, `not_found`, `rejected` or `failed`.
+/// or a terminal `restored`, `unchanged`, `denied`, `stale`, `not_found`, `rejected`, `failed`
+/// (nothing was applied) or `uncertain` (the transaction failed after the restore began).
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Record {

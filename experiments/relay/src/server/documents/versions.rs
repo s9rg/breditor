@@ -150,6 +150,9 @@ enum Step {
     Restored(crate::DurableReceipt, String),
     Unchanged(String),
     Failed(Error),
+    /// The transaction failed after the restore closure began (a panic, or a custody check
+    /// after it), so the restore may or may not be durable; read the outcome from the room.
+    Uncertain(Error),
 }
 impl Step {
     /// The terminal audit record for this outcome. Denied and not-found records omit the
@@ -168,6 +171,7 @@ impl Step {
                 record.result_revision(revision).outcome("restored", None)
             }
             Self::Failed(error) => record.outcome("failed", Some(&error_code(error))),
+            Self::Uncertain(error) => record.outcome("uncertain", Some(&error_code(error))),
         }
     }
 }
@@ -325,6 +329,7 @@ pub(super) async fn restore(
             reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision}))
         }
         Step::Failed(error) => failure(&error),
+        Step::Uncertain(_) => code(StatusCode::SERVICE_UNAVAILABLE, "outcome_uncertain"),
         // Already durable, with its `started` record. A failed terminal record does not turn a
         // durable edit into an error; the room revision is the truth.
         Step::Restored(receipt, revision) => {
@@ -352,14 +357,23 @@ async fn run_restore(
 ) -> (Step, bool) {
     let audit = server.clone();
     let terminal = record.clone();
+    // How far the closure got: a transaction error after it began may follow a durable restore,
+    // and one after its terminal record must not append a second.
+    let stage = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(NOT_ENTERED));
+    let reached = stage.clone();
     let result = entry
         .host
         .transaction(move |room| {
+            reached.store(ENTERED, std::sync::atomic::Ordering::SeqCst);
             let started = record.clone().outcome("started", None);
             let started = || audit.inner.audit.append(&started);
             let step = restore_step(room, &principal, &service, &id, &base, &started)
                 .unwrap_or_else(Step::Failed);
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();
+            // Only a terminal record that was actually written stands in for the `uncertain` one.
+            if recorded {
+                reached.store(TERMINAL, std::sync::atomic::Ordering::SeqCst);
+            }
             Ok((step, recorded))
         })
         .await;
@@ -370,11 +384,43 @@ async fn run_restore(
             }
             (step, recorded)
         }
-        // The closure never ran (for example a deployment fence refused the transaction).
-        Err(error) => {
-            let step = Step::Failed(error);
-            let recorded = append(&server, step.record(terminal)).await.is_ok();
-            (step, recorded)
-        }
+        Err(error) => match stage.load(std::sync::atomic::Ordering::SeqCst) {
+            // The closure never ran (for example a deployment fence refused the transaction), so
+            // nothing was written.
+            NOT_ENTERED => {
+                let step = Step::Failed(error);
+                let recorded = append(&server, step.record(terminal)).await.is_ok();
+                (step, recorded)
+            }
+            // The closure ran, then the transaction failed: a panic surfacing as a `JoinError`, or
+            // a custody check after it. The restore may be durable, so clients resync and the log
+            // says `uncertain`, never `failed`. A terminal record already written stands.
+            reached => {
+                entry.host.notify();
+                let step = Step::Uncertain(error);
+                let recorded =
+                    reached == TERMINAL || append(&server, step.record(terminal)).await.is_ok();
+                (step, recorded)
+            }
+        },
+    }
+}
+const NOT_ENTERED: u8 = 0;
+const ENTERED: u8 = 1;
+const TERMINAL: u8 = 2;
+
+#[cfg(test)]
+mod tests {
+    use super::{Record, Step};
+    use crate::Error;
+
+    #[test]
+    fn a_transaction_failure_after_entry_is_audited_as_uncertain_not_failed() {
+        let record = Record::restore(1, "alice", "notes", "sha256:v");
+        let uncertain = Step::Uncertain(Error::NeedsRecovery).record(record.clone());
+        assert_eq!(uncertain.outcome, "uncertain");
+        assert_eq!(uncertain.code.as_deref(), Some("storage_unavailable"));
+        let failed = Step::Failed(Error::NeedsRecovery).record(record);
+        assert_eq!(failed.outcome, "failed");
     }
 }
