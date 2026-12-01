@@ -335,20 +335,30 @@ markup onto that shape for all owners (no capability is needed). The rules live 
 | A leading `<input type="checkbox">` in an `<li>`, directly or inside a leading `<p>`, `<span>` or heading (GitHub `li.task-list-item`, Markdown `- [ ]`, Breditor's own HTML) | yes | the input has `checked` |
 | GitHub's editable-issue drag handle (`span.handle` holding only an SVG) before that input | skipped silently | — |
 | Notion export and clipboard: `<ul class="to-do-list"><li><div class="checkbox checkbox-on\|checkbox-off"></div> <span class="to-do-children-…">` | yes; children in `div.indented` nest | `checkbox-on` |
-| Notion rendered page DOM: `div.notion-selectable.notion-to_do-block` | yes; the text is the `data-content-editable-leaf` element, child blocks nest | its `role="checkbox"` has `aria-checked="true"` (or an older `div.checkbox-on`) |
-| Google Docs: `<li role="checkbox" aria-checked="true\|false">` with a leading `<img aria-roledescription="checkbox">` | yes | `aria-checked="true"` |
+| Notion rendered page DOM: `div.notion-to_do-block` with a `role="checkbox"` + `aria-checked="true\|false"` box (or an older `div.checkbox-on\|off`) and a `data-content-editable-leaf` text element | yes; the first leaf is the text, everything else that is not chrome follows as the body | `aria-checked="true"` / `checkbox-on` |
+| Google Docs: `<li role="checkbox" aria-checked="true\|false">` with a leading `<img aria-roledescription="checkbox">`, or with `list-style-type: none` | yes | `aria-checked="true"` |
 | A leading `<img aria-roledescription="checkbox" alt="checked\|unchecked">` without the item role | yes | `alt="checked"` |
 | A leading `☐` (unchecked), `☑` or `☒` (checked) glyph in an item whose `list-style-type` (its own, or inherited from its list, inline or from a stylesheet) is `none` | yes; the glyph and the spaces after it are dropped | `☑`/`☒` |
 
 Ordinary items in the same list stay ordinary: a run of task items and a run of
 ordinary items become adjacent task and bullet lists, as before. Notion writes
 every to-do block as its own `<ul class="to-do-list">`, so adjacent ones (with
-only whitespace between) join into one task list. Consecutive Notion page-DOM
-to-do blocks are one task list; a sibling or child `notion-text-block` becomes a
-paragraph, and another block type keeps its text as a paragraph with
-`block-structure`. Notion's editor chrome (flex layout styles, `data-block-id`,
-`contenteditable`, `placeholder`, the checkbox SVG) is not content and reports
-nothing, nor do `data-token-index` on Notion runs.
+only whitespace between) join into one task list.
+
+Notion page DOM is handled only for `notion-to_do-block` blocks; every other
+Notion block (text, headers, callouts, tables, images, toggles…) converts exactly
+as the same markup without Notion's classes would. A to-do block converts as a
+task only with checkbox evidence (`aria-checked` `true`/`false` or
+`checkbox-on`/`off`) and a text leaf; otherwise it too converts as ordinary
+markup, so it never silently becomes an unchecked task. Inside a to-do, only
+chrome is dropped: layout wrappers that hold no text and no content element, the
+checkbox and its SVG, and the first leaf's own styles (its checked-state
+line-through). Everything else in the block follows the first leaf, in document
+order, as the task's body: further leaves become paragraphs, child to-dos become a
+nested task list, other child blocks, images, tables and stray text convert as
+ordinary markup with that markup's usual notices. Consecutive to-do blocks are one
+task list. `data-token-index` on a `<span>` (Notion's run index) reports nothing
+anywhere.
 
 Consumed checklist markup reports nothing: the checkbox inputs, images and boxes,
 Docs' `role="checkbox"`/`aria-checked`, the suppressed marker
@@ -358,20 +368,26 @@ box, and GitHub's hovercard and analytics data on issue, pull request, commit an
 mention links (`a.issue-link`, `a.user-mention`, `a.team-mention`,
 `a.commit-link`). Those references stay ordinary links to the same URL.
 
-Google Docs, Notion and glyph checklists draw a checked item's text struck
-through as checked-state presentation. When every text run of a checked item's
-leading paragraph is struck, the strike is removed (Breditor renders the checked
-state itself); a partly struck item, an unchecked item and a GitHub item keep an
-authored strike exactly. Other inline formatting (bold, italic, code, links,
-colors and sizes, with the usual Docs notices) is kept.
+**Strike-through heuristic.** Google Docs, Notion and glyph checklists draw a
+checked item's text struck through as checked-state presentation, and Breditor
+renders the checked state itself. A strike is therefore removed only when all of
+these hold: the item is checked; its checkbox evidence comes from a producer that
+strikes checked items (Docs' checkbox image, Notion's `div.checkbox` box, a
+glyph); and every text run of the item's leading paragraph or heading is struck.
+Limits: the heuristic cannot tell an author's deliberate whole-item strike on such
+an item from the producer's, so that strike is lost too; a strike on later blocks
+of the item is never touched. Partly struck items, unchecked items, GitHub and
+Markdown items (`<input>`), Docs role items without the box image, and Notion page
+DOM (whose strike is on the leaf's own style, which is not imported) keep strikes
+exactly. Other inline formatting (bold, italic, code, links, colors and sizes,
+with the usual Docs notices) is kept.
 
-What a task item cannot hold is reported. Inside a task item, Notion date and
-reminder mentions (`<time>@December 4, 2026</time>`), person mentions
-(`<span class="user">@Ada</span>`) and page-DOM mention tokens
-(`span.notion-text-mention-token`) keep their visible text and report one
-`task-metadata` loss each: the due date, reminder or assignee is no longer
-structured. Outside task items those elements convert as before (`<time>` reports
-`unsupported-element`).
+No notice is specific to task items: content a task item keeps only as text
+converts and reports exactly as it does elsewhere. Notion date and reminder
+mentions (`<time>@December 4, 2026</time>`) keep their text and report
+`unsupported-element`; person mentions (`<span class="user">@Ada</span>`) keep
+their text; page-DOM mention tokens keep their text and report their editor
+attributes and styles.
 
 False positives are avoided by position and context:
 
@@ -380,8 +396,10 @@ False positives are avoided by position and context:
 - A checkbox that is not the item's first content (`<li>Pick <input
   type="checkbox"> one</li>`), inside a `<label>`, or outside a list item is a
   form control: it is removed with `removed-content`, as before.
-- `role="checkbox"` outside a list item, or with `aria-checked="mixed"`, is not a
-  task; the attributes report `unsupported-attribute`.
+- `role="checkbox"` outside a list item, with `aria-checked="mixed"`, or on an
+  item that still draws its own bullet and has no Docs checkbox image (a settings
+  list) is not a task; the attributes report `unsupported-attribute` and any
+  strike is kept.
 - A checkbox image with another `alt` stays an ordinary (unresolved) image.
 
 Export and round trip: HTML export writes `<ul><li><input type="checkbox" disabled
@@ -390,7 +408,11 @@ indentation; both re-import to the same task tree. When a task item's leading
 block needs HTML in Markdown (a styled paragraph, a block direction, Docs' font
 runs, or any heading, since `- [x] ## Title` is a paragraph in CommonMark), the
 item is written as `- <p …><input type="checkbox" disabled checked>…</p>` (or
-`<h2 …>`), which import reads back as the same checked task.
+`<h2 …>`), which import reads back as the same checked task. That form is for
+Breditor round trips first: it is valid CommonMark raw HTML, but other renderers
+need not show it as a task. GitHub's HTML sanitizer, for example, may drop the
+`<input>`, leaving a plain bullet whose checked state is lost there (the
+`markdown-feature` compatibility notice already marks the block as HTML).
 
 The fixtures in `packages/breditor-interchange/tests/fixtures/task-lists/` are
 **reconstructed** from each producer's documented markup and say so in their
