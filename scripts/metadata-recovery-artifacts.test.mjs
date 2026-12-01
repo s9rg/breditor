@@ -10,7 +10,9 @@ import {metadataRecoveryArtifacts,saveMetadataRecoveryEvidence} from './metadata
 for(const profile of ['functional','full'])for(const [kind,id]of [['recoverable','installed-recoverable-metadata'],['serverBytes','installed-metadata-server-bytes'],['reconciliation','installed-metadata-reconciliation']])test(profile+': installed '+kind+' result is the exact fresh release artifact',()=>{
  const root=mkdtempSync(join(realpathSync(tmpdir()),'breditor-recovery-artifact-contract-'));mkdirSync(join(root,'target'));
  try{const plan=candidateReleasePlan({profile}),row=plan.checks.find(row=>row.id===id),artifact=row.artifacts[0],value={complete:true,sourceUnchanged:true,producer:kind};
-  assert.deepEqual(artifact,{path:metadataRecoveryArtifacts[kind],fresh:true});
+  const expected={path:metadataRecoveryArtifacts[kind],fresh:true};
+  if(kind==='reconciliation')expected.retain=true;
+  assert.deepEqual(artifact,expected);
   assert.equal(saveMetadataRecoveryEvidence(root,kind,value),join(root,artifact.path));
   assert.deepEqual(JSON.parse(readFileSync(join(root,artifact.path),'utf8')),value);
   const observed=fileEvidence(root,artifact.path);assert.equal(observed.path,artifact.path);assert.ok(observed.bytes>0);
