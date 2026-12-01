@@ -395,7 +395,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Salto de página",
  printPreviewLabel:"Vista previa de impresión: los límites de página son aproximados",
- footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",
+ footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",atomSelectedImage:"Imagen seleccionada",atomSelectedImageAlt:"Imagen seleccionada: {alt}",atomSelectedRule:"Línea horizontal seleccionada",atomSelectedPageBreak:"Salto de página seleccionado",atomSelectedTable:"Tabla seleccionada",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",
  tableScrollRegion:"Tabla {number}",
  tableScrollLeft:"Desplazar la tabla {number} a la izquierda",
  tableScrollRight:"Desplazar la tabla {number} a la derecha",

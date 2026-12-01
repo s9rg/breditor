@@ -60,7 +60,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Opt-in footnote extension (footnote.ts): the notes list region and the marker/back-link names.
  readonly footnotesLabel:string;readonly footnoteReferenceLabel:string;readonly footnoteBackLabel:string;
- readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
+ readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTable:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  readonly tableScrollRegion:string;readonly tableScrollLeft:string;readonly tableScrollRight:string;
  // Name of a task checkbox whose task text is empty (task_check_label.ts; non-empty tasks are named by their text).
@@ -107,7 +107,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Opt-in footnote extension (footnote.ts).
  footnotesLabel:"Footnotes",footnoteReferenceLabel:"Footnote {number}",footnoteBackLabel:"Back to reference {number}",
- footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
+ atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTable:"Table selected",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
  // Opt-in scrollable table viewports (render.ts `scrollableTables`).
  tableScrollRegion:"Table {number}",tableScrollLeft:"Scroll table {number} left",tableScrollRight:"Scroll table {number} right",
  // Name of a task checkbox whose task text is empty (task_check_label.ts).
@@ -136,7 +136,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  columnResizeLabel:["index","count"],columnResizeValue:["width"],columnResizePreview:["width"],columnResizeBadge:["width"],
  blockDragPickedUp:["count"],blockDragPosition:["index","count"],
  blockDragLabelBlocks:["count"],blockDragDraggingBlocks:["count"],blockDragMovedBlocks:["count"],blockDragPickedUpBlocks:["blocks","count"],
- footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],
+ footnoteReferenceLabel:["number"],footnoteBackLabel:["number"],atomSelectedImageAlt:["alt"],footnoteSelected:["number"],footnoteDeleted:["number"],footnotesDeleted:["count"],
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).
