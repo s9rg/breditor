@@ -118,6 +118,8 @@ test("Select All Bold refuses a document with code without changing it; alignmen
  await expect.poll(async()=>(await state(page)).undo).toBe(before.undo+1);
  // Both shortcuts went through the same ordered queue: Bold left no strong run behind.
  expect((await state(page)).documentJson).not.toContain("breditor/strong");
+ // The refused Bold is a disabled control, not a reported failure.
+ expect((await state(page)).errors).toEqual([]);
  const aligned=await page.evaluate(()=>{const nodes=[],walk=n=>{if(n.kind==="element"){nodes.push(n);n.children.forEach(walk);}};walk(JSON.parse(window.selectAll.editor.view().documentJson).root);return nodes.map(n=>[n.type,"breditor/block-align" in n.properties]);});
  for(const [type,has]of aligned)expect(has,type).toBe(["breditor/paragraph","breditor/heading","breditor/code-block"].includes(type));
  expect((await state(page)).selection).toEqual({kind:"document"});

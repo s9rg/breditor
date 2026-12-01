@@ -14,8 +14,9 @@ use breditor_core::{
     position::{Affinity, TextOffset},
     rich_content::{
         BlockId, RichBlockAlignment, RichBlockLayoutPatch, RichDocument, RichLayoutChange,
-        RichLocalOutcome, RichLocalSession, RichSelectionCoverage, RichSelectionFormatChange,
-        RichSelectionKind, RichTextPoint, footnote_extension_v1, standard_inline_extension_v1,
+        RichLocalOutcome, RichLocalSession, RichLocalSessionError, RichSelectionCoverage,
+        RichSelectionFormatChange, RichSelectionKind, RichTextPoint, actions::RichActionError,
+        footnote_extension_v1, standard_inline_extension_v1,
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
     session::HistoryCapacity,
@@ -114,6 +115,10 @@ fn assert_one_exact_step(
     assert_eq!(selection(s), after_selection);
     Ok(())
 }
+/// Code cannot carry inline formats: the exact typed refusal, not some other failure.
+fn code_refusal(result: &std::result::Result<RichLocalOutcome, RichLocalSessionError>) -> bool {
+    matches!(result, Err(RichLocalSessionError::Action(RichActionError::TextTarget)))
+}
 const TEXT_BLOCKS: [&str; 3] = ["breditor/paragraph", "breditor/heading", "breditor/code-block"];
 
 #[test]
@@ -158,7 +163,7 @@ fn select_all_bold_formats_every_text_run_keeps_atoms_and_refuses_code_atomicall
         let result = s.change_selection_formats(&s.snapshot(), &bold()?);
         if doc.code {
             // Code forbids inline formats: the whole request refuses rather than skipping code.
-            assert!(result.is_err(), "{}", doc.name);
+            assert!(code_refusal(&result), "{}: {result:?}", doc.name);
             assert_eq!((root(&c, &s)?, selection(&s)), (before, before_selection));
             assert_eq!((s.undo_depth(), s.redo_depth()), (0, 0));
             continue;
@@ -251,7 +256,7 @@ fn full_keyboard_range_formatting_equals_select_all_formatting_in_both_direction
             let before = root(&c, &s)?;
             let result = s.change_selection_formats(&s.snapshot(), &bold()?);
             let Some(expected) = &expected else {
-                assert!(result.is_err(), "{}", doc.name);
+                assert!(code_refusal(&result), "{}: {result:?}", doc.name);
                 assert_eq!(root(&c, &s)?, before);
                 continue;
             };
@@ -280,5 +285,27 @@ fn keyboard_ranges_keep_unselected_edge_atoms_that_select_all_removes() -> Resul
     s.select_document(&s.snapshot())?;
     s.replace_document_plain_text(&s.snapshot(), &BlockId::try_new("fresh")?, "")?;
     assert_eq!(outline(&root(&c, &s)?), "document#[paragraph#fresh[]]");
+    Ok(())
+}
+
+#[test]
+fn full_keyboard_range_block_layout_equals_select_all_layout_in_both_directions() -> Result {
+    for doc in docs() {
+        let (c, mut whole) = setup(&doc)?;
+        whole.select_document(&whole.snapshot())?;
+        whole.change_selection_layout(&whole.snapshot(), &center()?)?;
+        let expected = root(&c, &whole)?;
+        for backward in [false, true] {
+            let (c, mut s) = setup(&doc)?;
+            let range = full_range(&s, backward)?;
+            s.set_selection(&s.snapshot(), Some(range.clone()))?;
+            let before = root(&c, &s)?;
+            let outcome = s.change_selection_layout(&s.snapshot(), &center()?)?;
+            assert_eq!(outcome, RichLocalOutcome::ContentCommitted);
+            assert_eq!(root(&c, &s)?, expected, "{} backward={backward}", doc.name);
+            assert_eq!(selection(&s), Some(range.clone()));
+            assert_one_exact_step(&c, &mut s, &before, Some(&range))?;
+        }
+    }
     Ok(())
 }

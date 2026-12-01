@@ -29,10 +29,20 @@ different results:
 | Paste plain text | One plain paragraph with the pasted text, including line breaks. A rich paste keeps its structure and adds a trailing empty paragraph (see [whole-document rich paste](RICH_GENERAL_RANGES.md#whole-document-rich-paste)). | The text is inserted at the logical beginning. |
 | Bold (or another inline format) | Every text run gets the format, including captions, cells, mention and footnote runs. Atoms and all structure stay unchanged, and the selection stays Select All. If the document contains a code block, the whole request is refused and nothing changes. Code is never silently skipped. | Identical to Select All, including the code refusal. The range keeps its direction. |
 | Block layout (alignment, direction, indent, line height) | Every text block gets it: paragraphs, headings, list and cell bodies, captions and code. Images, tables, rules and page breaks do not. | Identical over the covered blocks. |
-| Block type change (Heading, Paragraph, Code block) | Unavailable. These conversions target exactly one text block, so their controls are disabled. There is no content or history change. | Unavailable for a multi-block range, for the same reason. |
+| Block type change (Heading, Paragraph, lists) | Unavailable. The Heading, Paragraph and list controls are disabled, so nothing changes in the content or history. | Enabled, but not a whole-range conversion (a known quirk, see below). |
 
-Forward and backward full ranges produce byte-identical documents and the same
-caret. Formatting a full range produces exactly the Select All formatting result,
+**Known quirk: block type change over a range.** The stock toolbar enables
+Heading 2 and Paragraph for any text range, but `setHeading` converts only the
+range's **focus** block (`selectedText`). On a full keyboard range, a forward
+selection converts the last block and a backward one converts the first, so the
+result depends on direction. Bullet list and Numbered list wrap only when both
+endpoints share one parent; when both endpoints are items of the same list,
+they change that list's kind instead. Otherwise they do nothing. These rules
+predate this contract and are unchanged. A real multi-block conversion would
+need a new native action.
+
+For delete, replace, inline formats and block layout, forward and backward full
+ranges produce byte-identical documents and the same caret. Formatting a full range produces exactly the Select All formatting result,
 because the range covers every text run.
 
 A full keyboard range cannot reach atoms before the first text position or after

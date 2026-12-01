@@ -5,6 +5,7 @@
 #[path = "../../breditor-core/tests/support/select_all_matrix.rs"]
 mod matrix;
 use breditor_collaboration::{
+    Error,
     anchor::Affinity,
     rich_replica::{
         RichReplica, SharedRichProfile,
@@ -18,8 +19,8 @@ use breditor_core::{
     position::{Affinity as CoreAffinity, TextOffset},
     rich_content::{
         BlockId, RichBlockAlignment, RichBlockLayoutPatch, RichDocument, RichLayoutChange,
-        RichLocalSession, RichSelectionCoverage, RichSelectionFormatChange, RichSelectionKind,
-        RichTextPoint,
+        RichLocalSession, RichLocalSessionError, RichSelectionCoverage, RichSelectionFormatChange,
+        RichSelectionKind, RichTextPoint, actions::RichActionError,
     },
     schema::DocumentLimits,
     session::HistoryCapacity,
@@ -207,8 +208,24 @@ fn shared_select_all_bold_and_layout_match_local_and_code_refuses_atomically() -
         let local_bold = s.change_selection_formats(&s.snapshot(), &bold()?);
         let shared_bold =
             a.change_document_selection_formats_json_guarded(&a.observe_document()?, &bold_json());
-        assert_eq!(shared_bold.is_err(), doc.code, "{}", doc.name);
-        assert_eq!(local_bold.is_err(), doc.code, "{}", doc.name);
+        if doc.code {
+            // The exact native refusal locally, and the shared admission refusal it causes.
+            assert!(
+                matches!(
+                    local_bold,
+                    Err(RichLocalSessionError::Action(RichActionError::TextTarget))
+                ),
+                "{}: {local_bold:?}",
+                doc.name
+            );
+            assert!(
+                matches!(shared_bold, Err(Error::Contract("document format admission"))),
+                "{}: {shared_bold:?}",
+                doc.name
+            );
+        } else {
+            assert!(local_bold.is_ok() && shared_bold.is_ok(), "{}", doc.name);
+        }
         if doc.code {
             assert_eq!(shared_root(&a)?, before);
             assert_eq!((a.undo_count(), a.redo_count()), (0, 0));
@@ -291,7 +308,11 @@ fn shared_full_keyboard_ranges_match_local_in_both_directions_and_restore_direct
                 a.change_selection_formats_json_guarded(&a.observe_document()?, &bold_json());
             match &expected {
                 None => {
-                    assert!(result.is_err(), "{}", doc.name);
+                    assert!(
+                        matches!(result, Err(Error::Contract("selection format admission"))),
+                        "{}: {result:?}",
+                        doc.name
+                    );
                     assert_eq!(shared_root(&a)?, before);
                 }
                 Some(expected) => {
@@ -300,6 +321,35 @@ fn shared_full_keyboard_ranges_match_local_in_both_directions_and_restore_direct
                     assert_one_exact_step(&mut a, &before, Some(&range))?;
                 }
             }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn shared_full_keyboard_range_layout_matches_select_all_in_both_directions() -> Result {
+    let p = profile()?;
+    let layout = "{\"alignment\":\"center\"}";
+    for doc in docs() {
+        let mut whole = shared(&p, &doc, false)?;
+        whole.select_document_guarded(&whole.observe_document()?)?;
+        assert!(
+            whole.change_document_selection_layout_json_guarded(
+                &whole.observe_document()?,
+                layout
+            )?
+        );
+        let expected = shared_root(&whole)?;
+        for backward in [false, true] {
+            let (_, s) = local(&p, &doc, false)?;
+            let (_, range) = full_range(&s, backward)?;
+            let mut a = shared(&p, &doc, false)?;
+            a.set_selection_guarded(&a.observe_document()?, Some(&range))?;
+            let before = shared_root(&a)?;
+            assert!(a.change_selection_layout_json_guarded(&a.observe_document()?, layout)?);
+            assert_eq!(shared_root(&a)?, expected, "{} backward={backward}", doc.name);
+            assert_eq!(a.selection()?.as_ref(), Some(&range));
+            assert_one_exact_step(&mut a, &before, Some(&range))?;
         }
     }
     Ok(())
