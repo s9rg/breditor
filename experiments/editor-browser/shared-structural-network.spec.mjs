@@ -172,12 +172,22 @@ test("shared watchdog restores a journaled offline edit and sends it once to an 
 
 test("shared watchdog terminal discard releases the writer and preserves its journal for reload",async({page})=>{
  await openCrashEditor(page,"/shared-crash-recovery.html?exhaust-budget");
- const saved=await saveCrashEditorEdit(page);
- await page.evaluate(async()=>{
+ await saveCrashEditorEdit(page);
+ const saved=await page.evaluate(async()=>{
   const {session,armInputTrap}=window.sharedCrashRecovery;
-  await session.relay().flush();
+  const relay=session.relay();
+  await relay.flush();
+  const {localThrough,serverThrough,serverPrefixDigest}=relay.state();
+  // The relay's acknowledgment can append a journal entry after the edit's local save.
+  relay.disconnect();
+  await relay.waitForDisconnected();
+  await session.flush();
+  const checkpoint=session.checkpointJson();
   armInputTrap();
+  return {checkpoint,localThrough,serverThrough,serverPrefixDigest};
  });
+ expect(saved.serverThrough).toBe(saved.localThrough);
+ expect(saved.serverPrefixDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
  await page.keyboard.type("!");
  await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.events.map(event=>event.event))).toEqual(["crash","closing","failed"]);
  await expect(page.locator("#editor")).toHaveAttribute("data-breditor-recovery","failed");
@@ -187,15 +197,22 @@ test("shared watchdog terminal discard releases the writer and preserves its jou
  })).toMatchObject({recovery:{phase:"failed",restarts:0},relay:"closed",failed:{failure:"budget",editsLost:0}});
  await page.evaluate(()=>window.sharedCrashRecovery.session.discardAndClose());
  await expect(page.locator("#editor")).toBeEmpty();
- await openCrashEditor(page);
+ await page.goto("/shared-crash-recovery.html?start-offline");
+ await expect(page.locator("#ready")).toHaveText("Ready");
  const reopened=await page.evaluate(()=>{
   const {session}=window.sharedCrashRecovery;
-  return {recovered:session.recovered,checkpoint:session.checkpointJson()};
+  return {recovered:session.recovered,checkpoint:session.checkpointJson(),relay:session.relay().state().status};
  });
  expect(reopened.recovered).toBe(true);
+ expect(reopened.relay).toBe("offline");
  const digest=checkpoint=>createHash("sha256").update(checkpoint).digest("hex");
  expect(digest(reopened.checkpoint)).toBe(digest(saved.checkpoint));
  await expect(page.locator('[data-rich-text="caption"]')).toHaveText("xAy🙂");
+ await page.evaluate(()=>window.sharedCrashRecovery.session.relay().connect());
+ await expect.poll(()=>page.evaluate(()=>window.sharedCrashRecovery.session.relay().state())).toMatchObject({
+  status:"ready",pending:false,localThrough:saved.localThrough,
+  serverThrough:saved.serverThrough,serverPrefixDigest:saved.serverPrefixDigest,
+ });
 });
 
 test("V2 network shares offline task nesting code and media through real relay restart and exact client recovery",async({page,browser,browserName},testInfo)=>{

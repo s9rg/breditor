@@ -25,7 +25,7 @@ const session=await openSharedEditor({
  crashRecovery:{
   maxRestarts:searchParams.has("exhaust-budget")?0:1,
   relay:()=>({
-   identity,getToken,reconnectMinimumMs:50,reconnectMaximumMs:200,
+   identity,getToken,autoConnect:!searchParams.has("start-offline"),reconnectMinimumMs:50,reconnectMaximumMs:200,
    onError:error=>errors.push({source:"relay",code:error.code}),
   }),
   onCrash:diagnostic=>events.push({
