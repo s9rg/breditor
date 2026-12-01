@@ -61,3 +61,10 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  assert.match(runs("cargo-lockfiles"), /cargo metadata --locked/u);
  assert.match(runs("cargo-lockfiles"), /cargo tree --locked/u);
 });
+
+test("PR interchange units validate XML goldens with xmllint instead of skipping", () => {
+ const job = load("pr-checks.yml").jobs["typescript-units"];
+ const runs = job.steps.map(step => step.run ?? "").join("\n");
+ assert.match(runs, /apt-get install [^\n]*libxml2-utils/u);
+ assert.equal(JSON.stringify(job).includes("BREDITOR_SKIP_XMLLINT"), false);
+});

@@ -42,6 +42,10 @@
           }
         },
         {
+          "name": "Install xmllint for the interchange XML schema goldens",
+          "run": "sudo apt-get update -q\nsudo apt-get install -y -q --no-install-recommends libxml2-utils"
+        },
+        {
           "name": "Install workspace dependencies",
           "run": "npm ci --ignore-scripts --no-audit --no-fund"
         },

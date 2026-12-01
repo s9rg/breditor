@@ -152,7 +152,7 @@ no package installation.
 
 | Job | What it runs | Builds it needs first |
 | --- | --- | --- |
-| `typescript-units` | `vitest` for `packages/breditor-interchange`, `packages/breditor-experimental-rich-content` and `packages/breditor-browser` | `@breditor/browser` build, rich-content `tsc` |
+| `typescript-units` | `vitest` for `packages/breditor-interchange`, `packages/breditor-experimental-rich-content` and `packages/breditor-browser` | `@breditor/browser` build, rich-content `tsc`, and `xmllint` (`libxml2-utils`), which `xml_golden.test.ts` requires |
 | `editor-units` | `vitest` for `packages/breditor-editor`, all files. This includes the shipped-locale contract `tests/ui_locale_shipped_contract.test.ts` | as above, plus `@breditor/collaboration` `tsc` and the rich Wasm runtime (`node scripts/build-rich-runtime.mjs`). `footnote`, `ruby` and `react` tests import it |
 | `size-budgets` | `npm run check:size`: every workspace build, including the default Wasm package and the React reference app, then `scripts/check-size-budgets.mjs` (see [Size budgets](docs/SIZE_BUDGETS.md)) | itself |
 | `cargo-lockfiles` | `cargo metadata --locked` and `cargo tree --locked --target all` for the root workspace, `crates/breditor-collaboration`, `experiments/relay` and `experiments/collaboration` | none |
