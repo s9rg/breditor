@@ -3,12 +3,10 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {cpus,release,totalmem} from "node:os";
 import {createRelay} from "../shared-browser/relay-fixture.mjs";
-import {relayRasterWorkload} from "./relay-raster-workload.mjs";
+import {fourPeerRelayAccounts as fourPeerAccounts,fourPeerRelayCases,fourPeerRelayMeasurement,relayRasterWorkload} from "./relay-raster-workload.mjs";
 let relay,bootstrap,other;
 const expiredRasterTest="restores an offline image after relay retention with one exact re-upload";
-const fourPeerTest="four independent browser peers retain offline edits and selective history across relay restart";
-const mixedFourPeerTest="four peers across Chromium, Firefox and WebKit retain offline edits and selective history across relay restart";
-const fourPeerAccounts=["alice","bob","charlie","diana"];
+const {single:fourPeerTest,mixed:mixedFourPeerTest}=fourPeerRelayCases;
 const socketSource=readFileSync(new URL("../shared-browser/socket-fixture.mjs",import.meta.url),"utf8");
 async function route(page){await page.route("**/relay-bootstrap.json",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(bootstrap)}));}
 async function ready(page){await expect(page.locator("#ready")).toHaveText("Ready");await expect.poll(()=>page.evaluate(()=>Object.values(window.sharedV2Network.peers).every(p=>p.sync.state().status==="ready"))).toBe(true);}
@@ -352,6 +350,7 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   await diana.evaluate(()=>window.sharedV2Network.peers.diana.session.close());
   const offlineUrl=new URL(clientUrls[3]);
   offlineUrl.searchParams.set("offline","");
+  const reopenStarted=performance.now();
   await diana.goto(offlineUrl.href);
   await expect(diana.locator("#ready")).toHaveText("Ready");
   const reopened=await diana.evaluate(()=>{
@@ -360,6 +359,7 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
     recovered:peer.session.recovered,status:peer.sync.state().status};
   });
   expect(reopened).toEqual({checkpoint:offline.checkpoint,writer:writers[3],recovered:true,status:"offline"});
+  const offlineReopenMs=performance.now()-reopenStarted;
   await assertRaster([diana]);
 
   const reconnectStarted=performance.now();
@@ -422,10 +422,11 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.close())));
 
   const sample={
-   format:"breditor/installed-relay-four-peer-latency",formatVersion:2,browser:browserName,browserVersion:peerBrowsers[0].version(),
+   format:fourPeerRelayMeasurement.format,formatVersion:fourPeerRelayMeasurement.formatVersion,browser:browserName,browserVersion:peerBrowsers[0].version(),
    platform:process.platform,arch:process.arch,round:testInfo.repeatEachIndex+1,peers:pages.length,
    host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
-   raster:imageMetadata,offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,offlineReplayMs,relayRestartMs,
+   raster:imageMetadata,checkpointBytes:Buffer.byteLength(offline.checkpoint),
+   offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,offlineReopenMs,offlineReplayMs,relayRestartMs,
    exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
   };
   if(testInfo.title===mixedFourPeerTest)sample.peerEngines=peerBrowsers.map((clientBrowser,index)=>({
@@ -433,7 +434,7 @@ async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,tes
   }));
   const measurement=JSON.stringify(sample);
   console.log(measurement);
-  await testInfo.attach("four-peer-relay-latency",{body:measurement,contentType:"application/json"});
+  await testInfo.attach(fourPeerRelayMeasurement.attachment,{body:measurement,contentType:"application/json"});
  } finally {
   await Promise.all(contexts.map(context=>context.close()));
  }

@@ -7,6 +7,7 @@ import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
+import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../experiments/editor-browser/relay-raster-workload.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
@@ -22,6 +23,28 @@ const browserReport=(file,projects,titles)=>({
    expectedStatus:"passed",results:[{status:"passed"}]}],
  })))}],
 });
+
+function networkReport(file,project){
+ const report=browserReport(file,[project],Object.values(fourPeerRelayCases));
+ for(const spec of report.suites[0].specs){
+  const sample={
+   format:fourPeerRelayMeasurement.format,formatVersion:fourPeerRelayMeasurement.formatVersion,
+   browser:project,browserVersion:"123.0",peers:4,round:1,platform:"linux",arch:"x64",
+   host:{cpu:"Example CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0"},
+   raster:{width:2048,height:1536,encodedBytes:9_441_668,sha256:"a".repeat(64)},checkpointBytes:9201,
+   initialConvergenceMs:120,offlineRasterCommitMs:24,offlineReopenMs:37,offlineReplayMs:82,relayRestartMs:45,
+   exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
+  };
+  if(spec.title===fourPeerRelayCases.mixed){
+   const engines=[project,...browserProjects.filter(browser=>browser!==project),project];
+   sample.peerEngines=fourPeerRelayAccounts.map((principal,index)=>({principal,engine:engines[index],browserVersion:"123.0"}));
+  }
+  spec.tests[0].results[0].attachments=[{
+   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(sample)).toString("base64"),
+  }];
+ }
+ return report;
+}
 
 test("installed results must match discovery and pass once in every browser",()=>{
  const file="example.spec.mjs";
@@ -53,7 +76,9 @@ test("retained installed browser coverage requires the planned batches and exact
   const relay=retain(relayId,relayNoticePaths[0],{nativeBuild:{executableSha256:relaySha256}});
   const install=retain(installedEditorBrowserStage,installedEditorReceiptPath,{consumer:"fresh"});
   const batches=installedEditorBrowserBatches(root).map(batch=>{
-   const report=browserReport(batch.files[0],batch.projects,["reopened"]);
+   const [file]=batch.files;
+   const report=file==="shared-structural-network.spec.mjs"
+    ?networkReport(file,batch.projects[0]):browserReport(file,batch.projects,["reopened"]);
    return {...batch,discovery:report,report};
   });
   const evidence={format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,relaySha256,installationSha256:install.sha256,batches};
@@ -67,6 +92,16 @@ test("retained installed browser coverage requires the planned batches and exact
   const webkit=batches.at(-1),different=browserReport(webkit.files[0],webkit.projects,["another network case"]);
   assert.throws(()=>review({...evidence,batches:[...batches.slice(0,-1),{...webkit,discovery:different,report:different}]}),
    /network cases differ between browser projects/);
+  const missing=structuredClone(evidence);
+  missing.batches.at(-1).report.suites[0].specs[0].tests[0].results[0].attachments=[];
+  assert.throws(()=>review(missing),/Missing unique four-peer recovery measurement/);
+  const incomplete=structuredClone(evidence);
+  const [attachment]=incomplete.batches.at(-1).report.suites[0].specs[1].tests[0].results[0].attachments;
+  const sample=JSON.parse(Buffer.from(attachment.body,"base64"));
+  attachment.body=Buffer.from(JSON.stringify({...sample,offlineReopenMs:null})).toString("base64");
+  assert.throws(()=>review(incomplete),/Invalid four-peer recovery timings/);
+  attachment.body=Buffer.from(JSON.stringify({...sample,peerEngines:sample.peerEngines.slice(0,3)})).toString("base64");
+  assert.throws(()=>review(incomplete),/Expected values to be strictly deep-equal/);
  }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{
