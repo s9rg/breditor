@@ -10,6 +10,7 @@ import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom} from "@breditor/experimental-rich-content/rendering";
+import {atomArrowPlan,crossedBlock,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
@@ -83,7 +84,7 @@ function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|
 export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:SharedDomOptions<P>;#model:RichModel<P>;#abort=new AbortController();#unsubscribe:()=>void;
- #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
+ #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
@@ -212,7 +213,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"sharedStatusReadOnlyLive":"sharedStatus",{revision:this.#model.view.revision,undo:this.#model.view.undoDepth,pending:this.#options.core.pendingRemote().frames});
   }finally{this.#refreshing=false;this.#notifySearch();}
  }
- #sync():void{if(this.#busy||this.#composition||this.#logical)return;const active=this.surface.ownerDocument.activeElement;if(active!==this.surface&&(!active||!this.surface.contains(active)))return;if(this.#document&&nativeSelectsDocument(this.surface)){this.#perform(c=>{this.#document!.selectDocument(c.revision);},false);return;}const selection=readNative(this.surface,this.#model);if(selection&&!sameSelection(selection,this.#model.view.selection))this.#perform(c=>{c.core.select(selection,c.revision);},false);}
+ #sync():void{if(this.#busy||this.#composition||this.#logical||this.#vertical)return;const active=this.surface.ownerDocument.activeElement;if(active!==this.surface&&(!active||!this.surface.contains(active)))return;if(this.#document&&nativeSelectsDocument(this.surface)){this.#perform(c=>{this.#document!.selectDocument(c.revision);},false);return;}const selection=readNative(this.surface,this.#model);if(selection&&!sameSelection(selection,this.#model.view.selection))this.#perform(c=>{c.core.select(selection,c.revision);},false);}
  #captureMarkdownInput(event:InputEvent):MarkdownInputSource|null {
   if(!this.#inputRules||event.inputType!=="insertText"||!isPlainInputScalar(event.data??"")||this.#logical)return null;
   const ranges=event.getTargetRanges?.()??[];if(ranges.length>1)return null;
@@ -338,7 +339,26 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#attempt(()=>{this.select(guard.selection);this.status.textContent=this.#ui.text("footnoteSelected",{number:String(guard.reference.number)});});
   return true;
  }
- #key(event:KeyboardEvent):void{if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ /** Run a routed arrow plan (docs/RICH_FLOW_NAVIGATION.md, "Arrow keys and atoms") as one native publication. */
+ #applyArrowPlan(plan:Pick<AtomArrowPlan,"commands">):void{
+  this.#perform(c=>{for(const command of plan.commands){const revision=c.core.view().revision;
+   if(command.kind==="setSelection")c.core.select(command.selection as RichSelection,revision);
+   else if(command.kind==="navigateFlow")c.core.navigateFlow(command.data.movement,revision);
+   else throw Error("Unexpected arrow command");}});
+  const announcement=selectedAtomAnnouncement(this.#model as never,this.#ui);if(announcement)this.status.textContent=announcement;
+ }
+ /** Let the native Up/Down run; apply `plan` afterwards only if the caret left its text block or stayed put. */
+ #deferVertical(plan:AtomArrowPlan):void{
+  const view=this.surface.ownerDocument.defaultView!,timer=view.setTimeout(()=>this.#settleVertical(),0);
+  this.#vertical={plan,revision:this.#model.view.revision,timer};
+ }
+ #settleVertical():void{
+  const pending=this.#vertical;if(!pending)return;this.#vertical=undefined;
+  this.surface.ownerDocument.defaultView?.clearTimeout(pending.timer);
+  if(this.#disposed||this.#busy||this.#composition)return;
+  this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
+ }
+ #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
@@ -352,6 +372,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(!mod&&!event.altKey&&["Backspace","Delete","Enter"].includes(event.key)){event.preventDefault();this.#attempt(()=>this.#perform(c=>this.#replaceDocumentInput(c,event.key==="Enter"&&event.shiftKey?"\n":"",false)));return;}
    if(!mod&&!event.altKey&&[...event.key].length===1){event.preventDefault();this.#attempt(()=>this.#perform(c=>this.#replaceDocumentInput(c,event.key,true)));return;}
    if(side&&event.shiftKey)this.#logical=false;
+  }
+  // Atom blocks: the same routing as the local coordinator; Rust plans every destination.
+  if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
+   let deferred=false;
+   this.#attempt(()=>{this.#sync();const plan=atomArrowPlan(this.surface,this.#model as never,event.key as "ArrowUp");if(!plan)return;
+    if(plan.probe){this.#deferVertical(plan);deferred=true;return;}
+    event.preventDefault();this.#applyArrowPlan(plan);});
+   if(deferred||event.defaultPrevented)return;
   }
   const alignment=blockLayoutShortcut(event);
   if(alignment&&this.#options.core.supportsBlockLayout()){
@@ -503,7 +531,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   try{if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
- dispose():void{if(this.#disposed)return;this.#disposed=true;this.#placeholder?.dispose();this.#unsubscribe();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#unsubscribe();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
 }
 export const mountSharedEditor=(root:HTMLElement,options:SharedDomOptions):SharedDomEditor=>new SharedDomEditor(root,options);
 /** Explicit extended coordinator; the default mount/execute/selection DTOs remain closed. */
