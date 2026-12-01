@@ -13,7 +13,7 @@ import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
 import {bulletMarker,bulletMarkerKeyword} from "./bullet_markers.js";
-import {classTokens,githubLinkMetadata,notionBlock,notionBlockParts,notionTodoBlock,strikesChecked,taskMarker,taskMetadata,unstrikeChecked} from "./task_items.js";
+import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
 const blocks=new Set(["p","div","h1","h2","h3","h4","h5","h6","ul","ol","li","pre","blockquote","table","figure","hr","section","article","main","header","footer"]);
@@ -100,8 +100,8 @@ export class HtmlConversion {
   #markers=new WeakSet<HtmlElement>();#checkboxes=new WeakSet<HtmlElement>();
   /** Leading `☐`/`☑`/`☒` task markers: text node → length of the glyph prefix the item text drops. */
   #glyphs=new WeakMap<HtmlNode,number>();
-  /** Converting the content of a task item (inline task metadata is reported as `task-metadata`). */
-  #inTask=false;
+  /** Notion page-DOM to-do blocks' parts, and their further text leaves (converted as paragraphs of the task body). */
+  #notionTodoParts=new WeakMap<HtmlElement,NotionTodoParts>();#notionLeaves=new WeakSet<HtmlElement>();
   /** Task lists converted from Notion's one-block-per-list `ul.to-do-list`, so adjacent ones join. */
   #notionTaskLists=new WeakSet<Element>();
   /** Docs checklist paragraphs whose `display`/`vertical-align` only place them beside the checkbox image. */
@@ -285,7 +285,6 @@ export class HtmlConversion {
         // Opt-in footnote extension: a reference marker attaches its note to the preceding grapheme.
         const noteRef=this.#noteRef(node);if(noteRef!==undefined){this.#attachNote(output,noteRef);continue;}
         // A due date, reminder or assignee inside a task item keeps its text but not its meaning.
-        if(this.#inTask&&taskMetadata(node)){this.b.loss("task-metadata");this.#inlineText(output,plainText(node),parent);continue;}
         // V4: Word's `<br clear=all style='page-break-before:always'>` splits the paragraph at a page break.
         if(node.tagName==="br"&&this.#breakCarrier(node)){this.style(node,parent);output.push(this.#pageBreak(false));continue;}
         // Opt-in ruby extension: each base/`<rt>` pair becomes base text carrying the annotation.
@@ -360,14 +359,15 @@ export class HtmlConversion {
       const node=nodes[i]!;
       if(!isElement(node)){pending.push(node);continue;}
       if(this.#noteContainers.has(node)||this.#checkboxes.has(node))continue;
-      // Notion page DOM: consecutive to-do blocks are one task list; other blocks keep their text leaf.
-      if(notionBlock(node)&&!this.#hidden(node)){
-        flush();
-        if(!notionTodoBlock(node)){output.push(...this.#notionBlock(node,state,insideTable));continue;}
-        const run=[node];
-        for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}if(!isElement(n)||!notionTodoBlock(n)||this.#hidden(n))break;run.push(n);i=j;}
+      // Notion page DOM: consecutive to-do blocks with checkbox evidence are one task list. Every other
+      // Notion block (and a to-do without a checkbox or text leaf) converts as ordinary markup.
+      if(this.#notionTodo(node)){
+        flush();const run=[node];
+        for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}if(!isElement(n)||!this.#notionTodo(n))break;run.push(n);i=j;}
         output.push(element(this.b,"task-list",run.map(block=>this.#notionTask(block,state,insideTable))));continue;
       }
+      // A further text leaf of a Notion to-do: its text, as a paragraph of the task's body.
+      if(this.#notionLeaves.has(node)){flush();output.push(...this.prose(node.childNodes,state));continue;}
       // V4: Google Docs' hidden `<hr style="page-break-before:always;display:none">` and our own
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
@@ -571,25 +571,24 @@ export class HtmlConversion {
     }
     return this.style(node,state);
   }
-  /** One Notion page-DOM to-do block: its text leaf, then its child blocks. Editor chrome is ignored. */
-  #notionTask(node:HtmlElement,state:StyleState,insideTable:boolean):Element {
-    const parts=notionBlockParts(node),outer=this.#inTask;this.#inTask=true;
-    try{
-      const lead=parts.leaf?this.prose(parts.leaf.childNodes,state):[element(this.b,"paragraph")];
-      this.#listDepth++;let children:Element[];try{children=this.flow(parts.children,state,insideTable);}finally{this.#listDepth--;}
-      return element(this.b,"task-item",[...lead,...children],{"breditor/checked":parts.checked});
-    }finally{this.#inTask=outer;}
+  #notionParts(node:HtmlElement):NotionTodoParts{let parts=this.#notionTodoParts.get(node);if(!parts){parts=notionTodoParts(node);this.#notionTodoParts.set(node,parts);}return parts;}
+  /** A Notion page-DOM to-do block that converts as a task: visible, with checkbox evidence and a text leaf. */
+  #notionTodo(node:HtmlNode):boolean {
+    if(!isElement(node)||!notionTodoBlock(node)||this.#hidden(node))return false;
+    const parts=this.#notionParts(node);return parts.checked!==undefined&&parts.leaf!==undefined;
   }
   /**
-   * Another Notion page-DOM block next to or inside a to-do: a text block becomes its paragraph; any other
-   * block type keeps its text as a paragraph and reports `block-structure`. A block without a text leaf
-   * converts as ordinary markup.
+   * One Notion page-DOM to-do block: its first text leaf is the task's text; everything else that is not editor
+   * chrome (further leaves, child blocks, images, tables, stray text) follows in document order and converts as
+   * ordinary content, with that content's usual notices. Only chrome (empty layout wrappers, the checkbox) is dropped.
    */
-  #notionBlock(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
-    const parts=notionBlockParts(node);
-    if(!parts.leaf)return this.flow(node.childNodes,state,insideTable);
-    if(!classTokens(node).includes("notion-text-block"))this.b.loss("block-structure");
-    return[...this.prose(parts.leaf.childNodes,state),...this.flow(parts.children,state,insideTable)];
+  #notionTask(node:HtmlElement,state:StyleState,insideTable:boolean):Element {
+    const parts=this.#notionParts(node);
+    for(const n of parts.rest)if(isElement(n)&&notionLeaf(n))this.#notionLeaves.add(n);
+    const body=this.prose(parts.leaf!.childNodes,state);
+    this.#listDepth++;try{body.push(...this.flow(parts.rest,state,insideTable));}finally{this.#listDepth--;}
+    if(!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
+    return element(this.b,"task-item",body,{"breditor/checked":parts.checked===true});
   }
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
@@ -649,10 +648,9 @@ export class HtmlConversion {
       const kind=task?"task-list":ordered?"ordered-list":"bullet-list";
       if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():{});output.push(current);}
       if(task&&ordered)this.b.loss("list-numbering");
-      const outer=this.#inTask;this.#inTask=task;let body:Element[];
-      try{body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);}finally{this.#inTask=outer;}
+      const body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);
       if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
-      if(marker?.checked&&strikesChecked(marker.source))unstrikeChecked(body[0]);
+      if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
       current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:{}));ordinal+=step;
     }
     }finally{this.#listDepth--;}

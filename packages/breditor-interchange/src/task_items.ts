@@ -19,6 +19,9 @@ export interface TaskMarker {
   readonly consumed:readonly HtmlElement[];
   /** A leading glyph marker: the text node and the length of the glyph prefix to drop. */
   readonly glyph?:{readonly node:HtmlNode;readonly length:number};
+  /** The producer draws checked items struck through (Notion box, Docs checkbox image, glyph), so a strike over
+   * the whole leading paragraph of a checked item is presentation (`unstrikeChecked`). */
+  readonly struck:boolean;
 }
 type Lead={readonly node:HtmlElement;readonly checked:boolean;readonly source:"input"|"notion"|"docs-image"}|{readonly node:HtmlNode;readonly checked:boolean;readonly source:"glyph";readonly length:number};
 /** GitHub's task-list drag handle: a `span.handle` holding only an SVG icon (no text). */
@@ -61,23 +64,20 @@ export function docsChecklistItem(li:HtmlElement):boolean|undefined {
 }
 /**
  * The task evidence of one `<li>`, or undefined for an ordinary item. Recognized, in order:
- * Google Docs `role="checkbox"` + `aria-checked` items; a leading `<input type="checkbox">` (GitHub, Breditor,
+ * Google Docs `role="checkbox"` + `aria-checked` items, but only with Docs' checklist evidence (a leading
+ * checkbox image, or no list marker of their own); a leading `<input type="checkbox">` (GitHub, Breditor,
  * Markdown); Notion's `div.checkbox.checkbox-on|off`; Docs' checkbox image; and, only when the item draws no
  * list marker of its own (`markerNone`: `list-style-type: none`), a leading `☐`/`☑`/`☒` glyph. A glyph in an
- * item with a visible bullet or number is ordinary text.
+ * item with a visible bullet or number is ordinary text, and `role="checkbox"` alone (a settings list) is not a task.
  */
 export function taskMarker(li:HtmlElement,markerNone:boolean):TaskMarker|undefined {
-  const skipped:HtmlElement[]=[],first=lead(li,skipped),role=docsChecklistItem(li);
-  if(role!==undefined)return{checked:role,source:"docs-role",consumed:first?.source==="docs-image"?[...skipped,first.node as HtmlElement]:skipped};
+  const skipped:HtmlElement[]=[],first=lead(li,skipped),role=docsChecklistItem(li),image=first?.source==="docs-image";
+  // Only the checkbox image proves Docs' checked-state strike; a marker-less role item keeps its strike.
+  if(role!==undefined&&(image||markerNone))return{checked:role,source:"docs-role",consumed:image?[...skipped,first.node as HtmlElement]:skipped,struck:image};
   if(!first)return undefined;
-  if(first.source==="glyph")return markerNone?{checked:first.checked,source:"glyph",consumed:skipped,glyph:{node:first.node,length:first.length}}:undefined;
-  return{checked:first.checked,source:first.source,consumed:[...skipped,first.node]};
+  if(first.source==="glyph")return markerNone?{checked:first.checked,source:"glyph",consumed:skipped,glyph:{node:first.node,length:first.length},struck:true}:undefined;
+  return{checked:first.checked,source:first.source,consumed:[...skipped,first.node],struck:first.source!=="input"};
 }
-/**
- * Producers that draw a checked item's text struck through as checked-state presentation (Google Docs,
- * Notion, glyph checklists). Breditor renders the checked state itself, so that strike is not content.
- */
-export function strikesChecked(source:TaskSource):boolean{return source!=="input";}
 /**
  * Remove the producer's checked-state strike: only when every text run of the item's leading paragraph is
  * struck (a partly struck item keeps its authored strike). Runs that become identical are merged.
@@ -94,15 +94,6 @@ export function unstrikeChecked(block:Element|undefined):void {
   }
   block.children=merged;
 }
-/**
- * Inline task metadata Breditor cannot store on a task item: Notion date/reminder mentions (`<time>`),
- * Notion person mentions (`span.user`) and Notion page-DOM mention tokens. Their text is kept and reported
- * as `task-metadata`.
- */
-export function taskMetadata(node:HtmlElement):boolean {
-  if(node.tagName==="time")return true;
-  const classes=classTokens(node);return node.tagName==="span"&&(classes.includes("user")||classes.includes("notion-text-mention-token"));
-}
 /** GitHub hovercard/analytics metadata on issue, pull request, commit and mention links. The link is kept. */
 const githubLinkClasses:ReadonlySet<string>=new Set(["issue-link","user-mention","team-mention","commit-link"]);
 const githubLinkAttributes:ReadonlySet<string>=new Set(["data-hovercard-type","data-hovercard-url","data-id","data-error-text","data-permission-text","data-url","data-octo-click","data-octo-dimensions"]);
@@ -110,22 +101,40 @@ export function githubLinkMetadata(node:HtmlElement,name:string):boolean{return 
 /** Notion page DOM (`div.notion-selectable.notion-to_do-block`): the block itself, as rendered in a page. */
 export function notionTodoBlock(node:HtmlElement):boolean{return node.tagName==="div"&&classTokens(node).includes("notion-to_do-block");}
 export function notionBlock(node:HtmlElement):boolean{return node.tagName==="div"&&classTokens(node).includes("notion-selectable");}
+/** Elements that are content even without text (a layout wrapper holding none of them, and no text, is chrome). */
+const contentElements:ReadonlySet<string>=new Set(["img","picture","table","hr","video","audio","iframe","object","embed","canvas","input","select","textarea","math"]);
+export function notionLeaf(node:HtmlElement):boolean{return attribute(node,"data-content-editable-leaf")==="true";}
+/** The state of a Notion page-DOM checkbox element, or undefined when this element is not one. */
+function notionCheckbox(node:HtmlElement):boolean|undefined {
+  if(attribute(node,"role")?.trim().toLowerCase()==="checkbox"){const state=attribute(node,"aria-checked")?.trim().toLowerCase();if(state==="true"||state==="false")return state==="true";}
+  return notionBox(node);
+}
+function holdsContent(node:HtmlElement):boolean{return!space.test(plainText(node))||node.childNodes.some(n=>isElement(n)&&(contentElements.has(n.tagName)||holdsContent(n)));}
+function holdsStructure(node:HtmlElement):boolean{return node.childNodes.some(n=>isElement(n)&&(notionBlock(n)||notionLeaf(n)||notionCheckbox(n)!==undefined||holdsStructure(n)));}
+export interface NotionTodoParts {
+  /** The checkbox state; undefined when the block has no checkbox evidence (then it is not converted as a task). */
+  readonly checked:boolean|undefined;
+  /** The first text leaf (`data-content-editable-leaf`): the task's text. */
+  readonly leaf:HtmlElement|undefined;
+  /** Everything after the leaf that is not chrome, in document order: further text leaves, child blocks and any
+   * other content (text, images, tables…), converted in order as the task's body. */
+  readonly rest:readonly HtmlNode[];
+}
 /**
- * The parts of one Notion page-DOM block: its text leaf (`data-content-editable-leaf`), its checkbox state
- * (`role="checkbox"` + `aria-checked`, or the older `div.checkbox-on`) and its child blocks (the outermost
- * nested `notion-selectable` blocks). Everything else is editor chrome.
+ * The parts of one Notion page-DOM to-do block (`div.notion-to_do-block`). Chrome is only what holds no text and
+ * no content element: layout wrappers (walked through), the checkbox and its SVG. Every other node is kept in
+ * `rest`, so nothing beyond the first leaf is dropped.
  */
-export function notionBlockParts(node:HtmlElement):{leaf:HtmlElement|undefined;checked:boolean;children:HtmlElement[]} {
-  let leaf:HtmlElement|undefined,checked:boolean|undefined;const children:HtmlElement[]=[];
+export function notionTodoParts(node:HtmlElement):NotionTodoParts {
+  let leaf:HtmlElement|undefined,checked:boolean|undefined;const rest:HtmlNode[]=[];
   const scan=(parent:HtmlElement)=>{for(const child of parent.childNodes){
-    if(!isElement(child))continue;
-    if(notionBlock(child)){children.push(child);continue;}
-    if(!leaf&&attribute(child,"data-content-editable-leaf")==="true"){leaf=child;continue;}
-    if(checked===undefined){
-      if(attribute(child,"role")?.trim().toLowerCase()==="checkbox"){const state=attribute(child,"aria-checked")?.trim().toLowerCase();if(state==="true"||state==="false"){checked=state==="true";continue;}}
-      const box=notionBox(child);if(box!==undefined){checked=box;continue;}
-    }
-    scan(child);
+    if(!isElement(child)){if(!space.test(plainText(child)))rest.push(child);continue;}
+    if(notionBlock(child)){rest.push(child);continue;}
+    if(notionLeaf(child)){if(leaf)rest.push(child);else leaf=child;continue;}
+    const box=checked===undefined?notionCheckbox(child):undefined;
+    if(box!==undefined&&!holdsContent(child)){checked=box;continue;}
+    if(holdsStructure(child)){scan(child);continue;}
+    if(holdsContent(child))rest.push(child);
   }};
-  scan(node);return{leaf,checked:checked===true,children};
+  scan(node);return{checked,leaf,rest};
 }

@@ -55,7 +55,6 @@ const lossText:Readonly<Record<string,string>>=Object.freeze({
  "resource-limit-css-rules":"CSS rules past the limit ignored",
  "resource-limit-css-declarations":"CSS declarations past the limit ignored",
  "resource-limit-url-bytes":"Links with over-long URLs removed (text kept)",
- "task-metadata":"Task dates, reminders and people kept as text",
 });
 /** English phrase for the interchange limit named by a `resource-limit` refusal. */
 const limitText:Readonly<Record<string,string>>=Object.freeze({

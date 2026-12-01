@@ -751,7 +751,6 @@ const notices:Readonly<Record<UiNoticeCode,string>>={
  "resource-limit-css-rules":"Забагато правил CSS",
  "resource-limit-css-declarations":"Забагато оголошень CSS",
  "resource-limit-url-bytes":"Задовгі URL посилань",
- "task-metadata":"Дані завдань (дати, люди) лише як текст",
 };
 
 /**

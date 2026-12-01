@@ -89,8 +89,9 @@ describe("task items from producer clipboard HTML",()=>{
       "  task-item [ ]",
       "    paragraph Send the |follow-up{italic}| @Tomorrow 9:00 AM",
     ]);
-    // Two date/reminder mentions and one person mention keep their text only.
-    expect(notices).toEqual(losses({"task-metadata":3}));
+    // Date/reminder mentions keep their text; `<time>` reports `unsupported-element` as it does anywhere.
+    // The person mention is an ordinary classed span.
+    expect(notices).toEqual(losses({"unsupported-element":2}));
   });
   it("Notion page DOM: role=checkbox to-do blocks, child blocks and mention tokens; editor chrome is ignored",()=>{
     const {root:r,losses:notices}=load("notion-page.html");
@@ -106,7 +107,12 @@ describe("task items from producer clipboard HTML",()=>{
       "        paragraph Share the |draft{italic}",
       "    paragraph Context for reviewers.",
     ]);
-    expect(notices).toEqual(losses({"task-metadata":2}));
+    // Only the to-do blocks' own chrome is consumed. The mention tokens (`contenteditable`, `tabindex`, styles) and
+    // the nested `notion-text-block` convert as ordinary markup, with that markup's usual notices.
+    expect(notices).toEqual(losses({"unsupported-attribute":9,"unsupported-style":13}));
+    const generic=(html:string)=>staging().importHtml(html.replaceAll("notion-to_do-block","x-to-do"));
+    const textBlock=fixture("notion-page.html").match(/<div class="notion-selectable notion-text-block"[\s\S]*?Context for reviewers\.<\/div><\/div><\/div><\/div>/)![0];
+    expect(staging().importHtml(textBlock)).toEqual(generic(textBlock));
   });
   it("Google Docs: role=checkbox items with checkbox images, nested checklist, checked-state strike removed",()=>{
     const {root:r,losses:notices}=load("google-docs.html");
@@ -166,9 +172,72 @@ describe("task-list false positives",()=>{
     expect(convert('<ul><li><img aria-roledescription="checkbox" alt="checked" src="data:,"><p>Known state</p></li></ul>')).toEqual({outline:["task-list","  task-item [x]","    paragraph Known state"],losses:[]});
     expect(convert('<div class="checkbox checkbox-on"></div><p>Loose Notion box</p>').outline).toEqual(["paragraph Loose Notion box"]);
   });
-  it("reports dates and people as task metadata only inside task items",()=>{
+  it("reports dates the same way inside and outside task items",()=>{
     expect(convert("<p>Due <time>@December 4, 2026</time></p>")).toEqual({outline:["paragraph Due @December 4, 2026"],losses:losses({"unsupported-element":1})});
-    expect(convert('<ul><li><input type="checkbox"> Due <time>@December 4, 2026</time> for <span class="user">@Ada</span></li></ul>')).toEqual({outline:["task-list","  task-item [ ]","    paragraph Due @December 4, 2026 for @Ada"],losses:losses({"task-metadata":2})});
+    expect(convert('<ul><li><input type="checkbox"> Due <time>@December 4, 2026</time> for <span class="user">@Ada</span></li></ul>')).toEqual({outline:["task-list","  task-item [ ]","    paragraph Due @December 4, 2026 for @Ada"],losses:losses({"unsupported-element":1})});
+  });
+  it("needs Docs checklist evidence besides role=checkbox on an item, and keeps strike without the box image",()=>{
+    // A settings list marked up with ARIA checkboxes, with visible bullets: ordinary items, ARIA reported, strike kept.
+    expect(convert('<ul><li role="checkbox" aria-checked="true"><s>Dark mode</s></li><li role="checkbox" aria-checked="false">Sounds</li></ul>')).toEqual({
+      outline:["bullet-list","  list-item","    paragraph Dark mode{strike}","  list-item","    paragraph Sounds"],losses:losses({"unsupported-attribute":4})});
+    // Marker-less role items are a checklist, but without Docs' box image a whole-item strike is kept.
+    expect(convert('<ul><li role="checkbox" aria-checked="true" style="list-style-type:none"><s>Done</s></li></ul>')).toEqual({outline:["task-list","  task-item [x]","    paragraph Done{strike}"],losses:[]});
+    // With the box image the strike is Docs' checked-state presentation.
+    expect(convert('<ul><li role="checkbox" aria-checked="true"><img aria-roledescription="checkbox" alt="checked" src="data:,"><p><s>Done</s></p></li></ul>')).toEqual({outline:["task-list","  task-item [x]","    paragraph Done"],losses:[]});
+  });
+});
+/** Notion page-DOM block markup as a page renders it (chrome reduced), for the non-to-do regressions below. */
+const notionBlock=(type:string,inner:string)=>`<div class="notion-selectable notion-${type}-block" data-block-id="b-${type}" style="width:100%;margin-top:1px;"><div style="color:inherit;fill:inherit;">${inner}</div></div>`;
+const leaf=(html:string)=>`<div style="display:flex;"><div spellcheck="true" placeholder=" " data-content-editable-leaf="true" contenteditable="false" style="padding:3px 2px;">${html}</div></div>`;
+const todo=(checkbox:string,inner:string)=>`<div class="notion-selectable notion-to_do-block" data-block-id="b-todo" style="width:100%;"><div style="display:flex;align-items:flex-start;"><div contenteditable="false" class="pseudoSelection" style="width:24px;">${checkbox}</div><div style="flex:1 1 0px;display:flex;flex-direction:column;">${inner}</div></div></div>`;
+const box=(state:boolean)=>`<div class="notion-focusable" role="checkbox" aria-checked="${state}" tabindex="0" style="width:16px;"><svg viewBox="0 0 16 16"><path d="M0 0h16v16H0z"></path></svg></div>`;
+describe("Notion page-DOM blocks other than to-dos convert as ordinary markup",()=>{
+  const adapter=staging();
+  // Removing the Notion block classes leaves only generic markup: the result must be identical.
+  const generic=(html:string)=>adapter.importHtml(html.replaceAll("notion-selectable","x-selectable"));
+  const cases:Record<string,string>={
+    table:notionBlock("table",'<table><tbody><tr><td><div data-content-editable-leaf="true">North</div></td><td><div data-content-editable-leaf="true">1,204</div></td></tr></tbody></table>'),
+    image:notionBlock("image",'<div><img src="https://example.com/chart.png" alt="Chart"></div>'+leaf("Caption")),
+    callout:notionBlock("callout",'<div role="note"><div class="notion-record-icon">💡</div>'+leaf("Remember the <b>deadline</b>")+leaf("Second line")+"</div>"),
+    header:notionBlock("header",`<h2>${leaf("Launch plan")}</h2>`),
+    link:notionBlock("text",leaf('See <a href="https://example.com/spec">the spec</a> first')),
+    paragraphs:notionBlock("text",leaf("First paragraph")+leaf("Second paragraph")+notionBlock("text",leaf("Nested child"))),
+  };
+  for(const [name,html] of Object.entries(cases))it(name,()=>{
+    const result=adapter.importHtml(html);expect(result).toEqual(generic(html));
+    expect(nodes(root(result)).some(n=>n.type==="breditor/task-item")).toBe(false);
+  });
+  it("keeps the image, table and callout content generic conversion keeps",()=>{
+    const images:string[]=[],withImages=createRichInterchange({supportsClipboardInterchange:()=>true,admitClipboardRoot(kind,r){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(r)}}),plainText:""};},validateClipboard(s){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:s,plainText:""};}},{resolveImage:source=>{images.push(source.src);return{asset:"a1",generation:"g1"};}});
+    const r=root(withImages.importHtml(cases["image"]!+cases["table"]!+cases["callout"]!));
+    expect(images).toEqual(["https://example.com/chart.png"]);
+    expect(nodes(r).some(n=>n.type==="breditor/table")).toBe(true);
+    expect(nodes(r).filter(n=>n.kind==="text").map(n=>n.text).join("|")).toContain("Second line");
+  });
+});
+describe("Notion page-DOM to-do blocks keep everything beyond their first text leaf",()=>{
+  const adapter=staging();
+  it("converts further leaves, images, tables, links and child blocks into the task body",()=>{
+    const html=todo(box(true),leaf('Ship <a href="https://example.com/r">release</a>')+leaf("Second paragraph")+'<div><img src="https://example.com/x.png" alt="Shot"></div><table><tbody><tr><td>A</td></tr></tbody></table>'+notionBlock("text",leaf("Child text")));
+    const result=adapter.importHtml(html),r=root(result);
+    expect(outline(r).slice(0,5)).toEqual([
+      "task-list",
+      "  task-item [x]",
+      "    paragraph Ship |release{link=https://example.com/r}",
+      "    paragraph Second paragraph",
+      // The unresolved image keeps its alt text, as ordinary conversion does.
+      "    paragraph Shot",
+    ]);
+    expect(r.children[0].children[0].children.some((n:any)=>n.type==="breditor/table")).toBe(true);
+    expect(nodes(r).filter(n=>n.kind==="text").map(n=>n.text)).toContain("Child text");
+    expect(result.losses.some(l=>l.code==="image-reference")).toBe(true);
+  });
+  it("treats a to-do block without checkbox evidence or without a text leaf as ordinary markup",()=>{
+    const generic=(html:string)=>adapter.importHtml(html.replaceAll("notion-to_do-block","x-to-do"));
+    for(const html of [todo('<div class="notion-focusable" tabindex="0"></div>',leaf("No box")),todo(`<div role="checkbox" aria-checked="mixed"></div>`,leaf("Mixed")),todo(box(false),"<div>No leaf</div>")]){
+      const result=adapter.importHtml(html);expect(result).toEqual(generic(html));
+      expect(nodes(root(result)).some(n=>n.type==="breditor/task-item")).toBe(false);
+    }
   });
 });
 describe("task-list round trips",()=>{
