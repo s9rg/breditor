@@ -250,12 +250,16 @@ pub(super) async fn restore(
         && id.len() <= MAX_VERSION_ID_BYTES;
     let (principal, _permit) = match server.admit(&headers).await {
         Ok(admitted) => admitted,
-        // A verified but revoked identity is a real actor: its attempt is audited as denied.
+        // A verified but revoked identity is a real actor: its attempt is audited as denied, at
+        // most once per actor per minute so a revoked holder cannot grow the log without bound.
         // Every other refusal has no verified actor and stays out of the log.
         Err(refused) => {
-            return match refused.revoked.filter(|_| addressable) {
+            let at = (server.inner.clock)();
+            return match refused
+                .revoked
+                .filter(|actor| addressable && server.inner.revoked_denials.admit(actor, at))
+            {
                 Some(actor) => {
-                    let at = (server.inner.clock)();
                     let record = Record::restore(at, &actor, &name, &id);
                     audited(&server, record.outcome("denied", Some("revoked")), refused.response)
                         .await

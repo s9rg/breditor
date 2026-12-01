@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Tighten the reference document server's identity adapters
+  (`experiments/relay`, feature `server`): the OIDC/JWT adapter refuses a token
+  whose `jti` or `sid` is not a 1–256-byte string without control characters
+  (it could never be revoked) and a header with any `crit` member, including
+  `crit: null`. `CachedJwksPolicy::with_fetch_timeout` (default 60 s) stops a
+  JWKS fetch that never returns from holding the single refresh slot forever.
+  A revoked identity's restore attempts are audited at most once per actor per
+  minute. The RSA identity test fixtures are documented as test-only. See
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

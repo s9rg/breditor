@@ -227,14 +227,17 @@ pub struct CachedJwksPolicy {
     max_age: Duration,
     min_refresh_interval: Duration,
     stale_grace: Duration,
+    fetch_timeout: Duration,
 }
+const DEFAULT_FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 impl Default for CachedJwksPolicy {
-    /// 10 minutes cache age, at most one refresh per 30 s, 1 hour stale grace.
+    /// 10 minutes cache age, at most one refresh per 30 s, 1 hour stale grace, 60 s fetch timeout.
     fn default() -> Self {
         Self {
             max_age: Duration::from_secs(600),
             min_refresh_interval: Duration::from_secs(30),
             stale_grace: Duration::from_secs(3600),
+            fetch_timeout: DEFAULT_FETCH_TIMEOUT,
         }
     }
 }
@@ -259,7 +262,26 @@ impl CachedJwksPolicy {
         {
             return Err(Error::Contract("JWKS cache policy out of range"));
         }
-        Ok(Self { max_age, min_refresh_interval, stale_grace })
+        Ok(Self {
+            max_age,
+            min_refresh_interval,
+            stale_grace,
+            fetch_timeout: DEFAULT_FETCH_TIMEOUT,
+        })
+    }
+    /// `fetch_timeout` (1 s–1 h, default 60 s): a fetch still pending after this long (by the
+    /// injected clock) no longer holds the single refresh slot, so a source call that never
+    /// returns cannot block refreshes forever. The abandoned call keeps its blocking thread until
+    /// it returns, and its late result is discarded; bound the fetch with the host's own HTTP
+    /// timeout as well.
+    /// # Errors
+    /// Rejects values out of range.
+    pub fn with_fetch_timeout(mut self, fetch_timeout: Duration) -> Result<Self> {
+        if !(Duration::from_secs(1)..=Duration::from_secs(3600)).contains(&fetch_timeout) {
+            return Err(Error::Contract("JWKS cache policy out of range"));
+        }
+        self.fetch_timeout = fetch_timeout;
+        Ok(self)
     }
 }
 
@@ -267,14 +289,17 @@ struct CacheState {
     set: Option<(Arc<JsonWebKeySet>, u64)>,
     last_attempt: Option<u64>,
     fetches: u64,
-    refreshing: bool,
+    /// The pending fetch's claim: its generation and when it was claimed.
+    refreshing: Option<(u64, u64)>,
+    generation: u64,
 }
 /// A JWKS cache over a host [`JwksSource`]. A set older than `max_age` is refreshed before use;
 /// an unknown `kid` triggers a refresh only if the previous attempt was at least
 /// `min_refresh_interval` ago, so new keys are picked up promptly after rotation and removed keys
 /// stop verifying after the next refresh. Time comes from the injected clock.
 ///
-/// At most one fetch is in flight, and it runs without holding the cache lock: while it is
+/// At most one fetch is in flight (one pending longer than the policy's fetch timeout is
+/// abandoned: the next due lookup claims a fresh one and the late result is discarded), and it runs without holding the cache lock: while it is
 /// pending, other lookups answer from the cached set (still within `max_age + stale_grace`), or
 /// fail fast with [`IdentityError::Unavailable`] when there is none, so a slow or hung source never
 /// queues every authentication behind it. An unknown `kid` seen while a fetch is pending is also
@@ -288,9 +313,11 @@ pub struct CachedJwks {
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
-/// Clears the in-flight flag even if the source panics, so a later lookup can refresh again.
+/// Clears the in-flight claim even if the source panics, so a later lookup can refresh again. A
+/// claim that was abandoned as stuck (and replaced) leaves its successor alone.
 struct RefreshClaim<'a> {
     state: &'a Mutex<CacheState>,
+    generation: u64,
 }
 impl Drop for RefreshClaim<'_> {
     fn drop(&mut self) {
@@ -298,7 +325,9 @@ impl Drop for RefreshClaim<'_> {
             Ok(state) => state,
             Err(poisoned) => poisoned.into_inner(),
         };
-        state.refreshing = false;
+        if state.refreshing.is_some_and(|(generation, _)| generation == self.generation) {
+            state.refreshing = None;
+        }
     }
 }
 impl CachedJwks {
@@ -317,7 +346,8 @@ impl CachedJwks {
                 set: None,
                 last_attempt: None,
                 fetches: 0,
-                refreshing: false,
+                refreshing: None,
+                generation: 0,
             }),
         }
     }
@@ -326,28 +356,38 @@ impl CachedJwks {
     pub fn fetches(&self) -> u64 {
         self.state.lock().map_or(0, |state| state.fetches)
     }
-    /// Claims the single refresh slot when it is free and the rate limit allows; the caller then
-    /// fetches with the lock released.
-    fn claim(&self, state: &mut CacheState, now: u64) -> bool {
+    /// Whether a fetch is in flight at `now` (a claim older than the fetch timeout is not).
+    fn pending(&self, state: &CacheState, now: u64) -> bool {
+        state
+            .refreshing
+            .is_some_and(|(_, at)| now.saturating_sub(at) < millis(self.policy.fetch_timeout))
+    }
+    /// Claims the single refresh slot when it is free (or its holder is stuck) and the rate limit
+    /// allows, returning the claim's generation. The caller then fetches with the lock released.
+    fn claim(&self, state: &mut CacheState, now: u64) -> Option<u64> {
         let due = state
             .last_attempt
             .is_none_or(|at| now.saturating_sub(at) >= millis(self.policy.min_refresh_interval));
-        if state.refreshing || !due {
-            return false;
+        if self.pending(state, now) || !due {
+            return None;
         }
-        state.refreshing = true;
+        state.generation = state.generation.wrapping_add(1);
+        state.refreshing = Some((state.generation, now));
         state.last_attempt = Some(now);
         state.fetches = state.fetches.saturating_add(1);
-        true
+        Some(state.generation)
     }
-    /// Fetches with no lock held, then installs the set. `claim` must have succeeded.
-    fn refresh(&self, now: u64) -> std::result::Result<(), IdentityError> {
-        let claim = RefreshClaim { state: &self.state };
+    /// Fetches with no lock held, then installs the set unless the claim was abandoned meanwhile.
+    fn refresh(&self, generation: u64, now: u64) -> std::result::Result<(), IdentityError> {
+        let claim = RefreshClaim { state: &self.state, generation };
         let fetched = self.source.fetch().and_then(|text| {
             JsonWebKeySet::from_json(&text).map_err(|_| IdentityError::Unavailable)
         });
         let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
-        if let Ok(set) = fetched {
+        let current = state.refreshing.is_some_and(|(held, _)| held == generation);
+        if let Ok(set) = fetched
+            && current
+        {
             state.set = Some((Arc::new(set), now));
         }
         drop(state);
@@ -374,10 +414,10 @@ impl JwksProvider for CachedJwks {
                 .set
                 .as_ref()
                 .is_none_or(|(_, at)| now.saturating_sub(*at) >= millis(self.policy.max_age));
-            expired && self.claim(&mut state, now)
+            if expired { self.claim(&mut state, now) } else { None }
         };
-        if expired {
-            self.refresh(now)?;
+        if let Some(generation) = expired {
+            self.refresh(generation, now)?;
         }
         let set = self.usable(now)?.ok_or(IdentityError::Unavailable)?;
         if let Some(key) = set.key(kid) {
@@ -394,16 +434,16 @@ impl JwksProvider for CachedJwks {
             {
                 return Ok(Some(key.clone()));
             }
-            if state.refreshing {
+            if self.pending(&state, now) {
                 // The fetch in flight may bring this kid (a rotation): retryable, not a bad token.
                 return Err(IdentityError::Unavailable);
             }
             self.claim(&mut state, now)
         };
-        if !claimed {
+        let Some(generation) = claimed else {
             return Ok(None);
-        }
-        self.refresh(now)?;
+        };
+        self.refresh(generation, now)?;
         Ok(self.usable(now)?.and_then(|set| set.key(kid).cloned()))
     }
 }

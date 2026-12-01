@@ -60,10 +60,13 @@ pub struct AuthenticatedPrincipal {
 }
 
 const MAX_ATTRIBUTE_BYTES: usize = 256;
+/// Whether a principal can carry `value` as an attribute (issuer, display name, token or session
+/// ID): 1–256 bytes without control characters.
+fn valid_handle(value: &str) -> bool {
+    !value.is_empty() && value.len() <= MAX_ATTRIBUTE_BYTES && !value.contains(char::is_control)
+}
 fn attribute(value: Option<String>) -> Option<String> {
-    value.filter(|v| {
-        !v.is_empty() && v.len() <= MAX_ATTRIBUTE_BYTES && !v.contains(char::is_control)
-    })
+    value.filter(|v| valid_handle(v))
 }
 
 impl AuthenticatedPrincipal {
@@ -94,13 +97,17 @@ impl AuthenticatedPrincipal {
         self.display_name = attribute(name);
         self
     }
-    /// Attach the credential's token ID (`jti`), consulted by revocation checks.
+    /// Attach the credential's token ID (`jti`), consulted by revocation checks. An empty,
+    /// over-long (> 256 bytes) or control-character value is dropped, and a dropped ID can never
+    /// match a revocation entry: adapters must refuse such credentials instead (the reference
+    /// [`OidcJwtAdapter`] answers [`IdentityError::Malformed`]).
     #[must_use]
     pub fn with_token_id(mut self, id: Option<String>) -> Self {
         self.token_id = attribute(id);
         self
     }
-    /// Attach the credential's session ID (`sid`), consulted by revocation checks.
+    /// Attach the credential's session ID (`sid`), consulted by revocation checks. Invalid values
+    /// are dropped exactly as for [`Self::with_token_id`]; adapters must refuse them instead.
     #[must_use]
     pub fn with_session_id(mut self, id: Option<String>) -> Self {
         self.session_id = attribute(id);

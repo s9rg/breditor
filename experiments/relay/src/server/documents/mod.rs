@@ -56,6 +56,8 @@ struct Inner {
     _workers: webhooks::Workers,
     operations: Arc<Semaphore>,
     audit: audit::AuditLog,
+    /// Bounds the `denied`/`revoked` restore records revoked identities can append.
+    revoked_denials: audit::RevokedDenials,
     clock: DocumentServerClock,
     /// Every `/documents/v1` call authenticates through this gate.
     identity: Arc<IdentityGate>,
@@ -231,6 +233,7 @@ impl DocumentServer {
                 _workers: workers,
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 audit: audit::AuditLog::new(directory),
+                revoked_denials: audit::RevokedDenials::default(),
                 clock,
                 config,
                 rooms: RwLock::new(BTreeMap::new()),

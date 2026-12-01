@@ -576,6 +576,18 @@ async fn revoking_an_editor_mid_session_refuses_writes_and_drops_live_sockets() 
         ),
         (&json!("bob"), &json!("denied"), &json!("revoked"), &Value::Null)
     );
+    // Repeated attempts are refused alike but recorded at most once per actor per minute.
+    for _ in 0..3 {
+        let (status, _, text) =
+            f.raw("POST", &restore, Some(&bob), "", &json!({"baseRevision":revision})).await?;
+        assert_eq!((status, text.as_str()), (401, UNAUTHENTICATED));
+    }
+    assert_eq!(f.audit()?.len(), 1);
+    f.now.fetch_add(60_000, Ordering::SeqCst);
+    let (status, _, _) =
+        f.raw("POST", &restore, Some(&bob), "", &json!({"baseRevision":revision})).await?;
+    assert_eq!(status, 401);
+    assert_eq!(f.audit()?.len(), 2);
     // Unsignalled revocation of one token: the very next message is refused and the socket closes.
     f.revocations.reinstate_subject("bob");
     let (mut socket, reply) = connect(f.address, "", &bob).await?;

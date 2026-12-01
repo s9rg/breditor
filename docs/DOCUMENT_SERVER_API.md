@@ -354,7 +354,8 @@ Every **authenticated** restore attempt on an enabled server is appended to
   band.
 - In identity-adapter mode a restore attempt by a valid but **revoked**
   identity is recorded as `denied` with code `revoked` and the verified subject
-  as `actor` (no `fromRevision`).
+  as `actor` (no `fromRevision`), at most once per actor per minute (later
+  attempts in that minute get the same `401` and are not recorded).
 - Not recorded: unauthenticated requests (no verified actor), calls while
   restore is disabled, restore paths with an invalid room name or a version ID
   longer than 128 bytes (they cannot address a real room or version), and reads
