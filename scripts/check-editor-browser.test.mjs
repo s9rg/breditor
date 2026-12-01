@@ -8,7 +8,7 @@ import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
 import {
- installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserPath,installedEditorBrowserStage,
+ installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
  installedEditorReceiptPath,validateInstalledEditorBrowserBatch,verifyInstalledEditorBrowserStage,
 } from "./candidate-release/installed-editor-browser-report.mjs";
 import {relayNoticePaths} from "./build-relay-notices.mjs";
@@ -24,15 +24,16 @@ const browserReport=(file,projects,titles)=>({
 
 test("installed results must match discovery and pass once in every browser",()=>{
  const file="example.spec.mjs";
+ const batch={files:[file],projects:browserProjects};
  const discovery=browserReport(file,browserProjects,["edited","reopened"]);
- assert.equal(validateInstalledEditorBrowserBatch([file],discovery,discovery),6);
- assert.throws(()=>validateInstalledEditorBrowserBatch([file],discovery,browserReport(file,browserProjects,["edited"])),/discovered case inventory/);
+ assert.equal(validateInstalledEditorBrowserBatch(batch,discovery,discovery),6);
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,discovery,browserReport(file,browserProjects,["edited"])),/discovered case inventory/);
  const incomplete=browserReport(file,["chromium","webkit"],["edited","reopened"]);
- assert.throws(()=>validateInstalledEditorBrowserBatch([file],incomplete,incomplete),/wrong project set/);
- assert.throws(()=>validateInstalledEditorBrowserBatch([file,"omitted.spec.mjs"],discovery,discovery),/omitted a planned spec file/);
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,incomplete,incomplete),/wrong project set/);
+ assert.throws(()=>validateInstalledEditorBrowserBatch({...batch,files:[file,"omitted.spec.mjs"]},discovery,discovery),/omitted a planned spec file/);
  const retried=structuredClone(discovery);
  retried.suites[0].specs[0].tests[0].results.unshift({status:"failed"});
- assert.throws(()=>validateInstalledEditorBrowserBatch([file],discovery,retried),/Missing passing shared browser result/);
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,discovery,retried),/Missing passing shared browser result/);
 });
 
 test("retained installed browser coverage requires the planned batches and exact relay and install receipts",()=>{
@@ -50,17 +51,21 @@ test("retained installed browser coverage requires the planned batches and exact
   const relayId="relay-native-dependency-notices",relaySha256="d".repeat(64);
   const relay=retain(relayId,relayNoticePaths[0],{nativeBuild:{executableSha256:relaySha256}});
   const install=retain(installedEditorBrowserStage,installedEditorReceiptPath,{consumer:"fresh"});
-  const batches=installedEditorBrowserBatches(root).map(files=>{
-   const report=browserReport(files[0],browserProjects,["reopened"]);
-   return {files,discovery:report,report};
+  const batches=installedEditorBrowserBatches(root).map(batch=>{
+   const report=browserReport(batch.files[0],batch.projects,["reopened"]);
+   return {...batch,discovery:report,report};
   });
-  const evidence={format:installedEditorBrowserFormat,formatVersion:1,relaySha256,installationSha256:install.sha256,batches};
+  const evidence={format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,relaySha256,installationSha256:install.sha256,batches};
   const review=value=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
    artifacts:[install,retain(installedEditorBrowserStage,installedEditorBrowserPath,value)]},[{id:relayId,status:"passed",artifacts:[relay]}]);
   review(evidence);
   assert.throws(()=>review({...evidence,installationSha256:"0".repeat(64)}),/another editor installation/);
   assert.throws(()=>review({...evidence,relaySha256:"0".repeat(64)}),/differs from the inventoried build/);
   assert.throws(()=>review({...evidence,batches:batches.slice(0,1)}),/batches differ from the candidate/);
+  assert.throws(()=>review({...evidence,batches:[...batches.slice(0,-1),batches.at(-2)]}),/batches differ from the candidate/);
+  const webkit=batches.at(-1),different=browserReport(webkit.files[0],webkit.projects,["another network case"]);
+  assert.throws(()=>review({...evidence,batches:[...batches.slice(0,-1),{...webkit,discovery:different,report:different}]}),
+   /network cases differ between browser projects/);
  }finally{rmSync(fixture,{recursive:true,force:true});}
 });
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{
@@ -79,12 +84,12 @@ test("the installed consumer and Playwright use the same configurable loopback p
   else process.env.BREDITOR_EDITOR_PORT=previous;
  }
 });
-test("installed SDK matrices include every discovered spec once without project deadline or retry overrides",()=>{
+test("installed SDK matrices preserve the configured deadlines and retries",()=>{
  const names=readdirSync(new URL("../experiments/editor-browser",import.meta.url)).filter(n=>n.endsWith(".spec.mjs")),runs=editorBrowserRuns(names);
  assert.deepEqual(runs.flat().sort(),names.sort());assert.deepEqual(runs.at(-1),["shared-structural-network.spec.mjs"]);
  assert.ok(runs.slice(0,-1).every(run=>run.length<=4));
  assert.deepEqual(config.projects.map(project=>project.name),["chromium","firefox","webkit"]);assert.equal(config.retries,0);assert.equal(config.timeout,60_000);assert.equal(config.globalTimeout,300_000);
- for(const [_command,args]of editorBrowserPlan().runs){assert.equal(args.includes("--project"),false);assert.equal(args.includes("--timeout"),false);assert.equal(args.includes("--retries"),false);}
+ for(const [_command,args]of editorBrowserPlan().runs)for(const flag of ["--timeout","--global-timeout","--retries"])assert.equal(args.includes(flag),false);
  const source=readFileSync(new URL("./check-editor-browser.mjs",import.meta.url),"utf8");assert.ok(source.includes("execFileSync(...plan.build,options)"));assert.ok(source.includes("shell:false"));
 });
 test("editing partition is deterministic and complete beyond one bounded batch",()=>{
@@ -128,16 +133,23 @@ test("durable general range editing retains a dedicated complete three-engine pr
  assert.deepEqual(editorBrowserRuns(["general-range.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"]),[["a.spec.mjs"],["general-range.spec.mjs"],["shared-structural-network.spec.mjs"]]);
 });
 
-test("installed browser filters match each spec once, including shared structural suffixes",()=>{
+test("installed browser filters schedule each spec once per engine with bounded network runs",()=>{
  const names=readdirSync(new URL("../experiments/editor-browser",import.meta.url)).filter(name=>name.endsWith(".spec.mjs"));
- const filters=editorBrowserPlan().runs.flatMap(([,args])=>args.slice(3).map(filter=>new RegExp(filter)));
- assert.equal(filters.length,names.length);
+ const {runs,batches}=editorBrowserPlan();
+ const network="shared-structural-network.spec.mjs";
+ assert.deepEqual(batches.slice(-3),browserProjects.map(project=>({files:[network],projects:[project]})));
+ const filters=runs.flatMap(([,args],index)=>{
+  const {files,projects}=batches[index];
+  const end=3+files.length;
+  assert.deepEqual(args.slice(end),files[0]===network?["--project",projects[0]]:[]);
+  return args.slice(3,end).map(filter=>({pattern:new RegExp(filter),projects}));
+ });
  for(const name of names){
   for(const path of [`/checkout/specs/${name}`,`C:\\checkout\\specs\\${name}`]){
-   assert.equal(filters.filter(filter=>filter.test(path)).length,1,path);
+   assert.deepEqual(filters.filter(({pattern})=>pattern.test(path)).flatMap(({projects})=>projects),browserProjects,path);
   }
  }
- const structural=filters.find(filter=>filter.test("/checkout/structural-v2.spec.mjs"));
+ const structural=filters.find(({pattern})=>pattern.test("/checkout/structural-v2.spec.mjs"))?.pattern;
  assert.ok(structural);
  assert.equal(structural.test("/checkout/shared-structural-v2.spec.mjs"),false);
  assert.equal(structural.test("/checkout/structural-v2_spec.mjs"),false);

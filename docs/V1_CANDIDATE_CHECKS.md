@@ -70,6 +70,8 @@ is still running or fails. The editor browser profile builds the default
 browser distributions and the native relay before testing fresh installed
 SDK archives. It uses the same three desktop browser engines, relay hash
 check and archive evidence as the full plan.
+The installed shared network spec runs in a separate Playwright process per
+engine, with the same per-test and per-process deadlines and zero retries.
 
 The authenticated hosted editor matrix for `761e31c1` passed all 735 cases,
 including the read-only footnote keyboard scenarios in Chromium, Firefox,

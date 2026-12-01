@@ -5,7 +5,7 @@ import {existsSync,readFileSync,readdirSync} from "node:fs";
 import {resolve} from "node:path";
 import {relayNoticePaths} from "../build-relay-notices.mjs";
 import {fileEvidence} from "./evidence.mjs";
-import {validateSharedBrowserDiscovery} from "./shared-browser-report.mjs";
+import {validateSharedBrowserDiscovery,validateSharedBrowserReport} from "./shared-browser-report.mjs";
 
 export const installedEditorBrowserStage="installed-editor-browser-matrix";
 export const installedEditorReceiptPath="target/editor-installed-consumer.json";
@@ -14,7 +14,9 @@ export const installedEditorBrowserDiagnostics="target/installed-editor-browser-
 export const installedEditorBrowserDiscoveryPath=`${installedEditorBrowserDiagnostics}/discovery.json`;
 export const installedEditorBrowserResultPath=`${installedEditorBrowserDiagnostics}/result.json`;
 export const installedEditorBrowserFormat="breditor/installed-editor-browser";
+export const installedEditorBrowserFormatVersion=2;
 const projects=Object.freeze(["chromium","firefox","webkit"]);
+const network="shared-structural-network.spec.mjs";
 const marker="scripts/candidate-release/installed-editor-browser-report.mjs";
 
 export const usesInstalledEditorBrowserEvidence=root=>existsSync(resolve(root,marker));
@@ -22,7 +24,6 @@ export const usesInstalledEditorBrowserEvidence=root=>existsSync(resolve(root,ma
 /** Every discovered file appears once, with all three engines in each invocation. */
 export function editorBrowserRuns(discovered){
  if(!Array.isArray(discovered)||!discovered.length||discovered.some(name=>typeof name!=="string"||!/^[a-z0-9-]+\.spec\.mjs$/.test(name))||new Set(discovered).size!==discovered.length)throw Error("Invalid installed SDK browser inventory");
- const network="shared-structural-network.spec.mjs";
  if(!discovered.includes(network)||discovered.length<2)throw Error("Missing installed SDK editing/network coverage");
  // Keep the original per-case and global deadlines while bounding each process.
  const standalone=discovered.filter(name=>name.startsWith("shared-typing-")||name==="code-exit.spec.mjs"||name==="flow-navigation.spec.mjs"||name==="atom-edit.spec.mjs"||name==="selection-formatting.spec.mjs"||name==="general-range.spec.mjs"||name.startsWith("layout-")).sort();
@@ -32,11 +33,22 @@ export function editorBrowserRuns(discovered){
 }
 
 export function installedEditorBrowserBatches(root){
- return editorBrowserRuns(readdirSync(resolve(root,"experiments/editor-browser")).filter(name=>name.endsWith(".spec.mjs")));
+ const runs=editorBrowserRuns(readdirSync(resolve(root,"experiments/editor-browser")).filter(name=>name.endsWith(".spec.mjs")));
+ return runs.flatMap(files=>files[0]===network
+  ?projects.map(project=>({files,projects:[project]}))
+  :[{files,projects}]);
 }
 
-export function validateInstalledEditorBrowserBatch(files,discovery,report){
+export function validateInstalledEditorBrowserBatch({files,projects},discovery,report){
  return validateSharedBrowserDiscovery(discovery,report,new Map(files.map(file=>[file,projects]))).length;
+}
+
+export function validateInstalledEditorNetworkParity(batches){
+ const cases=batches.filter(({files})=>files[0]===network).map(({projects,report})=>
+  validateSharedBrowserReport(report,new Map([[network,projects]])).get(network));
+ for(const engineCases of cases.slice(1)){
+  assert.deepEqual(engineCases,cases[0],"Installed network cases differ between browser projects");
+ }
 }
 
 function readRetained(directory,stage,path){
@@ -55,7 +67,7 @@ export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding
  if(stage.id!==installedEditorBrowserStage||!usesInstalledEditorBrowserEvidence(root))return;
  const evidence=JSON.parse(readRetained(directory,stage,installedEditorBrowserPath).bytes);
  assert.equal(evidence.format,installedEditorBrowserFormat);
- assert.equal(evidence.formatVersion,1);
+ assert.equal(evidence.formatVersion,installedEditorBrowserFormatVersion);
  const installation=readRetained(directory,stage,installedEditorReceiptPath);
  assert.equal(evidence.installationSha256,installation.sha256,"Browser report belongs to another editor installation");
  const relayStage=preceding.find(producer=>producer.id==="relay-native-dependency-notices"&&producer.status==="passed");
@@ -64,6 +76,7 @@ export function verifyInstalledEditorBrowserStage(root,directory,stage,preceding
  assert.match(evidence.relaySha256,/^[a-f0-9]{64}$/u);
  assert.equal(evidence.relaySha256,relay.nativeBuild.executableSha256,"Installed editor browser relay differs from the inventoried build");
  const batches=installedEditorBrowserBatches(root);
- assert.deepEqual(evidence.batches.map(batch=>batch.files),batches,"Installed editor browser batches differ from the candidate");
- for(const {files,discovery,report} of evidence.batches)validateInstalledEditorBrowserBatch(files,discovery,report);
+ assert.deepEqual(evidence.batches.map(({files,projects})=>({files,projects})),batches,"Installed editor browser batches differ from the candidate");
+ for(const batch of evidence.batches)validateInstalledEditorBrowserBatch(batch,batch.discovery,batch.report);
+ validateInstalledEditorNetworkParity(evidence.batches);
 }

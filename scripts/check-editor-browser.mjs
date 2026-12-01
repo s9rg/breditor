@@ -9,8 +9,9 @@ import {relayNoticePaths} from "./build-relay-notices.mjs";
 import {fileEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
 import {
  installedEditorBrowserBatches,installedEditorBrowserDiagnostics,installedEditorBrowserDiscoveryPath,
- installedEditorBrowserFormat,installedEditorBrowserPath,installedEditorBrowserResultPath,installedEditorReceiptPath,
- validateInstalledEditorBrowserBatch,
+ installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,
+ installedEditorBrowserResultPath,installedEditorReceiptPath,
+ validateInstalledEditorBrowserBatch,validateInstalledEditorNetworkParity,
 } from "./candidate-release/installed-editor-browser-report.mjs";
 
 export {editorBrowserRuns} from "./candidate-release/installed-editor-browser-report.mjs";
@@ -18,7 +19,12 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),".."),configuration="
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 export function editorBrowserPlan(){
  const batches=installedEditorBrowserBatches(root);
- return {batches,build:[process.execPath,["scripts/check-editor-package.mjs"]],runs:batches.map(names=>[resolve(root,"node_modules/.bin/playwright"),["test","-c",configuration,...names.map(name=>`(^|[/\\\\])${name.replaceAll(".","\\.")}$`)]])};
+ const runs=batches.map(({files,projects})=>{
+  const filters=files.map(name=>`(^|[/\\\\])${name.replaceAll(".","\\.")}$`);
+  const projectFlags=projects.length===1?["--project",projects[0]]:[];
+  return [resolve(root,"node_modules/.bin/playwright"),["test","-c",configuration,...filters,...projectFlags]];
+ });
+ return {batches,build:[process.execPath,["scripts/check-editor-package.mjs"]],runs};
 }
 export function installedBrowserEnvironment(report,environment=process.env){
  if(typeof report?.consumer!=="string"||!report.consumer)throw Error("Missing freshly installed editor consumer");
@@ -39,7 +45,7 @@ export function candidateBrowserRelay(repository=root){
  }
  return path;
 }
-export function runInstalledEditorBrowserBatch(files,[command,args],env){
+export function runInstalledEditorBrowserBatch(batch,[command,args],env){
  mkdirSync(resolve(root,installedEditorBrowserDiagnostics),{recursive:true});
  const discoveryPath=resolve(root,installedEditorBrowserDiscoveryPath);
  const resultPath=resolve(root,installedEditorBrowserResultPath);
@@ -57,8 +63,8 @@ export function runInstalledEditorBrowserBatch(files,[command,args],env){
  const discovery=readReport(installedEditorBrowserDiscoveryPath);
  invoke(resultPath,["--reporter=line,json"],"inherit");
  const report=readReport(installedEditorBrowserResultPath);
- validateInstalledEditorBrowserBatch(files,discovery,report);
- return {files,discovery,report};
+ validateInstalledEditorBrowserBatch(batch,discovery,report);
+ return {...batch,discovery,report};
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
@@ -74,10 +80,11 @@ if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.ur
    env.BREDITOR_BROWSER_RELAY_EXE=relay;
    const relaySha256=sha256(readFileSync(relay));
    const batches=plan.runs.map((run,index)=>runInstalledEditorBrowserBatch(plan.batches[index],run,env));
+   validateInstalledEditorNetworkParity(batches);
    const installationSha256=sha256(receipt);
    assert.equal(fileEvidence(root,installedEditorReceiptPath).sha256,installationSha256,"Editor install report changed during its browser tests");
    assert.equal(sha256(readFileSync(relay)),relaySha256,"Native relay changed during the installed browser tests");
-   saveEvidence(resolve(root,installedEditorBrowserPath),{format:installedEditorBrowserFormat,formatVersion:1,installationSha256,relaySha256,batches});
+   saveEvidence(resolve(root,installedEditorBrowserPath),{format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,installationSha256,relaySha256,batches});
   }else{
    for(const [command,arguments_] of plan.runs)execFileSync(command,arguments_,{...options,env});
   }
