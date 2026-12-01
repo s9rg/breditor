@@ -129,17 +129,15 @@ test("the fixture enforces the policy it serves", async ({ page, browserName }) 
     style.remove();
     const trustedTypes = "trustedTypes" in window;
     let htmlRefused = false;
-    if (trustedTypes) {
-      try { document.createElement("div").innerHTML = "<b>x</b>"; } catch { htmlRefused = true; }
-    }
+    try { document.createElement("div").innerHTML = "<b>x</b>"; } catch { htmlRefused = true; }
     return { blockedStyle, trustedTypes, htmlRefused };
   });
-  test.info().annotations.push({ type: "trusted-types", description: result.trustedTypes ? "enforced" : "not implemented (CSP only)" });
   expect(result.blockedStyle).toBe(true);
-  expect(result.htmlRefused).toBe(result.trustedTypes);
-  if (browserName === "chromium") expect(result.trustedTypes).toBe(true);
+  // All three locked engines (Playwright 1.62.1) enforce Trusted Types; an engine without it fails here.
+  expect(result.trustedTypes, `${browserName} implements Trusted Types`).toBe(true);
+  expect(result.htmlRefused).toBe(true);
   await expect.poll(async () => (await recorder.violations()).map(v => v.directive).sort())
-    .toEqual(result.trustedTypes ? ["require-trusted-types-for", "style-src-elem"] : ["style-src-elem"]);
+    .toEqual(["require-trusted-types-for", "style-src-elem"]);
 });
 
 test("local editing, paste, undo, images and static render raise no violation", async ({ page }) => {
@@ -284,22 +282,17 @@ test("the editing policy refuses and reports an inline script, a nonce-less styl
     style.remove();
     const factory = (window as { trustedTypes?: { createPolicy(name: string, rules: object): unknown } }).trustedTypes;
     let htmlRefused = false, policyRefused = false;
-    if (factory !== undefined) {
-      try { document.createElement("div").innerHTML = "<img src=x onerror=alert(1)>"; } catch { htmlRefused = true; }
-      // `trusted-types 'none'` refuses every policy name, including the editor's static one.
-      try { factory.createPolicy("breditor-static-html", { createHTML: (input: string) => input }); } catch { policyRefused = true; }
-    }
+    try { document.createElement("div").innerHTML = "<img src=x onerror=alert(1)>"; } catch { htmlRefused = true; }
+    // `trusted-types 'none'` refuses every policy name, including the editor's static one.
+    try { factory?.createPolicy("breditor-static-html", { createHTML: (input: string) => input }); } catch { policyRefused = true; }
     return { blockedStyle, trustedTypes: factory !== undefined, htmlRefused, policyRefused };
   });
-  test.info().annotations.push({ type: "trusted-types", description: result.trustedTypes ? "enforced" : "not implemented (CSP only)" });
   expect(result.blockedStyle).toBe(true);
-  expect(result.htmlRefused).toBe(result.trustedTypes);
-  expect(result.policyRefused).toBe(result.trustedTypes);
-  if (browserName === "chromium") expect(result.trustedTypes).toBe(true);
+  expect(result.trustedTypes, `${browserName} implements Trusted Types`).toBe(true);
+  expect(result.htmlRefused).toBe(true);
+  expect(result.policyRefused).toBe(true);
   await expect.poll(async () => (await recorder.violations()).map(v => v.directive).sort())
-    .toEqual(result.trustedTypes
-      ? ["require-trusted-types-for", "script-src-elem", "style-src-elem", "trusted-types"]
-      : ["script-src-elem", "style-src-elem"]);
+    .toEqual(["require-trusted-types-for", "script-src-elem", "style-src-elem", "trusted-types"]);
   const inline = (await recorder.violations()).find(v => v.directive === "script-src-elem");
   expect(inline?.blocked).toBe("inline");
   // The editor itself still started under the same policy.
@@ -371,6 +364,36 @@ test("typing, formatting, a malicious paste and export raise no violation under 
 
   expect(await page.evaluate(() => window.cspStrict!.errors)).toEqual([]);
   expect(await page.evaluate(() => window.__cspPwned)).toBeUndefined();
+  await expectClean(page, recorder);
+});
+
+test("a paste whose content is all hidden says it had nothing to insert and changes nothing", async ({ page }) => {
+  const recorder = await record(page);
+  await open(page, "/strict.html");
+  await caretInStrict(page, 0);
+  await page.keyboard.type("Kept");
+  await expect(page.locator(strictSurface)).toContainText("Kept");
+  const message = "Clipboard html had nothing to insert: all of its content is hidden or removed";
+  // A stylesheet hiding `body` hides everything, exactly like `hidden`: not a rejection, and not silent.
+  for (const html of ["<style>body{display:none}</style><p>Hidden</p>", "<p hidden>Gone</p>"]) {
+    await caretInStrict(page, 4);
+    const before = await page.locator(strictSurface).innerHTML();
+    await page.evaluate(source => {
+      const data = new DataTransfer();
+      data.setData("text/html", source);
+      data.setData("text/plain", "must not be pasted");
+      const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data });
+      if (event.clipboardData !== data) {
+        event.clipboardData!.setData("text/html", source);
+        event.clipboardData!.setData("text/plain", "must not be pasted");
+      }
+      window.cspStrict!.editor.surface.dispatchEvent(event);
+    }, html);
+    await expect(page.locator("#editor .breditor-rich-status")).toHaveText(message);
+    expect(await page.locator(strictSurface).innerHTML()).toBe(before);
+    await expect(page.locator(strictSurface)).not.toContainText("must not be pasted");
+  }
+  expect(await page.evaluate(() => window.cspStrict!.errors)).toEqual([`Error: ${message}`, `Error: ${message}`]);
   await expectClean(page, recorder);
 });
 
