@@ -122,10 +122,13 @@ surface's previous ARIA attributes. `onCancel(reason)` is called once per sessio
   `maxItems` (default 10, maximum 50).
 - Rejections and invalid results go to `onError` and the menu status. Nothing
   falls back to DOM matching.
-- While a request is loading, the previous query's options are removed (no
-  flash of old results), the status line announces the loading string, the
-  listbox has `aria-busy="true"`, the surface has no `aria-activedescendant`,
-  Enter and Tab are not intercepted, and `choose()` throws.
+- While a request is loading, the previous query's options stay listed (dimmed)
+  until the new results arrive, so typing does not make the list flicker. They
+  answer the old query and cannot be chosen: the status line announces the
+  loading string, the listbox has `aria-busy="true"`, the surface has no
+  `aria-activedescendant`, Enter and Tab are not intercepted, a click on an
+  option is ignored, and `choose()` throws. When the new results arrive they
+  replace the list and the first option becomes active.
 - A rejection that is still current clears the options, ends loading, shows the
   error in the status line and goes to `onError`; the session stays open, so the
   next keystroke requests again. Rejections of superseded or aborted requests
@@ -292,8 +295,10 @@ The controller's document-capture `keydown` listener handles keys only while a
 session is open and the key is not composing or modified:
 
 - ArrowDown and ArrowUp wrap through the options.
-- Home and End select the first and last option while options are shown;
-  otherwise they move the caret as usual.
+- Home and End are never captured: they always move the caret, as in the
+  editable-combobox pattern, so their meaning does not depend on whether the
+  options are shown, still loading or empty (moving the caret out of the query
+  then ends the session with `selection-left`).
 - Enter and Tab choose the active option.
 - Escape dismisses the menu and keeps the typed trigger and query as text.
 

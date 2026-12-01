@@ -12,6 +12,14 @@ its durable formats and Wasm transport.
   when every run of its own `data.selection` already has the value. See
   [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
 
+- **Suggestion menus** (slash commands, mentions and emoji autocomplete) no
+  longer flicker while an async provider loads: the previous query's options
+  stay listed (busy, dimmed and not choosable) until the new results replace
+  them, and the first new option becomes active. Home and End are no longer
+  captured by an open menu; they always move the caret, instead of selecting
+  the first/last option only once loading had finished. See
+  [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every
