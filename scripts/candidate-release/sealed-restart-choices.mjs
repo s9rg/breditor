@@ -4,7 +4,7 @@ import {readFileSync, realpathSync} from "node:fs";
 import {isAbsolute, join, relative, resolve} from "node:path";
 import {fileEvidence, saveEvidence, sourceEvidence} from "./evidence.mjs";
 
-export const sealedRestartChoicesStage = "script-contracts-cold-joint-activation";
+export const sealedRestartChoicesStage = "script-contracts-cold-joint-handover";
 export const sealedRestartChoicesTest = "scripts/sealed-joint-reassociation-choice.test.mjs";
 export const sealedRestartChoicesReport = "target/sealed-restart-choices-fixture.json";
 export const sealedRestartChoicesVariable = "BREDITOR_SEALED_RESTART_CHOICES_RECEIPT";
@@ -17,12 +17,19 @@ function fixtureFiles(root, directory) {
  assert.ok(!isAbsolute(directory) && parts[0] === "target" && !parts.includes(".."),
   "Sealed choices must come from a generated fixture in this checkout");
  // The consumer independently verifies each retained object against the native choice.
- return [
+ const files = [
   "actual-joint-complete-independent-plan.json",
   "actual-joint-complete-continued-choice.json",
   join(intent,"choice.json"),
   join(intent,"graph.json"),
  ].map(name => fileEvidence(root,join(directory,name)));
+ const [original,continued,activation] = files.slice(0,3).map(({path}) => JSON.parse(readFileSync(join(root,path),"utf8")));
+ assert.equal(activation.format,"breditor/room-native-handover-activation-intent","Expected a sealed Native handover activation choice");
+ assert.ok(activation.handover?.current,"Sealed Native activation is missing its current handover");
+ assert.deepEqual(original.plan?.activation,activation,"The joint plan must carry the retained sealed activation");
+ assert.equal(continued.format,"breditor/selected-local-metadata-continuation-across-handover");
+ assert.deepEqual(continued.handover,activation.handover,"The retained continuation must use the same sealed handover");
+ return files;
 }
 
 function receiptPath(root) {

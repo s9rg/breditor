@@ -794,13 +794,14 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
  }
 });
 
-test("the sealed choice contracts require the real cold activation fixture and verify its receipt",()=>{
+test("the sealed choice contracts require the cold handover producer and verify its receipt",()=>{
  const group=candidateScriptContractGroups.find(({files})=>files.includes(sealedRestartChoicesTest));
  assert.ok(group);
  const {checks,shard}=candidateShardPlan(candidateReleasePlan(),group.id);
  const producer=checks.findIndex(check=>check.id===sealedRestartChoicesStage);
  const consumer=checks.findIndex(check=>check.id===group.id);
  assert.ok(producer>=0&&producer<consumer);
+ assert.ok(checks[producer].args.includes("scripts/cold-joint-handover-activation-complete-native.test.mjs"));
  assert.ok(shard.prerequisites.includes(sealedRestartChoicesStage));
  assert.deepEqual(checks[producer].artifacts,[{path:sealedRestartChoicesReport,fresh:true,retain:true}]);
  assert.equal(checks[producer].env[sealedRestartChoicesVariable],join(repository,sealedRestartChoicesReport));
@@ -813,13 +814,21 @@ test("the sealed choice contracts require the real cold activation fixture and v
   const directory=join(root,"target","sealed-fixture"),intent=join(directory,"actual-joint-prepared-native-intent-evidence");
   mkdirSync(intent,{recursive:true});
   const plan=join(directory,"actual-joint-complete-independent-plan.json");
-  for(const file of [plan,join(directory,"actual-joint-complete-continued-choice.json"),join(intent,"choice.json"),join(intent,"graph.json")]){
-   writeFileSync(file,"{}");
-  }
+  const choice=join(intent,"choice.json");
+  const handover={current:{}};
+  const activation={format:"breditor/room-native-handover-activation-intent",handover};
+  writeFileSync(plan,JSON.stringify({plan:{activation}}));
+  writeFileSync(join(directory,"actual-joint-complete-continued-choice.json"),JSON.stringify({
+   format:"breditor/selected-local-metadata-continuation-across-handover",handover,
+  }));
+  writeFileSync(join(intent,"graph.json"),"{}");
   process.env[sealedRestartChoicesVariable]=join(root,sealedRestartChoicesReport);
+  writeFileSync(choice,JSON.stringify({format:"breditor/room-native-activation-intent"}));
+  assert.throws(()=>retainSealedRestartChoices(root,directory),/Expected a sealed Native handover activation choice/);
+  writeFileSync(choice,JSON.stringify(activation));
   retainSealedRestartChoices(root,directory);
   assert.equal(sealedRestartChoicesDirectory(root),directory);
-  writeFileSync(plan,"{}\n");
+  writeFileSync(plan,JSON.stringify({plan:{activation}})+"\n");
   assert.throws(()=>sealedRestartChoicesDirectory(root),/Sealed choice fixture changed/);
  }finally{
   if(prior===undefined)delete process.env[sealedRestartChoicesVariable];

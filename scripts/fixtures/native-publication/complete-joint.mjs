@@ -4,6 +4,7 @@ import {gzipSync} from 'node:zlib';
  * publication controls. Seven real cold clients retain fourteen unsent lanes,
  * real image ACKs and future native histories. Browser storage is controlled. */
 import assert from 'node:assert/strict';
+import {fileURLToPath} from 'node:url';
 import {IDBFactory,forceCloseDatabase} from 'fake-indexeddb';
 import {readFileSync,writeFileSync} from 'node:fs';import {join,dirname} from 'node:path';import {createHash} from 'node:crypto';
 import * as native from '../../../packages/breditor-collaboration/dist/runtime/breditor_shared.js';
@@ -41,6 +42,7 @@ import {previewMetadataContinuationPreparation,prepareMetadataContinuationDelive
 import {independentHistoryNative} from '../../../packages/breditor-collaboration/dist/independent_history/native_port.js';
 import {SharedWriterLease} from '../../../packages/breditor-collaboration/dist/persistence/writer_lease.js';
 import {ReviewWriterLease} from '../../../packages/breditor-collaboration/dist/persistence/review_writer_lease.js';
+import {retainSealedRestartChoices} from '../../candidate-release/sealed-restart-choices.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const save=(directory,name,value)=>{const bytes=Buffer.from(JSON.stringify(value,null,2)+'\n'),file=join(directory,name);writeFileSync(file,bytes,{flag:'wx',mode:0o600});assert.deepEqual(readFileSync(file),bytes);return{file,bytes:bytes.length,sha256:sha(bytes)};};
 async function revokePublicationDecision(publish,input,database){
@@ -327,6 +329,7 @@ export function testCompleteJointActivation(handover=false,cold=false,sealedRest
    }:{}),
   };
   console.log('JOINT_COMPLETE_NATIVE '+JSON.stringify(save(input.host.directory,'actual-joint-complete-observation.json',report)));
+  if(handover&&cold&&!sealedRestart)retainSealedRestartChoices(fileURLToPath(new URL('../../../',import.meta.url)),input.host.directory);
  },
  ()=>{SharedWriterLease.acquire=acquireDocument;ReviewWriterLease.acquire=acquireReview;globalThis.fetch=fetch;},
  ()=>inspection?.close(),
