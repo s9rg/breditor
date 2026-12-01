@@ -1,3 +1,4 @@
+import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePolicy} from "../value_policy.js";
 /**
  * WordprocessingML → native rich node records (the same neutral DTOs the HTML importer stages
  * for `admitClipboardRoot`). Pure and synchronous: image bindings are resolved before conversion,
@@ -18,8 +19,19 @@ import {intAttr,onOff,wAttr,type ListLevel,type NumberingLevel,type Numbering,ty
 
 const W=NS.w;
 /** Interchange/DOCX-export codes plus import-only codes for review state and page furniture. */
-export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout"|"nested-table";
+export type DocxImportLossCode="unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-format"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"list-numbering"|"removed-content"|"tracked-change"|"comment"|"note"|"field"|"page-layout"|"nested-table"|"table-cell-style";
 export interface DocxImportLoss {readonly code:DocxImportLossCode;readonly count:number;readonly effect:"loss"}
+/**
+ * Rich V4 table cells have no vertical alignment or fill (docs/RICH_TABLES.md). Top alignment (Word's
+ * default, how Breditor lays cells out), no fill, and the export's own light header shade on a cell that
+ * imports as a header cell are not losses.
+ */
+function cellPresentationLost(tcPr:XmlElement|undefined,header:boolean):boolean {
+  const vAlign=wAttr(child(tcPr,W,"vAlign"),"val"),fill=wAttr(child(tcPr,W,"shd"),"fill")?.toUpperCase();
+  return vAlign!==undefined&&vAlign!=="top"||fill!==undefined&&fill!=="AUTO"&&!(header&&fill===breditorHeaderShade);
+}
+/** The fill `@breditor/interchange/docx` writes on header cells. */
+const breditorHeaderShade="F2F2F2";
 export class ImportLosses {
   #map=new Map<DocxImportLossCode,number>();
   add(code:DocxImportLossCode,count=1):void{this.#map.set(code,(this.#map.get(code)??0)+count);}
@@ -31,6 +43,8 @@ export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
   readonly styles:Styles;readonly numbering:Numbering;
+  /** Optional host font/size/color policy (docs/FONT_AND_COLOR_POLICY.md). */
+  readonly valuePolicy?:InterchangeValuePolicy|undefined;
   readonly rels:ReadonlyMap<string,Relationship>;
   /** Internal part name of an image relationship id, if it resolves inside the archive. */
   readonly imagePart:(id:string)=>string|undefined;
@@ -392,18 +406,32 @@ export class DocxConverter {
     if(p.strike||p.dstrike){out.push(format("strike"));if(p.dstrike&&!p.strike)losses.add("style-approximation");}
     if(p.vert==="superscript"||p.vert==="subscript")out.push(format(p.vert));
     else if(p.vert!==undefined&&p.vert!=="baseline")losses.add("unsupported-style");
-    if(p.color!==undefined&&p.color!==base.color&&!(inLink&&linkColors.has(p.color)))out.push(format("text-color",{"breditor-inline/rgb24":parseInt(p.color,16)}));
+    const policy=this.options.valuePolicy,loss=(code:"style-approximation"|"unsupported-style")=>losses.add(code);
+    // With a host value policy every candidate is kept, adjusted (`style-approximation`) or dropped (`unsupported-style`).
+    const admitted=(kind:InterchangeValueKind,value:number):number|null=>policy?admitValue(policy,kind,value,loss):value;
+    const color=(kind:"text-color"|"background-color",value:number)=>{const v=admitted(kind,value);if(v!==null)out.push(format(kind,{"breditor-inline/rgb24":v}));};
+    if(p.color!==undefined&&p.color!==base.color&&!(inLink&&linkColors.has(p.color)))color("text-color",parseInt(p.color,16));
     const highlight=p.highlight===undefined?undefined:highlights.get(p.highlight);
     if(p.highlight!==undefined&&highlight===undefined)losses.add("unsupported-style");
-    if(highlight!==undefined)out.push(format("background-color",{"breditor-inline/rgb24":highlight}));
-    else if(p.fill!==undefined&&p.fill!==base.fill)out.push(format("background-color",{"breditor-inline/rgb24":parseInt(p.fill,16)}));
+    if(highlight!==undefined)color("background-color",highlight);
+    else if(p.fill!==undefined&&p.fill!==base.fill)color("background-color",parseInt(p.fill,16));
     if(p.size!==undefined&&p.size!==base.size){
       const px=p.size/1.5,rounded=Math.round(px);
-      if(rounded>=8&&rounded<=96){out.push(format("text-size",{"breditor-inline/pixels":rounded}));if(Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}
+      if(policy){const v=admitted("text-size",rounded);if(v!==null){out.push(format("text-size",{"breditor-inline/pixels":v}));if(v===rounded&&Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}}
+      else if(rounded>=8&&rounded<=96){out.push(format("text-size",{"breditor-inline/pixels":rounded}));if(Math.round(rounded*1.5)!==p.size)losses.add("style-approximation");}
       else losses.add("unsupported-style");
     }
     let code=p.code===true;
-    if(p.font!==undefined&&p.font!==base.font){
+    if(policy&&p.font!==undefined&&p.font!==base.font){
+      // Built-in monospace names stay inline code; otherwise the policy stacks decide before the built-in table.
+      const key=p.font.trim().toLowerCase(),builtIn=exactFonts.get(key)??approximateFonts.get(key);
+      if(builtIn==="code"){code=true;if(exactFonts.get(key)===undefined&&p.code!==true)losses.add("style-approximation");}
+      else{
+        const matched=matchFont(policy,[p.font]),candidate=matched?.family??builtIn;
+        if(candidate===undefined)losses.add("unsupported-style");
+        else if(!code){const v=admitted("font-family",candidate);if(v!==null){out.push(format("font-family",{"breditor-inline/family":v}));if(v===candidate&&!matched&&exactFonts.get(key)===undefined)losses.add("style-approximation");}}
+      }
+    }else if(p.font!==undefined&&p.font!==base.font){
       const key=p.font.trim().toLowerCase(),exact=exactFonts.get(key),approx=exact===undefined?approximateFonts.get(key):undefined,family=exact??approx;
       if(family==="code")code=true;
       else if(family!==undefined&&!code)out.push(format("font-family",{"breditor-inline/family":family}));
@@ -551,6 +579,8 @@ export class DocxConverter {
       for(const tc of cellsOf(row)){
         const tcPr=child(tc,W,"tcPr");
         if(child(tcPr,W,"cellIns")||child(tcPr,W,"cellDel")||child(tcPr,W,"cellMerge")||child(tcPr,W,"tcPrChange"))this.#tracked(true);
+        // After the leading-row update above, `headerOpen` means this row imports as header cells.
+        if(cellPresentationLost(tcPr,headerOpen))this.losses.add("table-cell-style");
         const span=Math.max(1,intAttr(child(tcPr,W,"gridSpan"),"val")??1),vMerge=child(tcPr,W,"vMerge"),hMerge=child(tcPr,W,"hMerge");
         if(c+span>limits.columns)fail("resource-limit");
         const content=elements(tc).filter(x=>!isEl(x,W,"tcPr"));

@@ -202,6 +202,11 @@ Links, mentions, text language and block formats cannot be part of a preset. At
 most 32 presets per group. Every preset format must be rendered by the mounted
 inline presentation. `richDefaultHighlightPresets` (four markers and two pens,
 CKEditor's defaults) is exported but never installed implicitly.
+With `namedPresets.valuePolicy` (a host font/size/color policy, see
+[`FONT_AND_COLOR_POLICY.md`](FONT_AND_COLOR_POLICY.md)), every preset value must
+also be kept by that policy, or building the registry fails with a `TypeError`.
+The same policy narrows the stock Font family, Text size and color controls
+(`StandardInlineControlOptions.valuePolicy`).
 
 **Controls.** Each nonempty group adds one dropdown with the existing toolbar
 control contract (a `details` panel, one `select` field `preset`, an Apply

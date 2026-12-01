@@ -3,14 +3,15 @@
 //! This is not a linkifier for arbitrary text, HTML or paste. It only inspects
 //! the non-whitespace run that ends exactly where an explicitly routed typed
 //! boundary (one ASCII space, or an Enter split at the block end) was retained.
-//! The resulting target must be admitted unchanged by the same canonical
-//! `safeLinkV1` subset that native image links enforce; anything else stays literal.
+//! The resulting target must be admitted unchanged by the shared link URL policy
+//! (`rich_content/safe_link_href.rs`, the same subset native image links
+//! enforce); anything else stays literal.
 use super::{RichInputRuleError, RichInputRuleKind, RichInputRuleStep, plan, source::Source};
 use crate::{
     position::Affinity,
     rich_content::{
         RichDocument, RichSelection, RichSelectionKind, RichTextPoint, StandardInlineFormatV1,
-        image_link::is_canonical_href,
+        safe_link_href::is_new_canonical_href,
     },
     state::EditorContext,
 };
@@ -99,7 +100,7 @@ pub fn rich_autolink_candidate(text: &str) -> Option<RichAutolinkCandidate> {
     if !href[authority..].starts_with('/') {
         href.insert(authority, '/');
     }
-    if !is_canonical_href(&href) {
+    if !is_new_canonical_href(&href) {
         return None;
     }
     Some(RichAutolinkCandidate { start, end: start + url.len(), href })

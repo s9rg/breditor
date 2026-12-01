@@ -1,7 +1,7 @@
 //! Immutable semantic splices over original characters, not whole-block shared writes.
 use super::{
     RICH_SEARCH_MAX_INSERTED_BYTES, RICH_SEARCH_MAX_TEXT_BYTES, RichSearchError,
-    RichSearchReplacement, RichSearchResults, domains, replacement_template::Template,
+    RichSearchReplacement, RichSearchResults, domains, protected, replacement_template::Template,
 };
 use crate::{
     document::{FormatSet, NodeRef, TextFragment, TextRun},
@@ -65,6 +65,7 @@ pub struct RichSearchReplacePlan {
     pub(super) source: RichDocument,
     pub(super) edits: Vec<RichSearchTextEdit>,
     pub(super) selected_matches: usize,
+    pub(super) protected_matches: usize,
     pub(super) inserted_bytes: usize,
 }
 
@@ -75,10 +76,17 @@ impl RichSearchReplacePlan {
     pub fn edits(&self) -> &[RichSearchTextEdit] {
         &self.edits
     }
-    /// Selected hits, including identities which deliberately create no edit.
+    /// Planned hits, including identities which deliberately create no edit and
+    /// excluding protected hits that Replace All skipped.
     #[must_use]
     pub const fn selected_matches(&self) -> usize {
         self.selected_matches
+    }
+    /// Hits Replace All skipped because they touch a footnote anchor or would inherit
+    /// an entity format; never edited.
+    #[must_use]
+    pub const fn protected_matches(&self) -> usize {
+        self.protected_matches
     }
     /// Aggregate changed insertion size admitted before allocating expanded text.
     #[must_use]
@@ -98,6 +106,7 @@ impl fmt::Debug for RichSearchReplacePlan {
         formatter
             .debug_struct("RichSearchReplacePlan")
             .field("selected_matches", &self.selected_matches)
+            .field("protected_matches", &self.protected_matches)
             .field("edits", &self.edits.len())
             .field("inserted_bytes", &self.inserted_bytes)
             .finish_non_exhaustive()
@@ -132,6 +141,10 @@ impl Domain {
         }
         Ok(Self { text, ends })
     }
+    /// Formats of the run containing `byte` (the following run at a boundary).
+    ///
+    /// Shared by recorded semantic replacements (shared-search replay and case change),
+    /// which must keep every original format, including footnotes.
     pub(super) fn formats(&self, byte: usize) -> FormatSet {
         let index = self.ends.partition_point(|(end, _)| *end <= byte);
         self.ends
@@ -141,26 +154,55 @@ impl Domain {
     }
 }
 
+/// One loaded domain and its footnote-anchor byte ranges.
+type CachedDomain<'a> = (&'a BlockId, Domain, Vec<(usize, usize)>);
+
+/// What a plan does with a protected hit (footnote anchor or entity inheritance).
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum ProtectedHits {
+    /// Replace One: refuse the whole plan with [`RichSearchError::Protected`].
+    Refuse,
+    /// Replace All: leave the hit unchanged and count it.
+    Skip,
+}
+
 pub(super) fn build(
     results: &RichSearchResults,
     indices: impl IntoIterator<Item = usize>,
     replacement: &RichSearchReplacement,
+    policy: ProtectedHits,
 ) -> Result<RichSearchReplacePlan, RichSearchError> {
     let template = Template::compile(replacement, results)?;
     let mut plan = RichSearchReplacePlan {
         source: results.source.clone(),
         edits: Vec::new(),
         selected_matches: 0,
+        protected_matches: 0,
         inserted_bytes: 0,
     };
-    let mut cached: Option<(&BlockId, Domain)> = None;
+    let mut cached: Option<CachedDomain<'_>> = None;
     for index in indices {
         let found = results.matches.get(index).ok_or(RichSearchError::Index)?;
-        plan.selected_matches += 1;
-        if cached.as_ref().is_none_or(|(block, _)| *block != &found.block) {
-            cached = Some((&found.block, Domain::load(&results.source, &found.block)?));
+        if cached.as_ref().is_none_or(|(block, _, _)| *block != &found.block) {
+            cached = Some((
+                &found.block,
+                Domain::load(&results.source, &found.block)?,
+                protected::footnote_anchors(&results.source, &found.block)?,
+            ));
         }
-        let domain = &cached.as_ref().ok_or(RichSearchError::Invariant)?.1;
+        let (_, domain, anchors) = cached.as_ref().ok_or(RichSearchError::Invariant)?;
+        let span =
+            found.captures.first().and_then(Clone::clone).ok_or(RichSearchError::Invariant)?;
+        if protected::touches(anchors, span.start, span.end)
+            || protected::inherits_entity(&domain.formats(span.start))
+        {
+            if policy == ProtectedHits::Refuse {
+                return Err(RichSearchError::Protected);
+            }
+            plan.protected_matches += 1;
+            continue;
+        }
+        plan.selected_matches += 1;
         let Some(text) = template.expand(
             &domain.text,
             found,

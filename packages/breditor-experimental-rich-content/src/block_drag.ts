@@ -28,8 +28,9 @@ export interface RichBlockDragOptions {
  /** Called after Rust accepted one move publication. `blocks` is present only for a multi-block range,
   * `pointerType` only for a touch or pen drag. */
  onMove?:(event:{block:string;parent:string|null;before:string|null;source:"pointer"|"keyboard";blocks?:readonly string[];pointerType?:string})=>void;
- /** Called when a pointer drop or keyboard request is refused before or by native admission. */
- onReject?:(event:{block:string;reason:RichBlockMoveRejection|"native";blocks?:readonly string[]})=>void;
+ /** Called when a pointer drop or keyboard request is refused before or by native admission. When the
+  * owner's refusal carries a typed move reason (shared `move_block`), `native` names it. */
+ onReject?:(event:{block:string;reason:RichBlockMoveRejection|"native";blocks?:readonly string[];native?:RichBlockMoveRejection})=>void;
 }
 export interface RichBlockDrag {
  readonly layer:HTMLDivElement;readonly handle:HTMLButtonElement;readonly indicator:HTMLDivElement;
@@ -67,6 +68,8 @@ export interface RichBlockDragPort {
   * Without it (or when `supportsGroup()` is false) the handle carries one block at a time. */
  dispatchGroup?(moves:readonly RichBlockMove[],focus:boolean,revision:string):void;
  supportsGroup?():boolean;
+ /** Typed reason carried by an error thrown from `dispatch` / `dispatchGroup`, when the owner has one. */
+ nativeReason?(error:unknown):RichBlockMoveRejection|undefined;
  /** Publication notifications; a drag in progress is cancelled when the editor becomes read-only. */
  subscribe?(listener:()=>void):()=>void;
  focus():void;
@@ -150,9 +153,9 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
   }
   return first;
  }
- function reject(blocks:readonly string[],reason:RichBlockMoveRejection|"native"):false{
-  announce(ui.text(MESSAGES[reason]));
-  try{options.onReject?.({block:blocks[0]!,reason,...(blocks.length>1?{blocks}:{})});}catch{/* host callback cannot rewind */}
+ function reject(blocks:readonly string[],reason:RichBlockMoveRejection|"native",native?:RichBlockMoveRejection):false{
+  announce(ui.text(MESSAGES[native??reason]));
+  try{options.onReject?.({block:blocks[0]!,reason,...(blocks.length>1?{blocks}:{}),...(native?{native}:{})});}catch{/* host callback cannot rewind */}
   return false;
  }
  /** Close an open typing group first, then plan against the fresh publication and dispatch with its
@@ -167,7 +170,8 @@ export function mountRichBlockDragPort(port:RichBlockDragPort,options:RichBlockD
   const value=model(),resolution=produce(value);
   if(resolution.kind==="unchanged"){announce(ui.text("blockDragUnchanged"));return false;}
   if(resolution.kind==="rejected")return reject(blocks,resolution.reason);
-  try{if(resolution.moves.length===1)port.dispatch(resolution.moves[0]!,focus,value.view.revision);else port.dispatchGroup!(resolution.moves,focus,value.view.revision);}catch{return reject(blocks,"native");}
+  try{if(resolution.moves.length===1)port.dispatch(resolution.moves[0]!,focus,value.view.revision);else port.dispatchGroup!(resolution.moves,focus,value.view.revision);}
+  catch(error){let native:RichBlockMoveRejection|undefined;try{native=port.nativeReason?.(error);}catch{/* unclassified */}return reject(blocks,"native",native);}
   if(port.revision()===value.view.revision)return reject(blocks,"native");
   announce(blocks.length>1?ui.text("blockDragMovedBlocks",{count:blocks.length}):ui.text("blockDragMoved"));
   try{options.onMove?.({block:blocks[0]!,parent:resolution.parent,before:resolution.before,source,...(blocks.length>1?{blocks:resolution.blocks}:{}),...(pointerType?{pointerType}:{})});}catch{/* host callback cannot rewind */}

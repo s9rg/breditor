@@ -25,11 +25,13 @@ no reserved shortcut.
 - The dispatch is guarded by the revision of the publication the move was planned
   from. A stale plan gets `stale_observation` and nothing is published.
 - Rust `MoveBlock` stays the final authority. It rejects a missing source, a
-  destination inside the source subtree, a before-anchor in another parent, and any
-  result that breaks the rich grammar. It stages the whole group and adopts it only if
-  every part succeeds, so a refusal is never a partial change. The handle reports the
-  refusal as `onReject({reason: "native"})`, and the editor's own `onError` and status
-  line still receive the error.
+  destination inside the source subtree, a before-anchor in another parent, a move that
+  would leave a list or task item without its lead line, and any result that breaks the
+  rich grammar (see [Native admission](#native-admission)). It stages the whole group and
+  adopts it only if every part succeeds, so a refusal is never a partial change. The
+  handle reports the refusal as `onReject({reason: "native", native})`, where `native` is
+  the typed reason when Rust gave one, and the editor's own `onError` and status line
+  still receive the error.
 - One accepted move is one native publication, so one Undo step reverses it. Under
   `typing-v1` history the handle closes the open typing group first, so a move never
   merges into typed text.
@@ -143,6 +145,58 @@ already the shared grammar's unit of one atomic change. The local editor sends o
 `onMove` and `onReject` add `blocks` for a range of two or more. `activeBlocks()`,
 `moveBlocks(blocks, target)` and `stepBlocks(blocks, direction)` are the programmatic
 equivalents.
+
+## Native admission
+
+Rust `move_block` refuses with a typed `MoveBlockError` (`breditor_collaboration::Error::MoveBlock`).
+Its stable `code()` uses the planner's reason names, and the display string carries it as
+`move_block rejected (<code>): …`, which is what crosses the WebAssembly boundary:
+
+| Code | Variant | Refused when |
+| --- | --- | --- |
+| `unknown_block` | `Source` | The moved block is not visible. |
+| `cyclic` | `Cycle` | The destination parent is the moved block or one of its descendants. |
+| `invalid_target` | `Anchor` | The before-anchor is missing or not a child of the destination parent. |
+| `item_lead` | `ItemLead { item }` | A list or task item the move touches would no longer start with a paragraph or heading, including an item left with no children. `item` is that item's block ID. |
+| `grammar` | `Grammar` | The destination does not admit the block (for example a paragraph directly in a list, a list item in flow, a task item in a bullet list, a table in a table cell), so the placement did not land as requested. |
+
+The handle maps a recognized code to `onReject({reason: "native", native: "<code>"})` and
+announces that reason's message instead of the generic one.
+
+**Lead line.** This is the local core rule (`RichActionError::MoveItemLead`). Before each
+step, the move is simulated on the current projection. The source item (or, for a move
+inside one item, the reordered item) and the destination item must each still start with
+a `breditor/paragraph` or `breditor/heading`. A move that puts a nested list, blockquote,
+table or image first in an item is refused, and so is a move that takes the item's last
+lead block away.
+
+**Per step, like the local group.** Each `move_block` in a batch is admitted against the
+tree left by the previous steps, as the local `commandGroup` admits each `moveBlock`. A
+batch whose final tree is legal but whose intermediate tree strands an item (the forward
+order for moving `[lead, nested]` after `tail`) is refused as a whole. The planner already
+emits the reverse order for that case.
+
+**Authoring only.** The lead line is checked when a writer authors a move
+(`RichReplica::apply`, `SharedDomEditor.execute`). It is not re-checked when:
+
+- **A remote update is merged.** The replication engine merges remote placements and never
+  re-admits them, so no replica can refuse another's admitted change and diverge.
+- **A saved journal is replayed.** Replay re-executes entries that were admitted when they
+  were authored. A journal written before this rule existed still restores.
+
+**Concurrent moves.** Two moves can each be valid alone and together strip an item of
+every lead block. For example, item `J` has `[heading, paragraph]`, writer A moves the
+heading out and writer B moves the paragraph out. After the merge, `J`'s causal children
+start with a nested list, or there are none. The projection then puts the item's
+deterministic fallback paragraph first (the same projection rule that already exists for
+list and task items), so every replica shows the same empty lead paragraph and converges.
+Later local moves are admitted against that projection. A paragraph moved in front of the
+nested list becomes the real lead line, and the fallback disappears. Each writer's Undo
+still restores only its own move.
+
+Emptying other containers (a blockquote or table cell) is unchanged by this rule. The
+planner refuses it as `empties_source`, and the projection shows a fallback paragraph if a
+host sends such a move directly.
 
 ## Touch and pen
 
