@@ -13,6 +13,7 @@ its durable formats and Wasm transport.
   scheme is also re-evaluated when a surface ancestor's attributes change (a
   theme class or inline style) and when `prefers-color-scheme` changes, instead
   of only on the next unrelated repaint. See [Editing aids](docs/EDITING_AIDS.md).
+
 - Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
   caption boundaries are now read logically (ArrowLeft moves forward in an RTL
   block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
