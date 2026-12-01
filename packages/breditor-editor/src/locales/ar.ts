@@ -396,7 +396,7 @@ const strings:UiStrings={
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"فاصل صفحة",
  printPreviewLabel:"معاينة الطباعة: حدود الصفحات تقريبية",
- footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
+ footnotesLabel:"الحواشي",footnoteReferenceLabel:"حاشية {number}",footnoteBackLabel:"العودة إلى الإحالة {number}",atomSelectedImage:"تم تحديد الصورة",atomSelectedImageAlt:"تم تحديد الصورة: {alt}",atomSelectedRule:"تم تحديد الخط الأفقي",atomSelectedPageBreak:"تم تحديد فاصل الصفحة",atomSelectedTable:"تم تحديد الجدول",footnoteSelected:"تم تحديد الحاشية {number}؛ اضغط مرة أخرى لحذفها",footnoteDeleted:"تم حذف الحاشية {number}",footnotesDeleted:"عدد الحواشي المحذوفة: {count}",
  tableScrollRegion:"الجدول {number}",
  tableScrollLeft:"تمرير الجدول {number} إلى اليسار",
  tableScrollRight:"تمرير الجدول {number} إلى اليمين",
