@@ -399,7 +399,9 @@ export class DocxWriter {
       const runs=alt?`<w:r>${link?'<w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>':""}${this.#runContent(alt)}</w:r>`:"";
       content=link&&runs?`<w:hyperlink r:id="${this.#linkRel(link)}"${newWindow?' w:tgtFrame="_blank"':""} w:history="1">${runs}</w:hyperlink>`:runs;
     }
-    let out=media||content||ctx.item?.num?this.#paragraph(undefined,undefined,content,ctx):"";
+    // A captioned image keeps its (possibly empty) paragraph, so its Caption paragraph never directly
+    // follows a preceding table, where import would read it as that table's caption.
+    let out=media||content||ctx.item?.num||node.children.length?this.#paragraph(undefined,undefined,content,ctx):"";
     for(const raw of node.children){
       const child=checkNode(raw);this.#visit();
       out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);

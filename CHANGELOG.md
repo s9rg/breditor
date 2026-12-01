@@ -6,6 +6,26 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- **Table caption placement** (`advanced-tables`). The frozen rich V4 cannot
+  store a caption side: the caption is always the table's last child and the
+  table admits no presentation field, so every V4 caption stays below the rows
+  and there is no placement control. The V5 design (`breditor/caption-side`, a
+  command, a menu control and interchange) is in
+  [docs/RICH_TABLES.md](docs/RICH_TABLES.md#caption-placement). Interchange
+  changes for V4 owners:
+  - HTML import no longer reports `unsupported-style` for `caption-side: bottom`
+    on a `<table>` (it is inherited by the caption and matches Breditor's
+    layout); any other side on the table now reports it, as on the caption.
+  - DOCX import keeps a `Caption`-style paragraph directly after a table that has
+    no caption as that table's caption, instead of a separate paragraph, when it
+    ends its container or a paragraph with text follows it. A caption before a
+    table, or between two tables, still belongs to the next table; one followed by
+    an image, a page break or an empty paragraph stays a paragraph. Back-to-back
+    tables captioned below still give each caption to the next table.
+  - DOCX export keeps a captioned image's paragraph even when the image has no
+    bytes and no alternative text, so its caption is not read as the caption of
+    a table before it.
+
 - Add an opt-in, validated **font, size and color policy**
   (`breditor/standard-inline-value-policy` version 1) for the standard inline
   formats. The record lists the allowed font families with their CSS stacks, a
