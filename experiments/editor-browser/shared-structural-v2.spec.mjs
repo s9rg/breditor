@@ -34,6 +34,68 @@ test("shared quote task and rule controls retain one-step history and original f
  await page.locator(action("tasks")).click();await expect(page.locator('#a [data-rich-task] [data-rich-text="tail"]')).toHaveCount(1);await page.locator(action("task-checked")).click();await page.locator(action("untask")).click();await expect(page.locator('#a > .breditor-shared-surface > [data-rich-text="tail"]')).toHaveCount(1);
  await page.locator(action("horizontal-rule")).click();await expect(page.locator("#a hr")).toHaveCount(2);await page.evaluate(()=>{const t=window.sharedV2;t.a.select({kind:"node",block:"rule"});t.a.focus();});await page.keyboard.press("Backspace");await expect(page.locator('#a hr[data-rich-block="rule"]')).toHaveCount(0);await page.evaluate(()=>window.sharedV2.a.core.undo());await expect(page.locator('#a hr[data-rich-block="rule"]')).toHaveCount(1);await page.evaluate(()=>window.sharedV2.sync());expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
+test("a peer split in a concurrently unwrapped quote survives IndexedDB reopen", async ({page}) => {
+ await ready(page);
+ const quote = pane => page.locator(`#${pane} blockquote[data-rich-block="quote"]`);
+ const readPeers = () => page.evaluate(() => {
+  const {a, b} = window.sharedV2;
+  return [a, b].map(editor => ({
+   checkpoint: editor.checkpointJson(),
+   document: editor.view().documentJson,
+  }));
+ });
+
+ // The two writers start at the same frontier. Keep their commands separate until both commit.
+ await page.evaluate(() => {
+  const {b, range} = window.sharedV2;
+  b.select(range("quote-head", 7));
+  b.focus();
+ });
+ await page.keyboard.press("Enter");
+ const split = await page.evaluate(() => window.sharedV2.b.view().selection.focus.block);
+ expect(split).not.toBe("quote-head");
+ const splitBlock = `[data-rich-text="${split}"]`;
+ await expect(quote("b").locator(splitBlock)).toHaveText("🙂");
+ await expect(quote("a").locator(splitBlock)).toHaveCount(0);
+ await page.evaluate(() => {
+  const {a, range} = window.sharedV2;
+  a.select(range("quote-head", 1));
+  a.focus();
+ });
+ await page.locator(action("unquote")).click();
+ await expect(quote("a")).toHaveCount(0);
+ await expect(quote("b").locator(splitBlock)).toHaveText("🙂");
+
+ const expectLifted = async () => {
+  for (const pane of ["a", "b"]) {
+   await expect(quote(pane)).toHaveCount(0);
+   await expect(page.locator(`#${pane} .breditor-shared-surface > ${splitBlock}`)).toHaveText("🙂");
+  }
+ };
+ await page.evaluate(() => window.sharedV2.sync());
+ await expectLifted();
+ const saved = await readPeers();
+ await page.evaluate(() => window.sharedV2.close());
+ await page.reload();
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ expect(await readPeers()).toEqual(saved);
+
+ await page.evaluate(async () => {
+  const {a, sync} = window.sharedV2;
+  a.core.undo();
+  await sync();
+ });
+ for (const pane of ["a", "b"]) await expect(quote(pane).locator(splitBlock)).toHaveText("🙂");
+ await page.evaluate(async () => {
+  const {a, sync} = window.sharedV2;
+  a.core.redo();
+  await sync();
+ });
+ await expectLifted();
+ expect((await readPeers()).map(peer => peer.document)).toEqual(saved.map(peer => peer.document));
+ expect(await page.evaluate(() => window.sharedV2.errors)).toEqual([]);
+});
+
 test("shared V2 rich clipboard rekeys nested tasks and retains selective history after peer admission",async({page})=>{
  await ready(page);const result=await page.evaluate(async()=>{const t=window.sharedV2,e=t.a,send=(kind,source=new DataTransfer())=>{const event=new ClipboardEvent(kind,{clipboardData:source,bubbles:true,cancelable:true});if(event.clipboardData!==source)for(const flavor of source.types)event.clipboardData.setData(flavor,source.getData(flavor));e.surface.dispatchEvent(event);return event.clipboardData;};e.select({kind:"node",block:"tasks"});e.focus();const transfer=send("copy");e.select(t.range("tail",3));e.focus();const before=e.view().documentJson,depth=e.view().undoDepth;send("paste",transfer);const after=e.view().documentJson,ids=[...e.surface.querySelectorAll("[data-rich-block]")].map(n=>n.dataset.richBlock);await t.sync();e.core.undo();const undo=e.view().documentJson===before;e.core.redo();return {groups:e.view().undoDepth-depth,unique:new Set(ids).size===ids.length,undo,redo:e.view().documentJson===after,taskLists:e.surface.querySelectorAll("[data-task-list]").length,errors:t.errors};});expect(result).toEqual({groups:1,unique:true,undo:true,redo:true,taskLists:4,errors:[]});
 });
