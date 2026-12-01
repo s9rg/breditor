@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {createHash} from "node:crypto";
 async function ready(page,path="/shared-structural.html"){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
 const action=name=>`#a [data-shared-action="${name}"]`;
 test("installed shared V2 is explicitly model 12 with semantic blocks and unchanged rejecting V1 factories",async({page})=>{
@@ -103,6 +104,80 @@ test("shared task image paste persists real bytes and exact native history acros
  await ready(page);await page.evaluate(async()=>{const t=window.sharedV2;t.a.select(t.range("task-a-head",2));t.a.focus();const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;canvas.getContext("2d").fillRect(0,0,1,1);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png")),event=new ClipboardEvent("paste",{clipboardData:new DataTransfer(),bubbles:true,cancelable:true});event.clipboardData.items.add(new File([blob],"pixel.png",{type:"image/png"}));t.a.surface.dispatchEvent(event);});const image=page.locator('#a [data-rich-task="task-a"] figure img');await expect(image).toHaveCount(1);await expect.poll(()=>image.evaluate(i=>i.naturalWidth)).toBe(1);
  const saved=await page.evaluate(async()=>{const t=window.sharedV2;await t.sync();t.b.refreshAssets();return t.close();});await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>({checkpoint:window.sharedV2.a.checkpointJson(),document:window.sharedV2.a.view().documentJson}))).toEqual(saved);for(const pane of ["a","b"])await expect.poll(()=>page.locator(`#${pane} [data-rich-task="task-a"] figure img`).evaluate(i=>i.naturalWidth)).toBe(1);await page.evaluate(()=>window.sharedV2.a.core.undo());await expect(page.locator('#a [data-rich-task="task-a"] figure')).toHaveCount(0);await page.evaluate(()=>window.sharedV2.a.core.redo());await expect.poll(()=>image.evaluate(i=>i.naturalWidth)).toBe(1);expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
+
+test("shared Image from URL keeps peer edits and reopens the exact image Redo branch",async({page})=>{
+ await ready(page,"/shared-structural.html?image-url=1");
+ const url="https://images.example.test/shared-chart.png",alt="Shared green chart";
+ const png=Buffer.from(await page.evaluate(async()=>{
+  const canvas=document.createElement("canvas");
+  canvas.width=3;canvas.height=2;
+  const context=canvas.getContext("2d");context.fillStyle="seagreen";context.fillRect(0,0,3,2);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  return Array.from(new Uint8Array(await blob.arrayBuffer()));
+ }));
+ const hash=createHash("sha256").update(png).digest("hex");
+ const held=Promise.withResolvers();
+ const requests=[];
+ await page.route(url,async route=>{
+  requests.push(route.request().url());
+  await held.promise;
+  await route.fulfill({headers:{"access-control-allow-origin":"*"},contentType:"image/png",body:png});
+ });
+ const status=page.locator('#a [data-shared-image-url-status][role="status"]');
+ const checkpoints=()=>page.evaluate(()=>[window.sharedV2.a,window.sharedV2.b].map(editor=>editor.checkpointJson()));
+ const image=pane=>page.locator(`#${pane}`).getByRole("img",{name:alt,exact:true});
+ const undoDepth=await page.evaluate(()=>{
+  const {a,range}=window.sharedV2;
+  a.select(range("intro",1));a.focus();
+  return a.view().undoDepth;
+ });
+ let peerDocument;
+ try{
+  await page.locator('#a [data-shared-control="image-url"] summary').click();
+  await page.locator('#a [data-shared-field="image-url-url"]').fill(url);
+  await page.locator('#a [data-shared-field="image-url-alt"]').fill(alt);
+  await page.locator(action("image-url")).click();
+  await expect(status).toHaveText("Loading image…");
+  await expect.poll(()=>requests.length).toBe(1);
+  peerDocument=await page.evaluate(async()=>{
+   const {a,b,sync}=window.sharedV2;
+   b.core.dispatch({commands:[{kind:"insert_text",data:{block:"tail",offset:0,text:"Peer edit "}}]});
+   await sync();
+   return a.view().documentJson;
+  });
+  await expect(status).toHaveText("Loading image…");
+  await expect(image("a")).toHaveCount(0);
+ }finally{held.resolve();}
+ await expect(status).toHaveText("Image inserted.");
+ const inserted=await page.evaluate(async()=>{
+  const {a,b,sync}=window.sharedV2;
+  await sync();b.refreshAssets();
+  return {document:a.view().documentJson,undoDepth:a.view().undoDepth};
+ });
+ expect(inserted.undoDepth).toBe(undoDepth+1);
+ expect(inserted.document).toContain(`sha256:${hash}`);
+ expect(inserted.document).not.toContain(url);
+ await expect(image("a")).toBeVisible();
+ await expect(image("b")).toBeVisible();
+
+ await page.evaluate(async()=>{const {a,sync}=window.sharedV2;a.core.undo();await sync();});
+ expect(await page.evaluate(()=>window.sharedV2.a.view().documentJson)).toBe(peerDocument);
+ const saved=await checkpoints();
+ await page.evaluate(()=>window.sharedV2.close());
+ await page.reload();
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ expect(await checkpoints()).toEqual(saved);
+ await page.evaluate(async()=>{const {a,b,sync}=window.sharedV2;a.core.redo();await sync();b.refreshAssets();});
+ expect(await page.evaluate(()=>window.sharedV2.a.view().documentJson)).toBe(inserted.document);
+ for(const pane of ["a","b"]){
+  await expect.poll(()=>image(pane).evaluate(element=>[element.naturalWidth,element.naturalHeight])).toEqual([3,2]);
+  const bytes=await image(pane).evaluate(async element=>Array.from(new Uint8Array(await (await fetch(element.currentSrc)).arrayBuffer())));
+  expect(createHash("sha256").update(Buffer.from(bytes)).digest("hex")).toBe(hash);
+ }
+ expect(requests).toEqual([url]);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
+
 test("shared V2 durable storage never reopens as V1 and failed selection preserves its saved journal",async({page})=>{
  await ready(page);const result=await page.evaluate(async()=>{const t=window.sharedV2;t.a.core.dispatch({commands:[{kind:"set_task_checked",data:{block:"task-b",checked:true}}]});await t.a.flush();const checkpoint=t.a.checkpointJson();await t.a.close();let rejected=false;try{await t.openSharedEditor({...t.options,richLanguage:1,configuration:undefined,host:document.querySelector("#a")});}catch{rejected=true;}const reopened=await t.openSharedEditor({...t.options,host:document.querySelector("#a")});const exact=reopened.checkpointJson()===checkpoint;await reopened.close();return {rejected,exact,errors:t.errors};});expect(result).toEqual({rejected:true,exact:true,errors:[]});
 });

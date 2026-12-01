@@ -109,7 +109,9 @@ panel control built from the ordinary toolbar field widgets:
 Submitting checks the policy, the URL and the alternative text right away. A
 refusal keeps the form open with its values. After that, the load runs in the
 background and the status line says *Loading image…*, then *Image inserted.* or
-the localized refusal. Failures also reach `onError`. Localize the labels with
+the localized refusal. Shared editors expose this feedback in its own live
+status, so peer updates can continue while the image loads. Failures also reach
+`onError`. Localize the labels with
 `ui.controls["image-url"]` and the messages with the `imageUrl*` keys in
 `ui.strings`.
 
@@ -183,3 +185,7 @@ already allows.
   - one Undo step, and that the asset reference is stored rather than the URL;
   - text typed while a held load is pending is kept, and the image is still its own single Undo step;
   - that a refused URL makes no network request.
+- `experiments/editor-browser/shared-structural-v2.spec.mjs` runs the installed
+  shared-editor workflow in Chromium, Firefox and WebKit. The image load stays
+  announced during a peer edit. Both peers reopen their exact IndexedDB
+  checkpoints and render the original PNG bytes after Redo.

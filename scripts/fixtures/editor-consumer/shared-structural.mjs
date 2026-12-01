@@ -7,9 +7,17 @@ const assets=await RichAssetStore.open("installed-shared-v2-assets");
 const query=new URLSearchParams(location.search);
 const natural=query.get("history")==="typing",history=natural?{history:"typing-v1"}:{};
 const localizedRoster=query.get("presence")==="ar";
+const imageUrl=query.has("image-url")?{imageUrl:{store:assets,policy:{
+ mode:"fetch",limits:{maxFileBytes:4096},allowUrl:url=>new URL(url).hostname==="images.example.test",
+ async load({url,signal,redirect}){
+  const response=await fetch(url,{signal,redirect,credentials:"omit"});
+  if(!response.ok)throw Error("The fixture image could not be loaded");
+  return {url:response.url,blob:await response.blob()};
+ },
+}}}:{};
 const options={...history,richLanguage:2,database:`installed-shared-v2${natural?"-typing":""}`,room:"room",writer:"101",initial:{kind:"document",documentJson},resolveAsset:b=>assets.resolve(b.asset),onError:error=>errors.push(String(error))};
 let a,b;
-a=await openSharedEditor({...options,host:document.querySelector("#a"),...(localizedRoster?{ui:uiAr}:{}),onFiles:(files,position,revision)=>insertSharedImageFiles(a.core,assets,files,position,revision)});
+a=await openSharedEditor({...options,...imageUrl,host:document.querySelector("#a"),...(localizedRoster?{ui:uiAr}:{}),onFiles:(files,position,revision)=>insertSharedImageFiles(a.core,assets,files,position,revision)});
 b=await openSharedEditor({...options,database:`${options.database}-peer`,writer:"202",initial:{kind:"frame",frame:a.core.updateFrame()},host:document.querySelector("#b"),onFiles:(files,position,revision)=>insertSharedImageFiles(b.core,assets,files,position,revision)});
 window.sharedV2={a,b,binding,configuration:structuralSharedProfileConfigurationV2,documentJson,options,assets,errors,range,createSharedProfile,createStructuralSharedProfileV2,openSharedEditor,insertSharedImageFiles,
  sync:async()=>{const x=a.core.updateFrame(),y=b.core.updateFrame();await a.core.receiveFrame(y);await b.core.receiveFrame(x);if(a.core.documentJson()!==b.core.documentJson())throw Error("Shared V2 replicas differ");},
