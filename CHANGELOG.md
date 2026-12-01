@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Tighten the opt-in font/size/color `valuePolicy` of `RichDomEditor`:
+  positional commands (`insertBlocks`, `replaceBlocks`, `setImageCaption`,
+  `insertTable`, `insertTableRow`, `insertTableColumn`, `insertImage`, and the
+  block deletions that carry a replacement block) no longer inherit the
+  exemption of values already at the caret or in the selection, since they
+  write somewhere else; every literal they carry is admitted like a new value.
+  A `__proto__` key in an admitted fragment or command is kept as data instead
+  of being dropped. See
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
 - Fix the reference document server's `CachedJwks` (`experiments/relay`, feature
   `server`) holding its lock across the host's JWKS fetch, so one slow or hung
   identity provider request stalled every authentication behind it. At most one
@@ -208,6 +218,7 @@ its durable formats and Wasm transport.
     as `text-align` on the `<td>`/`<th>`.
   - DOCX import reports a non-top `w:vAlign` and a cell fill as `table-cell-style`.
   - The editor's notice catalog and its five locales gain the new code.
+
 - Consolidate link URL handling into **one link URL policy** (`safeLinkV1`).
   The Rust core owns it (`rich_content/safe_link_href.rs`). A single TypeScript
   mirror (`@breditor/browser` `safe_link_href.ts`) is the only TS code that
@@ -266,6 +277,7 @@ its durable formats and Wasm transport.
   re-imports into Breditor as the same task instead of an empty one (GitHub may
   not render that HTML form as a task).
   See [Task items from GitHub, Notion and Google Docs](docs/RICH_INTERCHANGE.md#task-items-from-github-notion-and-google-docs).
+
 - **HTML import resource limits** (`@breditor/interchange`): node count, depth,
   total text, attribute count and size, `style` attribute count and size,
   `<style>` element count, total stylesheet size, CSS rules and declarations,
@@ -290,6 +302,7 @@ its durable formats and Wasm transport.
   fields (the 8 KiB `style` attribute bound is now
   `htmlImportLimitBounds.styleAttributeBytes`). See
   [the package guide](packages/breditor-interchange/README.md#html-import-resource-limits).
+
 - Clipboard paste with an interchange adapter now says when foreign content had
   **nothing to insert** (every element hidden or removed, such as
   `<style>body{display:none}</style>`) or **exceeded an import size limit**,
@@ -370,6 +383,7 @@ its durable formats and Wasm transport.
   unchanged, byte for byte. `importMarkdown` deliberately reads the section
   back as an ordinary list and does not detect contents. See
   docs/RICH_INTERCHANGE.md ("Markdown contents section").
+
 - Test the DOCX contents field with a conforming XML parser
   (`tests/docx_contents_xml.test.ts`). The test checks the well-formedness of
   every part, the balance and order of `w:fldChar`, the exact
@@ -392,6 +406,7 @@ its durable formats and Wasm transport.
   Element and Vue examples and the Vue/Svelte/Angular snippets in
   docs/STATIC_RENDERING.md now use it. The example `<breditor-editor>` factory
   now takes `{mount: mountLocalEditor}` instead of `{open: openLocalEditor}`.
+
 - Add `npm run test:examples:frameworks:installed`
   (`scripts/check-framework-examples-installed.mjs`). It packs the SDK archives,
   installs them into temporary copies of the framework examples outside the
@@ -541,6 +556,7 @@ its durable formats and Wasm transport.
   shared toolbar that follows focus) and `restoreRichRootSet`, with a versioned
   `breditor/rich-root-set` checkpoint that re-verifies every root's history. No
   grammar change; shared multi-root is specified and deferred.
+
 - Add native **restricted editing** (opt-in; see `docs/RESTRICTED_EDITING.md`).
   A live host policy names editable regions by retained block ids, and the
   frozen V4 grammar is unchanged. Rust admits every local command, mixed request,
@@ -554,6 +570,7 @@ its durable formats and Wasm transport.
   mount. Shared owners enforce the same rule for local work and do not filter
   incoming peer changes; relay enforcement is specified but not implemented. The
   policy is never saved, so restored owners start unrestricted.
+
 - Add an opt-in **editor shell** for local, shared and SDK rich editors
   (`mountRichMenuBar`, `mountRichShortcutHelp`, `mountRichFloatingMenu`,
   `mountRichBalloonBlockLayout`; `mountMenuBar` / `mountShortcutHelp` /
@@ -570,6 +587,7 @@ its durable formats and Wasm transport.
   host state gains `emptyParagraph`; new UI catalog block `richShellUiStringsEn`.
   Editors that mount none of it are unchanged. See
   [docs/EDITOR_SHELL.md](docs/EDITOR_SHELL.md).
+
 - Add an opt-in, provider-agnostic **AI agent tool contract** for local and
   shared rich editors (`createRichAgentTools`, `richAgentToolsHost`,
   `mountRichAgentReview`, `richAgentMcpAdapter`; SDK `createAgentTools` /
@@ -585,6 +603,7 @@ its durable formats and Wasm transport.
   `commandGroup` (`commandGroupVersion() === "1"`, `supportsCommandGroup()`)
   runs 1–64 allowlisted commands as one exact history unit. No model, client or
   network code is bundled. See [docs/AI_AGENT_TOOLS.md](docs/AI_AGENT_TOOLS.md).
+
 - Add opt-in **ruby (furigana) annotations** as a first-party typed inline
   extension, `breditor-ruby/ruby` (one required 1–256-byte `annotation`
   property), not a grammar change: the frozen V1–V4 grammars and fingerprints
@@ -621,6 +640,7 @@ its durable formats and Wasm transport.
   reversal; nothing is stored and default output is unchanged. Skip-level items
   and stored legal numbering are specified as a V5 candidate. See
   [docs/LIST_STRUCTURE.md](docs/LIST_STRUCTURE.md).
+
 - Add opt-in **editing aids** for local and shared rich editors:
   `mountRichEditingAids` / `mountRichEditingAidsControls` (`mountEditingAids` /
   `mountEditingAidsControls` in `@breditor/editor` and its collaboration entry).
@@ -632,6 +652,7 @@ its durable formats and Wasm transport.
   DOM: toggling (buttons or Ctrl/Cmd+Alt+Shift+B / +P) is never a command,
   publication, shared frame or Undo step, and caret, IME, Copy and static output
   are unchanged. See [docs/EDITING_AIDS.md](docs/EDITING_AIDS.md).
+
 - **Rich language V4 is released.** V4 is no longer a "frozen candidate": it is a
   supported, explicitly selected rich language alongside V1–V3, locally and in
   shared rooms, with the same release scope as V1–V3. The freeze guarantees are
@@ -646,6 +667,7 @@ its durable formats and Wasm transport.
   `scripts/check-collaboration-runtime-surface.mjs` now also requires the shared
   V4 block-field and structure exports (`v4_block_fields_version`,
   `set_details_open`, `bookmark_index_json`, `structure_commands_v4_version`).
+
 - **Shared V4 Enter at a collapsed section summary** now behaves like the local
   `enterDetailsBody`: one guarded dispatch inserts an empty first body paragraph,
   expands the section (`set_details_open`) in the same batch, moves the caret
@@ -654,6 +676,7 @@ its durable formats and Wasm transport.
   keep the old no-op. Covered by a Rust contract, a vitest case and
   `experiments/shared-browser/v4-structure.spec.mjs` in Chromium, Firefox and
   WebKit.
+
 - Add the opt-in **`typography-v1`** input-rule set (automatic text
   transformations): smart quotes with apostrophes, `...` → `…`, delimited
   ` -- `/` --- ` → en/em dash, `(c)`/`(r)`/`(tm)`, delimited fractions and
@@ -672,6 +695,7 @@ its durable formats and Wasm transport.
   `typography_input_rules_version()` and an optional `typography` request
   field; TypeScript `supportsTypographyInputRules()`. See
   [docs/RICH_INPUT_RULES.md](docs/RICH_INPUT_RULES.md#optional-typography-typography-v1).
+
 - Add opt-in **formatting-productivity tools** for local and shared rich editors
   (see `docs/FORMATTING_PRODUCTIVITY.md`): a searchable, keyboard-navigable
   **special-character picker** (five built-in categories, validated host
@@ -698,6 +722,7 @@ its durable formats and Wasm transport.
   breaks, bookmark ids and `#` links. Imports publish as one ordinary guarded shared
   paste (one Undo step, fresh identities). Shared V1–V3 owners keep the original
   conversions byte for byte.
+
 - Add the **shared rich V4 inline commands**: text language, mentions and image
   links, each one native shared command and one Undo step with the local V4
   semantics. Rust `RichReplica::set_text_language_json_guarded`,
@@ -714,6 +739,7 @@ its durable formats and Wasm transport.
   **Remove image link** in `createRichSharedToolbarV4` (`sharedInlineControlsV4`).
   Linking a decorative image is refused with a clear error. See
   [docs/SHARED_RICH_V4.md](docs/SHARED_RICH_V4.md#shared-inline-commands-text-language-mentions-image-links).
+
 - Add **shared V4 block-field commands** (list numbering, bookmarks with internal
   links, section open state) for shared rich language V4 rooms. New shared commands
   `set_list_numbering` (owned fields `list-style` and `list-reversed`; a start change
@@ -734,6 +760,7 @@ its durable formats and Wasm transport.
   start field, so it is no longer refused, and splitting a styled or reversed shared
   ordered list keeps the style and counting order on the new tail list (both were
   previously refused).
+
 - Add the **shared V4 structure commands** for collapsible sections, page breaks
   and table captions (explicit model-14 owners only; V1–V3 owners refuse them).
   New shared commands `wrap_details` / `unwrap_details`, `insert_page_break` /
@@ -755,6 +782,7 @@ its durable formats and Wasm transport.
   render page breaks with the local page-break styles (`richPageBreakStyles`, also
   exported from `@breditor/experimental-rich-content/rendering`), so a shared page
   break is visible and node-selectable by click.
+
 - Add explicit **shared rich language V4** (foundation). A shared room can now
   hold, replicate, persist and replay documents using any of the eight frozen V4
   slices with exact convergence. Selection follows the V2/V3 precedent: shared
@@ -780,6 +808,7 @@ its durable formats and Wasm transport.
   every peer; local commands that would need such a repair are refused. Generic
   shared editing works on V4 content; per-slice shared commands and toolbar
   controls are the next step. See `docs/SHARED_RICH_V4.md`.
+
 - `@breditor/interchange` Markdown export: a paragraph, heading or GFM table cell
   with a formatted run, code span or link next to a single space (`see **b** c`,
   `see [a](<url>) b`, `see <https://example.com/> now`) now exports as Markdown
@@ -790,6 +819,7 @@ its durable formats and Wasm transport.
   still uses HTML. Every emitted block is still re-parsed and must reproduce the
   same text and formats, so content is unchanged on reimport; only more output is
   Markdown.
+
 - Freeze candidate rich language V4 at its eight slices and allow saving it
   locally. V4's grammar, rule revision 4 and fingerprints no longer change; a
   later grammar change is a new language (V5). The stock profile
@@ -803,6 +833,7 @@ its durable formats and Wasm transport.
   record V1 unchanged, and older runtimes refuse V4 records. Native V4
   checkpoints already bind the fingerprint in their base document. V4 remains a
   local-only candidate and is not released; shared V4 is in progress.
+
 - Test infrastructure: shared-editor browser qualification builds again. The
   research feasibility crate (`experiments/collaboration`, which compiles the
   canonical collaboration sources with `research`) failed for wasm32 and natively
@@ -823,12 +854,14 @@ its durable formats and Wasm transport.
   toolbar and context menu, `#a [data-shared-action="undo"]` matched two buttons
   (a test selector defect, not an editor change). Build steps are in
   `experiments/collaboration/README.md`.
+
 - Test infrastructure: the rich-browser Playwright suite now runs WebKit as
   `webkit-1`…`webkit-N` projects (one per five spec files, round-robin). Playwright's
   macOS WebKit stops opening pages after about 63 test contexts in one browser
   instance, so a single full run used to hang at the 64th and 128th tests. Each
   project gets a fresh browser; select all of WebKit with `--project='webkit*'`.
   The global timeout is now 20 minutes for the full three-engine run.
+
 - Wire the opt-in AI rewrite and language-check tools to shared editors (audit
   gap `ai-and-language-tools`): `sharedAiToolsHost`, `mountSharedAiTools` and
   `mountSharedLanguageCheck` in `@breditor/collaboration`, `aiTools()` on the
@@ -849,6 +882,7 @@ its durable formats and Wasm transport.
   hosts must obtain their consent. No new command, history family, saved setting
   or Rust capability. See the "Shared editors" section of
   docs/AI_AND_LANGUAGE_TOOLS.md.
+
 - `@breditor/interchange`: opt-in GFM autolink literals for Markdown import
   (audit gap `markdown`). `importMarkdown(source, {autolinks: true})` links bare
   `https://…`, `http://…` and `www.…` literals only when the editor's typed
@@ -861,6 +895,7 @@ its durable formats and Wasm transport.
   opt-in. Markdown export now writes a link whose text is its exact target as
   `<url>` (when that re-parses identically) and escapes `://` in plain text
   (`https\://…`), so round trips stay exact with or without the option.
+
 - `@breditor/interchange`: Word desktop and Word for the web list numbering maps
   to candidate rich V4 list styles (audit gap `office-paste`). For owners that
   report `supportsListNumbering()`, Word desktop `a.`/`A.`/`i.`/`I.` markers and
@@ -869,6 +904,7 @@ its durable formats and Wasm transport.
   `list-numbering` notice; parenthesized, compound or unprovable formats keep the
   closest style and are still reported. Other owners keep the original decimal
   conversion and notices exactly.
+
 - Add opt-in slash commands to shared (collaborative) editors (audit gap
   `mentions-slash`, shared half). `mountSharedSlashCommands(dom, {items})` in
   `@breditor/collaboration` reuses the local typed-trigger session unchanged
@@ -887,6 +923,7 @@ its durable formats and Wasm transport.
   (default items from the new `toolbarControls()` on shared sessions) and
   `BreditorSharedSlashCommands` to `@breditor/editor/collaboration/react`. See
   docs/SLASH_COMMANDS.md#shared-editors.
+
 - Add named bookmarks and internal links to the unreleased local-only candidate
   rich V4 (audit gap `document-utilities`). `breditor/bookmark` is an optional,
   document-unique name (`[A-Za-z][A-Za-z0-9_-]{0,63}`) on a paragraph, heading or
@@ -917,6 +954,7 @@ its durable formats and Wasm transport.
   ending in LF. It has no text: document content, model offsets, clipboard,
   search and static rendering are unchanged. See the hard-break section of
   docs/RICH_STRUCTURAL_V2.md.
+
 - Add explicit page breaks to the unreleased local-only candidate rich V4 and an
   opt-in print presentation layer (audit gap `pagination`). Breditor stays a flow
   editor, not a pagination engine. `breditor/page-break` is an atomic,
@@ -954,6 +992,7 @@ its durable formats and Wasm transport.
   composition, remote updates and read-only owners never trigger them. Ordered,
   nested and multi-paragraph items, typed markers inside an item's first line,
   forward joins and Shift+Enter in code stay literal. See docs/RICH_INPUT_RULES.md.
+
 - Add opt-in, provider-agnostic AI rewrite and language-check tools for local
   editors (`mountRichAiTools` / `mountAiTools` / `BreditorAiTools` and
   `mountRichLanguageCheck` / `mountLanguageCheck` / `BreditorLanguageCheck`). The
@@ -970,6 +1009,7 @@ its durable formats and Wasm transport.
   blocks are dropped. New `ai*`/`lang*` UI catalog keys live in a separate block;
   existing keys are unchanged. Shared editors: see the shared AI tools entry.
   See docs/AI_AND_LANGUAGE_TOOLS.md.
+
 - Add table captions to the unreleased local-only candidate rich V4: a V4
   `breditor/table` admits, after its rows, at most one `breditor/paragraph`
   caption (rows keep their child indices; row/column/merge grammar is unchanged).
@@ -987,6 +1027,7 @@ its durable formats and Wasm transport.
   `markdown-feature`. Wasm descriptor `tableCaptionVersion: 1`. The V4 fingerprint
   changes; V1–V3, their fingerprints and their `<caption>` conversion are
   unchanged.
+
 - Add optional typed autolink (`inputRules: "autolink-v1"`, alone or as
   `["markdown-v1", "autolink-v1"]`) for local and shared owners, vanilla and
   React. A typed space, or Enter at a caret, after a lowercase `https://`,
@@ -1070,11 +1111,13 @@ its durable formats and Wasm transport.
   profile-aware HTML/Markdown interchange. V1–V3, their fingerprints and defaults
   are unchanged; shared openings reject `richLanguage: 4`. V4's fingerprint will
   change as later candidate slices land; do not persist V4 data yet.
+
 - Verify original review/metadata journals under actual cold target custody.
   Preserve retained packets, receipts and future Native histories across the
   canonical shutdown checkpoint. Real journal invalidation now revokes the
   inspection before new continuation input is read. Source and independently
   installed packages each pass seven cases; full joint publication remains open.
+
 - Preserve exact selection affinity across repeated reads of an unchanged DOM
   range while keeping programmatic-echo suppression one-use. This fixes typing
   undo groups splitting at interior list carets. Real movement, changed render,
@@ -1145,6 +1188,7 @@ its durable formats and Wasm transport.
   controls, V6 autosave/reload and independent backup recovery. Keep standard and
   heading demo slots and package artifacts unchanged. Bind each demo profile to
   its editor factory before inspecting backup bytes.
+
 - Fix ordinary input rejecting equivalent child-boundary and text-run target
   positions in Chromium/WebKit. Compare spatial endpoints within the same block
   while preserving exact directional selections and affinities for Rust history.
@@ -1702,10 +1746,12 @@ its durable formats and Wasm transport.
   Browser/demo typechecks, the expanded 78-case browser matrix, and a later
   30-case demo recheck pass. Thirty additional diagnostic WebKit demo-sequence
   cases also pass; these rechecks do not erase the observed reload failure.
+
 - Reconciled the property-aware milestone evidence with the current code and
   release gates in `docs/V0_3_SCOPE.md`. Corrected stale browser/Wasm package
   notes that attributed alpha.22 to native local-log work and incorrectly
   denied its additive browser backup API. No runtime or version change.
+
 - Repeated selection installation now preserves an already coherent native
   Range when both directional DOM endpoints match exactly. Seam aliases still
   require installation, and canonical-DOM checks and one-use affinity receipts
@@ -1717,6 +1763,7 @@ its durable formats and Wasm transport.
   1,222 TypeScript tests, 75 browser cases, 30 demo cases, and 9 gate-runner
   tests, plus lint/docs/typechecks, ABI, packed consumers, and fresh sizes.
   Demo JavaScript grows by 41 gzip bytes, retaining every existing ceiling.
+
 - Added `npm run verify:release`, one sequential fail-fast local gate covering
   native Rust, target-specific Wasm tests, ABI regeneration, TypeScript,
   clean packed consumers, a fresh demo build, size budgets, and both browser
@@ -1726,16 +1773,20 @@ its durable formats and Wasm transport.
   25 real Wasm-target tests, 1,219 TypeScript tests, 72 browser cases and 30
   demo cases, plus strict type/lint/docs, ABI, consumer and size checks. The
   earlier intermittent WebKit failure did not recur and remains unresolved.
+
 - Added a 96-case generated Rust history law for Unicode range formatting,
   directional selections, endpoint affinities, complete property replacement,
   optional-property removal, and exact V3 restoration at every retained cursor.
   Expected documents are constructed independently of action execution. Each
   restored cursor traverses both history branches with increasing revisions;
   pending typing properties also round-trip without consuming a redo branch.
+
 - Browser-test selection timeouts now include expected/observed offsets and
   the public editor fault reason, without document or clipboard contents.
+
 - Added a deterministic unavailable-observation regression that verifies the
   diagnostic shape, content redaction, and unchanged live editor.
+
 - The alpha.22 WebKit clipboard fault did not recur in 40 additional targeted
   repetitions (partially overlapping a passing 30-case demo run). The cause
   remains unproven; no production selection checks were weakened or changed.

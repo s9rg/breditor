@@ -2,7 +2,7 @@
 // file the authoritative Rust record runs (crates/breditor-core/tests/standard_inline_value_policy_v1.rs).
 import {readFileSync} from "node:fs";
 import {describe,expect,it} from "vitest";
-import {admitStandardInlineFormats,applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,StandardInlineValuePolicyError,
+import {admitStandardInlineClipboard,admitStandardInlineFormats,applyStandardInlineValuePolicyToCommand,createStandardInlineValuePolicyV1,StandardInlineValuePolicyError,
  StandardInlineValueRejectedError,standardInlineStylesForPolicyV1,standardInlineValuePolicySchemaDefaultV1,type StandardInlineValueKind} from "../src/standard_inline_value_policy.js";
 import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "../src/standard_inline_v1.js";
 import type {RichCommand} from "../src/commands.js";
@@ -79,6 +79,45 @@ describe("policy-derived CSS and format admission",()=>{
   expect(applyStandardInlineValuePolicyToCommand(narrow,highlight,new Set(["background-color:16776960"])).notices).toEqual([]);
   const plain:RichCommand={kind:"insertPlainText",text:"x"};
   expect(applyStandardInlineValuePolicyToCommand(narrow,plain)).toEqual({command:plain,notices:[]});
+ });
+ it("gives positional commands no selection or caret exemption",()=>{
+  const narrow=policy("narrow"),yellow=JSON.stringify([{type:k.backgroundColor,properties:{[p.rgb24]:0xffff00}}]);
+  const draft={kind:"paragraph",block:"p1",text:"x",formatsJson:yellow};
+  // Every key is "already at the caret": a selection-scoped literal is carried, a positional one is not.
+  const everywhere=()=>true;
+  const selectionScoped:RichCommand={kind:"insertFormattedText",data:{text:"x",formatsJson:yellow}};
+  expect(applyStandardInlineValuePolicyToCommand(narrow,selectionScoped,everywhere).command).toEqual(selectionScoped);
+  const positional:RichCommand[]=[
+   {kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}},
+   {kind:"replaceBlocks",data:{first:"a",last:"b",blocks:[draft as never]}},
+   {kind:"setImageCaption",data:{image:"i",caption:{block:"c",text:"x",formatsJson:yellow}}},
+   {kind:"deleteImage",data:{image:"i",replacement:draft as never}},
+   {kind:"insertTable",data:{position:{kind:"end"} as never,table:{rows:[{cells:[{body:[draft]}]}]} as never}},
+   {kind:"insertTableRow",data:{table:"t",before:null,row:{cells:[{body:[draft]}]} as never}},
+   {kind:"insertTableColumn",data:{table:"t",before:null,column:{} as never,cells:[{row:"r",cell:{body:[draft]} as never}]}},
+   {kind:"insertImage",data:{position:{kind:"end"} as never,image:{caption:{block:"c",text:"x",formatsJson:yellow}} as never}},
+   // Through a trigger composite, the positional follow-up still has no exemption.
+   {kind:"replaceTriggerThen",data:{command:{kind:"insertTable",data:{position:{kind:"end"},table:{rows:[{cells:[{body:[draft]}]}]}}}}} as never,
+   // Nested inside a group, the positional step still has no exemption.
+   {kind:"commandGroup",data:{commands:[{kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}}]}} as never,
+  ];
+  for(const command of positional){
+   const seen:unknown[]=[];
+   expect(()=>applyStandardInlineValuePolicyToCommand(narrow,command,(key,targets)=>{seen.push(targets);return true;}),command.kind).toThrow(StandardInlineValueRejectedError);
+   // Not even consulted: a positional literal is admitted like a new value.
+   expect(seen,command.kind).toEqual([]);
+   expect(()=>applyStandardInlineValuePolicyToCommand(narrow,command,new Set(["background-color:16776960"])),command.kind).toThrow(StandardInlineValueRejectedError);
+  }
+ });
+ it("keeps untouched clipboard bytes, and never loses a __proto__ key when it re-serializes",()=>{
+  // The core's decoder wants sorted keys and refuses duplicates; JSON.stringify would move "10" ahead of "9".
+  const untouched='{"kind":"flow","properties":{"10":1,"9":2},"blocks":[]}';
+  expect(admitStandardInlineClipboard(policy("narrow"),untouched)).toEqual({clipboardJson:untouched,notices:[]});
+  const run='{"kind":"text","text":"x","__proto__":{"polluted":true},"formats":[{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}}]}';
+  const admitted=JSON.parse(admitStandardInlineClipboard(policy("narrow"),run).clipboardJson);
+  expect(admitted.formats).toEqual([]);
+  expect(Object.getOwnPropertyNames(admitted)).toContain("__proto__");
+  expect(({} as Record<string,unknown>)["polluted"]).toBeUndefined();
  });
 });
 
