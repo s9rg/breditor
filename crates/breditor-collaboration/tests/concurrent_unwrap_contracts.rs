@@ -297,6 +297,19 @@ fn only_new_unwrap_entries_record_the_lowering_revision() -> Result {
     assert_eq!(entries.len(), 2);
     assert!(entries[0].get("lowering").is_none());
     assert_eq!(entries[1]["lowering"], 1);
+    // A general-range entry planned without any unwrapped wrapper stays unchanged.
+    let b = &mut r[1];
+    b.enable_general_ranges_guarded(&b.observe()?)?;
+    let point = |offset| TextPoint { block: "after".into(), offset, affinity: Affinity::After };
+    b.set_selection(Some(&Selection::TextRange { anchor: point(0), focus: point(1) }))?;
+    let inserted: TextFragment =
+        TextRun::try_new("Z", FormatSet::try_from_formats(vec![])?)?.into();
+    assert!(b.replace_general_selection_text_guarded(&b.observe()?, &inserted, &[])?);
+    let journal: Value = serde_json::from_str(&b.general_checkpoint()?)?;
+    let entries = journal["entries"].as_array().ok_or("entries")?;
+    let entry = entries.last().ok_or("general entry")?;
+    assert_eq!(entry["kind"], "general_range_v1");
+    assert!(entry.get("lowering").is_none());
     Ok(())
 }
 
@@ -572,6 +585,15 @@ fn a_general_range_across_lifted_blocks_replaces_exactly() -> Result {
     assert!(a.replace_general_selection_text_guarded(&a.observe()?, &inserted, &floors)?);
     assert_eq!(text(a, "q1b")?, "nXo");
     let checkpoint = a.general_checkpoint()?;
+    // Planned against lifted blocks: the general entry records the lowering revision.
+    let journal: Value = serde_json::from_str(&checkpoint)?;
+    let entry = journal["entries"]
+        .as_array()
+        .ok_or("entries")?
+        .iter()
+        .rfind(|entry| entry["kind"] == "general_range_v1")
+        .ok_or("general entry")?;
+    assert_eq!(entry["lowering"], 1);
     let restored = profile.restore_general("room", &checkpoint)?;
     assert_eq!(restored.document_json(), r[2].document_json());
     converge(&mut r)?;

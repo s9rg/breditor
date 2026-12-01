@@ -145,16 +145,19 @@ blocks back into the restored wrapper, like any later move by another writer.
 
 ### Concurrent unwrap compatibility
 
-- **Old journals and checkpoints.** A journal entry records the lowering it
-  used. Entries written before the marker have no `lowering` field and replay
-  without it, so their recorded effects stay byte-identical. Their unwraps keep
+- **Old journals and checkpoints.** An ordinary command entry without a
+  `lowering` field (every entry written before the marker) replays its unwraps
+  without the marker, so its recorded effects stay byte-identical. Their unwraps keep
   their original meaning: a block born concurrently inside such a wrapper stays
   hidden until that unwrap is undone. `concurrent_unwrap_contracts.rs` restores
   a [pre-marker journal](../crates/breditor-collaboration/tests/fixtures/shared-unwrap-pre-marker/README.md)
   and checks every document of its history against the producer's output.
-- **New journals.** An entry records `"lowering": 1` when it contains an unwrap
-  or was planned while some wrapper was read as unwrapped (so later changes to
-  lifting can select the reading per entry). Other entries are unchanged.
+- **New journals.** An ordinary command entry or a general-range entry records
+  `"lowering": 1` when it contains an unwrap or was planned while some wrapper
+  was read as unwrapped. Other entries are unchanged. Apart from writing the
+  unwrap marker, replay does not yet select any behavior by this field: lifting
+  and settling are the same for every revision today. It is recorded so a
+  future change to lifting can select the original reading per entry.
 - **Downgrade is not supported once these features are used.** An older runtime
   cannot restore a journal that contains a marked unwrap or an edit planned
   against lifted blocks. It refuses the `lowering` field, and even without it,

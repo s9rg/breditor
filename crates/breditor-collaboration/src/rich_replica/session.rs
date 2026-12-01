@@ -69,6 +69,10 @@ pub(super) enum Entry {
         after_ui: UiState,
         history_key: String,
         expected: Value,
+        /// Lowering revision, recorded under the same rule as [`Entry::Local`]: its
+        /// floors are pasted blocks whose placement can consult lifted anchors.
+        #[serde(default, skip_serializing_if = "original_lowering")]
+        lowering: u32,
     },
     Local {
         commands: Vec<Command>,
@@ -942,7 +946,11 @@ impl RichReplica {
                 after_ui,
                 history_key,
                 expected,
+                lowering,
             } => {
+                // Recorded so a future reading can be selected per entry; replay is the
+                // same for every revision today.
+                super::actions::Lowering::from_revision(*lowering)?;
                 self.journal.ui.clone_from(before_ui);
                 self.validate_ui()?;
                 if join
