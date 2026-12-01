@@ -404,7 +404,8 @@ class RichCoreEditor {
     const raw=this.#live();if(revision!==undefined&&revision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The history intent was prepared from an older rich view");
     if(!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use a matching native owner with natural typing history");
     const value=read(raw[method](this.#observation));if(value!=="true"&&value!=="false")throw new RichCommandError("breditor_rich.boundary","Invalid history policy result");
-    this.#replaceObservation(raw.observe());return value==="true";
+    if(value==="false")return false;
+    this.#replaceObservation(raw.observe());return true;
   }
   enableTypingHistory(revision){return this.#typingPolicy("enableTypingHistory",revision);}
   closeTypingGroup(revision){return this.#typingPolicy("closeTypingGroup",revision);}
