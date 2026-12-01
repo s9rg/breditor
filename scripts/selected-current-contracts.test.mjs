@@ -14,7 +14,7 @@ for(const bad of['format','version','zero','budget','hash','extra'])test('outsid
 test('an accessor-shaped incoming tuple cannot invoke authority or become an owner',async()=>{let getters=0,grants=0;const input={root:{},uploads:[],get approval(){getters++;return{};}};await assert.rejects(encode(input,{wasm:{},checkAuthority(){grants++;}}));assert.equal(getters,0);assert.equal(grants,0);});
 
 test('selected current decodes its header within the verified whole-file read', async t=>{
- await native.default({module_or_path:readFileSync(new URL('../packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm',import.meta.url))});
+ await native.default({module_or_path:readFileSync(new URL('../target/promoted-shared-web/breditor_shared_bg.wasm',import.meta.url))});
  const header=Buffer.from(recordCutJson(manifest(base()),headerMaximum));
  const prefix=Buffer.alloc(Buffer.byteLength(magic)+4);
  prefix.write(magic);
