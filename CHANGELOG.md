@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix editing aids picking the light palette on dark themes whose background
+  is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
+  `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every
+  computed CSS color form, with a canvas fallback for the rest. The light/dark
+  scheme is also re-evaluated when a surface ancestor's attributes change (a
+  theme class or inline style) and when `prefers-color-scheme` changes, instead
+  of only on the next unrelated repaint. See [Editing aids](docs/EDITING_AIDS.md).
+
 - Fix the reference document server's version restore recording `failed` when
   the room transaction failed *after* the restore began (a panic on the
   transaction thread, or a custody check after it), although the restore may
