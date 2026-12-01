@@ -58,3 +58,4 @@ export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
+export * from "./dist/browser/standard_inline_value_policy.js";
