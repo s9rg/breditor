@@ -277,7 +277,8 @@ struct CacheState {
 /// At most one fetch is in flight, and it runs without holding the cache lock: while it is
 /// pending, other lookups answer from the cached set (still within `max_age + stale_grace`), or
 /// fail fast with [`IdentityError::Unavailable`] when there is none, so a slow or hung source never
-/// queues every authentication behind it.
+/// queues every authentication behind it. An unknown `kid` seen while a fetch is pending is also
+/// `Unavailable` (retryable), since that fetch may bring it.
 pub struct CachedJwks {
     source: Box<dyn JwksSource>,
     policy: CachedJwksPolicy,
@@ -347,10 +348,7 @@ impl CachedJwks {
         });
         let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
         if let Ok(set) = fetched {
-            // A concurrent claim cannot exist, but never let an older fetch replace a newer set.
-            if state.set.as_ref().is_none_or(|(_, at)| *at <= now) {
-                state.set = Some((Arc::new(set), now));
-            }
+            state.set = Some((Arc::new(set), now));
         }
         drop(state);
         drop(claim);
@@ -387,6 +385,10 @@ impl JwksProvider for CachedJwks {
         }
         let claimed = {
             let mut state = self.state.lock().map_err(|_| IdentityError::Unavailable)?;
+            if state.refreshing {
+                // The fetch in flight may bring this kid (a rotation): retryable, not a bad token.
+                return Err(IdentityError::Unavailable);
+            }
             self.claim(&mut state, now)
         };
         if !claimed {

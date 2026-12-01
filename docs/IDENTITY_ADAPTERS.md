@@ -118,7 +118,8 @@ The relay never fetches keys over the network. The host supplies them:
   At most one fetch is in flight, and it runs without holding the cache lock:
   while it is pending, other lookups answer from the cached set (if still
   within `max_age + stale_grace`) or, with none, fail fast as `Unavailable`
-  rather than wait, so a hung `JwksSource` cannot stall every authentication
+  rather than wait (an unknown `kid` is also `Unavailable` then, since the
+  pending fetch may bring it), so a hung `JwksSource` cannot stall every authentication
   or exhaust the blocking pool. Bound the fetch with the host's own HTTP
   timeout. `fetches()` exposes a counter.
 

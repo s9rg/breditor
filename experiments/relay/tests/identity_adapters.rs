@@ -697,12 +697,12 @@ fn a_hung_jwks_fetch_does_not_block_other_lookups() -> Result {
         std::thread::spawn(move || cache.lookup("rsa-a").map(|key| key.is_some()))
     };
     entries.recv_timeout(Duration::from_secs(5))?;
-    // Meanwhile the stale set still answers, unknown kids are refused without a second fetch, and
-    // nothing waits on the hung source.
+    // Meanwhile the stale set still answers, unknown kids are retryable without a second fetch
+    // (the pending fetch may bring them), and nothing waits on the hung source.
     let started = std::time::Instant::now();
     for _ in 0..50 {
         assert!(cache.lookup("rsa-a")?.is_some());
-        assert!(cache.lookup("unknown")?.is_none());
+        assert!(matches!(cache.lookup("unknown"), Err(IdentityError::Unavailable)));
     }
     assert!(started.elapsed() < Duration::from_secs(2), "{:?}", started.elapsed());
     assert_eq!(cache.fetches(), 2);
