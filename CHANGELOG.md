@@ -15,6 +15,7 @@ its durable formats and Wasm transport.
   A `__proto__` key in an admitted fragment or command is kept as data instead
   of being dropped. See
   [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
 - Fix table-caption arrow keys in right-to-left text: ArrowLeft/ArrowRight at the
   caption boundaries are now read logically (ArrowLeft moves forward in an RTL
   block), like atom navigation. The shared editor (`SharedDomEditor`) now routes
