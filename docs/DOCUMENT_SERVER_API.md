@@ -37,7 +37,8 @@ authenticate room requests through that adapter and supervise raster decoding
 in the same server. After stopping ingress, wait on the returned monitor to
 drain transfers. [Worker limits](../experiments/relay/README.md#authenticated-raster-assets)
 
-The candidate's native shard runs `node scripts/check-relay-tenant-staging.mjs`.
+The candidate's native shard and the focused `relay-tenant-staging` profile
+run `node scripts/check-relay-tenant-staging.mjs`.
 It uses OpenSSL to create a short-lived test CA and exercises two loopback
 document servers through a local HTTPS and WSS terminator. Each server has its
 own issuer, audience, room directory and transfer budget. The checks cover

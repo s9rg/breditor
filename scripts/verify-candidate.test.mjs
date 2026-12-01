@@ -707,6 +707,7 @@ test("isolated release matrices preserve the full plan's commands and report the
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
    "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover",
   ]],
+  ["relay-tenant-staging",["relay-tenant-staging"]],
   ["dependency-inventories",["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"]],
   ["installed-distribution-workflows",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",

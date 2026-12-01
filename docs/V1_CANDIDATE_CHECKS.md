@@ -359,6 +359,15 @@ node scripts/check-hosted-candidate-coverage.mjs --require-complete OWNER/REPO a
 Omit `--require-complete` to inspect partial coverage. The report records each
 authenticated archive and the stages still missing for the candidate.
 
+## Relay tenant staging
+
+Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on
+its own. The job builds the native document host and raster worker, uses a
+disposable test CA, and checks tenant routing and cold recovery with separate
+room directories, identity settings, and transfer budgets. It retains
+`target/relay-tenant-staging.json` with the source and executable hashes.
+See [Document server staging](DOCUMENT_SERVER_API.md).
+
 ## Whole-room activation jobs
 
 Select `portable-relay-recovery` to run both relocation checks in a dedicated

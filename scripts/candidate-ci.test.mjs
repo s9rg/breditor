@@ -525,6 +525,7 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
  for(const [profile,args] of [["full",[]],["functional",["--functional"]],
   ["default-matrix",["--default-matrix"]],["editor-browser-matrix",["--editor-browser-matrix"]],
   ["shared-browser-matrix",["--shared-browser-matrix"]],["portable-relay-recovery",["--portable-relay-recovery"]],
+  ["relay-tenant-staging",["--relay-tenant-staging"]],
   ["dependency-inventories",["--dependency-inventories"]],
   ["installed-application-network",["--installed-application-network"]],
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
