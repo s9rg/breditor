@@ -197,11 +197,11 @@ test("only the visible part of the surface is painted and scrolling repaints",as
 });
 
 /** A fixed 120×(viewport) sidebar outside the editor that hosts the minimap. */
-const mountMinimap=(page,extra={})=>page.evaluate(extra=>{
+const mountMinimap=(page,pageScroller)=>page.evaluate(pageScroller=>{
  document.querySelector("#minimap-host")?.remove();
  const aside=document.createElement("aside");aside.id="minimap-host";aside.style.cssText="position:fixed;top:0;right:0;width:120px;height:100vh;background:#fafafa";document.body.append(aside);
- window.dt.mount({minimap:{container:aside},...extra});
-},extra);
+ window.dt.mount({minimap:{container:aside,scroller:document[pageScroller]}});
+},pageScroller);
 
 test("the minimap is inert: typing, caret, history, Copy and static output are unchanged",async({page})=>{
  await page.setViewportSize({width:1000,height:400});
@@ -273,6 +273,27 @@ test("the minimap indicator tracks scrolling and click or drag scrolls the edito
  await expect(page.locator("[data-breditor-minimap]")).toHaveCount(0);
  expect(await page.evaluate(()=>window.errors)).toEqual([]);
 });
+
+for(const scroller of ["body","documentElement"]){
+ test(`the minimap drives page scrolling with document.${scroller} as its scroller`,async({page})=>{
+  await page.setViewportSize({width:1000,height:300});
+  await mountMinimap(page,scroller);
+  await page.locator('[data-rich-text="p"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.core.view().selection?.focus?.block)).toBe("p");
+  const snapshot=()=>page.evaluate(()=>{
+   const {selection,undoDepth}=window.core.view();
+   return {selection,undoDepth,document:window.core.documentJson(),focused:document.activeElement===window.editor.surface};
+  });
+  await page.evaluate(()=>window.scrollTo(0,window.editor.surface.getBoundingClientRect().top+scrollY+150));
+  const indicator=page.locator(".breditor-minimap-viewport");
+  await expect.poll(async()=>Number(await indicator.getAttribute("data-view-top"))).toBeGreaterThan(80);
+  const before=await snapshot(),scrolled=await page.evaluate(()=>scrollY);
+  expect(before.focused).toBe(true);
+  await page.locator("[data-breditor-minimap]").click({position:{x:50,y:2}});
+  await expect.poll(()=>page.evaluate(()=>scrollY)).toBeLessThan(scrolled);
+  expect(await snapshot()).toEqual(before);
+ });
+}
 
 for(const reason of ["pointer capture is lost","the minimap is hidden"]){
  test(`a minimap drag ends when ${reason}`,async({page})=>{
