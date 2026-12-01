@@ -16,10 +16,10 @@ function runs(value:Result):{text:string;lang:string|undefined}[]{
  walk(JSON.parse(json(value)).document.root);return out;
 }
 /** Inline direction policy table; the same table is in packages/breditor-browser/src/language_tag.test.ts. */
-const languageDirectionTable:readonly [unknown,"ltr"|"rtl"|"auto"|null][]=[["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],["arb","rtl"],["pes","rtl"],["rhg","rtl"],["hbo","rtl"],
+const languageDirectionTable:readonly [unknown,"ltr"|"rtl"|"auto"|null][]=[["ar","rtl"],["ar-EG","rtl"],["he","rtl"],["fa-IR","rtl"],["ur","rtl"],["yi","rtl"],["ckb","rtl"],["dv","rtl"],["arb","rtl"],["pes","rtl"],["hbo","rtl"],["rhg","auto"],["rhg-Rohg","rtl"],["rhg-Latn","ltr"],["rhg-MM","auto"],
  ["az-Arab","rtl"],["pa-Arab-PK","rtl"],["und-Hebr","rtl"],["syr-Syrc","rtl"],["und-Gara","rtl"],["und-Phlv","rtl"],["sr-Cyrl","ltr"],["ar-Latn","ltr"],["uz-Latn-UZ","ltr"],["en-Abcd","auto"],
  ["en","ltr"],["fr-CA","ltr"],["zh-Hant-TW","ltr"],["sr","ltr"],["de-CH-1996","ltr"],["pa","auto"],["pa-PK","rtl"],["pa-IN","ltr"],["az-IR","rtl"],["ku","auto"],["ku-TR","ltr"],["ug","auto"],
- ["ug-CN","rtl"],["sd","auto"],["ks","auto"],["ms","auto"],["und","auto"],["qya","auto"],["ar-Zyyy","rtl"],["en-Zxxx","ltr"],["he-Qaaa","rtl"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
+ ["ug-CN","rtl"],["tg","ltr"],["tg-TJ","ltr"],["tg-PK","rtl"],["tk","ltr"],["tk-TM","ltr"],["tk-AF","rtl"],["tk-IR","rtl"],["tk-Latn-AF","ltr"],["sd","auto"],["ks","auto"],["ms","auto"],["und","auto"],["qya","auto"],["ar-Zyyy","rtl"],["en-Zxxx","ltr"],["he-Qaaa","rtl"],["ar-1996","rtl"],["AR",null],["fr-ca",null],["x-none",null],["",null],[7,null]];
 const codes=(r:{readonly losses:readonly {readonly code:string;readonly count:number}[]})=>Object.fromEntries(r.losses.map(l=>[l.code,l.count]));
 const doc=(children:unknown[])=>JSON.stringify({kind:"flow",document:{root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"d"},children}}});
 const para=(runs:unknown[])=>({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},children:runs});
@@ -102,6 +102,18 @@ describe("candidate rich V4 text-language interchange",()=>{
   expect(word.losses).toEqual([]);
   expect(JSON.parse(json(word)).document.root.children[0].properties["breditor/block-direction"]).toBe(2);
   expect(runs(word)).toEqual([{text:"مرحبا",lang:"ar-SA"},{text:" Word",lang:"en-US"}]);
+ });
+ it("matches dir as HTML does: ASCII case-insensitive, never trimmed",()=>{
+  // A browser ignores `dir=" rtl "` (an invalid enumerated value): it is reported once as an invalid value,
+  // like `dir="sideways"`, never as a conflict with `lang="en"`. `dir="RTL"` is a real conflict.
+  for(const html of ['<p><span lang="en" dir=" rtl ">x</span></p>','<p><span lang="en" dir="sideways">x</span></p>','<p><span lang="en" dir="RTL">x</span></p>'])
+   expect(codes(staging(true).importHtml(html)),html).toEqual({"unsupported-attribute":1});
+  expect(codes(staging(true).importHtml('<p><span lang="en" dir=" ltr ">x</span><span lang="en" dir="LTR">y</span></p>'))).toEqual({"unsupported-attribute":1});
+  // A padded block dir is not a block direction either: reported and dropped.
+  const block=staging(true).importHtml('<p dir=" rtl ">x</p>');
+  expect(codes(block)).toEqual({"unsupported-attribute":1});
+  expect(JSON.parse(json(block)).document.root.children[0].properties["breditor/block-direction"]).toBeUndefined();
+  expect(JSON.parse(json(staging(true).importHtml('<p dir="RTL">x</p>'))).document.root.children[0].properties["breditor/block-direction"]).toBe(2);
  });
  it("keeps the policy byte-identical to the browser copy",()=>{
   // Both packages carry the grammar and the direction policy; the browser copy is the reference.

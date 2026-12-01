@@ -1,5 +1,5 @@
 import {Budget,fail,limits} from "./budget.js";
-import {attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
+import {asciiLowercase,attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
 import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
@@ -183,8 +183,9 @@ export class HtmlConversion {
     // "Inline direction"), so a Breditor export round trips. Only an element carrying its own language and an
     // explicit direction opposite to the derived one is reported. A `dir` on an element without its own `lang`
     // (an LTR phone number in Hebrew text, MediaWiki `<span dir>`) is dropped silently, as in V1-V3, and a tag
-    // already reported as malformed is not reported twice.
-    const dir=attribute(node,"dir")?.trim().toLowerCase();
+    // already reported as malformed is not reported twice. `dir` is matched as HTML does (asciiLowercase): a
+    // padded value such as " rtl " is invalid, never a conflict (styleFor reports it once, like `dir="sideways"`).
+    const dir=asciiLowercase(attribute(node,"dir"));
     const ownLanguage=attribute(node,"lang")!==undefined||attribute(node,"xml:lang")!==undefined;
     if(ownLanguage&&inlineTags.has(node.tagName)&&(dir==="ltr"||dir==="rtl")){
       const derived=languageTagDirectionV1(state.formats.get(textLanguageFormat)?.properties[textLanguageTag]);

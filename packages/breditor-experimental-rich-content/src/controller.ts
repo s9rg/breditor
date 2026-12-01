@@ -49,7 +49,7 @@ import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_regist
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
-import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
+import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToCommand,standardInlineValueCommandMaxDepth,type StandardInlineValueCarried,type StandardInlineValueSelection,createStandardInlineValuePolicyV1,standardInlineValueKey,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
 
 export interface RichEditorOptions<P extends RichSelectionPolicy="original"> extends RenderOptions {
  core:RichCoreEditor<P>;
@@ -335,6 +335,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   * Lazy exemption test for one execute. A `kind:value` is carried over without admission only when the change
   * that carries it acts on text that already has it everywhere it acts:
   * - with explicit `targets`, every target range must contain a run with that value;
+  * - with the command's own `data.selection` (`replaceGeneralRangeText`), every run of that selection must have it
+  *   (the editor's current selection and caret formats do not count);
   * - without targets, the caret formats or the current selection (the whole document under a document
   *   selection) must contain it.
   * Values copied from elsewhere (format painting another range, or adding an unrelated target) are admitted
@@ -349,28 +351,37 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    const id=`${t.block}\u0000${t.start}\u0000${t.end}`;let keys=ranges.get(id);
    if(!keys){keys=keysOf(add=>collect(add,t.block,Number(t.start),Number(t.end)));ranges.set(id,keys);}return keys;
   };
+  // Runs of one text selection, in document order (`null` when an endpoint is not a text block).
+  const spanned=(anchor:{block:string;offset:string},focus:{block:string;offset:string}):((add:(formats:readonly FormatLiteral[]|undefined)=>void)=>void)|null=>{
+   const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
+   const a={block:anchor.block,offset:Number(anchor.offset)},f={block:focus.block,offset:Number(focus.offset)};
+   if(!order.includes(a.block)||!order.includes(f.block))return null;
+   return add=>{
+    if(a.block===f.block){collect(add,a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));return;}
+    const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
+    collect(add,first.block,first.offset,Infinity);collect(add,last.block,0,last.offset);
+    for(const block of order.slice(order.indexOf(first.block)+1,order.indexOf(last.block)))collect(add,block,0,Infinity);
+   };
+  };
   const selected=():ReadonlySet<string>=>selection??=(()=>{
    const keys=new Set<string>();
    try{for(const f of this.#options.core.caretFormats?.()??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}}catch{/* no caret format read */}
    const current=model.view.selection;if(current?.kind!=="text"&&current?.kind!=="document")return keys;
    if(current.kind==="text"&&current.anchor.block===current.focus.block&&current.anchor.offset===current.focus.offset)return keys;
-   for(const key of keysOf(add=>{
-   const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
-   if(current?.kind==="document")all(model.root as never,0);
-   else if(current?.kind==="text"){
-    const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
-    const a={block:current.anchor.block,offset:Number(current.anchor.offset)},f={block:current.focus.block,offset:Number(current.focus.offset)};
-    if(a.block===f.block)collect(add,a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));
-    else{
-     const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
-     collect(add,first.block,first.offset,Infinity);collect(add,last.block,0,last.offset);
-     for(const block of order.slice(order.indexOf(first.block)+1,Math.max(order.indexOf(first.block)+1,order.indexOf(last.block))))collect(add,block,0,Infinity);
-    }
-   }
-   }))keys.add(key);
+   const fill=current.kind==="document"?(add:(formats:readonly FormatLiteral[]|undefined)=>void)=>{
+    const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
+    all(model.root as never,0);
+   }:spanned(current.anchor,current.focus);
+   if(fill)for(const key of keysOf(fill))keys.add(key);
    return keys;
   })();
-  return (key,targets)=>targets===null?selected().has(key):targets.length>0&&targets.every(t=>range(t).has(key));
+  // A command's own text selection: only its runs count (no caret formats; a caret counts the runs touching it).
+  const own=new Map<string,ReadonlySet<string>>();
+  const carriedSelection=(s:StandardInlineValueSelection):ReadonlySet<string>=>{
+   const id=`${s.anchor.block}\u0000${s.anchor.offset}\u0000${s.focus.block}\u0000${s.focus.offset}`;let keys=own.get(id);
+   if(!keys){const fill=spanned(s.anchor,s.focus);keys=fill?keysOf(fill):new Set();own.set(id,keys);}return keys;
+  };
+  return (key,targets)=>targets===null?selected().has(key):"selection" in targets?carriedSelection(targets.selection).has(key):targets.length>0&&targets.every(t=>range(t).has(key));
  }
  #valuePolicyNotices(notices:readonly StandardInlineValueNotice[]):void{if(!notices.length||this.#disposed)return;try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
  /** Explicit extended scope entry point; original execute remains closed. */

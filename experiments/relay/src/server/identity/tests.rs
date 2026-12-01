@@ -189,6 +189,24 @@ fn every_error_class_is_reported() -> TestResult {
     assert_eq!(check(&no_kid), Some(E::Malformed));
     let crit = rsa.sign_with(&json!({"alg":"RS256","kid":"rsa-a","crit":["exp"]}), &claims());
     assert_eq!(check(&crit), Some(E::Malformed));
+    for crit in [Value::Null, json!([]), json!({})] {
+        let token = rsa.sign_with(&json!({"alg":"RS256","kid":"rsa-a","crit":crit}), &claims());
+        assert_eq!(check(&token), Some(E::Malformed), "crit: {crit}");
+    }
+    // Revocation handles the list could never match are refused, not admitted unrevocably.
+    for name in ["jti", "sid"] {
+        for bad in [json!(42), json!(""), json!("x".repeat(257)), json!("a\nb"), json!(["a"])] {
+            assert_eq!(check(&rsa.sign(&with(name, bad.clone()))), Some(E::Malformed), "{name}");
+        }
+        let longest = adapter.identify(&bearer(&rsa.sign(&with(name, json!("x".repeat(256))))))?;
+        let carried = if name == "jti" { longest.token_id() } else { longest.session_id() };
+        assert_eq!(carried.map(str::len), Some(256));
+        let absent = adapter.identify(&bearer(&rsa.sign(&with(name, Value::Null))))?;
+        assert_eq!(
+            (absent.token_id().is_some(), absent.session_id().is_some()),
+            (name != "jti", name != "sid")
+        );
+    }
     // Keys and signatures.
     let unknown = rsa.sign_with(&json!({"alg":"RS256","kid":"gone"}), &claims());
     assert_eq!(check(&unknown), Some(E::UnknownKey));
@@ -333,6 +351,86 @@ fn cached_jwks_rotates_with_bounded_refreshes_and_fails_closed() -> TestResult {
     assert!(
         CachedJwksPolicy::new(Duration::from_secs(60), Duration::ZERO, Duration::ZERO).is_err()
     );
+    let policy = CachedJwksPolicy::default();
+    assert!(policy.with_fetch_timeout(Duration::ZERO).is_err());
+    assert!(policy.with_fetch_timeout(Duration::from_secs(3601)).is_err());
+    Ok(())
+}
+
+#[test]
+fn cached_jwks_recovers_from_a_panicking_source() -> TestResult {
+    let a = rsa_a()?;
+    let document = json!({"keys":[a.jwk()]}).to_string();
+    let calls = Arc::new(AtomicU64::new(0));
+    let counted = calls.clone();
+    let now = Arc::new(AtomicU64::new(NOW_MS));
+    let cache = CachedJwks::new(
+        Box::new(move || {
+            assert!(counted.fetch_add(1, Ordering::SeqCst) > 0, "source panics on first fetch");
+            Ok(document.clone())
+        }),
+        CachedJwksPolicy::default(),
+        clock(&now),
+    );
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cache.lookup("rsa-a")));
+    assert!(panicked.is_err());
+    // The claim was released by the panic: once the rate limit allows, the next lookup fetches.
+    assert_eq!(cache.lookup("rsa-a").err(), Some(IdentityError::Unavailable), "rate limited");
+    assert_eq!(cache.fetches(), 1);
+    now.fetch_add(30_000, Ordering::SeqCst);
+    assert!(cache.lookup("rsa-a")?.is_some());
+    assert_eq!((cache.fetches(), calls.load(Ordering::SeqCst)), (2, 2));
+    Ok(())
+}
+
+#[test]
+fn cached_jwks_abandons_a_fetch_that_never_returns() -> TestResult {
+    let (a, b) = (rsa_a()?, Signer::ec("ec-b")?);
+    let (good, late) =
+        (json!({"keys":[a.jwk()]}).to_string(), json!({"keys":[b.jwk()]}).to_string());
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let calls = Arc::new(AtomicU64::new(0));
+    let counted = calls.clone();
+    let now = Arc::new(AtomicU64::new(NOW_MS));
+    let policy = CachedJwksPolicy::default().with_fetch_timeout(Duration::from_secs(60))?;
+    let cache = Arc::new(CachedJwks::new(
+        Box::new(move || {
+            if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+                // The first fetch hangs until the test releases it, then answers a stale set.
+                let _ = released.lock().map_err(|_| IdentityError::Unavailable)?.recv();
+                return Ok(late.clone());
+            }
+            Ok(good.clone())
+        }),
+        policy,
+        clock(&now),
+    ));
+    let stuck = {
+        let cache = cache.clone();
+        std::thread::spawn(move || cache.lookup("rsa-a").map(|key| key.is_some()))
+    };
+    for _ in 0..500 {
+        if calls.load(Ordering::SeqCst) > 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(cache.fetches(), 1);
+    // While the claim is younger than the fetch timeout, nothing else fetches.
+    now.fetch_add(59_000, Ordering::SeqCst);
+    assert_eq!(cache.lookup("rsa-a").err(), Some(IdentityError::Unavailable));
+    assert_eq!(cache.fetches(), 1);
+    // Past the timeout the stuck claim no longer blocks refresh.
+    now.fetch_add(1_000, Ordering::SeqCst);
+    assert!(cache.lookup("rsa-a")?.is_some());
+    assert_eq!(cache.fetches(), 2);
+    // The abandoned fetch returns late: its set is discarded, and it does not clear a newer claim.
+    release.send(())?;
+    assert_eq!(stuck.join().map_err(|_| "join")?, Ok(true));
+    assert!(cache.lookup("rsa-a")?.is_some());
+    assert_eq!(cache.lookup(&b.kid)?, None, "late result discarded; rate limited");
+    assert_eq!(cache.fetches(), 2);
     Ok(())
 }
 

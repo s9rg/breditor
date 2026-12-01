@@ -159,17 +159,18 @@ impl OidcJwtConfiguration {
 struct Header {
     alg: String,
     kid: Option<String>,
-    crit: Option<Value>,
 }
 
 /// Verifies compact-serialized JWS bearer tokens. Order: size and structure, header (`alg` must be
-/// an accepted asymmetric algorithm, `kid` required, no `crit`), key lookup (unknown `kid`:
+/// an accepted asymmetric algorithm, `kid` required, no `crit` member at all), key lookup (unknown `kid`:
 /// [`IdentityError::UnknownKey`]), key type must match `alg` and the signature must verify
 /// ([`IdentityError::BadSignature`]); only then are claims parsed: `iss`
 /// ([`IdentityError::WrongIssuer`]), `aud` ([`IdentityError::WrongAudience`]), required numeric
 /// `exp` ([`IdentityError::Expired`]), optional `nbf`/`iat` ([`IdentityError::NotYetValid`]),
 /// all with the configured skew, and the subject claim ([`IdentityError::Malformed`]). `jti` and
-/// `sid` are carried to the revocation check. Header URLs (`jku`, `x5u`) and embedded keys (`jwk`)
+/// `sid` are carried to the revocation check; a present `jti`/`sid` that is not a 1–256-byte
+/// string without control characters is [`IdentityError::Malformed`], so no admitted token
+/// carries a handle the revocation list could not match. Header URLs (`jku`, `x5u`) and embedded keys (`jwk`)
 /// are never followed or trusted.
 pub struct OidcJwtAdapter {
     config: OidcJwtConfiguration,
@@ -193,6 +194,19 @@ fn seconds(value: &Value) -> Option<u64> {
 fn string(claims: &Map<String, Value>, name: &str) -> Option<String> {
     claims.get(name).and_then(Value::as_str).map(str::to_owned)
 }
+/// A revocation handle (`jti`, `sid`): absent, or a string the principal can carry verbatim
+/// (1–256 bytes, no control characters). Anything else could never match a revocation entry, so
+/// a token carrying it is refused rather than admitted unrevocably.
+fn handle(
+    claims: &Map<String, Value>,
+    name: &str,
+) -> std::result::Result<Option<String>, IdentityError> {
+    match claims.get(name) {
+        None => Ok(None),
+        Some(Value::String(value)) if super::valid_handle(value) => Ok(Some(value.clone())),
+        Some(_) => Err(IdentityError::Malformed),
+    }
+}
 impl OidcJwtAdapter {
     /// Verify tokens for `config` with keys from `keys`, at times from `clock` (Unix ms).
     #[must_use]
@@ -213,11 +227,14 @@ impl OidcJwtAdapter {
         else {
             return Err(IdentityError::Malformed);
         };
+        // Any `crit` member, including `crit: null`, names extensions this verifier does not
+        // understand: refuse it by key presence, not by value.
+        let header = match serde_json::from_slice(&segment(header)?) {
+            Ok(Value::Object(header)) if !header.contains_key("crit") => header,
+            _ => return Err(IdentityError::Malformed),
+        };
         let header: Header =
-            serde_json::from_slice(&segment(header)?).map_err(|_| IdentityError::Malformed)?;
-        if header.crit.is_some() {
-            return Err(IdentityError::Malformed);
-        }
+            serde_json::from_value(Value::Object(header)).map_err(|_| IdentityError::Malformed)?;
         let algorithm = JwsAlgorithm::parse(&header.alg)
             .filter(|algorithm| self.config.algorithms.contains(algorithm))
             .ok_or(IdentityError::BadSignature)?;
@@ -275,10 +292,11 @@ impl IdentityAdapter for OidcJwtAdapter {
         let subject =
             string(&claims, &self.config.subject_claim).ok_or(IdentityError::Malformed)?;
         let display = self.config.display_name_claim.as_deref().and_then(|c| string(&claims, c));
+        let (token_id, session_id) = (handle(&claims, "jti")?, handle(&claims, "sid")?);
         Ok(AuthenticatedPrincipal::new(subject, self.config.issuer.clone())?
             .with_display_name(display)
-            .with_token_id(string(&claims, "jti"))
-            .with_session_id(string(&claims, "sid"))
+            .with_token_id(token_id)
+            .with_session_id(session_id)
             .with_expiry_ms(Some(exp.saturating_add(skew).saturating_mul(1000))))
     }
 }

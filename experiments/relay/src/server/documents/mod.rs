@@ -67,6 +67,8 @@ struct Inner {
     raster_worker: Option<Arc<Worker>>,
     record_admissions: bool,
     audit: audit::AuditLog,
+    /// Bounds the `denied`/`revoked` restore records revoked identities can append.
+    revoked_denials: audit::RevokedDenials,
     clock: DocumentServerClock,
     /// Every `/documents/v1` call authenticates through this gate.
     identity: Arc<IdentityGate>,
@@ -377,6 +379,7 @@ impl DocumentServer {
                     )),
                 },
                 audit: audit::AuditLog::new(directory),
+                revoked_denials: audit::RevokedDenials::default(),
                 clock,
                 config,
                 raster_worker,
@@ -491,6 +494,16 @@ impl DocumentServer {
     /// promptly instead of at their next periodic recheck. A no-op for static accounts.
     pub fn revocations_changed(&self) {
         self.inner.identity.notify();
+    }
+    /// Rotate the restore audit log: move `ROOMS_DIR/version-audit.jsonl` to `destination` (on
+    /// the same file system; an existing file is never replaced) while holding the append lock,
+    /// so every record lands complete in exactly one file. The next record starts a new log.
+    /// Blocking file I/O: call it from a blocking context (for example
+    /// `tokio::task::spawn_blocking`). Returns `false` when there is no log yet.
+    /// # Errors
+    /// An existing or cross-device destination, or storage failures; the log then stays in place.
+    pub fn rotate_version_audit_log(&self, destination: &std::path::Path) -> Result<bool> {
+        self.inner.audit.rotate(destination)
     }
     /// Build the routes: `/health`, per-room `/rooms/{room}/ws` and `/rooms/{room}/assets/{id}`,
     /// and the authenticated `/documents/v1/...` API.
@@ -644,6 +657,8 @@ macro_rules! ran {
     };
 }
 // Declared after the handler macros so the version handlers can use them.
+#[cfg(test)]
+mod restore_tests;
 mod versions;
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {

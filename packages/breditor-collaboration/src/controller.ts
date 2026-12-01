@@ -84,7 +84,7 @@ function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|
 export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:SharedDomOptions<P>;#model:RichModel<P>;#abort=new AbortController();#unsubscribe:()=>void;
- #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
+ #footnotes=false;#footnoteNotice:string|undefined;#disposed=false;#busy=false;#refreshing=false;#logical=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number;release:()=>void}|undefined;#queue:Work<P>[]=[];#composition:Composition|undefined;#reportedError:{error:unknown}|undefined;#ui:RichUiLocale;
  readonly #searchEvents=new RichSearchEvents();
  readonly #writingEvents=new RichWritingEvents();readonly #writingReads=new RichWritingReadRegistry();
  /** One native read per publication, shared by every writing consumer (panels, status bars, contents). */
@@ -353,16 +353,22 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    else throw Error("Unexpected arrow command");}});
   const announcement=selectedAtomAnnouncement(this.#model as never,this.#ui);if(announcement)this.status.textContent=announcement;
  }
- /** Let the native Up/Down run; apply `plan` afterwards only if the caret left its text block or stayed put. */
+ /**
+  * Let the native Up/Down run; apply `plan` afterwards only if the caret left its text block or stayed put.
+  * Remote frames are held until the move settles: a remote publication in between would re-render the surface
+  * and restore the pre-move caret (losing the key) and make the plan stale. They are applied right after it.
+  */
  #deferVertical(plan:AtomArrowPlan):void{
-  const view=this.surface.ownerDocument.defaultView!,timer=view.setTimeout(()=>this.#settleVertical(),0);
-  this.#vertical={plan,revision:this.#model.view.revision,timer};
+  const release=this.#options.core.holdRemotes(),view=this.surface.ownerDocument.defaultView!,timer=view.setTimeout(()=>this.#settleVertical(),0);
+  this.#vertical={plan,revision:this.#model.view.revision,timer,release};
  }
  #settleVertical():void{
   const pending=this.#vertical;if(!pending)return;this.#vertical=undefined;
   this.surface.ownerDocument.defaultView?.clearTimeout(pending.timer);
-  if(this.#disposed||this.#busy||this.#composition)return;
-  this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
+  try{
+   if(this.#disposed||this.#busy||this.#composition)return;
+   this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
+  }finally{pending.release();}
  }
  #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
@@ -548,7 +554,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   try{if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
- dispose():void{if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#unsubscribe();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}
 }
 export const mountSharedEditor=(root:HTMLElement,options:SharedDomOptions):SharedDomEditor=>new SharedDomEditor(root,options);
 /** Explicit extended coordinator; the default mount/execute/selection DTOs remain closed. */

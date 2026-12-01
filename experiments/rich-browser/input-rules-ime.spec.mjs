@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {emojiDataModule} from "./emoji-data-fixture.mjs";
-import {cases,coverage,allTypography,fixtures,NEUTRAL} from "./input-rule-matrix.mjs";
+import {cases,comparable,coverage,allTypography,emojiMenuCases,fixtures,NEUTRAL} from "./input-rule-matrix.mjs";
 // The input-rule matrix over the actual local Rust/Wasm owner with REAL IME composition (Chromium CDP
 // Input.imeSetComposition + Input.insertText): every rule (markdown-v1, autolink-v1, every typography-v1 rule and
 // emoji-shortcode-v1) stays literal while composing, a composed trigger never converts later, and the typed rule is
@@ -13,23 +13,25 @@ test.beforeEach(async({page})=>{
   const profile=api.compileStandardLayoutRichProfileV3(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:8,schema:{name:"example/input-rule-matrix",version:1},extensions:[]}));
   const binding=profile.descriptor(),presentation=api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson()),catalog=api.createRichEmojiCatalog({dataset:emojiDatasetEn});
   const children=(0,eval)(fixtures),host=document.createElement("main"),errors=[],events={start:0,end:0,composing:0};document.body.append(host);
-  let editor,core,shortcodes;
+  let editor,core,shortcodes,menu;
   for(const type of ["compositionstart","compositionend"])document.addEventListener(type,()=>events[type==="compositionstart"?"start":"end"]++,true);
   document.addEventListener("beforeinput",event=>{if(event.isComposing)events.composing++;},true);
-  const mount=(c,rules)=>{shortcodes?.dispose();shortcodes=undefined;editor?.dispose();host.replaceChildren();
+  const mount=(c,rules)=>{shortcodes?.dispose();shortcodes=undefined;menu?.dispose();menu=undefined;editor?.dispose();host.replaceChildren();
    core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:children(c.fixture)}}));
-   const inputRules=!rules||c.rule==="emoji-shortcode-v1"?undefined:c.rule==="typography-v1"?allTypography:c.rule;
+   const inputRules=!rules||c.rule==="emoji-shortcode-v1"||c.rule==="emoji-menu"?undefined:c.rule==="typography-v1"?allTypography:c.rule;
    editor=api.mountRichEditor(host,{core,inlinePresentation:presentation,onError:error=>errors.push(String(error)),...(inputRules?{inputRules}:{})});
    if(rules&&c.rule==="emoji-shortcode-v1")shortcodes=api.mountRichEmojiShortcodes(editor,{catalog,onError:error=>errors.push(String(error))});
+   if(rules&&c.rule==="emoji-menu")menu=api.mountRichEmojiSuggestions(editor,{catalog,onError:error=>errors.push(String(error))});
    editor.focus();const at={block:"body",offset:String(c.caret),affinity:"after"};editor.execute({kind:"setSelection",selection:{kind:"text",anchor:at,focus:{...at}}});
    events.start=events.end=events.composing=0;};
-  window.mx={mount,errors,events,doc:()=>core.documentJson(),undoDepth:()=>core.view().undoDepth,
+  window.mx={mount,errors,events,doc:()=>core.documentJson(),undoDepth:()=>core.view().undoDepth,menu:()=>menu?.state(),
    registries:{ruleIds:["markdown-v1","autolink-v1","typography-v1"],typographyGroups:intent.TYPOGRAPHY_RULE_GROUPS,emojiRuleId:api.richEmojiShortcodeRuleId}};
  },{fixtures,allTypography});
 });
 const settle=page=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,0)))));
 const mount=(page,c,rules)=>page.evaluate(([c,rules])=>window.mx.mount(c,rules),[c,rules]);
-const doc=page=>page.evaluate(()=>window.mx.doc());
+/** The owner document, comparable across mounts for this case. */
+const doc=(page,c)=>page.evaluate(()=>window.mx.doc()).then(json=>comparable(c,json));
 /** Type `text`, except that a code-exit trigger is the Enter key. */
 async function type(page,c,text){if(c.key&&text===c.trigger)await page.keyboard.press(c.key);else await page.keyboard.type(text);await settle(page);}
 /** One real IME session: the composition grows scalar by scalar, then the IME commits it. */
@@ -51,29 +53,52 @@ for(const c of cases){
   const cdp=await page.context().newCDPSession(page);
   // Literal reference: the same keys with no rule mounted.
   await mount(page,c,false);await type(page,c,c.prefix);await type(page,c,c.trigger);
-  const literal=await doc(page);await type(page,c,NEUTRAL);const literalNeutral=await doc(page);
+  const literal=await doc(page,c);await type(page,c,NEUTRAL);const literalNeutral=await doc(page,c);
   if(!c.key){
    // 1. The whole marker, trigger included, comes from one composition: it stays literal.
    await mount(page,c,true);await compose(page,cdp,c.prefix+c.trigger);
-   expect(await doc(page)).toBe(literal);
+   expect(await doc(page,c)).toBe(literal);
    // A later plain key is not a trigger and never converts the committed text retroactively.
-   await type(page,c,NEUTRAL);expect(await doc(page)).toBe(literalNeutral);
+   await type(page,c,NEUTRAL);expect(await doc(page,c)).toBe(literalNeutral);
    // 2. A typed prefix with a composed trigger: the trigger came from composition, so it stays literal.
    await mount(page,c,true);await type(page,c,c.prefix);await compose(page,cdp,c.trigger);
-   expect(await doc(page)).toBe(literal);
-   await type(page,c,NEUTRAL);expect(await doc(page)).toBe(literalNeutral);
+   expect(await doc(page,c)).toBe(literal);
+   await type(page,c,NEUTRAL);expect(await doc(page,c)).toBe(literalNeutral);
   }
   // 3. Typed outside composition the rule converts, and exactly one Undo restores the literal text.
   await mount(page,c,true);await type(page,c,c.prefix);
   const depth=await page.evaluate(()=>window.mx.undoDepth());
   await type(page,c,c.trigger);
-  await expect.poll(()=>doc(page)).not.toBe(literal);
-  const converted=await doc(page);
+  await expect.poll(()=>doc(page,c)).not.toBe(literal);
+  const converted=await doc(page,c);
   expect(await page.evaluate(()=>window.mx.undoDepth())).toBeGreaterThan(depth);
   await page.keyboard.press("ControlOrMeta+z");await settle(page);
-  expect(await doc(page)).toBe(literal);
+  expect(await doc(page,c)).toBe(literal);
   await page.keyboard.press("ControlOrMeta+Shift+z");await settle(page);
-  expect(await doc(page)).toBe(converted);
+  expect(await doc(page,c)).toBe(converted);
+  expect(await page.evaluate(()=>window.mx.errors)).toEqual([]);
+ });
+}
+
+const bodyText=page=>page.evaluate(()=>JSON.parse(window.mx.doc()).root.children.find(b=>b.properties["breditor/block-id"]==="body").children.map(run=>run.text??"").join(""));
+// The `:` emoji menu: a composed query never opens it; a typed one does, the accept key inserts the first option, and
+// one Undo restores the typed query (docs/EMOJI.md).
+for(const c of emojiMenuCases){
+ test(`${c.label}: a composed query never opens the menu; ${c.accept} accepts; one Undo to ${JSON.stringify(c.literal)}`,async({page})=>{
+  const cdp=await page.context().newCDPSession(page);
+  await mount(page,c,true);await compose(page,cdp,c.prefix);
+  expect(await page.evaluate(()=>window.mx.menu().visible)).toBe(false);
+  expect(await bodyText(page)).toBe(c.literal);
+  await mount(page,c,true);await type(page,c,c.prefix);
+  await expect.poll(()=>page.evaluate(()=>window.mx.menu().visible)).toBe(true);
+  const depth=await page.evaluate(()=>window.mx.undoDepth());
+  await page.keyboard.press(c.accept);await settle(page);
+  expect(await bodyText(page)).toBe(c.converted);
+  expect(await page.evaluate(()=>[window.mx.menu().visible,window.mx.undoDepth()])).toEqual([false,depth+1]);
+  await page.keyboard.press("ControlOrMeta+z");await settle(page);
+  expect(await bodyText(page)).toBe(c.literal);
+  await page.keyboard.press("ControlOrMeta+Shift+z");await settle(page);
+  expect(await bodyText(page)).toBe(c.converted);
   expect(await page.evaluate(()=>window.mx.errors)).toEqual([]);
  });
 }

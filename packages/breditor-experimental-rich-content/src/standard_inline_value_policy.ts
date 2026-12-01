@@ -340,8 +340,13 @@ const positionalCommandKinds:ReadonlySet<string>=new Set(["insertBlocks","replac
 const noExemption:StandardInlineValueTargets=Object.freeze([]);
 /** An own data property even for `__proto__`, which plain assignment would turn into a prototype change. */
 const define=(target:Record<string,unknown>,key:string,value:unknown):void=>{Object.defineProperty(target,key,{value,enumerable:true,writable:true,configurable:true});};
-/** Target ranges of one change (`null`: the change acts on the current selection or caret). */
-export type StandardInlineValueTargets=readonly Readonly<{block:string;start:string;end:string}>[]|null;
+/** An explicit text selection a change carries as its own data (`replaceGeneralRangeText`). */
+export type StandardInlineValueSelection=Readonly<{anchor:Readonly<{block:string;offset:string}>;focus:Readonly<{block:string;offset:string}>}>;
+/**
+ * What one change acts on: target ranges, the text selection the command carries itself (`{selection}`), or
+ * `null` when the change acts on the editor's current selection or caret.
+ */
+export type StandardInlineValueTargets=readonly Readonly<{block:string;start:string;end:string}>[]|Readonly<{selection:StandardInlineValueSelection}>|null;
 /** Whether a `kind:value` key is already carried by every range a change acts on (then it is not re-admitted). */
 export type StandardInlineValueCarried=(key:string,targets:StandardInlineValueTargets)=>boolean;
 /**
@@ -350,7 +355,8 @@ export type StandardInlineValueCarried=(key:string,targets:StandardInlineValueTa
  * (adjusted or dropped like a paste). Admission always runs on the parsed content, so JSON escapes cannot hide a
  * format name. A literal the policy would adjust or refuse is still carried unchanged when `existing` says every
  * range its own change acts on already has it: its nearest enclosing `targets` (per command and per
- * `commandGroup` step), or the selection/caret when there are none. Positional commands (`insertBlocks`,
+ * `commandGroup` step), the command's own `data.selection` (`replaceGeneralRangeText`), or the current
+ * selection/caret when there are none. Positional commands (`insertBlocks`,
  * `replaceBlocks`, `setImageCaption`, `insertTable`, `insertTableRow`, `insertTableColumn`, `insertImage` and the
  * block deletions that carry a replacement) have no exemption. An adjusted value is rewritten and reported;
  * a refused one throws `StandardInlineValueRejectedError` and nothing is applied. Removals (`kind:"remove"`)
@@ -367,8 +373,16 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind,value);
   notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
  });
+ // A command's own `data.selection` scopes it; a malformed one gets no exemption (fail closed).
+ const selectionOf=(value:unknown):StandardInlineValueTargets=>{
+  const s=value as {kind?:unknown;anchor?:{block?:unknown;offset?:unknown};focus?:{block?:unknown;offset?:unknown}}|null|undefined;
+  if(s?.kind!=="text"||!s.anchor||!s.focus)return noExemption;
+  const point=(q:{block?:unknown;offset?:unknown})=>Object.freeze({block:String(q.block),offset:String(q.offset)});
+  return Object.freeze({selection:Object.freeze({anchor:point(s.anchor),focus:point(s.focus)})});
+ };
  const rangesOf=(value:unknown):StandardInlineValueTargets=>Array.isArray(value)?Object.freeze(value.map(t=>{const r=t as {block?:unknown;start?:unknown;end?:unknown};return Object.freeze({block:String(r?.block),start:String(r?.start),end:String(r?.end)});})):null;
- // The scope of a change is the nearest enclosing `targets` (per command, per commandGroup step); null is the selection.
+ // The scope of a change is the nearest enclosing `targets` (per command, per commandGroup step) or the command's own
+ // `data.selection`; null is the editor's current selection.
  const walk=(value:unknown,depth:number,targets:StandardInlineValueTargets=null):unknown=>{
   if(!value||typeof value!=="object")return value;
   // Fail closed: a command nested beyond the bound is refused rather than passed unchecked.
@@ -376,7 +390,8 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   if(Array.isArray(value))return value.map(v=>walk(v,depth+1,targets));
   const source=value as Record<string,unknown>;
   if(source["kind"]==="remove")return value;
-  const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):typeof source["kind"]==="string"&&positionalCommandKinds.has(source["kind"])?noExemption:targets;
+  const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):typeof source["kind"]==="string"&&positionalCommandKinds.has(source["kind"])?noExemption
+   :source["kind"]==="replaceGeneralRangeText"?selectionOf((source["data"] as {selection?:unknown}|undefined)?.selection):targets;
   const out:Record<string,unknown>={};
   for(const [key,v] of Object.entries(source)){
    if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{define(out,key,v);continue;}define(out,key,Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[],scope)):v);}

@@ -184,6 +184,22 @@ emits the reverse order for that case.
 - **A saved journal is replayed.** Replay re-executes entries that were admitted when they
   were authored. A journal written before this rule existed still restores.
 
+Both cases are pinned by fixtures written by the code before this rule
+(`crates/breditor-collaboration/tests/fixtures/shared-move-block-pre-lead-rule`). A journal
+whose move stranded an item's nested list restores byte for byte to the same document.
+An old peer's frame that emptied a task item merges to the same document. Later moves are
+admitted against that projection with the current rule.
+
+**Input rules are authored moves.** The shared lowering of Markdown backward list joining
+(`list-join-*`, `task-join-*` in [RICH_INPUT_RULES.md](RICH_INPUT_RULES.md)) appends the
+fresh one-item list to the end of the target list's last item with an authored `move_block`.
+It goes through the same admission and passes, because it appends after that item's lead
+line. A join that broke the rule would be refused like any other move, and the input rule
+would then stay literal. The two-writer input-rule matrix covers every join row.
+
+Each step is checked once: the shape checks (`unknown_block`, `cyclic`, `invalid_target`)
+and, when authoring, the lead line read one projection before the step mutates anything.
+
 **Concurrent moves.** Two moves can each be valid alone and together strip an item of
 every lead block. For example, item `J` has `[heading, paragraph]`, writer A moves the
 heading out and writer B moves the paragraph out. After the merge, `J`'s causal children
@@ -197,6 +213,20 @@ still restores only its own move.
 Emptying other containers (a blockquote or table cell) is unchanged by this rule. The
 planner refuses it as `empties_source`, and the projection shows a fallback paragraph if a
 host sends such a move directly.
+
+**Planner and native codes for an emptied item differ.** The planner checks emptiness first
+for every source container, so a drag that would leave a list or task item with no children
+is rejected *before dispatch* as `empties_source`. Rust has no emptiness rule. It refuses
+the same move as `item_lead` (an item with no children has no lead line), which a host only
+sees when it sends the move directly. Both codes are kept on purpose:
+
+- `empties_source` also covers containers Rust does not refuse (quotes, cells, details).
+- `item_lead` is the code of the local core rule.
+
+So a host that classifies refusals should treat `empties_source` from the planner and
+`item_lead` from the native owner as the same outcome for items. Every other planner
+`item_lead` (a non-text first child, or the forward order of a range) is also native
+`item_lead`.
 
 ## Touch and pen
 

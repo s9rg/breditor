@@ -19,7 +19,10 @@ export const markdownCases=[
  // Enter is a key, never composed text: its composition rows only compose the (empty) prefix.
  md("code-exit",""," ","code",3),
 ].map(c=>c.label==="code-exit"?{...c,trigger:"\n",key:"Enter"}:c);
-export const autolinkCases=[{label:"link",rule:"autolink-v1",prefix:"see https://example.com/a",trigger:" ",fixture:"body",caret:0},{label:"link",rule:"autolink-v1",prefix:"www.example.com",trigger:" ",fixture:"body",caret:0}];
+export const autolinkCases=[{label:"link",rule:"autolink-v1",prefix:"see https://example.com/a",trigger:" ",fixture:"body",caret:0},{label:"link",rule:"autolink-v1",prefix:"www.example.com",trigger:" ",fixture:"body",caret:0},
+ // Enter is autolink's second boundary: one split-and-link call. A peer's literal form is the same text plus an
+ // ordinary block split (`split`), never a line feed inside the paragraph.
+ {label:"link",rule:"autolink-v1",prefix:"see https://example.com/a",trigger:"\n",key:"Enter",split:true,fixture:"body",caret:0}];
 const typography={ellipsis:["wait..","."],enDash:["a --"," "],emDash:["a ---"," "],quotesPrimary:["say ","\""],quotesSecondary:["it","'"],
  copyright:["(c",")"],registeredTrademark:["(r",")"],trademark:["(tm",")"],oneHalf:["a 1/2"," "],oneThird:["a 1/3"," "],twoThirds:["a 2/3"," "],
  oneQuarter:["a 1/4"," "],threeQuarters:["a 3/4"," "],lessThanOrEqual:["a <","="],greaterThanOrEqual:["a >","="],notEqual:["a !","="],
@@ -28,6 +31,12 @@ const typography={ellipsis:["wait..","."],enDash:["a --"," "],emDash:["a ---"," 
 export const typographyCases=Object.entries(typography).map(([name,[prefix,trigger]])=>({label:`typography-${name}`,rule:"typography-v1",prefix,trigger,fixture:"body",caret:0}));
 export const emojiCases=[{label:"emoji-shortcode",rule:"emoji-shortcode-v1",prefix:"Hi :smile",trigger:":",fixture:"body",caret:0}];
 export const cases=[...markdownCases,...autolinkCases,...typographyCases,...emojiCases];
+/**
+ * The `:` emoji menu (docs/EMOJI.md): a typed `:query` opens it and Enter or Tab accepts the first option as one
+ * guarded replacement. Not a rule row: the accepted key is consumed, so the literal reference is the typed query
+ * (`literal`), which one Undo restores. `with-peer` gives a peer a second block to edit while the menu is open.
+ */
+export const emojiMenuCases=["Enter","Tab"].map(accept=>({label:`emoji-menu-${accept.toLowerCase()}`,rule:"emoji-menu",prefix:"Hi :smi",accept,literal:"Hi :smi",converted:"Hi \u{1F603}",fixture:"with-peer",caret:0}));
 /** Every typography group, including the non-default `misc`, so each registered rule is live. */
 export const allTypography={rule:"typography-v1",include:["typography","quotes","symbols","mathematical","misc"]};
 /** Every label the native registries can produce, as the Rust matrix test checks it in. */
@@ -40,6 +49,16 @@ export function coverage({ruleIds,typographyGroups,emojiRuleId}){
  for(const name of Object.values(typographyGroups).flat())if(!cases.some(c=>c.label===`typography-${name}`))missing.push(name);
  return missing;
 }
+/** Block ids the fixtures name; a split allocates a fresh (random) id for its new block. */
+const fixtureBlocks=new Set(["body","l","lp","li","tl","ti","tp","intro","peer"]);
+/**
+ * A document JSON comparable across mounts: for `split` rows the id of each block the split created is replaced by
+ * a placeholder, since every writer allocates its own. Every other row compares the exact JSON.
+ */
+export function comparable(c,json){
+ if(!c.split)return json;
+ return JSON.stringify(JSON.parse(json),(key,value)=>key==="breditor/block-id"&&!fixtureBlocks.has(value)?"<split>":value);
+}
 /** A key that is no trigger under any rule: typed after literal input, it never converts it. */
 export const NEUTRAL="z";
 /** In-page fixture builder source: children for each named fixture (block `body` receives input). */
@@ -49,6 +68,7 @@ export const fixtures=`(name)=>{
  const item=children=>el("list-item","li",children);
  switch(name){
   case "body":return [p("body")];
+  case "with-peer":return [p("peer","peer"),p("body")];
   case "after-bullets":return [el("bullet-list","l",[item([p("lp","one")])]),p("body")];
   case "after-numbers":return [el("ordered-list","l",[item([p("lp","one")])],{"breditor/start":1}),p("body")];
   case "after-tasks":return [el("task-list","tl",[el("task-item","ti",[p("tp","one")],{"breditor/checked":false})]),p("body")];

@@ -1,7 +1,9 @@
 //! The input-rule matrix over two causal writers (`docs/RICH_INPUT_RULES.md`, "Rule matrix"): a peer's
 //! typed marker never runs a local rule (literal or already converted, it arrives as ordinary edits
 //! that the receiver cannot undo), no later local key converts it retroactively, and a local
-//! conversion is one writer-local Undo step that restores the literal for both writers.
+//! conversion is one writer-local Undo step that restores the literal for both writers. Receiving is
+//! probed on its own: the receiver's caret waits where the peer types, and receipt must neither change
+//! the received document nor create any edit, Undo step or pending format of the receiver's own.
 #[path = "../../breditor-core/tests/support/coverage_fixture.rs"]
 #[allow(dead_code)]
 mod fixture;
@@ -57,6 +59,36 @@ fn exchange(a: &mut RichReplica, b: &mut RichReplica) -> Result {
     assert_eq!(a.document_json(), b.document_json());
     Ok(())
 }
+/// The receiver's own state that a receive-time recognition would leave behind.
+fn local_state(owner: &RichReplica) -> Result<(usize, usize, serde_json::Value)> {
+    let view: serde_json::Value = serde_json::from_str(&owner.view_json()?)?;
+    Ok((owner.undo_count(), owner.redo_count(), view["pendingFormatsJson"].clone()))
+}
+/// Receive-time probe: `receiver` takes `sender`'s frame with its own caret where the peer typed. Receipt
+/// must leave exactly the sender's document (no conversion of the received text), no receiver-side history
+/// or pending formats, and no edits of the receiver's own: sending its frame back changes nothing at the
+/// sender, whose causal updates stay byte-identical.
+fn receive_probe(
+    receiver: &mut RichReplica,
+    sender: &mut RichReplica,
+    caret: u32,
+    name: &str,
+) -> Result {
+    select(receiver, caret)?;
+    let before = local_state(receiver)?;
+    receiver.receive_frame(&sender.update_frame()?)?;
+    assert_eq!(receiver.document_json(), sender.document_json(), "{name}: receive-time conversion");
+    assert_eq!(
+        local_state(receiver)?,
+        before,
+        "{name}: receipt left receiver-side history or formats"
+    );
+    let (document, updates) = (sender.document_json().to_owned(), sender.updates()?);
+    sender.receive_frame(&receiver.update_frame()?)?;
+    assert_eq!(sender.document_json(), document, "{name}: the receiver edited on receipt");
+    assert_eq!(sender.updates()?, updates, "{name}: the receiver created operations on receipt");
+    Ok(())
+}
 /// UTF-16 caret after the typed prefix and trigger.
 fn end(case: &Case) -> Result<u32> {
     Ok(case.caret + u32::try_from((case.prefix.to_owned() + case.trigger).encode_utf16().count())?)
@@ -79,7 +111,7 @@ fn a_peer_marker_never_runs_a_local_rule_and_local_rules_undo_to_the_literal() -
         select(&mut b, case.caret)?;
         literal(&mut b, case.prefix)?;
         literal(&mut b, case.trigger)?;
-        exchange(&mut a, &mut b)?;
+        receive_probe(&mut a, &mut b, case.caret, &name)?;
         assert_eq!(a.document_json(), twin.document_json(), "{name}: remote literal");
         assert!(!a.undo()?, "{name}: the receiver owns no history for a peer edit");
         // A later local key at the end of the peer's text does not convert it retroactively.
@@ -93,7 +125,7 @@ fn a_peer_marker_never_runs_a_local_rule_and_local_rules_undo_to_the_literal() -
         select(&mut b, case.caret)?;
         literal(&mut b, case.prefix)?;
         assert_eq!(ruled(&mut b, case.trigger, rules)?, RichInputRuleOutcome::Applied, "{name}");
-        exchange(&mut a, &mut b)?;
+        receive_probe(&mut a, &mut b, case.caret, &name)?;
         assert!(!a.undo()?, "{name}: a peer conversion is not a local Undo step");
         // One Undo by the converting writer restores the literal for both writers.
         assert!(b.undo()?, "{name}");

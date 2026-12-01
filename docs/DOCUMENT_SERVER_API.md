@@ -332,19 +332,27 @@ appended).
   holds the room), the caller gets `503 deadline_exceeded` and the restore may
   still be admitted afterwards. That task, not the handler, writes the terminal
   audit record and notifies connected clients, so both follow what actually
-  happened. The operation slot remains occupied through that work. Re-read the
-  snapshot (or the audit log) before retrying; a retry
-  with the old base is refused as stale if the first attempt landed.
-- **Uncertain outcomes.** If the room transaction fails after the restore
-  began (the transaction thread panicked, or a custody check after it
-  refused), the restore may or may not be durable: the caller gets
-  `503 outcome_uncertain`, connected clients are told to resync, and the
-  terminal audit record is `uncertain` (never `failed`). Re-read the snapshot
-  before retrying, exactly as after a timeout.
+  happened. It also keeps the request's `concurrentOperations` slot until it
+  ends, so timed-out restores cannot pile up beyond the operation budget.
+  Re-read the snapshot or the audit log before retrying. If the first restore
+  landed, a retry with the old base is refused as stale.
+- **Uncertain outcomes.** If the room transaction fails after the `started`
+  audit record was written (the transaction thread panicked, or a custody
+  check after the restore refused), the restore may or may not be durable: the
+  caller gets `503 outcome_uncertain`, connected clients are told to resync,
+  and the terminal audit record is `uncertain` (never `failed`), unless a
+  terminal record (for example `restored`) was already written, which then
+  stands alone. A failure before `started` (including a post-check failing
+  after a `denied`, `stale` or `not_found` record) cannot have applied
+  anything: it answers as an ordinary error, and its terminal record is that
+  outcome or `failed`. Re-read the snapshot before retrying, exactly as after
+  a timeout.
 - **Authority.** The caller needs current Editor access, and the service
   principal must currently hold Editor (the owner's `service-access` grant);
-  otherwise the restore fails with `403 permission_denied` after a `started`
-  audit record.
+  otherwise the restore fails with `403 permission_denied` (after a `started`
+  audit record when it would have authored an edit). This also holds when the
+  version equals the current content: without the grant that request is a
+  `403` (`failed`, no `started` record), not `unchanged`.
 - Errors: unknown version or disabled catalog `404 not_found`, unknown room
   `404 not_found`, body that is not exactly `{ "baseRevision": string }` (at
   most 64 KiB) `400 invalid_request`, malformed version ID (Editor) or a
@@ -408,11 +416,18 @@ Every **authenticated** restore attempt on an enabled server is appended to
   by `sync_data`. Complete lines are never modified. On (re)open, an
   unterminated final line left by a crash or failed write (never acknowledged)
   is cut back to the last complete line, however long it is, so the next record
-  starts on its own line. The log is unbounded; hosts rotate or ship it out of
-  band.
+  starts on its own line.
+- **Rotation.** The log is unbounded until the host rotates it with
+  `DocumentServer::rotate_version_audit_log(destination)` (blocking file I/O).
+  Under the append lock it moves the current file to `destination` (same file
+  system; an existing file is never replaced) and syncs the directories; the
+  next record starts a new `version-audit.jsonl`. Every record is complete in
+  exactly one file. Archive, ship or delete rotated files out of band. Do not
+  move the live file by other means while the server runs.
 - In identity-adapter mode a restore attempt by a valid but **revoked**
   identity is recorded as `denied` with code `revoked` and the verified subject
-  as `actor` (no `fromRevision`).
+  as `actor` (no `fromRevision`), at most once per actor per minute (later
+  attempts in that minute get the same `401` and are not recorded).
 - Not recorded: unauthenticated requests (no verified actor), calls while
   restore is disabled, restore paths with an invalid room name or a version ID
   longer than 128 bytes (they cannot address a real room or version), and reads
@@ -596,9 +611,17 @@ names (not audited), denied records without the caller's base, digest-bounded
 revisions, a 70-block version refused all-or-nothing with the service writer
 still usable, and a restore held past the handler deadline by another room
 transaction (`503`, then admitted later, notified to a connected client and
-audited as `started`/`restored`). `src/server/documents/audit.rs` unit-tests
-line framing, 0600 mode, torn-tail sealing on reopen (including tails longer
-than the scan chunk), value bounding and corruption detection.
+audited as `started`/`restored`), and a timed-out restore keeping the only
+operation slot (`503 busy` for other calls) until its transaction ends.
+`src/server/documents/restore_tests.rs` drives restores through the router
+with the transaction failing at a chosen stage (test-only fault injection
+standing in for a post-check): before the closure's work and before or after
+the terminal record, for stale and applied restores, asserting `failed` versus
+`uncertain` responses and the exact audit sequence, plus the unchanged path
+refused without the service principal's Editor grant.
+`src/server/documents/audit.rs` unit-tests line framing, 0600 mode, torn-tail
+sealing on reopen (including tails longer than the scan chunk), value
+bounding, corruption detection and rotation (no overwrite, no lost record).
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
 server behind the OIDC/JWT adapter, with every identity error class, role

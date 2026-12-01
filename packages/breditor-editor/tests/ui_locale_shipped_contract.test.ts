@@ -63,6 +63,12 @@ function stringGaps(english:Readonly<Record<string,string>>,translated:Readonly<
  * are skipped; every remaining two-part `"breditor_rich.*"` / `"breditor_wasm.*"` string literal is a code. Tests
  * and the locale catalogs themselves are not sources.
  */
+/**
+ * Native codes the shipped catalogs deliberately leave out of `refusals`, so the status line shows
+ * `refusalUnknown` with the code: `breditor_rich.boundary` is the SDK's own invariant check (a missing or
+ * malformed native result, a bug), and the visible code is what a bug report needs.
+ */
+const codeVisibleRefusals=["breditor_rich.boundary"];
 function nativeRefusalCodes():string[]{
  // Vitest runs this package from its own directory (see vitest.config.ts).
  const repository=join(process.cwd(),"../.."),codes=new Set<string>();
@@ -181,9 +187,14 @@ describe("shipped UI translations",()=>{
    for(const category of richSpecialCharacterCategories)expect(locale.specialCharacterLabel!("category",category.id,"\u0000")).toBe(ui.specialCharacters!.categories![category.id]);
   });
   it("translates every native refusal code and keeps unknown native codes visible",()=>{
-   const locale=resolveRichUi(ui),codes=nativeRefusalCodes();
+   const locale=resolveRichUi(ui),all=nativeRefusalCodes(),codes=all.filter(code=>!codeVisibleRefusals.includes(code));
    // Exactly the native codes: a missing one fails, and so does an entry for a code Rust no longer returns.
    expect(Object.keys(ui.refusals??{}).sort()).toEqual(codes);
+   for(const code of codeVisibleRefusals){
+    expect(all).toContain(code);
+    const text=locale.describe(Object.assign(Error("the rich editor request was rejected"),{code}),"x");
+    expect(text,code).toBe(locale.text("refusalUnknown",{code}));expect(text,code).toContain(code);
+   }
    const english="the rich editor request was rejected";
    for(const code of codes){
     const text=locale.describe(Object.assign(Error(english),{code}),"x");

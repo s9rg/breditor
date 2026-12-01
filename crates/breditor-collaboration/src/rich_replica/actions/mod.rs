@@ -476,14 +476,6 @@ impl Command {
         }
         Ok(())
     }
-    /// Authoring-only admission of one step against the projection the previous steps left.
-    /// Remote merges never call it, and journal replay passes `authoring: false`.
-    pub(super) fn admit(&self, doc: &LoroDoc, authoring: bool) -> Result<(), Error> {
-        if authoring && let Self::MoveBlock(value) = self {
-            value.admit(doc)?;
-        }
-        Ok(())
-    }
     pub(super) fn apply(
         &self,
         doc: &LoroDoc,
@@ -492,9 +484,13 @@ impl Command {
         stamp: Stamp,
         ordinal: usize,
     ) -> Result<(), Error> {
-        self.apply_lowered(doc, codec, document, stamp, ordinal, Lowering::CURRENT)
+        self.apply_lowered(doc, codec, document, stamp, ordinal, Lowering::CURRENT, false)
     }
-    #[allow(clippy::too_many_lines)] // One exhaustive arm per command keeps lowering auditable.
+    /// Apply one step against the projection the previous steps left. `authoring` adds the
+    /// authoring-only admission (the `move_block` item lead-line rule, checked in the same pass as the
+    /// move's other checks); remote merges never apply commands, and journal replay and suggestion
+    /// evaluation pass `false`.
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)] // One exhaustive arm per command keeps lowering auditable.
     pub(super) fn apply_lowered(
         &self,
         doc: &LoroDoc,
@@ -503,6 +499,7 @@ impl Command {
         stamp: Stamp,
         ordinal: usize,
         lowering: Lowering,
+        authoring: bool,
     ) -> Result<(), Error> {
         match self {
             Self::PasteDocumentClipboardV1(value) => value.apply(doc, codec, document, stamp),
@@ -559,7 +556,7 @@ impl Command {
             Self::ReplaceImage(value) => value.apply(doc, stamp),
             Self::ResizeImage(value) => value.apply(doc, stamp),
             Self::ResizeColumn(value) => value.apply(doc, stamp),
-            Self::MoveBlock(value) => value.apply(doc, stamp, ordinal),
+            Self::MoveBlock(value) => value.apply(doc, stamp, ordinal, authoring),
             Self::DeleteBlock(value) => value.apply(doc, stamp),
             Self::MoveColumn(value) => value.apply(doc, stamp, ordinal),
             Self::DeleteColumn(value) => value.apply(doc, stamp),

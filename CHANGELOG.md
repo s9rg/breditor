@@ -6,6 +6,84 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Fix a lost Up/Down key in the shared (collaborative) editor next to an atom
+  or table when a remote update arrived between the keydown and the check
+  after the native move. The remote re-render restored the old caret and the
+  routed move was dropped as stale. Remote frames are now held until the move
+  settles and applied right after it. The docs now also state that Down into a
+  table lands in its first cell (and Up in its last), whatever the caret's
+  column. See
+  [docs/RICH_FLOW_NAVIGATION.md](docs/RICH_FLOW_NAVIGATION.md).
+
+- Tighten the reference document server's identity adapters
+  (`experiments/relay`, feature `server`): the OIDC/JWT adapter refuses a token
+  whose `jti` or `sid` is not a 1–256-byte string without control characters
+  (it could never be revoked) and a header with any `crit` member, including
+  `crit: null`. `CachedJwksPolicy::with_fetch_timeout` (default 60 s) stops a
+  JWKS fetch that never returns from holding the single refresh slot forever.
+  A revoked identity's restore attempts are audited at most once per actor per
+  minute. The RSA identity test fixtures are documented as test-only. See
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md).
+
+- Fix the standard inline value policy exempting `replaceGeneralRangeText` run
+  literals against the editor's current selection and caret formats instead of
+  the range the command replaces. Its literals are now carried unchanged only
+  when every run of its own `data.selection` already has the value. See
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md).
+
+- **Suggestion menus** (slash commands, mentions and emoji autocomplete) no
+  longer flicker while an async provider loads: the previous query's options
+  stay listed (busy, dimmed and not choosable) until the new results replace
+  them, and the first new option becomes active. Home and End are no longer
+  captured by an open menu; they always move the caret, instead of selecting
+  the first/last option only once loading had finished. See
+  [docs/SLASH_COMMANDS.md](docs/SLASH_COMMANDS.md#async-item-providers).
+
+- Fix the Markdown contents section (`exportMarkdown(json, {contents})`) leaving
+  a whitespace-only heading unlinked: it is kept as raw HTML, which GitHub slugs
+  as one `-` per space (`<h2>   </h2>` → `#---`), so its "Untitled heading"
+  entry now links that id and it counts for de-duplication. See
+  [Markdown contents section](docs/RICH_INTERCHANGE.md#markdown-contents-section).
+
+- Refine the rich V4 inline direction policy (`languageTagDirectionV1` in
+  `@breditor/browser/presentation` and its `@breditor/interchange` copy):
+  `tg-PK`, `tk-AF` and `tk-IR` now render `dir="rtl"` (Arabic script in those
+  regions), and Rohingya (`rhg`) renders `auto` instead of `rtl`, since its
+  Latin orthography is in common use (`rhg-Rohg` stays `rtl`). HTML import now
+  matches `dir` as browsers do: ASCII case-insensitive but not trimmed, so a
+  padded `dir=" rtl "` is an invalid value (reported, never a block direction
+  or a language conflict). The shipped UI catalogs no longer map
+  `breditor_rich.boundary` to the generic refusal: the status line shows
+  `refusalUnknown` with the code, which bug reports need. See
+  [Inline direction](docs/RICH_LANGUAGE_V4.md#inline-direction) and
+  [UI localization](docs/UI_LOCALIZATION.md#native-refusal-messages).
+
+- Fix gaps in the reference document server's version restore
+  (`experiments/relay`, feature `server`): a restore that outlives the
+  handler's deadline now keeps its `concurrentOperations` slot until its
+  transaction ends; restoring content equal to the current document still
+  requires the service principal's Editor grant (`403` instead of
+  `unchanged`); and `uncertain` is now exact: only a transaction failure after
+  the `started` record is `uncertain`, an earlier one is `failed` (or keeps the
+  terminal record already written). New `DocumentServer::rotate_version_audit_log`
+  rotates the restore audit log without losing or splitting records. See
+  [Document server API](docs/DOCUMENT_SERVER_API.md).
+
+- The input-rule matrix now probes receive time on two writers: receiving a
+  peer's marker (literal or converted) must leave the sender's document and
+  create no receiver edit, Undo step or pending format. The browser matrix adds
+  autolink on Enter and `:` emoji menu rows (accept with Enter and Tab, a
+  composed query, a peer's query, and a peer edit while the menu is open). See
+  [Rich input rules](docs/RICH_INPUT_RULES.md#rule-matrix-composition-remote-edits-and-undo).
+
+- Shared `move_block` now reads the projection once and runs its shape checks once per
+  step. Before, an authored step ran them twice, in admission and again in apply. New
+  fixtures written by the pre-rule code pin two compatibility cases: a journal with a move
+  the lead-line rule now refuses still restores, and an old peer's invalid move still
+  merges. `docs/SHARED_BLOCK_DRAG.md` now documents two more behaviors. The planner's
+  `empties_source` and native `item_lead` both refuse emptying an item. Markdown list
+  joining is an authored move that passes the rule.
+
 - Fix editing aids picking the light palette on dark themes whose background
   is reported as `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` or
   `color-mix()` (Tailwind v4, for example): `richColorLuminance` now reads every

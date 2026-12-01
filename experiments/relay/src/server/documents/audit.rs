@@ -171,6 +171,63 @@ impl AuditLog {
         }
         Ok(())
     }
+    /// Move the current log to `destination` (same file system, must not exist) under the append
+    /// lock, so no record is lost or split between files; the next append starts a new log.
+    /// `Ok(false)` when there is no log yet.
+    /// # Errors
+    /// An existing destination, a cross-device destination, or storage failures; the log then
+    /// stays in place and appends continue into it.
+    pub(super) fn rotate(&self, destination: &Path) -> Result<bool> {
+        let mut file = self.file.lock().map_err(|_| Error::NeedsRecovery)?;
+        if !self.path.try_exists()? {
+            return Ok(false);
+        }
+        // A hard link never replaces an existing file; the original name is removed only after
+        // the archive name durably exists.
+        fs::hard_link(&self.path, destination)?;
+        *file = None;
+        fs::remove_file(&self.path)?;
+        for directory in [destination.parent(), self.path.parent()].into_iter().flatten() {
+            let directory =
+                if directory.as_os_str().is_empty() { Path::new(".") } else { directory };
+            fs::File::open(directory)?.sync_all()?;
+        }
+        Ok(true)
+    }
+}
+
+/// A revoked identity records at most one `denied`/`revoked` record per this window.
+const REVOKED_WINDOW_MS: u64 = 60_000;
+/// At most this many revoked actors are tracked at once.
+const MAX_REVOKED_ACTORS: usize = 1024;
+
+/// Bounds the records a verified but revoked holder can append: one per actor per minute. Its
+/// further attempts in that minute are refused exactly the same way but not recorded again. While
+/// more than [`MAX_REVOKED_ACTORS`] distinct revoked actors are within their window, attempts by
+/// actors not yet tracked are not recorded either, so neither the log nor this table grows without
+/// bound under a flood of revoked credentials.
+#[derive(Default)]
+pub(super) struct RevokedDenials {
+    last: Mutex<std::collections::BTreeMap<String, u64>>,
+}
+impl RevokedDenials {
+    /// Whether a revoked attempt by `actor` at `at` should be recorded (and, if so, remember it).
+    pub(super) fn admit(&self, actor: &str, at: u64) -> bool {
+        // A poisoned table is still a valid map of timestamps.
+        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let fresh = |recorded: u64| at.saturating_sub(recorded) >= REVOKED_WINDOW_MS;
+        if last.get(actor).is_some_and(|recorded| !fresh(*recorded)) {
+            return false;
+        }
+        if !last.contains_key(actor) && last.len() >= MAX_REVOKED_ACTORS {
+            last.retain(|_, recorded| !fresh(*recorded));
+            if last.len() >= MAX_REVOKED_ACTORS {
+                return false;
+            }
+        }
+        last.insert(actor.to_owned(), at);
+        true
+    }
 }
 
 /// Parse an audit log's complete lines, skipping an unterminated (torn) final line.
@@ -242,6 +299,51 @@ mod tests {
         fs::write(&path, b"{\"torn")?;
         AuditLog::new(&directory).append(&second)?;
         assert_eq!(read(&fs::read(&path)?)?, vec![second]);
+        let _ = fs::remove_dir_all(&directory);
+        Ok(())
+    }
+    #[test]
+    fn revoked_denials_are_recorded_once_per_actor_per_window() {
+        let denials = RevokedDenials::default();
+        assert!(denials.admit("bob", 1_000));
+        assert!(!denials.admit("bob", 1_000));
+        assert!(!denials.admit("bob", 60_999));
+        assert!(denials.admit("carol", 2_000));
+        assert!(denials.admit("bob", 61_000));
+        // The table is bounded: once full of actors inside their window, new actors are not
+        // recorded; expired entries are pruned to make room.
+        let denials = RevokedDenials::default();
+        for n in 0..MAX_REVOKED_ACTORS {
+            assert!(denials.admit(&format!("a{n}"), 0));
+        }
+        assert!(!denials.admit("late", 59_999));
+        assert!(denials.admit("late", 60_000));
+        assert_eq!(denials.last.lock().map_or(0, |last| last.len()), 1);
+    }
+    #[test]
+    fn rotation_moves_complete_logs_and_never_overwrites() -> Result<()> {
+        let directory = std::env::temp_dir().join(format!(
+            "breditor-version-audit-rotate-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        fs::create_dir(&directory)?;
+        let log = AuditLog::new(&directory);
+        let archive = directory.join("version-audit.1.jsonl");
+        assert!(!log.rotate(&archive)?, "nothing to rotate yet");
+        let first = Record::restore(1, "alice", "notes", "v").outcome("denied", None);
+        let second = Record::restore(2, "bob", "notes", "v").outcome("denied", None);
+        log.append(&first)?;
+        assert!(log.rotate(&archive)?);
+        log.append(&second)?;
+        assert_eq!(read(&fs::read(&archive)?)?, vec![first]);
+        assert_eq!(read(&fs::read(directory.join(FILE))?)?, vec![second.clone()]);
+        // An existing archive is never replaced; the live log stays and keeps appending.
+        assert!(log.rotate(&archive).is_err());
+        log.append(&second)?;
+        assert_eq!(read(&fs::read(directory.join(FILE))?)?.len(), 2);
         let _ = fs::remove_dir_all(&directory);
         Ok(())
     }

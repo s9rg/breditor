@@ -74,16 +74,6 @@ pub struct MoveBlock {
     pub before: Option<String>,
 }
 impl MoveBlock {
-    /// Authoring admission against the current projection, before this step mutates anything.
-    pub(super) fn admit(&self, doc: &LoroDoc) -> Result<(), Error> {
-        if self.before.as_deref() == Some(&self.block) {
-            return Ok(());
-        }
-        let raw = super::super::materialize::envelope(doc)?;
-        self.check(&raw["root"])?;
-        Ok(self.check_item_leads(&raw["root"])?)
-    }
-
     fn check(&self, root: &Value) -> Result<(), MoveBlockError> {
         let node = super::super::creation::find(root, &self.block).ok_or(MoveBlockError::Source)?;
         if let Some(parent) = &self.parent
@@ -127,12 +117,23 @@ impl MoveBlock {
         Ok(())
     }
 
-    pub(super) fn apply(&self, doc: &LoroDoc, stamp: Stamp, ordinal: usize) -> Result<(), Error> {
+    /// Check the step against the projection the previous steps left (once), then move. A writer's
+    /// own step (`authoring`) also gets the item lead-line rule; replay re-executes admitted entries.
+    pub(super) fn apply(
+        &self,
+        doc: &LoroDoc,
+        stamp: Stamp,
+        ordinal: usize,
+        authoring: bool,
+    ) -> Result<(), Error> {
         if self.before.as_deref() == Some(&self.block) {
             return Ok(());
         }
         let raw = super::super::materialize::envelope(doc)?;
         self.check(&raw["root"])?;
+        if authoring {
+            self.check_item_leads(&raw["root"])?;
+        }
         super::super::placement::move_block(
             doc,
             &self.block,

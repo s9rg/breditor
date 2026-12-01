@@ -62,7 +62,8 @@ verifies compact JWS bearer tokens:
    (no padding, canonical) segments.
 2. Header: `alg` must be `RS256` (2048–8192-bit RSA) or `ES256` (P-256) and in
    the configured set; anything else (`none`, `HS*`, `PS*`, `ES384`, …) is
-   `BadSignature`. `kid` is required. `crit` is refused. `jku`, `x5u` and an
+   `BadSignature`. `kid` is required. Any `crit` member is refused, including
+   `crit: null` (`Malformed`). `jku`, `x5u` and an
    embedded `jwk` are never followed or trusted.
 3. Key: looked up by `kid` in the host's key provider (`UnknownKey` if absent).
    The key's type fixes its algorithm (RSA → RS256, EC P-256 → ES256), and a
@@ -77,7 +78,11 @@ verifies compact JWS bearer tokens:
    injected clock (Unix ms).
 6. The configured subject claim (default `sub`; for example `email`) must be a
    string that is a valid principal (`Malformed` otherwise). `jti` and `sid`
-   are carried to revocation; `exp + skew` becomes `expires_at_ms`.
+   are carried to revocation; each, when present, must be a string of 1–256
+   bytes without control characters (`Malformed` otherwise: a numeric, empty
+   or longer value could never match a revocation entry, so such a token is
+   refused rather than admitted unrevocably). `exp + skew` becomes
+   `expires_at_ms`.
 
 `OidcJwtConfiguration::new(issuer, audience)` with `with_subject_claim`,
 `with_display_name_claim`, `with_algorithms`, `with_clock_skew`, or
@@ -120,8 +125,13 @@ The relay never fetches keys over the network. The host supplies them:
   within `max_age + stale_grace`) or, with none, fail fast as `Unavailable`
   rather than wait (an unknown `kid` is also `Unavailable` then, since the
   pending fetch may bring it), so a hung `JwksSource` cannot stall every authentication
-  or exhaust the blocking pool. Bound the fetch with the host's own HTTP
-  timeout. `fetches()` exposes a counter.
+  or exhaust the blocking pool. A fetch still pending after the policy's
+  `with_fetch_timeout` (1 s–1 h, default 60 s, by the injected clock) no longer
+  holds the refresh slot: the next due lookup starts a fresh fetch and the
+  abandoned one's late result is discarded. The abandoned call still occupies
+  its blocking thread until it returns, so bound the fetch with the host's own
+  HTTP timeout as well. A source that panics releases the slot too.
+  `fetches()` exposes a counter.
 
 **Rotation.** Publish the new key next to the old one: the first token naming
 the new `kid` refreshes the cache (subject to the refresh interval). Remove
@@ -204,8 +214,12 @@ accounts; adapter mode is an embedding API.
 **Audit.** The restore audit log records role denials of adapter identities
 with the verified subject as `actor` (`denied`, `permission_denied`), and a
 restore attempt by a valid but revoked identity as `denied` with code
-`revoked` (without its base revision). Other identity refusals have no
-verified actor and are not recorded.
+`revoked` (without its base revision), at most once per actor per minute:
+further attempts in that minute are refused identically but not recorded again,
+and while more than 1024 distinct revoked actors are inside their minute, new
+ones are not recorded either, so revoked credentials cannot grow the log
+without bound. Other identity refusals have no verified actor and are not
+recorded.
 
 ## Dependency
 
@@ -229,6 +243,9 @@ signed with the RSA public key, other algorithms, RS/ES key-type confusion, an
 impostor key under a trusted `kid`, JWKS refusals (private/symmetric members,
 duplicate or missing `kid`, contradicting `alg`, short RSA keys), cached-JWKS
 rotation with bounded refreshes, stale grace and fail-closed unavailability,
+a panicking JWKS source releasing the refresh slot, a never-returning fetch
+abandoned after the fetch timeout (its late result discarded), `crit: null`
+and invalid `jti`/`sid` values refused,
 the static-account classes, and the gate (claimed principal, reserved service
 principal, revocation by `jti`/`sid`/subject, mid-session expiry, a misbehaving
 revocation check failing closed).
@@ -243,7 +260,7 @@ revocation refusing the very next socket message; unsignalled revocation and
 token expiry closing sockets within the recheck interval; key rotation through
 `CachedJwks` (new `kid` accepted, removed `kid` rejected, refresh-bounded
 unknown-`kid` floods). RSA test keys are test-only fixtures in
-`tests/identity_fixtures/`; P-256 keys are generated per run. No test uses the
+`tests/identity_fixtures/` (see its README: never use them outside tests); P-256 keys are generated per run. No test uses the
 network.
 
 ## Not done

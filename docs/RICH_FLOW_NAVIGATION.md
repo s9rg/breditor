@@ -58,7 +58,10 @@ Chromium moved it to offset one before a rule.
   then `navigateFlow` (or enter the table). Until then `selectionchange` is not
   synchronized, and a later key settles the pending check first. An engine
   that first moves Down to the end of the last line (macOS) reaches the atom
-  on the next Down.
+  on the next Down. In the shared editor, remote frames that arrive while a
+  vertical move is pending are held (`holdRemotes`) until it settles, then
+  applied. Otherwise the remote re-render would restore the pre-move caret
+  and the plan would be stale, so the key would be lost.
 - **Status announcement.** A routed key that selects an atom announces it in
   the editor's status region: "Image selected: <alt text>" (or "Image
   selected" for a decorative or unlabelled image), "Horizontal rule selected",
@@ -67,7 +70,13 @@ Chromium moved it to offset one before a rule.
 - **Image captions.** Captions stay reachable by pointer. From a caption,
   native movement leaves the image.
 - **Tables.** A table holds the caret, so arrow keys from adjacent text enter
-  its first cell text (forward) or last cell text (backward). Leaving the first
+  its first cell text (forward) or last cell text (backward). This also holds
+  for Up/Down: Down into a table lands at the start of the first cell and Up
+  at the end of the last cell, whatever the caret's column. Choosing the cell
+  under the caret would mean measuring the caret's horizontal position, and
+  the controller never measures for vertical keys (see above). Native vertical
+  entry is also inconsistent across engines, so the controller does not keep
+  it. Leaving the first
   or last cell text enters an adjacent table, or reaches the stop beyond the
   table through Rust (select the table, then `navigateFlow`). Leaving means
   backward from the first cell or row, forward from the last cell or row, with

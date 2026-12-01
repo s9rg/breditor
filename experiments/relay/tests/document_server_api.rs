@@ -956,6 +956,64 @@ async fn document_write_admission_precedes_body_collection() -> Result {
     Ok(())
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_timed_out_restore_keeps_its_operation_slot_until_its_transaction_ends() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    config["limits"]["deadlineMillis"] = json!(100);
+    let (server, address) = serve(&directory, &accounts, &config).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
+        201
+    );
+    let version = publish_version(&server, "notes", "Initial").await?;
+    let revision = client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1
+        ["revision"]
+        .clone();
+    // Hold the room's serialized transaction so the restore cannot finish within its deadline.
+    let (entered, held) = std::sync::mpsc::channel::<()>();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let blocker = {
+        let server = server.clone();
+        tokio::spawn(async move {
+            server
+                .with_room("notes", move |_| {
+                    let _ = entered.send(());
+                    let _ = released.recv();
+                    Ok(())
+                })
+                .await
+        })
+    };
+    tokio::task::spawn_blocking(move || held.recv()).await??;
+    let restore = format!("/documents/v1/rooms/notes/versions/{version}/restore");
+    let (status, reply) =
+        client.call("POST", &restore, "alice", &json!({"baseRevision":revision})).await?;
+    assert_eq!((status, &reply["code"]), (503, &json!("deadline_exceeded")), "{reply}");
+    // The restore task still owns the only operation slot while it waits for the room.
+    let (status, reply) = client.call("GET", "/documents/v1/rooms", "alice", &Value::Null).await?;
+    assert_eq!((status, &reply["code"]), (503, &json!("busy")), "{reply}");
+    release.send(())?;
+    blocker.await??;
+    let mut status = 0;
+    for _ in 0..200 {
+        status = client.call("GET", "/documents/v1/rooms", "alice", &Value::Null).await?.0;
+        if status == 200 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(status, 200, "the slot is released once the restore task ends");
+    // The restore ran after the caller gave up and wrote its own terminal record.
+    let outcomes: Vec<Value> =
+        audit_records(&directory)?.iter().map(|r| r["outcome"].clone()).collect();
+    assert_eq!(outcomes, [json!("unchanged")]);
+    Ok(())
+}
+
 #[tokio::test]
 async fn document_body_deadline_releases_the_operation_slot() -> Result {
     let directory = Directory::new()?;

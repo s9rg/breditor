@@ -2,6 +2,7 @@ import {describe,it,expect} from "vitest";
 import MarkdownIt from "markdown-it";
 import {createRichInterchange,markdownContentsLimits,type InterchangeOwner,type MarkdownExportOptions} from "../src/index.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits as limits,resolveMarkdownExport} from "../src/markdown_contents.js";
+import {recordFallbackHeadings,type GithubHeadings} from "../src/markdown.js";
 import {contentsLabel,docxContentsLimits,resolveContents} from "../src/docx/contents.js";
 
 /** Parser-unit staging owner (the same shape as the other interchange unit tests). */
@@ -155,11 +156,36 @@ describe("opt-in Markdown contents section",()=>{
     expect(codes(v4)).toEqual({"markdown-feature":1});
   });
 
-  it("lists empty and whitespace-only headings as unlinked text and keeps them out of de-duplication",()=>{
-    const r=md(doc(h(1),h(1,t("   ")),h(2,t("Real"))));
-    expect(section(r.value)).toBe("Table of contents\n\n* Untitled heading\n* Untitled heading\n  * [Real](#real)");
-    // Two headings fall back to HTML, and two entries have no link.
+  it("slugs whitespace-only HTML headings as GitHub does and leaves empty ones unlinked",()=>{
+    // Both fall back to raw HTML. GitHub slugs `<h1>   </h1>` as `---` (one `-` per space; a tab is
+    // dropped like punctuation) and de-duplicates it; an empty `<h1></h1>` has the empty id: unlinked.
+    const r=md(doc(h(1),h(1,t("   ")),h(1,t(" \t  ")),h(2,t("Real"))));
+    expect(r.value.split("\n\n").slice(2,5)).toEqual(['<h1 style="white-space:pre-wrap"></h1>','<h1 style="white-space:pre-wrap">   </h1>','<h1 style="white-space:pre-wrap"> \t  </h1>']);
+    expect(section(r.value)).toBe("Table of contents\n\n* Untitled heading\n* [Untitled heading](#---)\n* [Untitled heading](#----1)\n  * [Real](#real)");
+    // Three headings fall back to HTML, and one entry has no link.
     expect(codes(r)).toEqual({"markdown-feature":4});
+  });
+
+  it("records HTML fallback headings by their rendered text, or as unpredictable when they cannot be matched",()=>{
+    type Block=Parameters<typeof recordFallbackHeadings>[0];
+    const parent=(...children:unknown[])=>el("blockquote",{"block-id":`q${ids++}`},children);
+    const record=(node:unknown,html:string)=>{const out:GithubHeadings=new Map();recordFallbackHeadings(node as Block,html,out);return [...out.values()];};
+    // Matched in order, nested headings included; text content as written (inline markup and whitespace).
+    expect(record(parent(h(2,t("A")),p("x"),parent(h(3,t("  ")))),"<blockquote><h2>A <u>one</u></h2><p>x</p><blockquote><h3>  </h3></blockquote></blockquote>"))
+      .toEqual([{text:"A one",html:true},{text:"  ",html:true}]);
+    // A count mismatch or an unparseable rendering cannot be predicted: every heading of the block is unlinked.
+    expect(record(parent(h(2,t("A")),h(2,t("B"))),"<h2>A</h2>")).toEqual([{text:undefined,html:true},{text:undefined,html:true}]);
+    expect(record(h(2,t("A")),"<h2>A</h2><h2>A</h2>")).toEqual([{text:undefined,html:true}]);
+    expect(record(h(2,t("A")),"<h2>A</h2>\u0000")).toEqual([{text:undefined,html:true}]);
+    // A block without native headings records nothing, whatever its HTML holds.
+    expect(record(p("x"),"<h2>x</h2>")).toEqual([]);
+  });
+
+  it("links a heading kept as HTML in a task item by its text",()=>{
+    const task=el("task-list",{"block-id":"tl"},[el("task-item",{"block-id":"ti",checked:true},[h(2,t("Done"))])]);
+    const r=md(doc(task,h(2,t("Done"))));
+    expect(r.value).toContain('<h2 style="white-space:pre-wrap"><input type="checkbox" disabled checked>Done</h2>');
+    expect(section(r.value)).toBe("Table of contents\n\n* [Done](#done)\n* [Done](#done-1)");
   });
 
   it("lists headings nested in quotes and lists, which GFM also gives ids",()=>{

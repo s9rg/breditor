@@ -923,7 +923,6 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.structural_runtime":refusalText.setup,
  "breditor_rich.table_caption_runtime":refusalText.setup,
  "breditor_rich.text_language_runtime":refusalText.setup,
- "breditor_rich.boundary":refusalText.generic,
  "breditor_rich.placeholder_read":refusalText.generic,
  "breditor_rich.search_disposed":refusalText.searchStale,
  "breditor_rich.writing_tools_source":refusalText.writingTools,

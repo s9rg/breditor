@@ -225,7 +225,7 @@ sample gets the editing policy and the other pages get the strict policy, each w
 nonce for every response. Each test asserts the received header byte for byte. Each test records `securitypolicyviolation` events, console
 errors and page errors from before the first script runs. The tests are:
 
-- **Control.** A stylesheet without a nonce is refused. Where Trusted Types exist, a raw
+- **Control.** A stylesheet without a nonce is refused. Trusted Types must exist, and a raw
   `innerHTML` string throws. The recorded violations match exactly, which shows that the
   zero-violation results below are meaningful.
 - **Local editing.** Typing, HTML paste (including `<script>` and `onerror` payloads),
@@ -247,6 +247,11 @@ errors and page errors from before the first script runs. The tests are:
   the editor's copy path (HTML and Markdown). It saves the HTML as a `blob:` download and
   checks that it contains the formatting and none of the payload. All of this raises zero
   violations, console errors and page errors.
+- **Hidden paste.** On the editing sample, a paste whose content is all hidden
+  (`<style>body{display:none}</style><p>Hidden</p>`, then `<p hidden>Gone</p>`) changes
+  nothing, does not fall back to its `text/plain`, and shows "Clipboard html had nothing to
+  insert: all of its content is hidden or removed" in the status line and through `onError`,
+  with zero violations.
 - **Literal target.** Without the style nonce, editing still works, and the only violations
   are the editor's `<style>` elements (`style-src-elem`).
 - **Shared editing.** Two shared replicas joined by an in-page frame relay type, converge and
@@ -254,12 +259,12 @@ errors and page errors from before the first script runs. The tests are:
 - **Style attributes.** Under the strict policy, text color yields only `style-src-attr`
   violations. Under the documented relaxation, it applies with zero violations.
 
-Browser coverage: the gate requires Chromium to enforce Trusted Types. With the locked
-Playwright 1.62.1 browsers, the control test also found Trusted Types enforced in Firefox
-and WebKit, so all 24 cases ran with both CSP and Trusted Types. An older engine without
-Trusted Types ignores those two directives, and the gate then checks only the CSP part. The
-control test annotates which case applied. This is evidence from the bundled engines, not
-native Safari or released Firefox channels.
+Browser coverage: the gate requires all three locked Playwright 1.62.1 engines (Chromium,
+Firefox and WebKit) to enforce Trusted Types, so all 27 cases run with both CSP and Trusted
+Types. A browser upgrade whose engine lacks Trusted Types fails both control tests instead
+of silently checking only the CSP part. An older browser without Trusted Types ignores
+`require-trusted-types-for` and `trusted-types` and still enforces the rest of the policy.
+This is evidence from the bundled engines, not native Safari or released Firefox channels.
 
 Not covered: a network WebSocket relay (it needs the native relay build; its only extra
 requirement is `connect-src`), the React entry, development servers, browser extensions that

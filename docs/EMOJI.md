@@ -107,8 +107,8 @@ view and the caret lands after the whole sequence.
 The menu reuses the typed-trigger session of slash commands and mentions
 ([SLASH_COMMANDS.md](SLASH_COMMANDS.md)): an accessible listbox outside the
 editing surface that never takes focus (`aria-controls`, `aria-expanded`,
-`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Home/End, Enter or Tab to
-choose, Escape to dismiss, a polite status line, catalog `dir`/`lang`, and
+`aria-activedescendant` on the surface), ArrowUp/ArrowDown, Enter or Tab to
+choose (Home/End keep moving the caret), Escape to dismiss, a polite status line, catalog `dir`/`lang`, and
 AbortSignal-cancelled providers with monotonic request tokens whose stale results
 are discarded.
 
@@ -202,7 +202,10 @@ A separate block (`ui_locale_emoji.ts`, translated in all shipped catalogs):
   check that a composed `:smile:` or a composed closing `:` stays literal,
   locally and on two shared writers. They also check that a peer's `:smile:`
   never converts at the receiver, and that one Undo restores the literal
-  shortcode.
+  shortcode. Their menu rows check that a composed `:smi` never opens the menu,
+  that Enter and Tab accept with one Undo back to `:smi`, that a peer's `:smi`
+  never opens the receiver's menu, and the remote race: a peer edit in another
+  block keeps the open menu, one before the trigger closes it.
 - Not yet run: an OS input method or dead-key input, screen readers and native
   emoji panels. The OS emoji picker inserts through ordinary input and is
   unaffected.
