@@ -3,13 +3,14 @@ import {mkdirSync,mkdtempSync,realpathSync} from "node:fs";
 import {resolve,relative} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
-import {fileEvidence,sourceEvidence,saveEvidence,retainStageArtifact} from "./candidate-release/evidence.mjs";
+import {fileEvidence,nativeExecutableEvidence,sourceEvidence,saveEvidence,retainStageArtifact} from "./candidate-release/evidence.mjs";
 import {candidateShardPlan,candidateShardIds,candidateShardSelectionIds} from "./candidate-release/shards.mjs";
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {retainCandidateActivationEvidence} from "./candidate-release/activation-evidence.mjs";
 import {sharedRuntimeForActivation} from "./candidate-release/shared-runtime-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
 import {verifyNativeSuggestionBuild} from "./candidate-release/native-suggestion-build-evidence.mjs";
+import {retainSelectedDeliveryHost,selectedDeliveryHostConsumers,selectedDeliveryHostReceipt,selectedDeliveryHostStage,verifySelectedDeliveryHost} from "./candidate-release/metadata-reconciliation-hosts.mjs";
 import {verifyRichBrowserStage} from "./candidate-release/rich-browser-report.mjs";
 import {verifyDefaultReleaseBrowserStage} from "./candidate-release/default-release-browser-evidence.mjs";
 import {verifyInstalledEditorBrowserStage} from "./candidate-release/installed-editor-browser-report.mjs";
@@ -31,6 +32,7 @@ export async function runCandidateChecks(plan,{root=repository,signal,report=con
   const activation=activationEvidence&&retainCandidateActivationEvidence(root,directory,plan,activationEvidence);
   if(activation)result.activationQualification=activation.qualification;
   saveEvidence(manifest,result);
+  let selectedDeliveryHostSha256;
   for(const [index,check] of plan.checks.entries()){
    checkSource();if(signal?.aborted){result.status="interrupted";break;}
    const logPath=resolve(directory,`${String(index+1).padStart(2,"0")}-${check.id}.log`),entry={id:check.id,status:"running",startedAt:new Date().toISOString(),command:check.command,args:check.args,env:check.env,logPath};result.stages.push(entry);saveEvidence(manifest,result);report(`verify-candidate: [${index+1}/${plan.checks.length}] ${check.id}`);
@@ -39,6 +41,13 @@ export async function runCandidateChecks(plan,{root=repository,signal,report=con
    else{
     let execution=check;
     const {nativeFixture,sharedRuntime}=candidateStageReceipts(check);
+    const usesSelectedDeliveryHost=selectedDeliveryHostConsumers.includes(check.id);
+    if(usesSelectedDeliveryHost){
+     if(!selectedDeliveryHostSha256)throw Error("Missing preceding selected delivery host build");
+     const receipt=verifySelectedDeliveryHost(root,source);
+     if(receipt.sha256!==selectedDeliveryHostSha256)throw Error("Selected delivery host receipt differs from the preceding build");
+     entry.selectedDeliveryHostBuildReceiptSha256=receipt.sha256;
+    }
     const runtime=sharedRuntime?sharedRuntimeForActivation(root,source):undefined;
     if(runtime){
      if(nativeFixture)entry.nativeHostBuildReceiptSha256=verifyNativeSuggestionBuild(root,source).sha256;
@@ -56,7 +65,14 @@ export async function runCandidateChecks(plan,{root=repository,signal,report=con
      if(nativeFixture&&verifyNativeSuggestionBuild(root,source).sha256!==entry.nativeHostBuildReceiptSha256)throw Error("Native host build receipt changed during qualification");
     }
     if(entry.status==="passed"){
-     entry.artifacts=check.artifacts.map(artifact=>{const evidence=fileEvidence(root,artifact.path);if(artifact.fresh&&evidence.modifiedAtMs<Date.parse(entry.startedAt))throw Error(`Stale stage report: ${artifact.path}`);return artifact.retain===true?retainStageArtifact(root,directory,check.id,evidence):evidence;});
+     if(usesSelectedDeliveryHost&&verifySelectedDeliveryHost(root,source).sha256!==selectedDeliveryHostSha256)throw Error("Selected delivery host receipt changed during qualification");
+     if(check.id===selectedDeliveryHostStage)retainSelectedDeliveryHost(root,source);
+     entry.artifacts=check.artifacts.map(artifact=>{
+      const evidence=(artifact.nativeExecutable?nativeExecutableEvidence:fileEvidence)(root,artifact.path);
+      if(artifact.fresh&&evidence.modifiedAtMs<Date.parse(entry.startedAt))throw Error(`Stale stage report: ${artifact.path}`);
+      return artifact.retain===true?retainStageArtifact(root,directory,check.id,evidence):evidence;
+     });
+     if(check.id===selectedDeliveryHostStage)selectedDeliveryHostSha256=entry.artifacts.find(artifact=>artifact.path===selectedDeliveryHostReceipt).sha256;
      verifyRichBrowserStage(root,directory,entry);
      verifyDefaultReleaseBrowserStage(root,directory,entry);
      verifyInstalledEditorBrowserStage(root,directory,entry,result.stages.slice(0,index));

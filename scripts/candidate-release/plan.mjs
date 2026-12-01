@@ -17,7 +17,7 @@ import {installedInputBundle} from "./installed-input-bundle.mjs";
 import {candidateRuntimeSizeReport} from "../measure-candidate-runtime-size.mjs";
 import {nativeColdCaseIds,nativeColdReport,nativeColdSelection} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection} from "../reconciled-packet-recovery-plan.mjs";
-import {metadataReconciliationHostReceipt} from "./metadata-reconciliation-hosts.mjs";
+import {metadataReconciliationHostReceipt,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./metadata-reconciliation-hosts.mjs";
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
 import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
@@ -498,7 +498,13 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('delivery-path-control-public-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-generation-delivery-path-control.ts']),
   stage('delivery-control-sdk-contracts',node,['--test','scripts/generation-delivery-control.test.mjs']),
   stage('delivery-control-public-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-generation-delivery-recovery-control.ts']),
-  relayCargo('selected-delivery-native-host',['build','--example','selected_delivery_functional','--features','server','--locked','--offline','--release'],[executablePath('selected_delivery_functional')]),
+  relayCargo(selectedDeliveryHostStage,['build','--example','selected_delivery_functional','--features','server','--locked','--offline','--release'],[
+   {path:executablePath('selected_delivery_functional'),nativeExecutable:true},
+   {path:selectedDeliveryHostReceipt,fresh:true,retain:true},
+  ]),
+  relayCargo('metadata-reconciliation-root-host',['build','--features','server','--locked','--offline','--release','--example','generation_complete_control_functional'],[
+   {path:executablePath('generation_complete_control_functional'),nativeExecutable:true},
+  ]),
   stage('selected-delivery-sdk',node,['--test','scripts/selected-delivery-native-host.test.mjs'],{},[],1800000),
   script('installed-selected-delivery','check-selected-delivery-installed.mjs',[],[{path:'target/selected-delivery-installed-consumer.json',fresh:true}],3600000),
   stage('delivery-journal-resume-plan-contracts',node,['--test','scripts/delivery-journal-resume-candidate-plan.test.mjs']),
@@ -602,7 +608,6 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('metadata-server-bytes-component-contracts',node,['--test','scripts/recovery-server-bytes-contracts.test.mjs']),
   stage('metadata-server-bytes-native',node,['--test','scripts/metadata-recovery-bytes-same-server-native.test.mjs','scripts/metadata-recovery-bytes-advanced-server-native.test.mjs'],{},[],3600000),
   script('installed-metadata-server-bytes','check-metadata-server-bytes-installed.mjs',[],[{path:metadataRecoveryArtifacts.serverBytes,fresh:true}],7800000),
-  relayCargo('metadata-reconciliation-root-host',['build','--features','server','--locked','--offline','--release','--example','generation_complete_control_functional'],[executablePath('generation_complete_control_functional')]),
   withSharedRuntime(script('continued-room-provider','check-continued-room-provider.mjs',[executable('generation_complete_control_functional'),'both'],[{path:'target/qualified-continued-room-provider-both.json',fresh:true}])),
   script('server-metadata-native-host','build-server-metadata-native.mjs',[],[{path:'target/server-metadata-native-build.json',fresh:true},{path:'target/server-metadata-native/release/examples/selected_suggestion_delivery_functional'},{path:'target/server-metadata-native/release/examples/complete_cohort_control_functional'}],1800000),
   stage('server-metadata-sdk-plan-contracts',node,['--test','scripts/server-metadata-candidate-plan.test.mjs','scripts/build-artifact-bytes.test.mjs']),

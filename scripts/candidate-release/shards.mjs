@@ -97,7 +97,7 @@ const boundaries = [
  ["local-metadata-materialization", "installed-local-metadata-materialization", localRecoveryBuilds],
  ["recoverable-metadata", "installed-recoverable-metadata", localRecoveryBuilds],
  ["metadata-server-bytes", "installed-metadata-server-bytes", localRecoveryBuilds],
- ["server-metadata", "installed-server-metadata"],
+ ["server-metadata", "installed-server-metadata", ["metadata-reconciliation-root-host"]],
  ["server-native-dependencies", "installed-server-native-dependencies", ["server-metadata-native-host"]],
  ["local-metadata-receipt-containment", "installed-local-metadata-receipt-containment", ["server-metadata-native-host"]],
  ["local-metadata-packet-recovery", "installed-local-metadata-packet-recovery", ["server-metadata-native-host"]],

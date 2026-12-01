@@ -17,6 +17,11 @@ export const installedEditorBrowserFormat="breditor/installed-editor-browser";
 export const installedEditorBrowserFormatVersion=2;
 const projects=Object.freeze(["chromium","firefox","webkit"]);
 const network="shared-structural-network.spec.mjs";
+const standaloneSpecs=new Set([
+ "atom-edit.spec.mjs","code-exit.spec.mjs","flow-navigation.spec.mjs","general-range.spec.mjs",
+ "selection-formatting.spec.mjs","shared-crash-profiles.spec.mjs","shared-lifecycle.spec.mjs",
+ "shared-structural-v2.spec.mjs",
+]);
 const marker="scripts/candidate-release/installed-editor-browser-report.mjs";
 
 export const usesInstalledEditorBrowserEvidence=root=>existsSync(resolve(root,marker));
@@ -26,7 +31,7 @@ export function editorBrowserRuns(discovered){
  if(!Array.isArray(discovered)||!discovered.length||discovered.some(name=>typeof name!=="string"||!/^[a-z0-9-]+\.spec\.mjs$/.test(name))||new Set(discovered).size!==discovered.length)throw Error("Invalid installed SDK browser inventory");
  if(!discovered.includes(network)||discovered.length<2)throw Error("Missing installed SDK editing/network coverage");
  // Keep the original per-case and global deadlines while bounding each process.
- const standalone=discovered.filter(name=>name.startsWith("shared-typing-")||name==="code-exit.spec.mjs"||name==="flow-navigation.spec.mjs"||name==="atom-edit.spec.mjs"||name==="selection-formatting.spec.mjs"||name==="general-range.spec.mjs"||name.startsWith("layout-")).sort();
+ const standalone=discovered.filter(name=>standaloneSpecs.has(name)||name.startsWith("shared-typing-")||name.startsWith("layout-")).sort();
  const editing=discovered.filter(name=>name!==network&&!standalone.includes(name)).sort(),runs=[];
  for(let start=0;start<editing.length;start+=4)runs.push(editing.slice(start,start+4));
  return [...runs,...standalone.map(name=>[name]),[network]];

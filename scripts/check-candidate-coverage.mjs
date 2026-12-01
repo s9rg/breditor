@@ -20,6 +20,7 @@ import {
  sharedRuntimeBuildFormat,sharedRuntimeBuildReport,sharedRuntimeReceiptVariable,
 } from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
 import {nativeSuggestionBuildReport} from "./candidate-release/native-suggestion-build-evidence.mjs";
+import {selectedDeliveryHostConsumers,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./candidate-release/metadata-reconciliation-hosts.mjs";
 
 function requireRetainedBytes(directory,path,record) {
  const retained=fileEvidence(directory,path);
@@ -64,7 +65,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
   assert.deepEqual(receipt.shard,plan.shard);
   assert.deepEqual(receipt.stages.map(stage=>stage.id),plan.checks.map(check=>check.id),
    `Stage sequence differs from the candidate plan in ${input}`);
-  let sharedRuntimeSha256,nativeHostBuildSha256,recordedCheckout;
+  let sharedRuntimeSha256,nativeHostBuildSha256,selectedDeliveryHostSha256,recordedCheckout;
   for(const [index,check] of plan.checks.entries()){
    const stage=receipt.stages[index], log=`${String(index+1).padStart(2,"0")}-${check.id}.log`;
    assert.equal(stage.status,"passed",`Stage did not pass in ${input}: ${check.id}`);
@@ -104,6 +105,15 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    if(nativeFixture){
     assert.ok(nativeHostBuildSha256,`No preceding Native host build receipt for ${check.id}`);
     assert.equal(stage.nativeHostBuildReceiptSha256,nativeHostBuildSha256,`Native host build receipt differs for ${check.id}`);
+   }
+   if(check.id===selectedDeliveryHostStage){
+    const producer=stage.artifacts.find(artifact=>artifact.path===selectedDeliveryHostReceipt);
+    assert.ok(producer?.bytes>0,"Missing selected delivery host build receipt digest");
+    selectedDeliveryHostSha256=producer.sha256;
+   }
+   if(selectedDeliveryHostConsumers.includes(check.id)){
+    assert.ok(selectedDeliveryHostSha256,`No preceding selected delivery host build receipt for ${check.id}`);
+    assert.equal(stage.selectedDeliveryHostBuildReceiptSha256,selectedDeliveryHostSha256,`Selected delivery host build receipt differs for ${check.id}`);
    }
    covered.add(check.id);
   }

@@ -841,6 +841,9 @@ test("candidate shards partition the full plan through the readiness inventory",
  assert.ok(deliveryHosts.args.includes("review_functional"));
  assert.ok(deliveryHosts.args.includes("segmented_relay_functional"));
  assert.ok(delivery.checks.indexOf(deliveryHosts)<workContracts);
+ const completeControls=delivery.checks.findIndex(check=>check.id==="metadata-reconciliation-root-host");
+ const retainedOwner=delivery.checks.findIndex(check=>check.id==="retained-delivery-owner");
+ assert.ok(completeControls>=0&&completeControls<retainedOwner,"Retained delivery owners require the complete generation control host");
  const metadata=candidateShardPlan(full,"metadata-handover");
  assert.deepEqual(metadata.shard.prerequisites.slice(-4),[
   "editor-build","segmented-relay-native-host","segmented-retained-native-host","selected-delivery-native-host",

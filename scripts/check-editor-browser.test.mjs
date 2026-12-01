@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
+import {fileURLToPath} from "node:url";
 import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
@@ -103,6 +104,11 @@ test("an ambiguous or incomplete SDK matrix inventory rejects instead of hiding 
 test("shared typing matrices keep their own process budget without dropping other editing coverage",()=>{
  const names=["shared-typing-history.spec.mjs","shared-typing-boundaries.spec.mjs","a.spec.mjs","b.spec.mjs","shared-structural-network.spec.mjs"];
  assert.deepEqual(editorBrowserRuns(names),[["a.spec.mjs","b.spec.mjs"],["shared-typing-boundaries.spec.mjs"],["shared-typing-history.spec.mjs"],["shared-structural-network.spec.mjs"]]);
+});
+test("shared recovery and structural editing each receive the full three-engine process budget",()=>{
+ const files=["shared-crash-profiles.spec.mjs","shared-lifecycle.spec.mjs","shared-structural-v2.spec.mjs"];
+ const batches=installedEditorBrowserBatches(fileURLToPath(new URL("../",import.meta.url)));
+ for(const file of files)assert.deepEqual(batches.find(batch=>batch.files.includes(file)),{files:[file],projects:browserProjects});
 });
 test("code-exit exact-replay checks use a dedicated complete three-engine process",()=>{
  const names=["code-exit.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"];
