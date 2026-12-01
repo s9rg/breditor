@@ -577,7 +577,7 @@ Identity-provider integration is limited to the reference OIDC/JWT adapter
 with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
 lists its gaps). No version publication or catalog
 enabling over this API (versions are published through the native catalog
-lane), a restore preview/diff endpoint, an audit-log read endpoint or
-rotation, bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
+lane), a restore preview/diff endpoint, an audit-log read or rotation
+endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.
