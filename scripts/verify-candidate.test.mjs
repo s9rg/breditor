@@ -834,6 +834,13 @@ test("candidate shards partition the full plan through the readiness inventory",
   covered.push(...selected.shard.stages);
  }
  assert.deepEqual(covered,full.checks.slice(0,end+1).map(check=>check.id));
+ const delivery=candidateShardPlan(full,"selected-delivery");
+ const deliveryHosts=delivery.checks.find(check=>check.id==="segmented-relay-native-host");
+ const workContracts=delivery.checks.findIndex(check=>check.id==="retained-delivery-work-contracts");
+ assert.ok(deliveryHosts,"The selected-delivery shard must build its retained delivery hosts");
+ assert.ok(deliveryHosts.args.includes("review_functional"));
+ assert.ok(deliveryHosts.args.includes("segmented_relay_functional"));
+ assert.ok(delivery.checks.indexOf(deliveryHosts)<workContracts);
  const metadata=candidateShardPlan(full,"metadata-handover");
  assert.deepEqual(metadata.shard.prerequisites.slice(-4),[
   "editor-build","segmented-relay-native-host","segmented-retained-native-host","selected-delivery-native-host",

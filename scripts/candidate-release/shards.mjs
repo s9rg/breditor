@@ -78,7 +78,7 @@ const boundaries = [
  ["physical-operation-custody", "installed-relay-quiescence", [
   "editor-build", "segmented-relay-native-host", "native-room-participant-inventory", "native-server-generation-inventory",
  ]],
- ["selected-delivery", "installed-local-review-restore", ["editor-build", "segmented-retained-native-host"]],
+ ["selected-delivery", "installed-local-review-restore", ["editor-build", ...segmentedHistoryBuilds]],
  ["metadata-handover", "handover-native-activation-native", [
   "editor-build", "segmented-relay-native-host", "segmented-retained-native-host", "selected-delivery-native-host",
  ]],
