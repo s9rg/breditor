@@ -1,4 +1,4 @@
-import {test,expect} from "@playwright/test";
+import {chromium,firefox,webkit,test,expect} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {cpus,release,totalmem} from "node:os";
@@ -7,6 +7,7 @@ import {relayRasterWorkload} from "./relay-raster-workload.mjs";
 let relay,bootstrap,other;
 const expiredRasterTest="restores an offline image after relay retention with one exact re-upload";
 const fourPeerTest="four independent browser peers retain offline edits and selective history across relay restart";
+const mixedFourPeerTest="four peers across Chromium, Firefox and WebKit retain offline edits and selective history across relay restart";
 const fourPeerAccounts=["alice","bob","charlie","diana"];
 const socketSource=readFileSync(new URL("../shared-browser/socket-fixture.mjs",import.meta.url),"utf8");
 async function route(page){await page.route("**/relay-bootstrap.json",r=>r.fulfill({status:200,contentType:"application/json",body:JSON.stringify(bootstrap)}));}
@@ -35,7 +36,7 @@ async function typeHistoryUnits(page,text,delay=0){
 test.beforeEach(async({page},testInfo)=>{
  await page.goto("/shared-structural.html");await expect(page.locator("#ready")).toHaveText("Ready");
  const input=await page.evaluate(()=>({configuration:JSON.stringify(window.sharedV2.configuration),input:window.sharedV2.documentJson,origin:location.origin,richLanguage:2,standardInline:true}));
- const principals=testInfo.title===fourPeerTest?fourPeerAccounts:["alice","bob"];
+ const principals=[fourPeerTest,mixedFourPeerTest].includes(testInfo.title)?fourPeerAccounts:["alice","bob"];
  relay=await createRelay({...input,assetRetention:testInfo.title===expiredRasterTest,additionalPrincipals:principals.slice(2)});
  await page.addScriptTag({type:"module",content:socketSource});await page.waitForFunction(()=>window.relaySocketFixture);
  await page.evaluate(async({url,tokens,principals})=>{const admin=await window.relaySocketFixture.connect(url,"owner",tokens.owner);try{for(const principal of principals){const r=await admin.request({kind:"grant",principal,role:"editor"});if(r.kind!=="granted")throw Error(`Provisioning failed for ${principal}`);}}finally{await admin.close();}},{url:relay.url,tokens:relay.tokens,principals});
@@ -231,15 +232,32 @@ test("V2 network independent contexts exchange task completion code text assets 
  await page.evaluate(()=>window.sharedV2Network.close());await peer.evaluate(()=>window.sharedV2Network.close());await page.reload();await peer.reload();await ready(page);await ready(peer);await expect(peer.locator('#b [data-task-check="task-b"]')).toBeChecked();expect(await page.evaluate(()=>window.sharedV2Network.peers.a.session.recovered)).toBe(true);expect(await peer.evaluate(()=>window.sharedV2Network.peers.b.session.recovered)).toBe(true);
 });
 
-test(fourPeerTest, async ({page,browser,browserName,request},testInfo) => {
+test(fourPeerTest, ({page,browser,browserName,request},testInfo) =>
+ qualifyFourPeerRecovery(page,[browser,browser,browser,browser],browserName,request,testInfo)
+);
+
+test(mixedFourPeerTest, async ({page,browser,browserName,request},testInfo) => {
+ const additional=[];
+ try {
+  for(const engine of [chromium,firefox,webkit]){
+   if(engine.name()!==browserName)additional.push(await engine.launch());
+  }
+  // The project engine owns the offline journal. The connected peers include both other engines.
+  await qualifyFourPeerRecovery(page,[browser,...additional,browser],browserName,request,testInfo);
+ } finally {
+  await Promise.all(additional.map(clientBrowser=>clientBrowser.close()));
+ }
+});
+
+async function qualifyFourPeerRecovery(page,peerBrowsers,browserName,request,testInfo) {
  const contexts=[];
  const {bytes:image,metadata:imageMetadata}=relayRasterWorkload();
  expect(imageMetadata.encodedBytes).toBeGreaterThan(9*1024*1024);
  expect(imageMetadata.encodedBytes).toBeLessThanOrEqual(10*1024*1024);
  try {
   const pages=[page];
-  for(let index=1;index<fourPeerAccounts.length;index++){
-   const context=await browser.newContext();
+  for(const clientBrowser of peerBrowsers.slice(1)){
+   const context=await clientBrowser.newContext();
    contexts.push(context);
    const client=await context.newPage();
    await route(client);
@@ -387,19 +405,22 @@ test(fourPeerTest, async ({page,browser,browserName,request},testInfo) => {
   await Promise.all(pages.map(client=>client.evaluate(()=>window.sharedV2Network.close())));
 
   const sample={
-   format:"breditor/installed-relay-four-peer-latency",formatVersion:2,browser:browserName,browserVersion:browser.version(),
+   format:"breditor/installed-relay-four-peer-latency",formatVersion:2,browser:browserName,browserVersion:peerBrowsers[0].version(),
    platform:process.platform,arch:process.arch,round:testInfo.repeatEachIndex+1,peers:pages.length,
    host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release()},
    raster:imageMetadata,offlineRasterCommitMs:offline.rasterCommitMs,initialConvergenceMs,offlineReplayMs,relayRestartMs,
    exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
   };
+  if(testInfo.title===mixedFourPeerTest)sample.peerEngines=peerBrowsers.map((clientBrowser,index)=>({
+   principal:fourPeerAccounts[index],engine:clientBrowser.browserType().name(),browserVersion:clientBrowser.version(),
+  }));
   const measurement=JSON.stringify(sample);
   console.log(measurement);
   await testInfo.attach("four-peer-relay-latency",{body:measurement,contentType:"application/json"});
  } finally {
   await Promise.all(contexts.map(context=>context.close()));
  }
-});
+}
 
 async function offlineRasterArchiveDigest(page){
  return page.evaluate(async()=>{
