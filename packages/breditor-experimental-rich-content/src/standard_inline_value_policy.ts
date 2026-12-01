@@ -307,12 +307,13 @@ export function admitStandardInlineFormats(policy:StandardInlineValuePolicyV1,fo
 }
 /**
  * Admit every standard literal of a native clipboard fragment (any `{kind:"text",formats:[...]}` run at any
- * depth). Adjusted values are rewritten, rejected formats dropped; both are reported. Other content is unchanged.
- * The result is always re-serialized from the parsed value that was admitted, so a fragment with duplicate keys
- * (or anything else a different JSON parser could read differently) reaches the core exactly as inspected.
+ * depth). Adjusted values are rewritten, rejected formats dropped; both are reported. Other content is unchanged,
+ * and an untouched fragment is returned byte-identical: re-serializing would move integer-like keys ahead of the
+ * others, which the core's sorted-key decoder refuses. Input the core could read differently from `JSON.parse`
+ * (duplicate keys) is refused by that same strict decoder, so it never applies unadmitted.
  */
 export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,clipboardJson:string):{readonly clipboardJson:string;readonly notices:readonly StandardInlineValueNotice[]}{
- const notices=new Notices();
+ const notices=new Notices();let changed=false;
  const walk=(value:unknown,depth:number):unknown=>{
   if(!value||typeof value!=="object")return value;
   if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
@@ -322,21 +323,23 @@ export function admitStandardInlineClipboard(policy:StandardInlineValuePolicyV1,
    if(key==="formats"&&source["kind"]==="text"&&Array.isArray(v)){
     const admitted=admitStandardInlineFormats(policy,v as FormatLiteral[]);
     for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);
-    out[key]=admitted.formats;
-   }else out[key]=walk(v,depth+1);
+    if(admitted.notices.length)changed=true;define(out,key,admitted.formats);
+   }else define(out,key,walk(v,depth+1));
   }
   return out;
  };
  const result=walk(JSON.parse(clipboardJson) as unknown,0);
- return {clipboardJson:JSON.stringify(result),notices:notices.list()};
+ return {clipboardJson:changed?JSON.stringify(result):clipboardJson,notices:notices.list()};
 }
 /**
  * Commands that write content at an explicit position (new blocks, a replacement block, an image caption) rather
  * than formatting the current selection or caret. Their literals are never exempt: what the caret or selection
  * already carries says nothing about the place they write to.
  */
-const positionalCommandKinds:ReadonlySet<string>=new Set(["insertBlocks","replaceBlocks","setImageCaption","deleteHorizontalRule","deleteTable","deleteImage"]);
+const positionalCommandKinds:ReadonlySet<string>=new Set(["insertBlocks","replaceBlocks","setImageCaption","insertTable","insertTableRow","insertTableColumn","insertImage","deleteHorizontalRule","deleteTable","deleteImage"]);
 const noExemption:StandardInlineValueTargets=Object.freeze([]);
+/** An own data property even for `__proto__`, which plain assignment would turn into a prototype change. */
+const define=(target:Record<string,unknown>,key:string,value:unknown):void=>{Object.defineProperty(target,key,{value,enumerable:true,writable:true,configurable:true});};
 /** Target ranges of one change (`null`: the change acts on the current selection or caret). */
 export type StandardInlineValueTargets=readonly Readonly<{block:string;start:string;end:string}>[]|null;
 /** Whether a `kind:value` key is already carried by every range a change acts on (then it is not re-admitted). */
@@ -348,7 +351,8 @@ export type StandardInlineValueCarried=(key:string,targets:StandardInlineValueTa
  * format name. A literal the policy would adjust or refuse is still carried unchanged when `existing` says every
  * range its own change acts on already has it: its nearest enclosing `targets` (per command and per
  * `commandGroup` step), or the selection/caret when there are none. Positional commands (`insertBlocks`,
- * `replaceBlocks`, `setImageCaption` and the block deletions that carry a replacement) have no exemption. An adjusted value is rewritten and reported;
+ * `replaceBlocks`, `setImageCaption`, `insertTable`, `insertTableRow`, `insertTableColumn`, `insertImage` and the
+ * block deletions that carry a replacement) have no exemption. An adjusted value is rewritten and reported;
  * a refused one throws `StandardInlineValueRejectedError` and nothing is applied. Removals (`kind:"remove"`)
  * carry placeholder literals and are never inspected.
  */
@@ -375,11 +379,11 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
   const scope=Array.isArray(source["targets"])?rangesOf(source["targets"]):typeof source["kind"]==="string"&&positionalCommandKinds.has(source["kind"])?noExemption:targets;
   const out:Record<string,unknown>={};
   for(const [key,v] of Object.entries(source)){
-   if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{out[key]=v;continue;}out[key]=Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[],scope)):v;}
-   else if(key==="formats"&&source["kind"]==="setPendingFormats"&&Array.isArray(v))out[key]=admitAll(v as FormatLiteral[],scope);
+   if(key==="formatsJson"&&typeof v==="string"){let parsed:unknown;try{parsed=JSON.parse(v);}catch{define(out,key,v);continue;}define(out,key,Array.isArray(parsed)?JSON.stringify(admitAll(parsed as FormatLiteral[],scope)):v);}
+   else if(key==="formats"&&source["kind"]==="setPendingFormats"&&Array.isArray(v))define(out,key,admitAll(v as FormatLiteral[],scope));
    // Native clipboard payloads carried by paste commands are admitted like a paste: adjusted or dropped.
-   else if(key==="clipboardJson"&&typeof v==="string"){let admitted;try{admitted=admitStandardInlineClipboard(policy,v);}catch(error){if(error instanceof StandardInlineValueError)throw error;out[key]=v;continue;}for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);out[key]=admitted.clipboardJson;}
-   else out[key]=walk(v,depth+1,scope);
+   else if(key==="clipboardJson"&&typeof v==="string"){let admitted;try{admitted=admitStandardInlineClipboard(policy,v);}catch(error){if(error instanceof StandardInlineValueError)throw error;define(out,key,v);continue;}for(const n of admitted.notices)notices.add(n.kind,n.value,n.admitted,n.count);define(out,key,admitted.clipboardJson);}
+   else define(out,key,walk(v,depth+1,scope));
   }
   return out;
  };

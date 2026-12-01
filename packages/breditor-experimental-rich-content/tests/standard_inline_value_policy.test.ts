@@ -92,6 +92,12 @@ describe("policy-derived CSS and format admission",()=>{
    {kind:"replaceBlocks",data:{first:"a",last:"b",blocks:[draft as never]}},
    {kind:"setImageCaption",data:{image:"i",caption:{block:"c",text:"x",formatsJson:yellow}}},
    {kind:"deleteImage",data:{image:"i",replacement:draft as never}},
+   {kind:"insertTable",data:{position:{kind:"end"} as never,table:{rows:[{cells:[{body:[draft]}]}]} as never}},
+   {kind:"insertTableRow",data:{table:"t",before:null,row:{cells:[{body:[draft]}]} as never}},
+   {kind:"insertTableColumn",data:{table:"t",before:null,column:{} as never,cells:[{row:"r",cell:{body:[draft]} as never}]}},
+   {kind:"insertImage",data:{position:{kind:"end"} as never,image:{caption:{block:"c",text:"x",formatsJson:yellow}} as never}},
+   // Through a trigger composite, the positional follow-up still has no exemption.
+   {kind:"replaceTriggerThen",data:{command:{kind:"insertTable",data:{position:{kind:"end"},table:{rows:[{cells:[{body:[draft]}]}]}}}}} as never,
    // Nested inside a group, the positional step still has no exemption.
    {kind:"commandGroup",data:{commands:[{kind:"insertBlocks",data:{position:{kind:"end"} as never,blocks:[draft as never]}}]}} as never,
   ];
@@ -103,14 +109,15 @@ describe("policy-derived CSS and format admission",()=>{
    expect(()=>applyStandardInlineValuePolicyToCommand(narrow,command,new Set(["background-color:16776960"])),command.kind).toThrow(StandardInlineValueRejectedError);
   }
  });
- it("re-serializes every admitted clipboard fragment, even an untouched one",()=>{
-  // Duplicate keys: JSON.parse keeps the last, another parser might keep the first; the core gets what was admitted.
-  const text='{"kind":"flow","kind":"flow","blocks":[]}';
-  const admitted=admitStandardInlineClipboard(policy("narrow"),text);
-  expect(admitted.clipboardJson).toBe('{"kind":"flow","blocks":[]}');
-  expect(admitted.notices).toEqual([]);
-  const run='{"kind":"text","text":"x","formats":[{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}},{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}}]}';
-  expect(JSON.parse(admitStandardInlineClipboard(policy("narrow"),run).clipboardJson).formats).toEqual([]);
+ it("keeps untouched clipboard bytes, and never loses a __proto__ key when it re-serializes",()=>{
+  // The core's decoder wants sorted keys and refuses duplicates; JSON.stringify would move "10" ahead of "9".
+  const untouched='{"kind":"flow","properties":{"10":1,"9":2},"blocks":[]}';
+  expect(admitStandardInlineClipboard(policy("narrow"),untouched)).toEqual({clipboardJson:untouched,notices:[]});
+  const run='{"kind":"text","text":"x","__proto__":{"polluted":true},"formats":[{"type":"'+k.backgroundColor+'","properties":{"'+p.rgb24+'":16776960}}]}';
+  const admitted=JSON.parse(admitStandardInlineClipboard(policy("narrow"),run).clipboardJson);
+  expect(admitted.formats).toEqual([]);
+  expect(Object.getOwnPropertyNames(admitted)).toContain("__proto__");
+  expect(({} as Record<string,unknown>)["polluted"]).toBeUndefined();
  });
 });
 
