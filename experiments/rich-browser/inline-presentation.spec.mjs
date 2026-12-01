@@ -53,6 +53,51 @@ test("catalog integer rejection retains strict bounds and records only bounded n
  expect(result.rejected[4]).toMatchObject({type:"string",decimal:null,bits:null});expect(result.rejected[5]).toMatchObject({type:"object",decimal:null,bits:null});
 });
 
+test("catalog revisions and property bounds admit only exact integers in their declared domains",async({page})=>{
+ const cases=await page.evaluate(async()=>{
+  const {createRichInlinePresentation}=await import("/rich.js");
+  const profile=window.rich.compileRichProfile(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:6,
+   schema:{name:"example/integer-bounds",version:1},extensions:[]}));
+  try{
+   const source=profile.inlineCatalogJson();
+   const manifest={recipes:[{formatKind:"breditor/strong",element:"strong"}]};
+   const inspect=(revision,valueType)=>{
+    const catalog=JSON.parse(source);
+    const format=catalog.formats[0];
+    format.revision=revision;
+    if(valueType)format.properties=[{name:"example/bound",presence:"optional",valueType}];
+    try{
+     createRichInlinePresentation(JSON.stringify(catalog),manifest);
+     return "accepted";
+    }catch(error){
+     if(!(error instanceof TypeError))throw error;
+     return error.cause?.format??error.message;
+    }
+   };
+   const string=(minimumUtf8Bytes,maximumUtf8Bytes)=>({kind:"string",minimumUtf8Bytes,maximumUtf8Bytes});
+   const integer=(minimum,maximum)=>({kind:"integer",minimum,maximum});
+   return [
+    inspect(4294967295),
+    inspect(1,string(0,65536)),
+    inspect(1,integer(Number.MIN_SAFE_INTEGER,Number.MAX_SAFE_INTEGER)),
+    inspect(1,integer(null,null)),
+    inspect(4294967296,string(0,1)),
+    inspect(0,string(0,1)),
+    inspect(1,string(65536,65535)),
+    inspect(1,string(0,65537)),
+    inspect(1,string(0,1.5)),
+    inspect(1,string("0",1)),
+    inspect(1,integer(Number.MIN_SAFE_INTEGER-1,0)),
+    inspect(1,integer(0,Number.MAX_SAFE_INTEGER+1)),
+   ];
+  }finally{profile.dispose();}
+ });
+ // The valid property declarations reach the independent recipe policy check.
+ expect(cases).toEqual(["accepted",
+  ...Array(3).fill("browser presentation attribute policy does not match the format descriptor"),
+  ...Array(8).fill("breditor/rich-integer-domain-failure")]);
+});
+
 test("local Rust property-state reads preserve exact history and restored pending plain typing",async({page})=>{
  const result=await page.evaluate(()=>{const profile=window.rich.compileRichProfile(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:6,schema:{name:"example/local-state",version:1},extensions:[]})),binding=profile.descriptor();
   const canonical=value=>Array.isArray(value)?value.map(canonical):value!==null&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;

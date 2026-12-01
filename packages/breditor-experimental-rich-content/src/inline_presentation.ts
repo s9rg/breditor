@@ -18,6 +18,8 @@ export interface RichInlinePresentation {
 interface Metadata {formats:ReadonlyMap<string,BrowserProfileFormatDescriptor>;ruby:boolean;footnotes:boolean}
 const owned=new WeakMap<RichInlinePresentation,Metadata>();
 const qualified=/^[a-z][a-z0-9._-]*\/[a-z][a-z0-9._-]*$/;
+const canonicalInteger=/^(?:0|-?[1-9][0-9]{0,15})$/u;
+const decimalOf=String;
 const utf8=new TextEncoder();
 function requireValue(condition:unknown,message:string):asserts condition {
  if(!condition)throw new TypeError(`Rich inline presentation: ${message}`);
@@ -29,14 +31,20 @@ function record(value:unknown,keys:readonly string[]):Record<string,unknown>{
 }
 function name(value:unknown):string{requireValue(typeof value==="string"&&value.length<=128&&qualified.test(value),"invalid qualified name");return value;}
 function integer(value:unknown,minimum:number,maximum:number):number{
- const accepted=typeof value==="number"&&Number.isSafeInteger(value)&&value>=minimum&&value<=maximum;
+ const number=typeof value==="number",decimal=number?decimalOf(value):null;
+ let accepted=false;
+ if(decimal!==null&&canonicalInteger.test(decimal)){
+  // Catalog bounds are always within the safe integer range. Compare exact
+  // integers to keep this startup boundary out of floating-point range checks.
+  const exact=BigInt(decimal);
+  accepted=exact>=BigInt(minimum)&&exact<=BigInt(maximum);
+ }
  if(!accepted){
-  // Keep the rejection unchanged. Diagnostics contain schema-domain numbers only,
-  // never supplied strings, format literals, document content or a retry result.
-  const number=typeof value==="number",bits=new DataView(new ArrayBuffer(8));if(number)bits.setFloat64(0,value,false);
+  // Diagnostics contain only schema-domain numbers and their predicate results.
+  const bits=new DataView(new ArrayBuffer(8));if(number)bits.setFloat64(0,value,false);
   throw new TypeError("Rich inline presentation: invalid integer domain",{cause:Object.freeze({
    format:"breditor/rich-integer-domain-failure",formatVersion:1,observedType:typeof value,
-   decimal:number?String(value):null,bits:number?[bits.getUint32(0,false),bits.getUint32(4,false)]:null,
+   decimal,bits:number?[bits.getUint32(0,false),bits.getUint32(4,false)]:null,
    minimum:String(minimum),maximum:String(maximum),safe:number&&Number.isSafeInteger(value),
    lower:number&&value>=minimum,upper:number&&value<=maximum,originalAccepted:accepted,
   })});
