@@ -15,12 +15,35 @@ async function openEditor(page,{path,host,label,toolbar}){
  return surface;
 }
 
+async function nativeAccessibilityTree(page,editor){
+ const session=await page.context().newCDPSession(page);
+ const {root}=await session.send("DOM.getDocument");
+ const {nodeId}=await session.send("DOM.querySelector",{nodeId:root.nodeId,selector:editor.host});
+ const {node:{backendNodeId}}=await session.send("DOM.describeNode",{nodeId});
+ return async()=>{
+  const {nodes}=await session.send("Accessibility.queryAXTree",{backendNodeId});
+  const find=(role,name)=>nodes.find(node=>!node.ignored&&node.role?.value===role&&node.name?.value===name);
+  const property=(node,name)=>node?.properties?.find(property=>property.name===name)?.value.value;
+  const task=find("checkbox","Write 🙂 draft");
+  return {
+   multiline:property(find("textbox",editor.label),"multiline"),
+   namedToolbar:!!find("toolbar",editor.toolbar),
+   checked:String(property(task,"checked")),
+   focused:property(task,"focused"),
+  };
+ };
+}
+
 for(const editor of editors){
  test(`installed ${editor.name} task labels and completion are usable from the keyboard`,async({page,browserName})=>{
   const surface=await openEditor(page,editor);
   const task=surface.getByRole("checkbox",{name:"Write 🙂 draft",exact:true});
   const nested=surface.getByRole("checkbox",{name:"Nested check",exact:true});
+  const readNativeTree=browserName==="chromium"?await nativeAccessibilityTree(page,editor):undefined;
   await expect(task).toMatchAriaSnapshot('- checkbox "Write 🙂 draft" [checked]');
+  if(readNativeTree)await test.step("The browser accessibility tree exposes the named editor, toolbar and checked task",async()=>{
+   await expect.poll(readNativeTree).toMatchObject({multiline:true,namedToolbar:true,checked:"true"});
+  });
   await expect(nested).not.toBeChecked();
   await expect(surface.getByRole("checkbox",{name:"Review",exact:true})).not.toBeChecked();
   await surface.focus();
@@ -33,6 +56,9 @@ for(const editor of editors){
   await page.keyboard.press("Space");
   await expect(task).not.toBeChecked();
   await expect(task).toBeFocused();
+  if(readNativeTree)await test.step("The browser accessibility tree retains task focus and exposes the unchecked state",async()=>{
+   await expect.poll(readNativeTree).toEqual({multiline:true,namedToolbar:true,checked:"false",focused:true});
+  });
   await page.keyboard.press(tab);
   await expect(nested).toBeFocused();
   await expect(nested).not.toBeChecked();
