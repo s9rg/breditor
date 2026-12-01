@@ -1,0 +1,227 @@
+{
+  "name": "PR checks",
+  "on": {
+    "pull_request": {
+      "branches": ["main"]
+    },
+    "push": {
+      "branches": ["main"]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "pr-checks-${{ github.event.pull_request.number || github.ref }}",
+    "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
+  },
+  "env": {
+    "CARGO_TERM_COLOR": "never",
+    "CARGO_INCREMENTAL": "0"
+  },
+  "jobs": {
+    "typescript-units": {
+      "name": "TypeScript units (interchange, rich content, browser)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 20,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build the browser package and rich-content TypeScript output",
+          "id": "build",
+          "run": "npm run build --workspace @breditor/browser\nnpx tsc -p packages/breditor-experimental-rich-content/tsconfig.json"
+        },
+        {
+          "name": "Interchange units",
+          "if": "${{ !cancelled() && steps.build.outcome == 'success' }}",
+          "working-directory": "packages/breditor-interchange",
+          "run": "npx vitest run --config vitest.config.ts --maxWorkers 2"
+        },
+        {
+          "name": "Experimental rich-content units",
+          "if": "${{ !cancelled() && steps.build.outcome == 'success' }}",
+          "working-directory": "packages/breditor-experimental-rich-content",
+          "run": "npx vitest run"
+        },
+        {
+          "name": "Browser units",
+          "if": "${{ !cancelled() && steps.build.outcome == 'success' }}",
+          "working-directory": "packages/breditor-browser",
+          "run": "npx vitest run"
+        }
+      ]
+    },
+    "editor-units": {
+      "name": "TypeScript units (editor, incl. shipped-locale contract)",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-editor"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Restore Cargo registry and rich runtime build cache",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/rich-browser-wasm/",
+            "key": "rich-runtime-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "rich-runtime-${{ runner.os }}-"
+          }
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build the editor test prerequisites",
+          "run": "npm run build --workspace @breditor/browser\nnpx tsc -p packages/breditor-experimental-rich-content/tsconfig.json\nnpx tsc -p packages/breditor-collaboration/tsconfig.json\ncargo fetch --locked --manifest-path Cargo.toml\nnode scripts/build-rich-runtime.mjs"
+        },
+        {
+          "name": "Editor units",
+          "working-directory": "packages/breditor-editor",
+          "run": "npx vitest run --config vitest.config.ts"
+        }
+      ]
+    },
+    "size-budgets": {
+      "name": "Size budgets",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "cache": "npm"
+          }
+        },
+        {
+          "name": "Install the paired Rust/Wasm toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the wasm-bindgen CLI",
+          "id": "bindgen",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/bin/wasm-bindgen",
+            "key": "wasm-bindgen-cli-0.2.127-${{ runner.os }}-size"
+          }
+        },
+        {
+          "name": "Install the wasm-bindgen CLI",
+          "if": "${{ steps.bindgen.outputs.cache-hit != 'true' }}",
+          "run": "cargo install wasm-bindgen-cli --version 0.2.127 --locked --bin wasm-bindgen"
+        },
+        {
+          "name": "Restore Cargo registry and default Wasm build cache",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/",
+            "key": "default-wasm-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "default-wasm-${{ runner.os }}-"
+          }
+        },
+        {
+          "name": "Install workspace dependencies",
+          "run": "npm ci --ignore-scripts --no-audit --no-fund"
+        },
+        {
+          "name": "Build every workspace and check the size budgets",
+          "run": "npm run check:size"
+        }
+      ]
+    },
+    "cargo-lockfiles": {
+      "name": "Cargo lockfiles",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 15,
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the paired Rust toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the Cargo registry",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/",
+            "key": "cargo-lockfiles-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/breditor-collaboration/Cargo.lock', 'experiments/relay/Cargo.lock', 'experiments/collaboration/Cargo.lock') }}",
+            "restore-keys": "cargo-lockfiles-${{ runner.os }}-"
+          }
+        },
+        {
+          "name": "Every Cargo workspace resolves against its committed lockfile",
+          "run": "set -euo pipefail\nfor manifest in Cargo.toml crates/breditor-collaboration/Cargo.toml experiments/relay/Cargo.toml experiments/collaboration/Cargo.toml; do\n  echo \"::group::$manifest\"\n  cargo metadata --locked --format-version 1 --manifest-path \"$manifest\" > /dev/null\n  cargo tree --locked --target all --manifest-path \"$manifest\" > /dev/null\n  echo \"::endgroup::\"\ndone"
+        }
+      ]
+    }
+  }
+}

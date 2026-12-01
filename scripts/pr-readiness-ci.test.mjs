@@ -25,3 +25,39 @@ test("the fast PR check uses the proposed merge with read-only permissions", () 
  assert.equal(contracts.if, undefined);
  assert.equal(contracts["continue-on-error"], undefined);
 });
+
+test("PR checks run the unit suites, size gate and lockfile checks without escape hatches", () => {
+ const workflow = load("pr-checks.yml");
+ assert.deepEqual(workflow.on, {pull_request: {branches: ["main"]}, push: {branches: ["main"]}});
+ assert.deepEqual(workflow.permissions, {contents: "read"});
+ assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "cargo-lockfiles"]);
+ const candidateSteps = load("candidate-qualification.yml").jobs.qualify.steps;
+ const candidateCheckout = candidateSteps.find(step => step.id === "checkout");
+ const candidateNode = candidateSteps.find(step => step.id === "node");
+ for (const [name, job] of Object.entries(workflow.jobs)) {
+  assert.equal(job["runs-on"], "ubuntu-24.04", name);
+  assert.equal(job["continue-on-error"], undefined, name);
+  assert.deepEqual(job.steps[0].with, {"persist-credentials": false, "fetch-depth": 1}, name);
+  assert.equal(job.steps[0].uses, candidateCheckout.uses, name);
+  for (const step of job.steps) {
+   assert.equal(step["continue-on-error"], undefined, `${name}: ${step.name}`);
+   if (step.uses?.startsWith("actions/setup-node@")) {
+    assert.equal(step.uses, candidateNode.uses, name);
+    assert.equal(step.with["node-version"], candidateNode.with["node-version"], name);
+   }
+   if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/u, `${name}: ${step.name} pins a commit`);
+  }
+ }
+ const runs = name => workflow.jobs[name].steps.map(step => step.run ?? "").join("\n");
+ const dirs = name => workflow.jobs[name].steps.map(step => step["working-directory"]).filter(Boolean);
+ assert.deepEqual(dirs("typescript-units"), ["packages/breditor-interchange", "packages/breditor-experimental-rich-content", "packages/breditor-browser"]);
+ assert.deepEqual(dirs("editor-units"), ["packages/breditor-editor"]);
+ assert.match(runs("editor-units"), /node scripts\/build-rich-runtime\.mjs/u);
+ assert.doesNotMatch(runs("editor-units"), /--exclude|\.skip/u);
+ assert.match(runs("size-budgets"), /^npm run check:size$/mu);
+ for (const manifest of ["Cargo.toml", "crates/breditor-collaboration/Cargo.toml", "experiments/relay/Cargo.toml", "experiments/collaboration/Cargo.toml"]) {
+  assert.ok(runs("cargo-lockfiles").includes(` ${manifest}`), manifest);
+ }
+ assert.match(runs("cargo-lockfiles"), /cargo metadata --locked/u);
+ assert.match(runs("cargo-lockfiles"), /cargo tree --locked/u);
+});
