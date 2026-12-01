@@ -1,6 +1,6 @@
 import {Budget,fail,limits} from "./budget.js";
 import {attribute,htmlTree,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
-import {declarations,initialStyle,styleFor,type StyleState} from "./html_style.js";
+import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from "./html_style.js";
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
@@ -163,7 +163,7 @@ export class HtmlConversion {
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),source=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
-    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css);
+    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy);
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
@@ -203,6 +203,8 @@ export class HtmlConversion {
   }
   #knownAttribute(node:HtmlElement,name:string,value:string,interpreted?:ReadonlySet<string>):boolean {
     if(knownAttributes.has(name)||interpreted?.has(name))return true;
+    // Interpreted (and reported as `table-cell-style` unless kept) by `styleFor`.
+    if((name==="valign"||name==="bgcolor")&&tableStructure.has(node.tagName))return true;
     if(this.#carrier.has(node)&&carrierAttributes.has(name))return true;
     // Namespace declarations (Office `xmlns:o`, Sheets `xmlns`) and `xml:lang` (same as `lang`) are syntax, not content.
     if(name==="xmlns"||name.startsWith("xmlns:")||name==="xml:lang")return true;

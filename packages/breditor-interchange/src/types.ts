@@ -47,7 +47,7 @@ export interface InterchangeOwner {
    * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
   supportsFootnotes?():boolean;
 }
-export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"list-numbering"|"markdown-feature"|"task-metadata"|TruncatingLimitLossCode;
+export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|TruncatingLimitLossCode;
 /**
  * HTML import limits a host may set through `InterchangeOptions.htmlImportLimits` (defaults and
  * maxima: `htmlImportLimitBounds`). Byte counts are UTF-8.
@@ -84,6 +84,13 @@ export interface InterchangeOptions {
   readonly resolveImage?:(source:ImageSource)=>ImportedAsset|undefined;
   /** Portable absolute HTTP(S) URL for host-owned bytes. Missing/unsafe references become reported text. */
   readonly exportImage?:(asset:ImportedAsset)=>string|undefined;
+  /**
+   * Optional host font/size/color policy (`createStandardInlineValuePolicyV1` from
+   * `@breditor/experimental-rich-content`; docs/FONT_AND_COLOR_POLICY.md). HTML and Markdown import then keep only
+   * the configured families, sizes and colors: adjusted values report `style-approximation`, rejected or
+   * malformed ones `unsupported-style`. Omitted keeps the original schema-wide conversion.
+   */
+  readonly valuePolicy?:InterchangeValuePolicy;
   /** Lower (or, up to `htmlImportLimitBounds[name].max`, raise) HTML import limits. Applies to
    * `importHtml` and `importMarkdown`. An unknown name or a value that is not an integer from 1 to
    * the maximum throws when the adapter is created. */
@@ -120,4 +127,15 @@ export interface RichInterchange {
   exportHtml(clipboardJson:string):InterchangeResult<string>;
   /** `options.contents` prepends a contents section linking GFM heading ids (docs/RICH_INTERCHANGE.md). */
   exportMarkdown(clipboardJson:string,options?:MarkdownExportOptions):InterchangeResult<string>;
+}
+
+/** Standard inline value kinds a host value policy governs (docs/FONT_AND_COLOR_POLICY.md). */
+export type InterchangeValueKind="text-color"|"background-color"|"text-size"|"font-family";
+export type InterchangeColorSyntax="hex"|"rgb"|"hsl"|"named";
+/** The structural part of `StandardInlineValuePolicyV1` that import uses. */
+export interface InterchangeValuePolicy {
+  readonly format:"breditor/standard-inline-value-policy";readonly formatVersion:1;
+  admit(kind:InterchangeValueKind,value:number):Readonly<{kind:"kept"|"adjusted";value:number}>|Readonly<{kind:"rejected"}>;
+  matchFontFamily(names:readonly string[]):Readonly<{preset:"system"|"sans"|"serif"|"mono";first:boolean}>|null;
+  colorSyntaxes(channel:"text"|"background"):readonly InterchangeColorSyntax[];
 }

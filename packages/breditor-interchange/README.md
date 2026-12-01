@@ -419,6 +419,25 @@ and report `block-structure`. With a capable V4 owner:
 - GFM tables have no caption: a captioned table falls back to a safe HTML block with
   `markdown-feature`, which reimports as the caption.
 
+### Table cell alignment and fill
+
+Rich V4 stores a cell's horizontal alignment on its text blocks (`block-align`)
+and has no cell vertical alignment or fill
+([docs/RICH_TABLES.md](../../docs/RICH_TABLES.md#cell-alignment-and-fill)).
+
+- HTML import: `text-align`/`align` on cells, rows and row groups become the cell
+  paragraphs' alignment without a notice. `vertical-align`/`valign` other than
+  `top` are dropped with `table-cell-style` (never turned into sub/superscript
+  text). A cell, row or table CSS `background-color` stays a text highlight on the
+  cell's runs and reports `table-cell-style`; a legacy `bgcolor` is dropped with
+  `table-cell-style`. An invalid `valign`/`bgcolor`
+  reports `unsupported-attribute`.
+- HTML export: when every text block of a cell shares a center, justify, left or
+  right alignment, the `<td>`/`<th>` repeats it as `text-align`, so spreadsheets
+  and mail clients see it. Re-import is exact.
+- DOCX import: `w:vAlign` other than `top` and a non-`auto` `w:shd` fill (except
+  the export's own header shade on a header cell) report `table-cell-style`.
+
 ### Page breaks (rich V4 owners)
 
 The adapter also reads the owner's optional `supportsPageBreaks()` once. Only a local

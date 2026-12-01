@@ -63,7 +63,8 @@ pub use rich_editor::{
     BREDITOR_RICH_ABI_VERSION, BreditorRichCommandResult, BreditorRichEditor,
     BreditorRichEditorResult, BreditorRichObservation, BreditorRichProfile,
     BreditorRichProfileResult, BreditorRichRootSet, BreditorRichSearchResults,
-    BreditorRichSearchResultsResult,
+    BreditorRichSearchResultsResult, rich_standard_inline_value_admission_json,
+    rich_standard_inline_value_policy_json,
 };
 pub use selection::{BreditorSelection, BreditorSelectionResult};
 pub use string_result::BreditorStringResult;

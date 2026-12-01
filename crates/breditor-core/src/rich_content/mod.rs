@@ -54,6 +54,7 @@ mod selection_coverage;
 mod selection_format_change;
 mod selection_format_state;
 mod standard_inline_v1;
+mod standard_inline_value_policy_v1;
 mod standard_script_state_v1;
 mod structural_drafts;
 pub(crate) mod table_caption;
@@ -164,8 +165,8 @@ pub use ruby_v1::{
 pub use search::{
     RICH_SEARCH_MAX_ENGINE_BYTES, RICH_SEARCH_MAX_INSERTED_BYTES, RICH_SEARCH_MAX_MATCHES,
     RICH_SEARCH_MAX_PATTERN_BYTES, RICH_SEARCH_MAX_REPLACEMENT_BYTES, RICH_SEARCH_MAX_TEXT_BYTES,
-    RICH_SEARCH_MAX_VISITED_NODES, RichSearchDirection, RichSearchError, RichSearchMatch,
-    RichSearchMode, RichSearchPreview, RichSearchQuery, RichSearchReplacePlan,
+    RICH_SEARCH_MAX_VISITED_NODES, RichSearchDirection, RichSearchEquivalence, RichSearchError,
+    RichSearchMatch, RichSearchMode, RichSearchPreview, RichSearchQuery, RichSearchReplacePlan,
     RichSearchReplacement, RichSearchReplacementMode, RichSearchResults, RichSearchTextEdit,
     RichSearchTextReplacement, find_rich_text, plan_rich_search_replace_all,
     plan_rich_search_replace_one,
@@ -179,6 +180,15 @@ pub use standard_inline_v1::{
     STANDARD_INLINE_EXTENSION_V1_NAME, STANDARD_INLINE_FAMILY_V1, STANDARD_INLINE_HREF_V1,
     STANDARD_INLINE_NEW_WINDOW_V1, STANDARD_INLINE_PIXELS_V1, STANDARD_INLINE_RGB24_V1,
     StandardInlineFormatV1, standard_inline_extension_v1,
+};
+pub use standard_inline_value_policy_v1::{
+    STANDARD_COLOR_PALETTE_V1_MAX_ENTRIES, STANDARD_FONT_MATCH_V1_MAX_NAMES,
+    STANDARD_FONT_STACK_V1_MAX_NAMES, STANDARD_INLINE_VALUE_POLICY_V1_FORMAT,
+    STANDARD_INLINE_VALUE_POLICY_V1_MAX_BYTES, STANDARD_INLINE_VALUE_POLICY_V1_MAX_LABEL,
+    StandardColorPolicyV1, StandardColorSyntaxV1, StandardColorValuesV1, StandardFontFamilyV1,
+    StandardFontMatchV1, StandardFontPresetV1, StandardInlineValueAdmissionV1,
+    StandardInlineValueKindV1, StandardInlineValuePolicyErrorV1, StandardInlineValuePolicyV1,
+    StandardOutsidePolicyV1, StandardPaletteEntryV1, StandardTextSizePolicyV1,
 };
 pub use standard_script_state_v1::{StandardScriptStateV1, inspect_standard_script_v1};
 pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};

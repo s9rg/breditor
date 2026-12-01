@@ -437,6 +437,12 @@ image-byte transfer. Its controlled ingestion barrier reproduces the old remote
 publication race without relying on timing. The bounded-hold unit tests retain
 local-staleness rejection and release after ingestion failure.
 
+[Block contracts](BLOCK_CONTRACTS.md) summarize the quote, code and rule
+edge-key mapping, the code-language grammar and lifecycle, and the shared
+conflict outcomes. That includes the known limitation for blocks a peer
+creates inside a quote while it is being unwrapped. The pinning suites are
+`rich_block_contracts.rs` (core) and `block_contracts.rs` (collaboration).
+
 `node scripts/check-editor-browser.mjs` builds fresh installed archives and runs
 every discovered SDK spec once per engine in separate editing/network processes,
 with the same 60-second cases, 300-second process budget and zero retries.
