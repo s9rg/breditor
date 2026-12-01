@@ -27,9 +27,10 @@ impl Node {
     }
 }
 
-pub(super) fn selected(doc: &LoroDoc) -> Result<BTreeMap<String, String>, Error> {
-    let raw = doc.get_map("metadata").get_deep_value().to_json_value();
-    let directory = raw.as_object().ok_or(Error::Contract("placement metadata directory"))?;
+pub(super) fn selected(
+    doc: &LoroDoc,
+    directory: &serde_json::Map<String, serde_json::Value>,
+) -> Result<BTreeMap<String, String>, Error> {
     if directory.len() > 20_000 {
         return Err(Error::Limit("placement metadata owners"));
     }
@@ -84,6 +85,24 @@ pub(super) fn anchor_site(
     block: &str,
     parent: Option<&str>,
 ) -> Result<String, Error> {
+    ranked(doc, block)?
+        .into_iter()
+        .find(|value| value.site.parent.as_deref() == parent)
+        .map(|value| value.id)
+        .ok_or(Error::Contract("shared before-anchor parent"))
+}
+
+/// The parent of a block's highest-priority retained occurrence (before grammar checks).
+pub(super) fn preferred_parent(doc: &LoroDoc, block: &str) -> Result<Option<String>, Error> {
+    Ok(ranked(doc, block)?
+        .into_iter()
+        .next()
+        .ok_or(Error::Contract("placement immutable origin"))?
+        .site
+        .parent)
+}
+
+fn ranked(doc: &LoroDoc, block: &str) -> Result<Vec<Candidate>, Error> {
     let raw = metadata(doc, block)?.get_deep_value().to_json_value();
     let origin =
         raw["origin-site"].as_str().ok_or(Error::Contract("placement immutable origin"))?;
@@ -110,11 +129,7 @@ pub(super) fn anchor_site(
         }
     }
     candidates.sort_by(|a, b| (b.stamp, !b.escape, &b.id).cmp(&(a.stamp, !a.escape, &a.id)));
-    candidates
-        .into_iter()
-        .find(|value| value.site.parent.as_deref() == parent)
-        .map(|value| value.id)
-        .ok_or(Error::Contract("shared before-anchor parent"))
+    Ok(candidates)
 }
 
 fn read_nodes(

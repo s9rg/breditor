@@ -139,6 +139,40 @@ pub use wrap_details::WrapDetails;
 pub use wrap_list::WrapList;
 pub use wrap_task_list::{NewTaskItem, WrapTaskList};
 
+/// Lowering revision of one recorded command group. Revision 1 records the explicit
+/// unwrap marker beside an unwrap's wrapper deletion. A journal entry written before it
+/// carries no revision and replays as revision 0, so its recorded effects stay exact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lowering {
+    /// No unwrap marker: the wrapper deletion hides concurrently created children.
+    Original,
+    /// The unwrap marker lifts concurrently created children into the parent.
+    UnwrapMarker,
+}
+impl Lowering {
+    pub(super) const CURRENT: Self = Self::UnwrapMarker;
+    pub(super) const fn revision(self) -> u32 {
+        match self {
+            Self::Original => 0,
+            Self::UnwrapMarker => 1,
+        }
+    }
+    pub(super) const fn from_revision(revision: u32) -> Result<Self, Error> {
+        match revision {
+            0 => Ok(Self::Original),
+            1 => Ok(Self::UnwrapMarker),
+            _ => Err(Error::Contract("shared lowering revision")),
+        }
+    }
+    /// The revision a new group records: only unwraps lower differently.
+    pub(super) fn of(commands: &[Command]) -> Self {
+        if commands.iter().any(Command::unwraps) { Self::CURRENT } else { Self::Original }
+    }
+    pub(super) const fn marks_unwraps(self) -> bool {
+        matches!(self, Self::UnwrapMarker)
+    }
+}
+
 /// One shared semantic command; ordered batches form one writer-local history group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "data", rename_all = "snake_case", deny_unknown_fields)]
@@ -300,12 +334,31 @@ impl Command {
                 | Self::SetTaskChecked(_)
         )
     }
-    #[allow(clippy::too_many_lines)] // One exhaustive arm per command keeps preparation auditable.
+    /// Whether this command removes one wrapper layer (and records the unwrap marker).
+    pub(super) const fn unwraps(&self) -> bool {
+        matches!(
+            self,
+            Self::UnwrapBlockquote(_)
+                | Self::UnwrapList(_)
+                | Self::UnwrapTaskList(_)
+                | Self::UnwrapDetails(_)
+        )
+    }
     pub(super) fn prepare(
         &self,
         doc: &LoroDoc,
         codec: &breditor_core::codec::DocumentJsonCodecV2,
         document: &breditor_core::rich_content::RichDocument,
+    ) -> Result<(), Error> {
+        self.prepare_lowered(doc, codec, document, Lowering::CURRENT)
+    }
+    #[allow(clippy::too_many_lines)] // One exhaustive arm per command keeps preparation auditable.
+    pub(super) fn prepare_lowered(
+        &self,
+        doc: &LoroDoc,
+        codec: &breditor_core::codec::DocumentJsonCodecV2,
+        document: &breditor_core::rich_content::RichDocument,
+        lowering: Lowering,
     ) -> Result<(), Error> {
         match self {
             Self::PasteDocumentClipboardV1(value) => value.prepare(doc, codec, document)?,
@@ -319,9 +372,9 @@ impl Command {
             Self::InsertHorizontalRule(value) => value.prepare(doc)?,
             Self::DeleteHorizontalRule(value) => value.prepare(doc)?,
             Self::WrapBlockquote(value) => value.prepare(doc)?,
-            Self::UnwrapBlockquote(value) => value.prepare(doc)?,
+            Self::UnwrapBlockquote(value) => value.prepare(doc, lowering)?,
             Self::WrapTaskList(value) => value.prepare(doc)?,
-            Self::UnwrapTaskList(value) => value.prepare(doc)?,
+            Self::UnwrapTaskList(value) => value.prepare(doc, lowering)?,
             Self::IndentTaskItems(value) => value.prepare(doc)?,
             Self::OutdentTaskItems(value) => value.prepare(doc)?,
             Self::ExitTaskItem(value) => value.prepare(doc)?,
@@ -335,7 +388,7 @@ impl Command {
             Self::PasteTableCells(value) => value.prepare(doc)?,
             Self::ClearTableCells(value) => value.prepare(doc)?,
             Self::WrapList(value) => value.prepare(doc)?,
-            Self::UnwrapList(value) => value.prepare(doc)?,
+            Self::UnwrapList(value) => value.prepare(doc, lowering)?,
             Self::SetListKind(value) => value.prepare(doc)?,
             Self::IndentListItems(value) => value.prepare(doc)?,
             Self::OutdentListItems(value) => value.prepare(doc)?,
@@ -410,7 +463,7 @@ impl Command {
             Self::RenameBookmark(value) => value.prepare(doc, codec, document)?,
             Self::SetDetailsOpen(value) => value.prepare(doc)?,
             Self::WrapDetails(value) => value.prepare(doc)?,
-            Self::UnwrapDetails(value) => value.prepare(doc)?,
+            Self::UnwrapDetails(value) => value.prepare(doc, lowering)?,
             Self::InsertPageBreak(value) => value.prepare(doc)?,
             Self::DeletePageBreak(value) => value.prepare(doc)?,
             Self::AddTableCaption(value) => value.prepare(doc)?,
@@ -434,6 +487,18 @@ impl Command {
         stamp: Stamp,
         ordinal: usize,
     ) -> Result<(), Error> {
+        self.apply_lowered(doc, codec, document, stamp, ordinal, Lowering::CURRENT)
+    }
+    #[allow(clippy::too_many_lines)] // One exhaustive arm per command keeps lowering auditable.
+    pub(super) fn apply_lowered(
+        &self,
+        doc: &LoroDoc,
+        codec: &breditor_core::codec::DocumentJsonCodecV2,
+        document: &breditor_core::rich_content::RichDocument,
+        stamp: Stamp,
+        ordinal: usize,
+        lowering: Lowering,
+    ) -> Result<(), Error> {
         match self {
             Self::PasteDocumentClipboardV1(value) => value.apply(doc, codec, document, stamp),
             Self::ChangeDocumentFormatsV1(value) => value.apply(doc, codec, document, stamp),
@@ -448,9 +513,9 @@ impl Command {
             Self::InsertHorizontalRule(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeleteHorizontalRule(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::WrapBlockquote(value) => value.apply(doc, codec, document, stamp),
-            Self::UnwrapBlockquote(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapBlockquote(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::WrapTaskList(value) => value.apply(doc, codec, document, stamp),
-            Self::UnwrapTaskList(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapTaskList(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::IndentTaskItems(value) => value.apply(doc, codec, document, stamp),
             Self::OutdentTaskItems(value) => value.apply(doc, codec, document, stamp),
             Self::ExitTaskItem(value) => value.apply(doc, codec, document, stamp),
@@ -464,7 +529,7 @@ impl Command {
             Self::PasteTableCells(value) => value.apply(doc, codec, document, stamp),
             Self::ClearTableCells(value) => value.apply(doc, codec, document, stamp),
             Self::WrapList(value) => value.apply(doc, codec, document, stamp),
-            Self::UnwrapList(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapList(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::SetListKind(value) => value.apply(doc, codec, document, stamp),
             Self::IndentListItems(value) => value.apply(doc, codec, document, stamp),
             Self::OutdentListItems(value) => value.apply(doc, codec, document, stamp),
@@ -500,7 +565,7 @@ impl Command {
             Self::RenameBookmark(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetDetailsOpen(value) => value.apply(doc, codec, document, stamp),
             Self::WrapDetails(value) => value.apply(doc, codec, document, stamp),
-            Self::UnwrapDetails(value) => value.apply(doc, codec, document, stamp),
+            Self::UnwrapDetails(value) => value.apply(doc, codec, document, stamp, lowering),
             Self::InsertPageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::DeletePageBreak(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::AddTableCaption(value) => value.apply(doc, codec, document, stamp, ordinal),

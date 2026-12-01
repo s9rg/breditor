@@ -1,4 +1,5 @@
 //! Unlist one task layer without erasing retained item metadata or remote body edits.
+use super::Lowering;
 use crate::{Error, register::Stamp};
 use breditor_core::{
     codec::DocumentJsonCodecV2,
@@ -15,7 +16,10 @@ pub struct UnwrapTaskList {
     pub container: String,
 }
 impl UnwrapTaskList {
-    pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
+    pub(super) fn prepare(&self, doc: &LoroDoc, lowering: Lowering) -> Result<(), Error> {
+        if lowering.marks_unwraps() {
+            super::prepare_field(doc, &self.container, super::super::model::UNWRAP_FIELD)?;
+        }
         super::super::list_structure::retain_heads(doc, &self.container, None)?;
         super::super::list_structure::prepare_v2(doc)
     }
@@ -25,6 +29,7 @@ impl UnwrapTaskList {
         codec: &DocumentJsonCodecV2,
         document: &RichDocument,
         stamp: Stamp,
+        lowering: Lowering,
     ) -> Result<(), Error> {
         let action = CoreUnwrap::capture(document, &super::super::paragraphs::id(&self.container)?)
             .map_err(|_| Error::Contract("shared task unwrap capture"))?;
@@ -34,6 +39,10 @@ impl UnwrapTaskList {
         else {
             return Ok(());
         };
+        // The marker shares the wrapper deletion's stamp (see `placement::lift`).
+        if lowering.marks_unwraps() {
+            super::super::model::mark_unwrapped(doc, &self.container, stamp)?;
+        }
         super::super::list_structure::publish(doc, codec, document, edit.document(), stamp)
     }
 }

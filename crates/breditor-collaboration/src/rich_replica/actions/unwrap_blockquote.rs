@@ -1,4 +1,5 @@
 //! Remove exactly one quote layer without replacing its original source bodies.
+use super::Lowering;
 use crate::{Error, register::Stamp};
 use breditor_core::{
     codec::DocumentJsonCodecV2,
@@ -15,7 +16,10 @@ pub struct UnwrapBlockquote {
     pub wrapper: String,
 }
 impl UnwrapBlockquote {
-    pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
+    pub(super) fn prepare(&self, doc: &LoroDoc, lowering: Lowering) -> Result<(), Error> {
+        if lowering.marks_unwraps() {
+            super::prepare_field(doc, &self.wrapper, super::super::model::UNWRAP_FIELD)?;
+        }
         super::super::list_structure::retain_body(doc, &self.wrapper)?;
         super::super::list_structure::prepare_v2(doc)
     }
@@ -25,6 +29,7 @@ impl UnwrapBlockquote {
         codec: &DocumentJsonCodecV2,
         document: &RichDocument,
         stamp: Stamp,
+        lowering: Lowering,
     ) -> Result<(), Error> {
         let action = CoreUnwrap::capture(document, &super::super::paragraphs::id(&self.wrapper)?)
             .map_err(|_| Error::Contract("shared quote unwrap capture"))?;
@@ -34,6 +39,10 @@ impl UnwrapBlockquote {
         else {
             return Ok(());
         };
+        // The marker shares the wrapper deletion's stamp (see `placement::lift`).
+        if lowering.marks_unwraps() {
+            super::super::model::mark_unwrapped(doc, &self.wrapper, stamp)?;
+        }
         super::super::list_structure::publish(doc, codec, document, edit.document(), stamp)
     }
 }

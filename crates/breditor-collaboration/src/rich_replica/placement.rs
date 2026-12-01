@@ -4,11 +4,12 @@
 //! occurrence back. The engine still provides replication and list ordering.
 use super::model::{metadata, string};
 use crate::{Error, register::Stamp};
-use loro::{ContainerID, ContainerType, LoroDoc, LoroMovableList};
+use loro::{ContainerID, ContainerType, LoroDoc, LoroMovableList, ToJson};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 mod escape;
 mod grammar;
+mod lift;
 mod selection;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,10 +42,16 @@ fn site(doc: &LoroDoc, site: &str) -> Result<Site, Error> {
 /// One pure forest choice per complete AST materialization.
 pub(super) struct Projection {
     selected: BTreeMap<String, String>,
+    lifting: lift::Lifting,
 }
 impl Projection {
     pub fn read(doc: &LoroDoc) -> Result<Self, Error> {
-        Ok(Self { selected: selection::selected(doc)? })
+        let raw = doc.get_map("metadata").get_deep_value().to_json_value();
+        let directory = raw.as_object().ok_or(Error::Contract("placement metadata directory"))?;
+        Ok(Self {
+            selected: selection::selected(doc, directory)?,
+            lifting: lift::Lifting::read(doc, directory)?,
+        })
     }
     fn active(&self, block: &str) -> Result<&str, Error> {
         self.selected
@@ -52,8 +59,11 @@ impl Projection {
             .map(String::as_str)
             .ok_or(Error::Contract("shared placement identity"))
     }
+    /// Projected children: an explicitly unwrapped wrapper is replaced by the children
+    /// still placed inside it (see `lift`).
     pub fn children(&self, doc: &LoroDoc, parent: Option<&str>) -> Result<Vec<String>, Error> {
-        children_with(doc, parent, self)
+        let placed = children_with(doc, parent, self)?;
+        self.lifting.expand(doc, self, placed)
     }
     pub fn relocated(&self, doc: &LoroDoc, block: &str) -> Result<bool, Error> {
         Ok(self.active(block)? != string(&metadata(doc, block)?, "origin-site")?)
@@ -80,9 +90,17 @@ pub(super) fn define(
     site_id: String,
 ) -> Result<(), Error> {
     let order = prepare(doc, parent)?;
-    let index = if let Some(before) = before {
+    let anchor = if let Some(before) = before {
         doc.commit();
-        let anchor = selection::anchor_site(doc, before, parent)?;
+        // A birth has no owned stamp to settle a lifted anchor with; it is defined before
+        // the next placed sibling instead. Lowerers that need the exact slot move it later.
+        lift::placed_anchor(doc, before, parent)?
+            .map(|before| selection::anchor_site(doc, &before, parent))
+            .transpose()?
+    } else {
+        None
+    };
+    let index = if let Some(anchor) = anchor {
         if site(doc, &anchor)?.parent.as_deref() != parent {
             return Err(Error::Contract("shared creation before-anchor parent"));
         }
@@ -102,6 +120,11 @@ pub(super) fn define(
     escape::reserve(doc, block, parent, &site_id)?;
     order.insert(index, site_id)?;
     Ok(())
+}
+/// Whether `block` is projected below `parent` only because an explicit unwrap lifted it.
+/// Reads committed contributions only.
+pub(super) fn lifted(doc: &LoroDoc, block: &str, parent: Option<&str>) -> Result<bool, Error> {
+    lift::placed_anchor(doc, block, parent).map(|anchor| anchor.as_deref() != Some(block))
 }
 pub(super) fn children(doc: &LoroDoc, parent: Option<&str>) -> Result<Vec<String>, Error> {
     Projection::read(doc)?.children(doc, parent)
@@ -142,9 +165,24 @@ pub(super) fn move_block(
     if before == Some(block) {
         return Ok(());
     }
-    let order = prepare(doc, parent)?;
+    prepare(doc, parent)?;
     // Lowerers can have earlier semantic writes in the same Undo group. The
     // read-only forest validates causal clocks, so flush before consulting it.
+    if let Some(before) = before {
+        doc.commit();
+        lift::settle(doc, before, parent, stamp)?;
+    }
+    place(doc, block, parent, before, &format!("move:{}:{ordinal}", stamp.key()), stamp)
+}
+fn place(
+    doc: &LoroDoc,
+    block: &str,
+    parent: Option<&str>,
+    before: Option<&str>,
+    id: &str,
+    stamp: Stamp,
+) -> Result<(), Error> {
+    let order = prepare(doc, parent)?;
     if before.is_some() {
         doc.commit();
     }
@@ -162,12 +200,11 @@ pub(super) fn move_block(
     } else {
         order.len()
     };
-    let id = format!("move:{}:{ordinal}", stamp.key());
     doc.get_map("sites").insert(
-        &id,
+        id,
         serde_json::to_string(&Site { block: block.into(), parent: parent.map(str::to_owned) })?,
     )?;
-    order.insert(index, id.clone())?;
+    order.insert(index, id)?;
     metadata(doc, block)?
         .ensure_mergeable_map("placements")?
         .insert(&stamp.key(), stamp.contribution(id.into()))?;

@@ -3,7 +3,7 @@ use super::packet::{DocumentSuggestionDraft, DocumentSuggestionEdit, DocumentSug
 use crate::{
     Error,
     register::Stamp,
-    rich_replica::{RichReplica, target_validation},
+    rich_replica::{RichReplica, actions::Lowering, target_validation},
 };
 use breditor_core::rich_content::RichDocument;
 use loro::{Frontiers, LoroDoc};
@@ -35,6 +35,20 @@ pub(super) fn evaluate_as_writer(
     canonical: &str,
     draft: &DocumentSuggestionDraft,
     writer: u64,
+) -> Result<NativeEvaluation, Error> {
+    evaluate_lowered(owner, doc, document, canonical, draft, writer, Lowering::CURRENT)
+}
+
+/// The same evaluation under an explicit lowering revision. An effect accepted by a runtime
+/// that predates the unwrap marker is proven against its own (`Original`) lowering.
+pub(super) fn evaluate_lowered(
+    owner: &RichReplica,
+    doc: &LoroDoc,
+    document: &RichDocument,
+    canonical: &str,
+    draft: &DocumentSuggestionDraft,
+    writer: u64,
+    lowering: Lowering,
 ) -> Result<NativeEvaluation, Error> {
     draft.check()?;
     let doc = doc.fork();
@@ -78,7 +92,7 @@ pub(super) fn evaluate_as_writer(
     )?;
     let stamp = Stamp::next(&doc)?;
     for command in commands {
-        command.prepare(&doc, &owner.codec, document)?;
+        command.prepare_lowered(&doc, &owner.codec, document, lowering)?;
     }
     doc.commit();
     let before = doc.state_frontiers();
@@ -86,7 +100,7 @@ pub(super) fn evaluate_as_writer(
     let mut canonical = canonical.to_owned();
     for (ordinal, command) in commands.iter().enumerate() {
         let stamp = if ordinal == 0 { stamp } else { Stamp::next(&doc)? };
-        command.apply(&doc, &owner.codec, &document, stamp, ordinal)?;
+        command.apply_lowered(&doc, &owner.codec, &document, stamp, ordinal, lowering)?;
         doc.commit();
         (document, canonical) = project(owner, &doc, &header)?;
     }

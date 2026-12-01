@@ -32,7 +32,13 @@ impl InsertBlocks {
         Ok(())
     }
     pub(super) fn apply(&self, doc: &LoroDoc, stamp: Stamp, ordinal: usize) -> Result<(), Error> {
-        for node in &self.nodes {
+        // Births anchored on a block an unwrap lifted were defined before the next placed
+        // sibling; settle the lift and own the exact requested slot instead.
+        let lifted = match &self.before {
+            Some(before) => super::super::placement::lifted(doc, before, self.parent.as_deref())?,
+            None => false,
+        };
+        for (index, node) in self.nodes.iter().enumerate() {
             super::super::creation::publish(doc, node, stamp, ordinal)?;
             super::super::captions::inserted(
                 doc,
@@ -40,6 +46,16 @@ impl InsertBlocks {
                 super::super::creation::block(node)?,
                 stamp,
             )?;
+            if lifted {
+                super::super::placement::move_block(
+                    doc,
+                    super::super::creation::block(node)?,
+                    self.parent.as_deref(),
+                    self.before.as_deref(),
+                    stamp,
+                    2_000_000 + index,
+                )?;
+            }
         }
         Ok(())
     }

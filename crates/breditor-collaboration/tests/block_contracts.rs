@@ -8,8 +8,8 @@ use breditor_collaboration::{
     rich_replica::{
         Command, RichReplica, SharedRichProfile,
         actions::{
-            DeleteHorizontalRule, DeleteText, InsertHorizontalRule, InsertText, JoinTextBlocks,
-            SetCodeLanguage, SplitTextBlock, UnwrapBlockquote,
+            DeleteBlock, DeleteHorizontalRule, DeleteText, InsertHorizontalRule, InsertText,
+            JoinTextBlocks, SetCodeLanguage, SplitTextBlock, UnwrapBlockquote,
         },
         selection::{Selection, TextPoint},
     },
@@ -328,20 +328,18 @@ fn concurrent_language_changes_converge_to_the_highest_causal_stamp() -> Result 
     replay(&profile, b)
 }
 
-/// Known limitation (documented in `docs/BLOCK_CONTRACTS.md`): unwrap lowers to owned
-/// placements of the children it observed plus a deletion of the wrapper. Edits to those
-/// children survive, but a block a peer concurrently *creates inside* the quote keeps the
-/// deleted wrapper as its parent and is hidden until the unwrap is undone. This pins the
-/// convergent behavior so a future protocol change to lift such blocks is deliberate.
-#[test]
-fn concurrent_unwrap_known_gap_peer_births_hidden_until_undo() -> Result {
+/// The race from `docs/BLOCK_CONTRACTS.md`: A unwraps the quote while B edits inside it
+/// and creates blocks there. A records an explicit unwrap marker beside the wrapper
+/// deletion, so B's new blocks are lifted into the quote's former position, after the
+/// sibling they followed, on every replica and in every delivery order.
+fn unwrap_race(reversed: bool) -> Result<(SharedRichProfile, Vec<RichReplica>)> {
     let (profile, mut r) = room(
         vec![
             prose("before", "B"),
             quote("quote", vec![prose("q1", "One"), prose("q2", "Two")]),
             prose("after", "A"),
         ],
-        &["202"],
+        &["202", "303"],
     )?;
     apply(
         &mut r[0],
@@ -359,66 +357,121 @@ fn concurrent_unwrap_known_gap_peer_births_hidden_until_undo() -> Result {
             }),
         ],
     )?;
-    converge(&mut r)?;
-    let doc = ast(&r[0])?;
-    // The wrapper is gone and every block it held when unwrapped is lifted with peer text.
-    assert!(find(&doc["root"], "quote").is_none());
-    assert_eq!(text(&r[0], "q1")?, "One more");
-    assert_eq!(text(&r[0], "q2")?, "T");
-    // The peer's split-off paragraph and new rule were born inside the deleted wrapper.
-    assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "after"]);
-    assert!(find(&doc["root"], "q3").is_none());
-    assert!(find(&doc["root"], "peer-rule").is_none());
-    for owner in &r {
-        let restored = profile.restore("room", &owner.checkpoint()?)?;
-        assert_eq!(restored.document_json(), r[0].document_json());
+    // Observer 303 receives the two edits one at a time, in the chosen order.
+    let (first, second) = if reversed { (1, 0) } else { (0, 1) };
+    for index in [first, second] {
+        let frame = r[index].update_frame()?;
+        r[2].receive_frame(&frame)?;
     }
-    // They are retained, not erased: the unwrapper's Undo brings the wrapper and them back.
+    let observed = r[2].document_json().to_owned();
+    converge(&mut r)?;
+    assert_eq!(r[0].document_json(), observed);
+    Ok((profile, r))
+}
+
+#[test]
+fn concurrent_unwrap_lifts_peer_births_into_the_parent() -> Result {
+    for reversed in [false, true] {
+        let (profile, mut r) = unwrap_race(reversed)?;
+        let doc = ast(&r[0])?;
+        assert!(find(&doc["root"], "quote").is_none());
+        assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "q3", "peer-rule", "after"]);
+        assert_eq!(text(&r[0], "q1")?, "One more");
+        assert_eq!(text(&r[0], "q2")?, "T");
+        assert_eq!(text(&r[0], "q3")?, "wo");
+        for owner in &r {
+            let restored = profile.restore("room", &owner.checkpoint()?)?;
+            assert_eq!(restored.document_json(), r[0].document_json());
+        }
+        for owner in &mut r {
+            replay(&profile, owner)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn concurrent_unwrap_undo_restores_the_quote_with_peer_births() -> Result {
+    let (profile, mut r) = unwrap_race(false)?;
+    // The unwrapper's Undo retracts the marked deletion and its placements together.
     assert!(r[0].undo()?);
     let doc = ast(&r[0])?;
     assert_eq!(ids(&doc["root"]), ["before", "quote", "after"]);
     assert_eq!(ids(find(&doc["root"], "quote").ok_or("quote")?), ["q1", "q2", "q3", "peer-rule"]);
     assert_eq!(text(&r[0], "q3")?, "wo");
     converge(&mut r)?;
-    let [a, b] = &mut r[..] else { return Err("two replicas".into()) };
-    replay(&profile, a)?;
-    replay(&profile, b)
+    // Redo lifts them again.
+    assert!(r[0].redo()?);
+    converge(&mut r)?;
+    let doc = ast(&r[0])?;
+    assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "q3", "peer-rule", "after"]);
+    // The peer's own Undo removes only its blocks and text.
+    assert!(r[1].undo()?);
+    converge(&mut r)?;
+    let doc = ast(&r[0])?;
+    assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "after"]);
+    assert_eq!(text(&r[0], "q1")?, "One");
+    assert_eq!(text(&r[0], "q2")?, "Two");
+    for owner in &mut r {
+        replay(&profile, owner)?;
+    }
+    Ok(())
 }
 
-/// Desired outcome for the gap above: a concurrent unwrap should lift blocks a peer
-/// created inside the quote, just like the blocks the unwrapping writer observed.
 #[test]
-#[ignore = "known gap: concurrent unwrap hides peer births; see docs/BLOCK_CONTRACTS.md"]
-fn concurrent_unwrap_should_lift_peer_births_into_the_parent() -> Result {
-    let (_profile, mut r) = room(
-        vec![
-            prose("before", "B"),
-            quote("quote", vec![prose("q1", "One"), prose("q2", "Two")]),
-            prose("after", "A"),
-        ],
-        &["202"],
-    )?;
+fn a_plain_concurrent_delete_still_hides_births_in_an_unwrapped_quote() -> Result {
+    let (profile, mut r) =
+        room(vec![quote("quote", vec![prose("q1", "One")]), prose("after", "A")], &["202", "303"])?;
     apply(
         &mut r[0],
         vec![Command::UnwrapBlockquote(UnwrapBlockquote { wrapper: "quote".into() })],
     )?;
-    apply(
-        &mut r[1],
-        vec![
-            split("q2", 1, "q3"),
-            Command::InsertHorizontalRule(InsertHorizontalRule {
-                block: "peer-rule".into(),
-                parent: Some("quote".into()),
-                before: None,
-            }),
-        ],
-    )?;
+    apply(&mut r[1], vec![split("q1", 1, "q2")])?;
+    // C deletes the whole quote: a deletion without the unwrap marker hides the subtree.
+    apply(&mut r[2], vec![Command::DeleteBlock(DeleteBlock { block: "quote".into() })])?;
     converge(&mut r)?;
     let doc = ast(&r[0])?;
-    assert!(find(&doc["root"], "quote").is_none());
-    assert_eq!(ids(&doc["root"]), ["before", "q1", "q2", "q3", "peer-rule", "after"]);
-    assert_eq!(text(&r[0], "q2")?, "T");
-    assert_eq!(text(&r[0], "q3")?, "wo");
+    assert_eq!(ids(&doc["root"]), ["q1", "after"]);
+    assert!(find(&doc["root"], "q2").is_none());
+    // Once C's deletion is undone, only the unwrap remains and the birth is lifted.
+    assert!(r[2].undo()?);
+    converge(&mut r)?;
+    assert_eq!(ids(&ast(&r[0])?["root"]), ["q1", "q2", "after"]);
+    for owner in &mut r {
+        replay(&profile, owner)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn edits_next_to_lifted_births_settle_them_into_ordinary_placements() -> Result {
+    let (profile, mut r) = unwrap_race(true)?;
+    // Enter in a lifted paragraph, and a rule anchored before another lifted block.
+    r[2].apply(vec![split("q3", 1, "q4")]).map_err(|e| format!("SPLIT {e}"))?;
+    apply(
+        &mut r[0],
+        vec![Command::InsertHorizontalRule(InsertHorizontalRule {
+            block: "a-rule".into(),
+            parent: None,
+            before: Some("q3".into()),
+        })],
+    )?;
+    assert_eq!(
+        ids(&ast(&r[0])?["root"]),
+        ["before", "q1", "q2", "a-rule", "q3", "peer-rule", "after"]
+    );
+    assert_eq!(ids(&ast(&r[2])?["root"]), ["before", "q1", "q2", "q3", "q4", "peer-rule", "after"]);
+    converge(&mut r)?;
+    let doc = ast(&r[0])?;
+    assert_eq!(
+        ids(&doc["root"]),
+        ["before", "q1", "q2", "a-rule", "q3", "q4", "peer-rule", "after"]
+    );
+    assert_eq!(text(&r[0], "q3")?, "w");
+    assert_eq!(text(&r[0], "q4")?, "o");
+    for owner in &mut r {
+        replay(&profile, owner)?;
+    }
     Ok(())
 }
 

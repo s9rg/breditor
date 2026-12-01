@@ -4,10 +4,13 @@ This page summarizes the editing contract for the three structural V2 flow
 blocks: `breditor/blockquote`, `breditor/code-block` and
 `breditor/horizontal-rule`. It covers the local Rust owner (`RichLocalSession`)
 and the shared owner (`RichReplica` with a V2 `SharedRichProfile`). It records
-what the code does today. Two test files pin it:
+what the code does today. These test files pin it:
 
 - `crates/breditor-core/tests/rich_block_contracts.rs` (local)
 - `crates/breditor-collaboration/tests/block_contracts.rs` (shared)
+- `crates/breditor-collaboration/tests/concurrent_unwrap_contracts.rs` (shared
+  concurrent unwrap of quotes, lists, task lists and sections, and pre-marker
+  journal replay)
 
 The schema, actions and SDK wiring are described in
 [RICH_STRUCTURAL_V2.md](RICH_STRUCTURAL_V2.md). Code exit is in
@@ -94,33 +97,73 @@ checkpoint byte for byte unchanged.
 
 In each scenario below, the tests exchange full update frames among all
 replicas and assert byte-identical projections, and a restored checkpoint
-replays every Undo and Redo exactly. Only the competing-language case is also
-run with the replica order reversed. Other delivery orders and partial
+replays every Undo and Redo exactly. The competing-language case is also run
+with the replica order reversed, and the concurrent-unwrap cases deliver both
+groups to an observer in each order. Other delivery orders and partial
 deliveries are not tested.
 
 | Concurrent edits | Outcome |
 | --- | --- |
 | A changes the code language. B types inside the code, including LF. | Both apply, because language and text are independent fields. A's Undo restores the old language and keeps B's text. B's Undo removes only B's text. |
 | Two or more writers set different languages, or clear it. | The language is a writer-owned register. The contribution with the highest `(Lamport, writer, counter)` stamp wins. Concurrent writers with the same causal depth are resolved by the higher writer id, so with writers 101, 202 and 303, 303 wins. That includes a clear (`null`), which wins like any other value. A writer that had already seen the other value, or that has more causal history (a higher Lamport clock), wins even with a lower writer id. |
-| A unwraps a quote. B edits blocks that were inside it. | Every block A saw is lifted into the parent, and B's text edits in them survive. **Known limitation:** a block B creates inside the quote at the same time (a split-off paragraph, an inserted rule) keeps the deleted wrapper as its parent. It is hidden after convergence. It is retained, not erased: A's Undo restores the quote with B's blocks inside. |
+| A unwraps a quote, list, task list or section. B edits blocks that were inside it and creates new ones there (a split-off paragraph, a list or task split, an inserted rule). | Every block A saw is lifted into the parent, and B's text edits in them survive. Each block B created inside is lifted too: it appears in the wrapper's former position, right after the sibling it followed inside the wrapper (or first, if it had none), so a split-off paragraph lands right after its source. An unwrapped list or task list also removes a concurrently created item's layer, so the item's body is lifted. A's Undo restores the wrapper with all its children, B's blocks included, and Redo lifts them again. B's Undo removes only B's blocks and text. If C deletes the wrapper outright at the same time, that plain deletion still hides the subtree (A's lifted blocks stay visible); undoing it lifts B's blocks. |
 | A deletes a rule. B inserts a paragraph next to it (Enter on the selected rule) and types, and C inserts another rule anchored before the rule's next sibling (`before: Some("q")`), the slot right after the rule. | The rule disappears. B's paragraph, with its text, and C's rule both stay between the rule's former neighbors. A's Undo restores the rule without touching B's or C's blocks. |
 | A and B both delete the same rule, and B also deletes text next to it. | The rule stays deleted and the text deletion applies. A's Undo does not bring the rule back while B's deletion still stands. |
 
-The unwrap limitation comes from how a shared unwrap is lowered. It becomes
-owned placements for the children the writer saw, followed by a deletion of
-the wrapper. Placement does not tell an unwrap apart from a deletion. Lifting
-blocks born inside the quote at the same time would need a new recorded
-wrapper-removal marker and a projection change. That is a protocol change, and
-runtimes of different versions would then project the same journal
-differently. No API currently tells a host that a peer's block was hidden
-this way.
+### Concurrent unwrap
 
-List, task-list and details unwrap use the same lowering
-(`list_structure::publish`), so they are probably affected too. That is
-untested. `block_contracts.rs` pins the current behavior in
-`concurrent_unwrap_known_gap_peer_births_hidden_until_undo`. An ignored test,
-`concurrent_unwrap_should_lift_peer_births_into_the_parent`, states the
-desired outcome.
+A shared unwrap lowers to owned placements for the children its writer saw, a
+deletion of the wrapper and, since the unwrap marker, an **unwrap marker**: an
+empty owned contribution in the wrapper's `unwrap` effect field, written under
+the same stamp as the deletion. Undo retracts all three together.
+
+The projection treats a wrapper as unwrapped when every live deletion of it has
+a marker with the same stamp. It replaces such a wrapper among its parent's
+children by the children still placed inside it (`placement/lift.rs`). Each one
+follows the nearest earlier sibling in the wrapper's own order that now sits in
+the parent, or takes the wrapper's position if there is none. Live list and
+task items inside an unwrapped list are lifted through, and nested unwrapped
+wrappers are flattened. The reading is pure and depends only on the replicated
+state, so every replica produces the same order whatever the delivery order.
+
+Lifted blocks are ordinary blocks for later edits. Text edits address them by
+identity. When a later local command anchors a move on a lifted block (Enter in
+it, a rule inserted before it, a wrap of its neighbor), the lowering first gives
+every lifted child of that parent an owned placement at its projected position,
+under that command's stamp. The document does not change, and Undo of that
+command returns them to the lifted reading. A block created by preparation
+(`InsertBlocks`, pasted flow) anchored on a lifted block is defined before the
+next placed sibling, and `InsertBlocks` then moves it to the requested slot.
+After such a settling command, the unwrapper's Undo no longer pulls the settled
+blocks back into the restored wrapper, like any later move by another writer.
+
+### Concurrent unwrap compatibility
+
+- **Old journals and checkpoints.** A journal entry records the lowering it
+  used. Entries written before the marker have no `lowering` field and replay
+  without it, so their recorded effects stay byte-identical. Their unwraps keep
+  their original meaning: a block born concurrently inside such a wrapper stays
+  hidden until that unwrap is undone. `concurrent_unwrap_contracts.rs` restores
+  a [pre-marker journal](../crates/breditor-collaboration/tests/fixtures/shared-unwrap-pre-marker/README.md)
+  and checks every document of its history against the producer's output.
+- **New journals.** An entry with an unwrap command records `"lowering": 1`.
+  Entries without an unwrap are unchanged. An older runtime refuses to restore
+  a journal with such an entry (unknown field); downgrade is not supported.
+- **Mixed-version rooms.** No rich language, causal model, journal version or
+  frozen V1–V4 grammar fingerprint changes. The marker is an empty patch, which
+  an older runtime reads as a no-op, so it accepts and relays marked unwraps. It
+  still hides concurrently born children of a marked wrapper, while upgraded
+  peers lift them. The replicated state is identical, so the projections agree
+  once every peer is upgraded, and a settling command from an upgraded peer
+  makes the lift ordinary placements that older peers also show.
+- **Mixed-version limits.** A journal written by an older runtime that received
+  a marked unwrap racing a concurrent birth projects that birth differently
+  after upgrade. If that writer later authored structural edits next to the
+  hidden block, the upgraded replay can fail with a replay mismatch; the room
+  state is unaffected and the writer can rejoin. A suggestion effect accepted
+  by an older runtime is verified against both lowerings; an older verifier
+  refuses an unwrap suggestion accepted by an upgraded writer.
+- No API reports to a host that a peer's block was lifted.
 
 ## Reproduce
 
@@ -128,6 +171,7 @@ desired outcome.
 export CARGO_INCREMENTAL=0
 cargo test --offline -p breditor-core --features experimental-rich-content --test rich_block_contracts
 cargo test --offline --manifest-path crates/breditor-collaboration/Cargo.toml --test block_contracts
+cargo test --offline --manifest-path crates/breditor-collaboration/Cargo.toml --test concurrent_unwrap_contracts
 ```
 
 The related suites are `rich_structural_v2.rs`, `rich_code_exit.rs` and

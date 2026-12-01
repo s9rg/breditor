@@ -95,6 +95,12 @@ reopens the original journal byte-for-byte and matches five original future
 Undo/Redo checkpoints. The other writer's layout survives throughout. Foreign
 room/schema, another history policy and the adjacent language readers refuse it.
 
+The [pre-marker unwrap journal](../crates/breditor-collaboration/tests/fixtures/shared-unwrap-pre-marker/README.md)
+(model 14/journal 15) pins shared unwraps recorded before the explicit unwrap
+marker: they replay byte-for-byte and keep their original projection. New
+journal entries with an unwrap add a `lowering` field that older readers refuse.
+See [concurrent unwrap compatibility](BLOCK_CONTRACTS.md#concurrent-unwrap-compatibility).
+
 Grammar, schema/profile configuration, selection scope, history policy and writer
 transport are separate choices. Choosing layout language 3 does not enable general
 ranges, whole-document selection, natural typing history or review metadata.
