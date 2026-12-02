@@ -138,6 +138,27 @@ async fn snapshot(host: &Host, principal: &str, state: &ConnectionState) -> Resu
     })
     .await
 }
+/// [`dispatch`] behind the document server's tenant byte quota: every request that may append
+/// to the room log is refused (`quota_exceeded`, `"bytes"`) once the room owner's tenant is at
+/// its limit, and the log is re-measured after it ran.
+async fn metered(
+    host: &Host,
+    principal: &str,
+    state: &mut ConnectionState,
+    request: Request,
+) -> Result<Value> {
+    let quota = host.quota.as_ref().filter(|_| request.grows_storage());
+    if let Some(quota) = quota
+        && let Err(refused) = quota.admit_write()
+    {
+        return Ok(refused);
+    }
+    let result = dispatch(host, principal, state, request).await;
+    if let Some(quota) = quota {
+        quota.log_written();
+    }
+    result
+}
 async fn dispatch(
     host: &Host,
     principal: &str,
@@ -248,16 +269,8 @@ async fn submit(
         return Err(Error::Lease);
     }
     let current = state.lease.clone().ok_or(Error::Lease)?;
-    if let Some(quota) = &host.quota
-        && let Err(refused) = quota.admit_write()
-    {
-        return Ok(refused);
-    }
     let outcome = host.transaction(move |room| room.admit(&principal, &current, &group)).await?;
     if matches!(&outcome,Admission::Durable(ack) if !ack.duplicate) {
-        if let Some(quota) = &host.quota {
-            quota.log_written();
-        }
         host.notify();
     }
     Ok(serde_json::to_value(outcome)?)
@@ -454,7 +467,7 @@ pub(super) async fn run(
                         // Every message (and so every write) is refused once the identity is
                         // expired or revoked; the socket then closes.
                         if !still_admitted(&host, session, &mut socket, Some(&envelope.id)).await { break; }
-                        let result = dispatch(&host, &principal, &mut state, envelope.request).await;
+                        let result = metered(&host, &principal, &mut state, envelope.request).await;
                         let failed_storage = matches!(result, Err(Error::NeedsRecovery | Error::Io(_)));
                         let value = result.unwrap_or_else(|e| wire::error(&e));
                         if !send(&mut socket, Some(&envelope.id), value).await || failed_storage { break; }

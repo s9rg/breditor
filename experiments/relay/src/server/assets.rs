@@ -127,6 +127,12 @@ pub(super) async fn upload(
         Ok(p) => p,
         Err(response) => return cors(response, allowed),
     };
+    // Document-server tenant request rate, once the principal is known.
+    if let Some(quota) = &host.quota
+        && let Err(refused) = quota.admit_request(&principal)
+    {
+        return cors(refused, allowed);
+    }
     let Ok(permit) = host.asset_operations.permits.clone().try_acquire_owned() else {
         return cors(StatusCode::SERVICE_UNAVAILABLE.into_response(), allowed);
     };
@@ -137,13 +143,11 @@ pub(super) async fn upload(
         Ok(permit) => permit,
         Err(e) => return cors(failure(&e), allowed),
     };
-    // Document-server tenant byte quota, after authentication and before reading the body.
+    // Document-server tenant byte quota, after the Editor check and before reading the body.
     if let Some(quota) = &host.quota
-        && let Err(refused) = quota.admit_write()
+        && let Err(refused) = quota.admit_upload()
     {
-        let refused =
-            (StatusCode::FORBIDDEN, [("content-type", "application/json")], refused.to_string());
-        return cors(refused.into_response(), allowed);
+        return cors(refused, allowed);
     }
     let Some(mime) =
         parts.headers.get("content-type").and_then(|h| h.to_str().ok()).map(str::to_owned)

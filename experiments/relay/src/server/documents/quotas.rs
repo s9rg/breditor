@@ -6,6 +6,9 @@
 //! single-member tenant named `principal:<subject>`. The service principal is exempt from the
 //! request-rate, connection and room-creation quotas of its own calls; storage is always charged
 //! to the room owner's tenant, whoever writes.
+//!
+//! Without a `tenants` block nothing is enforced (usage and counters are still reported), so
+//! configurations written before tenants existed keep their behaviour.
 use super::config::{bounded, principals};
 use crate::{Error, Result};
 use axum::{
@@ -25,8 +28,10 @@ use std::{
 const UNITS_PER_REQUEST: u64 = 60_000;
 /// Fixed window behind `usage.requestsInWindow`.
 const WINDOW_MILLIS: u64 = 60_000;
-/// Tenant records kept before idle ones (no rooms, sockets or refusals) are forgotten.
+/// Tenant records kept; beyond it the least recently used records without live sockets or owned
+/// rooms are forgotten, `EVICTION_BATCH` at a time.
 const MAX_TRACKED_TENANTS: usize = 16_384;
+const EVICTION_BATCH: usize = MAX_TRACKED_TENANTS / 8;
 const MAX_GROUPS: usize = 256;
 /// Asset stores are shallow; deeper entries are not walked (and not counted).
 const MAX_WALK_DEPTH: usize = 4;
@@ -66,13 +71,21 @@ pub(super) struct TenantLimits {
     pub requests_per_minute: u64,
     pub request_burst: u64,
 }
-/// Built-in defaults, generous enough that a configuration without `tenants` behaves as before.
+/// Built-in defaults once a `tenants` block exists (`max_rooms` becomes the global `maxRooms`).
 const DEFAULTS: TenantLimits = TenantLimits {
-    max_rooms: 64,
+    max_rooms: 256,
     max_stored_bytes: 1024 * 1024 * 1024,
     max_connections: 256,
     requests_per_minute: 1200,
     request_burst: 600,
+};
+/// The range maxima, reported (but not enforced) without a `tenants` block.
+const UNENFORCED: TenantLimits = TenantLimits {
+    max_rooms: 256,
+    max_stored_bytes: 1 << 40,
+    max_connections: 4096,
+    requests_per_minute: 100_000,
+    request_burst: 100_000,
 };
 impl TenantLimits {
     fn compile(raw: RawTenantLimits, base: Self) -> Result<Self> {
@@ -99,6 +112,8 @@ impl TenantLimits {
 /// Compiled `tenants` configuration.
 #[derive(Clone, Debug)]
 pub(super) struct TenantConfig {
+    /// `false` without a `tenants` block: nothing is refused, usage is still counted.
+    pub enforced: bool,
     pub defaults: TenantLimits,
     pub groups: BTreeMap<String, TenantLimits>,
     /// Principal → group id.
@@ -108,9 +123,18 @@ impl TenantConfig {
     /// # Errors
     /// Unknown fields (at parse), out-of-range limits, invalid or duplicate group ids, invalid
     /// principals, or a principal listed in two groups.
-    pub(super) fn compile(raw: Option<RawTenants>) -> Result<Self> {
-        let raw = raw.unwrap_or_default();
-        let defaults = TenantLimits::compile(raw.defaults, DEFAULTS)?;
+    pub(super) fn compile(raw: Option<RawTenants>, global_max_rooms: usize) -> Result<Self> {
+        let Some(raw) = raw else {
+            let defaults = TenantLimits { max_rooms: global_max_rooms, ..UNENFORCED };
+            return Ok(Self {
+                enforced: false,
+                defaults,
+                groups: BTreeMap::new(),
+                members: BTreeMap::new(),
+            });
+        };
+        let base = TenantLimits { max_rooms: global_max_rooms, ..DEFAULTS };
+        let defaults = TenantLimits::compile(raw.defaults, base)?;
         if raw.groups.len() > MAX_GROUPS {
             return Err(Error::Contract("tenant group budget"));
         }
@@ -127,7 +151,7 @@ impl TenantConfig {
             }
             groups.insert(group.id, TenantLimits::compile(group.limits, defaults)?);
         }
-        Ok(Self { defaults, groups, members })
+        Ok(Self { enforced: true, defaults, groups, members })
     }
 }
 
@@ -196,12 +220,11 @@ impl Refusals {
         };
         *counter = counter.saturating_add(1);
     }
-    fn none(self) -> bool {
-        self.rooms == 0 && self.bytes == 0 && self.connections == 0 && self.requests == 0
-    }
 }
 #[derive(Default)]
 struct TenantState {
+    /// `State::tick` at the last use, for least-recently-used eviction.
+    used: u64,
     connections: usize,
     /// Bucket units and the clock reading they were computed at; `None` is a full bucket.
     bucket: Option<(u64, u64)>,
@@ -209,6 +232,9 @@ struct TenantState {
     refusals: Refusals,
 }
 struct RoomUsage {
+    /// Which reservation (or tracking) inserted this record; a reservation only ever releases
+    /// its own.
+    generation: u64,
     tenant: String,
     log_bytes: u64,
     asset_bytes: u64,
@@ -217,6 +243,8 @@ struct RoomUsage {
 struct State {
     rooms: BTreeMap<String, RoomUsage>,
     tenants: BTreeMap<String, TenantState>,
+    tick: u64,
+    generation: u64,
 }
 impl State {
     fn stored(&self, tenant: &str) -> u64 {
@@ -230,14 +258,33 @@ impl State {
     }
     fn tenant(&mut self, tenant: &str) -> &mut TenantState {
         if !self.tenants.contains_key(tenant) && self.tenants.len() >= MAX_TRACKED_TENANTS {
-            let rooms = &self.rooms;
-            self.tenants.retain(|id, state| {
-                state.connections > 0
-                    || !state.refusals.none()
-                    || rooms.values().any(|r| &r.tenant == id)
-            });
+            self.evict();
         }
-        self.tenants.entry(tenant.to_owned()).or_default()
+        self.tick += 1;
+        let record = self.tenants.entry(tenant.to_owned()).or_default();
+        record.used = self.tick;
+        record
+    }
+    /// Forget the least recently used batch of records that hold no live socket and own no
+    /// live room (their room and byte usage is derived from `rooms` anyway). One pass over the
+    /// records and rooms per `EVICTION_BATCH` new tenants keeps the cost amortized.
+    fn evict(&mut self) {
+        let owners: std::collections::BTreeSet<&str> =
+            self.rooms.values().map(|r| r.tenant.as_str()).collect();
+        let mut idle: Vec<(u64, String)> = self
+            .tenants
+            .iter()
+            .filter(|(id, record)| record.connections == 0 && !owners.contains(id.as_str()))
+            .map(|(id, record)| (record.used, id.clone()))
+            .collect();
+        let batch = EVICTION_BATCH.min(idle.len());
+        if batch == 0 {
+            return;
+        }
+        idle.select_nth_unstable(batch - 1);
+        for (_, id) in idle.into_iter().take(batch) {
+            self.tenants.remove(&id);
+        }
     }
 }
 
@@ -290,6 +337,9 @@ impl Quotas {
     fn exempt(&self, principal: &str) -> bool {
         self.service.as_deref() == Some(principal)
     }
+    fn enforced(&self) -> bool {
+        self.config.enforced
+    }
     fn refuse(state: &mut State, tenant: &str, quota: Quota, retry_after: u64) -> Refusal {
         state.tenant(tenant).refusals.count(quota);
         Refusal { quota, retry_after }
@@ -304,8 +354,10 @@ impl Quotas {
         let now = self.now();
         let Ok(mut state) = self.state() else { return Ok(()) };
         let capacity = limits.request_burst.saturating_mul(UNITS_PER_REQUEST);
+        let enforced = self.enforced();
         let record = state.tenant(&tenant);
         let (units, at) = record.bucket.unwrap_or((capacity, now));
+        let units = if enforced { units } else { capacity };
         let units = units
             .saturating_add(now.saturating_sub(at).saturating_mul(limits.requests_per_minute))
             .min(capacity);
@@ -326,27 +378,23 @@ impl Quotas {
         record.window.1 += 1;
         Ok(())
     }
-    /// Reserve a new room for `owner`'s tenant (room and byte quotas). Dropping the reservation
-    /// without [`RoomReservation::commit`] releases it.
+    /// Reserve a new room for `owner`'s tenant (room and byte quotas). `Ok(None)`: the name is
+    /// already reserved or served (`409 room_exists`). Dropping the reservation without
+    /// [`RoomReservation::commit`] releases exactly the record it inserted.
     pub(super) fn reserve_room(
         self: &Arc<Self>,
         room: &str,
         owner: &str,
-    ) -> std::result::Result<RoomReservation, Refusal> {
+    ) -> std::result::Result<Option<RoomReservation>, Refusal> {
         let tenant = self.tenant_of(owner);
         let limits = self.limits(&tenant);
         let Ok(mut state) = self.state() else {
             return Err(Refusal { quota: Quota::Rooms, retry_after: 0 });
         };
-        // A concurrent creation of the same name holds it; the later file creation fails.
         if state.rooms.contains_key(room) {
-            return Ok(RoomReservation {
-                quotas: self.clone(),
-                room: room.into(),
-                committed: true,
-            });
+            return Ok(None);
         }
-        if !self.exempt(owner) {
+        if self.enforced() && !self.exempt(owner) {
             if state.room_count(&tenant) >= limits.max_rooms {
                 return Err(Self::refuse(&mut state, &tenant, Quota::Rooms, 0));
             }
@@ -354,20 +402,40 @@ impl Quotas {
                 return Err(Self::refuse(&mut state, &tenant, Quota::Bytes, 0));
             }
         }
-        state.rooms.insert(room.into(), RoomUsage { tenant, log_bytes: 0, asset_bytes: 0 });
-        Ok(RoomReservation { quotas: self.clone(), room: room.into(), committed: false })
+        state.generation += 1;
+        let generation = state.generation;
+        state
+            .rooms
+            .insert(room.into(), RoomUsage { generation, tenant, log_bytes: 0, asset_bytes: 0 });
+        Ok(Some(RoomReservation {
+            quotas: self.clone(),
+            room: room.into(),
+            generation,
+            committed: false,
+        }))
     }
-    /// Track an opened room (start-up) without a quota check, and measure it.
+    /// Track a room about to be served, charged to its real owner's tenant (a reservation's
+    /// record is kept, with its tenant set from the room itself), and measure it.
     pub(super) fn track(&self, room: &str, owner: &str) {
         let tenant = self.tenant_of(owner);
         if let Ok(mut state) = self.state() {
-            state.rooms.entry(room.into()).or_insert(RoomUsage {
-                tenant,
-                log_bytes: 0,
-                asset_bytes: 0,
-            });
+            state.generation += 1;
+            let generation = state.generation;
+            state
+                .rooms
+                .entry(room.into())
+                .and_modify(|usage| usage.tenant.clone_from(&tenant))
+                .or_insert(RoomUsage { generation, tenant, log_bytes: 0, asset_bytes: 0 });
         }
         self.refresh(room);
+    }
+    /// Release a reservation's own record, never one another caller inserted since.
+    fn release(&self, room: &str, generation: u64) {
+        if let Ok(mut state) = self.state()
+            && state.rooms.get(room).is_some_and(|usage| usage.generation == generation)
+        {
+            state.rooms.remove(room);
+        }
     }
     /// An archived room no longer counts.
     pub(super) fn forget(&self, room: &str) {
@@ -376,11 +444,16 @@ impl Quotas {
         }
     }
     /// Refuse a storage-growing write into `room` once its owner tenant has reached
-    /// `maxStoredBytes` (measured after earlier writes, so soft by at most one write).
+    /// `maxStoredBytes` (measured after earlier writes; see the module docs). Fails closed for
+    /// a room the quotas do not track (an archived room an in-flight request still holds).
     pub(super) fn admit_write(&self, room: &str) -> std::result::Result<(), Refusal> {
-        let Ok(mut state) = self.state() else { return Ok(()) };
-        let Some(tenant) = state.rooms.get(room).map(|r| r.tenant.clone()) else {
+        if !self.enforced() {
             return Ok(());
+        }
+        let bytes = Refusal { quota: Quota::Bytes, retry_after: 0 };
+        let Ok(mut state) = self.state() else { return Err(bytes) };
+        let Some(tenant) = state.rooms.get(room).map(|r| r.tenant.clone()) else {
+            return Err(bytes);
         };
         if state.stored(&tenant) >= self.limits(&tenant).max_stored_bytes {
             return Err(Self::refuse(&mut state, &tenant, Quota::Bytes, 0));
@@ -428,8 +501,9 @@ impl Quotas {
         let Ok(mut state) = self.state() else {
             return Err(Refusal { quota: Quota::Connections, retry_after: 0 });
         };
+        let enforced = self.enforced();
         let record = state.tenant(&tenant);
-        if record.connections >= limit {
+        if enforced && record.connections >= limit {
             return Err(Self::refuse(&mut state, &tenant, Quota::Connections, 0));
         }
         record.connections += 1;
@@ -443,7 +517,7 @@ impl Quotas {
             .map_or(0, |(_, count)| count);
         let refusals = record.map(|r| r.refusals).unwrap_or_default();
         json!({"format":"breditor/relay-tenant-usage","formatVersion":1,"tenant":tenant,
-            "limits":self.limits(tenant).json(),
+            "enforced":self.enforced(),"limits":self.limits(tenant).json(),
             "usage":{"rooms":state.room_count(tenant),"storedBytes":state.stored(tenant),
                 "connections":record.map_or(0, |r| r.connections),"requestsInWindow":window},
             "refusals":{"rooms":refusals.rooms,"bytes":refusals.bytes,
@@ -489,6 +563,7 @@ fn walk(path: &Path, depth: usize) -> u64 {
 pub(super) struct RoomReservation {
     quotas: Arc<Quotas>,
     room: String,
+    generation: u64,
     committed: bool,
 }
 impl RoomReservation {
@@ -499,7 +574,7 @@ impl RoomReservation {
 impl Drop for RoomReservation {
     fn drop(&mut self) {
         if !self.committed {
-            self.quotas.forget(&self.room);
+            self.quotas.release(&self.room, self.generation);
         }
     }
 }
@@ -535,6 +610,12 @@ impl crate::server::RoomQuota for RoomHandle {
     fn admit_write(&self) -> std::result::Result<(), Value> {
         self.quotas.admit_write(&self.room).map_err(|refusal| refusal.body())
     }
+    fn admit_request(&self, principal: &str) -> std::result::Result<(), Response> {
+        self.quotas.admit_request(principal).map_err(|refusal| refusal.response())
+    }
+    fn admit_upload(&self) -> std::result::Result<(), Response> {
+        self.quotas.admit_write(&self.room).map_err(|refusal| refusal.response())
+    }
     fn log_written(&self) {
         self.quotas.refresh_log(&self.room);
     }
@@ -548,19 +629,23 @@ mod tests {
     fn quotas(raw: &str) -> Result<Arc<Quotas>> {
         let raw: RawTenants = serde_json::from_str(raw)?;
         Ok(Arc::new(Quotas::new(
-            TenantConfig::compile(Some(raw))?,
+            TenantConfig::compile(Some(raw), 64)?,
             Some("service:documents".into()),
             &std::env::temp_dir(),
         )))
     }
     #[test]
     fn configuration_validates_and_merges_group_overrides() -> Result<()> {
-        let config = TenantConfig::compile(None)?;
-        assert_eq!(config.defaults, DEFAULTS);
+        let config = TenantConfig::compile(None, 70)?;
+        assert!(!config.enforced);
+        assert_eq!(config.defaults, TenantLimits { max_rooms: 70, ..UNENFORCED });
+        let config = TenantConfig::compile(Some(RawTenants::default()), 70)?;
+        assert!(config.enforced);
+        assert_eq!(config.defaults, TenantLimits { max_rooms: 70, ..DEFAULTS });
         let raw: RawTenants = serde_json::from_str(
             r#"{"defaults":{"maxRooms":3},"groups":[{"id":"acme","principals":["alice","bob"],"limits":{"maxConnections":2}}]}"#,
         )?;
-        let config = TenantConfig::compile(Some(raw))?;
+        let config = TenantConfig::compile(Some(raw), 64)?;
         assert_eq!(config.defaults.max_rooms, 3);
         assert_eq!(config.groups["acme"].max_rooms, 3, "groups inherit the configured defaults");
         assert_eq!(config.groups["acme"].max_connections, 2);
@@ -583,7 +668,7 @@ mod tests {
         ] {
             let parsed = serde_json::from_str::<RawTenants>(bad)
                 .map_err(Error::from)
-                .and_then(|raw| TenantConfig::compile(Some(raw)));
+                .and_then(|raw| TenantConfig::compile(Some(raw), 64));
             assert!(parsed.is_err(), "{bad}");
         }
         Ok(())
@@ -607,6 +692,78 @@ mod tests {
         let usage = quotas.usage("alice")?;
         assert_eq!(usage["refusals"]["requests"], json!(2));
         assert_eq!(usage["usage"]["requestsInWindow"], json!(3));
+        Ok(())
+    }
+    #[test]
+    fn a_failed_reservation_releases_only_its_own_record() -> Result<()> {
+        let quotas = quotas(r#"{"defaults":{"maxRooms":1}}"#)?;
+        let first = quotas.reserve_room("notes", "alice").map_err(|_| Error::Permission)?;
+        assert!(first.is_some());
+        // The same name cannot be reserved twice (the caller answers `409 room_exists`).
+        assert!(quotas.reserve_room("notes", "bob").map_err(|_| Error::Permission)?.is_none());
+        // The winner is served: tracked under its real owner, then committed.
+        quotas.track("notes", "alice");
+        if let Some(first) = first {
+            first.commit();
+        }
+        assert_eq!(quotas.usage("alice")?["usage"]["rooms"], json!(1));
+        assert!(quotas.admit_write("notes").is_ok());
+        // A stale reservation for an archived-then-recreated name never removes the new record.
+        let stale = quotas.reserve_room("other", "bob").map_err(|_| Error::Permission)?;
+        quotas.forget("other");
+        quotas.track("other", "bob");
+        drop(stale);
+        assert_eq!(quotas.usage("bob")?["usage"]["rooms"], json!(1));
+        // Unknown rooms fail closed.
+        assert!(quotas.admit_write("missing").is_err());
+        // The room quota refuses the owner's second room.
+        let refused = quotas.reserve_room("more", "alice").err().ok_or(Error::Permission)?;
+        assert_eq!(refused.body()["quota"], json!("rooms"));
+        Ok(())
+    }
+    #[test]
+    fn the_service_principal_is_exempt_and_nothing_is_enforced_without_tenants() -> Result<()> {
+        let strict = quotas(r#"{"defaults":{"maxRooms":1,"maxConnections":1,"requestBurst":1}}"#)?;
+        strict.set_clock(Arc::new(|| 0));
+        let service = "service:documents";
+        for _ in 0..3 {
+            assert!(strict.admit_request(service).is_ok());
+        }
+        let _sockets = (strict.open_socket(service), strict.open_socket(service));
+        assert!(strict.open_socket(service).is_ok());
+        assert!(strict.reserve_room("a", service).map_err(|_| Error::Permission)?.is_some());
+        assert!(strict.reserve_room("b", service).map_err(|_| Error::Permission)?.is_some());
+        let open =
+            Arc::new(Quotas::new(TenantConfig::compile(None, 64)?, None, &std::env::temp_dir()));
+        open.set_clock(Arc::new(|| 0));
+        for _ in 0..1000 {
+            assert!(open.admit_request("alice").is_ok());
+        }
+        let sockets: Vec<_> = (0..300).map(|_| open.open_socket("alice")).collect();
+        assert!(sockets.iter().all(std::result::Result::is_ok));
+        let usage = open.usage("alice")?;
+        assert_eq!(
+            (usage["enforced"].clone(), usage["usage"]["connections"].clone()),
+            (json!(false), json!(300))
+        );
+        Ok(())
+    }
+    #[test]
+    fn eviction_keeps_the_record_cap_and_spares_live_sockets_and_owners() -> Result<()> {
+        let quotas = quotas(r#"{"defaults":{"requestBurst":1}}"#)?;
+        quotas.set_clock(Arc::new(|| 0));
+        let _socket = quotas.open_socket("holder").map_err(|_| Error::Permission)?;
+        quotas.track("owned", "owner");
+        let _ = quotas.admit_request("refused");
+        let _ = quotas.admit_request("refused");
+        for n in 0..MAX_TRACKED_TENANTS + 10 {
+            let _ = quotas.admit_request(&format!("p{n}"));
+        }
+        let state = quotas.state()?;
+        assert!(state.tenants.len() <= MAX_TRACKED_TENANTS);
+        assert!(state.tenants.contains_key("principal:holder"));
+        assert!(!state.tenants.contains_key("principal:refused"), "refusals do not pin a record");
+        assert!(state.tenants.contains_key(&format!("principal:p{}", MAX_TRACKED_TENANTS + 9)));
         Ok(())
     }
 }

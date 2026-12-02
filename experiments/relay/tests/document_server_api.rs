@@ -1969,6 +1969,11 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
         201
     );
+    // A connected editor can register a writer while the tenant is below its quota.
+    let (mut socket, reply) = connect(address, "notes", &accounts).await?;
+    assert_eq!(payload(&reply)["kind"], json!("authenticated"));
+    let registered = request(&mut socket, "r1", json!({"kind":"register"})).await?;
+    assert_eq!(payload(&registered)["kind"], json!("registered"));
     // Inject until the measured size reaches the quota: every write admitted below it succeeds,
     // the first one at or above it is refused.
     let mut admitted = 0;
@@ -2001,8 +2006,33 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.raw("PUT", &asset, Some("alice"), &origin, b"not an image").await?,
         (403, refused("bytes"))
     );
+    // Version restore and service-access grants append to the log too.
+    let restore = "/documents/v1/rooms/notes/versions/v1/restore";
+    let base = revision(&client, "notes").await?;
+    assert_eq!(
+        client.call("POST", restore, "alice", &json!({"baseRevision":base})).await?,
+        (403, refused("bytes"))
+    );
+    let access = "/documents/v1/rooms/notes/service-access";
+    assert_eq!(
+        client.call("PUT", access, "alice", &json!({"editor":false})).await?,
+        (403, refused("bytes"))
+    );
+    // Every socket request that can append to the log is refused before it runs (writer
+    // registration, edits, review frames, suggestion publication); reads still work.
+    for (id, request) in [
+        ("w1", json!({"kind":"register"})),
+        ("w2", json!({"kind":"submit","group":"opaque"})),
+        ("w3", json!({"kind":"reviewSubmit","frame":"opaque"})),
+        ("w4", json!({"kind":"suggestionPublish","binding":"lane","packet":"opaque"})),
+    ] {
+        let reply = self::request(&mut socket, id, request).await?;
+        assert_eq!(payload(&reply), &refused("bytes"), "{id}");
+    }
+    let synced = request(&mut socket, "read", json!({"kind":"sync"})).await?;
+    assert_eq!(payload(&synced)["kind"], json!("catchup"));
     let after = usage(&client, "alice").await?;
-    assert_eq!(after["refusals"]["bytes"], json!(3));
+    assert_eq!(after["refusals"]["bytes"], json!(9));
     assert!(after["usage"]["storedBytes"].as_u64().is_some_and(|bytes| bytes >= limit));
     // Another tenant is unaffected.
     assert_eq!(
@@ -2115,5 +2145,53 @@ async fn tenant_request_rate_is_limited_with_retry_after_and_recovers_on_the_inj
     assert_eq!(counted["refusals"]["requests"], json!(2));
     assert_eq!(counted["usage"]["requestsInWindow"], json!(1));
     assert_eq!(usage(&client, "alice").await?["refusals"]["requests"], json!(1));
+    // Asset uploads spend the bucket right after authentication, before the body is used.
+    now.store(10_000_000, Ordering::Relaxed);
+    let origin = format!("origin: {ORIGIN}\r\n");
+    let asset = format!("/rooms/notes/assets/sha256:{}", "0".repeat(64));
+    for _ in 0..2 {
+        let (status, _, _) = client.exchange("PUT", &asset, Some("alice"), &origin, b"x").await?;
+        assert_ne!(status, 429);
+    }
+    let (status, head, body) = client.exchange("PUT", &asset, Some("alice"), &origin, b"x").await?;
+    assert_eq!((status, body["code"].as_str()), (429, Some("rate_limited")));
+    assert!(head.contains("\r\nretry-after: 1"), "{head}");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_tenants_nothing_is_enforced_beyond_the_global_limits() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["maxRooms"] = json!(70);
+    let (server, address) = serve(&directory, &accounts, &config).await?;
+    // A frozen clock: an enforced bucket would never refill.
+    server.set_quota_clock(Arc::new(|| 0));
+    let client = Client { address, accounts: &accounts };
+    // One backend principal may own every room the global budget allows.
+    for n in 0..70 {
+        let room = format!("room-{n}");
+        let (status, reply) = client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body(&room, false)?)
+            .await?;
+        assert_eq!(status, 201, "{room}: {reply}");
+    }
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("over", false)?).await?,
+        (507, json!({"kind":"error","code":"room_budget"}))
+    );
+    // Far more calls than any default burst, without a refill: never rate-limited.
+    for _ in 0..700 {
+        assert_eq!(
+            client.call("GET", "/documents/v1/rooms/room-0", "alice", &Value::Null).await?.0,
+            200
+        );
+    }
+    let counted = usage(&client, "alice").await?;
+    assert_eq!(counted["enforced"], json!(false));
+    assert_eq!(counted["limits"]["maxRooms"], json!(70));
+    assert_eq!(counted["usage"]["rooms"], json!(70));
+    assert_eq!(counted["refusals"], json!({"rooms":0,"bytes":0,"connections":0,"requests":0}));
     Ok(())
 }

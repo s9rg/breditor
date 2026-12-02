@@ -149,30 +149,36 @@ needs a review lease.
 
 ## Tenant quotas
 
-Every authenticated principal belongs to exactly one **tenant**: the configured
-group that lists it, or otherwise its own single-member tenant named
-`principal:<subject>`. Quotas therefore apply to everyone, including callers
-the configuration never names. `tenants` is optional; unknown fields reject,
-group ids are `[a-z0-9][a-z0-9-]{0,63}` and unique, at most 256 groups of at
-most 1024 principals, and a principal listed in two groups is a configuration
-error. A group's `limits` override `tenants.defaults`, which override the
-built-in defaults. Out-of-range values reject, like the other limits.
+Quotas are **off unless the configuration has a `tenants` block.** Without one
+the server enforces nothing beyond the global `limits` (so one backend
+principal may still own every room up to `limits.maxRooms`, and requests,
+bytes and sockets are not limited per tenant). Usage and counters are still
+reported, with `"enforced": false` and the range maxima (and the global
+`maxRooms`) as `limits`.
 
-| Limit | Default | Range | Counts | Enforced at |
+With a `tenants` block (even an empty `{}`), every authenticated principal
+belongs to exactly one **tenant**: the configured group that lists it, or
+otherwise its own single-member tenant named `principal:<subject>`, so quotas
+apply to every caller, including ones the configuration never names. Unknown
+fields reject, group ids are `[a-z0-9][a-z0-9-]{0,63}` and unique, at most 256
+groups of at most 1024 principals, and a principal listed in two groups is a
+configuration error. A group's `limits` override `tenants.defaults`, which
+override the defaults below. Out-of-range values reject, like the other limits.
+
+| Limit | Default (with `tenants`) | Range | Counts | Enforced at |
 |---|---|---|---|---|
-| `maxRooms` | 64 | 1–256 | live (non-archived) rooms owned by the tenant's principals | `POST /documents/v1/rooms` → `403 quota_exceeded`, `quota: "rooms"` |
-| `maxStoredBytes` | 1 GiB | 4 KiB–1 TiB | room log + raster asset store bytes of the tenant's owned rooms | room creation, injection, version restore, asset upload, WebSocket `submit` → `403`/socket error `quota_exceeded`, `quota: "bytes"` |
+| `maxRooms` | global `limits.maxRooms` | 1–256 | live (non-archived) rooms owned by the tenant's principals | `POST /documents/v1/rooms` → `403 quota_exceeded`, `quota: "rooms"` |
+| `maxStoredBytes` | 1 GiB | 4 KiB–1 TiB | room log + raster asset store bytes of the tenant's owned rooms | every write path (below) → `403` / socket error reply `quota_exceeded`, `quota: "bytes"` |
 | `maxConnections` | 256 | 1–4096 | concurrent `/rooms/{room}/ws` sockets the tenant's principals hold, across rooms | socket authentication → socket error reply `quota_exceeded`, `quota: "connections"`, then close |
-| `requestsPerMinute` | 1200 | 1–100000 | token-bucket refill rate | every authenticated `/documents/v1` call and socket authentication → `429 rate_limited`, `quota: "requests"`, `Retry-After` seconds |
+| `requestsPerMinute` | 1200 | 1–100000 | token-bucket refill rate | every authenticated `/documents/v1` call, socket authentication and asset upload → `429 rate_limited`, `quota: "requests"`, `Retry-After` seconds |
 | `requestBurst` | 600 | 1–100000 | token-bucket capacity | (as above) |
 
-The defaults are deliberately generous so configurations written before
-tenants existed keep their behaviour; the global `limits` (for example
-`maxRooms`, `concurrentOperations`) still apply on top. The service principal
-is exempt from the request-rate, connection and room-creation quotas of its own
-calls; storage is always charged to the **room owner's** tenant, whoever writes
-(so injections and restores into a tenant's rooms stay bounded by its
-`maxStoredBytes`).
+The global `limits` (for example `maxRooms`, `concurrentOperations`) still
+apply on top. The service principal is exempt from the request-rate,
+connection and room-creation quotas of its own calls (in practice it never
+authenticates: the identity gate refuses it on every route), and storage is
+always charged to the **room owner's** tenant, whoever writes, so injections
+and restores into a tenant's rooms stay bounded by its `maxStoredBytes`.
 
 - **Order.** The rate check runs after authentication (the tenant must be
   known) and before the operation slot and before any body is read. Socket
@@ -180,18 +186,33 @@ calls; storage is always charged to the **room owner's** tenant, whoever writes
   before the catch-up snapshot; the refusal is the socket's ordinary error
   reply (`{"kind":"error","code":"quota_exceeded","quota":"connections"}` or
   `rate_limited`) and the socket closes. A connection slot is released when the
-  socket ends.
-- **Rooms.** Creation reserves the slot before the room files are written and
-  releases it if creation fails, so concurrent creations cannot overshoot.
-  Archival frees it immediately. Rooms found in `ROOMS_DIR` at start-up are
-  counted (and may exceed the quota) but never refused.
-- **Bytes.** Sizes come from disk and are cached per room: measured at
-  start-up and creation; the log is re-`stat`ed after each durable injection,
-  restore and socket submission; the asset store is re-walked (regular files,
-  no links followed, at most 4 levels) after each successful upload. A write is
-  admitted while the tenant's cached total is below `maxStoredBytes`, so the
-  quota is soft by at most one write per concurrent writer. Asset uploads are
-  checked after authentication and the Editor check, before the body is read.
+  socket ends. Asset uploads are rate-checked right after authentication.
+- **Rooms.** Creation reserves the room under the quota lock (count and insert
+  together) before any file is written, so concurrent creations by one tenant
+  cannot exceed `maxRooms`. A name another creation already holds is
+  `409 room_exists`. A failed creation releases only its own reservation.
+  Archival frees the slot. Rooms found in `ROOMS_DIR` at start-up are charged
+  to their owner (and may exceed the quota) but never refused.
+- **Bytes — write paths.** Checked before the write runs (and before any REST
+  or upload body is read): room creation, injection, version restore,
+  service-access grants, raster asset upload (after the Editor check), and
+  every room-socket request that can append to the room log: writer and
+  observer registration/resume, edits (`submit`), grants, review registration,
+  submissions and grants, suggestion publication, decisions, revisions and
+  grants. Read-only socket requests (`sync`, clocks, review/suggestion sync and
+  reads) and in-memory presence are not gated; any future request is gated by
+  default. Releasing leases when a socket closes and host-side
+  `DocumentServer::with_room` administration are never refused.
+- **Bytes — measurement.** Sizes come from disk and are cached per room:
+  measured at start-up and creation; the log is re-`stat`ed after every gated
+  socket request, injection, restore and grant; the asset store is re-walked
+  (regular files, no links followed, at most 4 levels) after each successful
+  upload. A write is admitted while the tenant's cached total is below
+  `maxStoredBytes`. The quota is therefore soft: the overshoot is bounded by the
+  writes admitted before the cache catches up, at most one per concurrently
+  admitted request, each bounded by its own limit (`maxRequestBytes`, the 6 MiB
+  socket message, the 10 MiB asset). A write into a room the quotas do not
+  track (one archived while the request was in flight) is refused.
 - **Rate.** A bucket of `requestBurst` tokens per tenant refills at
   `requestsPerMinute`; each call takes one. `Retry-After` is the whole seconds
   until the next token (at least 1). Refused calls do not spend a token.
@@ -202,6 +223,7 @@ calls; storage is always charged to the **room owner's** tenant, whoever writes
 
 ```json
 { "format": "breditor/relay-tenant-usage", "formatVersion": 1, "tenant": "acme",
+  "enforced": true,
   "limits": { "maxRooms": 32, "maxStoredBytes": 268435456, "maxConnections": 64,
               "requestsPerMinute": 1200, "requestBurst": 600 },
   "usage": { "rooms": 3, "storedBytes": 81234, "connections": 2, "requestsInWindow": 17 },
@@ -213,14 +235,16 @@ Refusal counters are cumulative since the server started (not persisted).
 `GET /documents/v1/tenants/usage` (administrators) returns
 `{ "kind": "tenantUsage", "tenants": [<the object above>, …] }` for every
 configured group and every tenant with tracked state, in id order. At most
-16384 tenant records are kept; beyond that, idle records (no rooms, sockets or
-refusals) are forgotten.
+16384 tenant records are kept: past that, the least recently used 2048 records
+without a live socket or an owned room are forgotten (with their refusal
+counters and request bucket; room and byte usage is derived from the rooms).
 
 **Not covered.** The single-room `serve` CLI and the other single-room routers
 have no tenants. There is no per-message WebSocket byte rate, no per-socket
 message rate (each socket edit is still bounded by the relay's message size and
 the byte quota), and asset downloads and preflights under `/rooms/{room}/assets`
-are not rate-limited. There is no unauthenticated-abuse guard (failed
+are not rate-limited. Socket messages after authentication do not spend the
+request bucket. There is no unauthenticated-abuse guard (failed
 authentications per remote IP): the document router is not served with peer
 addresses, so a host should rate-limit at its reverse proxy. Quota state and
 counters are in memory and reset on restart; there is no event or metric line.
@@ -654,15 +678,21 @@ refused without the service principal's Editor grant.
 sealing on reopen (including tails longer than the scan chunk), value
 bounding, corruption detection and rotation (no overwrite, no lost record).
 
-Tenant quotas (same file, `tenant_*` tests): group-shared room quota with an
-unlisted principal as its own tenant, archival freeing a slot, usage and
-administrator listings and refusal counters; the byte quota refusing injection,
-creation and asset upload once the measured size reaches it; the connection
+Tenant quotas (same file, `tenant_*` tests and
+`without_tenants_nothing_is_enforced_beyond_the_global_limits`): group-shared
+room quota with an unlisted principal as its own tenant, archival freeing a
+slot, usage and administrator listings and refusal counters; the byte quota
+refusing injection, creation, asset upload, restore, service-access grants and
+socket registration, submission, review submission and suggestion publication
+once the measured size reaches it (socket reads still served); the connection
 quota refusing a group's third socket and releasing a slot on close; the
-request rate returning `429` with `Retry-After`, spending the same bucket for
-socket opens, and recovering on an injected clock; configuration validation.
-`src/server/documents/quotas.rs` unit-tests configuration merging and
-rejection, bucket refill and service-principal exemption.
+request rate returning `429` with `Retry-After` for REST, socket opens and asset
+uploads, and recovering on an injected clock; no `tenants` block allowing 70
+rooms for one principal and 700 calls on a frozen clock; configuration
+validation. `src/server/documents/quotas.rs` unit-tests configuration merging
+and rejection, bucket refill, service-principal exemption, unenforced mode,
+reservation release ordering (a failed or stale reservation never removes
+another caller's record; unknown rooms fail closed) and bounded LRU eviction.
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
 server behind the OIDC/JWT adapter, with every identity error class, role

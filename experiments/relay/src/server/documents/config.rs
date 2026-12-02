@@ -273,7 +273,7 @@ impl DocumentServerConfiguration {
                 60_000,
             )?),
         };
-        let tenants = super::quotas::TenantConfig::compile(raw.tenants)?;
+        let tenants = super::quotas::TenantConfig::compile(raw.tenants, limits.max_rooms)?;
         let w = raw.webhooks;
         let endpoints = endpoints(w.endpoints)?;
         Ok(Self {

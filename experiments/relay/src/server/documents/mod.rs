@@ -275,7 +275,9 @@ impl DocumentServer {
         self.inner.directory.join(format!("{name}.log.assets"))
     }
     fn insert(&self, name: &str, room: Room, assets: AssetStore) -> Result<()> {
-        let owner = room.owner().to_owned();
+        // Track (charged to the real owner) before the room is reachable, so every served room
+        // is known to the quotas.
+        self.inner.quotas.track(name, room.owner());
         let mut host = create_shared_host(room, self.inner.authentication.clone(), Some(assets));
         host.identity.clone_from(&self.inner.room_identity);
         host.quota = Some(Arc::new(quotas::RoomHandle {
@@ -306,10 +308,6 @@ impl DocumentServer {
             );
         }
         rooms.insert(name.into(), Entry { host, service, stop: Arc::new(stop) });
-        drop(rooms);
-        // Charge the owner's tenant and measure the room's files (a reserved new room keeps its
-        // reservation; a room opened at start-up is tracked without a quota check).
-        self.inner.quotas.track(name, &owner);
         Ok(())
     }
     fn entry(&self, name: &str) -> Option<Entry> {
@@ -627,8 +625,10 @@ async fn create(
         return code(StatusCode::INSUFFICIENT_STORAGE, "room_budget");
     }
     // Tenant room and byte quotas; the reservation holds the slot until the room is served.
+    // A name another creation already holds is `409 room_exists`, before any file is touched.
     let reservation = match server.inner.quotas.reserve_room(&request.room, &principal) {
-        Ok(reservation) => reservation,
+        Ok(Some(reservation)) => reservation,
+        Ok(None) => return code(StatusCode::CONFLICT, "room_exists"),
         Err(refusal) => return refusal.response(),
     };
     let service = if request.service_access {
@@ -750,6 +750,12 @@ async fn service_access(
     let Some(service) = server.inner.config.service_principal.clone() else {
         return code(StatusCode::NOT_FOUND, "injection_disabled");
     };
+    // A grant appends to the room log, so it is a write under the byte quota.
+    if server.entry(&name).is_some()
+        && let Err(refusal) = server.inner.quotas.admit_write(&name)
+    {
+        return refusal.response();
+    }
     let body = ran!(server.read_body(request).await);
     let request: ServiceAccess = match serde_json::from_slice(&body) {
         Ok(request) => request,
@@ -759,6 +765,7 @@ async fn service_access(
     let role = request.editor.then_some(Role::Editor);
     // `grant` itself refuses any actor except the immutable room owner.
     ran!(server.run(&entry.host, move |room| room.grant(&principal, &service, role)).await);
+    server.inner.quotas.refresh_log(&name);
     entry.host.notify();
     entry.host.notify_document_suggestions();
     reply(StatusCode::OK, &json!({"kind":"serviceAccess","editor":request.editor}))
@@ -795,7 +802,10 @@ async fn inject(
     if !config.injection || !config.injectors.contains(&principal) {
         return failure(&Error::Permission);
     }
-    if let Err(refusal) = server.inner.quotas.admit_write(&name) {
+    // Byte quota before the body is read (an unknown room still answers `404` below).
+    if server.entry(&name).is_some()
+        && let Err(refusal) = server.inner.quotas.admit_write(&name)
+    {
         return refusal.response();
     }
     let body = ran!(server.read_body(request).await);
