@@ -255,9 +255,15 @@ test("peer highlights follow visible bidirectional text inside a scroll containe
  await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(32));
  await expect.poll(paint).toEqual({expected:visible.expected,actual:visible.expected});
  await page.locator("#presence-scroll").evaluate(scroll=>{scroll.style.height="52px";});
- const resized=await paint();
- expect(resized.expected[0][3]).toBeLessThan(visible.expected[0][3]);
- await expect.poll(async()=>(await paint()).actual).toEqual(resized.expected);
+ let resized=[];
+ // Compare the range and overlay in the same sample once the resize has painted.
+ await expect(async()=>{
+  const {expected,actual}=await paint();
+  expect(expected.flat().every(Number.isFinite)).toBe(true);
+  expect(expected[0]?.[3]).toBeLessThan(visible.expected[0][3]);
+  expect(actual).toEqual(expected);
+  resized=expected;
+ }).toPass({timeout:5000});
 
  expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectCaret())).toBe(true);
  const caret=await paint();
@@ -267,8 +273,8 @@ test("peer highlights follow visible bidirectional text inside a scroll containe
  expect(await page.evaluate(()=>window.sharedV2.presenceProbe.clipText())).toBe(true);
  const narrow=await paint();
  expect(narrow.expected.length).toBeGreaterThan(0);
- expect(narrow.expected.length).toBeLessThanOrEqual(resized.expected.length);
- expect(narrow.expected.reduce((sum,rect)=>sum+rect[2],0)).toBeLessThan(resized.expected.reduce((sum,rect)=>sum+rect[2],0));
+ expect(narrow.expected.length).toBeLessThanOrEqual(resized.length);
+ expect(narrow.expected.reduce((sum,rect)=>sum+rect[2],0)).toBeLessThan(resized.reduce((sum,rect)=>sum+rect[2],0));
  await expect.poll(async()=>(await paint()).actual).toEqual(narrow.expected);
  expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectionStable())).toBe(true);
  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
