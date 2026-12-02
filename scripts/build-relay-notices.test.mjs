@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {mkdirSync,mkdtempSync,realpathSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
 import {linuxRelayLinkage,relayNoticePaths,selectRelayExecutable} from "./build-relay-notices.mjs";
+import {assertSameRelayCargoGraph} from "./relay-build-workspace.mjs";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 
 test("the relay inventory binds only to the server executable Cargo reported",()=>{
@@ -49,4 +54,26 @@ test("Linux relay evidence records the loader, sorted libraries and search paths
  assert.deepEqual(linuxRelayLinkage("There is no dynamic section in this file."),
   {format:"elf",interpreter:null,libraries:[],searchPaths:[]});
  assert.throws(()=>linuxRelayLinkage(""),/Missing ELF linkage evidence/);
+});
+
+
+test("relay workspace comparison accepts relocation and rejects feature or edge drift",()=>{
+ const directory=realpathSync(mkdtempSync(join(tmpdir(),"breditor-relay-graph-")));
+ try{
+  const original=join(directory,"source"),staged=join(directory,"staged source");
+  mkdirSync(original);
+  mkdirSync(staged);
+  const fixture=(root,features=["server"],kind=null)=>{
+   const relay=`path+${pathToFileURL(join(root,"experiments/relay")).href}#0.1.0`;
+   const core=`path+${pathToFileURL(join(root,"crates/breditor-core")).href}#0.3.0-alpha.22`;
+   return {packages:[{id:relay},{id:core}],resolve:{root:relay,nodes:[
+    {id:relay,features,deps:[{name:"breditor_core",pkg:core,dep_kinds:[{kind,target:null}]}]},
+    {id:core,features:[],deps:[]},
+   ]}};
+  };
+  assertSameRelayCargoGraph(fixture(original),original,fixture(staged),staged);
+  for(const changed of [fixture(staged,["server","added"]),fixture(staged,["server"],"build")]){
+   assert.throws(()=>assertSameRelayCargoGraph(fixture(original),original,changed,staged),/Staged relay Cargo graph differs/);
+  }
+ }finally{rmSync(directory,{recursive:true,force:true});}
 });
