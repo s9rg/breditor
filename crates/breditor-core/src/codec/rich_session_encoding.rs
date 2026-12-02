@@ -3,7 +3,10 @@
 use super::{
     document_encoding::{DocumentEncodingV2, FormatSetEncoding, NodeEncoding},
     rich_selection_record::SelectionRecord,
-    rich_session_json::{RICH_SESSION_FORMAT, RICH_SESSION_FORMAT_VERSION},
+    rich_session_delta::CompactRewrite,
+    rich_session_json::{
+        COMPACT_SESSION_FORMAT_VERSION, RICH_SESSION_FORMAT, RICH_SESSION_FORMAT_VERSION,
+    },
 };
 use crate::{
     record::DecimalU64Record,
@@ -14,7 +17,11 @@ use serde::{
     ser::{SerializeSeq, SerializeStruct},
 };
 
-pub(super) struct CheckpointEncoding<'a>(pub(super) &'a Checkpoint, pub(super) bool);
+pub(super) struct CheckpointEncoding<'a>(
+    pub(super) &'a Checkpoint,
+    pub(super) bool,
+    pub(super) Option<&'a [CompactRewrite]>,
+);
 impl Serialize for CheckpointEncoding<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut record = serializer.serialize_struct("RichSessionV1", 8)?;
@@ -28,7 +35,9 @@ impl Serialize for CheckpointEncoding<'_> {
         )?;
         record.serialize_field(
             "formatVersion",
-            &if self.1 {
+            &if self.2.is_some() {
+                COMPACT_SESSION_FORMAT_VERSION
+            } else if self.1 {
                 super::rich_document_session_json::RICH_DOCUMENT_SESSION_FORMAT_VERSION
             } else {
                 RICH_SESSION_FORMAT_VERSION
@@ -36,7 +45,7 @@ impl Serialize for CheckpointEncoding<'_> {
         )?;
         record.serialize_field("baseDocument", &DocumentEncodingV2::new(self.0.base.document()))?;
         record.serialize_field("baseState", &MetadataEncoding(&self.0.base_metadata, self.1))?;
-        record.serialize_field("entries", &EntriesEncoding(&self.0.entries, self.1))?;
+        record.serialize_field("entries", &EntriesEncoding(&self.0.entries, self.1, self.2))?;
         record.serialize_field("cursor", &self.0.cursor)?;
         record.serialize_field("historyCapacity", &self.0.capacity.get())?;
         record.serialize_field("currentState", &MetadataEncoding(&self.0.current, self.1))?;
@@ -57,17 +66,21 @@ impl Serialize for MetadataEncoding<'_> {
         record.end()
     }
 }
-struct EntriesEncoding<'a>(&'a [Entry], bool);
+struct EntriesEncoding<'a>(&'a [Entry], bool, Option<&'a [CompactRewrite]>);
 impl Serialize for EntriesEncoding<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut seq = serializer.serialize_seq(Some(self.0.len()))?;
-        for entry in self.0 {
-            seq.serialize_element(&EntryEncoding(entry, self.1))?;
+        for (index, entry) in self.0.iter().enumerate() {
+            seq.serialize_element(&EntryEncoding(
+                entry,
+                self.1,
+                self.2.map(|entries| &entries[index]),
+            ))?;
         }
         seq.end()
     }
 }
-struct EntryEncoding<'a>(&'a Entry, bool);
+struct EntryEncoding<'a>(&'a Entry, bool, Option<&'a CompactRewrite>);
 impl Serialize for EntryEncoding<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut record = serializer.serialize_struct("RichEntryV1", 5)?;
@@ -75,8 +88,13 @@ impl Serialize for EntryEncoding<'_> {
             "target",
             &self.0.recipe.target.as_ref().map(crate::rich_content::BlockId::as_str),
         )?;
-        record.serialize_field("expected", &NodeEncoding(&self.0.recipe.expected))?;
-        record.serialize_field("replacement", &NodeEncoding(&self.0.recipe.replacement))?;
+        if let Some(rewrite) = self.2 {
+            record.serialize_field("expectedSha256", &rewrite.expected_sha256)?;
+            record.serialize_field("replacement", &rewrite.replacement)?;
+        } else {
+            record.serialize_field("expected", &NodeEncoding(&self.0.recipe.expected))?;
+            record.serialize_field("replacement", &NodeEncoding(&self.0.recipe.replacement))?;
+        }
         record.serialize_field("before", &MetadataEncoding(&self.0.before, self.1))?;
         record.serialize_field("after", &MetadataEncoding(&self.0.after, self.1))?;
         record.end()

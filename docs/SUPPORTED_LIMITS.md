@@ -127,9 +127,12 @@ the number of distinct assets in a shared room.
 | Shared journal entries | 1,000 | shared | `feasibility budget exceeded: rich journal entries` |
 | Shared journal bytes | 16 MiB | shared | `feasibility budget exceeded: rich journal bytes` |
 
-The checkpoint byte budget bounds history, not the document, so it keeps the
-generic restore code. A document inside the checkpoint that exceeds a document
-or table limit still gets the typed code.
+When full branch records would exceed the checkpoint byte budget, the local
+writer can encode the exact history as compact V2 branch changes. The V2
+reader checks a separate 128 MiB default replay budget for the base document
+and reconstructed replacement branches. Checkpoint budget refusals use the
+checkpoint error codes. A document inside a checkpoint still has its own
+document and table limits.
 
 ## Peers
 

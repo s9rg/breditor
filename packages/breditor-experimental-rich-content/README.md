@@ -252,7 +252,9 @@ Initialize the bundled opt-in Wasm module once, then pass that exact module to
 the profile factory. Do not mix generated classes from different module heaps.
 Profile-bootstrap V6 contains the same closed typed extension declarations as
 V2–V5 but explicitly selects the rich grammar. Rich content uses fingerprint-bearing
-Document V2; local restart history uses `breditor/rich-local-session` V1.
+Document V2. Local restart history uses `breditor/rich-local-session` V1 when
+the exact history fits its checkpoint byte budget. Compact V2 stores branch
+changes and requires a V2-capable reader.
 Document and format property/object keys must be sorted and unique, and format
 arrays sorted by kind. Use canonical Rust exports for imported content. Typed
 command drafts construct these invariants rather than accepting unchecked HTML.

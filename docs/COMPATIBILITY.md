@@ -95,6 +95,13 @@ combined qualification.
 
 ### Opt-in rich and shared recovery
 
+Local checkpoints use V1 whenever the exact history fits the
+checkpoint byte budget. When it would exceed that budget, the writer can use
+V2, which records bounded changes to the existing branches. The reader checks
+each branch hash and replays the same native history, including the saved
+cursor, selection, and typing groups. Use a V2-capable reader for a V2 checkpoint
+and keep any existing V1 backup when upgrading.
+
 The [historical shared structural V2 journal](../crates/breditor-collaboration/tests/fixtures/shared-v2-first-sdk/README.md)
 comes from a build of the first shared structural V2 SDK source. Native and
 installed Wasm readers recover its original model 12/journal 13 bytes and

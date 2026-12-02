@@ -5,7 +5,11 @@
 //! every actual revision and inverse. No group crosses the saved history cursor;
 //! active typing continuation is deliberately not restored.
 
-use super::{JsonFailure, RichSessionCodecError, RichSessionJsonCodec, json_size::JsonByteCounter};
+use super::{
+    JsonFailure, RichSessionCodecError, RichSessionJsonCodec,
+    json_size::JsonByteCounter,
+    rich_session_json::{COMPACT_SESSION_FORMAT_VERSION, EncodedSession},
+};
 use crate::{rich_content::RichLocalSession, session::HistoryCapacity, state::EditorContext};
 use serde::{
     Deserialize, Serialize,
@@ -49,16 +53,33 @@ impl RichTypingSessionJsonCodec {
     pub fn encode(&self, session: &RichLocalSession) -> Result<String, RichSessionCodecError> {
         let groups = session.typing_partition().ok_or(RichSessionCodecError::Format)?;
         session.validate_typing_partition(groups)?;
-        let checkpoint = self.inner.encode_explicit_records(session)?;
-        let checkpoint =
-            RawValue::from_string(checkpoint).map_err(|error| JsonFailure::from_serde(&error))?;
+        let checkpoint = self.inner.encode_explicit_records(session, false)?;
+        let version = checkpoint.version;
+        match self.encode_envelope(checkpoint, groups) {
+            Err(RichSessionCodecError::Limit) if version != COMPACT_SESSION_FORMAT_VERSION => {
+                self.encode_envelope(self.inner.encode_explicit_records(session, true)?, groups)
+            }
+            result => result,
+        }
+    }
+
+    fn encode_envelope(
+        &self,
+        checkpoint: EncodedSession,
+        groups: &[u32],
+    ) -> Result<String, RichSessionCodecError> {
+        let version = checkpoint.version;
+        let checkpoint = RawValue::from_string(checkpoint.json)
+            .map_err(|error| JsonFailure::from_serde(&error))?;
         let value = Encoding {
             format: if self.inner.document_selection {
                 super::rich_document_session_json::RICH_DOCUMENT_TYPING_SESSION_FORMAT
             } else {
                 RICH_TYPING_SESSION_FORMAT
             },
-            format_version: if self.inner.document_selection {
+            format_version: if version == COMPACT_SESSION_FORMAT_VERSION {
+                COMPACT_SESSION_FORMAT_VERSION
+            } else if self.inner.document_selection {
                 super::rich_document_session_json::RICH_DOCUMENT_SESSION_FORMAT_VERSION
             } else {
                 RICH_TYPING_SESSION_FORMAT_VERSION
@@ -97,7 +118,10 @@ impl RichTypingSessionJsonCodec {
         } else {
             RICH_TYPING_SESSION_FORMAT_VERSION
         };
-        if value.format != format || value.format_version != version {
+        if value.format != format
+            || (value.format_version != version
+                && value.format_version != COMPACT_SESSION_FORMAT_VERSION)
+        {
             return Err(RichSessionCodecError::Format);
         }
         let mut reader = serde_json::Deserializer::from_str(value.groups.get());
@@ -105,7 +129,8 @@ impl RichTypingSessionJsonCodec {
             .deserialize(&mut reader)
             .map_err(|error| JsonFailure::from_serde(&error))?;
         reader.end().map_err(|error| JsonFailure::from_serde(&error))?;
-        let mut owner = self.inner.decode(value.checkpoint.get())?;
+        let mut owner =
+            self.inner.decode_records(value.checkpoint.get(), Some(value.format_version))?;
         owner.restore_typing_partition(groups)?;
         Ok(owner)
     }

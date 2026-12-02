@@ -3,7 +3,8 @@
 use super::{
     DocumentJsonCodecV2, JsonFailure, RichSessionCodecError,
     json_size::JsonByteCounter,
-    rich_session_decode::{entries, metadata},
+    rich_session_decode::{compact_entries as decode_compact_entries, entries, metadata},
+    rich_session_delta::{charge, compact_entries, replay_budget},
     rich_session_encoding::CheckpointEncoding,
 };
 use crate::{
@@ -18,6 +19,13 @@ use serde_json::value::RawValue;
 pub const RICH_SESSION_FORMAT: &str = "breditor/rich-local-session";
 /// First additive local rich checkpoint version; existing V7 is unchanged.
 pub const RICH_SESSION_FORMAT_VERSION: u32 = 1;
+/// Lossless branch splices for checkpoints exceeding the explicit V1 byte budget.
+pub(super) const COMPACT_SESSION_FORMAT_VERSION: u32 = 2;
+
+pub(super) struct EncodedSession {
+    pub(super) json: String,
+    pub(super) version: u32,
+}
 
 /// Strict, bounded, replay-proved local rich checkpoint codec bound to one host context.
 ///
@@ -63,12 +71,13 @@ impl RichSessionJsonCodec {
         if session.typing_history_enabled() {
             return Err(RichSessionCodecError::Format);
         }
-        self.encode_explicit_records(session)
+        Ok(self.encode_explicit_records(session, false)?.json)
     }
     pub(super) fn encode_explicit_records(
         &self,
         session: &RichLocalSession,
-    ) -> Result<String, RichSessionCodecError> {
+        force_compact: bool,
+    ) -> Result<EncodedSession, RichSessionCodecError> {
         let checkpoint = session.durable_checkpoint()?;
         let document_scope = |m: &crate::rich_content::local_session::durable::Metadata| {
             matches!(m.selection, Some(crate::rich_content::RichSelectionKind::Document))
@@ -89,17 +98,36 @@ impl RichSessionJsonCodec {
         RichLocalSession::restore_checkpoint(self.context.clone(), checkpoint.clone())?;
         // The embedded base must fit its own Document V2 byte budget as well
         // as the outer checkpoint budget, so every emitted checkpoint decodes.
-        DocumentJsonCodecV2::new(self.context.schema().clone())
+        let base = DocumentJsonCodecV2::new(self.context.schema().clone())
             .with_limits(self.context.limits().clone())
             .encode(checkpoint.base.document())?;
-        let encoding = CheckpointEncoding(&checkpoint, self.document_selection);
+        if !force_compact {
+            let explicit = CheckpointEncoding(&checkpoint, self.document_selection, None);
+            match self.encode_checked(&explicit) {
+                Ok(json) => {
+                    return Ok(EncodedSession { json, version: RICH_SESSION_FORMAT_VERSION });
+                }
+                Err(RichSessionCodecError::Limit) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let compact = compact_entries(self, &checkpoint.entries, base.len())?;
+        let encoding = CheckpointEncoding(&checkpoint, self.document_selection, Some(&compact));
+        let json = self.encode_checked(&encoding)?;
+        Ok(EncodedSession { json, version: COMPACT_SESSION_FORMAT_VERSION })
+    }
+
+    fn encode_checked(
+        &self,
+        encoding: &CheckpointEncoding<'_>,
+    ) -> Result<String, RichSessionCodecError> {
         let mut counter = JsonByteCounter::new(self.max_json_bytes);
-        let result = serde_json::to_writer(&mut counter, &encoding);
+        let result = serde_json::to_writer(&mut counter, encoding);
         if counter.exceeded() {
             return Err(RichSessionCodecError::Limit);
         }
         result.map_err(|error| JsonFailure::from_serde(&error))?;
-        serde_json::to_string(&encoding).map_err(|error| JsonFailure::from_serde(&error).into())
+        serde_json::to_string(encoding).map_err(|error| JsonFailure::from_serde(&error).into())
     }
     /// Decode and replay every retained local entry before returning a fresh exclusive owner.
     ///
@@ -107,6 +135,14 @@ impl RichSessionJsonCodec {
     /// Rejects unknown/duplicate fields, unsupported envelopes, invalid boundaries,
     /// stale branch guards, bad saved metadata or resource limits atomically.
     pub fn decode(&self, input: &str) -> Result<RichLocalSession, RichSessionCodecError> {
+        self.decode_records(input, None)
+    }
+
+    pub(super) fn decode_records(
+        &self,
+        input: &str,
+        expected_version: Option<u32>,
+    ) -> Result<RichLocalSession, RichSessionCodecError> {
         if input.len() > self.max_json_bytes {
             return Err(RichSessionCodecError::Limit);
         }
@@ -122,7 +158,11 @@ impl RichSessionJsonCodec {
         } else {
             RICH_SESSION_FORMAT_VERSION
         };
-        if record.format != format || record.format_version != version {
+        if record.format != format
+            || (record.format_version != version
+                && record.format_version != COMPACT_SESSION_FORMAT_VERSION)
+            || expected_version.is_some_and(|expected| expected != record.format_version)
+        {
             return Err(RichSessionCodecError::Format);
         }
         let codec = DocumentJsonCodecV2::new(self.context.schema().clone())
@@ -132,10 +172,17 @@ impl RichSessionJsonCodec {
             codec.decode(record.base_document.get())?,
             self.context.limits(),
         )?;
+        let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {
+            let mut remaining = replay_budget(self);
+            charge(&mut remaining, record.base_document.get().len())?;
+            decode_compact_entries(self, record.entries.get(), base.clone(), remaining)?
+        } else {
+            entries(self, record.entries.get())?
+        };
         let checkpoint = Checkpoint {
             base,
             base_metadata: metadata(self, record.base_state.get())?,
-            entries: entries(self, record.entries.get())?,
+            entries,
             current: metadata(self, record.current_state.get())?,
             cursor: usize::try_from(record.cursor).map_err(|_| RichSessionCodecError::Value)?,
             capacity: HistoryCapacity::try_new(record.history_capacity)

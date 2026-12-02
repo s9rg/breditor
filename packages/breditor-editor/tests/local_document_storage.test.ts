@@ -25,8 +25,23 @@ describe("separate local document storage",()=>{
  });
  it("rejects wrong checkpoint families and budgets before queueing; original byte budgets stay unchanged",async()=>{
   const store=await RichDocumentSessionStore.open("limits",{richLanguage:1,maxBytes:200}),old=await RichLocalSessionStore.open("legacy-limit",3);
-  try{for(const bytes of [natural,explicit.replace("document-session","local-session"),explicit.replace('"formatVersion":1','"formatVersion":2'),"[]","x".repeat(201)])expect(()=>store.save(bytes)).toThrow();await store.save(explicit);expect(await store.load()).toBe(explicit);expect(()=>old.save("🙂")).toThrow("byte budget");await old.save("abc");expect(await old.load()).toBe("abc");}
+  try{for(const bytes of [natural,explicit.replace("document-session","local-session"),explicit.replace('"formatVersion":1','"formatVersion":3'),"[]","x".repeat(201)])expect(()=>store.save(bytes)).toThrow();await store.save(explicit);expect(await store.load()).toBe(explicit);expect(()=>old.save("🙂")).toThrow("byte budget");await old.save("abc");expect(await old.load()).toBe("abc");}
   finally{old.close();store.close();}
+ });
+ it("keeps compact checkpoint bytes and rejects mixed wrapper versions",async()=>{
+  const compact={format:"breditor/rich-document-session",formatVersion:2};
+  const wrapper={format:"breditor/rich-document-typing-session",formatVersion:2,checkpoint:compact};
+  const explicitStore=await RichDocumentSessionStore.open("compact-explicit",{richLanguage:3});
+  const typingStore=await RichDocumentSessionStore.open("compact-typing",{richLanguage:3,history:"typing-v1"});
+  try{
+   for(const [store,payload] of [[explicitStore,compact],[typingStore,wrapper]] as const){
+    const bytes=JSON.stringify(payload);
+    await store.save(bytes);
+    expect(await store.load()).toBe(bytes);
+   }
+   expect(()=>typingStore.save(JSON.stringify({...wrapper,formatVersion:1}))).toThrow();
+   expect(()=>typingStore.save(JSON.stringify({...wrapper,checkpoint:JSON.parse(explicit)}))).toThrow();
+  }finally{explicitStore.close();typingStore.close();}
  });
  it("retains the previous transaction on failure and recovers its bounded queue on retry",async()=>{
   const store=await RichDocumentSessionStore.open("retry",{richLanguage:1});await store.save(explicit);const latest=JSON.stringify({...JSON.parse(explicit),revision:"new"}),transaction=FakeDatabase.prototype.transaction;
