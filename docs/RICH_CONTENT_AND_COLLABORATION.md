@@ -228,7 +228,8 @@ authority. Blocking native admission/fsync run outside async I/O workers. A
 reproduced takeover bug left old sockets readable after their writer was resumed;
 active lease validation now also gates catchup/clock, and takeover notifies old
 sessions before same-author future state can enter their history. The process
-is loopback-only, not a qualified public deployment. Network presence/overlays,
+listens on loopback by default (TLS plus an explicit `--public` flag is required for any other
+address, see [Relay TLS](RELAY_TLS.md)) and is not a qualified public deployment. Network presence/overlays,
 cross-host assets, import isolation and optional Rust/Wasm promotion remain gates.
 The listening-host checkpoint passes 156 combined three-engine browser cases,
 including twelve real Rust-process workflows, 229 native editor contracts and

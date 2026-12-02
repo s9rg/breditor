@@ -1,8 +1,9 @@
 # Identity adapters, OIDC/JWT and revocation
 
 Status: **opt-in reference relay capability** (`experiments/relay`, feature
-`server`), used by the [document server](DOCUMENT_SERVER_API.md). The relay
-remains loopback-only; the public-relay hardening gate still applies.
+`server`), used by the [document server](DOCUMENT_SERVER_API.md). The `serve` CLI stays on
+loopback unless it is given TLS and `--public` ([Relay TLS](RELAY_TLS.md)); the public-relay
+hardening gate still applies.
 
 An identity adapter answers one question: *who presented these credentials?*
 It never grants a room role. Every room still checks the principal's current
