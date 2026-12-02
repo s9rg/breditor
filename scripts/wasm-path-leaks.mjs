@@ -1,25 +1,7 @@
 import { readFile, realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const hostPathPatterns = Object.freeze([
-  Object.freeze({
-    label: "macOS user-home path",
-    expression: /\/Users\/[^/\0]+\//,
-  }),
-  Object.freeze({
-    label: "Linux user-home path",
-    expression: /\/home\/[^/\0]+\//,
-  }),
-  Object.freeze({
-    label: "Unix root-home path",
-    expression: /\/root\//,
-  }),
-  Object.freeze({
-    label: "Windows user-home path",
-    expression: /[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+/,
-  }),
-]);
+import { assertNoArtifactHostPathLeaks } from "./candidate-runtime-paths.mjs";
 
 /**
  * Rejects exact build-root prefixes supplied by the caller and common user-home
@@ -28,25 +10,7 @@ const hostPathPatterns = Object.freeze([
  * useful panic locations and are intentionally permitted.
  */
 export function assertNoWasmHostPathLeaks(wasmBytes, forbiddenPrefixes = []) {
-  if (!Buffer.isBuffer(wasmBytes)) {
-    throw new TypeError("generated Wasm must be supplied as a Buffer");
-  }
-
-  for (const prefix of forbiddenPrefixes) {
-    if (typeof prefix !== "string" || prefix.length < 2) {
-      throw new TypeError("forbidden Wasm path prefixes must be nonempty strings");
-    }
-    if (wasmBytes.includes(Buffer.from(prefix))) {
-      throw new Error("generated Wasm contains an absolute build-root path");
-    }
-  }
-
-  const searchableBytes = wasmBytes.toString("latin1");
-  for (const { label, expression } of hostPathPatterns) {
-    if (expression.test(searchableBytes)) {
-      throw new Error(`generated Wasm contains a ${label}`);
-    }
-  }
+  assertNoArtifactHostPathLeaks(wasmBytes, forbiddenPrefixes, "Wasm");
 }
 
 async function main() {

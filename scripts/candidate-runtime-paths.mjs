@@ -4,6 +4,26 @@ import {homedir} from "node:os";
 import {basename,dirname,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 
+const hostPathPatterns = [
+ {label:"macOS user-home path",expression:/\/Users\/[^/\0]+\//},
+ {label:"Linux user-home path",expression:/\/home\/[^/\0]+\//},
+ {label:"Unix root-home path",expression:/\/root\//},
+ {label:"Windows user-home path",expression:/[A-Za-z]:[\\/]+(?:Users|Documents and Settings)[\\/]+/},
+];
+
+/** Reject producer paths while retaining portable locations for diagnostics. */
+export function assertNoArtifactHostPathLeaks(bytes,forbiddenPrefixes,artifact){
+ if(!Buffer.isBuffer(bytes))throw new TypeError(`generated ${artifact} must be supplied as a Buffer`);
+ for(const prefix of forbiddenPrefixes){
+  if(typeof prefix!=="string"||prefix.length<2)throw new TypeError(`forbidden ${artifact} path prefixes must be nonempty strings`);
+  if(bytes.includes(Buffer.from(prefix)))throw Error(`generated ${artifact} contains an absolute build-root path`);
+ }
+ const searchableBytes=bytes.toString("latin1");
+ for(const {label,expression} of hostPathPatterns){
+  if(expression.test(searchableBytes))throw Error(`generated ${artifact} contains a ${label}`);
+ }
+}
+
 /** Resolve symlinked parents without creating target/cache directories during a dry run. */
 export function physicalBuildPath(path){
  let parent=resolve(path);const suffix=[];

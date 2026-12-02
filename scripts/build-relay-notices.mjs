@@ -8,6 +8,7 @@ import {join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {pinnedRustNotices,renderRuntimeNotices,repository,runtimeNoticeFiles,vendoredCollaborationPaths} from "./build-runtime-notices.mjs";
 import {candidateDependencyInventory} from "./candidate-dependencies/inventory.mjs";
+import {assertNoArtifactHostPathLeaks,candidateRuntimePaths} from "./candidate-runtime-paths.mjs";
 
 const packageName="breditor-collab-relay";
 const manifestPath="experiments/relay/Cargo.toml";
@@ -38,9 +39,11 @@ export function buildRelayNotices(environment=process.env){
  };
  const cargo=tool("cargo",environment.BREDITOR_CARGO);
  const rustc=tool("rustc",environment.BREDITOR_RUSTC);
- const run=(command,args)=>execFileSync(command,args,{
+ const target=environment.CARGO_TARGET_DIR||resolve(repository,"target/owned-history-relay-native");
+ const paths=candidateRuntimePaths(repository,target,environment);
+ const run=(command,args,buildEnvironment)=>execFileSync(command,args,{
   cwd:repository,
-  env:{...environment,CARGO_TARGET_DIR:environment.CARGO_TARGET_DIR??resolve(repository,"target/owned-history-relay-native")},
+  env:{...environment,CARGO_TARGET_DIR:target,...buildEnvironment},
   encoding:"utf8",maxBuffer:16*1024*1024,
  });
  const host=run(rustc,["--version","--verbose"]).match(/^host: ([a-zA-Z0-9_-]+)$/m)?.[1];
@@ -62,16 +65,19 @@ export function buildRelayNotices(environment=process.env){
   vendoredPaths:vendoredCollaborationPaths,
   upstreamNotices:upstream.entries,
  });
- const messages=run(cargo,["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected])
+ const messages=run(cargo,["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected],
+  {...paths.environment,CARGO_INCREMENTAL:"0"})
   .trim().split("\n").map(line=>JSON.parse(line));
  const built=selectRelayExecutable(messages,metadata.resolve.root);
+ const executable=readFileSync(built);
+ assertNoArtifactHostPathLeaks(executable,paths.forbiddenPrefixes,"native relay executable");
  const nativeLinkage=host.includes("-linux-")?linuxRelayLinkage(execFileSync("readelf",["-lW","-dW",built],{
   cwd:repository,env:{...environment,LC_ALL:"C"},encoding:"utf8",maxBuffer:1024*1024,
  })):undefined;
  const text=renderRuntimeNotices(result);
  const manifest={
   ...result.inventory,
-  nativeBuild:{target:host,profile:"release",features:["server"],executableSha256:sha256(readFileSync(built))},
+  nativeBuild:{target:host,profile:"release",features:["server"],executableSha256:sha256(executable)},
   ...(nativeLinkage?{nativeLinkage}:{}),
   noticeBundleSha256:sha256(text),
   cargoLockSha256:sha256(cargoLock),
