@@ -87,7 +87,7 @@ test("candidate coverage requires one clean source, complete selected stages and
   const context=value=>Object.entries(value).map(([key,value])=>key+"\t"+value).join("\n")+"\n";
   writeFileSync(contextPath,context(runner));
   const hosted=candidateCoverage(root,[run.manifest],{requireHosted:true}).evidence[0].hosted;
-  assert.deepEqual(hosted,{repository:runner.repository,workflow:runner.workflow,runId:runner.runId,
+  assert.deepEqual(hosted,{repository:runner.repository,workflow:runner.workflow,event:runner.event,runId:runner.runId,
    runAttempt:runner.runAttempt,contextSha256:fileEvidence(dirname(contextPath),"runner-context.tsv").sha256});
 
   const artifactRoot=dirname(contextPath),archive=join(artifactRoot,"candidate.zip");
@@ -161,6 +161,11 @@ test("candidate coverage requires one clean source, complete selected stages and
    writeFileSync(contextPath,context({...runner,...patch}));
    assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),message);
   }
+  writeFileSync(contextPath,context({...runner,event:"push"}));
+  assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/unsupported event/);
+  // The weekly schedule runs the same pinned workflow, so its evidence is accepted and labelled.
+  writeFileSync(contextPath,context({...runner,event:"schedule"}));
+  assert.equal(candidateCoverage(root,[run.manifest],{requireHosted:true}).evidence[0].hosted.event,"schedule");
   writeFileSync(contextPath,context(runner)+"runAttempt\t3\n");
   assert.throws(()=>candidateCoverage(root,[run.manifest],{requireHosted:true}),/duplicate hosted runner context fields/);
 

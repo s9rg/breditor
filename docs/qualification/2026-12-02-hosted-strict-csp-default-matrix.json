@@ -1,0 +1,57 @@
+{
+  "format": "breditor/hosted-strict-csp-qualification",
+  "formatVersion": 1,
+  "recordedAt": "2026-12-02",
+  "scope": "First hosted run of the strict CSP stages (csp-test-types, csp-runtimes, csp-build, csp-matrix) inside default-package-release-matrix. The run is a manual default-matrix dispatch of branch codex/v1-storage-browser-gates at 775619ca, not a main commit and not a release candidate; it is one of 854 required stages.",
+  "checkedWith": "scripts/check-hosted-candidate-run.mjs --require-csp s9rg/breditor 46741762618, run from a clean worktree of 775619ca with the checker's imports pointed at that worktree (the checker postdates the commit). The artifact ZIP digest matched the GitHub artifact API record before any file was read; re-checking from the saved artifacts.json gave an identical report. --require-complete fails as expected (1 of 854 stages).",
+  "githubRun": "https://github.com/s9rg/breditor/actions/runs/46741762618",
+  "report": {
+    "format": "breditor/hosted-candidate-check",
+    "formatVersion": 1,
+    "source": {
+      "commit": "775619ca419e53a2f5071beb09756e88970051dc",
+      "dirty": false,
+      "sha256": "e870b725f364bc2d042b9c1a55d26929039465d9b8cc38fe378c6e32b8fe9794",
+      "files": 10148,
+      "bytes": 89901910
+    },
+    "saved": [
+      "target/hosted-candidate-runs/46741762618/artifacts.json"
+    ],
+    "runs": [
+      {
+        "profile": "default-matrix",
+        "runId": "46741762618",
+        "runAttempt": "1",
+        "artifact": {
+          "id": 15542783062,
+          "name": "candidate-775619ca419e53a2f5071beb09756e88970051dc-default-matrix-1",
+          "digest": "sha256:25b86d80a3c03ff295987c7e884c8c0b954c07ef48d1911c3fed2ea5c1879860"
+        }
+      }
+    ],
+    "coverage": {
+      "requiredStages": 854,
+      "coveredStages": 1,
+      "complete": false
+    },
+    "strictCsp": [
+      {
+        "manifest": "target/hosted-candidate-runs/46741762618/extracted-15542783062/run-Z5Mvsa/result.json",
+        "gates": 26,
+        "cspChecks": [
+          "csp-test-types",
+          "csp-runtimes",
+          "csp-build",
+          "csp-matrix"
+        ],
+        "cspMatrixPassingResults": 27,
+        "cspMatrixEngines": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ]
+      }
+    ]
+  }
+}

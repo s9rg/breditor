@@ -15,6 +15,8 @@ import {usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.
 import {usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
 
 const workflowPath=".github/workflows/candidate-qualification.yml";
+// Manual dispatches and the weekly schedule both run the pinned candidate workflow.
+const candidateEvents=new Set(["workflow_dispatch","schedule"]);
 const failureConclusions=new Set(["failure","cancelled","timed_out"]);
 const incompleteStages=new Set(["running","failed","interrupted","timeout","launch-failed","log-limit","log-write-failed"]);
 const setupSteps=["checkout","node","rust","npm","cargo","browsers","candidate"];
@@ -25,7 +27,7 @@ function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hos
  assert.equal(String(run.id),hosted.runId,"GitHub run ID differs from the hosted receipt");
  assert.equal(String(run.run_attempt),hosted.runAttempt,"GitHub run attempt differs from the hosted receipt");
  const conclusion=failed?failureConclusions.has(run.conclusion):run.conclusion==="success";
- assert.ok(conclusion&&run.status==="completed"&&run.event==="workflow_dispatch"&&run.path===workflowPath,
+ assert.ok(conclusion&&run.status==="completed"&&candidateEvents.has(run.event)&&run.path===workflowPath,
   failed?"GitHub run attempt did not record a candidate workflow failure":"GitHub run attempt did not succeed in the candidate workflow");
  const name=`candidate-${source.commit}-${profile}${shard?`-${shard}`:""}-${hosted.runAttempt}`;
  verifyGitHubArtifactMetadata(repository,run,artifact,name);

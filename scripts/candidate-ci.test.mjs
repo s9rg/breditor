@@ -14,8 +14,12 @@ const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-q
 const job=workflow.jobs.qualify,steps=job.steps;
 const named=name=>{const found=steps.filter(step=>step.name===name);assert.equal(found.length,1);return found[0];};
 
-test("candidate qualification is manual-only, read-only and does not supersede earlier runs",()=>{
- assert.deepEqual(Object.keys(workflow.on),["workflow_dispatch"]);
+test("candidate qualification is manual or weekly, read-only and does not supersede earlier runs",()=>{
+ assert.deepEqual(Object.keys(workflow.on),["workflow_dispatch","schedule"]);
+ // The weekly run covers only the browser matrices and the strict-CSP stages; the 174-shard
+ // full profile stays a manual pre-RC dispatch because of its runner cost.
+ assert.deepEqual(workflow.on.schedule,[{cron:"0 6 * * 0"}]);
+ assert.deepEqual(job.strategy,{"fail-fast":false,matrix:{profile:"${{ fromJSON(github.event_name == 'schedule' && '[\"default-matrix\",\"editor-browser-matrix\",\"rich-browser-matrix\",\"shared-browser-matrix\"]' || format('[\"{0}\"]', inputs.profile)) }}"}});
  assert.deepEqual(Object.keys(workflow.jobs),["qualify"]);
  assert.deepEqual(workflow.permissions,{contents:"read"});
  assert.equal(workflow.concurrency,undefined);assert.equal(job.concurrency,undefined);
@@ -62,10 +66,10 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
 
 test("full qualification installs all three engines and the explicit functional profile does not imply readiness",()=>{
  const browsers=named("Install all three test engines for browser qualification");
- assert.equal(browsers.if,"${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' }}");
+ assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' }}");
  assert.equal(browsers.run,"node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit");
  const candidate=named("Qualify the selected candidate profile");
- assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}",CARGO_NET_OFFLINE:"true"});
+ assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}",CARGO_NET_OFFLINE:"true"});
  assert.ok(steps.filter(step=>step.run).every(step=>!step.run.includes("${{")));
 });
 
@@ -74,7 +78,7 @@ test("hosted shard selection resolves names before setup and rejects malformed i
  assert.equal(steps[steps.indexOf(selection)-1].id,"node");
  assert.equal(steps[steps.indexOf(selection)+1].id,"rust");
  assert.deepEqual(selection.env,{
-  CANDIDATE_PROFILE:"${{ inputs.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",
+  CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",
  });
  const directory=mkdtempSync(join(tmpdir(),"breditor-ci-shard-"));
  try{
@@ -106,7 +110,7 @@ test("candidate logs are retained on failure without uploading unrelated target 
  assert.equal(upload.with["retention-days"],14);
  assert.equal(upload.with["include-hidden-files"],false);
  assert.equal(upload.with.overwrite,false);assert.equal(upload.with.archive,true);
- assert.equal(upload.with.name,"candidate-${{ github.sha }}-${{ inputs.profile }}${{ steps.selection.outputs.shard && steps.selection.outputs.shard != 'none' && format('-{0}', steps.selection.outputs.shard) || '' }}-${{ github.run_attempt }}");
+ assert.equal(upload.with.name,"candidate-${{ github.sha }}-${{ matrix.profile }}${{ steps.selection.outputs.shard && steps.selection.outputs.shard != 'none' && format('-{0}', steps.selection.outputs.shard) || '' }}-${{ github.run_attempt }}");
 });
 
 const browserStageStarted=Date.parse("2026-10-01T01:00:00.000Z"),browserStageFinished=browserStageStarted+10_000;
