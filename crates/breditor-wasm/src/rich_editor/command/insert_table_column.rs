@@ -1,7 +1,7 @@
 //! Insert a stable column with exactly one explicitly drafted body per existing row.
 use super::{
     drafts::{CellDraftRecord, ColumnRecord},
-    support::{checked, decode, dispatch, nullable},
+    support::{admitted, checked, decode, dispatch, nullable},
 };
 use crate::BreditorError;
 use breditor_core::rich_content::{
@@ -35,7 +35,7 @@ pub(super) fn execute(
         .into_iter()
         .map(|value| Ok((checked(RowId::try_new(value.row))?, value.cell.draft(owner.context())?)))
         .collect::<Result<_, BreditorError>>()?;
-    let action = checked(InsertTableColumn::capture(
+    let action = admitted(InsertTableColumn::capture(
         owner.state().document(),
         &checked(TableId::try_new(record.table))?,
         record.before.map(ColumnId::try_new).map(checked).transpose()?.as_ref(),

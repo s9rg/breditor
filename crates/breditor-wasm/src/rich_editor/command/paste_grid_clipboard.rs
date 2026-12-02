@@ -1,7 +1,7 @@
 //! Paste a matching rich grid rectangle with fresh independent bodies and translated active merges.
 use super::{
     clipboard_ids::Allocation,
-    support::{checked, decode, dispatch},
+    support::{admitted, decode, dispatch},
 };
 use crate::BreditorError;
 use breditor_core::{
@@ -24,12 +24,12 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let fragment = checked(
+    let fragment = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
     let draft =
-        checked(fragment.table_paste_draft(owner.context(), &mut record.allocation.allocator()?))?;
-    let action = checked(PasteTableCells::capture(
+        admitted(fragment.table_paste_draft(owner.context(), &mut record.allocation.allocator()?))?;
+    let action = admitted(PasteTableCells::capture(
         owner.state().document(),
         owner.state().selection().ok_or(super::invalid())?,
         draft,

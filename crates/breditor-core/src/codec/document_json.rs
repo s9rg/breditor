@@ -6,7 +6,7 @@ use serde_json::value::RawValue;
 use crate::{
     codec::{
         BoundedDiagnostic, DocumentCodecError, JsonFailure, document_encoding::DocumentEncoding,
-        document_preflight::preflight_document_root,
+        document_preflight::preflight_document_root_failure,
     },
     document::{
         Document, ElementNode, Format, FormatSet, LocalInvariantError, NodeRef, PropertyInteger,
@@ -112,8 +112,7 @@ impl DocumentJsonCodec {
             });
         }
 
-        preflight_document_root(envelope.root.get(), &self.limits)
-            .map_err(|error| JsonFailure::from_serde(&error))
+        preflight_document_root_failure(envelope.root.get(), &self.limits)
             .map_err(DocumentCodecError::InvalidJson)?;
         let record: DocumentRecordV1 = serde_json::from_str(json)
             .map_err(|error| JsonFailure::from_serde(&error))

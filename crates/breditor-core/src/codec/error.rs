@@ -32,9 +32,22 @@ pub struct JsonFailure {
     line: usize,
     column: usize,
     message: BoundedDiagnostic,
+    resource_limit: bool,
 }
 
 impl JsonFailure {
+    /// Whether the document allocation preflight refused a configured document resource limit
+    /// (node count/depth, children, text, formats or properties) before typed validation.
+    #[must_use]
+    pub const fn is_resource_limit(&self) -> bool {
+        self.resource_limit
+    }
+
+    pub(crate) const fn into_resource_limit(mut self) -> Self {
+        self.resource_limit = true;
+        self
+    }
+
     /// Returns the broad failure category.
     #[must_use]
     pub const fn kind(&self) -> JsonFailureKind {
@@ -80,6 +93,7 @@ impl JsonFailure {
             line: error.line(),
             column: error.column(),
             message: BoundedDiagnostic::from(error.to_string()),
+            resource_limit: false,
         }
     }
 }

@@ -6,7 +6,7 @@ use serde_json::value::RawValue;
 use crate::{
     codec::{
         BoundedDiagnostic, JsonFailure, document_encoding::DocumentEncodingV2,
-        document_preflight::preflight_document_root,
+        document_preflight::preflight_document_root_failure,
     },
     document::Document,
     identity::QualifiedName,
@@ -104,8 +104,7 @@ impl DocumentJsonCodecV2 {
         let fingerprint = envelope.schema_fingerprint.parse::<SchemaFingerprint>()?;
         require_schema_fingerprint(&self.schema, fingerprint)?;
 
-        preflight_document_root(envelope.root.get(), &self.limits)
-            .map_err(|error| JsonFailure::from_serde(&error))
+        preflight_document_root_failure(envelope.root.get(), &self.limits)
             .map_err(DocumentV2CodecError::InvalidJson)?;
         let record: DocumentRecordV2 = serde_json::from_str(json)
             .map_err(|error| JsonFailure::from_serde(&error))

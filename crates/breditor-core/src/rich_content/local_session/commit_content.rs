@@ -12,6 +12,14 @@ impl RichLocalSession {
         inverse: HistoryRecipe,
     ) -> Result<RichLocalOutcome, super::RichLocalSessionError> {
         self.require_restricted(&candidate.document)?;
+        // Growth-only: a saved document above the limit still loads and edits, and undo, redo and
+        // restore replay never commit here, so only new edits that add images are refused.
+        let images = candidate.document.image_ids().len();
+        if images > crate::rich_content::RICH_MAX_DOCUMENT_IMAGES
+            && images > self.state.document.image_ids().len()
+        {
+            return Err(super::RichLocalSessionError::ImageLimit);
+        }
         let entry = RichHistoryEntry {
             before: self.state.clone(),
             after: candidate.clone(),

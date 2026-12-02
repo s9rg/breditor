@@ -7,6 +7,10 @@ after building both paired runtimes to produce `target/candidate-runtime-size.js
 Use these measurements when selecting V1 download budgets. The existing
 default-package ceilings below still apply.
 
+Content limits (document size, tables, images, history and peers) and their
+refusal codes are separate from these download and latency budgets. See
+[SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md).
+
 The reference application had grown to 228,193 gzip bytes, over its 225,000
 budget. Language direction tables (#420) added 2,394 bytes and the shared
 link policy (#421) added 1,183. The fixed showcase build now recovers the

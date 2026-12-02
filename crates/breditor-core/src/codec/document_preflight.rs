@@ -21,10 +21,27 @@ pub(crate) fn preflight_document_root(
     json: &str,
     limits: &DocumentLimits,
 ) -> Result<(), serde_json::Error> {
+    preflight(json, limits).map_err(|(error, _)| error)
+}
+
+/// [`preflight_document_root`] whose failure records whether a resource ceiling refused it.
+pub(crate) fn preflight_document_root_failure(
+    json: &str,
+    limits: &DocumentLimits,
+) -> Result<(), super::JsonFailure> {
+    preflight(json, limits).map_err(|(error, exceeded)| {
+        let failure = super::JsonFailure::from_serde(&error);
+        if exceeded { failure.into_resource_limit() } else { failure }
+    })
+}
+
+fn preflight(json: &str, limits: &DocumentLimits) -> Result<(), (serde_json::Error, bool)> {
     let mut budget = DocumentBudget::new(limits, as_u64(json.len()));
     let mut deserializer = serde_json::Deserializer::from_str(json);
-    NodeSeed { budget: &mut budget, depth: 0 }.deserialize(&mut deserializer)?;
-    deserializer.end()
+    NodeSeed { budget: &mut budget, depth: 0 }
+        .deserialize(&mut deserializer)
+        .and_then(|()| deserializer.end())
+        .map_err(|error| (error, budget.exceeded))
 }
 
 #[derive(Clone, Copy)]
@@ -97,9 +114,16 @@ struct DocumentBudget {
     total_text_bytes: u64,
     property_values: u64,
     total_property_string_bytes: u64,
+    /// Whether a refusal came from a resource ceiling rather than malformed input.
+    exceeded: bool,
 }
 
 impl DocumentBudget {
+    fn refused(&mut self, limit: PreflightLimit) -> PreflightLimit {
+        self.exceeded = true;
+        limit
+    }
+
     fn new(limits: &DocumentLimits, raw_bytes: u64) -> Self {
         Self {
             limits: PreflightLimits::new(limits, raw_bytes),
@@ -107,6 +131,7 @@ impl DocumentBudget {
             total_text_bytes: 0,
             property_values: 0,
             total_property_string_bytes: 0,
+            exceeded: false,
         }
     }
 
@@ -194,7 +219,10 @@ impl<'de> DeserializeSeed<'de> for NodeSeed<'_> {
     where
         D: Deserializer<'de>,
     {
-        self.budget.enter_node(self.depth).map_err(D::Error::custom)?;
+        self.budget
+            .enter_node(self.depth)
+            .map_err(|limit| self.budget.refused(limit))
+            .map_err(D::Error::custom)?;
         deserializer.deserialize_map(NodeVisitor { budget: self.budget, depth: self.depth })
     }
 }
@@ -483,6 +511,7 @@ impl<'de> DeserializeSeed<'de> for ChildSeed<'_> {
             self.budget.limits.children_per_element,
             "children in one element",
         )
+        .map_err(|limit| self.budget.refused(limit))
         .map_err(D::Error::custom)?;
         NodeSeed { budget: self.budget, depth: self.child_depth }.deserialize(deserializer)
     }
@@ -547,6 +576,7 @@ impl<'de> DeserializeSeed<'de> for CountedFormatSeed<'_> {
             self.budget.limits.formats_per_text,
             "formats on one text leaf",
         )
+        .map_err(|limit| self.budget.refused(limit))
         .map_err(D::Error::custom)?;
         FormatSeed { budget: self.budget }.deserialize(deserializer)
     }
@@ -718,6 +748,7 @@ impl<'de> Visitor<'de> for PropertyMapVisitor<'_> {
                 self.budget.limits.properties_per_owner,
                 "properties on one document owner",
             )
+            .map_err(|limit| self.budget.refused(limit))
             .map_err(A::Error::custom)?;
             map.next_value_seed(PropertyValueSeed { budget: &mut *self.budget, depth: 0 })?;
         }
@@ -737,7 +768,10 @@ impl<'de> DeserializeSeed<'de> for PropertyValueSeed<'_> {
     where
         D: Deserializer<'de>,
     {
-        self.budget.enter_property_value(self.depth).map_err(D::Error::custom)?;
+        self.budget
+            .enter_property_value(self.depth)
+            .map_err(|limit| self.budget.refused(limit))
+            .map_err(D::Error::custom)?;
         deserializer
             .deserialize_any(PropertyValueVisitor { budget: self.budget, depth: self.depth })
     }
@@ -790,21 +824,30 @@ impl<'de> Visitor<'de> for PropertyValueVisitor<'_> {
     where
         E: de::Error,
     {
-        self.budget.note_property_string(value).map_err(E::custom)
+        self.budget
+            .note_property_string(value)
+            .map_err(|limit| self.budget.refused(limit))
+            .map_err(E::custom)
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        self.budget.note_property_string(value).map_err(E::custom)
+        self.budget
+            .note_property_string(value)
+            .map_err(|limit| self.budget.refused(limit))
+            .map_err(E::custom)
     }
 
     fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        self.budget.note_property_string(&value).map_err(E::custom)
+        self.budget
+            .note_property_string(&value)
+            .map_err(|limit| self.budget.refused(limit))
+            .map_err(E::custom)
     }
 
     fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
@@ -870,21 +913,21 @@ impl Visitor<'_> for TextVisitor<'_> {
     where
         E: de::Error,
     {
-        self.budget.note_text(value).map_err(E::custom)
+        self.budget.note_text(value).map_err(|limit| self.budget.refused(limit)).map_err(E::custom)
     }
 
     fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        self.budget.note_text(value).map_err(E::custom)
+        self.budget.note_text(value).map_err(|limit| self.budget.refused(limit)).map_err(E::custom)
     }
 
     fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        self.budget.note_text(&value).map_err(E::custom)
+        self.budget.note_text(&value).map_err(|limit| self.budget.refused(limit)).map_err(E::custom)
     }
 }
 
@@ -999,7 +1042,9 @@ impl<'de> Visitor<'de> for OptionalBoundedStringVisitor {
 mod tests {
     use serde_json::{Map, Value, json};
 
-    use super::{MAX_PROPERTY_OBJECT_KEY_BYTES, preflight_document_root};
+    use super::{
+        MAX_PROPERTY_OBJECT_KEY_BYTES, preflight_document_root, preflight_document_root_failure,
+    };
     use crate::{
         identity::{MAX_ENTITY_ID_BYTES, MAX_QUALIFIED_NAME_BYTES},
         schema::DocumentLimits,
@@ -1038,6 +1083,20 @@ mod tests {
             })
             .collect::<Vec<_>>();
         json!({"kind": "text", "text": value, "formats": formats})
+    }
+
+    #[test]
+    fn only_resource_ceiling_refusals_are_marked_as_limits() {
+        let limits = DocumentLimits::default().with_max_nodes(1);
+        let three = root(json!({}), vec![paragraph(Vec::new()), paragraph(Vec::new())]);
+        assert!(
+            preflight_document_root_failure(&three, &limits)
+                .is_err_and(|failure| failure.is_resource_limit())
+        );
+        assert!(
+            preflight_document_root_failure("{\"kind\":\"element\"", &limits)
+                .is_err_and(|failure| !failure.is_resource_limit())
+        );
     }
 
     #[test]

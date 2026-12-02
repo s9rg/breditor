@@ -301,6 +301,8 @@ pub enum ValidationDetail {
     },
     /// No additional machine data is needed.
     None,
+    /// A rich table exceeds its supported row, column, base-cell or merge-record ceiling.
+    RichTableLimit,
     /// Actual and configured resource sizes.
     Limit {
         /// The exceeded limit.

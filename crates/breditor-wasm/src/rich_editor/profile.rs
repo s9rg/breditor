@@ -147,9 +147,9 @@ impl BreditorRichProfile {
                 .with_limits(context.limits().clone());
             let document = codec
                 .decode(document_json)
-                .map_err(|_| error::rejected("breditor_rich.document_rejected"))?;
+                .map_err(|e| error::limit_or(&e, "breditor_rich.document_rejected"))?;
             let document = RichDocument::try_admit(context.schema(), document, context.limits())
-                .map_err(|_| error::rejected("breditor_rich.document_rejected"))?;
+                .map_err(|e| error::limit_or(&e, "breditor_rich.document_rejected"))?;
             let owner = RichLocalSession::try_new(context, document, None, capacity)
                 .map_err(|error| error::session(&error))?;
             Ok(BreditorRichEditor::new(owner))
@@ -165,7 +165,8 @@ impl BreditorRichProfile {
     pub fn restore_editor(&self, checkpoint_json: &str) -> BreditorRichEditorResult {
         match RichSessionJsonCodec::new(self.context()).decode(checkpoint_json) {
             Ok(owner) => BreditorRichEditorResult::success(BreditorRichEditor::new(owner)),
-            Err(_) => BreditorRichEditorResult::failure(error::rejected(
+            Err(e) => BreditorRichEditorResult::failure(error::limit_or(
+                &e,
                 "breditor_rich.checkpoint_rejected",
             )),
         }
