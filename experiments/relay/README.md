@@ -119,8 +119,9 @@ that account. Host `breditor/relay-auth` V1 configuration contains `accounts`
 (`principal`, `tokenHash`: the 32 digest bytes) and an exact `origins` allowlist.
 The `formatVersion` is 1. Never put account tokens into URLs, portable editor
 journals or source control. Authentication does not grant a room role: only its
-initial owner can grant Reader/Editor access. The CLI refuses non-loopback binds;
-there is no automatic public deployment, identity provider or TLS configuration.
+initial owner can grant Reader/Editor access. The CLI listens on loopback unless it is
+given TLS and the explicit `--public` flag ([Relay TLS](../../docs/RELAY_TLS.md)); there is no
+automatic public deployment or identity-provider wiring.
 
 `GET /health` reports only the live service version. `/ws` requires an allowed
 browser Origin and a first-message account authentication within five seconds.

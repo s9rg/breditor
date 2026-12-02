@@ -229,18 +229,29 @@ fn tls_and_non_loopback_binding_are_explicit() -> Result {
     // Refusals: plaintext beyond loopback, TLS beyond loopback without --public, half a TLS pair,
     // --public on loopback, and a key that does not match its certificate.
     let stray = tls_fixtures::fixture("stray.key").to_string_lossy().into_owned();
-    for (bind, flags) in [
-        ("0.0.0.0:0", vec![]),
-        ("0.0.0.0:0", vec!["--public"]),
-        ("0.0.0.0:0", vec!["--tls-cert", certificate.as_str(), "--tls-key", key.as_str()]),
-        ("127.0.0.1:0", vec!["--tls-cert", certificate.as_str()]),
-        ("127.0.0.1:0", vec!["--public"]),
-        ("127.0.0.1:0", vec!["--tls-cert", certificate.as_str(), "--tls-key", stray.as_str()]),
+    for (bind, flags, message) in [
+        ("0.0.0.0:0", vec![], "requires TLS"),
+        ("0.0.0.0:0", vec!["--public"], "requires TLS"),
+        ("[::ffff:127.0.0.1]:0", vec![], "requires TLS"),
+        (
+            "0.0.0.0:0",
+            vec!["--tls-cert", certificate.as_str(), "--tls-key", key.as_str()],
+            "explicit --public",
+        ),
+        ("127.0.0.1:0", vec!["--tls-cert", certificate.as_str()], "must be given together"),
+        ("127.0.0.1:0", vec!["--public"], "only for non-loopback"),
+        (
+            "127.0.0.1:0",
+            vec!["--tls-cert", certificate.as_str(), "--tls-key", stray.as_str()],
+            "Mismatch",
+        ),
     ] {
         let mut args = vec!["serve", fixture.log.as_str(), fixture.auth.as_str(), bind];
         args.extend(flags.iter().copied());
         let refused = output(&args)?;
+        let stderr = String::from_utf8_lossy(&refused.stderr);
         assert!(!refused.status.success(), "{bind} {flags:?} must refuse");
+        assert!(stderr.contains(message), "{bind} {flags:?}: expected {message:?} in {stderr}");
     }
 
     for (bind, public) in [("127.0.0.1:0", false), ("0.0.0.0:0", true)] {

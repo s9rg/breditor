@@ -77,26 +77,39 @@ fn serve_flags<'a>(flags: &[&'a str]) -> Result<ServeFlags<'a>, Box<dyn std::err
     Ok(parsed)
 }
 
+/// SIGHUP, registered before the relay reports `listening` so an early signal never kills it.
+#[cfg(unix)]
+type Hangup = tokio::signal::unix::Signal;
+#[cfg(not(unix))]
+type Hangup = ();
+
+#[cfg(unix)]
+fn hangup() -> std::io::Result<Hangup> {
+    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup())
+}
+#[cfg(not(unix))]
+fn hangup() -> std::io::Result<Hangup> {
+    Ok(())
+}
+
 /// Reload the certificate on SIGHUP (Unix) and whenever either file changes, checked every
 /// minute. A failed reload keeps the current pair and is reported as an event.
-async fn reload_certificates(certificates: Arc<server::TlsCertificates>, events: Events) {
+async fn reload_certificates(
+    certificates: Arc<server::TlsCertificates>,
+    events: Events,
+    mut hangup: Hangup,
+) {
     let mut ticks = tokio::time::interval(Duration::from_secs(60));
     ticks.tick().await;
-    #[cfg(unix)]
-    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()).ok();
     loop {
         #[cfg(unix)]
-        let forced = if let Some(signal) = hangup.as_mut() {
-            tokio::select! {
-                _ = ticks.tick() => false,
-                _ = signal.recv() => true,
-            }
-        } else {
-            ticks.tick().await;
-            false
+        let forced = tokio::select! {
+            _ = ticks.tick() => false,
+            _ = hangup.recv() => true,
         };
         #[cfg(not(unix))]
         let forced = {
+            let () = hangup;
             ticks.tick().await;
             false
         };
@@ -221,6 +234,7 @@ async fn serve(
         (None, None) => (server::router_with_assets(room, auth, assets)?, None, None),
     };
     let listener = tokio::net::TcpListener::bind(address).await?;
+    let signal = if certificates.is_some() { Some(hangup()?) } else { None };
     events.listening(
         &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
@@ -231,7 +245,9 @@ async fn serve(
         let _ = tokio::signal::ctrl_c().await;
     };
     if let Some(certificates) = certificates {
-        let reloads = tokio::spawn(reload_certificates(certificates.clone(), events.clone()));
+        let signal = signal.ok_or("TLS reload signal was not registered")?;
+        let reloads =
+            tokio::spawn(reload_certificates(certificates.clone(), events.clone(), signal));
         let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
         axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
         reloads.abort();

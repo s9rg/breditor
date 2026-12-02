@@ -144,7 +144,8 @@ pub use segment_handover::{
 };
 use std::sync::{Arc, Mutex};
 pub use tls::{
-    MAX_TLS_PEM_BYTES, TLS_HANDSHAKE_TIMEOUT, TlsCertificates, TlsError, TlsListener, check_bind,
+    MAX_TLS_CONNECTIONS, MAX_TLS_PEM_BYTES, TLS_HANDSHAKE_TIMEOUT, TlsCertificates, TlsConnection,
+    TlsError, TlsListener, check_bind,
 };
 use tokio::sync::{Semaphore, watch};
 

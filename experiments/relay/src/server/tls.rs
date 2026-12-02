@@ -5,7 +5,9 @@ use std::{
     fs, io,
     net::SocketAddr,
     path::{Path, PathBuf},
-    sync::{Arc, RwLock},
+    pin::Pin,
+    sync::{Arc, PoisonError, RwLock},
+    task::{Context, Poll},
     time::{Duration, SystemTime},
 };
 
@@ -16,13 +18,20 @@ use rustls::{
     server::{ClientHello, ResolvesServerCert},
     sign::CertifiedKey,
 };
-use tokio::{net::TcpListener, sync::mpsc};
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    net::TcpListener,
+    sync::{OwnedSemaphorePermit, Semaphore, mpsc},
+};
 use tokio_rustls::{TlsAcceptor, server::TlsStream};
 
 /// Largest certificate chain or private key file read from disk.
 pub const MAX_TLS_PEM_BYTES: u64 = 256 * 1024;
 /// A client must finish its TLS handshake within this time or the connection is dropped.
 pub const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// Default cap on open TLS connections, handshaking or established. At the cap the relay stops
+/// accepting (the kernel backlog holds new clients) until a connection closes.
+pub const MAX_TLS_CONNECTIONS: usize = 1024;
 /// Completed handshakes waiting for the server to take them.
 const ACCEPTED_BACKLOG: usize = 64;
 
@@ -46,6 +55,9 @@ pub enum TlsError {
     /// The private key does not belong to the first certificate, or rustls refused the pair.
     #[error("TLS certificate and key do not match: {0}")]
     Mismatch(String),
+    /// The private key file is readable by every user (Unix mode `o+r`).
+    #[error("TLS key file must not be world-readable: {0}")]
+    KeyPermissions(String),
 }
 
 /// A certificate chain and key loaded from two PEM files, swappable while the server runs.
@@ -53,8 +65,12 @@ pub enum TlsError {
 pub struct TlsCertificates {
     certificate: PathBuf,
     key: PathBuf,
-    current: RwLock<(Arc<CertifiedKey>, Option<SystemTime>)>,
+    current: RwLock<(Arc<CertifiedKey>, Stamp)>,
 }
+
+/// Each file's modification time and length, compared exactly (never just the newest time), so
+/// a key whose time moves backwards while the certificate stays newest still counts as a change.
+type Stamp = [Option<(SystemTime, u64)>; 2];
 
 fn read_bounded(path: &Path, which: &'static str) -> Result<Vec<u8>, TlsError> {
     let error = || TlsError::File { which, path: path.display().to_string() };
@@ -65,9 +81,26 @@ fn read_bounded(path: &Path, which: &'static str) -> Result<Vec<u8>, TlsError> {
     fs::read(path).map_err(|_| error())
 }
 
-fn modified(certificate: &Path, key: &Path) -> Option<SystemTime> {
-    let time = |path: &Path| fs::metadata(path).and_then(|metadata| metadata.modified()).ok();
-    Some(time(certificate)?.max(time(key)?))
+fn stamp(certificate: &Path, key: &Path) -> Stamp {
+    let of =
+        |path: &Path| fs::metadata(path).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+    [of(certificate), of(key)]
+}
+
+#[cfg(unix)]
+fn check_key_permissions(key: &Path) -> Result<(), TlsError> {
+    use std::os::unix::fs::PermissionsExt;
+    // Group-readable keys are normal (e.g. 0640 with a service group); world-readable ones are not.
+    match fs::metadata(key) {
+        Ok(metadata) if metadata.permissions().mode() & 0o004 != 0 => {
+            Err(TlsError::KeyPermissions(key.display().to_string()))
+        }
+        _ => Ok(()),
+    }
+}
+#[cfg(not(unix))]
+fn check_key_permissions(_key: &Path) -> Result<(), TlsError> {
+    Ok(())
 }
 
 fn provider() -> Arc<CryptoProvider> {
@@ -75,6 +108,7 @@ fn provider() -> Arc<CryptoProvider> {
 }
 
 fn load(certificate: &Path, key: &Path) -> Result<Arc<CertifiedKey>, TlsError> {
+    check_key_permissions(key)?;
     let chain = CertificateDer::pem_slice_iter(&read_bounded(certificate, "certificate")?)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| TlsError::Certificate)?;
@@ -101,8 +135,9 @@ impl TlsCertificates {
         key: impl Into<PathBuf>,
     ) -> Result<Arc<Self>, TlsError> {
         let (certificate, key) = (certificate.into(), key.into());
+        // Stamp before reading: a replacement during the read is then seen as a later change.
+        let stamp = stamp(&certificate, &key);
         let loaded = load(&certificate, &key)?;
-        let stamp = modified(&certificate, &key);
         Ok(Arc::new(Self { certificate, key, current: RwLock::new((loaded, stamp)) }))
     }
 
@@ -112,11 +147,9 @@ impl TlsCertificates {
     /// # Errors
     /// The same refusals as [`TlsCertificates::load`].
     pub fn reload(&self) -> Result<(), TlsError> {
+        let stamp = stamp(&self.certificate, &self.key);
         let loaded = load(&self.certificate, &self.key)?;
-        let stamp = modified(&self.certificate, &self.key);
-        if let Ok(mut current) = self.current.write() {
-            *current = (loaded, stamp);
-        }
+        *self.current.write().unwrap_or_else(PoisonError::into_inner) = (loaded, stamp);
         Ok(())
     }
 
@@ -126,8 +159,8 @@ impl TlsCertificates {
     /// # Errors
     /// The same refusals as [`TlsCertificates::load`]; the current pair stays in use.
     pub fn reload_if_changed(&self) -> Result<bool, TlsError> {
-        let stamp = modified(&self.certificate, &self.key);
-        let unchanged = self.current.read().is_ok_and(|current| current.1 == stamp);
+        let stamp = stamp(&self.certificate, &self.key);
+        let unchanged = self.current.read().unwrap_or_else(PoisonError::into_inner).1 == stamp;
         if unchanged {
             return Ok(false);
         }
@@ -137,10 +170,7 @@ impl TlsCertificates {
     /// The pair new handshakes currently use.
     #[must_use]
     pub fn current(&self) -> Arc<CertifiedKey> {
-        match self.current.read() {
-            Ok(current) => current.0.clone(),
-            Err(poisoned) => poisoned.into_inner().0.clone(),
-        }
+        self.current.read().unwrap_or_else(PoisonError::into_inner).0.clone()
     }
 
     /// A rustls server configuration (TLS 1.2 and 1.3, HTTP/1.1 ALPN) resolving to this pair.
@@ -165,37 +195,104 @@ impl ResolvesServerCert for Resolver {
     }
 }
 
-/// An axum listener that serves TLS. Handshakes run in their own tasks with
-/// [`TLS_HANDSHAKE_TIMEOUT`], so a slow or silent client never blocks other connections.
+/// A TLS connection that holds its connection-cap permit until it is dropped.
+#[derive(Debug)]
+pub struct TlsConnection {
+    stream: TlsStream<tokio::net::TcpStream>,
+    _permit: OwnedSemaphorePermit,
+}
+impl TlsConnection {
+    /// The rustls server session, for tests and diagnostics.
+    #[must_use]
+    pub fn session(&self) -> &rustls::ServerConnection {
+        self.stream.get_ref().1
+    }
+}
+impl AsyncRead for TlsConnection {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_read(cx, buf)
+    }
+}
+impl AsyncWrite for TlsConnection {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().stream).poll_write(cx, buf)
+    }
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_flush(cx)
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.get_mut().stream).poll_shutdown(cx)
+    }
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[io::IoSlice<'_>],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.get_mut().stream).poll_write_vectored(cx, bufs)
+    }
+    fn is_write_vectored(&self) -> bool {
+        self.stream.is_write_vectored()
+    }
+}
+
+/// An axum listener that serves TLS. Handshakes run in their own tasks with a deadline, so a slow
+/// or silent client never blocks other connections, and at most `max_connections` sockets
+/// (handshaking or established) are open: at the cap the relay stops accepting until one closes.
 #[derive(Debug)]
 pub struct TlsListener {
     local: SocketAddr,
-    accepted: mpsc::Receiver<(TlsStream<tokio::net::TcpStream>, SocketAddr)>,
+    accepted: mpsc::Receiver<(TlsConnection, SocketAddr)>,
     accept_loop: tokio::task::JoinHandle<()>,
 }
 
 impl TlsListener {
-    /// Wrap a bound TCP listener.
+    /// Wrap a bound TCP listener with [`TLS_HANDSHAKE_TIMEOUT`] and [`MAX_TLS_CONNECTIONS`].
     ///
     /// # Errors
     /// Returns the listener's address error.
     pub fn new(listener: TcpListener, config: Arc<ServerConfig>) -> io::Result<Self> {
+        Self::with_limits(listener, config, TLS_HANDSHAKE_TIMEOUT, MAX_TLS_CONNECTIONS)
+    }
+
+    /// Wrap a bound TCP listener with an explicit handshake deadline and connection cap.
+    ///
+    /// # Errors
+    /// Returns the listener's address error.
+    pub fn with_limits(
+        listener: TcpListener,
+        config: Arc<ServerConfig>,
+        handshake_timeout: Duration,
+        max_connections: usize,
+    ) -> io::Result<Self> {
         let local = listener.local_addr()?;
         let acceptor = TlsAcceptor::from(config);
         let (sender, accepted) = mpsc::channel(ACCEPTED_BACKLOG);
+        let slots = Arc::new(Semaphore::new(max_connections.max(1)));
         let accept_loop = tokio::spawn(async move {
             loop {
+                // Wait for a free slot before accepting, so the cap bounds sockets and tasks.
+                let Ok(permit) = slots.clone().acquire_owned().await else { return };
                 let Ok((stream, peer)) = listener.accept().await else {
                     // Transient accept errors (descriptor limits) back off briefly, as axum does.
+                    drop(permit);
                     tokio::time::sleep(Duration::from_millis(50)).await;
                     continue;
                 };
                 let (acceptor, sender) = (acceptor.clone(), sender.clone());
                 tokio::spawn(async move {
                     if let Ok(Ok(stream)) =
-                        tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await
+                        tokio::time::timeout(handshake_timeout, acceptor.accept(stream)).await
                     {
-                        let _ = sender.send((stream, peer)).await;
+                        let _ =
+                            sender.send((TlsConnection { stream, _permit: permit }, peer)).await;
                     }
                 });
             }
@@ -211,7 +308,7 @@ impl Drop for TlsListener {
 }
 
 impl axum::serve::Listener for TlsListener {
-    type Io = TlsStream<tokio::net::TcpStream>;
+    type Io = TlsConnection;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
@@ -227,8 +324,9 @@ impl axum::serve::Listener for TlsListener {
     }
 }
 
-/// Where the relay may listen. Plaintext is loopback only; any other address needs TLS and the
-/// explicit `--public` flag, so a mistyped address never exposes tokens in the clear.
+/// Where the relay may listen. Plaintext is loopback only (127.0.0.0/8 and `::1`; an IPv4-mapped
+/// IPv6 address such as `::ffff:127.0.0.1` counts as non-loopback); any other address needs TLS and
+/// the explicit `--public` flag, so a mistyped address never exposes tokens in the clear.
 ///
 /// # Errors
 /// Names the missing requirement.
@@ -258,5 +356,11 @@ mod tests {
         assert!(check_bind(any, false, true).is_err());
         assert!(check_bind(any, true, false).is_err());
         assert_eq!(check_bind(any, true, true), Ok(()));
+        for other in ["[::]:0", "[::ffff:127.0.0.1]:0", "[::ffff:10.0.0.1]:0", "127.0.0.2:0"] {
+            let address = other.parse().unwrap_or_else(|_| unreachable!());
+            let loopback = other == "127.0.0.2:0";
+            assert_eq!(check_bind(address, false, false).is_ok(), loopback, "{other}");
+            assert_eq!(check_bind(address, true, true).is_ok(), !loopback, "{other}");
+        }
     }
 }

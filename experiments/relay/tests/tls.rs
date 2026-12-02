@@ -63,8 +63,19 @@ fn connector() -> Result<TlsConnector> {
 async fn serve(
     certificates: &Arc<TlsCertificates>,
 ) -> Result<(std::net::SocketAddr, tokio::task::JoinHandle<()>)> {
+    serve_with(certificates, None).await
+}
+
+async fn serve_with(
+    certificates: &Arc<TlsCertificates>,
+    limits: Option<(Duration, usize)>,
+) -> Result<(std::net::SocketAddr, tokio::task::JoinHandle<()>)> {
     let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let listener = TlsListener::new(tcp, certificates.server_config()?)?;
+    let config = certificates.server_config()?;
+    let listener = match limits {
+        Some((timeout, cap)) => TlsListener::with_limits(tcp, config, timeout, cap)?,
+        None => TlsListener::new(tcp, config)?,
+    };
     let address = axum::serve::Listener::local_addr(&listener)?;
     let router = Router::new().route("/health", get(|| async { "breditor-relay-v1" }));
     let task = tokio::spawn(async move {
@@ -100,6 +111,12 @@ fn certificate_files_are_refused_unless_a_matching_bounded_pair() -> Result {
     let directory = scratch("refusals")?;
     let empty = directory.0.join("empty.pem");
     fs::write(&empty, "")?;
+    #[cfg(unix)]
+    {
+        // Owner-only, so the empty file reaches the key parser rather than the permission check.
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&empty, fs::Permissions::from_mode(0o600))?;
+    }
     let oversized = directory.0.join("big.pem");
     fs::write(&oversized, vec![b'x'; 300 * 1024])?;
     let cases: [Refusal; 5] = [
@@ -118,6 +135,20 @@ fn certificate_files_are_refused_unless_a_matching_bounded_pair() -> Result {
         TlsCertificates::load(directory.0.join("missing.pem"), fixture("a.key")),
         Err(TlsError::File { .. })
     ));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let readable = directory.0.join("readable.key");
+        fs::copy(fixture("a.key"), &readable)?;
+        fs::set_permissions(&readable, fs::Permissions::from_mode(0o644))?;
+        assert!(matches!(
+            TlsCertificates::load(fixture("a.pem"), &readable),
+            Err(TlsError::KeyPermissions(_))
+        ));
+        // Group-readable keys (a service group) are accepted.
+        fs::set_permissions(&readable, fs::Permissions::from_mode(0o640))?;
+        assert!(TlsCertificates::load(fixture("a.pem"), &readable).is_ok());
+    }
     Ok(())
 }
 
@@ -161,6 +192,21 @@ async fn reload_switches_new_handshakes_and_a_failed_reload_keeps_the_current_pa
     assert!(matches!(certificates.reload(), Err(TlsError::Mismatch(_))));
     assert_eq!(health(address).await?.1, der("b.pem")?);
 
+    // Per-file stamps: a key whose time moves backwards (an archive restore) still counts as a
+    // change even though the certificate stays the newest file.
+    install(&directory.0, "b", "b", 40)?;
+    certificates.reload()?;
+    let restored = directory.0.join("relay.key");
+    fs::copy(fixture("a.key"), &restored)?;
+    fs::File::options()
+        .write(true)
+        .open(&restored)?
+        .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000))?;
+    assert!(
+        matches!(certificates.reload_if_changed(), Err(TlsError::Mismatch(_))),
+        "a key whose time moved backwards must still be seen as a change"
+    );
+
     // A forced reload (SIGHUP) of a good pair switches back.
     install(&directory.0, "a", "a", 30)?;
     certificates.reload()?;
@@ -176,6 +222,40 @@ async fn a_silent_client_does_not_block_other_handshakes() -> Result {
     // Connect and send nothing: its handshake waits in its own task.
     let _silent = tokio::net::TcpStream::connect(address).await?;
     let (response, _) = tokio::time::timeout(Duration::from_secs(3), health(address)).await??;
+    assert!(response.ends_with("breditor-relay-v1"));
+    task.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_silent_client_is_dropped_at_the_handshake_deadline() -> Result {
+    let certificates = TlsCertificates::load(fixture("a.pem"), fixture("a.key"))?;
+    let (address, task) = serve_with(&certificates, Some((Duration::from_millis(300), 16))).await?;
+    let mut silent = tokio::net::TcpStream::connect(address).await?;
+    let mut buffer = [0_u8; 16];
+    // The server closes the socket once the deadline passes: the read ends instead of hanging.
+    let closed = tokio::time::timeout(Duration::from_secs(3), silent.read(&mut buffer)).await;
+    assert!(matches!(closed, Ok(Ok(0) | Err(_))), "a silent client must be dropped: {closed:?}");
+    task.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_connection_cap_holds_new_clients_until_a_slot_frees() -> Result {
+    let certificates = TlsCertificates::load(fixture("a.pem"), fixture("a.key"))?;
+    let (address, task) = serve_with(&certificates, Some((Duration::from_secs(30), 2))).await?;
+    let first = tokio::net::TcpStream::connect(address).await?;
+    let _second = tokio::net::TcpStream::connect(address).await?;
+    // Both slots are held by silent handshakes, so a real client waits.
+    let waiting = health(address);
+    tokio::pin!(waiting);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(500), &mut waiting).await.is_err(),
+        "a client beyond the cap must wait for a slot"
+    );
+    // Closing one silent socket fails its handshake and frees its slot.
+    drop(first);
+    let (response, _) = tokio::time::timeout(Duration::from_secs(5), waiting).await??;
     assert!(response.ends_with("breditor-relay-v1"));
     task.abort();
     Ok(())

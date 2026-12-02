@@ -43,8 +43,19 @@ fn generate() -> Result<PathBuf, Box<dyn std::error::Error>> {
         params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         let certificate = params.signed_by(&key, &ca, &ca_key)?;
         fs::write(path.join(format!("{leaf}.pem")), certificate.pem())?;
-        fs::write(path.join(format!("{leaf}.key")), key.serialize_pem())?;
+        write_key(&path.join(format!("{leaf}.key")), &key.serialize_pem())?;
     }
-    fs::write(path.join("stray.key"), KeyPair::generate()?.serialize_pem())?;
+    write_key(&path.join("stray.key"), &KeyPair::generate()?.serialize_pem())?;
     Ok(path)
+}
+
+/// Private keys are written owner-only: the relay refuses world-readable key files.
+fn write_key(path: &Path, pem: &str) -> std::io::Result<()> {
+    fs::write(path, pem)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
 }
