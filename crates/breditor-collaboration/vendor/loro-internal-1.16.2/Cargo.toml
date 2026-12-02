@@ -250,6 +250,7 @@ version = "1.16.0"
 [dependencies.loro-delta]
 version = "1.13.0"
 package = "loro-delta"
+path = "../loro-delta-1.13.0"
 
 [dependencies.loro-kv-store]
 version = "1.16.0"

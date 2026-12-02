@@ -160,6 +160,7 @@ path = "tests/text.rs"
 [dependencies.delta]
 version = "1.13.0"
 package = "loro-delta"
+path = "../loro-delta-1.13.0"
 
 [dependencies.enum-as-inner]
 version = "0.6.0"

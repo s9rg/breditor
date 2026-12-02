@@ -62,6 +62,7 @@ export function buildRelayNotices(environment=process.env){
   vendoredPaths:{
    loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),
    "loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2"),
+   "loro-delta":resolve(repository,"crates/breditor-collaboration/vendor/loro-delta-1.13.0"),
   },
   upstreamNotices:upstream.entries,
  });

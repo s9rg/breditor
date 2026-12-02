@@ -43,7 +43,14 @@ export function buildRuntimeNotices(kind,environment=process.env){
  const metadata=JSON.parse(run(plan.cargo,plan.args)),firstPartyPaths={"breditor-core":resolve(repository,"crates/breditor-core"),[plan.rootName]:resolve(repository,kind==="shared"?"crates/breditor-collaboration":"crates/breditor-wasm")};
  const upstream=JSON.parse(readFileSync(resolve(repository,"scripts/candidate-dependencies/upstream-notices.json"),"utf8"));assert.equal(upstream.format,"breditor/pinned-upstream-notices");assert.equal(upstream.formatVersion,1);
  const cargoLock=readFileSync(resolve(repository,plan.lock),"utf8");
- const result=candidateDependencyInventory(metadata,plan.rootName,{firstPartyPaths,cargoLock,upstreamNotices:upstream.entries,vendoredPaths:{loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),"loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2")}});
+ const result=candidateDependencyInventory(metadata,plan.rootName,{
+  firstPartyPaths,cargoLock,upstreamNotices:upstream.entries,
+  vendoredPaths:{
+   loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),
+   "loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2"),
+   "loro-delta":resolve(repository,"crates/breditor-collaboration/vendor/loro-delta-1.13.0"),
+  },
+ });
  const {copyright,rust}=pinnedRustNotices(plan.rustc,run);
  const text=renderRuntimeNotices(result),binary=readFileSync(join(plan.output,kind==="shared"?"breditor_shared_bg.wasm":"breditor_wasm_bg.wasm"));
  const manifest={...result.inventory,runtime:plan.kind,runtimeWasmSha256:sha256(binary),noticeBundleSha256:sha256(text),cargoLockSha256:sha256(cargoLock),rust};

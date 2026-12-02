@@ -17,14 +17,12 @@ the tracked internal-engine tree byte-for-byte; it did not rebase or modify the 
 The optional canonical crate also retains the public `loro` 1.16.2 facade from
 the same upstream commit, path `crates/loro`. Its original archive SHA-256 is
 `8e86dea63b66576db244cbc3a40bdb17517263c93f318e2fbe08aca3be1192cb`.
-Comparison of all 87 archive files finds one manifest-only change:
-`Cargo.toml` adds `path = "../loro-internal-1.16.2"` to its existing internal
-dependency. Every Rust source and other archive file is unchanged. The
-canonical crate explicitly depends on both retained paths, because downstream
-applications ignore a dependency's `[patch]` section. This avoids silently
-falling back to the unpatched registry engine without asking every consumer to
-repeat a root override. The legacy research/relay graphs keep their original
-facade dependency and root patch, selecting the identical retained internal code.
+The facade manifest uses relative paths for the retained `loro-internal` and
+`loro-delta` dependencies. The facade also exposes the existing Breditor-private
+native-history staging function in `src/lib.rs` (introduced in `3585d02b`).
+The canonical crate and legacy research/relay graphs explicitly depend on the
+retained facade and engine paths because downstream applications ignore a
+dependency's `[patch]` section.
 
 The upstream source does not promise byte-identical future native/Wasm history.
 Breditor's same-writer journal requires exact causal operations after restart,
@@ -49,6 +47,15 @@ The version-vector map uses `imbl` 7.0.2, as in newer versions of Loro. This
 update changes `Cargo.toml` and `src/version.rs` and keeps the existing hash
 builder and Postcard serialization. It removes `im` and its `sized-chunks`
 dependency from the locked collaboration and relay graphs.
+
+The facade and internal engine also use the retained `loro-delta` 1.13.0
+archive from upstream commit `31747b9e7a27c6c6b6b4710ca14addf9bb3e36b3`,
+path `crates/delta`. The original archive SHA-256 is
+`96f381e7fb5d4bf5605b4f4a9241f3adf61403ded978d757552004c8302cccbb`.
+The manifest pins `heapless` to 0.9.4. The Rust sources, MIT license and
+remaining archive files match the registry archive. Both retained Loro
+manifests use a relative path so downstream Cargo graphs select the same
+patched dependency. The Wasm and relay notice builders include its license.
 
 Regression coverage belongs to the first-party experiment tests and the native
 golden-vector/browser suite. The identical three direct ordering tests fail on
