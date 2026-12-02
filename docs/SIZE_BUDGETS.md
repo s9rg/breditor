@@ -639,6 +639,54 @@ in reverse build order measured 122 to 121 ms for typing and 187 to 147 ms for
 paste Undo. Firefox timings at smaller table sizes were mixed. Both builds
 used the same browser versions, Wasm and canonical input documents.
 
+## Long-session local editor memory
+
+`scripts/record-long-session-memory.mjs` drives the installed local editor in
+Google Chrome through a scripted loop for a fixed wall-clock time (30 minutes
+by default). It types a sentence, pastes a block and undoes the paste, and
+every fourth cycle also undoes the sentence. It samples Chrome's counters
+after explicit garbage collection every minute: used JS heap, backing storage,
+DOM nodes and event listeners. It also samples the editor's Wasm linear
+memory, read from every exported `WebAssembly.Memory`, because Chrome's
+backing-storage counter does not include it. The script checks that Chrome
+loaded exactly the installed archive bytes, and writes a dated record under
+`docs/qualification/`. It sets no budget.
+
+```sh
+node scripts/check-editor-package.mjs
+node scripts/record-long-session-memory.mjs
+```
+
+On December 2, 2026 the run used Google Chrome 158.0.8127.91 on an Apple M1 Pro
+running macOS 26.6. It completed 4,044 cycles in 30 minutes (173,892 typed
+characters, 4,044 pastes, 5,055 Undos) with no editor errors. Each cycle types
+at the start of the next of 64 paragraphs, so growth spreads across blocks as
+in ordinary writing. Typing is net growth, so the document grew from 24 KB to
+155 KB. All memory figures are in MiB or KiB.
+
+- **Wasm linear memory:** grew from 1.88 MiB to 4.00 MiB in steps, about
+  31 KiB per minute after the 5-minute warm-up, while the document grew 6.4
+  times. Wasm memory never shrinks, so 4.00 MiB is the session peak.
+- **JS heap:** went from 3.39 MiB to 4.88 MiB, about 18 KiB per minute after
+  warm-up, and was still rising slowly at the end.
+- **DOM nodes and backing storage:** stayed flat at about 1,136 nodes and
+  0.77 MiB.
+- **Close:** after the editor closed and the page dropped its reference, the
+  heap fell to 3.70 MiB and the DOM to 518 nodes.
+- **Throughput:** halved as the document grew, from 730 cycles in the first
+  3 minutes to 359 in the last 3.
+
+A first run of the same date typed into one paragraph every cycle, so all
+131 KB of net typing landed in a single text node. Document nodes are shared
+between history states. Retained history still keeps a copy of that one
+growing paragraph for each entry, and Wasm memory reached 19 MiB. That record
+is kept as the
+[single-paragraph observation](qualification/2026-12-02-installed-chrome-long-session-memory-single-paragraph.json).
+It shows that memory scales with the size of a repeatedly edited block times
+local history capacity (default 100 entries). A very large single paragraph
+is the case to bound before any memory budget is set.
+[Samples, archives and served bytes](qualification/2026-12-02-installed-chrome-long-session-memory.json)
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by
