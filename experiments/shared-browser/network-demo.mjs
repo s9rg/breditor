@@ -75,7 +75,8 @@ async function show(peer){
  const state=peer.sync.state(),saved=state.serverThrough===null?"unknown":state.pending?"pending":"saved";
  if(app.ready&&Object.values(app.peers).every(p=>p.sync?.state().status==="ready"))setStatusText(status,"Editors ready");
  setStatusText(document.querySelector(`#state-${peer.key}`),`Local ${peer.session.state().status} · server ${saved} · ${state.status} · images ${assets.filter(a=>a.status==="uploaded").length}/${assets.length}`);
- document.querySelector(`#connect-${peer.key}`).textContent=peer.offline?"Reconnect":"Go offline";
+ // Replacing unchanged label text during a presence refresh can cancel a WebKit click.
+ setStatusText(document.querySelector(`#connect-${peer.key}`),peer.offline?"Reconnect":"Go offline");
  setStatusText(document.querySelector(`#presence-${peer.key}`),peer.presence.view().map(p=>{const r=p.resolution;if(r?.kind!=="resolved"||!r.selection)return`${p.label}: ${r?.kind??"waiting"}`;const s=r.selection;return s.kind==="text"?`${p.label}: caret ${s.focus.block}@${s.focus.offset}`:s.kind==="node"?`${p.label}: node ${s.block}`:`${p.label}: cells ${s.anchor.table}`;}).join(" · ")||"No peer selection");
 }
 const update=peer=>{void show(peer).catch(error=>reportPeerError(peer,error));};

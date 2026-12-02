@@ -51,6 +51,28 @@ test("the network demo has separate writer statuses and a keyboard skip link",as
  expect(audit.violations).toEqual([]);
 });
 
+test("the offline button stays clickable during a peer presence refresh",async({page})=>{
+ await page.goto("/network-demo");
+ await ready(page);
+ const button=page.locator("#connect-a");
+ const bounds=await button.boundingBox();
+ expect(bounds).not.toBeNull();
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+ await page.mouse.down();
+ try{
+  await page.evaluate(()=>{
+   const {b}=window.breditorNetworkDemo.peers;
+   const point={block:"p",offset:"1",affinity:"after"};
+   b.mounted.select({kind:"text",anchor:point,focus:point});
+  });
+  await expect(page.locator("#presence-a")).toContainText("bob: caret p@1");
+ }finally{
+  await page.mouse.up();
+ }
+ await expect(button).toHaveText("Reconnect");
+ await expect(page.locator("#state-a")).toContainText("offline");
+});
+
 test("network demo combines offline table image text history and restart with distinct saved states",async({page})=>{
  await page.goto("/network-demo");await ready(page);
  await page.locator("#connect-a").click();await expect(page.locator("#state-a")).toContainText("offline");
