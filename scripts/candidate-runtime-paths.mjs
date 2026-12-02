@@ -1,7 +1,8 @@
-/** Canonical path remapping for opt-in application Wasm; never changes runtime protocols. */
+/** Canonical source paths for release runtime builds. */
 import {existsSync,realpathSync} from "node:fs";
 import {homedir} from "node:os";
 import {basename,dirname,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
 
 /** Resolve symlinked parents without creating target/cache directories during a dry run. */
 export function physicalBuildPath(path){
@@ -9,13 +10,32 @@ export function physicalBuildPath(path){
  while(!existsSync(parent)){const next=dirname(parent);if(next===parent)throw Error("Build path has no existing ancestor");suffix.unshift(basename(parent));parent=next;}
  return resolve(realpathSync(parent),...suffix);
 }
-/** Match the original package's deterministic remapping, including logical and physical aliases. */
+/** Canonicalize build paths, including logical and physical aliases. */
 export function candidateRuntimePaths(repository,target,environment=process.env,physical=physicalBuildPath){
- if(environment.RUSTFLAGS||environment.CARGO_ENCODED_RUSTFLAGS)throw Error("Candidate Wasm builders own their Rust flags; custom Rust flags require a separate research build");
+ if(environment.RUSTFLAGS||environment.CARGO_ENCODED_RUSTFLAGS)throw Error("Candidate builders own their Rust flags. Use a separate research build for custom flags.");
  const root=resolve(repository),cache=resolve(root,target),cargo=resolve(root,environment.CARGO_HOME||resolve(homedir(),".cargo")),mappings=new Map();
  for(const [path,replacement]of [[cache,"target"],[cargo,"cargo"],[root,"breditor"]])for(const prefix of [path,physical(path)]){
   if(prefix.includes("=")||prefix.includes("\u001f")||prefix.includes("\0")||prefix===dirname(prefix))throw Error("Unsupported path for deterministic Rust remapping");
   if(!mappings.has(prefix))mappings.set(prefix,replacement);
  }
- return Object.freeze({environment:Object.freeze({CARGO_ENCODED_RUSTFLAGS:[...mappings].map(([prefix,replacement])=>`--remap-path-prefix=${prefix}=${replacement}`).join("\u001f")}),forbiddenPrefixes:Object.freeze([...mappings.keys()])});
+ // Rust uses the last matching remap. Apply the more specific Cargo paths
+ // after enclosing paths such as the repository or a parent target directory.
+ const rustflags=[...mappings]
+  .sort(([left],[right])=>left.length-right.length)
+  .map(([prefix,replacement])=>`--remap-path-prefix=${prefix}=${replacement}`)
+  .join("\u001f");
+ return Object.freeze({
+  environment:Object.freeze({CARGO_ENCODED_RUSTFLAGS:rustflags}),
+  forbiddenPrefixes:Object.freeze([...mappings.keys()]),
+ });
+}
+
+if(process.argv[1]&&existsSync(process.argv[1])&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
+ const [root,target]=process.argv.slice(2);
+ if(process.argv.length!==4){
+  console.error("Usage: node scripts/candidate-runtime-paths.mjs <repository> <cargo-target>");
+  process.exitCode=2;
+ }else{
+  process.stdout.write(candidateRuntimePaths(root,target).environment.CARGO_ENCODED_RUSTFLAGS);
+ }
 }
