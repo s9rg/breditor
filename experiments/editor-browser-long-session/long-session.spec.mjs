@@ -58,8 +58,11 @@ test("installed local editor memory stays bounded over a long scripted session",
   // The SDK's default local history capacity applies, so old entries keep being evicted.
   const editor=await sdk.openLocalEditor({host,history:"typing-v1",
    initial:{kind:"document",documentJson:JSON.stringify(initial)},onError:error=>errors.push(String(error))});
-  const block="long-session-32";
-  window.longSession={editor,errors,block,select:()=>{editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0)});}};
+  // Rotate the edited paragraph so growth spreads across blocks, as in ordinary writing; editing
+  // one block forever would measure that block's size times history instead of the document.
+  window.longSession={editor,errors,select:cycle=>{
+   editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(`long-session-${cycle%64}`,0)});
+  }};
   return editor.view().documentJson.length;
  });
 
@@ -68,7 +71,6 @@ test("installed local editor memory stays bounded over a long scripted session",
  const samples=[];
  async function sample(elapsedMs){
   await cdp.send("HeapProfiler.collectGarbage");
-  // backingStorageSize covers ArrayBuffers, which includes the Wasm linear memory.
   const heap=await cdp.send("Runtime.getHeapUsage");
   const dom=await cdp.send("Memory.getDOMCounters");
   const {metrics}=await cdp.send("Performance.getMetrics");
@@ -87,7 +89,7 @@ test("installed local editor memory stays bounded over a long scripted session",
  await sample(0);
  let nextSample=started+sampleEverySeconds*1000;
  while(Date.now()<deadline){
-  await page.evaluate(()=>window.longSession.select());
+  await page.evaluate(cycle=>window.longSession.select(cycle),counts.cycles);
   await page.keyboard.type(sentence);
   counts.typedCharacters+=sentence.length;
   await page.evaluate(text=>{
@@ -102,20 +104,30 @@ test("installed local editor memory stays bounded over a long scripted session",
   counts.cycles++;
   if(Date.now()>=nextSample){await sample(Date.now()-started);nextSample+=sampleEverySeconds*1000;}
  }
- await sample(Date.now()-started);
+ // Avoid a duplicate final sample in the same second as the last scheduled one (it would
+ // double-weight that point in the growth fit).
+ if(samples.at(-1).elapsedSeconds!==Math.round((Date.now()-started)/1000))await sample(Date.now()-started);
 
- // Close the editor and sample once more: the session's memory should be released.
- await page.evaluate(()=>{window.longSession.editor.dispose();});
+ // Close the editor, drop every page reference to it, then sample once more. Wasm linear memory
+ // never shrinks, so only JS heap and DOM can show a release.
+ const counters=await page.evaluate(()=>{
+  const {editor,errors}=window.longSession;
+  editor.dispose();editor.surface?.remove?.();
+  delete window.longSession;
+  const memories=window.__longSessionWasmMemories;
+  return {errors:errors.length,wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0)};
+ });
  await cdp.send("HeapProfiler.collectGarbage");
  const closedHeap=await cdp.send("Runtime.getHeapUsage"),closedDom=await cdp.send("Memory.getDOMCounters");
- const afterClose={usedHeapBytes:closedHeap.usedSize,backingStorageBytes:closedHeap.backingStorageSize,domNodes:closedDom.nodes};
+ const afterClose={usedHeapBytes:closedHeap.usedSize,backingStorageBytes:closedHeap.backingStorageSize,
+  domNodes:closedDom.nodes,documents:closedDom.documents,wasmMemoryBytes:counters.wasmMemoryBytes,errors:counters.errors};
 
  expect(samples.every(entry=>entry.errors===0)).toBe(true);
  expect(counts.cycles).toBeGreaterThan(0);
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   workload:{minutes,sampleEverySeconds,history:"typing-v1, SDK default capacity",initialDocumentBytes:initialBytes,sentenceBytes:sentence.length,pasteBytes:paste.length,
-   cycle:"select, type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"},
+   cycle:"select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"},
   wasmSha256,served:await Promise.all(observed),counts,samples,afterClose};
  const body=JSON.stringify(report);
  await info.attach(format,{contentType:"application/json",body});

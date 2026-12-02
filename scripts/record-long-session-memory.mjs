@@ -81,6 +81,8 @@ function servedFiles(directory,prefix=""){
 
 function installedInput(receipt){
  const bytes=readFileSync(receipt),installed=JSON.parse(bytes),consumer=realpathSync(installed.consumer);
+ assert.deepEqual(installed.archiveEvidence.map(archive=>archive.name),
+  ["@breditor/browser","@breditor/experimental-rich-content","@breditor/collaboration","@breditor/editor"]);
  assert.equal(installed.archives.length,installed.archiveEvidence.length);
  const archives=installed.archiveEvidence.map(({name,filename,sha256},index)=>{
   const path=installed.archives[index];
@@ -110,10 +112,15 @@ function main(){
  const measured=JSON.parse(records[0]);
  assert.equal(measured.formatVersion,1);
  assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
+ assert.equal(measured.workload.minutes,options.minutes,"The spec ran a different duration");
+ assert.equal(measured.workload.sampleEverySeconds,options.sampleSeconds,"The spec sampled at a different interval");
+ assert.ok(measured.served.some(({path})=>path==="/")&&measured.served.some(({path})=>path.endsWith(".js"))&&
+  measured.served.some(({path})=>path.endsWith(".wasm")),"Missing observed installed assets");
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
  for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
  assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
+ assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));

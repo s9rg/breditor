@@ -732,5 +732,6 @@
       "domNodes": 1122
     }
   },
-  "scope": "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."
+  "scope": "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget.",
+  "reviewNote": "Superseded workload. Every cycle typed at the start of the same paragraph (long-session-32), so all 131 KB of net typing landed in one text node; with structurally shared document nodes, retained history then holds a copy of that one growing paragraph per entry. Wasm memory therefore scaled with the edited block's size times history, not with document size. The after-close sample was taken while the page still referenced the editor, so it cannot show a release. Kept as the single-paragraph observation; see the rotated-block record of the same date."
 }
