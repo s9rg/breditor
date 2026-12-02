@@ -65,8 +65,25 @@ export function buildRelayNotices(environment=process.env){
   vendoredPaths:vendoredCollaborationPaths,
   upstreamNotices:upstream.entries,
  });
- const messages=run(cargo,["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected],
-  {...paths.environment,CARGO_INCREMENTAL:"0"})
+ const build=["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected];
+ const buildEnvironment={...paths.environment,CARGO_INCREMENTAL:"0"};
+ let linker;
+ if(host.endsWith("-apple-darwin")){
+  // The Rust toolchain's linker derives the Mach-O UUID from the linked content.
+  const sysroot=run(rustc,["--print","sysroot"]).trim();
+  const ld=join(sysroot,"lib","rustlib",host,"bin","gcc-ld","ld64.lld");
+  const deploymentTarget=run(rustc,["--print","deployment-target","--target",host])
+   .trim().match(/^MACOSX_DEPLOYMENT_TARGET=(\d+(?:\.\d+){1,2})$/)?.[1];
+  assert.ok(deploymentTarget,"Rust did not report a macOS deployment target");
+  buildEnvironment.MACOSX_DEPLOYMENT_TARGET=deploymentTarget;
+  buildEnvironment.DYLD_LIBRARY_PATH=join(sysroot,"lib");
+  const version=run(ld,["--version"],buildEnvironment).trim();
+  assert.match(version,/^LLD \d/,"The pinned macOS relay linker did not report its version");
+  linker={name:"rust-lld",version,deploymentTarget};
+  build[0]="rustc";
+  build.push("--","-C",`linker=${ld}`,"-C","linker-flavor=ld");
+ }
+ const messages=run(cargo,build,buildEnvironment)
   .trim().split("\n").map(line=>JSON.parse(line));
  const built=selectRelayExecutable(messages,metadata.resolve.root);
  const executable=readFileSync(built);
@@ -77,7 +94,7 @@ export function buildRelayNotices(environment=process.env){
  const text=renderRuntimeNotices(result);
  const manifest={
   ...result.inventory,
-  nativeBuild:{target:host,profile:"release",features:["server"],executableSha256:sha256(executable)},
+  nativeBuild:{target:host,profile:"release",features:["server"],executableSha256:sha256(executable),...(linker?{linker}:{})},
   ...(nativeLinkage?{nativeLinkage}:{}),
   noticeBundleSha256:sha256(text),
   cargoLockSha256:sha256(cargoLock),
