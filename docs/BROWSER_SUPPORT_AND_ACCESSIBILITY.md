@@ -587,6 +587,51 @@ test fails when roving lands and must then be inverted.
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
 
+## Synthetic IME composition and emulated mobile layout
+
+`experiments/editor-browser/ime-composition.spec.mjs` drives the installed
+local and shared editors with the event sequences real input methods emit, in
+Chromium, Firefox and WebKit. Each sequence is `compositionstart`, then per
+candidate `compositionupdate` plus `beforeinput`/`input` with
+`insertCompositionText` and the DOM text changed between them, then
+`compositionend`. It covers:
+
+- Japanese kana-to-kanji conversion, Chinese pinyin candidates and Korean
+  Hangul assembly, each committing once as one Undo step;
+- a cancelled (Escape) composition that leaves the document and history
+  unchanged;
+- a composition over a selection;
+- WebKit's duplicate `insertFromComposition` after `compositionend`, which does
+  not insert twice;
+- consecutive compositions, which stay separate Undo steps;
+- for the shared editor, a composition reaching the peer once, a peer frame
+  that arrives mid-composition being held and then applied, and a cancelled
+  composition publishing nothing.
+
+`experiments/editor-browser/mobile-layout.spec.mjs` emulates touch with a
+coarse pointer in all three engines. It checks:
+
+- **Target size:** every visible toolbar control is at least 24×24 px (WCAG 2.2
+  SC 2.5.8), and formatting disclosures are at least 44 px tall.
+- **Narrow toolbar:** at 320 px, no toolbar control or editor chrome extends
+  past the viewport. Visibility uses `checkVisibility()`, because a closed
+  `<details>` keeps layout boxes in some engines.
+- **On-screen keyboard:** when the viewport shrinks for a keyboard, the caret
+  stays visible after typing.
+
+Fixes from these checks:
+
+- Formatting disclosure `<summary>` rows were 16 px tall. They are now
+  24 px, or 44 px under a coarse pointer.
+- An open disclosure takes its own toolbar row. Selects are bounded by the
+  viewport, and inline-control inputs use `box-sizing: border-box`.
+- After local input the editor scrolls the caret into view when it is outside
+  the visual viewport. Because the editor renders input itself, the browser's
+  own scroll-to-caret never ran, and a software keyboard could cover the
+  caret. A visible caret never moves the page, and remote edits never scroll.
+
+Physical input methods, screen readers and real devices remain untested.
+
 ## What the automated gate does not prove
 
 An axe pass catches a useful subset of machine-detectable accessibility

@@ -30,6 +30,18 @@ export function revealFullscreenCaret(surface:HTMLElement):void {
  // Collapsed ranges at block edges can report an empty rect; fall back to the containing element.
  if(!rect||rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0)rect=element.getBoundingClientRect();
  if(rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0)return;
- if(rect.bottom>0&&rect.top<w.innerHeight&&rect.right>0&&rect.left<w.innerWidth)return;
+ // A software keyboard shrinks the visual viewport, not the layout viewport.
+ const view=w.visualViewport,top=view?.offsetTop??0,left=view?.offsetLeft??0,height=view?.height??w.innerHeight,width=view?.width??w.innerWidth;
+ if(rect.bottom>top&&rect.top<top+height&&rect.right>left&&rect.left<left+width)return;
  element.scrollIntoView?.({block:"nearest",inline:"nearest"});
+}
+
+/**
+ * After local input, keep the caret visible: the editor replaces native input with its own render,
+ * which skips the browser's scroll-to-caret (on phones the on-screen keyboard would cover it). Runs
+ * after the next frame so rendering and layout have settled; a visible caret never moves the page.
+ */
+export function revealCaretAfterInput(surface:HTMLElement):void {
+ const w=surface.ownerDocument.defaultView;if(!w?.requestAnimationFrame)return;
+ w.requestAnimationFrame(()=>{if(surface.isConnected)revealFullscreenCaret(surface);});
 }
