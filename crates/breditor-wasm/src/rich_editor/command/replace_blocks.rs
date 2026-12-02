@@ -1,6 +1,6 @@
 //! Replace an ordered flow interval atomically with explicit rich drafts.
 use super::drafts::FlowRecord;
-use super::support::{checked, decode, dispatch};
+use super::support::{admitted, checked, decode, dispatch};
 use crate::BreditorError;
 use breditor_core::rich_content::{
     BlockId, RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
@@ -20,7 +20,7 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let action = checked(ReplaceBlocks::capture(
+    let action = admitted(ReplaceBlocks::capture(
         owner.state().document(),
         &checked(BlockId::try_new(record.first))?,
         &checked(BlockId::try_new(record.last))?,

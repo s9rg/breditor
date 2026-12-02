@@ -1,6 +1,6 @@
 //! Insert typed rich flow blocks including nested lists, tables and images.
 use super::drafts::{FlowRecord, PositionRecord};
-use super::support::{checked, decode, dispatch};
+use super::support::{admitted, decode, dispatch};
 use crate::BreditorError;
 use breditor_core::rich_content::{
     RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
@@ -19,7 +19,7 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let action = checked(InsertBlocks::capture(
+    let action = admitted(InsertBlocks::capture(
         owner.state().document(),
         &record.position.position()?,
         record

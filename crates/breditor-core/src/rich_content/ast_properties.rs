@@ -384,6 +384,18 @@ pub(crate) fn merge_property(region: &MergeRegion) -> PropertyResult<PropertyVal
     ))
 }
 
+/// Whether a table node exceeds a supported row, column, base-cell or merge-record ceiling.
+pub(crate) fn table_exceeds_limits(node: &ElementNode) -> bool {
+    let count =
+        |local| property(node, local).and_then(PropertyValue::as_array).map_or(0, <[_]>::len);
+    let (rows, columns) = (super::table_caption::rows(node).len(), count("columns"));
+    rows > 256
+        || columns > 128
+        || rows.checked_mul(columns).is_none_or(|cells| cells > 4096)
+        || count("merges") > 256
+        || count("retracted-merges") > 256
+}
+
 pub(crate) fn table_view(node: &ElementNode) -> PropertyResult<RichTableView> {
     let table =
         TableId::try_new(string(node, "table-id")?).map_err(|_| "invalid table identity")?;

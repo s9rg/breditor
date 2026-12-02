@@ -1,0 +1,406 @@
+//! Supported V1 limits (`docs/SUPPORTED_LIMITS.md`): exactly at each limit is admitted, one over is
+//! refused with its typed code at load, restore, paste and insert, and other failures keep theirs.
+#![cfg(feature = "experimental-rich-content")]
+#![allow(clippy::needless_pass_by_value, reason = "JSON builders read their owned test values")]
+
+use breditor_wasm::{
+    BreditorRichEditor, BreditorRichEditorResult, BreditorRichObservation, BreditorRichProfile,
+    BreditorStringResult,
+};
+use serde_json::{Value, json};
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+const DOCUMENT_LIMIT: &str = "breditor_rich.document_limit";
+const TABLE_LIMIT: &str = "breditor_rich.table_limit";
+const IMAGE_LIMIT: &str = "breditor_rich.image_limit";
+type Restore = fn(&BreditorRichProfile, &str) -> BreditorRichEditorResult;
+/// `DocumentLimits::default`: 1 MiB per text leaf and 8 MiB of text per document.
+const LEAF: usize = 1024 * 1024;
+const TOTAL_TEXT: usize = 8 * LEAF;
+
+fn profile() -> TestResult<BreditorRichProfile> {
+    let bootstrap = json!({"format":"breditor/profile-bootstrap","formatVersion":6,
+        "schema":{"name":"example/rich-limits","version":1},"extensions":[]});
+    Ok(BreditorRichProfile::from_bootstrap_json(&bootstrap.to_string())
+        .take_profile()
+        .ok_or("profile")?)
+}
+fn read(mut result: BreditorStringResult) -> TestResult<String> {
+    Ok(result.take_value().ok_or("native read")?)
+}
+fn element(kind: &str, properties: Value, children: Vec<Value>) -> Value {
+    json!({"kind":"element","type":format!("breditor/{kind}"),"entityId":null,
+        "properties":properties,"children":children})
+}
+fn paragraph(block: &str, text: &str) -> Value {
+    let children = if text.is_empty() {
+        vec![]
+    } else {
+        vec![json!({"kind":"text","text":text,"formats":[]})]
+    };
+    element("paragraph", json!({"breditor/block-id":block}), children)
+}
+fn image(index: usize) -> Value {
+    element(
+        "image",
+        json!({"breditor/block-id":format!("image-block-{index}"),"breditor/image-id":format!("image-{index}"),
+            "breditor/asset-id":"asset","breditor/asset-generation":"generation",
+            "breditor/decorative":false,"breditor/alt-text":"Diagram"}),
+        vec![],
+    )
+}
+fn table(id: &str, rows: usize, columns: usize) -> Value {
+    let column_records: Vec<_> =
+        (0..columns).map(|c| json!({"id":format!("{id}-c{c}"),"width":120})).collect();
+    let rows = (0..rows)
+        .map(|r| {
+            let cells = (0..columns)
+                .map(|c| {
+                    element(
+                        "table-cell",
+                        json!({"breditor/block-id":format!("{id}-cell-{r}-{c}"),
+                            "breditor/column-id":format!("{id}-c{c}"),"breditor/header":false}),
+                        vec![paragraph(&format!("{id}-p-{r}-{c}"), "")],
+                    )
+                })
+                .collect();
+            element(
+                "table-row",
+                json!({"breditor/block-id":format!("{id}-row-{r}"),"breditor/row-id":format!("{id}-r{r}")}),
+                cells,
+            )
+        })
+        .collect();
+    element(
+        "table",
+        json!({"breditor/block-id":format!("{id}-block"),"breditor/table-id":id,
+            "breditor/columns":column_records,"breditor/merges":[],"breditor/retracted-merges":[]}),
+        rows,
+    )
+}
+fn binding(profile: &BreditorRichProfile) -> TestResult<Value> {
+    Ok(serde_json::from_str(&read(profile.descriptor_json())?)?)
+}
+fn document(profile: &BreditorRichProfile, id: &str, children: Vec<Value>) -> TestResult<Value> {
+    let binding = binding(profile)?;
+    Ok(json!({"format":"breditor/document","formatVersion":2,"schema":binding["schema"],
+        "schemaFingerprint":binding["schemaFingerprint"],
+        "root":element("document", json!({"breditor/document-id":id}), children)}))
+}
+fn clipboard(
+    profile: &BreditorRichProfile,
+    kind: &str,
+    children: Vec<Value>,
+) -> TestResult<String> {
+    Ok(json!({"format":"breditor/rich-clipboard","formatVersion":1,"kind":kind,
+        "document":document(profile, "breditor-clipboard", children)?})
+    .to_string())
+}
+fn create(profile: &BreditorRichProfile, children: Vec<Value>) -> TestResult<BreditorRichEditor> {
+    let input = document(profile, "room", children)?.to_string();
+    let mut result = profile.create_editor(&input, "100");
+    let code = result.error().map(|error| error.code());
+    Ok(result.take_editor().ok_or(format!("createEditor at the limit: {code:?}"))?)
+}
+fn create_refusal(profile: &BreditorRichProfile, children: Vec<Value>) -> TestResult<String> {
+    let input = document(profile, "room", children)?.to_string();
+    Ok(profile.create_editor(&input, "100").error().ok_or("createEditor over the limit")?.code())
+}
+fn execute(editor: &mut BreditorRichEditor, kind: &str, data: Value) -> (String, Option<String>) {
+    let request =
+        if data.is_null() { json!({"kind":kind}) } else { json!({"kind":kind,"data":data}) };
+    let result = editor.execute(&editor.observe(), &request.to_string());
+    (result.status(), result.error().map(|error| error.code()))
+}
+fn paste_flow(editor: &mut BreditorRichEditor, clipboard: &str) -> (String, Option<String>) {
+    // Each paste allocates under a fresh namespace, so identities never collide across pastes.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let prefix = format!("paste-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    execute(
+        editor,
+        "pasteFlowClipboard",
+        json!({"clipboardJson":clipboard,"position":{"parent":{"kind":"document"},"before":null},
+            "allocation":{"prefix":prefix,"replica":"1","counter":"1","lamport":"2"}}),
+    )
+}
+fn refused(outcome: (String, Option<String>), code: &str) {
+    assert_eq!(outcome.0, "error");
+    assert_eq!(outcome.1.as_deref(), Some(code));
+}
+fn text_leaves(total: usize) -> Vec<Value> {
+    (0..total.div_ceil(LEAF))
+        .map(|index| paragraph(&format!("p{index}"), &"x".repeat(LEAF.min(total - index * LEAF))))
+        .collect()
+}
+
+#[test]
+fn document_text_limit_is_typed_at_load_restore_and_paste() -> TestResult {
+    let profile = profile()?;
+    // One leaf at and over its own limit.
+    create(&profile, vec![paragraph("p", &"x".repeat(LEAF))])?;
+    assert_eq!(
+        create_refusal(&profile, vec![paragraph("p", &"x".repeat(LEAF + 1))])?,
+        DOCUMENT_LIMIT
+    );
+    // The whole document at and over its total text limit.
+    let at = create(&profile, text_leaves(TOTAL_TEXT))?;
+    let mut over = text_leaves(TOTAL_TEXT);
+    over.push(paragraph("extra", "x"));
+    assert_eq!(create_refusal(&profile, over)?, DOCUMENT_LIMIT);
+
+    // Restore: the at-limit checkpoint restores; the same checkpoint one byte over is typed.
+    let restores: [(String, Restore); 2] = [
+        (read(at.checkpoint_json())?, BreditorRichProfile::restore_editor),
+        (read(at.document_checkpoint_json())?, BreditorRichProfile::restore_document_editor),
+    ];
+    for (checkpoint, restore) in restores {
+        restore(&profile, &checkpoint).take_editor().ok_or("restore at the limit")?;
+        for over in [
+            |children: &mut Vec<Value>| children.push(paragraph("extra", "x")),
+            |children: &mut Vec<Value>| children[0] = paragraph("p0", &"x".repeat(LEAF + 1)),
+        ] {
+            let mut value: Value = serde_json::from_str(&checkpoint)?;
+            let children = value["baseDocument"]["root"]["children"]
+                .as_array_mut()
+                .ok_or("base document children")?;
+            over(children);
+            assert_eq!(
+                restore(&profile, &value.to_string()).error().ok_or("restore over")?.code(),
+                DOCUMENT_LIMIT
+            );
+        }
+    }
+
+    // Post-paste admission: pasting one byte into a document one byte below the limit succeeds,
+    // and the next byte is refused with the document code.
+    let mut below = text_leaves(TOTAL_TEXT - 1);
+    below.push(paragraph("anchor", ""));
+    let mut editor = create(&profile, below)?;
+    let one = clipboard(&profile, "flow", vec![paragraph("clip", "x")])?;
+    assert_eq!(paste_flow(&mut editor, &one).0, "content");
+    let before = read(editor.observe().document_json())?;
+    refused(paste_flow(&mut editor, &one), DOCUMENT_LIMIT);
+    assert_eq!(read(editor.observe().document_json())?, before);
+
+    // Clipboard decode: the 1 MiB clipboard byte budget is a typed document refusal too.
+    let mut small = create(&profile, vec![paragraph("p", "")])?;
+    let big = clipboard(&profile, "flow", vec![paragraph("clip", &"x".repeat(LEAF))])?;
+    // A command request above 1 MiB keeps its existing typed request-size code first.
+    refused(paste_flow(&mut small, &big), "breditor_rich.command_limit");
+    let observation = select_document(&mut small)?;
+    assert_eq!(
+        small
+            .paste_document_clipboard(
+                &observation,
+                &json!({"clipboardJson":big,"prefix":"whole"}).to_string()
+            )
+            .error()
+            .ok_or("document paste")?
+            .code(),
+        DOCUMENT_LIMIT
+    );
+    Ok(())
+}
+
+fn select_document(editor: &mut BreditorRichEditor) -> TestResult<BreditorRichObservation> {
+    Ok(editor.select_document(&editor.observe()).take_observation().ok_or("document selection")?)
+}
+
+#[test]
+fn table_limits_are_typed_at_load_restore_paste_and_insert() -> TestResult {
+    let profile = profile()?;
+    for (rows, columns) in [(256, 1), (1, 128), (40, 60)] {
+        let editor = create(&profile, vec![table("t", rows, columns)])?;
+        profile
+            .restore_editor(&read(editor.checkpoint_json())?)
+            .take_editor()
+            .ok_or("restore at the table limit")?;
+    }
+    for (rows, columns) in [(257, 1), (1, 129)] {
+        assert_eq!(create_refusal(&profile, vec![table("t", rows, columns)])?, TABLE_LIMIT);
+    }
+    // Every base cell carries at least four property values, so the 10,000-value document budget
+    // refuses a table before its 4,096-cell ceiling can be reached; that refusal is typed too.
+    assert_eq!(create_refusal(&profile, vec![table("t", 64, 64)])?, DOCUMENT_LIMIT);
+    // Restore of an oversized table is typed as a table limit.
+    let editor = create(&profile, vec![table("t", 256, 1)])?;
+    let mut checkpoint: Value = serde_json::from_str(&read(editor.checkpoint_json())?)?;
+    checkpoint["baseDocument"]["root"]["children"][0] = table("t", 257, 1);
+    assert_eq!(
+        profile.restore_editor(&checkpoint.to_string()).error().ok_or("restore")?.code(),
+        TABLE_LIMIT
+    );
+
+    // Paste: a flow clipboard carrying a table at the limit pastes; one over is refused.
+    for (rows, columns, admitted) in
+        [(256, 1, true), (1, 128, true), (257, 1, false), (1, 129, false)]
+    {
+        let mut editor = create(&profile, vec![paragraph("p", "")])?;
+        let flow = clipboard(&profile, "flow", vec![table("clip", rows, columns)])?;
+        let outcome = paste_flow(&mut editor, &flow);
+        if admitted {
+            assert_eq!(outcome.0, "content", "{rows}x{columns}");
+        } else {
+            refused(outcome, TABLE_LIMIT);
+        }
+    }
+
+    // Insert: a row into a 255-row table succeeds, then the 257th row is a typed refusal.
+    let mut editor = create(&profile, vec![table("t", 255, 1)])?;
+    let row = |index: usize| {
+        json!({"table":"t","before":null,"row":{"block":format!("new-row-{index}"),"id":format!("new-r{index}"),
+            "cells":[{"block":format!("new-cell-{index}"),"column":"t-c0","header":false,
+                "body":[{"kind":"paragraph","block":format!("new-p-{index}"),"text":"","formatsJson":"[]"}]}]}})
+    };
+    assert_eq!(execute(&mut editor, "insertTableRow", row(0)).0, "content");
+    refused(execute(&mut editor, "insertTableRow", row(1)), TABLE_LIMIT);
+    // A non-limit failure (a reused row identity) keeps its generic code.
+    let mut reused = row(2);
+    reused["row"]["id"] = json!("t-r0");
+    refused(execute(&mut editor, "insertTableRow", reused), "breditor_rich.command_rejected");
+    Ok(())
+}
+
+fn images(count: usize) -> Vec<Value> {
+    let mut children: Vec<_> = (0..count).map(image).collect();
+    children.push(paragraph("p", ""));
+    children
+}
+fn insert_image(editor: &mut BreditorRichEditor, index: usize) -> (String, Option<String>) {
+    execute(
+        editor,
+        "insertImage",
+        json!({"position":{"parent":{"kind":"document"},"before":null},
+            "image":{"block":format!("new-image-block-{index}"),"image":format!("new-image-{index}"),
+                "asset":"asset","generation":"generation","alt":{"kind":"decorative"},"size":null,"caption":null}}),
+    )
+}
+
+#[test]
+fn image_count_is_enforced_on_growth_only() -> TestResult {
+    let profile = profile()?;
+    // Insert: the 1024th image is admitted, the 1025th is refused and nothing is published.
+    let mut editor = create(&profile, images(1023))?;
+    assert_eq!(insert_image(&mut editor, 0).0, "content");
+    let before = read(editor.checkpoint_json())?;
+    refused(insert_image(&mut editor, 1), IMAGE_LIMIT);
+    assert_eq!(read(editor.checkpoint_json())?, before);
+
+    // Paste: a flow clipboard reaching exactly 1024 pastes; one more image is refused.
+    let mut editor = create(&profile, images(1022))?;
+    let two = clipboard(&profile, "flow", vec![image(9001), image(9002)])?;
+    assert_eq!(paste_flow(&mut editor, &two).0, "content");
+    let one = clipboard(&profile, "flow", vec![image(9003)])?;
+    refused(paste_flow(&mut editor, &one), IMAGE_LIMIT);
+    // Undo and redo restore earlier content and are never refused for image count.
+    assert_eq!(execute(&mut editor, "undo", Value::Null).0, "undo");
+    assert_eq!(execute(&mut editor, "redo", Value::Null).0, "redo");
+
+    // A saved document above the limit (no cap existed before) still loads, restores and edits,
+    // but cannot add images.
+    let mut legacy = create(&profile, images(1025))?;
+    let restored =
+        profile.restore_editor(&read(legacy.checkpoint_json())?).take_editor().ok_or("restore")?;
+    assert_eq!(read(restored.observe().document_json())?, read(legacy.observe().document_json())?);
+    refused(insert_image(&mut legacy, 0), IMAGE_LIMIT);
+    refused(paste_flow(&mut legacy, &one), IMAGE_LIMIT);
+    // Non-image growth and image removal stay available.
+    assert_eq!(
+        paste_flow(&mut legacy, &clipboard(&profile, "flow", vec![paragraph("c", "x")])?).0,
+        "content"
+    );
+    assert_eq!(
+        execute(&mut legacy, "deleteImage", json!({"image":"image-0","replacement":null})).0,
+        "content"
+    );
+    // Undo re-adds the deleted image (back to 1025) without a refusal.
+    assert_eq!(execute(&mut legacy, "undo", Value::Null).0, "undo");
+    Ok(())
+}
+
+#[test]
+fn non_limit_failures_keep_their_existing_codes() -> TestResult {
+    let profile = profile()?;
+    let code = |mut result: BreditorRichEditorResult| {
+        let error = result.error().map(|error| error.code());
+        assert!(result.take_editor().is_none());
+        error
+    };
+    assert_eq!(
+        code(profile.create_editor("not JSON", "100")).as_deref(),
+        Some("breditor_rich.document_rejected")
+    );
+    assert_eq!(
+        code(profile.restore_editor("not JSON")).as_deref(),
+        Some("breditor_rich.checkpoint_rejected")
+    );
+    assert_eq!(
+        code(profile.restore_typing_editor("not JSON")).as_deref(),
+        Some("breditor_rich.checkpoint_rejected")
+    );
+    assert_eq!(
+        code(profile.restore_document_editor("not JSON")).as_deref(),
+        Some("breditor_rich.document_checkpoint_restore")
+    );
+    let mut editor = create(&profile, vec![paragraph("p", "")])?;
+    refused(paste_flow(&mut editor, "not JSON"), "breditor_rich.command_rejected");
+    let observation = select_document(&mut editor)?;
+    assert_eq!(
+        editor
+            .paste_document_clipboard(
+                &observation,
+                &json!({"clipboardJson":"not JSON","prefix":"whole"}).to_string()
+            )
+            .error()
+            .ok_or("paste")?
+            .code(),
+        "breditor_rich.document_clipboard_admission"
+    );
+    Ok(())
+}
+
+#[test]
+fn many_ordinary_validation_errors_are_not_reported_as_a_limit() -> TestResult {
+    let profile = profile()?;
+    // Over 1,024 ordinary issues adds a synthetic issue-count marker to the report; that marks a
+    // malformed document, not a supported limit, so the generic load code must stay.
+    let children = (0..1_100)
+        .map(|index| {
+            element(
+                "paragraph",
+                json!({"breditor/block-id":format!("p{index}"),"example/unknown":true}),
+                vec![],
+            )
+        })
+        .collect();
+    assert_eq!(create_refusal(&profile, children)?, "breditor_rich.document_rejected");
+    Ok(())
+}
+
+#[test]
+fn paste_flow_at_text_reports_a_document_limit_after_admission() -> TestResult {
+    let profile = profile()?;
+    // Exactly at the total text limit, with a caret inside the last paragraph.
+    let mut at = text_leaves(TOTAL_TEXT - 2);
+    at.push(paragraph("anchor", "ab"));
+    let mut editor = create(&profile, at)?;
+    let caret = json!({"block":"anchor","offset":"1","affinity":"after"});
+    let request =
+        json!({"kind":"setSelection","selection":{"kind":"text","anchor":caret,"focus":caret}});
+    let result = editor.execute(&editor.observe(), &request.to_string());
+    assert_eq!(result.status(), "selection");
+    let one = clipboard(&profile, "flow", vec![paragraph("clip", "xx")])?;
+    let before = read(editor.observe().document_json())?;
+    refused(
+        execute(
+            &mut editor,
+            "pasteFlowAtText",
+            json!({"clipboardJson":one,"allocation":{"prefix":"at-caret","replica":"1","counter":"1","lamport":"2"},
+                "right":"paste-right"}),
+        ),
+        DOCUMENT_LIMIT,
+    );
+    assert_eq!(read(editor.observe().document_json())?, before);
+    Ok(())
+}
