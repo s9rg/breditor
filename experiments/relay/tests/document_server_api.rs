@@ -146,6 +146,18 @@ impl Client<'_> {
         extra: &str,
         body: &[u8],
     ) -> Result<(u16, Value)> {
+        let (status, _, value) = self.exchange(method, path, principal, extra, body).await?;
+        Ok((status, value))
+    }
+    /// [`Client::raw`] that also returns the response head (status line and headers).
+    async fn exchange(
+        &self,
+        method: &str,
+        path: &str,
+        principal: Option<&str>,
+        extra: &str,
+        body: &[u8],
+    ) -> Result<(u16, String, Value)> {
         let mut stream = TcpStream::connect(self.address).await?;
         let auth = principal.map_or(String::new(), |p| {
             format!(
@@ -185,8 +197,8 @@ impl Client<'_> {
         }
         let text = String::from_utf8_lossy(&response);
         let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
-        let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b);
-        Ok((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+        Ok((status, head.to_ascii_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null)))
     }
     async fn call(
         &self,
@@ -1848,5 +1860,260 @@ async fn version_restore_after_the_handler_deadline_is_still_audited_and_deliver
     }
     assert_eq!(outcomes, ["started", "restored"]);
     assert_eq!(audit_records(&directory)?[1]["toRevision"], audited(&target));
+    Ok(())
+}
+
+// ---- Per-tenant quotas -------------------------------------------------------------------------
+
+fn quota_config(tenants: &Value) -> Value {
+    let mut config = api_config(&json!({}));
+    config["creators"] = json!(["alice", "bob", "mallory"]);
+    config["tenants"] = tenants.clone();
+    config
+}
+fn refused(quota: &str) -> Value {
+    json!({"kind":"error","code":"quota_exceeded","quota":quota})
+}
+async fn usage(client: &Client<'_>, principal: &str) -> Result<Value> {
+    let (status, usage) =
+        client.call("GET", "/documents/v1/usage", principal, &Value::Null).await?;
+    if status != 200 {
+        return Err(format!("usage status {status}: {usage}").into());
+    }
+    Ok(usage)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tenant_room_quota_is_shared_by_a_group_freed_by_archival_and_counted() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"maxRooms":1},
+        "groups":[{"id":"acme","principals":["alice","bob"],"limits":{"maxRooms":2}}]});
+    let (_server, address) = serve(&directory, &accounts, &quota_config(&tenants)).await?;
+    let client = Client { address, accounts: &accounts };
+    let create = |principal: &'static str, room: &'static str| {
+        let client = &client;
+        async move {
+            client.call("POST", "/documents/v1/rooms", principal, &create_body(room, false)?).await
+        }
+    };
+    // Two principals of one group share its room quota: at the limit succeeds, one over refuses.
+    assert_eq!(create("alice", "one").await?.0, 201);
+    assert_eq!(create("bob", "two").await?.0, 201);
+    assert_eq!(create("alice", "three").await?, (403, refused("rooms")));
+    assert_eq!(create("bob", "three").await?, (403, refused("rooms")));
+    // An unlisted principal is its own tenant with the default limits.
+    assert_eq!(create("mallory", "four").await?.0, 201);
+    assert_eq!(create("mallory", "five").await?, (403, refused("rooms")));
+    let acme = usage(&client, "bob").await?;
+    assert_eq!(acme["format"], json!("breditor/relay-tenant-usage"));
+    assert_eq!(acme["tenant"], json!("acme"));
+    assert_eq!(acme["limits"]["maxRooms"], json!(2));
+    assert_eq!(acme["usage"]["rooms"], json!(2));
+    assert!(acme["usage"]["storedBytes"].as_u64().is_some_and(|bytes| bytes > 0));
+    assert_eq!(acme["refusals"], json!({"rooms":2,"bytes":0,"connections":0,"requests":0}));
+    let own = usage(&client, "mallory").await?;
+    assert_eq!(own["tenant"], json!("principal:mallory"));
+    assert_eq!(
+        (own["usage"]["rooms"].clone(), own["refusals"]["rooms"].clone()),
+        (json!(1), json!(1))
+    );
+    // The all-tenant listing is for administrators only.
+    assert_eq!(
+        client.call("GET", "/documents/v1/tenants/usage", "alice", &Value::Null).await?.0,
+        403
+    );
+    let (status, all) =
+        client.call("GET", "/documents/v1/tenants/usage", "admin", &Value::Null).await?;
+    assert_eq!(status, 200);
+    let ids: Vec<&str> = all["tenants"]
+        .as_array()
+        .ok_or("tenants")?
+        .iter()
+        .filter_map(|t| t["tenant"].as_str())
+        .collect();
+    assert!(ids.contains(&"acme") && ids.contains(&"principal:mallory"), "{all}");
+    // Archived rooms no longer count.
+    assert_eq!(
+        client.call("DELETE", "/documents/v1/rooms/one", "alice", &Value::Null).await?.0,
+        200
+    );
+    assert_eq!(usage(&client, "alice").await?["usage"]["rooms"], json!(1));
+    assert_eq!(create("alice", "three").await?.0, 201);
+    // Invalid tenant configurations are refused.
+    for tenants in [
+        json!({"groups":[{"id":"acme","principals":["alice"],"limits":{"maxRooms":1,"extra":1}}]}),
+        json!({"groups":[{"id":"a","principals":["alice"]},{"id":"b","principals":["alice"]}]}),
+        json!({"groups":[{"id":"Not_An_Id","principals":["alice"]}]}),
+        json!({"defaults":{"maxConnections":0}}),
+        json!({"defaults":{"requestsPerMinute":100_001}}),
+        json!({"surprise":true}),
+    ] {
+        assert!(
+            DocumentServerConfiguration::from_json(&quota_config(&tenants).to_string()).is_err(),
+            "{tenants}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reached() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let limit = 64 * 1024;
+    let tenants = json!({"defaults":{"maxStoredBytes":limit}});
+    let (_server, address) = serve(&directory, &accounts, &quota_config(&tenants)).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
+        201
+    );
+    // Inject until the measured size reaches the quota: every write admitted below it succeeds,
+    // the first one at or above it is refused.
+    let mut admitted = 0;
+    loop {
+        let stored =
+            usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("bytes")?;
+        let base = revision(&client, "notes").await?;
+        let text = "x".repeat(4096);
+        let body = json!({"baseRevision":base,"commands":[serde_json::to_value(Command::InsertText(InsertText{block:"body".into(),offset:0,text}))?]});
+        let (status, reply) =
+            client.call("POST", "/documents/v1/rooms/notes/injections", "alice", &body).await?;
+        if stored < limit {
+            assert_eq!((status, reply["kind"].as_str()), (200, Some("injected")), "{stored}");
+            admitted += 1;
+            assert!(admitted < 64, "the log never reached the quota");
+        } else {
+            assert_eq!((status, reply), (403, refused("bytes")));
+            break;
+        }
+    }
+    assert!(admitted > 0);
+    // Room creation and raster uploads are refused the same way (before reading any image bytes).
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("more", false)?).await?,
+        (403, refused("bytes"))
+    );
+    let origin = format!("origin: {ORIGIN}\r\n");
+    let asset = format!("/rooms/notes/assets/sha256:{}", "0".repeat(64));
+    assert_eq!(
+        client.raw("PUT", &asset, Some("alice"), &origin, b"not an image").await?,
+        (403, refused("bytes"))
+    );
+    let after = usage(&client, "alice").await?;
+    assert_eq!(after["refusals"]["bytes"], json!(3));
+    assert!(after["usage"]["storedBytes"].as_u64().is_some_and(|bytes| bytes >= limit));
+    // Another tenant is unaffected.
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "bob", &create_body("bobs", false)?).await?.0,
+        201
+    );
+    Ok(())
+}
+
+async fn connect_as(
+    address: SocketAddr,
+    room: &str,
+    accounts: &Accounts,
+    principal: &str,
+) -> Result<(Socket, Value)> {
+    let mut request = format!("ws://{address}/rooms/{room}/ws").into_client_request()?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    let (mut socket, _) = tokio_tungstenite::connect_async(request).await?;
+    let reply = self::request(
+        &mut socket,
+        "auth",
+        json!({"kind":"authenticate","principal":principal,"token":accounts.token(principal),"capabilities":[]}),
+    )
+    .await?;
+    Ok((socket, reply))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tenant_connection_quota_refuses_sockets_and_releases_on_close() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"groups":[{"id":"acme","principals":["alice","bob"],"limits":{"maxConnections":2}}]});
+    let (server, address) = serve(&directory, &accounts, &quota_config(&tenants)).await?;
+    let client = Client { address, accounts: &accounts };
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", false)?).await?.0,
+        201
+    );
+    server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Editor))).await?;
+    let (first, reply) = connect(address, "notes", &accounts).await?;
+    assert_eq!(payload(&reply)["kind"], json!("authenticated"));
+    let (_second, reply) = connect_as(address, "notes", &accounts, "bob").await?;
+    assert_eq!(payload(&reply)["kind"], json!("authenticated"));
+    // The group's third socket is refused with the socket protocol's error reply.
+    let (_third, reply) = connect(address, "notes", &accounts).await?;
+    assert_eq!(payload(&reply), &refused("connections"));
+    let counted = usage(&client, "alice").await?;
+    assert_eq!(counted["usage"]["connections"], json!(2));
+    assert_eq!(counted["refusals"]["connections"], json!(1));
+    // Closing a socket releases its slot.
+    let mut first = first;
+    first.close(None).await?;
+    drop(first);
+    let mut released = false;
+    for _ in 0..100 {
+        if usage(&client, "alice").await?["usage"]["connections"] == json!(1) {
+            released = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(released, "closing a socket releases the tenant slot");
+    let (_again, reply) = connect(address, "notes", &accounts).await?;
+    assert_eq!(payload(&reply)["kind"], json!("authenticated"));
+    // Another tenant has its own budget.
+    assert_eq!(usage(&client, "mallory").await?["usage"]["connections"], json!(0));
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tenant_request_rate_is_limited_with_retry_after_and_recovers_on_the_injected_clock()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let tenants = json!({"defaults":{"requestsPerMinute":60,"requestBurst":2}});
+    let (server, address) = serve(&directory, &accounts, &quota_config(&tenants)).await?;
+    let now = Arc::new(AtomicU64::new(0));
+    let clock = now.clone();
+    server.set_quota_clock(Arc::new(move || clock.load(Ordering::Relaxed)));
+    let client = Client { address, accounts: &accounts };
+    let rooms = || client.exchange("GET", "/documents/v1/rooms", Some("mallory"), "", b"");
+    assert_eq!(rooms().await?.0, 200);
+    assert_eq!(rooms().await?.0, 200);
+    let (status, head, body) = rooms().await?;
+    assert_eq!(status, 429);
+    assert_eq!(
+        body,
+        json!({"kind":"error","code":"rate_limited","quota":"requests","retryAfter":1})
+    );
+    assert!(head.contains("\r\nretry-after: 1"), "{head}");
+    // Unauthenticated calls are refused before the bucket and do not spend it; other tenants
+    // have their own buckets.
+    assert_eq!(client.raw("GET", "/documents/v1/rooms", None, "", b"").await?.0, 403);
+    assert_eq!(client.call("GET", "/documents/v1/rooms", "bob", &Value::Null).await?.0, 200);
+    // Socket opens spend the same bucket.
+    assert_eq!(
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", false)?).await?.0,
+        201
+    );
+    assert_eq!(client.call("GET", "/documents/v1/rooms", "alice", &Value::Null).await?.0, 200);
+    let (_socket, reply) = connect(address, "notes", &accounts).await?;
+    assert_eq!(payload(&reply)["code"], json!("rate_limited"));
+    // One token refills after a second of injected time.
+    now.store(999, Ordering::Relaxed);
+    assert_eq!(rooms().await?.0, 429);
+    now.store(1_000, Ordering::Relaxed);
+    assert_eq!(rooms().await?.0, 200);
+    now.store(120_000, Ordering::Relaxed);
+    let counted = usage(&client, "mallory").await?;
+    assert_eq!(counted["refusals"]["requests"], json!(2));
+    assert_eq!(counted["usage"]["requestsInWindow"], json!(1));
+    assert_eq!(usage(&client, "alice").await?["refusals"]["requests"], json!(1));
     Ok(())
 }

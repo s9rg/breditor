@@ -137,6 +137,14 @@ pub(super) async fn upload(
         Ok(permit) => permit,
         Err(e) => return cors(failure(&e), allowed),
     };
+    // Document-server tenant byte quota, after authentication and before reading the body.
+    if let Some(quota) = &host.quota
+        && let Err(refused) = quota.admit_write()
+    {
+        let refused =
+            (StatusCode::FORBIDDEN, [("content-type", "application/json")], refused.to_string());
+        return cors(refused.into_response(), allowed);
+    }
     let Some(mime) =
         parts.headers.get("content-type").and_then(|h| h.to_str().ok()).map(str::to_owned)
     else {

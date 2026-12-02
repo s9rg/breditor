@@ -11,6 +11,7 @@ mod audit;
 mod config;
 mod injection;
 mod outbox;
+mod quotas;
 mod watch;
 mod webhooks;
 
@@ -63,6 +64,8 @@ struct Inner {
     identity: Arc<IdentityGate>,
     /// Adapter mode only: the same gate, handed to each room's sockets and asset routes.
     room_identity: Option<Arc<IdentityGate>>,
+    /// Per-tenant quotas and refusal counters.
+    quotas: Arc<quotas::Quotas>,
 }
 
 /// Identity for [`DocumentServer::open_with_identity`]: a host [`IdentityAdapter`], an optional
@@ -234,6 +237,11 @@ impl DocumentServer {
                 operations: Arc::new(Semaphore::new(config.limits.concurrent_operations)),
                 audit: audit::AuditLog::new(directory),
                 revoked_denials: audit::RevokedDenials::default(),
+                quotas: Arc::new(quotas::Quotas::new(
+                    config.tenants.clone(),
+                    config.service_principal.clone(),
+                    directory,
+                )),
                 clock,
                 config,
                 rooms: RwLock::new(BTreeMap::new()),
@@ -267,8 +275,13 @@ impl DocumentServer {
         self.inner.directory.join(format!("{name}.log.assets"))
     }
     fn insert(&self, name: &str, room: Room, assets: AssetStore) -> Result<()> {
+        let owner = room.owner().to_owned();
         let mut host = create_shared_host(room, self.inner.authentication.clone(), Some(assets));
         host.identity.clone_from(&self.inner.room_identity);
+        host.quota = Some(Arc::new(quotas::RoomHandle {
+            quotas: self.inner.quotas.clone(),
+            room: name.into(),
+        }));
         let service = self.inner.config.service_principal.clone().map(|principal| {
             Arc::new(Mutex::new(injection::ServiceWriter::new(
                 self.inner.directory.join(format!("{name}.service.json")),
@@ -293,6 +306,10 @@ impl DocumentServer {
             );
         }
         rooms.insert(name.into(), Entry { host, service, stop: Arc::new(stop) });
+        drop(rooms);
+        // Charge the owner's tenant and measure the room's files (a reserved new room keeps its
+        // reservation; a room opened at start-up is tracked without a quota check).
+        self.inner.quotas.track(name, &owner);
         Ok(())
     }
     fn entry(&self, name: &str) -> Option<Entry> {
@@ -327,6 +344,11 @@ impl DocumentServer {
     pub fn revocations_changed(&self) {
         self.inner.identity.notify();
     }
+    /// Replace the monotonic millisecond clock behind the per-tenant request-rate buckets
+    /// (default: process monotonic time). Tests inject one to refill buckets without sleeping.
+    pub fn set_quota_clock(&self, clock: DocumentServerClock) {
+        self.inner.quotas.set_clock(clock);
+    }
     /// Rotate the restore audit log: move `ROOMS_DIR/version-audit.jsonl` to `destination` (on
     /// the same file system; an existing file is never replaced) while holding the append lock,
     /// so every record lands complete in exactly one file. The next record starts a new log.
@@ -358,6 +380,8 @@ impl DocumentServer {
                 "/documents/v1/rooms/{room}/versions/{version}/restore",
                 axum::routing::post(versions::restore),
             )
+            .route("/documents/v1/usage", get(usage))
+            .route("/documents/v1/tenants/usage", get(tenants_usage))
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
@@ -365,7 +389,8 @@ impl DocumentServer {
     }
     /// Authenticate an API call: a present Origin must be allowed (no CORS is offered; this is a
     /// server-to-server API), then the identity gate (adapter, claimed principal, revocation),
-    /// then the bounded operation budget.
+    /// then the caller's tenant request-rate bucket (`429 rate_limited`), then the bounded
+    /// operation budget.
     async fn admit(
         &self,
         headers: &HeaderMap,
@@ -386,6 +411,9 @@ impl DocumentServer {
                 });
             }
         };
+        if let Err(refusal) = self.inner.quotas.admit_request(&principal) {
+            return Err(plain(refusal.response()));
+        }
         let permit = self
             .inner
             .operations
@@ -446,10 +474,14 @@ async fn asset_upload(
     Path((room, asset)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    match server.entry(&room) {
-        Some(entry) => super::assets::upload(State(entry.host), Path(asset), request).await,
-        None => StatusCode::NOT_FOUND.into_response(),
+    let Some(entry) = server.entry(&room) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let response = super::assets::upload(State(entry.host), Path(asset), request).await;
+    if response.status() == StatusCode::OK {
+        server.inner.quotas.refresh_blocking(&room).await;
     }
+    response
 }
 async fn asset_preflight(
     State(server): State<DocumentServer>,
@@ -594,6 +626,11 @@ async fn create(
     if server.rooms().len() >= server.inner.config.limits.max_rooms {
         return code(StatusCode::INSUFFICIENT_STORAGE, "room_budget");
     }
+    // Tenant room and byte quotas; the reservation holds the slot until the room is served.
+    let reservation = match server.inner.quotas.reserve_room(&request.room, &principal) {
+        Ok(reservation) => reservation,
+        Err(refusal) => return refusal.response(),
+    };
     let service = if request.service_access {
         match (&server.inner.config.service_principal, server.inner.config.injection) {
             (Some(service), true) => Some(service.clone()),
@@ -622,6 +659,7 @@ async fn create(
     if let Err(error) = server.insert(&name, room, store) {
         return failure(&error);
     }
+    reservation.commit();
     // A refused or failed enqueue is counted in the outbox status; the room itself was created.
     let _ =
         server.inner.webhooks.emit("room.created", &name, &json!({"createdBy":principal})).await;
@@ -648,6 +686,8 @@ async fn archive(
         }
         rooms.remove(&name);
     }
+    // Archived rooms no longer count against the owner's tenant.
+    server.inner.quotas.forget(&name);
     entry.stop.send_replace(true);
     let service = entry.service.as_ref().and_then(|s| s.lock().ok().map(|s| s.path().to_owned()));
     drop(entry);
@@ -755,6 +795,9 @@ async fn inject(
     if !config.injection || !config.injectors.contains(&principal) {
         return failure(&Error::Permission);
     }
+    if let Err(refusal) = server.inner.quotas.admit_write(&name) {
+        return refusal.response();
+    }
     let body = ran!(server.read_body(request).await);
     let request: InjectRequest = match serde_json::from_slice(&body) {
         Ok(request) => request,
@@ -786,6 +829,7 @@ async fn inject(
     );
     match outcome {
         Ok((injection::Outcome::Durable(receipt), revision)) => {
+            server.inner.quotas.refresh_log(&name);
             entry.host.notify();
             reply(
                 StatusCode::OK,
@@ -800,6 +844,26 @@ async fn inject(
             StatusCode::CONFLICT,
             &json!({"kind":"error","code":"stale_revision","revision":current}),
         ),
+    }
+}
+
+/// The caller's tenant: limits, current usage and cumulative refusal counters.
+async fn usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    match server.inner.quotas.usage(&principal) {
+        Ok(usage) => reply(StatusCode::OK, &usage),
+        Err(error) => failure(&error),
+    }
+}
+/// Every tenant's usage (administrators only).
+async fn tenants_usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.administrators.contains(&principal) {
+        return failure(&Error::Permission);
+    }
+    match server.inner.quotas.all_usage() {
+        Ok(usage) => reply(StatusCode::OK, &usage),
+        Err(error) => failure(&error),
     }
 }
 

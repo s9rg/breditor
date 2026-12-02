@@ -40,6 +40,8 @@ struct Raw {
     limits: RawLimits,
     #[serde(default)]
     webhooks: RawWebhooks,
+    #[serde(default)]
+    tenants: Option<super::quotas::RawTenants>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -136,9 +138,11 @@ pub struct DocumentServerConfiguration {
     pub(super) version_restore: bool,
     pub(super) limits: Limits,
     pub(super) webhooks: Webhooks,
+    /// Per-tenant quotas (`tenants`; generous built-in defaults when absent).
+    pub(super) tenants: super::quotas::TenantConfig,
 }
 
-fn principals(values: Vec<String>) -> Result<BTreeSet<String>> {
+pub(super) fn principals(values: Vec<String>) -> Result<BTreeSet<String>> {
     if values.len() > 1024 {
         return Err(Error::Contract("document API principal list budget"));
     }
@@ -151,7 +155,12 @@ fn principals(values: Vec<String>) -> Result<BTreeSet<String>> {
     }
     Ok(set)
 }
-fn bounded<T: PartialOrd + Copy>(value: Option<T>, default: T, min: T, max: T) -> Result<T> {
+pub(super) fn bounded<T: PartialOrd + Copy>(
+    value: Option<T>,
+    default: T,
+    min: T,
+    max: T,
+) -> Result<T> {
     let value = value.unwrap_or(default);
     if value < min || value > max {
         return Err(Error::Contract("document API limit out of range"));
@@ -226,7 +235,8 @@ fn endpoints(raw: Vec<RawEndpoint>) -> Result<Vec<Endpoint>> {
 impl DocumentServerConfiguration {
     /// Compile a bounded host-private configuration file.
     /// # Errors
-    /// Rejects unknown fields/versions, invalid principals, out-of-range limits, unsupported
+    /// Rejects unknown fields/versions, invalid principals, out-of-range limits, invalid tenant
+    /// groups (bad or duplicate ids, a principal in two groups), unsupported
     /// webhook URLs/events, short secrets, duplicate endpoints, or injection without a service
     /// principal.
     pub fn from_json(input: &str) -> Result<Self> {
@@ -263,6 +273,7 @@ impl DocumentServerConfiguration {
                 60_000,
             )?),
         };
+        let tenants = super::quotas::TenantConfig::compile(raw.tenants)?;
         let w = raw.webhooks;
         let endpoints = endpoints(w.endpoints)?;
         Ok(Self {
@@ -273,6 +284,7 @@ impl DocumentServerConfiguration {
             injectors: principals(raw.injection.injectors)?,
             version_restore: raw.versions.restore,
             limits,
+            tenants,
             webhooks: Webhooks {
                 debounce: std::time::Duration::from_millis(bounded(
                     w.debounce_millis,
