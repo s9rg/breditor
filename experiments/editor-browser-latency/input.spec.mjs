@@ -92,7 +92,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
- if(workload==="tables")await test.step("The table budget preserves the live document and its saved Redo branch",async()=>{
+ if(workload==="tables")await test.step("The document limit preserves the live table and its saved Redo branch",async()=>{
   const overflow=JSON.parse(initial);
   prepare(overflow,sizes.at(-1)+1);
   await verifyTableBudget(page,JSON.stringify(overflow));
@@ -143,7 +143,7 @@ async function verifyTableBudget(page,oversizedDocument){
    }finally{restored.dispose();}
   }finally{host.remove();}
  },{oversizedDocument,pasteText});
- expect(proof).toEqual({documentCode:"breditor_rich.document_rejected",commandCode:"breditor_rich.command_rejected",
+ expect(proof).toEqual({documentCode:"breditor_rich.document_limit",commandCode:"breditor_rich.document_limit",
   hostUnchanged:true,nativeUnchanged:true,tableUnchanged:true,exactReopen:true,exactRedo:true,exactUndo:true});
 }
 
