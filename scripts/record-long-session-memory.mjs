@@ -1,0 +1,126 @@
+/**
+ * Long-session memory qualification for the installed local editor in Google Chrome.
+ *
+ *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60] [--out path.json] [installed-sdk-receipt.json]
+ *
+ * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
+ * wall-clock minutes, sampling heap, backing storage and DOM counters after explicit garbage
+ * collection), checks that Chrome loaded exactly the installed archives' bytes, and writes a dated
+ * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
+ * never overwritten). It records growth; it does not set or raise any size budget.
+ */
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
+import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
+import {basename,join,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
+
+const root=fileURLToPath(new URL("../",import.meta.url));
+const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
+const digest=path=>sha(readFileSync(path));
+
+export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
+ const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined};
+ for(let index=0;index<args.length;index++){
+  const arg=args[index];
+  if(arg==="--minutes"||arg==="--sample-seconds"){
+   const value=Number(args[++index]);
+   assert.ok(Number.isFinite(value)&&value>0,`${arg} needs a positive number`);
+   options[arg==="--minutes"?"minutes":"sampleSeconds"]=value;
+  }else if(arg==="--out"){
+   options.out=args[++index];
+   assert.ok(options.out,"--out needs a path");
+  }else{
+   assert.ok(!arg.startsWith("--")&&options.receipt===undefined,`Unexpected argument ${arg}`);
+   options.receipt=arg;
+  }
+ }
+ options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory.json`);
+ options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
+ return options;
+}
+
+/** Least-squares slope of value over minutes, so a single noisy sample cannot decide growth. */
+export function slopePerMinute(points){
+ assert.ok(points.length>=2,"A slope needs at least two samples");
+ const xs=points.map(([seconds])=>seconds/60),ys=points.map(([,value])=>value);
+ const mx=xs.reduce((a,b)=>a+b)/xs.length,my=ys.reduce((a,b)=>a+b)/ys.length;
+ const sxx=xs.reduce((sum,x)=>sum+(x-mx)**2,0);
+ assert.ok(sxx>0,"Samples must span time");
+ return xs.reduce((sum,x,i)=>sum+(x-mx)*(ys[i]-my),0)/sxx;
+}
+
+/** Growth after a warm-up, peaks and the close release, from the raw samples. */
+export function summarize(samples,afterClose,warmupSeconds){
+ const steady=samples.filter(sample=>sample.elapsedSeconds>=warmupSeconds);
+ const use=steady.length>=2?steady:samples;
+ const series=field=>use.map(sample=>[sample.elapsedSeconds,sample[field]]);
+ const peak=field=>Math.max(...samples.map(sample=>sample[field]));
+ const first=samples[0],last=samples.at(-1);
+ return {warmupSeconds,steadySamples:use.length,
+  usedHeapBytesPerMinute:Math.round(slopePerMinute(series("usedHeapBytes"))),
+  backingStorageBytesPerMinute:Math.round(slopePerMinute(series("backingStorageBytes"))),
+  domNodesPerMinute:Number(slopePerMinute(series("domNodes")).toFixed(2)),
+  documentBytesPerMinute:Math.round(slopePerMinute(series("documentBytes"))),
+  peak:{usedHeapBytes:peak("usedHeapBytes"),backingStorageBytes:peak("backingStorageBytes"),domNodes:peak("domNodes")},
+  start:{usedHeapBytes:first.usedHeapBytes,backingStorageBytes:first.backingStorageBytes,domNodes:first.domNodes,documentBytes:first.documentBytes},
+  end:{usedHeapBytes:last.usedHeapBytes,backingStorageBytes:last.backingStorageBytes,domNodes:last.domNodes,documentBytes:last.documentBytes},
+  afterClose};
+}
+
+function servedFiles(directory,prefix=""){
+ return readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(entry=>{
+  const path=`${prefix}/${entry.name}`,local=join(directory,entry.name);
+  if(entry.isDirectory())return servedFiles(local,path);
+  return entry.isFile()&&/\.(?:html|js|css|wasm)$/u.test(entry.name)?[{path,sha256:digest(local)}]:[];
+ });
+}
+
+function installedInput(receipt){
+ const bytes=readFileSync(receipt),installed=JSON.parse(bytes),consumer=realpathSync(installed.consumer);
+ assert.equal(installed.archives.length,installed.archiveEvidence.length);
+ const archives=installed.archiveEvidence.map(({name,filename,sha256},index)=>{
+  const path=installed.archives[index];
+  assert.equal(basename(path),filename);
+  assert.equal(digest(path),sha256,`Installed archive changed: ${filename}`);
+  return {name,filename,sha256};
+ });
+ return {consumer,archives,bundle:servedFiles(join(consumer,"dist")),receiptSha256:sha(bytes),
+  wasmSha256:digest(join(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))};
+}
+
+function main(){
+ const options=parseArguments(process.argv.slice(2));
+ assert.ok(!existsSync(options.out),`${options.out} already exists; choose another --out`);
+ const source=sourceEvidence(root);
+ assert.ok(source.commit&&!source.dirty,"Check out one clean source for the long-session measurement");
+ const inputs=installedInput(options.receipt);
+ const timeout=(options.minutes*60+900)*1000;
+ const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
+  "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line"],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
+  env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
+   BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds)}});
+ if(stderr)process.stderr.write(stderr);
+ if(error)throw error;
+ const records=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"format":"breditor/installed-long-session-memory",'));
+ if(status!==0||records.length!==1){process.stdout.write(stdout);assert.fail("Long-session measurement failed");}
+ const measured=JSON.parse(records[0]);
+ assert.equal(measured.formatVersion,1);
+ assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
+ const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
+ for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
+ assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
+ assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
+ assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
+ const warmup=Math.min(300,Math.floor(options.minutes*60/6));
+ const record={...measured,recordedAt:new Date().toISOString().slice(0,10),source,
+  installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
+  summary:summarize(measured.samples,measured.afterClose,warmup),
+  scope:"One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
+ saveEvidence(options.out,record);
+ console.log(JSON.stringify({out:options.out,counts:measured.counts,summary:record.summary},null,2));
+}
+
+if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main();

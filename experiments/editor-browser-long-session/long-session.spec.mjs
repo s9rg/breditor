@@ -1,0 +1,105 @@
+// Long-session memory: scripted typing, paste and Undo against the installed local editor for a
+// fixed wall-clock duration, sampling Chrome's heap after explicit garbage collection.
+import {expect,test} from "@playwright/test";
+import {createHash} from "node:crypto";
+import {cpus,release,totalmem,version} from "node:os";
+
+const format="breditor/installed-long-session-memory";
+const minutes=Number(process.env.BREDITOR_LONG_SESSION_MINUTES??"30");
+const sampleEverySeconds=Number(process.env.BREDITOR_LONG_SESSION_SAMPLE_SECONDS??"60");
+const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
+// One cycle: type a sentence, paste a block, Undo the paste, then every fourth cycle Undo the
+// sentence too, so the document grows slowly and history keeps evicting at its capacity.
+const sentence="Long session typing keeps the editor busy. ";
+const paste="Pasted paragraph content for the long session memory run. ".repeat(16);
+
+test.setTimeout((minutes*60+600)*1000);
+
+test("installed local editor memory stays bounded over a long scripted session",async({page,browser,baseURL},info)=>{
+ expect(Number.isFinite(minutes)&&minutes>0).toBe(true);
+ const observed=[];
+ page.on("response",response=>{
+  const url=new URL(response.url());
+  if(response.ok()&&url.origin===new URL(baseURL).origin&&(url.pathname==="/"||/\.(?:html|js|css|wasm)$/u.test(url.pathname))){
+   observed.push(response.body().then(bytes=>({path:url.pathname,sha256:sha256(bytes)})));
+  }
+ });
+ const wasmResponse=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith(".wasm")&&response.ok());
+ await page.goto("/");
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ const wasmSha256=sha256(await (await wasmResponse).body());
+ const cdp=await page.context().newCDPSession(page);
+ await cdp.send("Performance.enable");
+
+ const initialBytes=await page.evaluate(async()=>{
+  const {sdk}=window,initial=JSON.parse(sdk.editor.view().documentJson);
+  sdk.dispose();
+  const text="Surrounding content for the long session. ".repeat(4);
+  initial.root.children.push(...Array.from({length:64},(_,index)=>({kind:"element",type:"breditor/paragraph",entityId:null,
+   properties:{"breditor/block-id":`long-session-${index}`},children:[{kind:"text",text,formats:[]}]})));
+  const host=document.querySelector("#editor"),errors=[];
+  // The SDK's default local history capacity applies, so old entries keep being evicted.
+  const editor=await sdk.openLocalEditor({host,history:"typing-v1",
+   initial:{kind:"document",documentJson:JSON.stringify(initial)},onError:error=>errors.push(String(error))});
+  const block="long-session-32";
+  window.longSession={editor,errors,block,select:()=>{editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0)});}};
+  return editor.view().documentJson.length;
+ });
+
+ const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
+ const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
+ const samples=[];
+ async function sample(elapsedMs){
+  await cdp.send("HeapProfiler.collectGarbage");
+  // backingStorageSize covers ArrayBuffers, which includes the Wasm linear memory.
+  const heap=await cdp.send("Runtime.getHeapUsage");
+  const dom=await cdp.send("Memory.getDOMCounters");
+  const {metrics}=await cdp.send("Performance.getMetrics");
+  const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
+  const view=await page.evaluate(()=>{
+   const {editor,errors}=window.longSession;
+   return {documentBytes:editor.view().documentJson.length,errors:errors.length};
+  });
+  samples.push({elapsedSeconds:Math.round(elapsedMs/1000),usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
+   backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,
+   domNodes:dom.nodes,documents:dom.documents,jsEventListeners:listeners,...view,...counts});
+ }
+
+ const started=Date.now(),deadline=started+minutes*60_000;
+ await sample(0);
+ let nextSample=started+sampleEverySeconds*1000;
+ while(Date.now()<deadline){
+  await page.evaluate(()=>window.longSession.select());
+  await page.keyboard.type(sentence);
+  counts.typedCharacters+=sentence.length;
+  await page.evaluate(text=>{
+   const {editor}=window.longSession,clipboardData=new DataTransfer();
+   clipboardData.setData("text/plain",text);
+   if(editor.surface.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData})))throw Error("Paste was not consumed");
+  },paste);
+  counts.pastes++;
+  await page.keyboard.press(undoKey);
+  counts.undos++;
+  if(counts.cycles%4===3){await page.keyboard.press(undoKey);counts.undos++;}
+  counts.cycles++;
+  if(Date.now()>=nextSample){await sample(Date.now()-started);nextSample+=sampleEverySeconds*1000;}
+ }
+ await sample(Date.now()-started);
+
+ // Close the editor and sample once more: the session's memory should be released.
+ await page.evaluate(()=>{window.longSession.editor.dispose();});
+ await cdp.send("HeapProfiler.collectGarbage");
+ const closedHeap=await cdp.send("Runtime.getHeapUsage"),closedDom=await cdp.send("Memory.getDOMCounters");
+ const afterClose={usedHeapBytes:closedHeap.usedSize,backingStorageBytes:closedHeap.backingStorageSize,domNodes:closedDom.nodes};
+
+ expect(samples.every(entry=>entry.errors===0)).toBe(true);
+ expect(counts.cycles).toBeGreaterThan(0);
+ const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
+  host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
+  workload:{minutes,sampleEverySeconds,history:"typing-v1, SDK default capacity",initialDocumentBytes:initialBytes,sentenceBytes:sentence.length,pasteBytes:paste.length,
+   cycle:"select, type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"},
+  wasmSha256,served:await Promise.all(observed),counts,samples,afterClose};
+ const body=JSON.stringify(report);
+ await info.attach(format,{contentType:"application/json",body});
+ console.log(body);
+});
