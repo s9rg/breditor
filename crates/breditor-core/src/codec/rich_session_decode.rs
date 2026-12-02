@@ -1,8 +1,10 @@
 //! Bounded history sequence and preflighted canonical branch/format admission.
 
 use super::{
-    JsonFailure, RichSessionCodecError, document_json::RecordBuilder,
-    document_preflight::{preflight_document_root, preflight_document_root_failure}, rich_selection_record::SelectionRecord,
+    JsonFailure, RichSessionCodecError,
+    document_json::RecordBuilder,
+    document_preflight::{preflight_document_root, preflight_document_root_failure},
+    rich_selection_record::SelectionRecord,
     rich_session_json::RichSessionJsonCodec,
 };
 use crate::{
