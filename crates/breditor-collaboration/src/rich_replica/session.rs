@@ -6,7 +6,10 @@ use super::{
     ui_state::UiState,
 };
 use crate::{Error, register::Stamp};
-use breditor_core::{codec::DocumentJsonCodecV2, rich_content::RichDocument};
+use breditor_core::{
+    codec::DocumentJsonCodecV2,
+    rich_content::{RICH_MAX_DOCUMENT_IMAGES, RichDocument},
+};
 use loro::{ContainerID, ContainerType, ExportMode, LoroDoc, ToJson, VersionVector, sync::Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -684,7 +687,35 @@ impl RichReplica {
         selection_update: SelectionUpdate,
         pending_update: PendingFormatsUpdate,
         typing: Option<super::typing_history::Request>,
-        expected: Option<&breditor_core::rich_content::RichDocument>,
+        expected: Option<&RichDocument>,
+    ) -> Result<bool, Error> {
+        self.apply_content(commands, selection_update, pending_update, typing, expected, true)
+    }
+
+    /// Restore previously admitted content even when it predates the authoring budget.
+    pub(super) fn apply_version_restore_group(
+        &mut self,
+        commands: Vec<Command>,
+        expected: Option<&RichDocument>,
+    ) -> Result<bool, Error> {
+        self.apply_content(
+            commands,
+            SelectionUpdate::Set(None),
+            PendingFormatsUpdate::Set(None),
+            None,
+            expected,
+            false,
+        )
+    }
+
+    fn apply_content(
+        &mut self,
+        commands: Vec<Command>,
+        selection_update: SelectionUpdate,
+        pending_update: PendingFormatsUpdate,
+        typing: Option<super::typing_history::Request>,
+        expected: Option<&RichDocument>,
+        limit_image_growth: bool,
     ) -> Result<bool, Error> {
         self.require_writable()?;
         let join = typing.as_ref().is_some_and(|request| request.join);
@@ -708,6 +739,13 @@ impl RichReplica {
         candidate.refresh_document()?;
         if expected.is_some_and(|expected| candidate.document.document() != expected.document()) {
             return Err(Error::Contract("selection formatting lowering differs from core"));
+        }
+        let images = candidate.document.image_ids().len();
+        if limit_image_growth
+            && images > RICH_MAX_DOCUMENT_IMAGES
+            && images > self.document.image_ids().len()
+        {
+            return Err(Error::Limit("rich document image count"));
         }
         if self.canonical == candidate.canonical
             && before_ui == candidate.journal.ui

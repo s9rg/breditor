@@ -3,8 +3,7 @@ use super::{DocumentVersionInfo, VersionComparison, compare_version, packet::Pac
 use crate::{
     Error,
     rich_replica::{
-        ClipboardNamespace, Command, PendingFormatsUpdate, RichReplica, SelectionUpdate,
-        SharedObservation,
+        ClipboardNamespace, Command, RichReplica, SharedObservation,
         actions::{DeleteBlock, PasteBlocks},
     },
 };
@@ -94,11 +93,7 @@ impl RichReplica {
             commands.push(Command::DeleteBlock(DeleteBlock { block: block.into() }));
         }
         let mut candidate = self.staged()?;
-        candidate.apply_with_state(
-            commands.clone(),
-            SelectionUpdate::Set(None),
-            PendingFormatsUpdate::Set(None),
-        )?;
+        candidate.apply_version_restore_group(commands.clone(), None)?;
         Ok(DocumentVersionRestorePlan {
             observed: observed.clone(),
             commands,
