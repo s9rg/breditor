@@ -20,19 +20,23 @@ test("two distinct exact PNG fixtures retain their content identities",async()=>
 test("fixture decoding refuses arbitrary bytes instead of claiming browser raster coverage",async()=>{
  const bytes=Buffer.from(secondPixel);bytes[bytes.length-1]^=1;
  const url=URL.createObjectURL(new Blob([bytes],{type:"image/png"}));
- try{const image=new ReviewFixtureImage();image.src=url;await assert.rejects(image.decode(),/Only the two exact fixture PNGs/);}finally{URL.revokeObjectURL(url);}
+ try{const image=new ReviewFixtureImage();image.src=url;await assert.rejects(image.decode(),/Only exact fixture PNGs/);}finally{URL.revokeObjectURL(url);}
 });
-test("pinned fixture retains completed rollback history while same-origin recovery uses the last committed value",async()=>{
+test("same-origin recovery keeps the last committed checkpoint after an aborted write",async()=>{
  const factory=new IDBFactory(),open=indexedDB=>new Promise((resolve,reject)=>{const request=indexedDB.open("review-fixture",1);request.onupgradeneeded=()=>request.result.createObjectStore("saved");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
  const db=await open(factory);
  for(let index=0;index<3;index++)await new Promise((resolve,reject)=>{const tx=db.transaction("saved","readwrite");tx.objectStore("saved").put({checkpoint:`revision-${index}`},"source");tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});
- // Diagnostic for the pinned fake-indexeddb, not production IndexedDB introspection:
- // finished transactions retain rollback closures even though only the last value is stored.
- assert.ok(db._rawDatabase.transactions.filter(tx=>tx._state==="finished"&&tx._rollbackLog.length>0).length>=3);
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction("saved","readwrite");
+  const request=tx.objectStore("saved").put({checkpoint:"aborted"},"source");
+  request.onsuccess=()=>tx.abort();
+  tx.oncomplete=()=>reject(Error("The aborted write committed"));
+  tx.onabort=resolve;
+ });
  db.close();const recovered=await open(factory);
  const saved=await new Promise((resolve,reject)=>{const tx=recovered.transaction("saved"),request=tx.objectStore("saved").get("source");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
  assert.deepEqual(saved,{checkpoint:"revision-2"});recovered.close();
- assert.deepEqual(await(new IDBFactory()).databases(),[],"A different policy origin cannot retain the previous origin's completed transactions");
+ assert.deepEqual(await(new IDBFactory()).databases(),[],"A different policy origin must start with separate storage");
 });
 test("asset workflow is explicitly selected and cannot silently switch original history",async()=>{
  await assert.rejects(probeSuggestionSyncSdk("unused","unused",{assetWorkflow:true}),/requires explicit reviewed history/);
