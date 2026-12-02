@@ -221,6 +221,13 @@ describe("rewrite review",()=>{
   // Focus returns to the editor (jsdom cannot focus a contenteditable surface, so the request itself is checked).
   expect(tools.state().phase).toBe("rejected");expect(focus).toHaveBeenCalledOnce();expect(contentCommands(t.commands)).toHaveLength(0);
  });
+ it("an editor mounted with no toolbar controls exposes no empty toolbar",()=>{
+  const {dom}=setup();
+  // An empty labelled role="toolbar" would be announced with nothing in it.
+  expect(dom.toolbar.parentElement!.querySelector("[role=toolbar]")).toBeNull();
+  expect(dom.toolbar.hidden).toBe(true);
+  expect(dom.toolbar.hasAttribute("aria-label")).toBe(false);
+ });
  it("localizes its chrome through the editor catalog",async()=>{
   const fake=fakeCore({a:"x"}),editorHost=document.createElement("div"),panelHost=document.createElement("div");document.body.append(editorHost,panelHost);
   const dom=new RichDomEditor(editorHost,{core:fake.core,toolbar:[],ui:{lang:"de",direction:"ltr",strings:{aiPanelLabel:"Schreibassistent",aiAccept:"Übernehmen"}}});
