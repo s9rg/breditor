@@ -578,6 +578,49 @@ sample under its ordinary workload. It supplies an installed fixture baseline
 for the supported size and latency review.
 [Source, archive hashes and measured results](qualification/2026-11-24-installed-chrome-local-input-latency.json)
 
+## Long-session local editor memory
+
+`scripts/record-long-session-memory.mjs` drives the installed local editor in
+Google Chrome through a scripted loop for a fixed wall-clock time (30 minutes
+by default). It types a sentence, pastes a block and undoes the paste, and
+every fourth cycle also undoes the sentence. It samples Chrome's counters
+after explicit garbage collection every minute: used JS heap, backing storage,
+DOM nodes and event listeners. It also samples the editor's Wasm linear
+memory, read from every exported `WebAssembly.Memory`, because Chrome's
+backing-storage counter does not include it. The script checks that Chrome
+loaded exactly the installed archive bytes, and writes a dated record under
+`docs/qualification/`. It sets no budget.
+
+```sh
+node scripts/check-editor-package.mjs
+node scripts/record-long-session-memory.mjs
+```
+
+On December 2, 2026 the run used Google Chrome 158.0.8127.91 on an Apple M1 Pro
+running macOS 26.6. It completed 4,068 cycles in 30 minutes (174,924 typed
+characters, 4,068 pastes, 5,085 Undos) with no editor errors. Typing is net
+growth, so the document grew from 24 KB to 156 KB.
+
+- **JS heap and DOM:** the used JS heap went from 3.4 MB to 4.9 MB, about
+  18 KB per minute after the 5-minute warm-up. DOM nodes and backing storage
+  stayed flat, and closing the editor released its DOM.
+- **Wasm linear memory:** grew from 1.9 MB to 19.0 MB, about 0.47 MB per
+  minute after warm-up, and had not levelled off at the end. Wasm memory never
+  shrinks, so the figure is the session's peak.
+- **Throughput:** fell as the document grew, from 748 cycles in the first
+  3 minutes to 266 in the last 3.
+
+The Wasm memory stayed close to 120 times the document size at every sample
+(5.9 MB for 48 KB, 19.0 MB for 156 KB). That points to memory that scales with
+document size times retained history, with local history capacity at its
+default of 100 entries. This run does not show whether history entries share
+structure, or whether the growth is a leak. A steady-document run that undoes
+every edit, and a run at a smaller history capacity, would separate the two.
+At the supported 8 MiB text limit, the observed ratio would mean far more
+memory than a browser tab should use. So the ratio needs that follow-up before
+any memory budget is set.
+[Samples, archives and served bytes](qualification/2026-12-02-installed-chrome-long-session-memory.json)
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by
