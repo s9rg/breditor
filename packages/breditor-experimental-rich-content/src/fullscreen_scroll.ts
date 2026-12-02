@@ -19,17 +19,41 @@ export function restoreFullscreenScroll(target:HTMLElement,scroll:FullscreenScro
 
 /**
  * Scroll the focused editor's caret (the selection focus) into view only when it is outside the
- * viewport. A visible caret never moves the page, and the DOM selection itself is never changed.
+ * visual viewport. A visible caret never moves the page, and the DOM selection itself is never changed.
  */
 export function revealFullscreenCaret(surface:HTMLElement):void {
- const d=surface.ownerDocument,w=d.defaultView;if(!w||d.activeElement!==surface)return;
+ const d=surface.ownerDocument,w=d.defaultView;
+ // Focus may sit in a nested editable inside the surface (an image caption), not the surface itself.
+ if(!w||!d.activeElement||!surface.contains(d.activeElement))return;
  const selection=d.getSelection?.(),node=selection?.focusNode;if(!selection||!node||!surface.contains(node))return;
  const element=node.nodeType===1?node as Element:node.parentElement;if(!element)return;
- let rect:DOMRect|undefined;
- try{const range=d.createRange();range.setStart(node,selection.focusOffset);range.collapse(true);rect=range.getBoundingClientRect?.();}catch{rect=undefined;}
- // Collapsed ranges at block edges can report an empty rect; fall back to the containing element.
- if(!rect||rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0)rect=element.getBoundingClientRect();
- if(rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0)return;
- if(rect.bottom>0&&rect.top<w.innerHeight&&rect.right>0&&rect.left<w.innerWidth)return;
- element.scrollIntoView?.({block:"nearest",inline:"nearest"});
+ const caret=():DOMRect|undefined=>{
+  let rect:DOMRect|undefined;
+  try{const range=d.createRange();range.setStart(node,selection.focusOffset);range.collapse(true);rect=range.getBoundingClientRect?.();}catch{rect=undefined;}
+  // Collapsed ranges at block edges can report an empty rect; fall back to the containing element.
+  if(!rect||rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0)rect=element.getBoundingClientRect();
+  return rect.top===0&&rect.bottom===0&&rect.left===0&&rect.right===0?undefined:rect;
+ };
+ // A software keyboard shrinks the visual viewport, not the layout viewport.
+ const view=w.visualViewport,top=view?.offsetTop??0,left=view?.offsetLeft??0,height=view?.height??w.innerHeight,width=view?.width??w.innerWidth;
+ const visible=(rect:DOMRect)=>rect.bottom>top&&rect.top<top+height&&rect.right>left&&rect.left<left+width;
+ let rect=caret();if(!rect||visible(rect))return;
+ // Scroll the page by the caret's own offset: scrolling its block "nearest" fails inside a block
+ // taller than the viewport (it lands on the block's top, or does not move at all).
+ const margin=Math.min(24,height/4);
+ const dy=rect.bottom>top+height?rect.bottom-(top+height)+margin:rect.top<top?rect.top-top-margin:0;
+ try{if(dy!==0)w.scrollBy(0,dy);}catch{/* A document without layout keeps its offset. */}
+ rect=caret();
+ // A nested scroll container (a scrollable table viewport, a host panel) needs its own scroll.
+ if(rect&&!visible(rect))element.scrollIntoView?.({block:"nearest",inline:"nearest"});
+}
+
+/**
+ * After local input, keep the caret visible: the editor replaces native input with its own render,
+ * which skips the browser's scroll-to-caret (on phones the on-screen keyboard would cover it). Runs
+ * after the next frame so rendering and layout have settled; a visible caret never moves the page.
+ */
+export function revealCaretAfterInput(surface:HTMLElement):void {
+ const w=surface.ownerDocument.defaultView;if(!w?.requestAnimationFrame)return;
+ w.requestAnimationFrame(()=>{if(surface.isConnected)revealFullscreenCaret(surface);});
 }
