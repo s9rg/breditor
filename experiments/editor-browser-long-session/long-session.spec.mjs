@@ -24,6 +24,23 @@ test("installed local editor memory stays bounded over a long scripted session",
    observed.push(response.body().then(bytes=>({path:url.pathname,sha256:sha256(bytes)})));
   }
  });
+ // Chrome's backing-storage counter does not cover Wasm linear memory, so record every exported
+ // WebAssembly.Memory as modules instantiate and read its current size at each sample.
+ await page.addInitScript(()=>{
+  const memories=window.__longSessionWasmMemories=[];
+  const keep=result=>{
+   const instance=result?.instance??result;
+   for(const value of Object.values(instance?.exports??{}))if(value instanceof WebAssembly.Memory&&!memories.includes(value))memories.push(value);
+   return result;
+  };
+  for(const name of ["instantiate","instantiateStreaming"]){
+   const original=WebAssembly[name];
+   WebAssembly[name]=function(...args){return original.apply(this,args).then(keep);};
+  }
+  const Instance=WebAssembly.Instance;
+  WebAssembly.Instance=function(...args){return keep(new Instance(...args));};
+  WebAssembly.Instance.prototype=Instance.prototype;
+ });
  const wasmResponse=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith(".wasm")&&response.ok());
  await page.goto("/");
  await expect(page.locator("#ready")).toHaveText("Ready");
@@ -57,8 +74,9 @@ test("installed local editor memory stays bounded over a long scripted session",
   const {metrics}=await cdp.send("Performance.getMetrics");
   const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
   const view=await page.evaluate(()=>{
-   const {editor,errors}=window.longSession;
-   return {documentBytes:editor.view().documentJson.length,errors:errors.length};
+   const {editor,errors}=window.longSession,memories=window.__longSessionWasmMemories;
+   return {documentBytes:editor.view().documentJson.length,errors:errors.length,wasmMemories:memories.length,
+    wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0)};
   });
   samples.push({elapsedSeconds:Math.round(elapsedMs/1000),usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
    backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,

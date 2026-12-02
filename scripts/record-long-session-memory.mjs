@@ -62,11 +62,12 @@ export function summarize(samples,afterClose,warmupSeconds){
  return {warmupSeconds,steadySamples:use.length,
   usedHeapBytesPerMinute:Math.round(slopePerMinute(series("usedHeapBytes"))),
   backingStorageBytesPerMinute:Math.round(slopePerMinute(series("backingStorageBytes"))),
+  wasmMemoryBytesPerMinute:Math.round(slopePerMinute(series("wasmMemoryBytes"))),
   domNodesPerMinute:Number(slopePerMinute(series("domNodes")).toFixed(2)),
   documentBytesPerMinute:Math.round(slopePerMinute(series("documentBytes"))),
-  peak:{usedHeapBytes:peak("usedHeapBytes"),backingStorageBytes:peak("backingStorageBytes"),domNodes:peak("domNodes")},
-  start:{usedHeapBytes:first.usedHeapBytes,backingStorageBytes:first.backingStorageBytes,domNodes:first.domNodes,documentBytes:first.documentBytes},
-  end:{usedHeapBytes:last.usedHeapBytes,backingStorageBytes:last.backingStorageBytes,domNodes:last.domNodes,documentBytes:last.documentBytes},
+  peak:{usedHeapBytes:peak("usedHeapBytes"),backingStorageBytes:peak("backingStorageBytes"),wasmMemoryBytes:peak("wasmMemoryBytes"),domNodes:peak("domNodes")},
+  start:{usedHeapBytes:first.usedHeapBytes,backingStorageBytes:first.backingStorageBytes,wasmMemoryBytes:first.wasmMemoryBytes,domNodes:first.domNodes,documentBytes:first.documentBytes},
+  end:{usedHeapBytes:last.usedHeapBytes,backingStorageBytes:last.backingStorageBytes,wasmMemoryBytes:last.wasmMemoryBytes,domNodes:last.domNodes,documentBytes:last.documentBytes},
   afterClose};
 }
 
@@ -112,6 +113,7 @@ function main(){
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
  for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
  assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
+ assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));

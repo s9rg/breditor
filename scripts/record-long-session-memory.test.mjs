@@ -23,7 +23,7 @@ test("the slope is a least-squares fit per minute",()=>{
 });
 
 test("the summary excludes the warm-up and reports peaks, ends and the close release",()=>{
- const sample=(elapsedSeconds,heap)=>({elapsedSeconds,usedHeapBytes:heap,backingStorageBytes:2*heap,domNodes:100,documentBytes:1000+elapsedSeconds});
+ const sample=(elapsedSeconds,heap)=>({elapsedSeconds,usedHeapBytes:heap,backingStorageBytes:2*heap,wasmMemoryBytes:65536,domNodes:100,documentBytes:1000+elapsedSeconds});
  const samples=[sample(0,1000),sample(60,9000),sample(300,5000),sample(360,5000),sample(420,5000)];
  const summary=summarize(samples,{usedHeapBytes:900},300);
  assert.equal(summary.steadySamples,3);
