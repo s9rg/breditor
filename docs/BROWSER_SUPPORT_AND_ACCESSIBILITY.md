@@ -544,31 +544,45 @@ does not extend the support claim below.
 
 `experiments/editor-browser/accessibility.spec.mjs` runs against the
 independently installed SDK consumer in Chromium, Firefox and WebKit. It
-covers all 14 default installed pages that mount an editor surface: local and
-React editors, shared, durable shared and shared React editors, structural,
-layout, selection-formatting, general-range and code-exit editors. For each
-page and engine it checks:
+covers editor surfaces in their **default, loaded state** on 15 installed
+pages:
 
-- **axe:** WCAG 2.0, 2.1 and 2.2 A/AA rules (`wcag2a`, `wcag2aa`, `wcag21a`,
-  `wcag21aa`, `wcag22aa`), scoped to the SDK-owned surfaces (editing regions,
-  toolbars and their status regions), with no violations. The fixtures' own
-  buttons and inputs are out of scope.
+- local and React editors, plus crash recovery;
+- shared, durable shared and durable shared React editors;
+- structural editors (local, React, shared and shared React);
+- layout editors (vanilla and React);
+- the selection-formatting, general-range and code-exit editors.
+
+For each page and engine it checks:
+
+- **axe:** WCAG 2.0, 2.1 and 2.2 A/AA rules, scoped to the SDK-owned editing
+  regions, toolbars and status regions. Each scanned selector must match on
+  its page, because axe silently skips an include that matches nothing. No
+  violations are allowed. The only result axe may leave undecided is colour
+  contrast over backgrounds it cannot resolve.
 - **ARIA structure:** every `role="textbox"` has an accessible name and
   `aria-multiline="true"` and is editable or `aria-readonly`. Every
   `role="toolbar"` has a name and at least one control. Every visible toolbar
-  control has an accessible name.
+  control has an accessible name. A toolbar the host left empty is neither
+  announced nor drawn.
 
-These checks found two defects, both now fixed. An editor mounted with no
+Not covered: transient surfaces that need opening (floating selection and
+context toolbars, the menu bar and block menu, link and form panels, dialogs,
+overflow popups), the read-only page, and the fixtures' own test controls.
+
+The checks found two defects, both fixed. First, an editor mounted with no
 toolbar controls (`toolbar: () => []`) exposed an empty, labelled
-`role="toolbar"`; the rich and shared controllers now drop the role and label
-and hide the element. The vanilla fixture's file input had no label.
+`role="toolbar"`, still drawn as a bordered bar. The rich and shared
+controllers now drop the role and label and hide it, with an explicit
+`[hidden]{display:none}` rule because the toolbar's own `display:flex` would
+otherwise win. Second, the vanilla fixture's file input had no label.
 
-**Known gap (pinned):** the rich and shared toolbars that the editor SDK
-renders without a toolbar layout do not implement the WAI-ARIA toolbar
-keyboard pattern. Every enabled control is its own tab stop, and Arrow keys do
-not move focus. The default `@breditor/browser` toolbar and `BreditorToolbar`
-layouts do implement it. The spec includes an expected-failure test (`test.fail`)
-for this, which turns into a failure to fix as soon as roving lands.
+**Known gap (pinned):** the editor SDK's rich and shared toolbars without a
+toolbar layout do not implement the WAI-ARIA toolbar keyboard pattern. Every
+enabled control is its own tab stop, and Arrow keys do not move focus. The
+default `@breditor/browser` toolbar and `BreditorToolbar` layouts do implement
+it. The spec asserts the current behaviour with strict preconditions, so the
+test fails when roving lands and must then be inverted.
 
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
