@@ -197,11 +197,14 @@ test("the first-party pilot opens independent participants and verifies an offli
   await expect(writer.getByRole("region",{name:"Shared document"})).toBeVisible();
  };
  await routePilot(page,pilotConfig);
- await page.route("**/network-demo.mjs",route=>route.abort());
+ const runtimePath="**/network-demo.mjs";
+ // Return an HTTP failure so the document can finish loading before the recovery reload.
+ const unavailableRuntime=route=>route.fulfill({status:503,headers:{"cache-control":"no-store"}});
+ await page.route(runtimePath,unavailableRuntime);
  await page.goto("/pilot");
  await expect(page.locator("#network-state")).toContainText("The pilot runtime could not load");
  await expect(page.getByRole("button",{name:"Open editor"})).toBeDisabled();
- await page.unroute("**/network-demo.mjs");
+ await page.unroute(runtimePath,unavailableRuntime);
  await page.reload();
  const publicConfig=await page.evaluate(async()=>({
   pilot:await (await fetch("/pilot-bootstrap.json")).json(),
