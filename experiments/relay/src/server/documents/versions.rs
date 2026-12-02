@@ -307,6 +307,10 @@ pub(super) async fn restore(
         let record = record.outcome("rejected", Some("injection_disabled"));
         return audited(&server, record, code(StatusCode::NOT_FOUND, "injection_disabled")).await;
     };
+    if let Err(refusal) = server.inner.quotas.admit_write(&name) {
+        let record = record.outcome("rejected", Some("quota_exceeded"));
+        return audited(&server, record, refusal.response()).await;
+    }
     let base = match server.read_body(request).await.map(|body| {
         serde_json::from_slice::<RestoreRequest>(&body)
             .ok()
@@ -415,6 +419,9 @@ async fn run_restore(
             let step =
                 restore_step(room, assets.as_ref(), &principal, &service, &id, &base, &started)
                     .unwrap_or_else(Step::Failed);
+            if reached.load(SeqCst) & STARTED != 0 {
+                audit.inner.quotas.refresh_log(&record.room);
+            }
             #[cfg(test)]
             faults::inject(&room_name, faults::Fault::BeforeTerminal)?;
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();

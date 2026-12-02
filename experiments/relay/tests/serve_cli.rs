@@ -1,6 +1,7 @@
 //! Run the actual relay binary: original `serve` arguments, the optional operations file, flag
 //! order, refusals, and the offline `asset-retention-report` dry run.
 #![cfg(all(feature = "server", unix))]
+mod tls_fixtures;
 use breditor_collab_feasibility::rich_replica::SharedRichProfile;
 use breditor_collab_relay::server::Authentication;
 use serde_json::{Value, json};
@@ -253,6 +254,123 @@ fn original_serve_arguments_operations_file_and_offline_report_work() -> Result 
         // The fixture's base image ID is opaque, so the content-addressed CLI refuses.
         assert_eq!(report["report"]["refusal"], "unresolvedReference");
         assert_eq!(report["report"]["deleted"], json!([]));
+    }
+    Ok(())
+}
+
+/// A synchronous TLS `/health` request trusting the test CA; returns the response.
+fn tls_health(address: &str) -> Result<String> {
+    use rustls::pki_types::{CertificateDer, ServerName, pem::PemObject};
+    let fixtures = tls_fixtures::directory();
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(CertificateDer::from_pem_file(fixtures.join("ca.pem"))?)?;
+    let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let connection = rustls::ClientConnection::new(
+        std::sync::Arc::new(config),
+        ServerName::try_from("localhost")?.to_owned(),
+    )?;
+    let socket = TcpStream::connect(address)?;
+    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut stream = rustls::StreamOwned::new(connection, socket);
+    stream.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    let mut response = String::new();
+    // A TLS peer may close without close_notify after `Connection: close`; keep what was read.
+    let _ = stream.read_to_string(&mut response);
+    Ok(response)
+}
+
+#[test]
+fn tls_and_non_loopback_binding_are_explicit() -> Result {
+    let fixture = fixture()?;
+    let (certificate, key) = (tls_fixtures::fixture("a.pem"), tls_fixtures::fixture("a.key"));
+    let (certificate, key) =
+        (certificate.to_string_lossy().into_owned(), key.to_string_lossy().into_owned());
+    // Refusals: plaintext beyond loopback, TLS beyond loopback without --public, half a TLS pair,
+    // --public on loopback, and a key that does not match its certificate.
+    let stray = tls_fixtures::fixture("stray.key").to_string_lossy().into_owned();
+    for (bind, flags, message) in [
+        ("0.0.0.0:0", vec![], "requires TLS"),
+        ("0.0.0.0:0", vec!["--public"], "requires TLS"),
+        ("[::ffff:127.0.0.1]:0", vec![], "requires TLS"),
+        (
+            "0.0.0.0:0",
+            vec!["--tls-cert", certificate.as_str(), "--tls-key", key.as_str()],
+            "explicit --public",
+        ),
+        ("127.0.0.1:0", vec!["--tls-cert", certificate.as_str()], "must be given together"),
+        ("127.0.0.1:0", vec!["--public"], "only for non-loopback"),
+        (
+            "127.0.0.1:0",
+            vec!["--tls-cert", certificate.as_str(), "--tls-key", stray.as_str()],
+            "Mismatch",
+        ),
+    ] {
+        let mut args = vec!["serve", fixture.log.as_str(), fixture.auth.as_str(), bind];
+        args.extend(flags.iter().copied());
+        let refused = output(&args)?;
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{bind} {flags:?} must refuse");
+        assert!(stderr.contains(message), "{bind} {flags:?}: expected {message:?} in {stderr}");
+    }
+
+    for (bind, public) in [("127.0.0.1:0", false), ("0.0.0.0:0", true)] {
+        let mut args = vec![
+            "serve",
+            fixture.log.as_str(),
+            fixture.auth.as_str(),
+            bind,
+            "--tls-cert",
+            certificate.as_str(),
+            "--tls-key",
+            key.as_str(),
+        ];
+        if public {
+            args.push("--public");
+        }
+        let mut child = relay()
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let mut stdout = BufReader::new(child.stdout.take().ok_or("stdout")?);
+        let mut line = String::new();
+        stdout.read_line(&mut line)?;
+        let listening: Value = serde_json::from_str(&line)?;
+        assert_eq!(
+            (listening["kind"].clone(), listening["tls"].clone(), listening["public"].clone()),
+            (json!("listening"), json!(true), json!(public))
+        );
+        let port = listening["address"]
+            .as_str()
+            .ok_or("address")?
+            .rsplit(':')
+            .next()
+            .ok_or("port")?
+            .to_owned();
+        let response = tls_health(&format!("127.0.0.1:{port}"))?;
+        assert!(
+            response.starts_with("HTTP/1.1 200") && response.ends_with("breditor-relay-v1"),
+            "{response}"
+        );
+        // SIGHUP forces a reload of the same files and reports it.
+        assert!(Command::new("kill").args(["-HUP", &child.id().to_string()]).status()?.success());
+        line.clear();
+        stdout.read_line(&mut line)?;
+        let reloaded: Value = serde_json::from_str(&line)?;
+        assert_eq!(
+            (reloaded["kind"].clone(), reloaded["forced"].clone()),
+            (json!("tls-certificate-reloaded"), json!(true))
+        );
+        assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status()?.success());
+        let mut rest = String::new();
+        stdout.read_to_string(&mut rest)?;
+        assert!(child.wait()?.success(), "TLS serve on {bind} must exit cleanly on SIGINT");
     }
     Ok(())
 }

@@ -63,6 +63,10 @@ impl Room {
         self.log.ready()?;
         Ok(principal == self.owner)
     }
+    /// The immutable room owner (document-server tenant quotas charge the owner's tenant).
+    pub(crate) fn owner(&self) -> &str {
+        &self.owner
+    }
     pub(crate) fn require_editor(&self, principal: &str) -> Result<()> {
         self.editor(principal)
     }

@@ -44,6 +44,17 @@ enum PresenceMode {
     Original,
     DocumentV1,
 }
+impl PresenceMode {
+    fn from_capabilities(capabilities: &[String]) -> Self {
+        if capabilities.iter().any(|c| c == "documentPresenceV1") {
+            Self::DocumentV1
+        } else if capabilities.iter().any(|c| c == "presence") {
+            Self::Original
+        } else {
+            Self::None
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReviewMode {
     None,
@@ -127,6 +138,27 @@ async fn snapshot(host: &Host, principal: &str, state: &ConnectionState) -> Resu
         Ok(json!({"kind":"catchup","frame":room.catchup(&principal)?}))
     })
     .await
+}
+/// [`dispatch`] behind the document server's tenant byte quota: every request that may append
+/// to the room log is refused (`quota_exceeded`, `"bytes"`) once the room owner's tenant is at
+/// its limit, and the log is re-measured after it ran.
+async fn metered(
+    host: &Host,
+    principal: &str,
+    state: &mut ConnectionState,
+    request: Request,
+) -> Result<Value> {
+    let quota = host.quota.as_ref().filter(|_| request.grows_storage());
+    if let Some(quota) = quota
+        && let Err(refused) = quota.admit_write()
+    {
+        return Ok(refused);
+    }
+    let result = dispatch(host, principal, state, request).await;
+    if let Some(quota) = quota {
+        quota.log_written();
+    }
+    result
 }
 async fn dispatch(
     host: &Host,
@@ -319,7 +351,14 @@ async fn read_authentication_envelope(host: &Host, socket: &mut WebSocket) -> Op
     Envelope::decode(&input).ok()
 }
 
-type Handshake = (String, bool, ConnectionState, Option<AuthenticatedPrincipal>);
+/// An adapter session (if any) and the tenant connection slot it holds until the socket ends.
+/// `run` shadows its binding with `principal.as_ref()`, which keeps the slot alive until `run`
+/// returns.
+struct Session {
+    principal: Option<AuthenticatedPrincipal>,
+    _tenant_slot: Option<Box<dyn Send + Sync>>,
+}
+type Handshake = (String, bool, ConnectionState, Session);
 async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     let envelope = read_authentication_envelope(host, socket).await?;
     let Request::Authenticate { mut principal, token, capabilities } = envelope.request else {
@@ -334,13 +373,7 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
     let versions = capabilities.iter().any(|c| c == "documentVersionsV1");
     let suggestions = SuggestionMode::from_capabilities(&capabilities);
     let review_lineage = review_mode.lineage();
-    let presence = if capabilities.iter().any(|c| c == "documentPresenceV1") {
-        PresenceMode::DocumentV1
-    } else if capabilities.iter().any(|c| c == "presence") {
-        PresenceMode::Original
-    } else {
-        PresenceMode::None
-    };
+    let presence = PresenceMode::from_capabilities(&capabilities);
     let supported =
         capabilities.into_iter().filter(|c| c != "assets" || assets_enabled).collect::<Vec<_>>();
     let store = assets_enabled.then(|| HttpRasterStore::of(host)).flatten();
@@ -362,6 +395,10 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
             }
         }
         None => host.authentication.authenticate(&principal, &token),
+    };
+    let tenant_slot = match &authentication {
+        Ok(()) => Some(tenant_slot(host, socket, &envelope.id, &principal).await?),
+        Err(_) => None,
     };
     let accepted = match authentication {
         Ok(()) => {
@@ -409,8 +446,25 @@ async fn handshake(host: &Host, socket: &mut WebSocket) -> Option<Handshake> {
             suggestions,
             asset_publication_v1,
         },
-        session,
+        Session { principal: session, _tenant_slot: tenant_slot.flatten() },
     ))
+}
+/// Tenant quotas (document server only) once the principal is known: `None` after a refusal was
+/// sent; the slot is held for the socket's lifetime.
+async fn tenant_slot(
+    host: &Host,
+    socket: &mut WebSocket,
+    id: &str,
+    principal: &str,
+) -> Option<Option<Box<dyn Send + Sync>>> {
+    let Some(quota) = &host.quota else { return Some(None) };
+    match quota.open_socket(principal) {
+        Ok(slot) => Some(Some(slot)),
+        Err(refused) => {
+            send(socket, Some(id), refused).await;
+            None
+        }
+    }
 }
 /// Identity-adapter sessions only: recheck expiry and revocation. A refused session gets the same
 /// non-detailed code as a refused handshake (answering `id` when it was a request) and closes.
@@ -449,7 +503,7 @@ pub(super) async fn run(
     else {
         return Ok(());
     };
-    let session = session.as_ref();
+    let session = session.principal.as_ref();
     loop {
         if host.publication_connections.as_ref().is_some_and(|owner| owner.is_stopped()) {
             break;
@@ -466,7 +520,7 @@ pub(super) async fn run(
                         // Every message (and so every write) is refused once the identity is
                         // expired or revoked; the socket then closes.
                         if !still_admitted(&host, session, &mut socket, Some(&envelope.id)).await { break; }
-                        let result = dispatch(&host, &principal, &mut state, envelope.request).await;
+                        let result = metered(&host, &principal, &mut state, envelope.request).await;
                         let failed_storage = matches!(result, Err(Error::NeedsRecovery | Error::Io(_)));
                         let value = result.unwrap_or_else(|e| wire::error(&e));
                         if !send(&mut socket, Some(&envelope.id), value).await || failed_storage { break; }

@@ -61,3 +61,4 @@ export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChi
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
+export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";

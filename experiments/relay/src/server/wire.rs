@@ -122,6 +122,31 @@ pub(super) enum Request {
         suggestion_id: String,
     },
 }
+impl Request {
+    /// Whether the request may append to the room log (and so is gated by a document-server
+    /// tenant byte quota). Only requests known to be read-only, or in-memory presence, say no;
+    /// every other (and every future) request counts as a write.
+    pub(super) fn grows_storage(&self) -> bool {
+        !matches!(
+            self,
+            Self::Authenticate { .. }
+                | Self::Sync
+                | Self::Presence { .. }
+                | Self::DocumentPresence { .. }
+                | Self::Clock { .. }
+                | Self::ReviewSync { .. }
+                | Self::ReviewClock { .. }
+                | Self::ReviewCursorProof { .. }
+                | Self::SuggestionSync { .. }
+                | Self::SuggestionRead { .. }
+                | Self::SuggestionPacket { .. }
+                | Self::SuggestionRevisionSync { .. }
+                | Self::SuggestionRevisionRead { .. }
+                | Self::SuggestionRevisionPacket { .. }
+                | Self::SuggestionRevisionSuccessor { .. }
+        )
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Envelope {
