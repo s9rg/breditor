@@ -186,5 +186,5 @@ API snapshot (`npm run check:api`), the Playwright browser matrices, the clean-c
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
 the readiness contracts. Run those locally as listed above. The manual
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
-runs them for a release candidate. `scripts/pr-readiness-ci.test.mjs` pins the
+runs them for a release candidate. Its weekly schedule runs only the browser matrices and the strict CSP stages. Check a saved run with `scripts/check-hosted-candidate-run.mjs` (see [V1 candidate checks](docs/V1_CANDIDATE_CHECKS.md#weekly-hosted-run)). `scripts/pr-readiness-ci.test.mjs` pins the
 coverage of both PR workflows, so narrowing either one fails `readiness-contracts`.

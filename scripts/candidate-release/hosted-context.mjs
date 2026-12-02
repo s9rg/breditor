@@ -43,7 +43,8 @@ export function readHostedRunnerContext(root){
  const workflow=`${value.repository}/${workflowFile}@`;
  assert.ok(value.workflow.startsWith(workflow)&&/^refs\/(?:heads|tags)\/[^\s]+$/.test(value.workflow.slice(workflow.length)),
   "Hosted runner context names a different workflow");
- assert.equal(value.event,"workflow_dispatch");
+ // Manual dispatches and the weekly schedule both run the pinned workflow on its own ref.
+ assert.ok(["workflow_dispatch","schedule"].includes(value.event),"Hosted runner context names an unsupported event");
  for(const field of ["runId","runAttempt"])assert.match(value[field],/^[1-9][0-9]{0,19}$/,`Invalid hosted ${field}`);
  return {context:value,sha256:context.sha256};
 }
@@ -60,6 +61,6 @@ export function verifyHostedContext(candidateRoot,directory,receipt,plan){
  assert.ok(receipt.environment?.node===pinnedNodeVersion(candidateRoot),"Hosted receipt Node version differs from the candidate workflow pin");
  const expectedBrowserSetup=plan.checks.some(check=>browserStages.has(check.id))?"success":"skipped";
  assert.equal(value.browsers,expectedBrowserSetup,"Hosted browser setup differs from the selected qualification");
- return {repository:value.repository,workflow:value.workflow,runId:value.runId,
+ return {repository:value.repository,workflow:value.workflow,event:value.event,runId:value.runId,
   runAttempt:value.runAttempt,contextSha256:sha256};
 }
