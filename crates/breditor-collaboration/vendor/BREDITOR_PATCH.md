@@ -6,8 +6,9 @@ The archive's VCS metadata identifies upstream commit
 `af130d97d8b110add13283fc5bfc81d97a9a609f`, path `crates/loro-internal`.
 The original crate archive has SHA-256
 `8d5806b65ee68c3ae7891959dd968898860dab74fbf6498b312de9b548dce5ec`,
-matching the former registry lock entry. A byte comparison of all 197 archive
-files found modifications only in `src/handler.rs` and `src/state.rs`.
+matching the former registry lock entry. At source promotion, a byte comparison
+of all 197 archive files found modifications only in `src/handler.rs` and
+`src/state.rs`.
 No registry-cache or default editor/Wasm source is modified. The optional
 canonical collaboration workspace, its legacy qualification manifest and the
 reference relay use this same retained path override. Source promotion moved
@@ -43,6 +44,11 @@ wire encoding or cursor transformation. Parent-before-child order remains the
 primary key. Opaque binary dictionary packing is still noncanonical.
 The private shared model, engine tag and journal family change explicitly so
 old experimental journals/frames cannot silently mix authoring contracts.
+
+The version-vector map uses `imbl` 7.0.2, as in newer versions of Loro. This
+update changes `Cargo.toml` and `src/version.rs` and keeps the existing hash
+builder and Postcard serialization. It removes `im` and its `sized-chunks`
+dependency from the locked collaboration and relay graphs.
 
 Regression coverage belongs to the first-party experiment tests and the native
 golden-vector/browser suite. The identical three direct ordering tests fail on
