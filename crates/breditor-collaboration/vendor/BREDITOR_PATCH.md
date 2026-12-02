@@ -17,8 +17,8 @@ the tracked internal-engine tree byte-for-byte; it did not rebase or modify the 
 The optional canonical crate also retains the public `loro` 1.16.2 facade from
 the same upstream commit, path `crates/loro`. Its original archive SHA-256 is
 `8e86dea63b66576db244cbc3a40bdb17517263c93f318e2fbe08aca3be1192cb`.
-The facade manifest uses relative paths for the retained `loro-internal` and
-`loro-delta` dependencies. The facade also exposes the existing Breditor-private
+The facade manifest uses relative paths for the retained `loro-common`,
+`loro-delta`, `loro-internal` and `loro-kv-store` dependencies. The facade also exposes the existing Breditor-private
 native-history staging function in `src/lib.rs` (introduced in `3585d02b`).
 The canonical crate and legacy research/relay graphs explicitly depend on the
 retained facade and engine paths because downstream applications ignore a
@@ -56,6 +56,27 @@ The manifest pins `heapless` to 0.9.4. The Rust sources, MIT license and
 remaining archive files match the registry archive. Both retained Loro
 manifests use a relative path so downstream Cargo graphs select the same
 patched dependency. The Wasm and relay notice builders include its license.
+
+The retained `serde_columnar` 0.3.14 manifest selects Postcard's `alloc`
+feature with default features disabled. The crate uses the allocating encoder
+and decoder, so this removes its unused `heapless-cas` dependency. Both the
+internal engine and `loro-common` select the retained encoder. The facade and
+internal engine use the retained `loro-common` and `loro-kv-store`, and the
+latter uses the same `loro-common`. These local dependencies keep the optional
+Postcard feature disabled for downstream builds as well.
+
+- `loro-common` 1.16.0, `crates/loro-common` at `30e786e8da6d37934804e55d471bd87b30b9244e`.
+  Archive SHA-256 `2146b353a56b0a743f8643725cb9f42dfe209665939b59db901ecea732a3ab29`.
+- `loro-kv-store` 1.16.0, `crates/kv-store` at `30e786e8da6d37934804e55d471bd87b30b9244e`.
+  Archive SHA-256 `841e206d3749fd14f23e64985be230dad2b2199da1d381c44c3dd0d2b9583fcc`.
+- `serde_columnar` 0.3.14, `columnar` at `06663cfc569c6c770b28688f015f8a87fc04e156`.
+  Archive SHA-256 `2a16e404f17b16d0273460350e29b02d76ba0d70f34afdc9a4fa034c97d6c6eb`.
+  `LICENSE` comes from the [upstream revision](https://github.com/loro-dev/columnar/blob/06663cfc569c6c770b28688f015f8a87fc04e156/LICENSE).
+  License SHA-256 `a9af0e3a3ded007f9914a1125b736ec526d469105c6577e367e2a9ca4de39d6b`.
+
+The original archive files in these three crates match the registry bytes
+except for their dependency manifests. The Wasm and relay notice builders
+inventory all six retained crates.
 
 Regression coverage belongs to the first-party experiment tests and the native
 golden-vector/browser suite. The identical three direct ordering tests fail on

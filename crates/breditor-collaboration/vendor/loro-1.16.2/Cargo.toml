@@ -170,6 +170,7 @@ version = "^0.10.7"
 
 [dependencies.loro-common]
 version = "1.16.0"
+path = "../loro-common-1.16.0"
 features = ["serde_json"]
 
 [dependencies.loro-internal]
@@ -178,6 +179,7 @@ path = "../loro-internal-1.16.2"
 
 [dependencies.loro-kv-store]
 version = "1.16.0"
+path = "../loro-kv-store-1.16.0"
 
 [dependencies.rustc-hash]
 version = "2.1.1"

@@ -6,7 +6,7 @@ import {existsSync,mkdirSync,readFileSync,realpathSync,writeFileSync} from "node
 import {homedir} from "node:os";
 import {join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {pinnedRustNotices,renderRuntimeNotices,repository,runtimeNoticeFiles} from "./build-runtime-notices.mjs";
+import {pinnedRustNotices,renderRuntimeNotices,repository,runtimeNoticeFiles,vendoredCollaborationPaths} from "./build-runtime-notices.mjs";
 import {candidateDependencyInventory} from "./candidate-dependencies/inventory.mjs";
 
 const packageName="breditor-collab-relay";
@@ -59,11 +59,7 @@ export function buildRelayNotices(environment=process.env){
    "breditor-collab-feasibility":resolve(repository,"experiments/collaboration"),
    "breditor-core":resolve(repository,"crates/breditor-core"),
   },
-  vendoredPaths:{
-   loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),
-   "loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2"),
-   "loro-delta":resolve(repository,"crates/breditor-collaboration/vendor/loro-delta-1.13.0"),
-  },
+  vendoredPaths:vendoredCollaborationPaths,
   upstreamNotices:upstream.entries,
  });
  const messages=run(cargo,["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected])

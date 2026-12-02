@@ -246,6 +246,7 @@ version = "0.2.5"
 
 [dependencies.loro-common]
 version = "1.16.0"
+path = "../loro-common-1.16.0"
 
 [dependencies.loro-delta]
 version = "1.13.0"
@@ -254,6 +255,7 @@ path = "../loro-delta-1.13.0"
 
 [dependencies.loro-kv-store]
 version = "1.16.0"
+path = "../loro-kv-store-1.16.0"
 
 [dependencies.md5]
 version = "0.7.0"
@@ -302,6 +304,7 @@ version = "1"
 
 [dependencies.serde_columnar]
 version = "0.3.14"
+path = "../serde_columnar-0.3.14"
 default-features = false
 
 [dependencies.serde_json]

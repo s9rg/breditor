@@ -12,7 +12,14 @@ crate-type = ["rlib", "cdylib"]
 
 [workspace]
 resolver = "3"
-exclude = ["vendor/loro-internal-1.16.2", "vendor/loro-1.16.2", "vendor/loro-delta-1.13.0"]
+exclude = [
+    "vendor/loro-internal-1.16.2",
+    "vendor/loro-1.16.2",
+    "vendor/loro-delta-1.13.0",
+    "vendor/loro-common-1.16.0",
+    "vendor/loro-kv-store-1.16.0",
+    "vendor/serde_columnar-0.3.14",
+]
 
 [features]
 default = []
