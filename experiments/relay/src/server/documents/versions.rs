@@ -296,6 +296,10 @@ pub(super) async fn restore(
         let record = record.outcome("rejected", Some("injection_disabled"));
         return audited(&server, record, code(StatusCode::NOT_FOUND, "injection_disabled")).await;
     };
+    if let Err(refusal) = server.inner.quotas.admit_write(&name) {
+        let record = record.outcome("rejected", Some("quota_exceeded"));
+        return audited(&server, record, refusal.response()).await;
+    }
     let base = match server.read_body(request).await.map(|body| {
         serde_json::from_slice::<RestoreRequest>(&body)
             .ok()
@@ -349,6 +353,7 @@ pub(super) async fn restore(
         // Already durable, with its `started` record. A failed terminal record does not turn a
         // durable edit into an error; the room revision is the truth.
         Step::Restored(receipt, revision) => {
+            server.inner.quotas.refresh_log(&name);
             return reply(
                 StatusCode::OK,
                 &json!({"kind":"restored","room":name,"version":id,

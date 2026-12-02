@@ -180,6 +180,29 @@ pub(super) struct Host {
     /// Document-server identity adapter mode only: sockets and assets authenticate through it
     /// and live sockets are rechecked for expiry and revocation. `None` keeps static accounts.
     identity: Option<Arc<identity::IdentityGate>>,
+    /// Document-server tenant quotas for this room's sockets, socket edits and asset uploads.
+    /// `None` (every other router) enforces none.
+    quota: Option<Arc<dyn RoomQuota>>,
+}
+/// Per-room view of the document server's tenant quotas. Refusals are wire error values
+/// (`{"kind":"error","code":"quota_exceeded"|"rate_limited","quota":…}`).
+// The HTTP refusals are already-rendered responses, like the document handlers'.
+#[allow(clippy::result_large_err)]
+pub(super) trait RoomQuota: Send + Sync {
+    /// Admit one authenticated socket for `principal` (request rate, then connection count);
+    /// dropping the returned slot releases it.
+    fn open_socket(
+        &self,
+        principal: &str,
+    ) -> std::result::Result<Box<dyn Send + Sync>, serde_json::Value>;
+    /// Refuse a storage-growing write once the room owner's tenant is at its byte quota.
+    fn admit_write(&self) -> std::result::Result<(), serde_json::Value>;
+    /// One token from `principal`'s tenant request bucket (`429 rate_limited` otherwise).
+    fn admit_request(&self, principal: &str) -> std::result::Result<(), Response>;
+    /// [`RoomQuota::admit_write`] rendered for HTTP (`403 quota_exceeded`).
+    fn admit_upload(&self) -> std::result::Result<(), Response>;
+    /// Re-measure the room log after a durable socket edit.
+    fn log_written(&self);
 }
 impl Host {
     pub async fn transaction<T: Send + 'static>(
@@ -351,6 +374,7 @@ fn create_shared_host(
         deployment: deployment_fence::HostDeployment::unfenced(),
         relay_segment_custody: None,
         identity: None,
+        quota: None,
     }
 }
 fn routes(host: Host) -> Router {
