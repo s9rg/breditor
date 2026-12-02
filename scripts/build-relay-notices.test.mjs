@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {linuxRelayLinkage,relayNoticePaths,selectRelayExecutable} from "./build-relay-notices.mjs";
-import {assertSameRelayCargoGraph} from "./relay-build-workspace.mjs";
+import {assertSameStandaloneCargoGraph} from "./standalone-cargo-workspace.mjs";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 
 test("the relay inventory binds only to the server executable Cargo reported",()=>{
@@ -66,14 +66,17 @@ test("relay workspace comparison accepts relocation and rejects feature or edge 
   const fixture=(root,features=["server"],kind=null)=>{
    const relay=`path+${pathToFileURL(join(root,"experiments/relay")).href}#0.1.0`;
    const core=`path+${pathToFileURL(join(root,"crates/breditor-core")).href}#0.3.0-alpha.22`;
-   return {packages:[{id:relay},{id:core}],resolve:{root:relay,nodes:[
+   return {workspace_members:[relay],packages:[{id:relay},{id:core}],resolve:{root:relay,nodes:[
     {id:relay,features,deps:[{name:"breditor_core",pkg:core,dep_kinds:[{kind,target:null}]}]},
     {id:core,features:[],deps:[]},
    ]}};
   };
-  assertSameRelayCargoGraph(fixture(original),original,fixture(staged),staged);
+  assertSameStandaloneCargoGraph(fixture(original),original,fixture(staged),staged);
+  const extraMember=fixture(staged);
+  extraMember.workspace_members.push(extraMember.packages[1].id);
+  assert.throws(()=>assertSameStandaloneCargoGraph(fixture(original),original,extraMember,staged),/added packages as members/);
   for(const changed of [fixture(staged,["server","added"]),fixture(staged,["server"],"build")]){
-   assert.throws(()=>assertSameRelayCargoGraph(fixture(original),original,changed,staged),/Staged relay Cargo graph differs/);
+   assert.throws(()=>assertSameStandaloneCargoGraph(fixture(original),original,changed,staged),/Staged Cargo graph differs/);
   }
  }finally{rmSync(directory,{recursive:true,force:true});}
 });

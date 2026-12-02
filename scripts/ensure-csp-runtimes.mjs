@@ -24,7 +24,7 @@ const runtimeBuildSupport=Object.freeze(["scripts/build-runtime-notices.mjs","sc
 /** Outputs and the inputs whose change makes them stale, per runtime build script. */
 export const cspRuntimes=Object.freeze([
  Object.freeze({script:"scripts/build-rich-runtime.mjs",outputs:Object.freeze(["packages/breditor-experimental-rich-content/dist/breditor_wasm.js","packages/breditor-experimental-rich-content/dist/breditor_wasm_bg.wasm"]),inputs:Object.freeze([...runtimeToolchain,"Cargo.lock","crates/breditor-core","crates/breditor-wasm","scripts/build-rich-runtime.mjs",...runtimeBuildSupport])}),
- Object.freeze({script:"scripts/build-collaboration-runtime.mjs",outputs:Object.freeze(["packages/breditor-collaboration/dist/runtime/breditor_shared.js","packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm"]),inputs:Object.freeze([...runtimeToolchain,"crates/breditor-collaboration","crates/breditor-core","scripts/build-collaboration-runtime.mjs","scripts/check-collaboration-runtime-surface.mjs",...runtimeBuildSupport])}),
+ Object.freeze({script:"scripts/build-collaboration-runtime.mjs",outputs:Object.freeze(["packages/breditor-collaboration/dist/runtime/breditor_shared.js","packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm"]),inputs:Object.freeze([...runtimeToolchain,"crates/breditor-collaboration","crates/breditor-core","scripts/build-collaboration-runtime.mjs","scripts/compile-collaboration-wasm.mjs","scripts/standalone-cargo-workspace.mjs","scripts/check-collaboration-runtime-surface.mjs",...runtimeBuildSupport])}),
 ]);
 
 /**

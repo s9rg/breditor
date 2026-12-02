@@ -9,9 +9,11 @@ import {fileURLToPath} from "node:url";
 import {pinnedRustNotices,renderRuntimeNotices,repository,runtimeNoticeFiles,vendoredCollaborationPaths} from "./build-runtime-notices.mjs";
 import {candidateDependencyInventory} from "./candidate-dependencies/inventory.mjs";
 import {assertNoArtifactHostPathLeaks,candidateRuntimePaths} from "./candidate-runtime-paths.mjs";
-import {assertSameRelayCargoGraph,relayManifestPath,stageRelayWorkspace} from "./relay-build-workspace.mjs";
+import {assertSameStandaloneCargoGraph,stageStandaloneCargoWorkspace} from "./standalone-cargo-workspace.mjs";
 
 const packageName="breditor-collab-relay";
+const relayManifestPath="experiments/relay/Cargo.toml";
+const relayWorkspace={manifestPath:relayManifestPath,sources:["crates/breditor-collaboration","experiments/collaboration","experiments/relay"]};
 export const relayNoticePaths=runtimeNoticeFiles.map(name=>`target/relay-native-notices/${name}`);
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 
@@ -69,11 +71,11 @@ export function buildRelayNotices(environment=process.env){
  mkdirSync(buildRoot,{recursive:true});
  const staging=mkdtempSync(join(buildRoot,"relay-release-source-"));
  try{
-  const workspaceManifests=stageRelayWorkspace(repository,staging,metadata).map(path=>({
+  const workspaceManifests=stageStandaloneCargoWorkspace(repository,staging,metadata,relayWorkspace).map(path=>({
    path,sha256:sha256(readFileSync(join(staging,path))),
   }));
   const stagedMetadata=JSON.parse(run(cargo,["metadata","--format-version","1","--filter-platform",host,...selected],{},staging));
-  assertSameRelayCargoGraph(metadata,repository,stagedMetadata,staging);
+  assertSameStandaloneCargoGraph(metadata,repository,stagedMetadata,staging);
   const paths=candidateRuntimePaths(staging,target,{...environment,...cargoHome});
   const build=["build","--release","--target",host,"--bin",packageName,"--message-format=json",...selected];
   const buildEnvironment={...paths.environment,CARGO_INCREMENTAL:"0"};
