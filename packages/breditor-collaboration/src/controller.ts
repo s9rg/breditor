@@ -132,7 +132,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("sharedStatusReadOnly",{revision:this.#model.view.revision});
   this.#unsubscribe=options.core.subscribe(event=>{const policy=event.view.readOnlyRevision!==this.#model.view.readOnlyRevision||event.view.readOnly!==this.#model.view.readOnly;if(policy){const composition=this.#composition;this.#composition=undefined;this.#cancelQueue(Error("Editing policy cancelled queued search work"));composition?.release();this.#refresh(false);}else if(!this.#busy&&!this.#composition)this.#refresh(false);try{void Promise.resolve(options.onChange?.(event)).catch(error=>this.#report(error));}catch(error){this.#report(error);}});
   const signal=this.#abort.signal;
-  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal});
+  this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal});
   this.surface.addEventListener("input",()=>{if(!this.#composition)this.#refresh(false,true);},{signal});
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}

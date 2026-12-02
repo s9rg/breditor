@@ -1,14 +1,17 @@
 // Synthetic IME composition sequences against the installed local and shared editors, in Chromium,
-// Firefox and WebKit. Each sequence follows what browsers emit for a real input method:
-// compositionstart, then per candidate compositionupdate + beforeinput/input (insertCompositionText)
-// with the DOM text changed in between, then compositionend. Physical input methods stay untested.
+// Firefox and WebKit. Sequences are modelled on browser event orderings: compositionstart, then per
+// candidate compositionupdate + beforeinput/input (insertCompositionText) with the DOM text changed in
+// between, then the commit in one of three orderings (`order`): Chromium's (input, then
+// compositionend), Firefox's (compositionend before the final non-composing input) and WebKit's
+// (deleteCompositionText then insertFromComposition before compositionend). Synthetic events are
+// not a physical input method; those stay untested.
 import {expect,test} from "@playwright/test";
 
 // Drive one composition inside a text block. `before`/`after` are the block text around the
 // composition; `selected` is text the first candidate replaces (a composition over a selection).
-// `cancel` ends with the original text and empty data (Escape); `tail` adds the duplicate
-// insertFromComposition beforeinput/input pair WebKit sends after compositionend.
-async function compose(page,{surface,block,before,selected="",after="",steps,commit,cancel=false,tail=false,during}){
+// `cancel` ends with the original text and empty data (Escape); `tail` adds a stray
+// insertFromComposition beforeinput/input pair after compositionend, as a regression guard.
+async function compose(page,{surface,block,before,selected="",after="",steps,commit,cancel=false,tail=false,order="chromium",during}){
  return page.evaluate(async({surface,block,before,selected,after,steps,commit,cancel,tail})=>{
   const root=eval(surface),target=root.querySelector(`[data-rich-text="${block}"]`);
   if(target.textContent!==before+selected+after)throw Error(`Unexpected block text ${JSON.stringify(target.textContent)}`);
@@ -25,7 +28,7 @@ async function compose(page,{surface,block,before,selected="",after="",steps,com
   return {started:true};
  },{surface,block,before,selected,after,steps,commit,cancel,tail}).then(async()=>{
   if(during)await during();
-  return page.evaluate(({surface,block,before,selected,after,commit,cancel,tail})=>{
+  return page.evaluate(({surface,block,before,selected,after,commit,cancel,tail,order})=>{
    const root=eval(surface),target=root.querySelector(`[data-rich-text="${block}"]`);
    const fire=(type,init)=>root.dispatchEvent(type.startsWith("composition")?new CompositionEvent(type,{bubbles:true,...init}):
     new InputEvent(type,{bubbles:true,composed:true,...init}));
@@ -33,6 +36,20 @@ async function compose(page,{surface,block,before,selected="",after="",steps,com
     target.textContent=before+selected+after;
     fire("compositionupdate",{data:""});
     fire("compositionend",{data:""});
+   }else if(order==="firefox"){
+    fire("compositionupdate",{data:commit});
+    fire("beforeinput",{inputType:"insertCompositionText",data:commit,cancelable:false,isComposing:true});
+    target.textContent=before+commit+after;
+    fire("compositionend",{data:commit});
+    fire("input",{inputType:"insertCompositionText",data:commit,isComposing:false});
+   }else if(order==="webkit"){
+    fire("beforeinput",{inputType:"deleteCompositionText",cancelable:false,isComposing:true});
+    target.textContent=before+after;
+    fire("input",{inputType:"deleteCompositionText",isComposing:true});
+    fire("beforeinput",{inputType:"insertFromComposition",data:commit,cancelable:false,isComposing:true});
+    target.textContent=before+commit+after;
+    fire("input",{inputType:"insertFromComposition",data:commit,isComposing:true});
+    fire("compositionend",{data:commit});
    }else{
     fire("compositionupdate",{data:commit});
     fire("beforeinput",{inputType:"insertCompositionText",data:commit,cancelable:false,isComposing:true});
@@ -44,7 +61,7 @@ async function compose(page,{surface,block,before,selected="",after="",steps,com
      fire("input",{inputType:"insertFromComposition",data:commit});
     }
    }
-  },{surface,block,before,selected,after,commit,cancel,tail});
+  },{surface,block,before,selected,after,commit,cancel,tail,order});
  });
 }
 
@@ -92,6 +109,19 @@ test.describe("local editor",()=>{
   });
  }
 
+ for(const order of ["firefox","webkit"]){
+  test(`a ${order}-ordered commit (Japanese) commits once as one Undo step`,async({page})=>{
+   const start=await view(page);
+   await compose(page,{surface,block:"ime",before:"Hello world",steps:["に","にほ","にほん"],commit:"日本",order});
+   await expect.poll(async()=>blockText((await view(page)).json,"ime")).toBe("Hello world日本");
+   const done=await view(page);
+   expect(done.undo).toBe(start.undo+1);
+   expect(done.errors).toEqual([]);
+   await page.evaluate(()=>window.ime.editor.execute({kind:"undo"}));
+   expect((await view(page)).json).toBe(start.json);
+  });
+ }
+
  test("a cancelled composition leaves the document and history unchanged",async({page})=>{
   const start=await view(page);
   await compose(page,{surface,block:"ime",before:"Hello world",steps:["に","にほ"],commit:"",cancel:true});
@@ -111,7 +141,8 @@ test.describe("local editor",()=>{
   expect((await view(page)).undo).toBe(start.undo+1);
  });
 
- test("the duplicate insertFromComposition after compositionend does not insert twice",async({page})=>{
+ // Regression guard: a stray insertFromComposition after compositionend must not add text again.
+ test("a stray insertFromComposition after compositionend does not insert twice",async({page})=>{
   await compose(page,{surface,block:"ime",before:"Hello world",steps:["に","にほん"],commit:"日本",tail:true});
   await expect.poll(async()=>blockText((await view(page)).json,"ime")).toBe("Hello world日本");
   await page.waitForTimeout(100);
@@ -158,8 +189,15 @@ test.describe("shared editor",()=>{
     // composition ends, so it is not awaited here; it must apply after compositionend.
     const {a,b}=window.sharedSdk;
     b.dispatch({commands:[{kind:"insert_text",data:{block:"intro",offset:11,text:"!"}}]});
-    window.__peerFrame=a.receiveFrame(b.updateFrame());
+    window.__peerSettled=false;
+    window.__peerFrame=a.receiveFrame(b.updateFrame()).then(()=>{window.__peerSettled=true;});
+    await new Promise(resolve=>setTimeout(resolve,50));
+    window.__heldWhileComposing={settled:window.__peerSettled,intro:a.documentJson()};
    })});
+  // While composing, the peer frame was neither settled nor applied to the composing replica.
+  const held=await page.evaluate(()=>window.__heldWhileComposing);
+  expect(held.settled).toBe(false);
+  expect(blockText(held.intro,"intro")).toBe("SDK heading");
   await page.evaluate(()=>window.__peerFrame);
   await expect.poll(async()=>blockText((await replicas(page)).a,"first-head")).toBe("First idea日本");
   await page.evaluate(()=>window.sharedSdk.sync());

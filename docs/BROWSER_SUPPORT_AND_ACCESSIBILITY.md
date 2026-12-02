@@ -590,23 +590,30 @@ WCAG conformance claim.
 ## Synthetic IME composition and emulated mobile layout
 
 `experiments/editor-browser/ime-composition.spec.mjs` drives the installed
-local and shared editors with the event sequences real input methods emit, in
-Chromium, Firefox and WebKit. Each sequence is `compositionstart`, then per
-candidate `compositionupdate` plus `beforeinput`/`input` with
-`insertCompositionText` and the DOM text changed between them, then
-`compositionend`. It covers:
+local and shared editors in Chromium, Firefox and WebKit with synthetic event
+sequences modelled on browser orderings. Each sequence is `compositionstart`,
+then per candidate `compositionupdate` plus `beforeinput`/`input` with
+`insertCompositionText` and the DOM text changed between them, then a commit
+in one of three orderings:
+
+- **Chromium:** the final `input`, then `compositionend`.
+- **Firefox:** `compositionend` before the final non-composing `input`.
+- **WebKit:** `deleteCompositionText`, then `insertFromComposition`, both
+  before `compositionend`.
+
+It covers:
 
 - Japanese kana-to-kanji conversion, Chinese pinyin candidates and Korean
   Hangul assembly, each committing once as one Undo step;
 - a cancelled (Escape) composition that leaves the document and history
   unchanged;
 - a composition over a selection;
-- WebKit's duplicate `insertFromComposition` after `compositionend`, which does
-  not insert twice;
+- a stray `insertFromComposition` after `compositionend`, a regression guard
+  that must not insert twice;
 - consecutive compositions, which stay separate Undo steps;
-- for the shared editor, a composition reaching the peer once, a peer frame
-  that arrives mid-composition being held and then applied, and a cancelled
-  composition publishing nothing.
+- for the shared editor, a composition reaching the peer once; a peer frame
+  that arrives mid-composition, asserted unsettled and unapplied while
+  composing and applied after; and a cancelled composition publishing nothing.
 
 `experiments/editor-browser/mobile-layout.spec.mjs` emulates touch with a
 coarse pointer in all three engines. It checks:
@@ -617,7 +624,9 @@ coarse pointer in all three engines. It checks:
   past the viewport. Visibility uses `checkVisibility()`, because a closed
   `<details>` keeps layout boxes in some engines.
 - **On-screen keyboard:** when the viewport shrinks for a keyboard, the caret
-  stays visible after typing.
+  stays visible after typing, including at the end of a paragraph taller than
+  the viewport. The test shrinks the layout viewport. WebKit already kept the
+  caret visible without the fix; Chromium and Firefox needed it.
 
 Fixes from these checks:
 
@@ -625,10 +634,12 @@ Fixes from these checks:
   24 px, or 44 px under a coarse pointer.
 - An open disclosure takes its own toolbar row. Selects are bounded by the
   viewport, and inline-control inputs use `box-sizing: border-box`.
-- After local input the editor scrolls the caret into view when it is outside
-  the visual viewport. Because the editor renders input itself, the browser's
-  own scroll-to-caret never ran, and a software keyboard could cover the
-  caret. A visible caret never moves the page, and remote edits never scroll.
+- After local input the editor scrolls the page by the caret's own offset
+  when the caret is outside the visual viewport. This also works inside a
+  focused image caption and within blocks taller than the viewport. Because
+  the editor renders input itself, the browser's own scroll-to-caret never
+  ran, and a software keyboard could cover the caret. A visible caret never
+  moves the page, and remote edits never scroll.
 
 Physical input methods, screen readers and real devices remain untested.
 

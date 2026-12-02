@@ -82,4 +82,27 @@ test.describe("on-screen keyboard",()=>{
   expect(caret.bottom).toBeLessThanOrEqual(caret.viewBottom+1);
   expect(await page.evaluate(()=>window.mobile.editor.view().documentJson.includes("Keyboard"))).toBe(true);
  });
+ test("the caret stays visible at the end of a paragraph taller than the shrunken viewport",async({page})=>{
+  await open(page,"/");
+  const text="A long paragraph keeps going on a narrow phone screen. ".repeat(60).trimEnd();
+  await page.evaluate(async text=>{
+   const {sdk}=window,content=JSON.parse(sdk.editor.view().documentJson);
+   sdk.dispose();
+   content.root.children.push({kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"tall"},
+    children:[{kind:"text",text,formats:[]}]});
+   const editor=await sdk.openLocalEditor({host:document.querySelector("#editor"),initial:{kind:"document",documentJson:JSON.stringify(content)}});
+   window.mobile={editor};
+   editor.focus();
+   editor.execute({kind:"setSelection",selection:sdk.range("tall",text.length)});
+  },text);
+  await page.setViewportSize({width:390,height:420});
+  await page.keyboard.type("End");
+  const caret=await page.evaluate(()=>{
+   const range=getSelection().getRangeAt(0),rect=range.getClientRects()[0]??range.getBoundingClientRect();
+   const view=visualViewport??{offsetTop:0,height:innerHeight};
+   return {top:rect.top,bottom:rect.bottom,viewTop:view.offsetTop,viewBottom:view.offsetTop+view.height};
+  });
+  expect(caret.top).toBeGreaterThanOrEqual(caret.viewTop-1);
+  expect(caret.bottom).toBeLessThanOrEqual(caret.viewBottom+1);
+ });
 });
