@@ -3,7 +3,7 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
-import {cspChecks,parseArguments,readArtifactList,strictCspFromLog} from "./check-hosted-candidate-run.mjs";
+import {cspChecks,parseArguments,readArtifactList,safeArchiveMembers,strictCspFromLog} from "./check-hosted-candidate-run.mjs";
 
 // Shape of a real hosted default-package-release-matrix log (run 46741762618: 26 gates).
 const gates=["gate-tests",...Array.from({length:17},(_,i)=>`gate-${i+2}`),...cspChecks,"framework-examples-build","browser-matrix","demo-matrix","csp-tail"];
@@ -53,5 +53,20 @@ test("a saved artifacts.json resolves every input beside the list and rejects mi
   assert.throws(()=>readArtifactList(list),/missing manifest/);
   writeFileSync(list,"[]");
   assert.throws(()=>readArtifactList(list),/lists no hosted candidate archives/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("archive members must stay inside the extraction directory",()=>{
+ assert.deepEqual(safeArchiveMembers(["runner-context.tsv","run-abc/result.json"]),["runner-context.tsv","run-abc/result.json"]);
+ for(const name of ["/etc/passwd","../escape","run-abc/../../x","C:/x","a\\b"])assert.throws(()=>safeArchiveMembers([name]),/Unsafe archive member/);
+});
+
+test("a saved list may bind each archive to its attempt's jobs record",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-hosted-check-"));
+ try{
+  const list=join(root,"artifacts.json");
+  writeFileSync(list,JSON.stringify([{artifactMetadata:"a.json",runMetadata:"run-attempt-1.json",jobsMetadata:"run-attempt-1-jobs.json",
+   archive:"a.zip",manifest:"x/run-a/result.json"}]));
+  assert.equal(readArtifactList(list)[0].jobsMetadata,join(root,"run-attempt-1-jobs.json"));
  }finally{rmSync(root,{recursive:true,force:true});}
 });

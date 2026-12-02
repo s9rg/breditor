@@ -18,7 +18,7 @@ import {existsSync,mkdirSync,readdirSync,readFileSync,realpathSync,writeFileSync
 import {dirname,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {repository as candidateRoot} from "./candidate-release/plan.mjs";
-import {githubRepositoryName} from "./candidate-release/github-artifact.mjs";
+import {githubRepositoryName,verifiedGitHubArchive} from "./candidate-release/github-artifact.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
 import {validateDefaultBrowserReport} from "./candidate-release/default-browser-report.mjs";
 import {verifyHostedCandidateCoverage} from "./check-hosted-candidate-coverage.mjs";
@@ -80,28 +80,50 @@ export function parseArguments(args){
 
 const gh=(args,options={})=>execFileSync("gh",args,{cwd:candidateRoot,maxBuffer:1024*1024*1024,...options});
 
-/** Save one run's API records, candidate ZIPs and extractions; return its artifacts.json path. */
-export function saveHostedRun(repository,runId){
+/** Archive members must be plain relative paths, so extraction stays inside its directory. */
+export function safeArchiveMembers(names){
+ for(const name of names){
+  assert.ok(name&&!name.startsWith("/")&&!/^[a-z]:/iu.test(name)&&!name.includes("\\")&&!name.split("/").includes(".."),
+   `Unsafe archive member: ${name}`);
+ }
+ return names;
+}
+
+/**
+ * Save one run's API records, candidate ZIPs and extractions; return its artifacts.json path.
+ * Each artifact is bound to the attempt that produced it (its name suffix) and to that attempt's
+ * jobs record, so a passing matrix job keeps its evidence when a sibling fails or is re-run.
+ */
+export async function saveHostedRun(repository,runId){
  const directory=resolve(candidateRoot,"target/hosted-candidate-runs",runId);
  assert.ok(!existsSync(directory),`${relative(candidateRoot,directory)} already exists; pass its artifacts.json instead`);
  mkdirSync(directory,{recursive:true});
  const api=path=>JSON.parse(gh(["api",`repos/${repository}/${path}`],{encoding:"utf8"}));
- const run=api(`actions/runs/${runId}`);
- writeFileSync(join(directory,"run-attempt.json"),JSON.stringify(api(`actions/runs/${runId}/attempts/${run.run_attempt}`),null,2)+"\n");
- const listed=api(`actions/runs/${runId}/artifacts?per_page=100`).artifacts
-  .filter(artifact=>artifact.name.startsWith("candidate-")&&!artifact.name.startsWith("candidate-browser-failures-")
-   &&artifact.name.endsWith(`-${run.run_attempt}`));
- assert.ok(listed.length>0,`Run ${runId} attempt ${run.run_attempt} has no candidate artifact`);
- const inputs=[];
- for(const {id} of listed){
-  writeFileSync(join(directory,`artifact-${id}.json`),JSON.stringify(api(`actions/artifacts/${id}`),null,2)+"\n");
-  writeFileSync(join(directory,`artifact-${id}.zip`),gh(["api",`repos/${repository}/actions/artifacts/${id}/zip`]));
+ const save=(name,value)=>writeFileSync(join(directory,name),JSON.stringify(value,null,2)+"\n");
+ const listing=api(`actions/runs/${runId}/artifacts?per_page=100`);
+ assert.ok(listing.total_count<=listing.artifacts.length,`Run ${runId} has more artifacts than one listing page`);
+ const candidates=listing.artifacts.map(artifact=>({artifact,attempt:/^candidate-(?!browser-failures-).*-([1-9][0-9]*)$/u.exec(artifact.name)?.[1]}))
+  .filter(({attempt})=>attempt!==undefined);
+ assert.ok(candidates.length>0,`Run ${runId} has no candidate artifact`);
+ const inputs=[],attempts=new Set();
+ for(const {artifact:{id},attempt} of candidates){
+  if(!attempts.has(attempt)){
+   attempts.add(attempt);
+   save(`run-attempt-${attempt}.json`,api(`actions/runs/${runId}/attempts/${attempt}`));
+   save(`run-attempt-${attempt}-jobs.json`,api(`actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`));
+  }
+  const metadata=api(`actions/artifacts/${id}`),archive=join(directory,`artifact-${id}.zip`);
+  save(`artifact-${id}.json`,metadata);
+  writeFileSync(archive,gh(["api",`repos/${repository}/actions/artifacts/${id}/zip`]));
+  // Check size and digest against the API record and the member list before extracting.
+  await verifiedGitHubArchive(archive,metadata);
+  safeArchiveMembers(execFileSync("unzip",["-Z1",archive],{encoding:"utf8",maxBuffer:1024*1024}).split("\n").filter(Boolean));
   const extracted=join(directory,`extracted-${id}`);
-  execFileSync("unzip",["-q",join(directory,`artifact-${id}.zip`),"-d",extracted]);
+  execFileSync("unzip",["-q",archive,"-d",extracted]);
   const runs=readdirSync(extracted).filter(name=>/^run-[a-z0-9]+$/iu.test(name)&&existsSync(join(extracted,name,"result.json")));
   assert.equal(runs.length,1,`Artifact ${id} must hold exactly one run-*/result.json`);
-  inputs.push({artifactMetadata:`artifact-${id}.json`,runMetadata:"run-attempt.json",archive:`artifact-${id}.zip`,
-   manifest:`extracted-${id}/${runs[0]}/result.json`});
+  inputs.push({artifactMetadata:`artifact-${id}.json`,runMetadata:`run-attempt-${attempt}.json`,
+   jobsMetadata:`run-attempt-${attempt}-jobs.json`,archive:`artifact-${id}.zip`,manifest:`extracted-${id}/${runs[0]}/result.json`});
  }
  const list=join(directory,"artifacts.json");
  writeFileSync(list,JSON.stringify(inputs,null,2)+"\n");
@@ -113,10 +135,13 @@ export function readArtifactList(path){
  const file=resolve(path),directory=dirname(file);
  const inputs=JSON.parse(readFileSync(file,"utf8"));
  assert.ok(Array.isArray(inputs)&&inputs.length,`${path} lists no hosted candidate archives`);
- return inputs.map(item=>Object.fromEntries(["artifactMetadata","runMetadata","archive","manifest"].map(field=>{
-  assert.ok(typeof item?.[field]==="string"&&item[field],`${path} is missing ${field}`);
-  return [field,resolve(directory,item[field])];
- })));
+ return inputs.map(item=>{
+  const fields=["artifactMetadata","runMetadata","archive","manifest",...(item?.jobsMetadata===undefined?[]:["jobsMetadata"])];
+  return Object.fromEntries(fields.map(field=>{
+   assert.ok(typeof item?.[field]==="string"&&item[field],`${path} is missing ${field}`);
+   return [field,resolve(directory,item[field])];
+  }));
+ });
 }
 
 async function main(){
@@ -127,7 +152,8 @@ async function main(){
  }
  try{
   const {requireComplete,requireCsp,repository,operands}=parseArguments(args);
-  const lists=operands.map(operand=>operand.endsWith(".json")?operand:saveHostedRun(repository,operand));
+  const lists=[];
+  for(const operand of operands)lists.push(operand.endsWith(".json")?operand:await saveHostedRun(repository,operand));
   const inputs=lists.flatMap(readArtifactList);
   const coverage=await verifyHostedCandidateCoverage(candidateRoot,repository,inputs);
   const csp=strictCspEvidence(inputs.map(input=>input.manifest));

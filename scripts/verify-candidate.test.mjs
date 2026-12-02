@@ -109,6 +109,26 @@ test("candidate coverage requires one clean source, complete selected stages and
   saveEvidence(artifactMetadata,artifact);
   saveEvidence(runMetadata,githubRun);
   assert.deepEqual((await verify()).githubArtifact,{id:artifact.id,name:artifact.name,digest:artifact.digest});
+  // One failing sibling job (weekly matrix) fails the run; this profile's own successful job still counts.
+  const jobsMetadata=join(artifactRoot,"run-attempt-jobs.json");
+  const job={id:9,name:`qualify (${runner.profile})`,run_id:123,run_attempt:2,head_sha:runner.revision,status:"completed",conclusion:"success"};
+  const sibling={...job,id:10,name:"qualify (rich-browser-matrix)",conclusion:"failure"};
+  saveEvidence(runMetadata,{...githubRun,conclusion:"failure"});
+  saveEvidence(jobsMetadata,{total_count:2,jobs:[job,sibling]});
+  await assert.rejects(verify(),/did not succeed/);
+  assert.equal((await verify({jobsMetadata})).githubArtifact.id,artifact.id);
+  for(const [jobs,message] of [
+   [{total_count:2,jobs:[{...job,conclusion:"failure"},sibling]},/did not succeed/],
+   [{total_count:2,jobs:[{...job,run_attempt:1},sibling]},/different run attempt/],
+   [{total_count:3,jobs:[job,sibling]},/complete GitHub jobs record/],
+   [{total_count:1,jobs:[sibling]},/no single qualify job/],
+  ]){
+   saveEvidence(jobsMetadata,jobs);
+   await assert.rejects(verify({jobsMetadata}),message);
+  }
+  saveEvidence(runMetadata,{...githubRun,event:"schedule"});
+  await assert.rejects(verify(),/event differs from the GitHub run/);
+  saveEvidence(runMetadata,githubRun);
   const authenticated={artifactMetadata,runMetadata,archive,manifest:run.manifest};
   const cumulative=await verifyHostedCandidateCoverage(root,runner.repository,[authenticated]);
   assert.equal(cumulative.coveredStages,selected.checks.length);
