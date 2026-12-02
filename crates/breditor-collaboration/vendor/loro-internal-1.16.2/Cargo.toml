@@ -230,7 +230,8 @@ version = "^0.10.7"
 version = "0.2.15"
 
 [dependencies.im]
-version = "15.1.0"
+package = "imbl"
+version = "=7.0.2"
 features = ["serde"]
 
 [dependencies.itertools]
@@ -245,13 +246,16 @@ version = "0.2.5"
 
 [dependencies.loro-common]
 version = "1.16.0"
+path = "../loro-common-1.16.0"
 
 [dependencies.loro-delta]
 version = "1.13.0"
 package = "loro-delta"
+path = "../loro-delta-1.13.0"
 
 [dependencies.loro-kv-store]
 version = "1.16.0"
+path = "../loro-kv-store-1.16.0"
 
 [dependencies.md5]
 version = "0.7.0"
@@ -300,6 +304,7 @@ version = "1"
 
 [dependencies.serde_columnar]
 version = "0.3.14"
+path = "../serde_columnar-0.3.14"
 default-features = false
 
 [dependencies.serde_json]
