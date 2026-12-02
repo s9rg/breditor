@@ -186,6 +186,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal:this.#abort.signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal:this.#abort.signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal:this.#abort.signal});
+  this.surface.addEventListener("click",event=>{
+   if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
+  },{signal:this.#abort.signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
   this.toolbar.addEventListener("focusin",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
@@ -519,7 +522,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
  /** Re-read native state and refresh controls only (no re-render), e.g. after a multi-root set changed shared history. */
  refreshControls():void {this.#live();if(this.#busy||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#refreshControls();}
- #pick(event:PointerEvent):void {
+ #pick(event:MouseEvent):void {
   this.#boundary();
   const target=event.target as Element,button=target.closest<HTMLElement>("[data-select-cell]"),figure=target.closest<HTMLElement>("[data-rich-image]"),node=target.closest<HTMLElement>("[data-select-node]");
   if(button){event.preventDefault();const cell=JSON.parse(button.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection;const anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===cell.table?prior.anchor:cell;this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"grid",anchor,focus:cell}}));}

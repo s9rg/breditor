@@ -184,10 +184,14 @@ test("Alt+0 opens the modal shortcut help built from the active registry; Escape
  expect(await page.evaluate(()=>window.shell.active())).toBe("surface");
  await page.keyboard.type("!");
  expect(await page.evaluate(()=>({blocks:window.shell.blocks(),errors:window.errors}))).toEqual({blocks:["paragraph:Hello shell","paragraph:","paragraph:Ta!il"],errors:[]});
- // Apple display uses symbols with spelled-out accessible names.
+ // Apple display uses symbols while assistive technology gets the spelled-out keys.
  await page.evaluate(()=>{window.shell.help.dispose();window.shell.help=window.shell.api.mountRichShortcutHelp(window.editor,{platform:"apple"});window.shell.help.open();});
- await expect(row("redo").locator("kbd")).toHaveText(["⌘Y","⇧⌘Z"]);
- await expect(row("redo").locator("kbd").last()).toHaveAttribute("aria-label","Shift+Command+Z");
+ const redoKeys=row("redo").locator("kbd");
+ await expect(redoKeys.locator('[aria-hidden="true"]')).toHaveText(["⌘Y","⇧⌘Z"]);
+ expect(await redoKeys.last().getAttribute("aria-label")).toBeNull();
+ const redoTree=await redoKeys.last().ariaSnapshot();
+ expect(redoTree).toContain("Shift+Command+Z");
+ expect(redoTree).not.toContain("⇧⌘Z");
  await dialog.getByRole("button",{name:"Close"}).click();await expect(dialog).toBeHidden();
 });
 

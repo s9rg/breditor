@@ -135,6 +135,9 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
+  this.surface.addEventListener("click",event=>{
+   if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
+  },{signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("focusin",()=>this.#boundary(),{capture:true,signal});
@@ -315,7 +318,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else c.core.replace(selection,"",c.revision);
  }
- #pick(event:PointerEvent):void{const target=event.target as Element,cell=target.closest<HTMLElement>("[data-select-cell]"),node=target.closest<HTMLElement>("[data-select-node]"),figure=target.closest<HTMLElement>("[data-rich-image]");
+ #pick(event:MouseEvent):void{const target=event.target as Element,cell=target.closest<HTMLElement>("[data-select-cell]"),node=target.closest<HTMLElement>("[data-select-node]"),figure=target.closest<HTMLElement>("[data-rich-image]");
   this.#boundary();
   if(target.closest("input[data-task-check]"))return;
   if(cell){event.preventDefault();const focus=JSON.parse(cell.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection,anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===focus.table?prior.anchor:focus;this.#attempt(()=>this.select({kind:"grid",anchor,focus}));}

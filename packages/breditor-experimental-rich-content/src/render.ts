@@ -21,6 +21,7 @@ export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{whit
 [data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:var(--breditor-task-control-size,24px) minmax(0,1fr);gap:8px;margin:8px 0}
 [data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,18px);block-size:var(--breditor-task-control-size,18px);margin:4px 0}
 [data-breditor-rich] [data-task-body]>:first-child{margin-top:0}
+[data-breditor-rich] button[data-select-cell]{min-inline-size:24px;min-block-size:24px}
 @media (pointer:coarse){[data-breditor-rich] [data-rich-task]{--breditor-task-control-size:44px}}
 [data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
 [data-breditor-rich] details[data-rich-details]{border:1px solid #c9d8d2;border-radius:6px;margin:12px 0;padding:4px 12px}
