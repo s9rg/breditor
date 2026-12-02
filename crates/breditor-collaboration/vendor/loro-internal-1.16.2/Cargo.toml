@@ -230,7 +230,8 @@ version = "^0.10.7"
 version = "0.2.15"
 
 [dependencies.im]
-version = "15.1.0"
+package = "imbl"
+version = "=7.0.2"
 features = ["serde"]
 
 [dependencies.itertools]
