@@ -359,3 +359,48 @@ fn non_limit_failures_keep_their_existing_codes() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn many_ordinary_validation_errors_are_not_reported_as_a_limit() -> TestResult {
+    let profile = profile()?;
+    // Over 1,024 ordinary issues adds a synthetic issue-count marker to the report; that marks a
+    // malformed document, not a supported limit, so the generic load code must stay.
+    let children = (0..1_100)
+        .map(|index| {
+            element(
+                "paragraph",
+                json!({"breditor/block-id":format!("p{index}"),"example/unknown":true}),
+                vec![],
+            )
+        })
+        .collect();
+    assert_eq!(create_refusal(&profile, children)?, "breditor_rich.document_rejected");
+    Ok(())
+}
+
+#[test]
+fn paste_flow_at_text_reports_a_document_limit_after_admission() -> TestResult {
+    let profile = profile()?;
+    // Exactly at the total text limit, with a caret inside the last paragraph.
+    let mut at = text_leaves(TOTAL_TEXT - 2);
+    at.push(paragraph("anchor", "ab"));
+    let mut editor = create(&profile, at)?;
+    let caret = json!({"block":"anchor","offset":"1","affinity":"after"});
+    let request =
+        json!({"kind":"setSelection","selection":{"kind":"text","anchor":caret,"focus":caret}});
+    let result = editor.execute(&editor.observe(), &request.to_string());
+    assert_eq!(result.status(), "selection");
+    let one = clipboard(&profile, "flow", vec![paragraph("clip", "xx")])?;
+    let before = read(editor.observe().document_json())?;
+    refused(
+        execute(
+            &mut editor,
+            "pasteFlowAtText",
+            json!({"clipboardJson":one,"allocation":{"prefix":"at-caret","replica":"1","counter":"1","lamport":"2"},
+                "right":"paste-right"}),
+        ),
+        DOCUMENT_LIMIT,
+    );
+    assert_eq!(read(editor.observe().document_json())?, before);
+    Ok(())
+}

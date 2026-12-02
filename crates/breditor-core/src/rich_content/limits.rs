@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     codec::{DocumentV2CodecError, RichClipboardCodecError, RichSessionCodecError},
-    schema::{ValidationCode, ValidationDetail, ValidationReport},
+    schema::{LimitKind, ValidationCode, ValidationDetail, ValidationReport, ValidationSubject},
 };
 
 /// Most image nodes a local edit may grow a rich document to.
@@ -39,7 +39,14 @@ impl RichLimitCause for ValidationReport {
     fn limit_cause(&self) -> Option<RichLimit> {
         if self.iter().any(|issue| issue.detail() == &ValidationDetail::RichTableLimit) {
             Some(RichLimit::Table)
-        } else if self.contains(ValidationCode::LimitExceeded) {
+        } else if self.iter().any(|issue| {
+            // The synthetic "too many issues" marker reports a malformed document, not a limit.
+            issue.code() == ValidationCode::LimitExceeded
+                && !matches!(
+                    issue.subject(),
+                    ValidationSubject::Limit { kind: LimitKind::ValidationIssueCount }
+                )
+        }) {
             Some(RichLimit::Document)
         } else {
             None
@@ -135,6 +142,7 @@ impl RichLimitCause for RichSessionCodecError {
     /// document limit, and keeps its existing generic classification.
     fn limit_cause(&self) -> Option<RichLimit> {
         match self {
+            Self::Json(failure) if failure.is_resource_limit() => Some(RichLimit::Document),
             Self::Document(error) => error.limit_cause(),
             Self::Validation(report) => report.limit_cause(),
             Self::RichDocument(error) => error.limit_cause(),

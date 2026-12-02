@@ -46,7 +46,7 @@ All three are translated in every shipped locale (`ar`, `de`, `es`, `fr`, `uk`).
 
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
-| Encoded Document V2 JSON | 16 MiB | load, restore | `breditor_rich.document_limit` |
+| Encoded Document V2 JSON | 16 MiB | load | `breditor_rich.document_limit` (at restore, the 16 MiB checkpoint budget fires first: `checkpoint_rejected`) |
 | Node depth | 64 | load, restore, paste, insert | `breditor_rich.document_limit` |
 | Nodes (elements and text) | 100,000 | load, restore, paste, insert | `breditor_rich.document_limit` |
 | Children of one element | 10,000 | load, restore, paste, insert | `breditor_rich.document_limit` |
@@ -106,6 +106,9 @@ before, so:
 
 The local check runs when every new content edit is committed
 (`RichLocalSession::commit_content`), so it covers all paste and insert paths.
+In a command group it runs on each step. On a document already above 1,024
+images, a group that removes one image and then inserts one is therefore
+refused at the insert step, even though the net count would not change.
 The shared owner does not enforce the image count yet; the relay's `MAX_ASSETS`
 bounds a shared room's distinct assets.
 
@@ -142,6 +145,7 @@ or table limit still gets the typed code.
 | One `execute` command request (includes the `paste*Clipboard` commands) | 1 MiB | insert, paste | `breditor_rich.command_limit` |
 | `pasteDocumentClipboard` request | 4 MiB | paste | `breditor_rich.document_clipboard_request_budget` |
 | Rich clipboard JSON (`RichClipboardJsonCodec`) | 1 MiB | paste | `breditor_rich.document_limit` |
+| General inline paste payload | 1,000 runs or 64 KiB | paste (`pasteGeneralInlineClipboard`) | `breditor_rich.command_json` (not yet a typed limit code) |
 | Content after paste | every document, table and image limit above | paste | the matching typed code |
 
 Through `execute`, the 1 MiB command request ceiling applies before the
@@ -174,11 +178,23 @@ first. The shared owner's growth-only image count is also remaining work.
 
 ## Tests
 
-`crates/breditor-wasm/tests/rich_supported_limits.rs` checks each category at
-and one past its limit:
+`crates/breditor-wasm/tests/rich_supported_limits.rs` covers:
 
-- text leaf and total text at load, restore and paste;
-- table rows and columns at load, restore, paste and row insert;
-- image count on insert and paste, including a saved 1,025-image document that
-  loads, restores and edits;
-- unchanged codes for failures that are not limits.
+- text: one leaf and total document text at and one past the limit at load;
+  one past at `restoreEditor` and `restoreDocumentEditor`; post-paste admission
+  through `pasteFlowClipboard` and `pasteFlowAtText` at and one past; and the
+  clipboard byte budget through `pasteDocumentClipboard`;
+- tables: rows and columns one past at load, restore and paste, plus row insert;
+- images: insert and paste at and past 1,024, including a saved 1,025-image
+  document that loads, restores and edits;
+- non-limit failures keep their codes, including a malformed document with
+  more than 1,024 ordinary validation issues, whose synthetic issue-count
+  marker is not a limit.
+
+Not yet covered by limit tests: depth, node count, children, formats,
+properties and merge records; the typing restore entry points; and
+`insertTable`, `insertTableColumn`, `insertBlocks`, `replaceBlocks`,
+`mergeTableCells`, grid, inline and general paste commands. These use the same
+classifier, but their limit paths are not pinned yet. A checkpoint history entry whose node is over a
+document limit is also classified as `document_limit` at restore, but that is
+not pinned by a test.
