@@ -47,7 +47,7 @@ impl BreditorRichEditor {
                 .map_err(|_| error::rejected("breditor_rich.document_clipboard_request_json"))?;
             let clipboard = RichClipboardJsonCodec::new(observation.context.clone())
                 .decode(&r.clipboard_json)
-                .map_err(|_| error::rejected("breditor_rich.document_clipboard_admission"))?;
+                .map_err(|e| error::limit_or(&e, "breditor_rich.document_clipboard_admission"))?;
             let mut ids = RichClipboardNamespace::try_new(&r.prefix)
                 .map_err(|_| error::rejected("breditor_rich.document_clipboard_namespace"))?;
             owner

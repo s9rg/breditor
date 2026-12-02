@@ -1,6 +1,6 @@
 //! Insert one complete explicitly identified row and its rich base-cell bodies.
 use super::drafts::RowRecord;
-use super::support::{checked, decode, dispatch};
+use super::support::{admitted, checked, decode, dispatch};
 use crate::BreditorError;
 use breditor_core::rich_content::{
     RichLocalOutcome, RichLocalSession, RichLocalSnapshot,
@@ -21,7 +21,7 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let action = checked(InsertTableRow::capture(
+    let action = admitted(InsertTableRow::capture(
         owner.state().document(),
         &checked(breditor_core::rich_content::TableId::try_new(record.table))?,
         record

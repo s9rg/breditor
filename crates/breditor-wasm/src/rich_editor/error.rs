@@ -1,10 +1,24 @@
 //! Payload-redacting rich boundary diagnostics, never source text or codec reports.
 
 use crate::BreditorError;
-use breditor_core::rich_content::{RichLocalSessionError, RichSearchError};
+use breditor_core::rich_content::{
+    RichLimit, RichLimitCause, RichLocalSessionError, RichSearchError,
+};
 
 pub(super) const fn rejected(code: &'static str) -> BreditorError {
     BreditorError::new(code, "the rich editor request was rejected")
+}
+/// The typed refusal for a supported-limit cause (see `docs/SUPPORTED_LIMITS.md`).
+pub(super) const fn limit(limit: RichLimit) -> BreditorError {
+    rejected(match limit {
+        RichLimit::Document => "breditor_rich.document_limit",
+        RichLimit::Table => "breditor_rich.table_limit",
+        RichLimit::Image => "breditor_rich.image_limit",
+    })
+}
+/// The typed limit refusal when a supported limit caused `error`, else the existing `fallback`.
+pub(super) fn limit_or(error: &impl RichLimitCause, fallback: &'static str) -> BreditorError {
+    error.limit_cause().map_or_else(|| rejected(fallback), limit)
 }
 pub(super) fn session(error: &RichLocalSessionError) -> BreditorError {
     let code = match error {
@@ -20,7 +34,7 @@ pub(super) fn session(error: &RichLocalSessionError) -> BreditorError {
         RichLocalSessionError::Search(RichSearchError::Protected) => {
             "breditor_rich.search_protected"
         }
-        _ => "breditor_rich.command_rejected",
+        _ => return limit_or(error, "breditor_rich.command_rejected"),
     };
     rejected(code)
 }

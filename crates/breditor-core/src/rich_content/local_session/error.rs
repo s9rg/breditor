@@ -68,6 +68,9 @@ pub enum RichLocalSessionError {
     /// An inline text drop source or target was refused.
     #[error(transparent)]
     TextDrop(#[from] super::RichTextDropError),
+    /// The edit would grow the document beyond its supported image count.
+    #[error("rich document would exceed its supported image count")]
+    ImageLimit,
     /// The exact monotonic revision has no representable successor.
     #[error(transparent)]
     Revision(#[from] crate::state::RevisionError),

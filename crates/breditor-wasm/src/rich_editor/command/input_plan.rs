@@ -23,7 +23,8 @@ impl Plan {
         }
     }
     pub(super) fn add(&mut self, action: RichAction) -> Result<(), BreditorError> {
-        if let Some(edit) = checked(action.apply(&self.context, &self.document))? {
+        // Staged actions admit the whole document, so a limit gets its typed refusal here.
+        if let Some(edit) = super::support::admitted(action.apply(&self.context, &self.document))? {
             self.document = edit.into_parts().0;
         }
         self.actions.push(action);

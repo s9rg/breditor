@@ -30,6 +30,7 @@ mod image_draft;
 pub(crate) mod image_link;
 mod inline_format_state;
 mod input_rules;
+mod limits;
 mod list_draft;
 pub(crate) mod list_numbering;
 pub(crate) mod local_session;
@@ -123,6 +124,7 @@ pub use input_rules::{
     RichTypographyConfigError, RichTypographyMatch, RichTypographyRequest, RichTypographyRule,
     rich_typography_replacement,
 };
+pub use limits::{RICH_MAX_DOCUMENT_IMAGES, RichLimit, RichLimitCause};
 pub use list_draft::{RichListDraft, RichListItemDraft, RichListKind};
 pub use list_numbering::{
     RichListNumberStyle, RichListNumbering, RichListNumberingError, RichListNumberingPatch,

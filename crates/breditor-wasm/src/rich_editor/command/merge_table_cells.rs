@@ -1,5 +1,5 @@
 //! Create one fresh non-destructive merge intent over the admitted grid selection.
-use super::support::{checked, decode, dispatch};
+use super::support::{admitted, checked, decode, dispatch};
 use crate::{BreditorError, rich_editor::selection::decimal};
 use breditor_core::rich_content::{
     CausalStamp, ChangeId, MergeId, ReplicaId, RichLocalOutcome, RichLocalSession,
@@ -28,7 +28,7 @@ pub(super) fn execute(
         record.lamport,
         ChangeId::new(checked(ReplicaId::try_new(record.replica))?, record.counter),
     );
-    let action = checked(MergeTableCells::capture(
+    let action = admitted(MergeTableCells::capture(
         owner.state().document(),
         owner.state().selection().ok_or(super::invalid())?,
         checked(MergeId::try_new(record.merge))?,

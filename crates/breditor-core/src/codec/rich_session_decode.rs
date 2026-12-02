@@ -1,8 +1,10 @@
 //! Bounded history sequence and preflighted canonical branch/format admission.
 
 use super::{
-    JsonFailure, RichSessionCodecError, document_json::RecordBuilder,
-    document_preflight::preflight_document_root, rich_selection_record::SelectionRecord,
+    JsonFailure, RichSessionCodecError,
+    document_json::RecordBuilder,
+    document_preflight::{preflight_document_root, preflight_document_root_failure},
+    rich_selection_record::SelectionRecord,
     rich_session_json::RichSessionJsonCodec,
 };
 use crate::{
@@ -114,8 +116,8 @@ fn required_option<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 }
 
 fn node(codec: &RichSessionJsonCodec, raw: &RawValue) -> Result<NodeRef, RichSessionCodecError> {
-    preflight_document_root(raw.get(), codec.context.limits())
-        .map_err(|error| json_failure(&error))?;
+    // Flag a refused resource ceiling so an over-limit history node gets the typed limit code.
+    preflight_document_root_failure(raw.get(), codec.context.limits())?;
     let record: NodeRecordV1 =
         serde_json::from_str(raw.get()).map_err(|error| json_failure(&error))?;
     Ok(RecordBuilder::new().build_root(&record)?)

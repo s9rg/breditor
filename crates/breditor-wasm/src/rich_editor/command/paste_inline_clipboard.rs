@@ -17,9 +17,9 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let fragment = super::support::checked(
+    let fragment = super::support::admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
-    let text = super::support::checked(fragment.text_fragment(owner.context()))?;
+    let text = super::support::admitted(fragment.text_fragment(owner.context()))?;
     owner.replace_selection_text(observation, &text).map_err(|value| error::session(&value))
 }

@@ -1,7 +1,7 @@
 //! Strict additive general structured paste; the original flow-at-text command is unchanged.
 use super::{
     clipboard_ids::Allocation,
-    support::{checked, decode},
+    support::{admitted, checked, decode},
 };
 use crate::{
     BreditorError,
@@ -40,7 +40,7 @@ pub(super) fn execute(
     ))?;
     let empty =
         checked(allocate_general_range_paragraphs(&record.prefix, plan.empty_blocks().len()))?;
-    let clip = checked(
+    let clip = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
     let right = checked(BlockId::try_new(record.right))?;

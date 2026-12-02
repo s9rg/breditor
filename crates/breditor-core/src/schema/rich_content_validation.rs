@@ -95,7 +95,19 @@ impl ValidationState<'_> {
                 self.rich_issue(ValidationCode::NestedTable, path, "tables cannot contain tables");
             }
             if let Err(reason) = ast_properties::table_view(element) {
-                self.rich_issue(ValidationCode::RichContentContract, path, reason);
+                // Same code and text as before; the detail makes the supported-limit cause typed.
+                let detail = if ast_properties::table_exceeds_limits(element) {
+                    ValidationDetail::RichTableLimit
+                } else {
+                    ValidationDetail::None
+                };
+                self.issue(
+                    ValidationCode::RichContentContract,
+                    path,
+                    ValidationSubject::Node,
+                    detail,
+                    reason.to_owned(),
+                );
             }
         }
     }

@@ -41,7 +41,8 @@ impl BreditorRichProfile {
     pub fn restore_document_editor(&self, input: &str) -> BreditorRichEditorResult {
         match RichDocumentSessionJsonCodec::new(self.context()).decode(input) {
             Ok(owner) => BreditorRichEditorResult::success(BreditorRichEditor::new(owner)),
-            Err(_) => BreditorRichEditorResult::failure(error::rejected(
+            Err(e) => BreditorRichEditorResult::failure(error::limit_or(
+                &e,
                 "breditor_rich.document_checkpoint_restore",
             )),
         }
@@ -52,7 +53,8 @@ impl BreditorRichProfile {
     pub fn restore_document_typing_editor(&self, input: &str) -> BreditorRichEditorResult {
         match RichDocumentTypingSessionJsonCodec::new(self.context()).decode(input) {
             Ok(owner) => BreditorRichEditorResult::success(BreditorRichEditor::new(owner)),
-            Err(_) => BreditorRichEditorResult::failure(error::rejected(
+            Err(e) => BreditorRichEditorResult::failure(error::limit_or(
+                &e,
                 "breditor_rich.document_typing_checkpoint_restore",
             )),
         }

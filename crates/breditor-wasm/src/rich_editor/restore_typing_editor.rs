@@ -12,7 +12,8 @@ impl BreditorRichProfile {
     pub fn restore_typing_editor(&self, input: &str) -> BreditorRichEditorResult {
         match RichTypingSessionJsonCodec::new(self.context()).decode(input) {
             Ok(owner) => BreditorRichEditorResult::success(BreditorRichEditor::new(owner)),
-            Err(_) => BreditorRichEditorResult::failure(error::rejected(
+            Err(e) => BreditorRichEditorResult::failure(error::limit_or(
+                &e,
                 "breditor_rich.checkpoint_rejected",
             )),
         }

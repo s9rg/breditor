@@ -2,7 +2,7 @@
 use super::{
     clipboard_ids::Allocation,
     drafts::PositionRecord,
-    support::{checked, decode, dispatch},
+    support::{admitted, decode, dispatch},
 };
 use crate::BreditorError;
 use breditor_core::{
@@ -26,12 +26,12 @@ pub(super) fn execute(
     input: &str,
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
-    let fragment = checked(
+    let fragment = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
     let drafts =
-        checked(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
-    let action = checked(InsertBlocks::capture(
+        admitted(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
+    let action = admitted(InsertBlocks::capture(
         owner.state().document(),
         &record.position.position()?,
         drafts,

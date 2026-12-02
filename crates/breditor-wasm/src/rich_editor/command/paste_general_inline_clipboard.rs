@@ -1,5 +1,5 @@
 //! Strict native clipboard decoding and general target planning; no JavaScript run reconstruction.
-use super::support::{checked, decode};
+use super::support::{admitted, checked, decode};
 use crate::{BreditorError, rich_editor::selection::SelectionRecord};
 use breditor_core::{
     codec::RichClipboardJsonCodec,
@@ -24,8 +24,8 @@ pub(super) fn execute(
 ) -> Result<RichLocalOutcome, BreditorError> {
     let r: Record = decode(input)?;
     let clipboard =
-        checked(RichClipboardJsonCodec::new(owner.context().clone()).decode(&r.clipboard_json))?;
-    let inserted = checked(clipboard.text_fragment(owner.context()))?;
+        admitted(RichClipboardJsonCodec::new(owner.context().clone()).decode(&r.clipboard_json))?;
+    let inserted = admitted(clipboard.text_fragment(owner.context()))?;
     if inserted.iter().count() > 1000
         || inserted.iter().map(|run| run.text().len()).sum::<usize>() > 64 * 1024
     {
@@ -36,5 +36,5 @@ pub(super) fn execute(
     let plan =
         checked(RichGeneralRangePlan::capture(owner.state().document(), &selection, &inserted))?;
     let empty = checked(allocate_general_range_paragraphs(&r.prefix, plan.empty_blocks().len()))?;
-    checked(owner.paste_general_inline_clipboard(observation, &target, &clipboard, &empty))
+    admitted(owner.paste_general_inline_clipboard(observation, &target, &clipboard, &empty))
 }

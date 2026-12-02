@@ -2,7 +2,7 @@
 use super::{
     clipboard_ids::Allocation,
     input_plan::Plan,
-    support::{checked, decode},
+    support::{admitted, checked, decode},
 };
 use crate::{BreditorError, rich_editor::error};
 use breditor_core::{
@@ -30,11 +30,11 @@ pub(super) fn execute(
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
     let right = checked(BlockId::try_new(record.right))?;
-    let fragment = checked(
+    let fragment = admitted(
         RichClipboardJsonCodec::new(owner.context().clone()).decode(&record.clipboard_json),
     )?;
     let blocks =
-        checked(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
+        admitted(fragment.flow_drafts(owner.context(), &mut record.allocation.allocator()?))?;
     let selection = owner.state().selection().ok_or(super::invalid())?;
     let replace = checked(ReplaceTextRange::capture(
         owner.state().document(),
@@ -51,7 +51,7 @@ pub(super) fn execute(
         None,
     ))?))?;
     let position = plan.document.flow_position_before(&right).ok_or(super::invalid())?;
-    plan.add(RichAction::InsertBlocks(checked(InsertBlocks::capture(
+    plan.add(RichAction::InsertBlocks(admitted(InsertBlocks::capture(
         &plan.document,
         &position,
         blocks,

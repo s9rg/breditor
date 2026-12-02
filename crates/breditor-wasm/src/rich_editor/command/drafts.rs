@@ -4,7 +4,7 @@
 //! Canonical formats use the literal-array codec. Complete tree admission occurs once
 //! through the owner; no DOM HTML, network URL or asset bytes enter this boundary.
 
-use super::support::{checked, nullable};
+use super::support::{admitted, checked, nullable};
 use crate::{BreditorError, rich_editor::selection::CellRecord};
 use breditor_core::{
     block::OrderedListStart,
@@ -330,7 +330,7 @@ pub(super) struct TableRecord {
 }
 impl TableRecord {
     pub(super) fn draft(self, context: &EditorContext) -> Result<TableDraft, BreditorError> {
-        checked(TableDraft::try_new(
+        admitted(TableDraft::try_new(
             &checked(BlockId::try_new(self.block))?,
             checked(TableId::try_new(self.table))?,
             self.columns.into_iter().map(ColumnRecord::draft).collect::<Result<_, _>>()?,

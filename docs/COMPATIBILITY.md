@@ -14,6 +14,11 @@ model 14 / journal 15 (local bootstrap format 9, shared configuration format 4).
 These explicit bindings must not be confused with
 the default ABI 5 or the older document/session wire families.
 
+The supported V1 limits for documents, tables, images, history and peers, and
+the typed refusal for each, are listed in [SUPPORTED_LIMITS.md](SUPPORTED_LIMITS.md).
+The image count is enforced only when an edit adds images, so saved
+documents in frozen languages 1–4 keep loading whatever their image count.
+
 ### Reader and package evidence
 
 - **Source API and packaged modules.** Use the matching package entry points and
