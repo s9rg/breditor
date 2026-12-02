@@ -88,7 +88,7 @@ try {
     host: "127.0.0.1", port: tenant.port, path: request.url,
     method: request.method, headers: request.headers, agent: false,
   });
-  proxy = https.createServer({ key: readFileSync(cert("leaf.key")), cert: leaf, minVersion: "TLSv1.2" }, (request, response) => {
+  const forwardRequest = (request, response) => {
     const tenant = route(request);
     if (!tenant) {
       response.writeHead(421, { "content-type": "text/plain" }).end("Unknown tenant");
@@ -100,8 +100,15 @@ try {
     });
     upstream.on("error", () => response.destroy());
     response.once("close", () => upstream.destroy());
+    if (request.headers.expect === "100-continue") {
+      // Acknowledge the request only when the relay begins reading its body.
+      upstream.once("continue", () => response.writeContinue());
+      upstream.flushHeaders();
+    }
     request.pipe(upstream);
-  });
+  };
+  proxy = https.createServer({ key: readFileSync(cert("leaf.key")), cert: leaf, minVersion: "TLSv1.2" }, forwardRequest);
+  proxy.on("checkContinue", forwardRequest);
   proxy.on("connection", socket => {
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
@@ -280,13 +287,19 @@ try {
       headers: {
         host: new URL(tenant.origin).host, origin: tenant.origin,
         authorization: "Bearer " + tenant.token,
-        "content-type": "image/png", "content-length": bytes.length,
+        "content-type": "image/png", "content-length": bytes.length, expect: "100-continue",
       },
     });
-    client.on("error", () => {});
-    client.on("response", response => response.resume());
-    client.write(bytes.subarray(0, 8));
-    return client;
+    const admitted = new Promise((resolve, reject) => {
+      client.once("continue", resolve);
+      client.on("error", reject);
+      client.once("response", response => {
+        response.resume();
+        reject(Error(`Relay ended the incomplete upload with HTTP ${response.statusCode}`));
+      });
+    });
+    client.flushHeaders();
+    return { client, admitted };
   };
 
   proxy.listen(0, "127.0.0.1");
@@ -338,12 +351,14 @@ try {
   const partial = incompleteUpload(alpha, aPath, aPng);
   const ownAlpha = () => request(alpha, "GET", aPath, { token: alpha.token });
   try {
-    await waitForStatus("An interrupted Tenant A upload reserves its only transfer slot", ownAlpha, 503);
+    await deadline(partial.admitted, "Relay admits Tenant A's incomplete upload");
+    partial.client.write(aPng.subarray(0, 8));
+    verifyStatus("An interrupted Tenant A upload reserves its only transfer slot", await ownAlpha(), 503);
     const independent = await request(beta, "GET", bPath, { token: beta.token });
     verifyStatus("Tenant B can still read during Tenant A transfer contention", independent, 200);
     assert.deepEqual(independent.body, bPng);
   } finally {
-    partial.destroy();
+    partial.client.destroy();
   }
   const resumed = await waitForStatus("Tenant A releases its slot after the client disconnects", ownAlpha, 200);
   assert.deepEqual(resumed.body, aPng);
