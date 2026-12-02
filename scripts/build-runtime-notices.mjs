@@ -9,14 +9,18 @@ import {fileURLToPath} from "node:url";
 import {candidateDependencyInventory} from "./candidate-dependencies/inventory.mjs";
 
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"..");
-export const vendoredCollaborationPaths=Object.freeze({
- loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),
- "loro-common":resolve(repository,"crates/breditor-collaboration/vendor/loro-common-1.16.0"),
- "loro-delta":resolve(repository,"crates/breditor-collaboration/vendor/loro-delta-1.13.0"),
- "loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2"),
- "loro-kv-store":resolve(repository,"crates/breditor-collaboration/vendor/loro-kv-store-1.16.0"),
- serde_columnar:resolve(repository,"crates/breditor-collaboration/vendor/serde_columnar-0.3.14"),
+export const vendoredCollaborationVersions=Object.freeze({
+ loro:"1.16.2",
+ "loro-common":"1.16.0",
+ "loro-delta":"1.13.0",
+ "loro-internal":"1.16.2",
+ "loro-kv-store":"1.16.0",
+ serde_columnar:"0.3.14",
 });
+export const vendoredCollaborationPaths=Object.freeze(Object.fromEntries(
+ Object.entries(vendoredCollaborationVersions).map(([name,version])=>
+  [name,resolve(repository,"crates/breditor-collaboration/vendor",`${name}-${version}`)]),
+));
 export const runtimeNoticeFiles=Object.freeze(["breditor_dependency_inventory.json","THIRD_PARTY_NOTICES.txt","RUST_COPYRIGHT-library.html"]);
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const rustRelease="1.98.0",rustNoticeSha256="68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6";
