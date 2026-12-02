@@ -32,6 +32,7 @@ mod operations_configuration;
 mod publication_connections;
 mod recovered_discussions;
 mod segment_handover;
+mod tls;
 mod versions;
 mod wire;
 pub use crate::log::generations::PendingNativeLogRotation;
@@ -142,6 +143,9 @@ pub use segment_handover::{
     SealedRelaySegmentActivation, VerifiedRelaySegmentHandoverInputs,
 };
 use std::sync::{Arc, Mutex};
+pub use tls::{
+    MAX_TLS_PEM_BYTES, TLS_HANDSHAKE_TIMEOUT, TlsCertificates, TlsError, TlsListener, check_bind,
+};
 use tokio::sync::{Semaphore, watch};
 
 mod raster_worker;

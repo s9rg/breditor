@@ -2,8 +2,9 @@
 
 Status: **opt-in reference relay capability** (`experiments/relay`, feature `server`).
 Nothing here is reachable from the existing single-room routers or the `serve`
-CLI command. The relay remains loopback-only; the public-relay hardening gate
-(import worker isolation, TLS/deployment qualification) still applies.
+CLI command. The `serve` CLI stays on loopback unless it is given TLS and the explicit
+`--public` flag ([Relay TLS](RELAY_TLS.md)); the public-relay hardening gate (import worker
+isolation, quotas, deployment qualification) still applies.
 
 Comparison targets: Tiptap Document Server REST API (`/api/documents`, JSON/Yjs
 reads, PATCH content injection with `append`/`node`/`attrs` modes and

@@ -1,4 +1,5 @@
-//! Loopback-only reference relay CLI. No deployment or publication is performed by this binary.
+//! Reference relay CLI: loopback by default; TLS plus --public for other addresses (`docs/RELAY_TLS.md`).
+//! No deployment or publication is performed by this binary.
 use breditor_collab_relay::{
     Room,
     assets::{AssetRetentionPolicy, AssetStore},
@@ -15,7 +16,7 @@ use std::{
     net::SocketAddr,
     path::Path,
     sync::{Arc, Mutex},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 #[cfg(unix)]
@@ -31,22 +32,84 @@ fn bounded(path: &str, max: u64) -> Result<String, Box<dyn std::error::Error>> {
     Ok(value)
 }
 /// Trailing `serve` flags, each at most once and in any order.
-fn serve_flags<'a>(
-    flags: &[&'a str],
-) -> Result<(bool, Option<&'a str>), Box<dyn std::error::Error>> {
-    let (mut isolated, mut operations, mut rest) = (false, None, flags);
+/// Parsed `serve` options. TLS needs both files; `--public` is the explicit opt-in for a
+/// non-loopback address (`docs/RELAY_TLS.md`).
+#[derive(Default)]
+struct ServeFlags<'a> {
+    isolated: bool,
+    operations: Option<&'a str>,
+    tls_certificate: Option<&'a str>,
+    tls_key: Option<&'a str>,
+    public: bool,
+}
+
+fn serve_flags<'a>(flags: &[&'a str]) -> Result<ServeFlags<'a>, Box<dyn std::error::Error>> {
+    let (mut parsed, mut rest) = (ServeFlags::default(), flags);
     loop {
         match rest {
-            [] => return Ok((isolated, operations)),
-            ["--isolated-raster", tail @ ..] if !isolated => {
-                isolated = true;
+            [] => break,
+            ["--isolated-raster", tail @ ..] if !parsed.isolated => {
+                parsed.isolated = true;
                 rest = tail;
             }
-            ["--operations", path, tail @ ..] if operations.is_none() => {
-                operations = Some(*path);
+            ["--operations", path, tail @ ..] if parsed.operations.is_none() => {
+                parsed.operations = Some(*path);
+                rest = tail;
+            }
+            ["--tls-cert", path, tail @ ..] if parsed.tls_certificate.is_none() => {
+                parsed.tls_certificate = Some(*path);
+                rest = tail;
+            }
+            ["--tls-key", path, tail @ ..] if parsed.tls_key.is_none() => {
+                parsed.tls_key = Some(*path);
+                rest = tail;
+            }
+            ["--public", tail @ ..] if !parsed.public => {
+                parsed.public = true;
                 rest = tail;
             }
             _ => return Err("unsupported serve flag".into()),
+        }
+    }
+    if parsed.tls_certificate.is_some() != parsed.tls_key.is_some() {
+        return Err("--tls-cert and --tls-key must be given together".into());
+    }
+    Ok(parsed)
+}
+
+/// Reload the certificate on SIGHUP (Unix) and whenever either file changes, checked every
+/// minute. A failed reload keeps the current pair and is reported as an event.
+async fn reload_certificates(certificates: Arc<server::TlsCertificates>, events: Events) {
+    let mut ticks = tokio::time::interval(Duration::from_secs(60));
+    ticks.tick().await;
+    #[cfg(unix)]
+    let mut hangup = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::hangup()).ok();
+    loop {
+        #[cfg(unix)]
+        let forced = if let Some(signal) = hangup.as_mut() {
+            tokio::select! {
+                _ = ticks.tick() => false,
+                _ = signal.recv() => true,
+            }
+        } else {
+            ticks.tick().await;
+            false
+        };
+        #[cfg(not(unix))]
+        let forced = {
+            ticks.tick().await;
+            false
+        };
+        let outcome = if forced {
+            certificates.reload().map(|()| true)
+        } else {
+            certificates.reload_if_changed()
+        };
+        match outcome {
+            Ok(true) => events.emit(&json!({"kind":"tls-certificate-reloaded","forced":forced})),
+            Ok(false) => {}
+            Err(error) => events
+                .emit(&json!({"kind":"tls-certificate-reload-failed","error":error.to_string()})),
         }
     }
 }
@@ -127,11 +190,14 @@ async fn serve(
     bind: &str,
     flags: &[&str],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let (isolated, operations) = serve_flags(flags)?;
+    let flags = serve_flags(flags)?;
+    let (isolated, operations) = (flags.isolated, flags.operations);
     let address: SocketAddr = bind.parse()?;
-    if !address.ip().is_loopback() {
-        return Err("reference relay currently requires loopback binding".into());
-    }
+    server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
+    let certificates = match (flags.tls_certificate, flags.tls_key) {
+        (Some(certificate), Some(key)) => Some(server::TlsCertificates::load(certificate, key)?),
+        _ => None,
+    };
     let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
     let operations = match operations {
         Some(path) => RelayOperationsConfiguration::from_json(&bounded(path, 256 * 1024)?)?,
@@ -155,14 +221,23 @@ async fn serve(
         (None, None) => (server::router_with_assets(room, auth, assets)?, None, None),
     };
     let listener = tokio::net::TcpListener::bind(address).await?;
-    events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery}));
+    events.listening(
+        &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
+        "tls":certificates.is_some(),"public":flags.public}),
+    );
     let sweeps = retention
         .map(|(handle, retention)| tokio::spawn(retain_assets(handle, retention, events.clone())));
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    let shutdown = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    if let Some(certificates) = certificates {
+        let reloads = tokio::spawn(reload_certificates(certificates.clone(), events.clone()));
+        let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
+        axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
+        reloads.abort();
+    } else {
+        axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
+    }
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
