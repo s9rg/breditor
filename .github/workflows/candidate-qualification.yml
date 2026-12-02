@@ -1,6 +1,6 @@
 {
-  "name": "Candidate qualification (manual; not a release)",
-  "run-name": "Candidate qualification / ${{ inputs.profile }}${{ inputs.shard && inputs.shard != 'none' && format(' / {0}', inputs.shard) || '' }}",
+  "name": "Candidate qualification (manual and weekly; not a release)",
+  "run-name": "Candidate qualification / ${{ github.event_name == 'schedule' && 'weekly browser and strict-CSP matrices' || format('{0}{1}', inputs.profile, inputs.shard && inputs.shard != 'none' && format(' / {0}', inputs.shard) || '') }}",
   "on": {
     "workflow_dispatch": {
       "inputs": {
@@ -35,7 +35,12 @@
           "type": "string"
         }
       }
-    }
+    },
+    "schedule": [
+      {
+        "cron": "0 6 * * 0"
+      }
+    ]
   },
   "permissions": {
     "contents": "read"
@@ -44,6 +49,12 @@
     "qualify": {
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 360,
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "profile": "${{ fromJSON(github.event_name == 'schedule' && '[\"default-matrix\",\"editor-browser-matrix\",\"rich-browser-matrix\",\"shared-browser-matrix\"]' || format('[\"{0}\"]', inputs.profile)) }}"
+        }
+      },
       "env": {
         "CARGO_TERM_COLOR": "never"
       },
@@ -73,7 +84,7 @@
         {
           "name": "Validate the selected candidate shard",
           "env": {
-            "CANDIDATE_PROFILE": "${{ inputs.profile }}",
+            "CANDIDATE_PROFILE": "${{ matrix.profile }}",
             "CANDIDATE_SHARD": "${{ inputs.shard }}"
           },
           "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n' >> \"$GITHUB_OUTPUT\"",
@@ -99,17 +110,17 @@
         },
         {
           "name": "Install selected browser engines for qualification",
-          "if": "${{ (inputs.profile == 'full' && steps.selection.outputs.shard == 'none') || inputs.profile == 'default-matrix' || inputs.profile == 'editor-browser-matrix' || inputs.profile == 'rich-browser-matrix' || inputs.profile == 'shared-browser-matrix' || inputs.profile == 'installed-application-network' || inputs.profile == 'installed-feature-browser' || inputs.profile == 'installed-generation-performance' || inputs.profile == 'installed-input-performance' }}",
+          "if": "${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' }}",
           "run": "if [[ \"$CANDIDATE_PROFILE\" == installed-generation-performance ]]; then\n  node node_modules/@playwright/test/cli.js install --with-deps chromium\nelse\n  node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit\nfi",
           "id": "browsers",
           "env": {
-            "CANDIDATE_PROFILE": "${{ inputs.profile }}"
+            "CANDIDATE_PROFILE": "${{ matrix.profile }}"
           }
         },
         {
           "name": "Qualify the selected candidate profile",
           "env": {
-            "CANDIDATE_PROFILE": "${{ inputs.profile }}",
+            "CANDIDATE_PROFILE": "${{ matrix.profile }}",
             "CARGO_NET_OFFLINE": "true",
             "CANDIDATE_SHARD": "${{ steps.selection.outputs.shard }}"
           },
@@ -120,7 +131,7 @@
           "name": "Record qualification setup and stage outcomes",
           "if": "${{ always() }}",
           "env": {
-            "CANDIDATE_PROFILE": "${{ inputs.profile }}",
+            "CANDIDATE_PROFILE": "${{ matrix.profile }}",
             "CHECKOUT_OUTCOME": "${{ steps.checkout.outcome }}",
             "NODE_OUTCOME": "${{ steps.node.outcome }}",
             "RUST_OUTCOME": "${{ steps.rust.outcome }}",
@@ -142,7 +153,7 @@
           "if": "${{ always() }}",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
-            "name": "candidate-${{ github.sha }}-${{ inputs.profile }}${{ steps.selection.outputs.shard && steps.selection.outputs.shard != 'none' && format('-{0}', steps.selection.outputs.shard) || '' }}-${{ github.run_attempt }}",
+            "name": "candidate-${{ github.sha }}-${{ matrix.profile }}${{ steps.selection.outputs.shard && steps.selection.outputs.shard != 'none' && format('-{0}', steps.selection.outputs.shard) || '' }}-${{ github.run_attempt }}",
             "path": "target/v1-candidate-runs/",
             "if-no-files-found": "error",
             "retention-days": 14,
@@ -156,7 +167,7 @@
           "if": "${{ failure() && steps.candidate.outcome == 'failure' }}",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
-            "name": "candidate-browser-failures-${{ github.sha }}-${{ github.run_attempt }}",
+            "name": "candidate-browser-failures-${{ github.sha }}-${{ matrix.profile }}-${{ github.run_attempt }}",
             "path": "target/playwright-results/**/trace.zip\ntarget/playwright-demo-results/**/trace.zip\ntarget/rich-browser-results/**/trace.zip\ntarget/editor-browser-results/**/trace.zip\ntarget/shared-browser-results/**/trace.zip\ntarget/shared-application-browser-results/**/trace.zip",
             "if-no-files-found": "ignore",
             "retention-days": 14,

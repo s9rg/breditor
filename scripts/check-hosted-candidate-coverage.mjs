@@ -8,6 +8,7 @@ import {repository as candidateRoot} from "./candidate-release/plan.mjs";
 import {verifyHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
 
 const inputFields=["artifactMetadata","runMetadata","archive","manifest"];
+// Optional: the attempt's jobs record, which lets one passing matrix job count in a failed run.
 
 function artifactInputs(path){
  const file=resolve(path),directory=dirname(file),stat=lstatSync(file);
@@ -16,7 +17,9 @@ function artifactInputs(path){
  assert.ok(Array.isArray(inputs)&&inputs.length,"Supply at least one hosted candidate archive");
  return inputs.map(item=>{
   assert.ok(item&&inputFields.every(field=>typeof item[field]==="string"&&item[field]),"Missing hosted artifact input path");
-  return Object.fromEntries(inputFields.map(field=>[field,resolve(directory,item[field])]));
+  assert.ok(item.jobsMetadata===undefined||(typeof item.jobsMetadata==="string"&&item.jobsMetadata),"Invalid hosted jobs record path");
+  const fields=item.jobsMetadata===undefined?inputFields:[...inputFields,"jobsMetadata"];
+  return Object.fromEntries(fields.map(field=>[field,resolve(directory,item[field])]));
  });
 }
 

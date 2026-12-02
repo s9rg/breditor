@@ -8,9 +8,41 @@ for package archives, consumer installs, and fixture logs. The checks resolve
 the directory before creating the fixture so the installation, custody checks,
 and reported paths agree when the directory is reached through a symlink.
 
+## Weekly hosted run
+
+The candidate workflow also runs every Sunday at 06:00 UTC on `main`. The
+scheduled run is a matrix of four focused profiles: `default-matrix`, which
+contains the strict CSP checks, `editor-browser-matrix`,
+`rich-browser-matrix` and `shared-browser-matrix`. Each profile is its own job
+with its own artifact. One job failing does not cancel the others.
+
+The schedule does not run the full profile. Its 174 shards take a median of
+143 minutes each, or about 450 runner-hours for one complete run. The full
+profile therefore stays a manual dispatch before a release candidate. Hosted
+evidence verification accepts both `workflow_dispatch` and `schedule` runs of
+the pinned workflow.
+
+To confirm a saved hosted run, use a clean checkout of its commit:
+
+```sh
+node scripts/check-hosted-candidate-run.mjs --require-csp OWNER/REPO RUN_ID
+```
+
+A run ID is saved first under `target/hosted-candidate-runs/RUN_ID/`. The save
+includes the API record of the latest attempt, the record and ZIP of each
+candidate artifact, the extraction, and an `artifacts.json` list. Pass that
+list instead of the ID to re-check without GitHub access. Every archive is then
+authenticated with `check-hosted-candidate-coverage`. `--require-csp` requires
+an authenticated `default-package-release-matrix` stage whose log shows
+`csp-test-types`, `csp-runtimes`, `csp-build` and `csp-matrix` in order inside
+a `verify-release` run where every gate passed. It also requires the retained
+`csp-matrix` results to pass in Chromium, Firefox and WebKit.
+`--require-complete` additionally requires every stage of the full plan. Pass
+several IDs or lists to combine shards.
+
 ## Hosted setup evidence
 
-The manual candidate workflow uploads a runner context report even when a
+The candidate workflow uploads a runner context report even when a
 toolchain or dependency setup step fails before the verifier starts. It records
 the selected commit and profile, the runner platform, and each step's outcome.
 When the verifier starts, the same artifact includes its existing stage logs

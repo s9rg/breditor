@@ -17,31 +17,52 @@ import {usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-
 import {usesInstalledEditorArchiveEvidence} from "./candidate-release/installed-editor-archives.mjs";
 
 const workflowPath=".github/workflows/candidate-qualification.yml";
+// Manual dispatches and the weekly schedule both run the pinned candidate workflow.
+const candidateEvents=new Set(["workflow_dispatch","schedule"]);
 const failureConclusions=new Set(["failure","cancelled","timed_out"]);
 const incompleteStages=new Set(["running","failed","interrupted","timeout","launch-failed","log-limit","log-write-failed"]);
 const setupSteps=["checkout","node","rust","npm","cargo","browsers","candidate"];
 
-function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hosted},failed=false){
+/**
+ * The qualify job that produced this artifact succeeded in this attempt. A scheduled run holds one
+ * job per profile, so a failing sibling job must not discard a passing profile's evidence.
+ */
+export function verifyQualifyJob(run,jobs,profile){
+ assert.ok(jobs&&Array.isArray(jobs.jobs)&&Number.isSafeInteger(jobs.total_count)&&jobs.total_count===jobs.jobs.length,
+  "Expected the complete GitHub jobs record of the run attempt");
+ const named=jobs.jobs.filter(job=>job.name===`qualify (${profile})`||(job.name==="qualify"&&jobs.jobs.length===1));
+ assert.equal(named.length,1,`GitHub jobs record has no single qualify job for ${profile}`);
+ const [job]=named;
+ assert.ok(job.run_id===run.id&&job.run_attempt===run.run_attempt&&job.head_sha===run.head_sha,
+  "GitHub qualify job belongs to a different run attempt");
+ assert.ok(job.status==="completed"&&job.conclusion==="success",`GitHub qualify job for ${profile} did not succeed`);
+}
+
+function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hosted},failed=false,jobs){
  assert.equal(hosted.repository.toLowerCase(),repository.toLowerCase(),"Hosted receipt belongs to a different repository");
  verifyGitHubRunSource(repository,run,source);
  assert.equal(String(run.id),hosted.runId,"GitHub run ID differs from the hosted receipt");
  assert.equal(String(run.run_attempt),hosted.runAttempt,"GitHub run attempt differs from the hosted receipt");
- const conclusion=failed?failureConclusions.has(run.conclusion):run.conclusion==="success";
- assert.ok(conclusion&&run.status==="completed"&&run.event==="workflow_dispatch"&&run.path===workflowPath,
+ assert.equal(hosted.event,run.event,"Hosted runner context event differs from the GitHub run");
+ // Without a jobs record the whole attempt must succeed; with one, this profile's job must.
+ if(!failed&&jobs!==undefined&&run.status==="completed"&&run.conclusion!=="success")verifyQualifyJob(run,jobs,profile);
+ const conclusion=failed?failureConclusions.has(run.conclusion):run.conclusion==="success"||(jobs!==undefined&&run.status==="completed");
+ assert.ok(conclusion&&run.status==="completed"&&candidateEvents.has(run.event)&&run.path===workflowPath,
   failed?"GitHub run attempt did not record a candidate workflow failure":"GitHub run attempt did not succeed in the candidate workflow");
  const name=`candidate-${source.commit}-${profile}${shard?`-${shard}`:""}-${hosted.runAttempt}`;
  verifyGitHubArtifactMetadata(repository,run,artifact,name);
 }
 
-export async function verifyHostedCandidateArtifact(root,{repository,artifactMetadata,runMetadata,archive,manifest}){
+export async function verifyHostedCandidateArtifact(root,{repository,artifactMetadata,runMetadata,jobsMetadata,archive,manifest}){
  assert.match(repository,githubRepositoryName,"Specify the expected GitHub repository as owner/name");
  const result=resolve(manifest),runDirectory=basename(dirname(result));
  assert.equal(basename(result),"result.json","Expected the candidate result.json name");
  assert.match(runDirectory,/^run-[a-z0-9]+$/i,"Expected the generated run directory for the archived manifest");
  const artifact=readGitHubMetadata(artifactMetadata),run=readGitHubMetadata(runMetadata);
+ const jobs=jobsMetadata===undefined?undefined:readGitHubMetadata(jobsMetadata);
  const coverage=candidateCoverage(root,[result],{requireHosted:true});
  const [evidence]=coverage.evidence;
- githubArtifactBinding(repository,run,artifact,coverage.source,evidence);
+ githubArtifactBinding(repository,run,artifact,coverage.source,evidence,false,jobs);
  const {verifyEntry,verifyUnchanged}=await verifiedGitHubArchive(archive,artifact);
  verifyEntry("runner-context.tsv",evidence.hosted.contextSha256,8192);
  const receipt=JSON.parse(verifyEntry(`${runDirectory}/result.json`,evidence.sha256,32*1024*1024));
@@ -104,7 +125,7 @@ export async function verifyFailedHostedCandidateArtifact(root,{repository,artif
  const profilePlan=candidateReleasePlan({profile,environment:{}});
  const plan=shard?candidateShardPlan(profilePlan,shard):profilePlan;
  const artifact=readGitHubMetadata(artifactMetadata),run=readGitHubMetadata(runMetadata),hosted={
-  repository:context.repository,workflow:context.workflow,runId:context.runId,runAttempt:context.runAttempt,contextSha256,
+  repository:context.repository,workflow:context.workflow,event:context.event,runId:context.runId,runAttempt:context.runAttempt,contextSha256,
  };
  githubArtifactBinding(repository,run,artifact,source,{profile,shard,hosted},true);
  const {entries,verifyEntry,verifyUnchanged}=await verifiedGitHubArchive(archive,artifact);
