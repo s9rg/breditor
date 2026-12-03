@@ -298,7 +298,7 @@ pub(super) async fn compact_entries_async<F>(
     mut digest: impl FnMut(&str) -> F,
 ) -> Result<Vec<Entry>, RichSessionCodecError>
 where
-    F: Future<Output = Option<String>>,
+    F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
 {
     let mut decoder = serde_json::Deserializer::from_str(input);
     let records = decoder
@@ -310,7 +310,7 @@ where
         let mut record: CompactEntryRecord<'_> =
             serde_json::from_str(raw.get()).map_err(|error| json_failure(&error))?;
         let branch = record.prepare(&document).map_err(replay_json_failure)?;
-        let digest = digest(&branch.json).await.unwrap_or_else(|| branch_digest(&branch.json));
+        let digest = digest(&branch.json).await?.unwrap_or_else(|| branch_digest(&branch.json));
         let entry = record
             .into_entry(branch, &digest, codec, &mut document, &mut remaining)
             .map_err(replay_json_failure)?;

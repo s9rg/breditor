@@ -170,7 +170,7 @@ impl RichSessionJsonCodec {
         digest: impl FnMut(&str) -> F,
     ) -> Result<RichLocalSession, RichSessionCodecError>
     where
-        F: Future<Output = Option<String>>,
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
     {
         let (record, base) = self.prepare_records(input, Some(expected_version))?;
         let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {

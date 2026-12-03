@@ -42,6 +42,43 @@ it("declared typing checkpoints select only the grouped factory, never original 
  const t=setup(),editor=await openLocalEditor({host:t.host,initial:{kind:"typingCheckpoint",checkpointJson:"grouped exact checkpoint"}});
  expect(t.profile.restoreTypingEditor).toHaveBeenCalledWith("grouped exact checkpoint");expect(t.profile.restoreEditor).not.toHaveBeenCalled();expect(t.core.enableTypingHistory).toHaveBeenCalledOnce();editor.dispose();t.host.remove();
 });
+it("cancelling either async typing restore releases the host and disposes a late owner",async()=>{
+ for(const documentScope of [false,true]){
+  mocks.mount.mockClear();
+  const t=setup(),profile=t.profile as Record<string,unknown>;
+  const lateOwner={...t.core,dispose:vi.fn()};
+  let finish!: (owner:typeof lateOwner)=>void;
+  const delayed=new Promise<typeof lateOwner>(resolve=>{finish=resolve;});
+  let started!: ()=>void;
+  const restoring=new Promise<void>(resolve=>{started=resolve;});
+  const restore=vi.fn(()=>{started();return delayed;});
+  if(documentScope){
+   profile["supportsDocumentSelection"]=()=>true;
+   profile["createDocumentEditor"]=t.profile.createEditor;
+   profile["restoreDocumentEditor"]=t.profile.restoreEditor;
+   profile["restoreDocumentTypingEditor"]=t.profile.restoreTypingEditor;
+   profile["restoreDocumentTypingEditorAsync"]=restore;
+  }else profile["restoreTypingEditorAsync"]=restore;
+  const abort=new AbortController(),options={host:t.host,signal:abort.signal};
+  const opening=documentScope
+   ?openLocalDocumentEditor({...options,selectionEditing:"document-v1",initial:{kind:"documentTypingCheckpoint",checkpointJson:"grouped"}})
+   :openLocalEditor({...options,initial:{kind:"typingCheckpoint",checkpointJson:"grouped"}});
+  await restoring;
+  expect(restore).toHaveBeenCalledWith("grouped",abort.signal);
+  expect(t.profile.restoreTypingEditor).not.toHaveBeenCalled();
+  expect(t.host.firstChild).toBe(t.original);
+  expect(mocks.mount).not.toHaveBeenCalled();
+  const reason=new DOMException("Open cancelled","AbortError");
+  abort.abort(reason);
+  await expect(opening).rejects.toBe(reason);
+  const replacement=await openLocalEditor({host:t.host,initial:{kind:"document",documentJson:"another"}});
+  finish(lateOwner);
+  await delayed;
+  expect(lateOwner.dispose).toHaveBeenCalledOnce();
+  expect(t.core.dispose).not.toHaveBeenCalled();
+  replacement.dispose();
+ }
+});
 it("older runtimes reject grouping and rollback before mount; default openings need no new capability",async()=>{
  const t=setup(false);await expect(openLocalEditor({host:t.host,history:"typing-v1",initial:{kind:"document",documentJson:"admitted by mock"}})).rejects.toThrow("matching native typing history");expect(mocks.mount).not.toHaveBeenCalled();expect(t.host.firstChild).toBe(t.original);expect(t.core.dispose).toHaveBeenCalledOnce();
  const editor=await openLocalEditor({host:t.host,initial:{kind:"document",documentJson:"admitted by mock"}});expect(t.core.enableTypingHistory).not.toHaveBeenCalled();editor.dispose();t.host.remove();

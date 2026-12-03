@@ -113,17 +113,18 @@ impl RichTypingSessionJsonCodec {
     /// Replay a typing checkpoint using a trusted platform's SHA-256 implementation.
     ///
     /// The digest provider must hash the exact supplied UTF-8 bytes and return lowercase
-    /// hex, or return `None` to use the built-in SHA-256 for that branch.
+    /// hex, or return `Ok(None)` to use the built-in SHA-256 for that branch.
+    /// An error aborts the replay before a usable owner is returned.
     ///
     /// # Errors
-    /// Rejects the same invalid checkpoints as a synchronous decode.
+    /// Rejects invalid checkpoints and propagates errors from the digest provider.
     pub async fn decode_with_branch_digests<F>(
         &self,
         input: &str,
         digest: impl FnMut(&str) -> F,
     ) -> Result<RichLocalSession, RichSessionCodecError>
     where
-        F: Future<Output = Option<String>>,
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
     {
         let (value, groups) = self.prepare_checkpoint(input)?;
         let mut owner = self

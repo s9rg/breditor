@@ -62,6 +62,7 @@ name = "breditor-wasm"
 version = "0.3.0-alpha.22"
 dependencies = [
  "breditor-core",
+ "js-sys",
  "serde",
  "serde_json",
  "wasm-bindgen",

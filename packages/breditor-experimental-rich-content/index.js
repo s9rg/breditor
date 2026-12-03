@@ -127,6 +127,14 @@ function transfer(result, expected, take) {
     return value;
   } finally { result.free(); }
 }
+async function transferRestoredEditor(pending, signal) {
+  const result = await pending;
+  if (signal?.aborted) {
+    result.free();
+    signal.throwIfAborted();
+  }
+  return transfer(result, "editor", "takeEditor");
+}
 
 /** Compile explicit rich bootstrap V6 without changing a default editor/module graph. */
 export function compileRichProfile(wasm, bootstrapJson) {
@@ -212,6 +220,13 @@ class RichCoreProfile {
     const profile=this.#live();if(!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use a matching native owner with typing-history recovery");
     return this.#own(new RichCoreEditor(transfer(profile.restoreTypingEditor(checkpointJson),"editor","takeEditor"),this.#descriptor));
   }
+  async restoreTypingEditorAsync(checkpointJson, signal) {
+    signal?.throwIfAborted();
+    const profile = this.#live();
+    if (typeof profile.restoreTypingEditorAsync !== "function") return this.restoreTypingEditor(checkpointJson);
+    const raw = await transferRestoredEditor(profile.restoreTypingEditorAsync(checkpointJson, signal), signal);
+    return this.#own(new RichCoreEditor(raw, this.#descriptor));
+  }
   supportsDocumentSelection(){const p=this.#live();return p.documentSelectionVersion?.()==="1"&&typeof p.restoreDocumentEditor==="function"&&typeof p.restoreDocumentTypingEditor==="function";}
   #documentProfile(){if(!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use matching native document-selection recovery");return this.#live();}
   createDocumentEditor(documentJson,historyCapacity="100"){
@@ -219,6 +234,13 @@ class RichCoreProfile {
   }
   restoreDocumentEditor(checkpointJson){return this.#own(new RichCoreEditor(transfer(this.#documentProfile().restoreDocumentEditor(checkpointJson),"editor","takeEditor"),this.#descriptor,"document-v1"));}
   restoreDocumentTypingEditor(checkpointJson){return this.#own(new RichCoreEditor(transfer(this.#documentProfile().restoreDocumentTypingEditor(checkpointJson),"editor","takeEditor"),this.#descriptor,"document-v1"));}
+  async restoreDocumentTypingEditorAsync(checkpointJson, signal) {
+    signal?.throwIfAborted();
+    const profile = this.#documentProfile();
+    if (typeof profile.restoreDocumentTypingEditorAsync !== "function") return this.restoreDocumentTypingEditor(checkpointJson);
+    const raw = await transferRestoredEditor(profile.restoreDocumentTypingEditorAsync(checkpointJson, signal), signal);
+    return this.#own(new RichCoreEditor(raw, this.#descriptor, "document-v1"));
+  }
   restoreOriginalAsDocumentEditor(checkpointJson,history="explicit"){
     const p=this.#documentProfile();if(history!=="explicit"&&history!=="typing-v1")throw new TypeError("Expected history explicit or typing-v1");
     if(history==="typing-v1"&&!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use matching native original typing-history recovery");

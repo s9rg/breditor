@@ -249,10 +249,14 @@ export interface RichCoreProfile {
   restoreEditor(checkpointJson: string): RichCoreEditor;
   supportsTypingHistory?():boolean;
   restoreTypingEditor?(checkpointJson:string):RichCoreEditor;
+  /** Replay retained typing history with optional cancellation before owner transfer. */
+  restoreTypingEditorAsync?(checkpointJson:string,signal?:AbortSignal):Promise<RichCoreEditor>;
   supportsDocumentSelection?():boolean;
   createDocumentEditor?(documentJson:string,historyCapacity?:string):RichDocumentCoreEditor;
   restoreDocumentEditor?(checkpointJson:string):RichDocumentCoreEditor;
   restoreDocumentTypingEditor?(checkpointJson:string):RichDocumentCoreEditor;
+  /** Replay the document-selection typing family with optional cancellation. */
+  restoreDocumentTypingEditorAsync?(checkpointJson:string,signal?:AbortSignal):Promise<RichDocumentCoreEditor>;
   /** Explicit old-family replay followed by new-family observation/save routing; not an AST import. */
   restoreOriginalAsDocumentEditor?(checkpointJson:string,history?:RichHistoryPolicy):RichDocumentCoreEditor;
   dispose(): void;

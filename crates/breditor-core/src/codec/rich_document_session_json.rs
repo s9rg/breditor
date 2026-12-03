@@ -1,6 +1,7 @@
 //! Explicit whole-document selection recovery; original local/typing session families remain strict.
 use super::{RichSessionCodecError, RichSessionJsonCodec, RichTypingSessionJsonCodec};
 use crate::{rich_content::RichLocalSession, session::HistoryCapacity, state::EditorContext};
+use std::future::Future;
 /// Separate exact explicit-history family admitting native whole-document selection metadata.
 pub const RICH_DOCUMENT_SESSION_FORMAT: &str = "breditor/rich-document-session";
 /// Separate exact natural-history family, including its document-selection-aware inner checkpoint.
@@ -82,5 +83,22 @@ impl RichDocumentTypingSessionJsonCodec {
     /// Rejects other families, unknown/duplicate fields, invalid groups and replay/budget failures.
     pub fn decode(&self, input: &str) -> Result<RichLocalSession, RichSessionCodecError> {
         self.inner.decode(input)
+    }
+    /// Restore this natural family using a trusted platform SHA-256 implementation.
+    ///
+    /// The provider returns the exact branch digest in lowercase hex, or `Ok(None)`
+    /// to use the built-in SHA-256.
+    ///
+    /// # Errors
+    /// Rejects invalid checkpoints and propagates errors from the digest provider.
+    pub async fn decode_with_branch_digests<F>(
+        &self,
+        input: &str,
+        digest: impl FnMut(&str) -> F,
+    ) -> Result<RichLocalSession, RichSessionCodecError>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+    {
+        self.inner.decode_with_branch_digests(input, digest).await
     }
 }

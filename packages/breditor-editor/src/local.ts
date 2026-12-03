@@ -5,7 +5,7 @@ import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import {withRichRubyBootstrapV1,withRichFootnoteBootstrapV1} from "@breditor/experimental-rich-content/rendering";
 import {initializeLocalRuntime,type RuntimeInput} from "./runtime.js";
 import {checkImageUrlOptions,type ImageUrlOptions} from "./image_url_options.js";
-import {claimHost,awaitInitialization} from "./host.js";
+import {claimHost,awaitInitialization,awaitOpeningOwner} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
 import {clipboardInterchangeOptions,type ClipboardInterchangeFactory} from "./clipboard_interchange.js";
 import {checkCrashRecoveryOptions,CrashSupervisor,type CrashRecoveryOptions} from "./crash_recovery.js";
@@ -184,7 +184,10 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   const blockId=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
   if(initial.kind==="typingCheckpoint"){
    if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)throw Error("Use matching native typing-history recovery");
-   core=profile.restoreTypingEditor(initial.checkpointJson);
+   core=profile.restoreTypingEditorAsync
+    ?await awaitOpeningOwner(profile.restoreTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)
+    :profile.restoreTypingEditor(initial.checkpointJson);
+   claim.assert();
   }else core=initial.kind==="checkpoint"?profile.restoreEditor(initial.checkpointJson):profile.createEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??crypto.randomUUID(),blockId!));
   if(options.rangeEditing==="general-v1"&&core.supportsGeneralRanges?.()!==true)throw Error("Use a matching native general-range owner");
   if(blockId){const point={block:blockId,offset:"0",affinity:"after" as const};core.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});}
@@ -212,7 +215,10 @@ async function verifyLocalCheckpoint(options:LocalEditorOptions,typing:boolean,c
  const profile=compileLocalLanguageProfile(await initializeLocalRuntime(options.runtimeInput),options.richLanguage??1,options.profileBootstrapJson);
  let core:RichCoreEditor|undefined;
  try{
-  if(typing){if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)return false;core=profile.restoreTypingEditor(checkpointJson);}
+  if(typing){
+   if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)return false;
+   core=profile.restoreTypingEditorAsync?await profile.restoreTypingEditorAsync(checkpointJson):profile.restoreTypingEditor(checkpointJson);
+  }
   else core=profile.restoreEditor(checkpointJson);
   return core.checkpointJson()===checkpointJson;
  }finally{try{core?.dispose();}finally{profile.dispose();}}

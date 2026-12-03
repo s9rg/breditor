@@ -4,6 +4,14 @@ const paragraph=page=>page.locator('#editor [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
 async function caret(page,name,block="p",offset=1){await page.evaluate(({name,block,offset})=>{const t=window[name];t.editor.execute({kind:"setSelection",selection:t.range(block,offset)});t.editor.focus();},{name,block,offset});}
 
+test("compact typing restore verifies history and rolls back damaged or cancelled openings",async({page})=>{
+ await ready(page,"/");
+ const exact={verifiedBranches:10,exact:true,undone:true,redone:true};
+ expect(await page.evaluate(()=>window.sdk.verifyCompactTypingRestore())).toEqual([
+  {documentScope:false,...exact},{documentScope:true,...exact},
+ ]);
+});
+
 test("local native views stay detached and follow publication in both selection families",async({page})=>{
  await ready(page,"/");
  const results=await page.evaluate(async()=>{
