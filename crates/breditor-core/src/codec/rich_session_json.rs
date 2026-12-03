@@ -205,7 +205,7 @@ impl RichSessionJsonCodec {
         } else {
             entries(self, record.entries.get())?
         };
-        self.restore_records(record, base, entries)
+        self.restore_records(&record, base, entries)
     }
 
     pub(super) async fn decode_records_async<F>(
@@ -230,7 +230,7 @@ impl RichSessionJsonCodec {
         } else {
             entries(self, record.entries.get())?
         };
-        self.restore_records(record, base, entries)
+        self.restore_records(&record, base, entries)
     }
 
     fn prepare_records<'a>(
@@ -278,7 +278,7 @@ impl RichSessionJsonCodec {
 
     fn restore_records(
         &self,
-        record: Envelope<'_>,
+        record: &Envelope<'_>,
         base: RichDocument,
         entries: Vec<Entry>,
     ) -> Result<RichLocalSession, RichSessionCodecError> {

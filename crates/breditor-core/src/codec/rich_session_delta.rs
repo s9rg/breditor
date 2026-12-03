@@ -151,9 +151,9 @@ where
 }
 
 struct CompactEncoder {
-    replay_bytes: usize,
-    wire_bytes: usize,
-    max_branch_bytes: usize,
+    replay_remaining: usize,
+    wire_remaining: usize,
+    branch_limit: usize,
 }
 
 impl CompactEncoder {
@@ -161,21 +161,21 @@ impl CompactEncoder {
         let mut replay_bytes = replay_budget(codec);
         charge(&mut replay_bytes, base_bytes)?;
         Ok(Self {
-            replay_bytes,
-            wire_bytes: codec.max_json_bytes,
-            max_branch_bytes: codec.context.limits().max_json_bytes(),
+            replay_remaining: replay_bytes,
+            wire_remaining: codec.max_json_bytes,
+            branch_limit: codec.context.limits().max_json_bytes(),
         })
     }
 
     fn prepare(&mut self, entry: &Entry) -> Result<(String, BranchDelta), RichSessionCodecError> {
         let expected = branch_json(&entry.recipe.expected)?;
         let replacement = branch_json(&entry.recipe.replacement)?;
-        if replacement.len() > self.max_branch_bytes {
+        if replacement.len() > self.branch_limit {
             return Err(RichSessionCodecError::Limit);
         }
-        charge(&mut self.replay_bytes, replacement.len())?;
+        charge(&mut self.replay_remaining, replacement.len())?;
         let replacement = BranchDelta::between(&expected, &replacement);
-        charge(&mut self.wire_bytes, replacement.middle.len())?;
+        charge(&mut self.wire_remaining, replacement.middle.len())?;
         Ok((expected, replacement))
     }
 }
