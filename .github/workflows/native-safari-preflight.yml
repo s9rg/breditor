@@ -1,0 +1,24 @@
+name: Native Safari runner preflight
+on:
+  push:
+    branches:
+      - codex/v1-native-safari-preflight
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.14.0'
+      - name: Enable Safari WebDriver on the disposable runner
+        run: |
+          sw_vers
+          sudo -n /usr/bin/safaridriver --enable
+      - name: Check a native Safari session and trusted clipboard
+        run: node scripts/verify-native-safari-runner.mjs
