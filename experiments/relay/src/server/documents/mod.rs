@@ -394,6 +394,11 @@ impl DocumentServer {
             .route("/documents/v1/rooms/{room}", get(snapshot).delete(archive))
             .route("/documents/v1/rooms/{room}/threads", get(threads))
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
+            .route("/documents/v1/rooms/{room}/members", get(members))
+            .route(
+                "/documents/v1/rooms/{room}/members/{principal}",
+                axum::routing::put(set_member_role),
+            )
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
             .route("/documents/v1/rooms/{room}/versions", get(versions::list))
             .route("/documents/v1/rooms/{room}/versions/{version}", get(versions::get))
@@ -804,6 +809,99 @@ async fn service_access(
     entry.host.notify();
     entry.host.notify_document_suggestions();
     reply(StatusCode::OK, &json!({"kind":"serviceAccess","editor":request.editor}))
+}
+
+fn member_list(room: &str, owner: &str, members: &[(String, &'static str)]) -> Response {
+    let members: Vec<Value> = members
+        .iter()
+        .map(|(principal, role)| json!({"principal":principal,"role":role}))
+        .collect();
+    reply(
+        StatusCode::OK,
+        &json!({"format":"breditor/relay-room-members","formatVersion":1,"room":room,
+            "owner":owner,"members":members}),
+    )
+}
+/// The room's owner and current grants. Any current member (Reader or above) may list them.
+async fn members(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    let entry = room!(server, name);
+    let (owner, members) = ran!(
+        server
+            .run(&entry.host, move |room| Ok((room.owner().to_owned(), room.members(&principal)?)))
+            .await
+    );
+    member_list(&name, &owner, &members)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MemberRole {
+    // Required: `null` revokes, an absent field is a malformed request.
+    #[serde(deserialize_with = "Option::deserialize")]
+    role: Option<Role>,
+}
+/// Owner-only role change (`null` revokes). Setting the current role appends nothing.
+async fn set_member_role(
+    State(server): State<DocumentServer>,
+    Path((name, target)): Path<(String, String)>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    // A grant appends to the room log, so it is a write under the byte quota.
+    if server.entry(&name).is_some()
+        && let Err(refusal) = server.inner.quotas.admit_write(&name)
+    {
+        return refusal.response();
+    }
+    let body = ran!(server.read_body(request).await);
+    let request: MemberRole = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => return failure(&error.into()),
+    };
+    if crate::access::principal(&target).is_err() {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    // The service principal's access is administered only by `service-access`.
+    if server.inner.config.service_principal.as_deref() == Some(target.as_str()) {
+        return code(StatusCode::CONFLICT, "service_principal");
+    }
+    let entry = room!(server, name);
+    let role = request.role;
+    let outcome = ran!(
+        server
+            .run(&entry.host, move |room| {
+                if !room.is_owner(&principal)? {
+                    return Err(Error::Permission);
+                }
+                if target == room.owner() {
+                    return Ok(None);
+                }
+                let current = room.account_role(&target);
+                let wanted = role.map(|r| if r == Role::Editor { "editor" } else { "reader" });
+                let changed = current != wanted;
+                if changed {
+                    room.grant(&principal, &target, role)?;
+                }
+                Ok(Some((changed, room.owner().to_owned(), room.members(&principal)?)))
+            })
+            .await
+    );
+    let Some((changed, owner, members)) = outcome else {
+        return code(StatusCode::CONFLICT, "owner_role");
+    };
+    if changed {
+        server.inner.quotas.refresh_log(&name);
+        // Wakes every socket: a revoked account's next catchup is refused and its socket closes.
+        entry.host.notify();
+        entry.host.notify_document_suggestions();
+    }
+    member_list(&name, &owner, &members)
 }
 
 #[derive(Deserialize)]

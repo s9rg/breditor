@@ -111,6 +111,8 @@ is off by default; see [Isolated decode](#isolated-decode).
 | DELETE | `/documents/v1/rooms/{room}` | owner | archive (retained, never deleted) |
 | GET | `/documents/v1/rooms/{room}/threads` | Reader | materialized comment threads |
 | PUT | `/documents/v1/rooms/{room}/service-access` | owner | `{ "editor": bool }` grants/revokes the service principal |
+| GET | `/documents/v1/rooms/{room}/members` | Reader | the owner and current grants ([Members](#members)) |
+| PUT | `/documents/v1/rooms/{room}/members/{principal}` | owner | `{ "role": "editor"\|"reader"\|null }` grants, changes or revokes a role |
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
 | GET | `/documents/v1/usage` | any account | the caller's tenant limits, usage and refusal counters ([Tenant quotas](#tenant-quotas)) |
 | GET | `/documents/v1/tenants/usage` | `administrators` | the same for every configured or active tenant |
@@ -150,6 +152,35 @@ band.
 lane's materialized view (author, state `open`/`resolved`/`conflicted`,
 message versions with their authors, opaque anchors, `hidden`). Reading never
 needs a review lease.
+
+### Members
+
+**List** (any current member, Reader or above; others get `403
+permission_denied`): `{ "format": "breditor/relay-room-members",
+"formatVersion": 1, "room", "owner", "members": [{ "principal", "role":
+"owner"|"editor"|"reader" }] }`, sorted by principal, from the room's current
+durable grants. The owner is included, revoked principals are absent, and the
+service principal appears while it holds a grant.
+
+**Change** (owner only, `403 permission_denied` for anyone else): the body
+`{ "role": "editor" | "reader" | null }` is required (`null` revokes; unknown
+fields, a missing `role` or another value are `400 invalid_request`, as is an
+invalid principal). Changing the owner's own role is `409 owner_role`; the
+service principal is administered only through `service-access` (`409
+service_principal`); a missing or archived room is `404 not_found`. Setting
+the role a principal already holds appends nothing and returns `200`. The
+answer is the updated member list. A change is the same owner-authored durable
+grant as a WebSocket `grant`: it counts against the byte quota, fences the
+account's writer leases and presence, and wakes every socket in the room. A
+revoked account's socket is then sent `{ "kind": "error", "code":
+"permission_denied" }` and closed; its REST reads and reconnects are refused.
+A downgraded Editor keeps a Reader socket but must resume (and is refused) to
+write.
+
+`mountRoomMembersPanel` (`packages/breditor-editor/src/room_members_panel.ts`,
+internal, not yet on a public route) renders this list: role selects and a
+remove button for the owner, read-only otherwise. The host supplies `list` and
+`setRole` fetchers and optional `ui` strings.
 
 ## Tenant quotas
 
@@ -746,6 +777,9 @@ authentication/authorization/limit refusals; canonical snapshots; injection
 converging with a real WebSocket client replica (which also submits its own
 concurrent edit), stale refusal and no double-apply on retry, Undo isolation;
 service-writer resume across restart, revocation, invalid native intent;
+member listing and owner-only role changes, with denial for readers, editors
+and non-members, owner-role and validation refusals, and a revoked account's
+open socket refused and closed;
 signed, debounced, retried and logged webhooks to a local receiver, a dead
 endpoint abandoned without blocking, comment created/resolved through the
 native review lane, and archival. A restart test resumes a pending delivery
