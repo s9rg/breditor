@@ -349,6 +349,17 @@ pub(super) async fn restore(
             Ok(Err(_)) => return failure(&Error::NeedsRecovery),
             Err(_) => return code(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
         };
+    restore_response(&server, &name, &id, &base, step, recorded)
+}
+
+fn restore_response(
+    server: &DocumentServer,
+    name: &str,
+    id: &str,
+    base: &str,
+    step: Step,
+    recorded: bool,
+) -> Response {
     let response = match step {
         Step::Denied => failure(&Error::Permission),
         Step::NotFound => code(StatusCode::NOT_FOUND, "not_found"),
