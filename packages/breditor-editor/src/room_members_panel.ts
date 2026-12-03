@@ -37,6 +37,7 @@ export function mountRoomMembersPanel(host:HTMLElement,options:RoomMembersPanelO
  const ui={...roomMembersPanelStringsEn,...options.ui};
  const doc=host.ownerDocument;
  const root=doc.createElement("section");root.className="breditor-room-members";root.setAttribute("aria-label",ui.label);
+ root.tabIndex=-1;
  const table=doc.createElement("table");
  const caption=doc.createElement("caption");caption.textContent=ui.label;table.append(caption);
  const head=doc.createElement("thead"),headRow=doc.createElement("tr");
@@ -48,7 +49,9 @@ export function mountRoomMembersPanel(host:HTMLElement,options:RoomMembersPanelO
  const status=doc.createElement("p");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
  root.append(table,status);host.append(root);
  let pending=false,destroyed=false,last:RoomMembers|undefined;
+ let stopTrackingFocus:(()=>void)|undefined;
  const roleName=(role:RoomMemberRole)=>ui[role];
+ const actionableRows=()=>Array.from(body.rows).filter(row=>row.querySelector("button,select"));
  const setBusy=(busy:boolean)=>{pending=busy;root.setAttribute("aria-busy",String(busy));
   for(const control of root.querySelectorAll<HTMLButtonElement|HTMLSelectElement>("button,select"))control.disabled=busy;};
  const render=(members:RoomMembers)=>{
@@ -82,15 +85,44 @@ export function mountRoomMembersPanel(host:HTMLElement,options:RoomMembersPanelO
  };
  const run=async(work:()=>Promise<RoomMembers>)=>{
   if(pending||destroyed)return;
+  const active=doc.activeElement;
+  const previousRow=active?.matches("select,button")?active.closest<HTMLTableRowElement>("tr"):null;
+  const previousIndex=previousRow?actionableRows().indexOf(previousRow):-1;
+  const previousPrincipal=previousRow?.dataset["principal"];
+  const control=active?.matches("select")?"select":"button";
+  let restoreFocus=previousIndex>=0;
+  if(restoreFocus){
+   // Disabling the active control can move focus to the document body without a focus event.
+   // Track actual focus or pointer movement out of the panel while the request is pending.
+   const leave=(event:Event)=>{if(!event.composedPath().includes(root))restoreFocus=false;};
+   doc.addEventListener("focusin",leave);
+   doc.addEventListener("pointerdown",leave);
+   stopTrackingFocus=()=>{
+    doc.removeEventListener("focusin",leave);
+    doc.removeEventListener("pointerdown",leave);
+   };
+  }
   setBusy(true);
   try{const members=await work();if(destroyed)return;last=members;render(members);status.textContent="";}
   // A refused change re-renders the last confirmed list, so no control shows an unsaved role.
   catch(error){if(destroyed)return;if(last)render(last);status.textContent=ui.failed.replace("{error}",message(error));}
-  finally{if(!destroyed)setBusy(false);}
+  finally{
+   stopTrackingFocus?.();
+   stopTrackingFocus=undefined;
+   if(!destroyed){
+    setBusy(false);
+    if(restoreFocus){
+     const rows=actionableRows();
+     const row=rows.find(value=>value.dataset["principal"]===previousPrincipal)
+      ?? rows[Math.min(previousIndex,rows.length-1)];
+     (row?.querySelector<HTMLElement>(control)??root).focus();
+    }
+   }
+  }
  };
  const change=(principal:string,role:"editor"|"reader"|null)=>run(()=>options.setRole(principal,role));
  const refresh=()=>run(()=>options.list());
  status.textContent=ui.loading;
  void refresh();
- return{refresh,destroy(){destroyed=true;root.remove();}};
+ return{refresh,destroy(){destroyed=true;stopTrackingFocus?.();root.remove();}};
 }
