@@ -166,9 +166,14 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    const dialog=stubModal(help.element);help.open();expect(help.element.lang).toBe("fr");
    expect(dialog.querySelector("h2")!.textContent).toBe("Raccourcis clavier");expect(dialog.querySelector("section[data-group=history] h3")!.textContent).toBe("Historique");
    const redo=dialog.querySelector('tr[data-shortcut="redo"]')!,kbds=[...redo.querySelectorAll("kbd")];
-   expect(kbds.map(k=>k.textContent)).toEqual(["⌘Y","⇧⌘Z"]);expect(kbds.map(k=>k.getAttribute("aria-label"))).toEqual(["Commande+Y","Maj+Commande+Z"]);expect(redo.querySelector("span")!.textContent).toBe(" or ");
+   expect(kbds.map(k=>k.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(["⌘Y","⇧⌘Z"]);
+   expect(kbds.map(k=>k.querySelector("[data-shortcut-spoken]:not([aria-hidden])")?.textContent)).toEqual(["Commande+Y","Maj+Commande+Z"]);
+   expect(kbds.map(k=>k.getAttribute("aria-label"))).toEqual([null,null]);
+   expect(redo.querySelector("td > span")!.textContent).toBe(" or ");
    expect(dialog.querySelector('tr[data-shortcut="undo"] th')!.textContent).toBe("Annuler");expect(dialog.querySelector('tr[data-shortcut="control:bold"] th')!.textContent).toBe("Gras");
-   expect(dialog.querySelector('tr[data-shortcut="ui:help"] kbd')!.textContent).toBe("⌥F1");
+   const helpKey=dialog.querySelector('tr[data-shortcut="ui:help"] kbd')!;
+   expect(helpKey.querySelector('[aria-hidden="true"]')?.textContent).toBe("⌥F1");
+   expect(helpKey.querySelector("[data-shortcut-spoken]:not([aria-hidden])")?.textContent).toBe("Option+F1");
    help.close();f.dom.focus();key(f.dom.surface,{key:"º",code:"Digit0",altKey:true});expect(help.state().open).toBe(false);key(f.dom.surface,{key:"F1",altKey:true});expect(help.state().open).toBe(true);
    help.dispose();expect(help.element.isConnected).toBe(false);
   });
