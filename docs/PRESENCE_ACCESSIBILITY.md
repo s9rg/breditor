@@ -132,3 +132,21 @@ metadata, shown as given. An empty label shows `presencePeerUnnamed`.
   a screen reader says.
 - No shared-browser Playwright spec covers it yet. The overlay's placement
   qualification gaps (mixed direction, scroll containers, touch) are separate.
+
+## Placement in right-to-left text, scroll containers and touch
+
+`experiments/shared-browser/presence-placement.spec.mjs` runs in Chromium,
+Firefox and WebKit. It checks that peer range and caret markers sit on the
+browser's own rectangles for the selected text in right-to-left (Hebrew) and
+left-to-right paragraphs, and that the peer label stays on screen. It also
+checks that markers align on an emulated touch viewport and follow a page
+scroll.
+
+The overlay clips every marker to each overflow-clipping ancestor of the
+selected content, such as a host scroll panel or a scrollable table viewport,
+as well as to the editor surface and the window. A peer's selection in text
+scrolled out of a container is not painted over the UI around it. It appears,
+aligned, once the container scrolls it into view. Before this change, markers
+were clipped only to the surface and the window, so they could paint outside a
+scrolling host panel; the spec fails on that behaviour.
+

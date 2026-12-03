@@ -39,6 +39,27 @@ function gridRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"gr
  const wanted=new Set(masters.filter(cell=>{const r=row(cell.base.row),c=column(cell.base.column);return r>=r0&&r<=r1&&c>=c0&&c<=c1;}).map(cell=>key(cell.master)));
  return[...surface.querySelectorAll<HTMLElement>("[data-rich-cell]")].filter(n=>wanted.has(n.dataset["richCell"]??"")).slice(0,256).map(n=>n.getBoundingClientRect());
 }
+/** The element whose clipping ancestors bound a selection's paint (its first block, cell or node). */
+function origin(surface:HTMLElement,selection:SharedDocumentSelection):Element{
+ const find=(attribute:string,value:string|undefined)=>value===undefined?undefined:[...surface.querySelectorAll<HTMLElement>(`[${attribute}]`)].find(n=>n.getAttribute(attribute)===value);
+ if(selection.kind==="text")return find("data-rich-text",selection.anchor.block)??surface;
+ if(selection.kind==="node")return find("data-rich-block",selection.block)??surface;
+ if(selection.kind==="grid")return [...surface.querySelectorAll<HTMLElement>("[data-rich-cell]")].find(n=>{try{return JSON.parse(n.dataset["richCell"]??"")?.[0]===selection.anchor.table;}catch{return false;}})??surface;
+ return surface;
+}
+/** Visible area left after every overflow-clipping ancestor (host scroll panels, scrollable table
+ * viewports) and the window: content scrolled out of a container is not painted over other UI. */
+function clipBox(start:Element,window:Window):{left:number;top:number;right:number;bottom:number}{
+ const box={left:0,top:0,right:window.innerWidth,bottom:window.innerHeight},root=start.ownerDocument.documentElement;
+ for(let element:Element|null=start;element&&element!==root&&element!==start.ownerDocument.body;element=element.parentElement){
+  const style=window.getComputedStyle(element);
+  if(style.overflowX==="visible"&&style.overflowY==="visible")continue;
+  const rect=element.getBoundingClientRect(),left=rect.left+element.clientLeft,top=rect.top+element.clientTop;
+  box.left=Math.max(box.left,left);box.top=Math.max(box.top,top);
+  box.right=Math.min(box.right,left+element.clientWidth);box.bottom=Math.min(box.bottom,top+element.clientHeight);
+ }
+ return box;
+}
 function rectangles(surface:HTMLElement,selection:SharedDocumentSelection,view:Pick<SharedView,"tables">):Rect[]{
  if(selection.kind==="document")return[surface.getBoundingClientRect()];
  if(selection.kind==="text")return textRects(surface,selection);
@@ -67,8 +88,9 @@ export class SharedPresenceOverlay<P extends SharedSelectionPolicy="original"> {
   if(this.#closed)return;const {editor,presence}=this.#options,surface=editor.surface,fragment=surface.ownerDocument.createDocumentFragment();let count=0;
   try{if(surface.isConnected){const bounds=surface.getBoundingClientRect(),view=editor.view();
    for(const peer of presence.view()){const resolution=peer.resolution;if(resolution?.kind!=="resolved"||!resolution.selection)continue;
+    const clip=clipBox(origin(surface,resolution.selection),this.#window);
     let labelled=false;for(const rect of rectangles(surface,resolution.selection,view)){
-     if(count>=2048)break;const left=Math.max(0,bounds.left,rect.left),top=Math.max(0,bounds.top,rect.top),right=Math.min(this.#window.innerWidth,bounds.right,rect.left+rect.width),bottom=Math.min(this.#window.innerHeight,bounds.bottom,rect.top+rect.height);if(right<=left||bottom<=top)continue;
+     if(count>=2048)break;const left=Math.max(clip.left,bounds.left,rect.left),top=Math.max(clip.top,bounds.top,rect.top),right=Math.min(clip.right,bounds.right,rect.left+rect.width),bottom=Math.min(clip.bottom,bounds.bottom,rect.top+rect.height);if(right<=left||bottom<=top)continue;
      const marker=surface.ownerDocument.createElement("div"),color=palette[peer.palette]??palette[0];marker.dataset["peerWriter"]=peer.writer;marker.dataset["peerKind"]=resolution.selection.kind;
      marker.style.cssText=`position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;width:${right-left}px;height:${bottom-top}px;border:1px solid ${color};background:${color}22`;
      if(!labelled){const label=surface.ownerDocument.createElement("span");label.dataset["peerLabel"]="";label.textContent=peer.label;label.style.cssText=`position:absolute;left:0;bottom:100%;white-space:nowrap;background:${color};color:white;font:11px system-ui;padding:1px 4px;border-radius:3px`;marker.append(label);labelled=true;}
