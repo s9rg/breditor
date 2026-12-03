@@ -161,6 +161,79 @@ impl LocalTextSpliceProof {
     }
 }
 
+#[cfg(feature = "experimental-rich-content")]
+impl Document {
+    /// Reuse the exact runtime proof for a single plain run in a table-cell paragraph.
+    /// This rebuilds the proved path itself. Only text bytes can change, so node,
+    /// depth, property, identity and table geometry measurements remain exact.
+    pub(crate) fn try_replace_plain_cell_text(
+        &self,
+        schema: &CompiledSchema,
+        limits: &DocumentLimits,
+        path: &NodePath,
+        replacement: &ElementNode,
+    ) -> Option<Self> {
+        if !schema.is_rich_content_profile()
+            || !self.is_proven_for(schema, limits)
+            || replacement.kind().as_str() != "breditor/paragraph"
+        {
+            return None;
+        }
+        let parent = self.node_at(&path.parent()?).ok()?.as_element()?;
+        if parent.kind().as_str() != "breditor/table-cell" {
+            return None;
+        }
+        let original = self.node_at(path).ok()?.as_element()?;
+        if original.kind() != replacement.kind()
+            || original.entity_id() != replacement.entity_id()
+            || original.properties() != replacement.properties()
+        {
+            return None;
+        }
+        let before = plain_run_bytes(original)?;
+        let after = plain_run_bytes(replacement)?;
+        let base = self.summary();
+        let total = base.total_text_bytes().checked_sub(before)?.checked_add(after)?;
+        if !fits_limit(after, limits.max_text_bytes())
+            || !fits_limit(total, limits.max_total_text_bytes())
+        {
+            return None;
+        }
+
+        let root = replace_element_children(
+            self.root(),
+            path.as_slice(),
+            0,
+            replacement.children().to_vec(),
+        )
+        .ok()?;
+        Some(Self::from_local_text_splice_proof(LocalTextSpliceProof {
+            schema: schema.id().clone(),
+            schema_fingerprint: schema.fingerprint(),
+            compiled_proof: schema.proof().clone(),
+            root,
+            summary: DocumentSummary::from_validation(
+                base.node_count(),
+                base.max_node_depth(),
+                total,
+                base.property_value_count(),
+                base.total_property_string_bytes(),
+            ),
+            validation_profile: limits.runtime_validation_profile(),
+        }))
+    }
+}
+
+#[cfg(feature = "experimental-rich-content")]
+fn plain_run_bytes(paragraph: &ElementNode) -> Option<u64> {
+    let [node] = paragraph.children().as_slice() else { return None };
+    let text = node.as_text()?;
+    if text.text().is_empty() || !text.formats().is_empty() {
+        return None;
+    }
+    u64::try_from(text.text().len()).ok()
+}
+
 fn local_proof_mismatch(mismatch: DocumentProofMismatch) -> LocalTextPublicationError {
     match mismatch {
         DocumentProofMismatch::SchemaId { document_schema, active_schema } => {

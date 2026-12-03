@@ -101,6 +101,15 @@ impl RichDocument {
         path: &NodePath,
         replacement: &NodeRef,
     ) -> Result<Self, RichActionError> {
+        if let Some(document) = replacement.as_element().and_then(|element| {
+            self.document.try_replace_plain_cell_text(schema, limits, path, element)
+        }) {
+            return Ok(Self {
+                document,
+                id: self.id.clone(),
+                directory: Arc::clone(&self.directory),
+            });
+        }
         let (root, previous) = replace_branch(self.document.root(), path.as_slice(), replacement)?;
         let document = Document::try_new(schema, root, limits)?;
         // The persistent rewrite keeps ancestor metadata and sibling positions.
@@ -336,6 +345,98 @@ mod tests {
         let cloned = rich.clone();
         assert!(Arc::ptr_eq(&rich.directory, &cloned.directory));
         assert_eq!(rich.document().root(), cloned.document().root());
+        Ok(())
+    }
+
+    #[test]
+    fn plain_table_cell_splice_matches_full_validation_and_exact_byte_limits()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let extensions = ExtensionSet::try_new(vec![], ExtensionLimits::default())?;
+        let schema_id = SchemaId::new(
+            QualifiedName::try_new("example/cell-text-proof")?,
+            SchemaVersion::try_new(1)?,
+        );
+        let schemas = [
+            CompiledSchema::try_compile_rich_content_profile(schema_id.clone(), &extensions)?,
+            CompiledSchema::try_compile_rich_content_profile_v4(schema_id, &extensions)?,
+        ];
+        let mut root: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/rich-local-root.json"))?;
+        root["children"][0]["children"][0]["children"][0]["children"][0]["children"][0]["formats"] =
+            serde_json::json!([]);
+        for schema in schemas {
+            let value = serde_json::json!({
+                "format": "breditor/document",
+                "formatVersion": 2,
+                "schema": {"name": schema.id().name().as_str(), "version": 1},
+                "schemaFingerprint": schema.fingerprint().to_string(),
+                "root": root,
+            });
+            for limits in [
+                DocumentLimits::default().with_max_text_bytes(7).with_max_total_text_bytes(14),
+                DocumentLimits::default().with_max_text_bytes(8).with_max_total_text_bytes(13),
+            ] {
+                let codec = DocumentJsonCodecV2::new(schema.clone()).with_limits(limits.clone());
+                let rich =
+                    RichDocument::try_admit(&schema, codec.decode(&value.to_string())?, &limits)?;
+                let path = NodePath::try_from_indices(vec![0, 0, 0, 0])?;
+                let original = rich.document().node_at(&path)?.as_element().ok_or("paragraph")?;
+                let replace = |text: &str| {
+                    original.try_with_children(vec![NodeRef::text(TextNode::try_new(
+                        text.to_owned(),
+                        FormatSet::default(),
+                    )?)])
+                };
+                let replacement = replace("a🙂bc")?;
+                let proved = rich
+                    .document()
+                    .try_replace_plain_cell_text(&schema, &limits, &path, &replacement)
+                    .ok_or("expected the bounded local proof")?;
+                let fully_validated = Document::try_new(&schema, proved.root().clone(), &limits)?;
+                assert_eq!(proved.summary(), fully_validated.summary());
+                assert_eq!(codec.encode(&proved)?, codec.encode(&fully_validated)?);
+                let inverse = proved
+                    .try_replace_plain_cell_text(&schema, &limits, &path, original)
+                    .ok_or("expected to reuse the proof on the inverse")?;
+                assert_eq!(codec.encode(&inverse)?, codec.encode(rich.document())?);
+
+                let updated = rich.try_replace_branch(
+                    &schema,
+                    &limits,
+                    &path,
+                    &NodeRef::element(replacement),
+                )?;
+                assert!(Arc::ptr_eq(&rich.directory, &updated.directory));
+                assert_eq!(updated.document(), &fully_validated);
+
+                let too_large = replace("a🙂bcd")?;
+                assert!(
+                    rich.document()
+                        .try_replace_plain_cell_text(&schema, &limits, &path, &too_large)
+                        .is_none()
+                );
+                assert!(matches!(
+                    rich.try_replace_branch(&schema, &limits, &path, &NodeRef::element(too_large)),
+                    Err(RichActionError::Validation(_))
+                ));
+                let empty = original.try_with_children(vec![])?;
+                assert!(
+                    rich.document()
+                        .try_replace_plain_cell_text(&schema, &limits, &path, &empty)
+                        .is_none()
+                );
+                assert!(
+                    rich.document()
+                        .try_replace_plain_cell_text(
+                            &schema,
+                            &limits.clone().with_max_nodes(10),
+                            &path,
+                            original
+                        )
+                        .is_none()
+                );
+            }
+        }
         Ok(())
     }
 
