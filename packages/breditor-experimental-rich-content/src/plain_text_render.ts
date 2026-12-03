@@ -1,16 +1,19 @@
 import type {ElementNode,RichPresentationModel,TextNode} from "./model.js";
 import type {RenderOptions} from "./render.js";
 
+// Avoid observing small non-table documents just to preserve a few DOM nodes.
+const largeDocumentLength=64*1024;
+
 function singlePlainRun(node:ElementNode|undefined):TextNode|undefined {
  if(node?.type!=="breditor/paragraph"||node.children.length!==1)return;
  const [run]=node.children;
  return run?.kind==="text"&&run.formats.length===0&&run.text&&!run.text.endsWith("\n")?run:undefined;
 }
 
-/** Keep the existing table DOM only when one plain paragraph is the entire
- * canonical document change. The Rust publication still supplies the text and
- * caret. Any outside DOM change or other publication goes through full render. */
-export class TableTextRender {
+/** Preserve surrounding DOM when a Rust publication changes only one plain
+ * paragraph in a table cell or at the root of a large document. Outside DOM
+ * changes and other publications go through the full renderer. */
+export class PlainTextRender {
  #observer:MutationObserver|undefined;
  #rendered:{document:string;tables:string}|undefined;
 
@@ -19,7 +22,8 @@ export class TableTextRender {
  observe(model:RichPresentationModel,options:RenderOptions):void {
   this.reset();
   const Observer=this.surface.ownerDocument.defaultView?.MutationObserver;
-  if(!Observer||!model.view.tables.length||model.view.readOnly||model.view.restricted||
+  const largeDocument=model.view.documentJson.length>=largeDocumentLength;
+  if(!Observer||(!model.view.tables.length&&!largeDocument)||model.view.readOnly||model.view.restricted||
    options.inlineTag||options.mentionPresentation||options.resolveAsset&&this.surface.querySelector("[data-rich-image]"))return;
   this.#observer??=new Observer(()=>this.reset());
   this.#observer.observe(this.surface,{subtree:true,childList:true,attributes:true,characterData:true});
@@ -38,8 +42,10 @@ export class TableTextRender {
   const previous=before.view.selection,next=after.view.selection;
   if(previous?.kind!=="text"||next?.kind!=="text")return false;
   const block=previous.focus.block;
+  const parent=before.parents.get(block);
+  const rootOfLargeDocument=parent===before.root&&frame.document.length>=largeDocumentLength;
   if(previous.anchor.block!==block||next.anchor.block!==block||next.focus.block!==block||
-   before.parents.get(block)?.type!=="breditor/table-cell")return false;
+   (parent?.type!=="breditor/table-cell"&&!rootOfLargeDocument))return false;
   const oldBlock=before.nodes.get(block),newBlock=after.nodes.get(block);
   const oldRun=singlePlainRun(oldBlock),newRun=singlePlainRun(newBlock);
   if(!oldRun||!newRun||oldRun.text===newRun.text)return false;
