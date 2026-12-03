@@ -3774,6 +3774,7 @@ interface SemanticSelectionView extends WasmProfileCorrelatedView {
 ```ts
 interface SessionCheckpointAutosaveCapturePort {
     read(): SessionCheckpointAutosaveCaptureResult | undefined;
+    readAsync?(): PromiseLike<SessionCheckpointAutosaveCaptureResult | undefined>;
 }
 ```
 

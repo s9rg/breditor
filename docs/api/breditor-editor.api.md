@@ -3403,6 +3403,7 @@ interface LocalEditor {
     checkpointJson(): string;
     focus(): void;
     refreshAssets(): void;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(policy: import("@breditor/experimental-rich-content").RichRestrictedPolicy | null, revision?: string): boolean;
     navigateRestrictedRegion(direction: "next" | "previous", revision?: string): RichCommandOutcome | "queued";
@@ -5998,6 +5999,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
         plainText: string;
     } | null;
     checkpointJson(): string;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     dispose(): void;
 }
 ```
@@ -6013,10 +6015,12 @@ interface RichCoreProfile {
     restoreEditor(checkpointJson: string): RichCoreEditor;
     supportsTypingHistory?(): boolean;
     restoreTypingEditor?(checkpointJson: string): RichCoreEditor;
+    restoreTypingEditorAsync?(checkpointJson: string, signal?: AbortSignal): Promise<RichCoreEditor>;
     supportsDocumentSelection?(): boolean;
     createDocumentEditor?(documentJson: string, historyCapacity?: string): RichDocumentCoreEditor;
     restoreDocumentEditor?(checkpointJson: string): RichDocumentCoreEditor;
     restoreDocumentTypingEditor?(checkpointJson: string): RichDocumentCoreEditor;
+    restoreDocumentTypingEditorAsync?(checkpointJson: string, signal?: AbortSignal): Promise<RichDocumentCoreEditor>;
     restoreOriginalAsDocumentEditor?(checkpointJson: string, history?: RichHistoryPolicy): RichDocumentCoreEditor;
     dispose(): void;
 }
@@ -23910,6 +23914,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
+    checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
     closeTypingGroup(revision?: string): boolean;
     navigateRestrictedRegion(direction: "next" | "previous", expectedRevision?: string): RichCommandOutcome | "queued";
     setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
@@ -24191,6 +24196,7 @@ interface RichListNumberingPatch {
 ```ts
 type RichLocalAutosaveHost = {
     checkpointJson(): string;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     view(): Pick<RichView | RichDocumentView, "format">;
 } & (Publication | {
     writing(): Publication;

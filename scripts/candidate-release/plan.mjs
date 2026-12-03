@@ -73,8 +73,8 @@ const focusedStageIds = {
  "installed-generation-performance": ["default-typescript-build",installedGenerationStage],
  "installed-input-performance": ["default-typescript-build","installed-editor-pairing",installedInputStage],
  "sdk-types": [
-  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-  "workspace-types","rich-browser-types","collaboration-types","editor-types",
+  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+  "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
  ],
 };
 export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds)]);

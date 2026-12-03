@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add optional asynchronous checkpoint capture and typing-history restore hooks
+  for the browser autosave and editor SDK APIs. Local editors expose
+  `checkpointJsonAsync(signal)` for cancellable checkpoint capture.
 - Enable opt-in crash recovery in the local React editors through
   `initialOptions.crashRecovery`. The editor handle and `onReady` keep their
   existing types. [Crash recovery](docs/CRASH_RECOVERY.md#react-editors)
