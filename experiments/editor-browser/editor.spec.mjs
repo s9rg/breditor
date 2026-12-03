@@ -71,6 +71,46 @@ test("plain table typing and Undo keep surrounding DOM without keeping outside m
  await expect(block(page,"intro")).toHaveText("SDK heading");
  await expect(block(page,"p")).toHaveText("XYZa🙂b");
 });
+test("plain typing in a large document preserves untouched paragraphs and discards outside mutations",async({page})=>{
+ await ready(page);
+ const baseline=await page.evaluate(async()=>{
+  const {sdk}=window,doc=JSON.parse(sdk.editor.view().documentJson);
+  const paragraph=(id,text)=>({kind:"element",type:"breditor/paragraph",entityId:null,
+   properties:{"breditor/block-id":id},children:[{kind:"text",text,formats:[]}]});
+  doc.root.children=[paragraph("edited","Edit me"),paragraph("retained","A separate paragraph. ".repeat(6000))];
+  sdk.dispose();
+  const editor=await sdk.openLocalEditor({host:document.querySelector("#editor"),history:"typing-v1",
+   initial:{kind:"document",documentJson:JSON.stringify(doc)}});
+  editor.execute({kind:"setSelection",selection:sdk.range("edited",0)});
+  editor.focus();
+  window.plainTyping={editor,retained:editor.surface.querySelector('[data-rich-text="retained"]'),
+   text:editor.surface.querySelector('[data-rich-text="edited"]').firstChild};
+  return editor.view().documentJson;
+ });
+ const current=()=>page.evaluate(()=>window.plainTyping.editor.view().documentJson);
+ const keepsDom=()=>page.evaluate(()=>{
+  const {editor,retained,text}=window.plainTyping;
+  return retained.isConnected&&editor.surface.querySelector('[data-rich-text="edited"]').firstChild===text;
+ });
+ await page.keyboard.type("XY");
+ await expect(block(page,"edited")).toHaveText("XYEdit me");
+ expect(await keepsDom()).toBe(true);
+ const edited=await current();
+ await page.keyboard.press(process.platform==="darwin"?"Meta+z":"Control+z");
+ expect(await current()).toBe(baseline);
+ expect(await keepsDom()).toBe(true);
+ await page.evaluate(()=>window.plainTyping.editor.execute({kind:"redo"}));
+ expect(await current()).toBe(edited);
+ expect(await keepsDom()).toBe(true);
+ expect(await page.evaluate(()=>{
+  const {editor,retained}=window.plainTyping;
+  retained.append("Unpublished host change");
+  editor.execute({kind:"insertPlainText",text:"Z"});
+  return retained.isConnected;
+ })).toBe(false);
+ await expect(block(page,"edited")).toHaveText("XYZEdit me");
+ expect(await block(page,"retained").evaluate(node=>node.textContent.endsWith("Unpublished host change"))).toBe(false);
+});
 test("installed SDK asset bytes and exact image history survive a real reload",async({page})=>{
  await ready(page);const file=await page.evaluate(async()=>{const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;canvas.getContext("2d").fillRect(0,0,3,2);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));return [...new Uint8Array(await blob.arrayBuffer())];});
  const before=await page.evaluate(()=>({document:window.sdk.editor.view().documentJson,depth:window.sdk.editor.view().undoDepth}));await page.locator("#files").setInputFiles({name:"sdk.png",mimeType:"image/png",buffer:Buffer.from(file)});await expect(page.locator("figure img")).toHaveCount(2);await expect.poll(()=>page.locator('img[alt="sdk.png"]').evaluate(img=>img.naturalWidth)).toBe(3);
