@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 50
     env:
-      BREDITOR_SAFARI_CANDIDATE: bc8308e18780ee3d025247f8bf4acaef1ae745e7
+      BREDITOR_SAFARI_CANDIDATE: a48044b4bce1bf6a18fd568c6c135a71117736cc
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
