@@ -168,7 +168,7 @@ fields, a missing `role` or another value are `400 invalid_request`, as is an
 invalid principal). Changing the owner's own role is `409 owner_role`; the
 service principal is administered only through `service-access` (`409
 service_principal`); a missing or archived room is `404 not_found`. Setting
-the role a principal already holds appends nothing and returns `200`. The
+the role a principal already holds appends nothing and returns `200`. Only a grant counts against the tenant byte quota (`403 quota_exceeded`, checked after ownership, so a non-owner always gets `permission_denied`); revoking access and no-op changes are never blocked by storage, so an owner at the limit can still remove a member. The
 answer is the updated member list. A change is the same owner-authored durable
 grant as a WebSocket `grant`: it counts against the byte quota, fences the
 account's writer leases and presence, and wakes every socket in the room. A
