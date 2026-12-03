@@ -1,18 +1,14 @@
 //! Bounded admission in a trusted one-shot decoder process. The caller owns publication.
+use super::supervised_worker::ExchangeFailure;
 use crate::{Error, Result, assets};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read},
     path::PathBuf,
-    process::Stdio,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    process::Command,
-    sync::Semaphore,
-};
+use tokio::sync::Semaphore;
 
 const WORKER_DEADLINE: Duration = Duration::from_secs(15);
 const MAX_REPLY_BYTES: u64 = 1024;
@@ -102,12 +98,6 @@ impl From<Error> for WorkerFailure {
     }
 }
 
-impl From<io::Error> for WorkerFailure {
-    fn from(error: io::Error) -> Self {
-        Self::Failed(error.into())
-    }
-}
-
 pub(super) struct Worker {
     executable: PathBuf,
     deadline: Duration,
@@ -147,47 +137,18 @@ impl Worker {
         bytes: Vec<u8>,
     ) -> std::result::Result<assets::PreparedAsset, WorkerFailure> {
         assets::encoded_input(asset, mime, bytes.len()).map_err(WorkerFailure::Rejected)?;
-        let mut child = Command::new(&self.executable)
-            .args(["raster-worker-v1", asset, mime])
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
-        let mut input = child.stdin.take().ok_or(Error::NeedsRecovery)?;
-        let mut output = child.stdout.take().ok_or(Error::NeedsRecovery)?.take(MAX_REPLY_BYTES + 1);
-        let exchange = tokio::time::timeout(self.deadline, async {
-            let send = async {
-                input.write_all(&bytes).await?;
-                input.shutdown().await?;
-                drop(input);
-                Ok(())
-            };
-            let receive = async {
-                let mut reply = Vec::new();
-                let size = output.read_to_end(&mut reply).await?;
-                if u64::try_from(size).unwrap_or(u64::MAX) > MAX_REPLY_BYTES {
-                    return Err(io::Error::other("raster worker reply exceeds its budget"));
-                }
-                Ok(reply)
-            };
-            tokio::try_join!(send, receive, child.wait())
-        })
-        .await;
-        let Ok(Ok(((), reply, status))) = exchange else {
-            // Keep the caller's slot until the failed or timed-out process is reaped.
-            let _ = child.kill().await;
-            child.wait().await?;
-            return Err(if exchange.is_err() {
-                WorkerFailure::TimedOut
-            } else {
-                Error::NeedsRecovery.into()
-            });
-        };
-        if !status.success() {
-            return Err(Error::NeedsRecovery.into());
-        }
+        let reply = super::supervised_worker::exchange(
+            &self.executable,
+            &["raster-worker-v1", asset, mime],
+            &bytes,
+            self.deadline,
+            MAX_REPLY_BYTES,
+        )
+        .await
+        .map_err(|failure| match failure {
+            ExchangeFailure::TimedOut => WorkerFailure::TimedOut,
+            ExchangeFailure::Failed(error) => WorkerFailure::Failed(error),
+        })?;
         match serde_json::from_slice(&reply).map_err(|_| Error::NeedsRecovery)? {
             Reply::Admitted { info } => {
                 // Recheck the admission binding against the original parent-owned bytes.

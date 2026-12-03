@@ -108,13 +108,19 @@ pub(super) fn cors(mut response: Response, allowed: &str) -> Response {
     response
 }
 pub(super) fn failure(error: &Error) -> Response {
-    let status = match error {
-        Error::Permission | Error::Lease => StatusCode::FORBIDDEN,
-        Error::NeedsRecovery | Error::Io(_) | Error::Locked | Error::Entropy => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
+    failure_code(super::wire::error_code(error))
+}
+/// Render a closed error-class code exactly as [`failure`] renders the error it names.
+pub(super) fn failure_code(code: &str) -> Response {
+    let status = match code {
+        "permission_denied" | "lease_rejected" => StatusCode::FORBIDDEN,
+        "storage_unavailable" | "entropy_unavailable" => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::BAD_REQUEST,
     };
-    (status, [("content-type", "application/json")], super::wire::error(error).to_string())
+    (
+        status,
+        [("content-type", "application/json")],
+        serde_json::json!({"kind":"error","code":code}).to_string(),
+    )
         .into_response()
 }

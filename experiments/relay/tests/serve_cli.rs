@@ -310,3 +310,66 @@ fn tls_and_non_loopback_binding_are_explicit() -> Result {
     }
     Ok(())
 }
+
+/// `serve-documents` with `isolation.decode`: the binary re-executes itself as the supervised
+/// worker, so an admitted creation succeeds and a refused one keeps its in-process error code.
+#[test]
+fn serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker() -> Result {
+    let fixture = fixture()?;
+    let rooms = fixture.directory.0.join("rooms");
+    fs::create_dir(&rooms)?;
+    let (token, hash) = Authentication::issue_token()?;
+    let auth = operations(
+        &fixture,
+        "document-auth.json",
+        &json!({"format":"breditor/relay-auth","formatVersion":1,"origins":["http://127.0.0.1:1"],
+            "accounts":[{"principal":"alice","tokenHash":hash}]}),
+    )?;
+    let api = operations(
+        &fixture,
+        "document-api.json",
+        &json!({"format":"breditor/relay-document-api","formatVersion":1,"creators":["alice"],
+            "isolation":{"decode":true,"deadlineMillis":10_000}}),
+    )?;
+    let mut child = relay()
+        .args(["serve-documents", &rooms.to_string_lossy(), &auth, &api, "127.0.0.1:0"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().ok_or("stdout")?).read_line(&mut line)?;
+    let listening: Value = serde_json::from_str(&line)?;
+    let address = listening["address"].as_str().ok_or("address")?.to_owned();
+    let configuration: Value =
+        serde_json::from_str(&fs::read_to_string(fixture.directory.0.join("profile.json"))?)?;
+    let document: Value =
+        serde_json::from_str(&fs::read_to_string(fixture.directory.0.join("document.json"))?)?;
+    let post = |body: &Value| -> Result<String> {
+        let body = body.to_string();
+        let mut stream = TcpStream::connect(&address)?;
+        stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+        write!(
+            stream,
+            "POST /documents/v1/rooms HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nauthorization: Bearer {token}\r\nx-breditor-principal: alice\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        )?;
+        let mut response = String::new();
+        stream.read_to_string(&mut response)?;
+        Ok(response)
+    };
+    let created = post(&json!({"room":"notes","languageVersion":3,"standard":true,
+        "configuration":configuration,"document":document}))?;
+    let refused = post(&json!({"room":"other","languageVersion":3,"standard":false,
+        "configuration":configuration,"document":document}));
+    let _ = Command::new("kill").args(["-INT", &child.id().to_string()]).status();
+    let _ = child.wait();
+    assert!(created.starts_with("HTTP/1.1 201"), "{created}");
+    let refused = refused?;
+    assert!(
+        refused.starts_with("HTTP/1.1 400") && refused.contains("\"group_rejected\""),
+        "{refused}"
+    );
+    assert!(rooms.join("notes.log").exists() && !rooms.join("other.log").exists());
+    Ok(())
+}

@@ -1,4 +1,7 @@
-//! Lower the trusted worker's inherited process limits before accepting image bytes.
+//! Lower a trusted one-shot worker's inherited process limits before it reads untrusted bytes.
+//! Shared by `raster-worker-v1` and `document-worker-v1`. The address-space cap is Linux-only:
+//! macOS does not enforce `RLIMIT_AS`, so there the parent's deadline and the CPU limit bound a
+//! runaway decode.
 use rlimit::Resource;
 use std::io;
 
@@ -36,7 +39,7 @@ mod tests {
             let output = Command::new(std::env::current_exe()?)
                 .args([
                     "--exact",
-                    "raster_worker_limits::tests::decoder_caps_only_its_own_process_and_preserves_tighter_limits",
+                    "worker_limits::tests::decoder_caps_only_its_own_process_and_preserves_tighter_limits",
                 ])
                 .env(CHILD, "1")
                 .output()?;

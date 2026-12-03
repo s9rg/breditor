@@ -278,6 +278,53 @@ impl Room {
             |seed| Log::create(path, seed),
         )
     }
+    /// Native document decode and seed admission shared by creation and
+    /// [`Room::check_creation`]: the seed replica, its writer boundary, journal and asset binding.
+    fn seed_state(
+        configuration: &str,
+        document: &str,
+        owner: &str,
+        profile: &SharedRichProfile,
+    ) -> Result<(RichReplica, String, String, String)> {
+        let replica = profile.create(document, "1".into())?;
+        let seed_writer_through = replica.writer_clock("1")?.through;
+        let journal = replica.checkpoint()?;
+        let asset_binding =
+            Self::bind_assets(configuration, replica.document_id(), owner, &journal)?;
+        Ok((replica, seed_writer_through, journal, asset_binding))
+    }
+
+    /// Run every admission step of the selected rich-language constructor (owner, profile
+    /// compilation, Document V2 decode, seed checkpoint and asset binding) without creating,
+    /// locking or writing any file. `language_version`/`standard` select the constructor exactly
+    /// like the document server's creation request: 1 ([`Room::create`]), 2, 3 or 4, with
+    /// `standard` choosing the standard-inline variant (not available for 1).
+    /// # Errors
+    /// The same errors the selected constructor returns before it touches storage.
+    pub fn check_creation(
+        language_version: u32,
+        standard: bool,
+        configuration: &str,
+        document: &str,
+        owner: &str,
+    ) -> Result<()> {
+        type Compile =
+            fn(&str) -> std::result::Result<SharedRichProfile, breditor_collab_feasibility::Error>;
+        let compile: Compile = match (language_version, standard) {
+            (1, false) => SharedRichProfile::from_configuration_json,
+            (2, false) => SharedRichProfile::from_configuration_json_v2,
+            (2, true) => SharedRichProfile::from_standard_configuration_json_v2,
+            (3, false) => SharedRichProfile::from_configuration_json_v3,
+            (3, true) => SharedRichProfile::from_standard_configuration_json_v3,
+            (4, false) => SharedRichProfile::from_configuration_json_v4,
+            (4, true) => SharedRichProfile::from_standard_configuration_json_v4,
+            _ => return Err(Error::Contract("rich language version")),
+        };
+        access::principal(owner)?;
+        let profile = compile(configuration)?;
+        Self::seed_state(configuration, document, owner, &profile).map(drop)
+    }
+
     fn create_with_log(
         configuration: &str,
         document: &str,
@@ -287,11 +334,8 @@ impl Room {
         atomic_transport_v2: bool,
         make_log: impl FnOnce(Event) -> Result<Log>,
     ) -> Result<Self> {
-        let replica = profile.create(document, "1".into())?;
-        let seed_writer_through = replica.writer_clock("1")?.through;
-        let journal = replica.checkpoint()?;
-        let asset_binding =
-            Self::bind_assets(configuration, replica.document_id(), owner, &journal)?;
+        let (replica, seed_writer_through, journal, asset_binding) =
+            Self::seed_state(configuration, document, owner, &profile)?;
         let seed = if atomic_transport_v2 {
             Event::SeedAtomicTransportV2 {
                 configuration: configuration.into(),

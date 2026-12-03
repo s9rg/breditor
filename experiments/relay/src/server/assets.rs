@@ -30,10 +30,12 @@ pub(super) struct Operations {
 
 impl Operations {
     pub(super) fn new(worker: Option<super::raster_worker::Worker>) -> Self {
-        Self {
-            permits: Arc::new(Semaphore::new(TRANSFER_SLOTS as usize)),
-            worker: worker.map(Arc::new),
-        }
+        Self::shared(worker.map(Arc::new))
+    }
+
+    /// Per-room transfer slots over a worker (and its counters) shared by several rooms.
+    pub(super) fn shared(worker: Option<Arc<super::raster_worker::Worker>>) -> Self {
+        Self { permits: Arc::new(Semaphore::new(TRANSFER_SLOTS as usize)), worker }
     }
 
     pub(super) fn transfer_slots(&self) -> Arc<Semaphore> {
