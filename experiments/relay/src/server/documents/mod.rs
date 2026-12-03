@@ -838,6 +838,13 @@ async fn members(
     member_list(&name, &owner, &members)
 }
 
+/// The outcome of an owner's role change inside the room transaction.
+enum MemberChange {
+    Done(bool, String, Vec<(String, &'static str)>),
+    OwnerRole,
+    Quota(quotas::Refusal),
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct MemberRole {
@@ -853,12 +860,6 @@ async fn set_member_role(
     request: Request,
 ) -> Response {
     let (principal, _permit) = admitted!(server, headers);
-    // A grant appends to the room log, so it is a write under the byte quota.
-    if server.entry(&name).is_some()
-        && let Err(refusal) = server.inner.quotas.admit_write(&name)
-    {
-        return refusal.response();
-    }
     let body = ran!(server.read_body(request).await);
     let request: MemberRole = match serde_json::from_slice(&body) {
         Ok(request) => request,
@@ -873,27 +874,39 @@ async fn set_member_role(
     }
     let entry = room!(server, name);
     let role = request.role;
+    let (quotas, room_name) = (server.inner.quotas.clone(), name.clone());
     let outcome = ran!(
         server
             .run(&entry.host, move |room| {
+                // Ownership first: a non-owner learns nothing about the tenant's quota state.
                 if !room.is_owner(&principal)? {
                     return Err(Error::Permission);
                 }
                 if target == room.owner() {
-                    return Ok(None);
+                    return Ok(MemberChange::OwnerRole);
                 }
                 let current = room.account_role(&target);
                 let wanted = role.map(|r| if r == Role::Editor { "editor" } else { "reader" });
                 let changed = current != wanted;
+                // Only a grant is metered: revoking access (and a no-op) is never blocked by the
+                // byte quota, so an owner at the storage limit can still remove a member.
+                if changed
+                    && role.is_some()
+                    && let Err(refusal) = quotas.admit_write(&room_name)
+                {
+                    return Ok(MemberChange::Quota(refusal));
+                }
                 if changed {
                     room.grant(&principal, &target, role)?;
                 }
-                Ok(Some((changed, room.owner().to_owned(), room.members(&principal)?)))
+                Ok(MemberChange::Done(changed, room.owner().to_owned(), room.members(&principal)?))
             })
             .await
     );
-    let Some((changed, owner, members)) = outcome else {
-        return code(StatusCode::CONFLICT, "owner_role");
+    let (changed, owner, members) = match outcome {
+        MemberChange::Done(changed, owner, members) => (changed, owner, members),
+        MemberChange::OwnerRole => return code(StatusCode::CONFLICT, "owner_role"),
+        MemberChange::Quota(refusal) => return refusal.response(),
     };
     if changed {
         server.inner.quotas.refresh_log(&name);

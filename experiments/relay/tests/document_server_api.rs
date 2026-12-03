@@ -1969,6 +1969,8 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
         201
     );
+    let bob = "/documents/v1/rooms/notes/members/bob";
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"reader"})).await?.0, 200);
     // A connected editor can register a writer while the tenant is below its quota.
     let (mut socket, reply) = connect(address, "notes", &accounts).await?;
     assert_eq!(payload(&reply)["kind"], json!("authenticated"));
@@ -2018,6 +2020,21 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.call("PUT", access, "alice", &json!({"editor":false})).await?,
         (403, refused("bytes"))
     );
+    // Member changes: a non-owner learns nothing about the quota (plain permission denial), a
+    // grant is refused at the limit, but revoking access is never blocked by storage.
+    let denied = client.call("PUT", bob, "bob", &json!({"role":"editor"})).await?;
+    assert_eq!((denied.0, denied.1["code"].clone()), (403, json!("permission_denied")));
+    assert_eq!(
+        client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?,
+        (403, refused("bytes"))
+    );
+    let revoked = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!(revoked.0, 200);
+    assert!(
+        revoked.1["members"]
+            .as_array()
+            .is_some_and(|members| members.iter().all(|m| m["principal"] != "bob"))
+    );
     // Every socket request that can append to the log is refused before it runs (writer
     // registration, edits, review frames, suggestion publication); reads still work.
     for (id, request) in [
@@ -2032,7 +2049,7 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
     let synced = request(&mut socket, "read", json!({"kind":"sync"})).await?;
     assert_eq!(payload(&synced)["kind"], json!("catchup"));
     let after = usage(&client, "alice").await?;
-    assert_eq!(after["refusals"]["bytes"], json!(9));
+    assert_eq!(after["refusals"]["bytes"], json!(10));
     assert!(after["usage"]["storedBytes"].as_u64().is_some_and(|bytes| bytes >= limit));
     // Another tenant is unaffected.
     assert_eq!(
