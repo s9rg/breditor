@@ -193,6 +193,23 @@ pub(super) fn bounded<T: PartialOrd + Copy>(
     }
     Ok(value)
 }
+fn compile_limits(raw: &RawLimits) -> Result<Limits> {
+    Ok(Limits {
+        max_rooms: bounded(raw.max_rooms, 64, 1, 256)?,
+        max_request_bytes: bounded(raw.max_request_bytes, 1024 * 1024, 1024, 4 * 1024 * 1024)?,
+        max_commands: bounded(raw.max_commands, 32, 1, 64)?,
+        concurrent_operations: bounded(raw.concurrent_operations, 4, 1, 16)?,
+        concurrent_sockets: bounded(raw.concurrent_sockets, HOST_CONNECTIONS as usize, 1, 256)?,
+        concurrent_asset_transfers: bounded(raw.concurrent_asset_transfers, TRANSFER_SLOTS, 1, 16)?,
+        deadline: std::time::Duration::from_millis(bounded(
+            raw.deadline_millis,
+            10_000,
+            100,
+            60_000,
+        )?),
+    })
+}
+
 /// Plain `http://host[:port]/path` only. TLS termination belongs to a separate forwarder; the
 /// reference relay never follows redirects or resolves caller-supplied URLs.
 fn endpoint_url(url: &str) -> Result<(String, u16, String)> {
@@ -282,35 +299,7 @@ impl DocumentServerConfiguration {
         if raw.versions.restore && raw.service_principal.is_none() {
             return Err(Error::Contract("version restore requires a service principal"));
         }
-        let limits = Limits {
-            max_rooms: bounded(raw.limits.max_rooms, 64, 1, 256)?,
-            max_request_bytes: bounded(
-                raw.limits.max_request_bytes,
-                1024 * 1024,
-                1024,
-                4 * 1024 * 1024,
-            )?,
-            max_commands: bounded(raw.limits.max_commands, 32, 1, 64)?,
-            concurrent_operations: bounded(raw.limits.concurrent_operations, 4, 1, 16)?,
-            concurrent_sockets: bounded(
-                raw.limits.concurrent_sockets,
-                HOST_CONNECTIONS as usize,
-                1,
-                256,
-            )?,
-            concurrent_asset_transfers: bounded(
-                raw.limits.concurrent_asset_transfers,
-                TRANSFER_SLOTS,
-                1,
-                16,
-            )?,
-            deadline: std::time::Duration::from_millis(bounded(
-                raw.limits.deadline_millis,
-                10_000,
-                100,
-                60_000,
-            )?),
-        };
+        let limits = compile_limits(&raw.limits)?;
         let tenants = super::quotas::TenantConfig::compile(raw.tenants, limits.max_rooms)?;
         let isolation = Isolation {
             decode: raw.isolation.decode,
