@@ -33,13 +33,16 @@ experimental-text-blocks = ["breditor-core/experimental-structural-properties"]
 experimental-flat-lists = ["experimental-text-blocks"]
 experimental-nested-lists = ["experimental-flat-lists"]
 # Separate rich owner/clipboard boundary. Default ABI/modules remain unchanged.
-experimental-rich-content = ["breditor-core/experimental-rich-content"]
+experimental-rich-content = ["breditor-core/experimental-rich-content", "dep:wasm-bindgen-futures"]
 
 [dependencies]
 breditor-core = { path = "../breditor-core", version = "=0.3.0-alpha.22" }
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = { version = "=0.4.77", optional = true }
 
 [dev-dependencies]
 wasm-bindgen-test.workspace = true

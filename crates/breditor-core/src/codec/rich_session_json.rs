@@ -3,17 +3,23 @@
 use super::{
     DocumentJsonCodecV2, JsonFailure, RichSessionCodecError,
     json_size::JsonByteCounter,
-    rich_session_decode::{compact_entries as decode_compact_entries, entries, metadata},
+    rich_session_decode::{
+        compact_entries as decode_compact_entries, compact_entries_async, entries, metadata,
+    },
     rich_session_delta::{charge, compact_entries, replay_budget},
     rich_session_encoding::CheckpointEncoding,
 };
 use crate::{
-    rich_content::{RichDocument, RichLocalSession, local_session::durable::Checkpoint},
+    rich_content::{
+        RichDocument, RichLocalSession,
+        local_session::durable::{Checkpoint, Entry},
+    },
     session::HistoryCapacity,
     state::EditorContext,
 };
 use serde::Deserialize;
 use serde_json::value::RawValue;
+use std::future::Future;
 
 /// Exact format family for local rich restart history; never a collaboration update.
 pub const RICH_SESSION_FORMAT: &str = "breditor/rich-local-session";
@@ -143,6 +149,50 @@ impl RichSessionJsonCodec {
         input: &str,
         expected_version: Option<u32>,
     ) -> Result<RichLocalSession, RichSessionCodecError> {
+        let (record, base) = self.prepare_records(input, expected_version)?;
+        let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {
+            decode_compact_entries(
+                self,
+                record.entries.get(),
+                base.clone(),
+                self.compact_budget(&record)?,
+            )?
+        } else {
+            entries(self, record.entries.get())?
+        };
+        self.restore_records(record, base, entries)
+    }
+
+    pub(super) async fn decode_records_async<F>(
+        &self,
+        input: &str,
+        expected_version: u32,
+        digest: impl FnMut(&str) -> F,
+    ) -> Result<RichLocalSession, RichSessionCodecError>
+    where
+        F: Future<Output = Option<String>>,
+    {
+        let (record, base) = self.prepare_records(input, Some(expected_version))?;
+        let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {
+            compact_entries_async(
+                self,
+                record.entries.get(),
+                base.clone(),
+                self.compact_budget(&record)?,
+                digest,
+            )
+            .await?
+        } else {
+            entries(self, record.entries.get())?
+        };
+        self.restore_records(record, base, entries)
+    }
+
+    fn prepare_records<'a>(
+        &self,
+        input: &'a str,
+        expected_version: Option<u32>,
+    ) -> Result<(Envelope<'a>, RichDocument), RichSessionCodecError> {
         if input.len() > self.max_json_bytes {
             return Err(RichSessionCodecError::Limit);
         }
@@ -172,13 +222,21 @@ impl RichSessionJsonCodec {
             codec.decode(record.base_document.get())?,
             self.context.limits(),
         )?;
-        let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {
-            let mut remaining = replay_budget(self);
-            charge(&mut remaining, record.base_document.get().len())?;
-            decode_compact_entries(self, record.entries.get(), base.clone(), remaining)?
-        } else {
-            entries(self, record.entries.get())?
-        };
+        Ok((record, base))
+    }
+
+    fn compact_budget(&self, record: &Envelope<'_>) -> Result<usize, RichSessionCodecError> {
+        let mut remaining = replay_budget(self);
+        charge(&mut remaining, record.base_document.get().len())?;
+        Ok(remaining)
+    }
+
+    fn restore_records(
+        &self,
+        record: Envelope<'_>,
+        base: RichDocument,
+        entries: Vec<Entry>,
+    ) -> Result<RichLocalSession, RichSessionCodecError> {
         let checkpoint = Checkpoint {
             base,
             base_metadata: metadata(self, record.base_state.get())?,

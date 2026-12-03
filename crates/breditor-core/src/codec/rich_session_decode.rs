@@ -26,7 +26,7 @@ use serde::{
     de::{DeserializeSeed, Error as _, IgnoredAny, SeqAccess, Visitor},
 };
 use serde_json::value::RawValue;
-use std::fmt;
+use std::{fmt, future::Future};
 
 pub(super) fn metadata(
     codec: &RichSessionJsonCodec,
@@ -189,14 +189,13 @@ struct CompactEntryRecord<'a> {
 }
 
 impl CompactEntryRecord<'_> {
-    fn into_entry(
-        self,
-        codec: &RichSessionJsonCodec,
-        document: &mut RichDocument,
-        remaining: &mut usize,
-    ) -> Result<Entry, RichSessionCodecError> {
+    fn prepare(
+        &mut self,
+        document: &RichDocument,
+    ) -> Result<PreparedBranch, RichSessionCodecError> {
         let target = self
             .target
+            .take()
             .map(|value| BlockId::try_new(value).map_err(|_| RichSessionCodecError::Value))
             .transpose()?;
         let root = NodePath::root();
@@ -206,17 +205,31 @@ impl CompactEntryRecord<'_> {
         };
         let expected =
             document.document().node_at(path).map_err(|_| RichSessionCodecError::Value)?.clone();
-        let expected_json = branch_json(&expected)?;
-        if branch_digest(&expected_json) != self.expected_sha256 {
+        let json = branch_json(&expected)?;
+        Ok(PreparedBranch { target, expected, json })
+    }
+
+    fn into_entry(
+        self,
+        branch: PreparedBranch,
+        digest: &str,
+        codec: &RichSessionJsonCodec,
+        document: &mut RichDocument,
+        remaining: &mut usize,
+    ) -> Result<Entry, RichSessionCodecError> {
+        if digest != self.expected_sha256 {
             return Err(RichSessionCodecError::Value);
         }
         let replacement_json = self.replacement.reconstruct(
-            &expected_json,
+            &branch.json,
             codec.context.limits().max_json_bytes(),
             remaining,
         )?;
-        let recipe =
-            LocalRewrite { target, expected, replacement: node(codec, &replacement_json)? };
+        let recipe = LocalRewrite {
+            target: branch.target,
+            expected: branch.expected,
+            replacement: node(codec, &replacement_json)?,
+        };
         *document = recipe.apply(&codec.context, document)?;
         Ok(Entry {
             before: metadata(codec, self.before.get())?,
@@ -224,6 +237,12 @@ impl CompactEntryRecord<'_> {
             recipe,
         })
     }
+}
+
+struct PreparedBranch {
+    target: Option<BlockId>,
+    expected: NodeRef,
+    json: String,
 }
 
 pub(super) fn compact_entries(
@@ -254,11 +273,13 @@ impl<'de> Visitor<'de> for CompactEntries<'_> {
     fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Self::Value, A::Error> {
         let mut result = Vec::new();
         while result.len() < self.codec.max_entries {
-            let Some(record) = seq.next_element::<CompactEntryRecord<'de>>()? else {
+            let Some(mut record) = seq.next_element::<CompactEntryRecord<'de>>()? else {
                 return Ok(result);
             };
+            let branch = record.prepare(&self.document).map_err(A::Error::custom)?;
+            let digest = branch_digest(&branch.json);
             let entry = record
-                .into_entry(self.codec, &mut self.document, &mut self.remaining)
+                .into_entry(branch, &digest, self.codec, &mut self.document, &mut self.remaining)
                 .map_err(A::Error::custom)?;
             result.push(entry);
         }
@@ -266,5 +287,58 @@ impl<'de> Visitor<'de> for CompactEntries<'_> {
             return Err(A::Error::custom("rich local history entry budget exceeded"));
         }
         Ok(result)
+    }
+}
+
+pub(super) async fn compact_entries_async<F>(
+    codec: &RichSessionJsonCodec,
+    input: &str,
+    mut document: RichDocument,
+    mut remaining: usize,
+    mut digest: impl FnMut(&str) -> F,
+) -> Result<Vec<Entry>, RichSessionCodecError>
+where
+    F: Future<Output = Option<String>>,
+{
+    let mut decoder = serde_json::Deserializer::from_str(input);
+    let records = decoder
+        .deserialize_seq(CompactRecords(codec.max_entries))
+        .map_err(|error| json_failure(&error))?;
+    decoder.end().map_err(|error| json_failure(&error))?;
+    let mut entries = Vec::with_capacity(records.len());
+    for raw in records {
+        let mut record: CompactEntryRecord<'_> =
+            serde_json::from_str(raw.get()).map_err(|error| json_failure(&error))?;
+        let branch = record.prepare(&document).map_err(replay_json_failure)?;
+        let digest = digest(&branch.json).await.unwrap_or_else(|| branch_digest(&branch.json));
+        let entry = record
+            .into_entry(branch, &digest, codec, &mut document, &mut remaining)
+            .map_err(replay_json_failure)?;
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
+fn replay_json_failure(error: RichSessionCodecError) -> RichSessionCodecError {
+    json_failure(&serde_json::Error::custom(error))
+}
+
+struct CompactRecords(usize);
+
+impl<'de> Visitor<'de> for CompactRecords {
+    type Value = Vec<&'de RawValue>;
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a bounded compact rich local history sequence")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let mut records = Vec::new();
+        while records.len() < self.0 {
+            let Some(record) = seq.next_element::<&RawValue>()? else { return Ok(records) };
+            records.push(record);
+        }
+        if seq.next_element::<IgnoredAny>()?.is_some() {
+            return Err(A::Error::custom("compact rich local history entry budget exceeded"));
+        }
+        Ok(records)
     }
 }

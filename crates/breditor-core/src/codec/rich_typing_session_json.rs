@@ -16,7 +16,7 @@ use serde::{
     de::{DeserializeSeed, Error as _, SeqAccess, Visitor},
 };
 use serde_json::value::RawValue;
-use std::fmt;
+use std::{fmt, future::Future};
 
 /// Explicit family for native local typing-history partitions; not a sync protocol.
 pub const RICH_TYPING_SESSION_FORMAT: &str = "breditor/rich-typing-session";
@@ -103,6 +103,41 @@ impl RichTypingSessionJsonCodec {
     /// Rejects unknown/duplicate fields, wrong families/versions, oversized/invalid
     /// groups, a cursor inside a group, invalid original replay or resource limits.
     pub fn decode(&self, input: &str) -> Result<RichLocalSession, RichSessionCodecError> {
+        let (value, groups) = self.prepare_checkpoint(input)?;
+        let mut owner =
+            self.inner.decode_records(value.checkpoint.get(), Some(value.format_version))?;
+        owner.restore_typing_partition(groups)?;
+        Ok(owner)
+    }
+
+    /// Replay a typing checkpoint using a trusted platform's SHA-256 implementation.
+    ///
+    /// The digest provider must hash the exact supplied UTF-8 bytes and return lowercase
+    /// hex, or return `None` to use the built-in SHA-256 for that branch.
+    ///
+    /// # Errors
+    /// Rejects the same invalid checkpoints as a synchronous decode.
+    pub async fn decode_with_branch_digests<F>(
+        &self,
+        input: &str,
+        digest: impl FnMut(&str) -> F,
+    ) -> Result<RichLocalSession, RichSessionCodecError>
+    where
+        F: Future<Output = Option<String>>,
+    {
+        let (value, groups) = self.prepare_checkpoint(input)?;
+        let mut owner = self
+            .inner
+            .decode_records_async(value.checkpoint.get(), value.format_version, digest)
+            .await?;
+        owner.restore_typing_partition(groups)?;
+        Ok(owner)
+    }
+
+    fn prepare_checkpoint<'a>(
+        &self,
+        input: &'a str,
+    ) -> Result<(Envelope<'a>, Vec<u32>), RichSessionCodecError> {
         if input.len() > self.inner.max_json_bytes {
             return Err(RichSessionCodecError::Limit);
         }
@@ -129,10 +164,7 @@ impl RichTypingSessionJsonCodec {
             .deserialize(&mut reader)
             .map_err(|error| JsonFailure::from_serde(&error))?;
         reader.end().map_err(|error| JsonFailure::from_serde(&error))?;
-        let mut owner =
-            self.inner.decode_records(value.checkpoint.get(), Some(value.format_version))?;
-        owner.restore_typing_partition(groups)?;
-        Ok(owner)
+        Ok((value, groups))
     }
 }
 
