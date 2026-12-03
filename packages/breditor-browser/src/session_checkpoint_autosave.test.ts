@@ -149,6 +149,69 @@ function coordinator(
 }
 
 describe("BreditorSessionCheckpointAutosave", () => {
+  it("commits async captures in order and flushes the epoch requested by each caller", async () => {
+    const first = deferred<SessionCheckpointAutosaveCaptureResult>();
+    const next = deferred<SessionCheckpointAutosaveCaptureResult>();
+    const read = vi.fn(() => undefined);
+    const readAsync = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise);
+    const save = new ControlledSavePort();
+    const { autosave } = coordinator({ read, readAsync }, save);
+
+    autosave.markDirty();
+    const firstFlush = autosave.flush();
+    autosave.markDirty();
+    const nextFlush = autosave.flush();
+    expect(readAsync).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+    expect(save.calls).toEqual([]);
+
+    first.resolve(checkpoint('{"cut":1}'));
+    await drainMicrotasks();
+    expect(save.calls).toEqual([{ token: token(0), checkpointJson: '{"cut":1}' }]);
+    save.pending[0]!.resolve({ ok: true, token: token(1) });
+    await expect(firstFlush).resolves.toEqual({ status: "committed" });
+    expect(readAsync).toHaveBeenCalledTimes(2);
+    next.resolve(checkpoint('{"cut":2}'));
+    await drainMicrotasks();
+    expect(save.calls[1]).toEqual({ token: token(1), checkpointJson: '{"cut":2}' });
+    save.pending[1]!.resolve({ ok: true, token: token(2) });
+    await expect(nextFlush).resolves.toEqual({ status: "committed" });
+  });
+
+  it("never writes an async capture that finishes after disposal", async () => {
+    const capture = deferred<SessionCheckpointAutosaveCaptureResult>();
+    const save = new ControlledSavePort();
+    const { autosave } = coordinator({ read: () => undefined, readAsync: () => capture.promise }, save);
+    autosave.markDirty();
+    const flush = autosave.flush();
+    autosave.dispose();
+    capture.resolve(checkpoint("{}"));
+    await drainMicrotasks();
+    await expect(flush).resolves.toEqual({ status: "disposed" });
+    expect(save.calls).toEqual([]);
+  });
+
+  it("keeps a rejected async capture dirty and writes only after retry succeeds", async () => {
+    const capture = deferred<SessionCheckpointAutosaveCaptureResult>();
+    const readAsync = vi.fn().mockReturnValueOnce(capture.promise)
+      .mockResolvedValueOnce(checkpoint("{}"));
+    const save = new ControlledSavePort();
+    const { autosave } = coordinator({ read: () => undefined, readAsync }, save);
+    autosave.markDirty();
+    const first = autosave.flush();
+    capture.reject(Error("encode failed"));
+    await expect(first).resolves.toMatchObject({
+      status: "failed", failure: { code: "session_checkpoint_autosave.capture_failed" },
+    });
+    expect(autosave.getStatus()).toMatchObject({ phase: "paused", dirty: true });
+    expect(save.calls).toEqual([]);
+    const retry = autosave.retry();
+    await drainMicrotasks();
+    expect(save.calls).toHaveLength(1);
+    save.pending[0]!.resolve({ ok: true, token: token(1) });
+    await expect(retry).resolves.toEqual({ status: "committed" });
+  });
+
   it.each([
     ["markDirty", "method"], ["markDirty", "getter"],
     ["flush", "method"], ["flush", "getter"],

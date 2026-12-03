@@ -4,9 +4,12 @@ use super::{
     DocumentJsonCodecV2, JsonFailure, RichSessionCodecError,
     json_size::JsonByteCounter,
     rich_session_decode::{
-        compact_entries as decode_compact_entries, compact_entries_async, entries, metadata,
+        compact_entries as decode_compact_entries,
+        compact_entries_async as decode_compact_entries_async, entries, metadata,
     },
-    rich_session_delta::{charge, compact_entries, replay_budget},
+    rich_session_delta::{
+        CompactRewrite, charge, compact_entries, compact_entries_async, replay_budget,
+    },
     rich_session_encoding::CheckpointEncoding,
 };
 use crate::{
@@ -85,6 +88,35 @@ impl RichSessionJsonCodec {
         force_compact: bool,
     ) -> Result<EncodedSession, RichSessionCodecError> {
         let checkpoint = session.durable_checkpoint()?;
+        let base_bytes = self.validate_encode_snapshot(&checkpoint)?;
+        if let Some(encoded) = self.try_explicit_encoding(&checkpoint, force_compact)? {
+            return Ok(encoded);
+        }
+        let compact = compact_entries(self, &checkpoint.entries, base_bytes)?;
+        self.encode_compact_snapshot(&checkpoint, &compact)
+    }
+
+    pub(super) async fn encode_snapshot_async<F>(
+        &self,
+        checkpoint: &Checkpoint,
+        force_compact: bool,
+        digest: &mut impl FnMut(&str) -> F,
+    ) -> Result<EncodedSession, RichSessionCodecError>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+    {
+        let base_bytes = self.validate_encode_snapshot(checkpoint)?;
+        if let Some(encoded) = self.try_explicit_encoding(checkpoint, force_compact)? {
+            return Ok(encoded);
+        }
+        let compact = compact_entries_async(self, &checkpoint.entries, base_bytes, digest).await?;
+        self.encode_compact_snapshot(checkpoint, &compact)
+    }
+
+    fn validate_encode_snapshot(
+        &self,
+        checkpoint: &Checkpoint,
+    ) -> Result<usize, RichSessionCodecError> {
         let document_scope = |m: &crate::rich_content::local_session::durable::Metadata| {
             matches!(m.selection, Some(crate::rich_content::RichSelectionKind::Document))
         };
@@ -104,21 +136,34 @@ impl RichSessionJsonCodec {
         RichLocalSession::restore_checkpoint(self.context.clone(), checkpoint.clone())?;
         // The embedded base must fit its own Document V2 byte budget as well
         // as the outer checkpoint budget, so every emitted checkpoint decodes.
-        let base = DocumentJsonCodecV2::new(self.context.schema().clone())
+        Ok(DocumentJsonCodecV2::new(self.context.schema().clone())
             .with_limits(self.context.limits().clone())
-            .encode(checkpoint.base.document())?;
-        if !force_compact {
-            let explicit = CheckpointEncoding(&checkpoint, self.document_selection, None);
-            match self.encode_checked(&explicit) {
-                Ok(json) => {
-                    return Ok(EncodedSession { json, version: RICH_SESSION_FORMAT_VERSION });
-                }
-                Err(RichSessionCodecError::Limit) => {}
-                Err(error) => return Err(error),
-            }
+            .encode(checkpoint.base.document())?
+            .len())
+    }
+
+    fn try_explicit_encoding(
+        &self,
+        checkpoint: &Checkpoint,
+        force_compact: bool,
+    ) -> Result<Option<EncodedSession>, RichSessionCodecError> {
+        if force_compact {
+            return Ok(None);
         }
-        let compact = compact_entries(self, &checkpoint.entries, base.len())?;
-        let encoding = CheckpointEncoding(&checkpoint, self.document_selection, Some(&compact));
+        let explicit = CheckpointEncoding(checkpoint, self.document_selection, None);
+        match self.encode_checked(&explicit) {
+            Ok(json) => Ok(Some(EncodedSession { json, version: RICH_SESSION_FORMAT_VERSION })),
+            Err(RichSessionCodecError::Limit) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn encode_compact_snapshot(
+        &self,
+        checkpoint: &Checkpoint,
+        compact: &[CompactRewrite],
+    ) -> Result<EncodedSession, RichSessionCodecError> {
+        let encoding = CheckpointEncoding(checkpoint, self.document_selection, Some(compact));
         let json = self.encode_checked(&encoding)?;
         Ok(EncodedSession { json, version: COMPACT_SESSION_FORMAT_VERSION })
     }
@@ -174,7 +219,7 @@ impl RichSessionJsonCodec {
     {
         let (record, base) = self.prepare_records(input, Some(expected_version))?;
         let entries = if record.format_version == COMPACT_SESSION_FORMAT_VERSION {
-            compact_entries_async(
+            decode_compact_entries_async(
                 self,
                 record.entries.get(),
                 base.clone(),

@@ -1,9 +1,10 @@
 import {openLocalEditor,openLocalDocumentEditor,createLocalProfile,RichAssetStore,RichDocumentSessionStore,RichLocalSessionStore,standardSchemaFingerprintV4} from "@breditor/editor";
+import {mountLocalAutosave} from "@breditor/editor/autosave";
 import {seed,range} from "./seed.mjs";
 const errors=[],profile=await createLocalProfile(),documentJson=seed(profile.descriptor());profile.dispose();const assets=await RichAssetStore.open("installed-sdk-assets");
 const natural=new URL(location.href).searchParams.get("history")==="typing",storageKey=natural?"installed-sdk-typing":"installed-sdk-checkpoint",saved=sessionStorage.getItem(storageKey);
 const editor=await openLocalEditor({host:document.querySelector("#editor"),...(natural?{history:"typing-v1"}:{}),initial:saved?{kind:natural?"typingCheckpoint":"checkpoint",checkpointJson:saved}:{kind:"document",documentJson},resolveAsset:binding=>assets.resolve(binding.asset),onError:error=>errors.push(String(error)),onFiles:(files,position)=>editor.insertImageFiles(assets,files,position)});
-window.sdk={editor,openLocalEditor,createLocalProfile,errors,assets,range,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
+window.sdk={editor,openLocalEditor,createLocalProfile,errors,assets,range,RichLocalSessionStore,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
 window.sdk.verifyLocalCheckpointAdmission=async()=>{
  const check=(condition,message)=>{if(!condition)throw Error(message);};
  const refuses=async operation=>{try{await operation();return false;}catch{return true;}};
@@ -137,7 +138,29 @@ window.sdk.verifyCompactTypingRestore=async()=>{
     const undone=restored.view().documentJson===expectedInitial;
     for(let step=0;step<steps;step++)restored.execute({kind:"redo"});
     const redone=restored.view().documentJson===expectedDocument;
-    result.push({documentScope,verifiedBranches,exact,undone,redone});
+    const restoredHashes=verifiedBranches;
+    const writes=[];
+    let reachedEncoding,releaseEncoding;
+    const encodingStarted=new Promise(resolve=>{reachedEncoding=resolve;});
+    const holdEncoding=new Promise(resolve=>{releaseEncoding=resolve;});
+    subtle.digest=async function(...args){
+     reachedEncoding();
+     await holdEncoding;
+     return digest.apply(this,args);
+    };
+    const before=restored.checkpointJson();
+    const autosave=mountLocalAutosave(restored,{async save(bytes){writes.push(bytes);}});
+    try{
+     const first=autosave.flush();
+     await encodingStarted;
+     restored.execute({kind:"undo"});
+     const after=restored.checkpointJson(),second=autosave.flush();
+     releaseEncoding();
+     const settled=await Promise.all([first,second]);
+     const orderedAutosave=settled.every(value=>value.status==="committed")
+      &&before!==after&&writes.length===2&&writes[0]===before&&writes[1]===after;
+     result.push({documentScope,verifiedBranches:restoredHashes,exact,undone,redone,orderedAutosave});
+    }finally{releaseEncoding();autosave.dispose();}
    }finally{restored?.dispose();subtle.digest=digest;}
    host.replaceChildren(original);
   }

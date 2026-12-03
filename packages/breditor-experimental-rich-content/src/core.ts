@@ -222,6 +222,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   inlineFormatState(kind:string):RichInlineFormatStateRead;
   clipboard(): {format:"breditor/rich-clipboard-transfer";formatVersion:1;kind:"text"|"flow"|"grid";structuredJson:string;plainText:string} | null;
   checkpointJson(): string;
+  /** Capture the current exact checkpoint before asynchronous encoding. */
+  checkpointJsonAsync?(signal?:AbortSignal):Promise<string>;
   dispose(): void;
 }
 /** Named explicit facade; no old command or checkpoint getter is reinterpreted. */

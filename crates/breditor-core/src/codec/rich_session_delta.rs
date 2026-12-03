@@ -7,6 +7,7 @@ use super::{
 use crate::rich_content::local_session::durable::Entry;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::future::Future;
 
 /// Separate in-memory replay ceiling for the compact wire format. On replay the
 /// expected branch is already shared with the previous state. Only replacement
@@ -115,23 +116,68 @@ pub(super) fn compact_entries(
     entries: &[Entry],
     base_bytes: usize,
 ) -> Result<Vec<CompactRewrite>, RichSessionCodecError> {
-    let mut replay_bytes = replay_budget(codec);
-    charge(&mut replay_bytes, base_bytes)?;
-    let mut wire_bytes = codec.max_json_bytes;
+    let mut encoder = CompactEncoder::new(codec, base_bytes)?;
     entries
         .iter()
         .map(|entry| {
-            let expected = branch_json(&entry.recipe.expected)?;
-            let replacement = branch_json(&entry.recipe.replacement)?;
-            if replacement.len() > codec.context.limits().max_json_bytes() {
-                return Err(RichSessionCodecError::Limit);
-            }
-            charge(&mut replay_bytes, replacement.len())?;
-            let replacement = BranchDelta::between(&expected, &replacement);
-            charge(&mut wire_bytes, replacement.middle.len())?;
+            let (expected, replacement) = encoder.prepare(entry)?;
             Ok(CompactRewrite { expected_sha256: branch_digest(&expected), replacement })
         })
         .collect()
+}
+
+pub(super) async fn compact_entries_async<F>(
+    codec: &RichSessionJsonCodec,
+    entries: &[Entry],
+    base_bytes: usize,
+    digest: &mut impl FnMut(&str) -> F,
+) -> Result<Vec<CompactRewrite>, RichSessionCodecError>
+where
+    F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+{
+    let mut encoder = CompactEncoder::new(codec, base_bytes)?;
+    let mut rewrites = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let (expected, replacement) = encoder.prepare(entry)?;
+        let expected_sha256 = digest(&expected).await?.unwrap_or_else(|| branch_digest(&expected));
+        if expected_sha256.len() != 64
+            || !expected_sha256.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(RichSessionCodecError::Value);
+        }
+        rewrites.push(CompactRewrite { expected_sha256, replacement });
+    }
+    Ok(rewrites)
+}
+
+struct CompactEncoder {
+    replay_bytes: usize,
+    wire_bytes: usize,
+    max_branch_bytes: usize,
+}
+
+impl CompactEncoder {
+    fn new(codec: &RichSessionJsonCodec, base_bytes: usize) -> Result<Self, RichSessionCodecError> {
+        let mut replay_bytes = replay_budget(codec);
+        charge(&mut replay_bytes, base_bytes)?;
+        Ok(Self {
+            replay_bytes,
+            wire_bytes: codec.max_json_bytes,
+            max_branch_bytes: codec.context.limits().max_json_bytes(),
+        })
+    }
+
+    fn prepare(&mut self, entry: &Entry) -> Result<(String, BranchDelta), RichSessionCodecError> {
+        let expected = branch_json(&entry.recipe.expected)?;
+        let replacement = branch_json(&entry.recipe.replacement)?;
+        if replacement.len() > self.max_branch_bytes {
+            return Err(RichSessionCodecError::Limit);
+        }
+        charge(&mut self.replay_bytes, replacement.len())?;
+        let replacement = BranchDelta::between(&expected, &replacement);
+        charge(&mut self.wire_bytes, replacement.middle.len())?;
+        Ok((expected, replacement))
+    }
 }
 
 #[cfg(test)]

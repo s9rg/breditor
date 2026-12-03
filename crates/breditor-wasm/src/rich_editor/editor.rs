@@ -7,6 +7,15 @@ use breditor_core::{
     rich_content::RichLocalSession,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
+#[cfg(target_arch = "wasm32")]
+use {
+    super::restore_typing_editor::branch_digest,
+    breditor_core::codec::{RichDocumentTypingSessionJsonCodec, RichSessionCodecError},
+    js_sys::Promise,
+    std::future::Future,
+    wasm_bindgen::JsValue,
+    wasm_bindgen_futures::future_to_promise,
+};
 
 /// Opt-in rich single-user owner; replication and host assets remain separate coordinators.
 #[wasm_bindgen]
@@ -99,4 +108,43 @@ impl BreditorRichEditor {
             }
         }
     }
+
+    /// Capture an exact checkpoint before asynchronously hashing compact typing history.
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen(js_name=checkpointJsonAsync)]
+    pub fn checkpoint_json_async(&self, document_scope: bool, signal: JsValue) -> Promise {
+        if !self.inner.typing_history_enabled() {
+            let result = if document_scope {
+                self.document_checkpoint_json()
+            } else {
+                self.checkpoint_json()
+            };
+            return Promise::resolve(&JsValue::from(result));
+        }
+        let context = self.inner.context().clone();
+        let digest = move |json: &str| branch_digest(JsValue::from_str(json), signal.clone());
+        if document_scope {
+            let codec = RichDocumentTypingSessionJsonCodec::new(context);
+            let encoding = codec.encode_with_branch_digests(&self.inner, digest);
+            encoded_checkpoint(encoding, "breditor_rich.document_checkpoint_read")
+        } else {
+            let codec = RichTypingSessionJsonCodec::new(context);
+            let encoding = codec.encode_with_branch_digests(&self.inner, digest);
+            encoded_checkpoint(encoding, "breditor_rich.checkpoint_read")
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn encoded_checkpoint(
+    encoding: impl Future<Output = Result<String, RichSessionCodecError>> + 'static,
+    error_code: &'static str,
+) -> Promise {
+    future_to_promise(async move {
+        let result = match encoding.await {
+            Ok(json) => BreditorStringResult::from_value(json),
+            Err(_) => BreditorStringResult::from_error(error::rejected(error_code)),
+        };
+        Ok(result.into())
+    })
 }

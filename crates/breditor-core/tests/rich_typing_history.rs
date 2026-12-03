@@ -16,6 +16,11 @@ use breditor_core::{
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
+use std::{
+    future::{Future, ready},
+    pin::pin,
+    task::{Context, Poll, Waker},
+};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn point(offset: u64) -> Result<RichTextPoint> {
     Ok(RichTextPoint::new(BlockId::try_new("p")?, TextOffset::try_new(offset)?, Affinity::After))
@@ -383,6 +388,35 @@ fn strict_group_envelope_rejects_malformed_partitions_and_tight_limits() -> Resu
     assert_eq!(codec.encode(&restored)?, saved);
     type_text(&mut restored, "next", 3)?;
     assert_eq!(restored.undo_depth(), 2);
+    Ok(())
+}
+
+#[test]
+fn compact_async_encoding_keeps_the_history_captured_at_invocation() -> Result {
+    let (context, mut owner) = setup(100)?;
+    owner.enable_typing_history(&owner.snapshot())?;
+    for index in 0..3 {
+        type_text(&mut owner, "x", index)?;
+    }
+    let explicit = RichTypingSessionJsonCodec::new(context.clone()).encode(&owner)?;
+    let codec = RichTypingSessionJsonCodec::new(context).with_max_json_bytes(explicit.len() - 1);
+    let expected = codec.encode(&owner)?;
+    assert_eq!(serde_json::from_str::<Value>(&expected)?["formatVersion"], 2);
+    let mut branches = 0;
+    let checkpoint = {
+        let encoding = codec.encode_with_branch_digests(&owner, |_| {
+            branches += 1;
+            ready(Ok(None))
+        });
+        type_text(&mut owner, "later", 3)?;
+        let mut context = Context::from_waker(Waker::noop());
+        let Poll::Ready(checkpoint) = pin!(encoding).poll(&mut context) else {
+            return Err("the native digest fallback unexpectedly suspended".into());
+        };
+        checkpoint?
+    };
+    assert_eq!(checkpoint, expected);
+    assert_eq!(branches, 3);
     Ok(())
 }
 

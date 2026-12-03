@@ -483,6 +483,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Whether the native owner runs `commandGroup` (several commands as one Undo step). */
  supportsCommandGroup():boolean{this.#live();return this.#options.core.supportsCommandGroup?.()===true;}
  checkpointJson():string {this.#live();return this.#options.core.checkpointJson();}
+ async checkpointJsonAsync(signal?:AbortSignal):Promise<string>{
+  this.#live();signal?.throwIfAborted();
+  const core=this.#options.core;
+  return core.checkpointJsonAsync?core.checkpointJsonAsync(signal):core.checkpointJson();
+ }
  /** Close native continuation without rendering, moving focus, or inventing a content outcome. */
  closeTypingGroup(revision=this.#options.core.view().revision):boolean {
   this.#live();if(this.#busy||this.#composition||(this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("History boundaries cannot publish during a command, composition or read notification");

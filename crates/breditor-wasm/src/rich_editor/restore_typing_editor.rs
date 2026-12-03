@@ -38,7 +38,7 @@ extern "C" {
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn branch_digest(
+pub(super) async fn branch_digest(
     json: JsValue,
     signal: JsValue,
 ) -> Result<Option<String>, RichSessionCodecError> {

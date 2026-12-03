@@ -63,6 +63,44 @@ impl RichTypingSessionJsonCodec {
         }
     }
 
+    /// Capture the current typing checkpoint and encode it with a trusted platform SHA-256.
+    ///
+    /// The snapshot is captured before returning the future. The provider returns lowercase
+    /// hex for the exact UTF-8 branch bytes, or `Ok(None)` to use the native SHA-256.
+    ///
+    /// # Errors
+    /// Rejects invalid history, resource-limit violations and digest provider errors.
+    pub fn encode_with_branch_digests<F, D>(
+        &self,
+        session: &RichLocalSession,
+        mut digest: D,
+    ) -> impl Future<Output = Result<String, RichSessionCodecError>> + use<F, D>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+        D: FnMut(&str) -> F,
+    {
+        let snapshot = (|| {
+            let groups = session.typing_partition().ok_or(RichSessionCodecError::Format)?;
+            session.validate_typing_partition(groups)?;
+            Ok::<_, RichSessionCodecError>((session.durable_checkpoint()?, groups.to_vec()))
+        })();
+        let codec = self.clone();
+        async move {
+            let (snapshot, groups) = snapshot?;
+            let checkpoint =
+                codec.inner.encode_snapshot_async(&snapshot, false, &mut digest).await?;
+            let version = checkpoint.version;
+            match codec.encode_envelope(checkpoint, &groups) {
+                Err(RichSessionCodecError::Limit) if version != COMPACT_SESSION_FORMAT_VERSION => {
+                    let compact =
+                        codec.inner.encode_snapshot_async(&snapshot, true, &mut digest).await?;
+                    codec.encode_envelope(compact, &groups)
+                }
+                result => result,
+            }
+        }
+    }
+
     fn encode_envelope(
         &self,
         checkpoint: EncodedSession,

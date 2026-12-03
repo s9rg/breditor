@@ -91,6 +91,7 @@ export interface LocalEditor {
  /** Whether the native owner runs `commandGroup` (several commands as one Undo step; agent tools). */
  supportsCommandGroup():boolean;
  view():RichView;checkpointJson():string;focus():void;refreshAssets():void;
+ checkpointJsonAsync?(signal?:AbortSignal):Promise<string>;
  setReadOnly(value:boolean,revision?:string):boolean;
  /** Install, replace or clear (`null`) the live restricted-editing policy. */
  setRestrictedEditing(policy:import("@breditor/experimental-rich-content").RichRestrictedPolicy|null,revision?:string):boolean;
@@ -136,6 +137,7 @@ class LocalEditorOwner implements LocalEditor {
  retainedAssetReferences(revision?:string):import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead{return this.#dom.retainedAssetReferences(revision);}
  checkRetainedAssetReferences(read:import("@breditor/experimental-rich-content").RichRetainedAssetReferencesRead,revision?:string):void{this.#dom.checkRetainedAssetReferences(read,revision);}
  view():RichView{return this.#dom.view();}checkpointJson():string{return this.#dom.checkpointJson();}focus():void{this.#dom.focus();}
+ checkpointJsonAsync(signal?:AbortSignal):Promise<string>{return this.#dom.checkpointJsonAsync(signal);}
  refreshAssets():void{this.#dom.view();refreshAssets(this.surface,this.#render);}
  setReadOnly(value:boolean,revision?:string):boolean{return this.#dom.setReadOnly(value,revision);}
  setRestrictedEditing(policy:import("@breditor/experimental-rich-content").RichRestrictedPolicy|null,revision?:string):boolean{return this.#dom.setRestrictedEditing(policy,revision);}

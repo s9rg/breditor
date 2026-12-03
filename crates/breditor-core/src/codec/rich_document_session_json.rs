@@ -78,6 +78,21 @@ impl RichDocumentTypingSessionJsonCodec {
     pub fn encode(&self, session: &RichLocalSession) -> Result<String, RichSessionCodecError> {
         self.inner.encode(session)
     }
+    /// Capture the current document-scope typing checkpoint before asynchronously hashing it.
+    ///
+    /// # Errors
+    /// Rejects invalid history, resource-limit violations and digest provider errors.
+    pub fn encode_with_branch_digests<F, D>(
+        &self,
+        session: &RichLocalSession,
+        digest: D,
+    ) -> impl Future<Output = Result<String, RichSessionCodecError>> + use<F, D>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+        D: FnMut(&str) -> F,
+    {
+        self.inner.encode_with_branch_digests(session, digest)
+    }
     /// Restore this natural family with exact future grouped Undo/Redo and selection metadata.
     /// # Errors
     /// Rejects other families, unknown/duplicate fields, invalid groups and replay/budget failures.

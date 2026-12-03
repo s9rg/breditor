@@ -465,6 +465,17 @@ class RichCoreEditor {
   }
   clipboard() { this.#live(); const value = read(this.#observation.clipboardJson(), true); return value === null ? null : JSON.parse(value); }
   checkpointJson() { const raw=this.#live();return read(this.#selectionPolicy==="document-v1"?raw.documentCheckpointJson():raw.checkpointJson()); }
+  async checkpointJsonAsync(signal) {
+    signal?.throwIfAborted();
+    const raw = this.#live();
+    if (typeof raw.checkpointJsonAsync !== "function") return this.checkpointJson();
+    const result = await raw.checkpointJsonAsync(this.#selectionPolicy === "document-v1", signal);
+    if (signal?.aborted) {
+      result.free();
+      signal.throwIfAborted();
+    }
+    return read(result);
+  }
   dispose() { for(const results of [...this.#searches])results.dispose();this.#replaceObservation(undefined); this.#raw?.free(); this.#raw = undefined; }
 }
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";
