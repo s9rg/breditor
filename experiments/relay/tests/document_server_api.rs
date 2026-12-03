@@ -2613,3 +2613,107 @@ async fn an_unavailable_decode_releases_the_room_reservation() -> Result {
     assert_eq!(workers["create"], json!({"admitted":1,"refused":0,"timedOut":0,"failed":1}));
     Ok(())
 }
+
+fn members(owner: &str, rest: &[(&str, &str)]) -> Value {
+    let mut all: Vec<(&str, &str)> = rest.to_vec();
+    all.push((owner, "owner"));
+    all.sort_unstable();
+    let list: Vec<Value> = all.iter().map(|(p, r)| json!({"principal":p,"role":r})).collect();
+    json!({"format":"breditor/relay-room-members","formatVersion":1,"room":"notes",
+        "owner":owner,"members":list})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn members_are_listed_to_members_and_only_the_owner_changes_roles_and_revocation_closes_sockets()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (_server, address) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    let client = Client { address, accounts: &accounts };
+    client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    let list = "/documents/v1/rooms/notes/members";
+    let bob = "/documents/v1/rooms/notes/members/bob";
+    // The owner lists; the granted service principal is shown; a non-member is denied.
+    let (status, listed) = client.call("GET", list, "alice", &Value::Null).await?;
+    assert_eq!(status, 200);
+    assert_eq!(listed, members("alice", &[("service:documents", "editor")]));
+    let (status, denied) = client.call("GET", list, "bob", &Value::Null).await?;
+    assert_eq!((status, denied["code"].as_str()), (403, Some("permission_denied")));
+    assert_eq!(
+        client.call("GET", "/documents/v1/rooms/gone/members", "alice", &Value::Null).await?.0,
+        404
+    );
+    // Grant Editor, then Reader; each answer and the listing reflect it; repeats are idempotent.
+    let (status, granted) = client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?;
+    assert_eq!(status, 200);
+    let expected = members("alice", &[("bob", "editor"), ("service:documents", "editor")]);
+    assert_eq!(granted, expected);
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?, (200, expected));
+    let (status, granted) = client.call("PUT", bob, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!(status, 200);
+    let expected = members("alice", &[("bob", "reader"), ("service:documents", "editor")]);
+    assert_eq!(granted, expected);
+    assert_eq!(client.call("GET", list, "bob", &Value::Null).await?, (200, expected));
+    // Readers, editors and non-members cannot change roles.
+    for (actor, path) in [("bob", "/documents/v1/rooms/notes/members/mallory"), ("mallory", bob)] {
+        let (status, refused) = client.call("PUT", path, actor, &json!({"role":"editor"})).await?;
+        assert_eq!((status, refused["code"].as_str()), (403, Some("permission_denied")));
+    }
+    client
+        .call(
+            "PUT",
+            "/documents/v1/rooms/notes/members/mallory",
+            "alice",
+            &json!({"role":"editor"}),
+        )
+        .await?;
+    let (status, _) = client.call("PUT", bob, "mallory", &json!({"role":"editor"})).await?;
+    assert_eq!(status, 403);
+    client
+        .call("PUT", "/documents/v1/rooms/notes/members/mallory", "alice", &json!({"role":null}))
+        .await?;
+    // The owner's own role, the service principal and malformed requests are refused.
+    let own = "/documents/v1/rooms/notes/members/alice";
+    let (status, refused) = client.call("PUT", own, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!((status, refused["code"].as_str()), (409, Some("owner_role")));
+    let service = "/documents/v1/rooms/notes/members/service:documents";
+    let (status, refused) = client.call("PUT", service, "alice", &json!({"role":null})).await?;
+    assert_eq!((status, refused["code"].as_str()), (409, Some("service_principal")));
+    for body in [json!({}), json!({"role":"owner"}), json!({"role":"reader","extra":1})] {
+        let (status, refused) = client.call("PUT", bob, "alice", &body).await?;
+        assert_eq!((status, refused["code"].as_str()), (400, Some("invalid_request")), "{body}");
+    }
+    let long = format!("/documents/v1/rooms/notes/members/{}", "x".repeat(129));
+    let (status, refused) = client.call("PUT", &long, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!((status, refused["code"].as_str()), (400, Some("invalid_request")));
+    let missing = "/documents/v1/rooms/gone/members/bob";
+    assert_eq!(client.call("PUT", missing, "alice", &json!({"role":"reader"})).await?.0, 404);
+    // Revocation: bob's open socket is refused and closed; his REST reads are denied.
+    let (mut socket, reply) = connect_as(address, "notes", &accounts, "bob").await?;
+    assert_ne!(payload(&reply)["kind"], "error", "{reply}");
+    let synced = request(&mut socket, "sync", json!({"kind":"sync"})).await?;
+    assert_ne!(payload(&synced)["kind"], "error", "{synced}");
+    let (status, revoked) = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!(status, 200);
+    assert_eq!(revoked, members("alice", &[("service:documents", "editor")]));
+    let pushed = next(&mut socket).await?;
+    assert_eq!(pushed["result"]["code"], "permission_denied", "{pushed}");
+    let closed = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match socket.next().await {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "revoked socket stays open");
+    assert_eq!(client.call("GET", "/documents/v1/rooms/notes", "bob", &Value::Null).await?.0, 403);
+    assert_eq!(client.call("GET", list, "bob", &Value::Null).await?.0, 403);
+    // A reconnect is refused too.
+    if let Ok((mut socket, _)) = connect_as(address, "notes", &accounts, "bob").await {
+        let reply = request(&mut socket, "sync", json!({"kind":"sync"})).await;
+        assert!(reply.map_or(true, |r| payload(&r)["code"] == "permission_denied"));
+    }
+    Ok(())
+}
