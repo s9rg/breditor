@@ -63,8 +63,8 @@ export function attachRichExternalToolbar(params:{
  element.className="breditor-external-toolbar";element.dataset[richExternalToolbarMarker]="";element.dataset[params.attribute]="";
  const items=():HTMLElement[]=>[...toolbar.querySelectorAll<HTMLElement>("[data-rich-control],[data-shared-control]")].map(control=>control.tagName==="DETAILS"?control.querySelector<HTMLElement>(":scope>summary")??control:control.querySelector<HTMLElement>(":scope>button")??control);
  const usable=(item:HTMLElement):boolean=>(item instanceof HTMLButtonElement||item instanceof HTMLInputElement||item instanceof HTMLSelectElement?!item.disabled&&!item.hidden:true)&&item.getAttribute("aria-disabled")!=="true";
- // With a toolbar layout (docs/TOOLBAR_LAYOUT.md) the entry point is the layout's own current roving stop, which
- // may be a group or "Show more items" button; tabindex="0" widgets inside panels (a picker grid) never qualify.
+ // The coordinator supplies the current entry point, which can be a control, group or "Show more items" button.
+ // Widgets inside panels, such as picker cells, are outside that entry sequence.
  const focusFirst=():boolean=>{if(disposed)return false;const candidates=params.layoutStop?[params.layoutStop()].filter((item):item is HTMLElement=>item!==undefined):items();const item=candidates.find(candidate=>usable(candidate)&&!candidate.closest("[hidden]"));if(!item)return false;item.focus({preventScroll:true});return d.activeElement===item;};
  let disposed=false;
  const shortcuts=[registerRichPresentationShortcut(surface,{id:"ui:editor-toolbar",group:"interface",label:params.ui.text("shortcutFocusEditorToolbar"),keys:[{key:"F10",alt:true}]}),registerRichPresentationShortcut(surface,{id:"ui:escape",group:"interface",label:params.ui.text("shortcutLeaveUi"),keys:[{key:"Escape"}]})];
