@@ -10,6 +10,7 @@
 mod audit;
 mod config;
 mod injection;
+mod isolation;
 mod outbox;
 mod quotas;
 mod watch;
@@ -30,6 +31,8 @@ use axum::{
 };
 use breditor_collab_feasibility::rich_replica::Command;
 pub use config::DocumentServerConfiguration;
+#[doc(hidden)]
+pub use isolation::run_decode_worker;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -66,6 +69,8 @@ struct Inner {
     room_identity: Option<Arc<IdentityGate>>,
     /// Per-tenant quotas and refusal counters.
     quotas: Arc<quotas::Quotas>,
+    /// `isolation.decode`: the supervised decode workers and their counters.
+    isolation: Option<Arc<isolation::Isolation>>,
 }
 
 /// Identity for [`DocumentServer::open_with_identity`]: a host [`IdentityAdapter`], an optional
@@ -223,6 +228,18 @@ impl DocumentServer {
         {
             return Err(Error::Contract("service principal must not be a login account"));
         }
+        let isolation = if config.isolation.decode {
+            let executable = config.isolation.executable.clone().ok_or(Error::Contract(
+                "decode isolation requires an absolute worker executable",
+            ))?;
+            Some(Arc::new(isolation::Isolation::new(
+                executable,
+                config.isolation.deadline,
+                config.limits.concurrent_operations,
+            )?))
+        } else {
+            None
+        };
         let identity = Arc::new(identity);
         let room_identity = (!identity.legacy()).then(|| identity.clone());
         let (webhooks, workers) = webhooks::Webhooks::start(&config.webhooks, directory)?;
@@ -244,6 +261,7 @@ impl DocumentServer {
                 )),
                 clock,
                 config,
+                isolation,
                 rooms: RwLock::new(BTreeMap::new()),
             }),
         };
@@ -280,6 +298,11 @@ impl DocumentServer {
         self.inner.quotas.track(name, room.owner());
         let mut host = create_shared_host(room, self.inner.authentication.clone(), Some(assets));
         host.identity.clone_from(&self.inner.room_identity);
+        if let Some(isolation) = &self.inner.isolation {
+            // Asset uploads decode in the shared raster worker, like `serve --isolated-raster`.
+            host.asset_operations =
+                Arc::new(super::assets::Operations::shared(Some(isolation.raster())));
+        }
         host.quota = Some(Arc::new(quotas::RoomHandle {
             quotas: self.inner.quotas.clone(),
             room: name.into(),
@@ -379,6 +402,7 @@ impl DocumentServer {
                 axum::routing::post(versions::restore),
             )
             .route("/documents/v1/usage", get(usage))
+            .route("/documents/v1/workers", get(workers))
             .route("/documents/v1/tenants/usage", get(tenants_usage))
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
@@ -576,7 +600,7 @@ async fn snapshot(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CreateRequest {
+pub(super) struct CreateRequest {
     room: String,
     language_version: u32,
     #[serde(default)]
@@ -606,7 +630,7 @@ async fn create(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     if !server.inner.config.creators.contains(&principal) {
         return failure(&Error::Permission);
     }
@@ -639,9 +663,20 @@ async fn create(
     } else {
         None
     };
+    // Isolated decode: the worker runs the same admission first; only admitted input is created.
+    let _permit = match &server.inner.isolation {
+        Some(isolation) => ran!(isolation.create(&principal, body, permit).await),
+        None => permit,
+    };
+    // Isolated decode: the parent's own decode of admitted input runs one at a time.
+    let parent_decode = match &server.inner.isolation {
+        Some(isolation) => Some(ran!(isolation.parent_decode().await)),
+        None => None,
+    };
     let (log, assets) = (server.log(&request.room), server.assets(&request.room));
     let owner = principal.clone();
     let created = tokio::task::spawn_blocking(move || -> Result<(Room, AssetStore, String)> {
+        let _parent_decode = parent_decode;
         let mut room = create_room(&log, &request, &owner)?;
         if let Some(service) = service {
             room.grant(&owner, &service, Some(Role::Editor))?;
@@ -773,23 +808,12 @@ async fn service_access(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct InjectRequest {
+pub(super) struct InjectRequest {
     base_revision: String,
     commands: Vec<Value>,
 }
 fn commands(values: Vec<Value>, max: usize) -> std::result::Result<Vec<Command>, Response> {
-    if values.is_empty() || values.len() > max {
-        return Err(code(StatusCode::BAD_REQUEST, "command_budget"));
-    }
-    values
-        .into_iter()
-        .map(|value| {
-            if !value["kind"].as_str().is_some_and(|kind| config::INJECTABLE.contains(&kind)) {
-                return Err(code(StatusCode::BAD_REQUEST, "command_not_injectable"));
-            }
-            serde_json::from_value(value).map_err(|error| failure(&error.into()))
-        })
-        .collect()
+    isolation::decode_commands(values, max).map_err(isolation::Refusal::response)
 }
 async fn inject(
     State(server): State<DocumentServer>,
@@ -797,7 +821,7 @@ async fn inject(
     headers: HeaderMap,
     request: Request,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let config = &server.inner.config;
     if !config.injection || !config.injectors.contains(&principal) {
         return failure(&Error::Permission);
@@ -816,6 +840,15 @@ async fn inject(
     if request.base_revision.len() > 64 * 1024 {
         return code(StatusCode::BAD_REQUEST, "invalid_request");
     }
+    // Isolated decode: the worker decodes and checks the batch first.
+    let _permit = match &server.inner.isolation {
+        Some(isolation) => ran!(isolation.inject(config.limits.max_commands, body, permit).await),
+        None => permit,
+    };
+    let parent_decode = match &server.inner.isolation {
+        Some(isolation) => Some(ran!(isolation.parent_decode().await)),
+        None => None,
+    };
     let commands = ran!(commands(request.commands, config.limits.max_commands));
     let entry = room!(server, name);
     let Some(service) = entry.service.clone() else {
@@ -825,6 +858,8 @@ async fn inject(
     let outcome = ran!(
         server
             .run(&entry.host, move |room| {
+                // Held until the admitted batch has been applied, even past the handler deadline.
+                let _parent_decode = parent_decode;
                 // The calling account must itself currently hold Editor; the service principal
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;
@@ -864,6 +899,19 @@ async fn usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Resp
         Ok(usage) => reply(StatusCode::OK, &usage),
         Err(error) => failure(&error),
     }
+}
+/// Supervised worker counters (administrators only).
+async fn workers(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.administrators.contains(&principal) {
+        return failure(&Error::Permission);
+    }
+    let report = server
+        .inner
+        .isolation
+        .as_ref()
+        .map_or_else(isolation::report_disabled, |isolation| isolation.report());
+    reply(StatusCode::OK, &report)
 }
 /// Every tenant's usage (administrators only).
 async fn tenants_usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {

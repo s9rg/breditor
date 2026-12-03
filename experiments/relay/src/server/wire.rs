@@ -174,16 +174,20 @@ pub(super) fn reply(id: Option<&str>, result: &Value) -> String {
     json!({"format":"breditor/relay","formatVersion":1,"id":id,"result":result}).to_string()
 }
 pub(super) fn error(error: &Error) -> Value {
+    json!({"kind":"error","code":error_code(error)})
+}
+
+/// The closed public code for an error class.
+pub(super) fn error_code(error: &Error) -> &'static str {
     // Never echo tokens, raw engine payloads, filesystem paths or internal parse diagnostics.
-    let code = match error {
+    match error {
         Error::Permission => "permission_denied",
         Error::Lease => "lease_rejected",
         Error::NeedsRecovery | Error::Io(_) | Error::Locked => "storage_unavailable",
         Error::Entropy => "entropy_unavailable",
         Error::Core(_) | Error::Review(_) => "group_rejected",
         Error::Contract(_) | Error::Json(_) => "invalid_request",
-    };
-    json!({"kind":"error","code":code})
+    }
 }
 
 #[cfg(test)]

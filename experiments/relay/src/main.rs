@@ -19,9 +19,9 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-#[cfg(unix)]
-mod raster_worker_limits;
 mod sealed_inspection;
+#[cfg(unix)]
+mod worker_limits;
 
 fn bounded(path: &str, max: u64) -> Result<String, Box<dyn std::error::Error>> {
     let mut value = String::new();
@@ -299,11 +299,22 @@ fn report_asset_retention(
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let ["raster-worker-v1", asset, mime] = args.as_slice() {
-        #[cfg(unix)]
-        raster_worker_limits::apply()?;
-        server::run_raster_worker(asset, mime)?;
-        return Ok(());
+    // One-shot supervised workers run before (and without) the Tokio runtime, under lowered
+    // process limits, and exit after one closed reply.
+    match args.as_slice() {
+        ["raster-worker-v1", asset, mime] => {
+            #[cfg(unix)]
+            worker_limits::apply()?;
+            server::run_raster_worker(asset, mime)?;
+            return Ok(());
+        }
+        ["document-worker-v1", kind] => {
+            #[cfg(unix)]
+            worker_limits::apply()?;
+            server::run_document_worker(kind)?;
+            return Ok(());
+        }
+        _ => {}
     }
     run_reference_cli(&args)
 }
@@ -351,7 +362,11 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
             let address: SocketAddr = bind.parse()?;
             if !address.ip().is_loopback() { return Err("reference relay currently requires loopback binding".into()); }
             let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
-            let api = server::DocumentServerConfiguration::from_json(&bounded(api, 256 * 1024)?)?;
+            let mut api = server::DocumentServerConfiguration::from_json(&bounded(api, 256 * 1024)?)?;
+            if api.decode_isolation() {
+                // `isolation.decode`: this binary re-executes itself as the supervised worker.
+                api = api.with_decode_worker(std::env::current_exe()?)?;
+            }
             let documents = server::DocumentServer::open(Path::new(directory), auth, api)?;
             let listener = tokio::net::TcpListener::bind(address).await?;
             println!("{}", json!({"kind":"listening","address":listener.local_addr()?.to_string(),"rooms":documents.rooms()}));

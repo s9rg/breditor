@@ -42,6 +42,15 @@ struct Raw {
     webhooks: RawWebhooks,
     #[serde(default)]
     tenants: Option<super::quotas::RawTenants>,
+    #[serde(default)]
+    isolation: RawIsolation,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawIsolation {
+    #[serde(default)]
+    decode: bool,
+    deadline_millis: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -140,6 +149,18 @@ pub struct DocumentServerConfiguration {
     pub(super) webhooks: Webhooks,
     /// Per-tenant quotas (`tenants`; generous built-in defaults when absent).
     pub(super) tenants: super::quotas::TenantConfig,
+    /// `isolation`: supervised decode worker (off by default).
+    pub(super) isolation: Isolation,
+}
+
+/// `isolation.decode`: run creation/injection decode and asset uploads in supervised workers.
+#[derive(Clone, Debug)]
+pub(super) struct Isolation {
+    pub decode: bool,
+    /// Per-worker deadline (`isolation.deadlineMillis`, 100 ms–10 s, default 10 s).
+    pub deadline: std::time::Duration,
+    /// Absolute worker executable; required when `decode` is on.
+    pub executable: Option<std::path::PathBuf>,
 }
 
 pub(super) fn principals(values: Vec<String>) -> Result<BTreeSet<String>> {
@@ -274,6 +295,18 @@ impl DocumentServerConfiguration {
             )?),
         };
         let tenants = super::quotas::TenantConfig::compile(raw.tenants, limits.max_rooms)?;
+        let isolation = Isolation {
+            decode: raw.isolation.decode,
+            deadline: std::time::Duration::from_millis(bounded(
+                raw.isolation.deadline_millis,
+                10_000,
+                100,
+                // The worker's CPU rlimit is 10 s: a longer deadline would only turn CPU-bound
+                // timeouts into `failed` kills.
+                10_000,
+            )?),
+            executable: None,
+        };
         let w = raw.webhooks;
         let endpoints = endpoints(w.endpoints)?;
         Ok(Self {
@@ -285,6 +318,7 @@ impl DocumentServerConfiguration {
             version_restore: raw.versions.restore,
             limits,
             tenants,
+            isolation,
             webhooks: Webhooks {
                 debounce: std::time::Duration::from_millis(bounded(
                     w.debounce_millis,
@@ -326,6 +360,27 @@ impl DocumentServerConfiguration {
                 endpoints,
             },
         })
+    }
+}
+
+impl DocumentServerConfiguration {
+    /// Whether the configuration asks for isolated decode (`isolation.decode`).
+    #[must_use]
+    pub fn decode_isolation(&self) -> bool {
+        self.isolation.decode
+    }
+    /// Enable isolated decode with `executable` as the supervised worker: it must implement this
+    /// release's `document-worker-v1` and `raster-worker-v1` modes (the relay binary itself does;
+    /// the CLI passes its own executable). Required when the file sets `isolation.decode`.
+    /// # Errors
+    /// Rejects a relative path.
+    pub fn with_decode_worker(mut self, executable: std::path::PathBuf) -> Result<Self> {
+        if !executable.is_absolute() {
+            return Err(Error::Contract("absolute decode worker executable required"));
+        }
+        self.isolation.decode = true;
+        self.isolation.executable = Some(executable);
+        Ok(self)
     }
 }
 

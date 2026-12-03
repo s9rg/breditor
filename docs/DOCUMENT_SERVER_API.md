@@ -4,7 +4,8 @@ Status: **opt-in reference relay capability** (`experiments/relay`, feature `ser
 Nothing here is reachable from the existing single-room routers or the `serve`
 CLI command. The `serve` CLI stays on loopback unless it is given TLS and the explicit
 `--public` flag ([Relay TLS](RELAY_TLS.md)); the public-relay hardening gate (import worker
-isolation, quotas, deployment qualification) still applies.
+isolation, quotas, deployment qualification) still applies; the document
+server's own decode paths can run in a supervised worker ([Isolated decode](#isolated-decode)).
 
 Comparison targets: Tiptap Document Server REST API (`/api/documents`, JSON/Yjs
 reads, PATCH content injection with `append`/`node`/`attrs` modes and
@@ -52,7 +53,8 @@ Every capability defaults to **off**:
     "defaults": { "maxRooms": 8, "maxStoredBytes": 268435456 },
     "groups": [{ "id": "acme", "principals": ["alice", "bob"],
                  "limits": { "maxRooms": 32, "maxConnections": 64 } }]
-  }
+  },
+  "isolation": { "decode": true, "deadlineMillis": 10000 }
 }
 ```
 
@@ -60,7 +62,8 @@ Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands �
 concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
-or `"memory"`).
+or `"memory"`; `isolation.deadlineMillis` 0.1–10 s, default 10 s). `isolation`
+is off by default; see [Isolated decode](#isolated-decode).
 
 ## Authentication and authority
 
@@ -111,6 +114,7 @@ or `"memory"`).
 | POST | `/documents/v1/rooms/{room}/injections` | injector + Editor | server-side content injection |
 | GET | `/documents/v1/usage` | any account | the caller's tenant limits, usage and refusal counters ([Tenant quotas](#tenant-quotas)) |
 | GET | `/documents/v1/tenants/usage` | `administrators` | the same for every configured or active tenant |
+| GET | `/documents/v1/workers` | `administrators` | supervised decode worker counters ([Isolated decode](#isolated-decode)) |
 | GET | `/documents/v1/webhooks/deliveries` | `administrators` | bounded delivery log, outbox summary and dead letters |
 | POST | `/documents/v1/webhooks/dead-letters` | `administrators` | retry or discard dead letters |
 | GET | `/documents/v1/rooms/{room}/versions` | Reader | bounded, paginated version catalog ([Versions](#versions)) |
@@ -628,6 +632,113 @@ Delivery is **at-least-once** across relay restarts and crashes.
   range widened from 1–10 to 1–1000. An explicit value from an earlier
   configuration keeps its meaning.
 
+## Isolated decode
+
+`"isolation": { "decode": true }` runs the document server's untrusted-input
+native decode and admission paths first in a supervised one-shot worker
+process, so a hostile body that crashes, hangs or exhausts memory in native
+code takes down only that child. Off by default; without it nothing changes.
+
+The worker is the relay binary re-executing itself (`serve-documents` passes
+its own executable). Embedders call
+`DocumentServerConfiguration::with_decode_worker(absolute_path)` (which also
+enables isolation); `DocumentServer::open*` refuses `isolation.decode` without
+an absolute worker executable. The executable must implement this release's
+`document-worker-v1` and `raster-worker-v1` modes, which `main` dispatches
+before the Tokio runtime starts.
+
+| Path | Worker mode | What runs in the worker | Then, in the parent |
+|---|---|---|---|
+| `POST /documents/v1/rooms` | `document-worker-v1 create` | parse of the bounded body, profile compilation for the selected `languageVersion`/`standard`, Document V2 decode, seed checkpoint and asset binding (`Room::check_creation`); the code opens and writes no file | on admission, the real `Room::create*` as before |
+| `POST …/injections` | `document-worker-v1 inject` | parse of the bounded body; command budget, injectable kinds and native command decode | on admission, decode again and apply in the room transaction as before |
+| `PUT /rooms/{room}/assets/{id}` | `raster-worker-v1` | raster decode and admission, as `serve --isolated-raster` | rebinds the receipt to the original bytes and publishes |
+
+The parent still parses the outer JSON envelope (serde, recursion-limited,
+bounded by `limits.maxRequestBytes`) to route the request: the room name,
+existence, room budget, tenant reservation and service-access checks run
+before the worker, exactly in their original order. The second in-process
+pass after admission runs the same deterministic code on input the worker
+already admitted under limits; isolation protects against crashes, hangs and
+memory blow-ups, not against a different answer.
+
+Protocol: the parent writes one header JSON line (`{"owner":…}` for `create`,
+`{"maxCommands":…}` for `inject`), a newline and the raw request body to the
+child's stdin (at most 4 MiB plus 4 KiB), and reads at most 256 bytes of reply:
+`{"status":"admitted"}` or `{"status":"refused","code":…}` with a closed code
+(`invalid_request`, `group_rejected`, `permission_denied`, `lease_rejected`,
+`storage_unavailable`, `entropy_unavailable`, `command_budget`,
+`command_not_injectable`). The child has an empty environment and no stderr.
+
+Limits: a per-worker deadline (`isolation.deadlineMillis`, 0.1–10 s, default
+10 s; capped at the worker's 10 s CPU limit so a CPU-bound decode is counted
+`timedOut`, not `failed`), after which the child is killed and reaped; in the child, `RLIMIT_CPU` 10 s,
+`RLIMIT_NOFILE` 64, no core files, `RLIMIT_FSIZE` 0 and, on Linux only,
+`RLIMIT_AS` 768 MiB (`experiments/relay/src/worker_limits.rs`, shared with the
+raster worker). macOS does not enforce an address-space limit, so there the
+deadline and CPU limit are the only bound on a runaway decode. Document-server
+raster uploads use the same deadline (the single-room `serve --isolated-raster`
+keeps its fixed 15 s).
+
+Concurrency: every worker child of the server (create, inject and raster)
+must hold one of `limits.concurrentOperations` server-wide child slots, taken
+before it is spawned and released only after it is reaped; a request that
+finds none free waits for one. So at most `concurrentOperations` worker
+processes exist at once, whatever the number of rooms. Create and inject also
+keep their API operation slot until their child is reaped, even if the caller
+disconnects.
+
+What the worker protects: after admission the parent decodes the same input
+again in-process (`Room::create*`, or the command batch it then applies).
+Isolation therefore protects the parent against crashes, hangs and inputs whose
+decode exceeds the worker's limits; it does **not** reduce the parent's cost
+for an input just under them, and on macOS there is no memory limit at all, so
+there an admitted input costs the parent what it cost the worker. To bound that
+cost, the parent runs these post-admission decodes one at a time (a single
+slot held from the decode through the room transaction), so its peak is one
+admitted input rather than `concurrentOperations` of them. The outer JSON
+envelope parse before the worker is not serialised (it is bounded by
+`limits.maxRequestBytes`).
+
+Containment: the worker runs as the same user, in the same working directory,
+with sockets available; it has an empty environment and no stderr. The code
+for these modes opens and writes no file, and `RLIMIT_FSIZE` 0 stops it from
+growing one, but nothing stops a compromised worker from reading, truncating
+or unlinking files the relay user can reach or from opening connections.
+Filesystem and network containment (sandbox, separate user, namespaces)
+remain missing.
+
+Shutdown: decode and raster children run in detached tasks. When the runtime
+shuts down they are killed with it (`kill_on_drop`) and not awaited, so no
+outcome is counted for them; nothing is created or applied for a decode whose
+child had not replied.
+
+Failures: a worker refusal answers with the same status and body as the
+in-process path for that input. A timeout, crash, unsuccessful exit, or a
+missing, unreadable or oversized reply is `503 {"kind":"error","code":"decode_unavailable"}`;
+nothing is created (the tenant reservation is released) or applied, and the
+parent keeps serving.
+
+`GET /documents/v1/workers` (administrators) reports in-memory counters since
+start-up:
+
+```json
+{ "kind": "workers", "isolation": { "decode": true, "deadlineMillis": 10000 },
+  "create": { "admitted": 1, "refused": 0, "timedOut": 0, "failed": 0 },
+  "inject": { "admitted": 0, "refused": 0, "timedOut": 0, "failed": 0 },
+  "raster": { "admitted": 0, "refused": 0, "timedOut": 0, "failed": 0 } }
+```
+
+Without isolation it answers `{ "kind": "workers", "isolation": { "decode": false } }`.
+
+**Not isolated**: room journal replay when `DocumentServer::open` loads
+existing `NAME.log` files at start-up (host-owned, previously admitted state,
+and needed in-process to serve the room); WebSocket message decode and edit
+admission (they need the live room state and run per message); applying an
+admitted injection to the room replica and the service writer's state;
+version list/get/restore (they read the room's own catalog, not caller
+input); service-access and dead-letter bodies (tiny closed schemas); webhook
+delivery. The parent's envelope parse is plain serde over a bounded body.
+
 ## Tests
 
 `experiments/relay/tests/document_server_api.rs` (feature `server`):
@@ -693,6 +804,22 @@ validation. `src/server/documents/quotas.rs` unit-tests configuration merging
 and rejection, bucket refill, service-principal exemption, unenforced mode,
 reservation release ordering (a failed or stale reservation never removes
 another caller's record; unknown rooms fail closed) and bounded LRU eviction.
+
+Isolated decode (same file, `isolat*`, `a_hanging_worker_*`, `crashing_*`):
+the same creation, refusal, injection, snapshot and asset-upload sequence
+against an in-process server and an isolated one using the real relay binary,
+with identical status, `no-store` header and body for every response and the
+expected worker counters; strict `isolation` configuration and the absolute
+executable requirement; a hanging stub worker killed at the deadline (`503`,
+no room file, no applied injection, both children reaped); crashing,
+non-zero-exit, garbage, oversized and unknown-code stub workers (`503` while the
+parent keeps serving, counted as `failed`); with `concurrentOperations: 1` two
+concurrent uploads against a hanging raster stub never have more than one live
+child; a create answered `503` by a crashing worker leaves the name free, so
+the retry through the real worker is `201`. `tests/serve_cli.rs` runs
+`serve-documents` with `isolation.decode`, so the binary re-executes itself as
+the worker for an admitted and a refused creation. No Linux address-space
+test is included.
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
 server behind the OIDC/JWT adapter, with every identity error class, role
