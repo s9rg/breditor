@@ -54,7 +54,7 @@ Every capability defaults to **off**:
     "groups": [{ "id": "acme", "principals": ["alice", "bob"],
                  "limits": { "maxRooms": 32, "maxConnections": 64 } }]
   },
-  "isolation": { "decode": true, "deadlineMillis": 15000 }
+  "isolation": { "decode": true, "deadlineMillis": 10000 }
 }
 ```
 
@@ -62,7 +62,7 @@ Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands �
 concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
-or `"memory"`; `isolation.deadlineMillis` 0.1–60 s, default 15 s). `isolation`
+or `"memory"`; `isolation.deadlineMillis` 0.1–10 s, default 10 s). `isolation`
 is off by default; see [Isolated decode](#isolated-decode).
 
 ## Authentication and authority
@@ -649,7 +649,7 @@ before the Tokio runtime starts.
 
 | Path | Worker mode | What runs in the worker | Then, in the parent |
 |---|---|---|---|
-| `POST /documents/v1/rooms` | `document-worker-v1 create` | parse of the bounded body, profile compilation for the selected `languageVersion`/`standard`, Document V2 decode, seed checkpoint and asset binding (`Room::check_creation`); no file is opened or written | on admission, the real `Room::create*` as before |
+| `POST /documents/v1/rooms` | `document-worker-v1 create` | parse of the bounded body, profile compilation for the selected `languageVersion`/`standard`, Document V2 decode, seed checkpoint and asset binding (`Room::check_creation`); the code opens and writes no file | on admission, the real `Room::create*` as before |
 | `POST …/injections` | `document-worker-v1 inject` | parse of the bounded body; command budget, injectable kinds and native command decode | on admission, decode again and apply in the room transaction as before |
 | `PUT /rooms/{room}/assets/{id}` | `raster-worker-v1` | raster decode and admission, as `serve --isolated-raster` | rebinds the receipt to the original bytes and publishes |
 
@@ -669,15 +669,48 @@ child's stdin (at most 4 MiB plus 4 KiB), and reads at most 256 bytes of reply:
 `storage_unavailable`, `entropy_unavailable`, `command_budget`,
 `command_not_injectable`). The child has an empty environment and no stderr.
 
-Limits: a per-worker deadline (`isolation.deadlineMillis`, default 15 s), after
-which the child is killed and reaped; in the child, `RLIMIT_CPU` 10 s,
+Limits: a per-worker deadline (`isolation.deadlineMillis`, 0.1–10 s, default
+10 s; capped at the worker's 10 s CPU limit so a CPU-bound decode is counted
+`timedOut`, not `failed`), after which the child is killed and reaped; in the child, `RLIMIT_CPU` 10 s,
 `RLIMIT_NOFILE` 64, no core files, `RLIMIT_FSIZE` 0 and, on Linux only,
 `RLIMIT_AS` 768 MiB (`experiments/relay/src/worker_limits.rs`, shared with the
 raster worker). macOS does not enforce an address-space limit, so there the
-deadline and CPU limit are the only bound on a runaway decode. Raster uploads
-keep their fixed 15 s worker deadline. Workers run while the request holds one
-of `limits.concurrentOperations` slots, and the slot is kept until the child is
-reaped even if the caller disconnects.
+deadline and CPU limit are the only bound on a runaway decode. Document-server
+raster uploads use the same deadline (the single-room `serve --isolated-raster`
+keeps its fixed 15 s).
+
+Concurrency: every worker child of the server (create, inject and raster)
+must hold one of `limits.concurrentOperations` server-wide child slots, taken
+before it is spawned and released only after it is reaped; a request that
+finds none free waits for one. So at most `concurrentOperations` worker
+processes exist at once, whatever the number of rooms. Create and inject also
+keep their API operation slot until their child is reaped, even if the caller
+disconnects.
+
+What the worker protects: after admission the parent decodes the same input
+again in-process (`Room::create*`, or the command batch it then applies).
+Isolation therefore protects the parent against crashes, hangs and inputs whose
+decode exceeds the worker's limits; it does **not** reduce the parent's cost
+for an input just under them, and on macOS there is no memory limit at all, so
+there an admitted input costs the parent what it cost the worker. To bound that
+cost, the parent runs these post-admission decodes one at a time (a single
+slot held from the decode through the room transaction), so its peak is one
+admitted input rather than `concurrentOperations` of them. The outer JSON
+envelope parse before the worker is not serialised (it is bounded by
+`limits.maxRequestBytes`).
+
+Containment: the worker runs as the same user, in the same working directory,
+with sockets available; it has an empty environment and no stderr. The code
+for these modes opens and writes no file, and `RLIMIT_FSIZE` 0 stops it from
+growing one, but nothing stops a compromised worker from reading, truncating
+or unlinking files the relay user can reach or from opening connections.
+Filesystem and network containment (sandbox, separate user, namespaces)
+remain missing.
+
+Shutdown: decode and raster children run in detached tasks. When the runtime
+shuts down they are killed with it (`kill_on_drop`) and not awaited, so no
+outcome is counted for them; nothing is created or applied for a decode whose
+child had not replied.
 
 Failures: a worker refusal answers with the same status and body as the
 in-process path for that input. A timeout, crash, unsuccessful exit, or a
@@ -689,7 +722,7 @@ parent keeps serving.
 start-up:
 
 ```json
-{ "kind": "workers", "isolation": { "decode": true, "deadlineMillis": 15000 },
+{ "kind": "workers", "isolation": { "decode": true, "deadlineMillis": 10000 },
   "create": { "admitted": 1, "refused": 0, "timedOut": 0, "failed": 0 },
   "inject": { "admitted": 0, "refused": 0, "timedOut": 0, "failed": 0 },
   "raster": { "admitted": 0, "refused": 0, "timedOut": 0, "failed": 0 } }
@@ -780,7 +813,10 @@ expected worker counters; strict `isolation` configuration and the absolute
 executable requirement; a hanging stub worker killed at the deadline (`503`,
 no room file, no applied injection, both children reaped); crashing,
 non-zero-exit, garbage, oversized and unknown-code stub workers (`503` while the
-parent keeps serving, counted as `failed`). `tests/serve_cli.rs` runs
+parent keeps serving, counted as `failed`); with `concurrentOperations: 1` two
+concurrent uploads against a hanging raster stub never have more than one live
+child; a create answered `503` by a crashing worker leaves the name free, so
+the retry through the real worker is `201`. `tests/serve_cli.rs` runs
 `serve-documents` with `isolation.decode`, so the binary re-executes itself as
 the worker for an admitted and a refused creation. No Linux address-space
 test is included.

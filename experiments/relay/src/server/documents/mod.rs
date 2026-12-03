@@ -232,7 +232,11 @@ impl DocumentServer {
             let executable = config.isolation.executable.clone().ok_or(Error::Contract(
                 "decode isolation requires an absolute worker executable",
             ))?;
-            Some(Arc::new(isolation::Isolation::new(executable, config.isolation.deadline)?))
+            Some(Arc::new(isolation::Isolation::new(
+                executable,
+                config.isolation.deadline,
+                config.limits.concurrent_operations,
+            )?))
         } else {
             None
         };
@@ -664,9 +668,15 @@ async fn create(
         Some(isolation) => ran!(isolation.create(&principal, body, permit).await),
         None => permit,
     };
+    // Isolated decode: the parent's own decode of admitted input runs one at a time.
+    let parent_decode = match &server.inner.isolation {
+        Some(isolation) => Some(ran!(isolation.parent_decode().await)),
+        None => None,
+    };
     let (log, assets) = (server.log(&request.room), server.assets(&request.room));
     let owner = principal.clone();
     let created = tokio::task::spawn_blocking(move || -> Result<(Room, AssetStore, String)> {
+        let _parent_decode = parent_decode;
         let mut room = create_room(&log, &request, &owner)?;
         if let Some(service) = service {
             room.grant(&owner, &service, Some(Role::Editor))?;
@@ -835,6 +845,10 @@ async fn inject(
         Some(isolation) => ran!(isolation.inject(config.limits.max_commands, body, permit).await),
         None => permit,
     };
+    let parent_decode = match &server.inner.isolation {
+        Some(isolation) => Some(ran!(isolation.parent_decode().await)),
+        None => None,
+    };
     let commands = ran!(commands(request.commands, config.limits.max_commands));
     let entry = room!(server, name);
     let Some(service) = entry.service.clone() else {
@@ -844,6 +858,8 @@ async fn inject(
     let outcome = ran!(
         server
             .run(&entry.host, move |room| {
+                // Held until the admitted batch has been applied, even past the handler deadline.
+                let _parent_decode = parent_decode;
                 // The calling account must itself currently hold Editor; the service principal
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;

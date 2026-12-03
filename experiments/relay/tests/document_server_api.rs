@@ -2336,7 +2336,7 @@ async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outco
     let isolated = serve_isolated_with(
         &isolated_directory,
         &accounts,
-        &isolated_config(15_000),
+        &isolated_config(10_000),
         relay_executable(),
     )?;
     let address = listen(&isolated).await?;
@@ -2362,7 +2362,7 @@ async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outco
     let (status, workers) =
         client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
     assert_eq!(status, 200);
-    assert_eq!(workers["isolation"], json!({"decode":true,"deadlineMillis":15_000}));
+    assert_eq!(workers["isolation"], json!({"decode":true,"deadlineMillis":10_000}));
     let counters = |admitted: u64, refused: u64| json!({"admitted":admitted,"refused":refused,"timedOut":0,"failed":0});
     // Seven creations reached the worker (the unknown-field envelope never did).
     assert_eq!(workers["create"], counters(1, 6));
@@ -2379,7 +2379,8 @@ fn isolation_configuration_is_strict_and_needs_an_absolute_worker() -> Result {
     for isolation in [
         json!({"decode":true,"unknown":1}),
         json!({"decode":true,"deadlineMillis":50}),
-        json!({"decode":true,"deadlineMillis":60_001}),
+        json!({"decode":true,"deadlineMillis":10_001}),
+        json!({"decode":true,"deadlineMillis":15_000}),
         json!({"decode":"yes"}),
     ] {
         let mut config = api_config(&json!({}));
@@ -2540,5 +2541,75 @@ async fn crashing_garbage_and_oversized_workers_are_unavailable_and_the_parent_k
         served.await??;
         drop(server);
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raster_and_decode_workers_share_one_server_wide_child_budget() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    let worker =
+        stub_worker(&stubs, "hang", "printf '%s\\n' \"$$\" >> \"$0.pids\"\nexec /bin/sleep 30")?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let mut config = isolated_config(1_000);
+    config["limits"]["concurrentOperations"] = json!(1);
+    let server = serve_isolated_with(&directory, &accounts, &config, worker.clone())?;
+    let address = listen(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let bytes = png()?;
+    let asset = format!("/rooms/notes/assets/{}", breditor_collab_relay::assets::asset_id(&bytes));
+    let pids = worker.with_extension("pids");
+    let started = std::time::Instant::now();
+    let (first, second, live) = tokio::join!(
+        upload(&client, &asset, "image/png", &bytes),
+        upload(&client, &asset, "image/png", &bytes),
+        async {
+            // Both uploads are past their transfer slots by now; only one child may exist.
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            fs::read_to_string(&pids).map(|text| text.lines().count())
+        }
+    );
+    assert_eq!(live?, 1, "a second raster child was spawned beyond concurrentOperations=1");
+    assert_eq!((first?.0, second?.0), (503, 503));
+    assert!(started.elapsed() >= Duration::from_secs(2), "the second child waited for the first");
+    let recorded = fs::read_to_string(&pids)?;
+    assert_eq!(recorded.lines().count(), 2);
+    for pid in recorded.lines() {
+        let probe = std::process::Command::new("/bin/kill").args(["-0", pid]).output()?;
+        assert!(!probe.status.success(), "worker {pid} still exists");
+    }
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["raster"], json!({"admitted":0,"refused":0,"timedOut":2,"failed":0}));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unavailable_decode_releases_the_room_reservation() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    // Crashes the first time, then behaves as the real relay worker.
+    let worker = stub_worker(
+        &stubs,
+        "once",
+        &format!(
+            "if [ -e \"$0.used\" ]; then exec '{}' \"$@\"; fi\n: > \"$0.used\"\nexit 70",
+            relay_executable().display()
+        ),
+    )?;
+    let directory = Directory::new()?;
+    let server = serve_isolated_with(&directory, &accounts, &isolated_config(10_000), worker)?;
+    let address = listen(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let body = create_body("fresh", false)?;
+    assert_eq!(client.call("POST", "/documents/v1/rooms", "alice", &body).await?.0, 503);
+    assert!(!directory.0.join("fresh.log").exists());
+    // The same name is free again: the reservation did not outlive the failed decode.
+    let (status, created) = client.call("POST", "/documents/v1/rooms", "alice", &body).await?;
+    assert_eq!((status, created["kind"].as_str()), (201, Some("created")), "{created}");
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["create"], json!({"admitted":1,"refused":0,"timedOut":0,"failed":1}));
     Ok(())
 }

@@ -27,7 +27,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
-use tokio::sync::OwnedSemaphorePermit;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const MAX_REPLY_BYTES: u64 = 256;
 const MAX_HEADER_BYTES: usize = 4 * 1024;
@@ -196,6 +196,12 @@ pub(super) struct Isolation {
     create: Mutex<DecodeWorkerStats>,
     inject: Mutex<DecodeWorkerStats>,
     raster: Arc<super::super::raster_worker::Worker>,
+    /// Server-wide live-child budget (`limits.concurrentOperations`) shared by every decode and
+    /// raster worker: a permit is taken before spawning and released only after the reap.
+    children: Arc<Semaphore>,
+    /// Serialises the parent's own post-admission decode, so at most one admitted input is
+    /// being decoded in-process at a time.
+    parent: Arc<Semaphore>,
 }
 
 enum Outcome {
@@ -206,12 +212,18 @@ enum Outcome {
 }
 
 impl Isolation {
-    pub(super) fn new(executable: PathBuf, deadline: Duration) -> Result<Self> {
+    pub(super) fn new(executable: PathBuf, deadline: Duration, children: usize) -> Result<Self> {
         if !executable.is_absolute() {
             return Err(Error::Contract("absolute decode worker executable required"));
         }
+        let children = Arc::new(Semaphore::new(children));
         Ok(Self {
-            raster: Arc::new(super::super::raster_worker::Worker::new(executable.clone())?),
+            raster: Arc::new(
+                super::super::raster_worker::Worker::new(executable.clone())?
+                    .bounded(deadline, children.clone()),
+            ),
+            children,
+            parent: Arc::new(Semaphore::new(1)),
             executable,
             deadline,
             create: Mutex::default(),
@@ -221,6 +233,13 @@ impl Isolation {
     /// The raster worker every room of this server shares for asset uploads.
     pub(super) fn raster(&self) -> Arc<super::super::raster_worker::Worker> {
         self.raster.clone()
+    }
+    /// The single parent-decode slot; hold it across the in-process decode/apply of an admitted
+    /// input.
+    pub(super) async fn parent_decode(
+        &self,
+    ) -> std::result::Result<OwnedSemaphorePermit, Response> {
+        self.parent.clone().acquire_owned().await.map_err(|_| super::failure(&Error::NeedsRecovery))
     }
     /// Admit a creation body for `owner` in the worker. The operation permit is held until the
     /// worker is reaped, even if the HTTP caller goes away, and handed back on admission.
@@ -259,6 +278,10 @@ impl Isolation {
             input.push(b'\n');
             input.extend_from_slice(&body);
             drop(body);
+            let Ok(child) = this.children.clone().acquire_owned().await else {
+                this.record(kind, &Outcome::Failed);
+                return (Outcome::Failed, permit);
+            };
             let outcome = match super::super::supervised_worker::exchange(
                 &this.executable,
                 &["document-worker-v1", kind],
@@ -278,6 +301,8 @@ impl Isolation {
                 }
                 Err(super::super::supervised_worker::ExchangeFailure::Failed(_)) => Outcome::Failed,
             };
+            // The exchange has reaped the child (or it never started): free its slot.
+            drop(child);
             this.record(kind, &outcome);
             (outcome, permit)
         });

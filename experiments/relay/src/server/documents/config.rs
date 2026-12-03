@@ -157,7 +157,7 @@ pub struct DocumentServerConfiguration {
 #[derive(Clone, Debug)]
 pub(super) struct Isolation {
     pub decode: bool,
-    /// Per-worker deadline (`isolation.deadlineMillis`, 100 ms–60 s, default 15 s).
+    /// Per-worker deadline (`isolation.deadlineMillis`, 100 ms–10 s, default 10 s).
     pub deadline: std::time::Duration,
     /// Absolute worker executable; required when `decode` is on.
     pub executable: Option<std::path::PathBuf>,
@@ -299,9 +299,11 @@ impl DocumentServerConfiguration {
             decode: raw.isolation.decode,
             deadline: std::time::Duration::from_millis(bounded(
                 raw.isolation.deadline_millis,
-                15_000,
+                10_000,
                 100,
-                60_000,
+                // The worker's CPU rlimit is 10 s: a longer deadline would only turn CPU-bound
+                // timeouts into `failed` kills.
+                10_000,
             )?),
             executable: None,
         };

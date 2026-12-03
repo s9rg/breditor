@@ -102,6 +102,9 @@ pub(super) struct Worker {
     executable: PathBuf,
     deadline: Duration,
     monitor: RasterWorkerMonitor,
+    /// Server-wide child slots (document-server isolated decode): held from before spawn until
+    /// the child is reaped. `None` keeps the per-room transfer slots as the only bound.
+    children: Option<Arc<Semaphore>>,
 }
 
 impl Worker {
@@ -109,7 +112,19 @@ impl Worker {
         if !executable.is_absolute() {
             return Err(Error::Contract("absolute raster worker executable required"));
         }
-        Ok(Self { executable, deadline: WORKER_DEADLINE, monitor: RasterWorkerMonitor::default() })
+        Ok(Self {
+            executable,
+            deadline: WORKER_DEADLINE,
+            monitor: RasterWorkerMonitor::default(),
+            children: None,
+        })
+    }
+
+    /// Share `children` (one permit per live child) and use `deadline` per child.
+    pub(super) fn bounded(mut self, deadline: Duration, children: Arc<Semaphore>) -> Self {
+        self.deadline = deadline;
+        self.children = Some(children);
+        self
     }
 
     pub(super) fn monitor(&self) -> RasterWorkerMonitor {
@@ -137,6 +152,16 @@ impl Worker {
         bytes: Vec<u8>,
     ) -> std::result::Result<assets::PreparedAsset, WorkerFailure> {
         assets::encoded_input(asset, mime, bytes.len()).map_err(WorkerFailure::Rejected)?;
+        let _child = match &self.children {
+            Some(children) => Some(
+                children
+                    .clone()
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| WorkerFailure::Failed(Error::NeedsRecovery))?,
+            ),
+            None => None,
+        };
         let reply = super::supervised_worker::exchange(
             &self.executable,
             &["raster-worker-v1", asset, mime],
