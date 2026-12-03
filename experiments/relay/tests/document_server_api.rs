@@ -2787,6 +2787,8 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?.0,
         201
     );
+    let bob = "/documents/v1/rooms/notes/members/bob";
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"reader"})).await?.0, 200);
     // A connected editor can register a writer while the tenant is below its quota.
     let (mut socket, reply) = connect(address, "notes", &accounts).await?;
     assert_eq!(payload(&reply)["kind"], json!("authenticated"));
@@ -2836,6 +2838,21 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
         client.call("PUT", access, "alice", &json!({"editor":false})).await?,
         (403, refused("bytes"))
     );
+    // Member changes: a non-owner learns nothing about the quota (plain permission denial), a
+    // grant is refused at the limit, but revoking access is never blocked by storage.
+    let denied = client.call("PUT", bob, "bob", &json!({"role":"editor"})).await?;
+    assert_eq!((denied.0, denied.1["code"].clone()), (403, json!("permission_denied")));
+    assert_eq!(
+        client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?,
+        (403, refused("bytes"))
+    );
+    let revoked = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!(revoked.0, 200);
+    assert!(
+        revoked.1["members"]
+            .as_array()
+            .is_some_and(|members| members.iter().all(|m| m["principal"] != "bob"))
+    );
     // Every socket request that can append to the log is refused before it runs (writer
     // registration, edits, review frames, suggestion publication); reads still work.
     for (id, request) in [
@@ -2850,7 +2867,7 @@ async fn tenant_byte_quota_refuses_injection_creation_and_asset_upload_once_reac
     let synced = request(&mut socket, "read", json!({"kind":"sync"})).await?;
     assert_eq!(payload(&synced)["kind"], json!("catchup"));
     let after = usage(&client, "alice").await?;
-    assert_eq!(after["refusals"]["bytes"], json!(9));
+    assert_eq!(after["refusals"]["bytes"], json!(10));
     assert!(after["usage"]["storedBytes"].as_u64().is_some_and(|bytes| bytes >= limit));
     // Another tenant is unaffected.
     assert_eq!(
@@ -3011,5 +3028,559 @@ async fn without_tenants_nothing_is_enforced_beyond_the_global_limits() -> Resul
     assert_eq!(counted["limits"]["maxRooms"], json!(70));
     assert_eq!(counted["usage"]["rooms"], json!(70));
     assert_eq!(counted["refusals"], json!({"rooms":0,"bytes":0,"connections":0,"requests":0}));
+    Ok(())
+}
+
+// ---- Isolated decode (`isolation.decode`) ----
+
+fn isolated_config(deadline_millis: u64) -> Value {
+    let mut config = api_config(&json!({}));
+    config["isolation"] = json!({"decode":true,"deadlineMillis":deadline_millis});
+    config
+}
+fn serve_isolated_with(
+    directory: &Directory,
+    accounts: &Accounts,
+    config: &Value,
+    executable: PathBuf,
+) -> Result<DocumentServer> {
+    Ok(DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?
+            .with_decode_worker(executable)?,
+    )?)
+}
+async fn listen(server: &DocumentServer) -> Result<SocketAddr> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = server.router();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok(address)
+}
+fn relay_executable() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_breditor-collab-relay"))
+}
+fn png() -> Result<Vec<u8>> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 3).write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+/// One raw `PUT` of encoded image bytes with an explicit media type, as alice from [`ORIGIN`].
+async fn upload(
+    client: &Client<'_>,
+    path: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<(u16, String, Value)> {
+    let mut stream = TcpStream::connect(client.address).await?;
+    let head = format!(
+        "PUT {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\norigin: {ORIGIN}\r\nauthorization: Bearer {}\r\nx-breditor-principal: alice\r\ncontent-type: {mime}\r\ncontent-length: {}\r\n\r\n",
+        client.accounts.token("alice"),
+        bytes.len()
+    );
+    let mut request = head.into_bytes();
+    request.extend_from_slice(bytes);
+    stream.write_all(&request).await?;
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).await?;
+    let text = String::from_utf8_lossy(&response);
+    let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    Ok((status, head.to_ascii_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+/// Every decode path a caller can reach, in order; returns status, whether the response is
+/// `no-store`, and the body of each response.
+async fn decode_scenario(client: &Client<'_>) -> Result<Vec<(u16, bool, Value)>> {
+    let mut results = Vec::new();
+    let mut push = |(status, head, body): (u16, String, Value)| {
+        results.push((status, head.contains("cache-control: no-store"), body));
+    };
+    let post = |body: &Value| serde_json::to_vec(body);
+    let create = "/documents/v1/rooms";
+    push(
+        client
+            .exchange("POST", create, Some("alice"), "", &post(&create_body("notes", true)?)?)
+            .await?,
+    );
+    let mut wrong_fingerprint = create_body("bad-fingerprint", false)?;
+    wrong_fingerprint["document"]["schemaFingerprint"] = json!("0".repeat(64));
+    let mut wrong_configuration = create_body("bad-configuration", false)?;
+    wrong_configuration["configuration"] = json!({"format":"nope"});
+    let mut unknown_version = create_body("bad-version", false)?;
+    unknown_version["languageVersion"] = json!(9);
+    let mut standard_v1 = create_body("bad-standard", false)?;
+    standard_v1["languageVersion"] = json!(1);
+    standard_v1["standard"] = json!(true);
+    let mut bad_root = create_body("bad-root", false)?;
+    bad_root["document"]["root"] = json!(5);
+    let mut mismatched = create_body("bad-profile", false)?;
+    mismatched["languageVersion"] = json!(2);
+    let mut bad_owner_room = create_body("bad-unknown-field", false)?;
+    bad_owner_room["extra"] = json!(true);
+    for body in
+        [wrong_fingerprint, wrong_configuration, unknown_version, standard_v1, bad_root, mismatched]
+    {
+        push(client.exchange("POST", create, Some("alice"), "", &post(&body)?).await?);
+    }
+    // Refused by the parent's envelope parse before any worker runs.
+    push(client.exchange("POST", create, Some("alice"), "", &post(&bad_owner_room)?).await?);
+    let (_, _, snapshot) =
+        client.exchange("GET", "/documents/v1/rooms/notes", Some("alice"), "", b"").await?;
+    let base = snapshot["revision"].clone();
+    let inject = "/documents/v1/rooms/notes/injections";
+    let mut many = injection(&base)?;
+    let first = many["commands"][0].clone();
+    many["commands"] = json!([first.clone(), first.clone(), first.clone(), first.clone(), first]);
+    let mut empty = injection(&base)?;
+    empty["commands"] = json!([]);
+    let foreign =
+        json!({"baseRevision":base,"commands":[{"kind":"change_document_layout_v1","data":{}}]});
+    let malformed =
+        json!({"baseRevision":base,"commands":[{"kind":"insert_text","data":{"bogus":1}}]});
+    for body in [many, empty, foreign, malformed] {
+        push(client.exchange("POST", inject, Some("alice"), "", &post(&body)?).await?);
+    }
+    push(client.exchange("POST", inject, Some("alice"), "", &post(&injection(&base)?)?).await?);
+    push(client.exchange("GET", "/documents/v1/rooms/notes", Some("alice"), "", b"").await?);
+    for bytes in [png()?, b"not an image".to_vec()] {
+        let asset =
+            format!("/rooms/notes/assets/{}", breditor_collab_relay::assets::asset_id(&bytes));
+        push(upload(client, &asset, "image/png", &bytes).await?);
+    }
+    Ok(results)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outcomes() -> Result {
+    let accounts = Accounts::new()?;
+    let in_process = Directory::new()?;
+    let (_plain, address) = serve(&in_process, &accounts, &api_config(&json!({}))).await?;
+    let plain = Client { address, accounts: &accounts };
+    let expected = decode_scenario(&plain).await?;
+    assert_eq!(
+        plain.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?,
+        (200, json!({"kind":"workers","isolation":{"decode":false}}))
+    );
+
+    let isolated_directory = Directory::new()?;
+    let executable = relay_executable();
+    let (isolated, raster_monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &isolated_directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&isolated_config(10_000).to_string())?
+            .with_decode_worker(executable.clone())?,
+        executable,
+        false,
+    )?;
+    let address = listen(&isolated).await?;
+    let client = Client { address, accounts: &accounts };
+    let observed = decode_scenario(&client).await?;
+    assert_eq!(observed.len(), expected.len());
+    for (index, (observed, expected)) in observed.iter().zip(&expected).enumerate() {
+        assert_eq!(observed, expected, "request {index}");
+    }
+    // The scenario really exercised admissions and each refusal class.
+    let codes: Vec<(u16, &Value)> = expected.iter().map(|(s, _, b)| (*s, &b["code"])).collect();
+    assert_eq!(codes[0].0, 201);
+    assert!(codes[1..8].iter().all(|(status, _)| *status == 400), "{codes:?}");
+    assert_eq!(codes[8].1, "command_budget");
+    assert_eq!(codes[9].1, "command_budget");
+    assert_eq!(codes[10].1, "command_not_injectable");
+    assert_eq!(codes[11].1, "invalid_request");
+    assert_eq!(expected[12].2["kind"], "injected");
+    assert_eq!(expected[13].2["document"]["root"]["children"][0]["children"][0]["text"], "Final");
+    assert_eq!((expected[14].0, expected[15].0), (200, 400));
+
+    assert_eq!(client.call("GET", "/documents/v1/workers", "alice", &Value::Null).await?.0, 403);
+    let (status, workers) =
+        client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(status, 200);
+    assert_eq!(workers["isolation"], json!({"decode":true,"deadlineMillis":10_000}));
+    let counters = |admitted: u64, refused: u64| json!({"admitted":admitted,"refused":refused,"timedOut":0,"failed":0});
+    // Seven creations reached the worker (the unknown-field envelope never did).
+    assert_eq!(workers["create"], counters(1, 6));
+    assert_eq!(workers["inject"], counters(1, 4));
+    assert_eq!(workers["raster"], counters(1, 1));
+    let raster_stats = raster_monitor.snapshot();
+    assert_eq!((raster_stats.admitted, raster_stats.rejected), (1, 1));
+    Ok(())
+}
+
+#[test]
+fn isolation_configuration_is_strict_and_needs_an_absolute_worker() -> Result {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let _guard = runtime.enter();
+    let accounts = Accounts::new()?;
+    for isolation in [
+        json!({"decode":true,"unknown":1}),
+        json!({"decode":true,"deadlineMillis":50}),
+        json!({"decode":true,"deadlineMillis":10_001}),
+        json!({"decode":true,"deadlineMillis":15_000}),
+        json!({"decode":"yes"}),
+    ] {
+        let mut config = api_config(&json!({}));
+        config["isolation"] = isolation.clone();
+        assert!(
+            DocumentServerConfiguration::from_json(&config.to_string()).is_err(),
+            "{isolation}"
+        );
+    }
+    let parsed = DocumentServerConfiguration::from_json(&isolated_config(1_000).to_string())?;
+    assert!(parsed.decode_isolation());
+    assert!(parsed.clone().with_decode_worker(PathBuf::from("relative/relay")).is_err());
+    // `isolation.decode` without a worker executable refuses to open.
+    let directory = Directory::new()?;
+    assert!(
+        DocumentServer::open(&directory.0, Authentication::from_json(&accounts.json)?, parsed)
+            .is_err()
+    );
+    // Absent `isolation` keeps it off.
+    let plain = DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?;
+    assert!(!plain.decode_isolation());
+    Ok(())
+}
+
+/// A stand-in worker executable for fault tests.
+#[cfg(unix)]
+fn stub_worker(directory: &Directory, name: &str, body: &str) -> Result<PathBuf> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let path = directory.0.join(name);
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o700).open(&path)?;
+    file.write_all(format!("#!/bin/sh\n{body}\n").as_bytes())?;
+    Ok(path)
+}
+/// A room the parent can inject into, created directly so no worker is involved.
+fn seeded_room(directory: &Directory) -> Result {
+    let configuration = configuration();
+    let document = document(&profile()?).to_string();
+    let mut room = breditor_collab_relay::Room::create_language_v4(
+        &directory.0.join("notes.log"),
+        &configuration,
+        &document,
+        "alice",
+    )?;
+    room.grant("alice", "service:documents", Some(Role::Editor))?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hanging_worker_is_killed_at_the_deadline_and_nothing_is_created_or_applied() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    let worker =
+        stub_worker(&stubs, "hang", "printf '%s\\n' \"$$\" >> \"$0.pids\"\nexec /bin/sleep 30")?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let server =
+        serve_isolated_with(&directory, &accounts, &isolated_config(1_500), worker.clone())?;
+    let address = listen(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let started = std::time::Instant::now();
+    let (status, body) =
+        client.call("POST", "/documents/v1/rooms", "alice", &create_body("fresh", false)?).await?;
+    let elapsed = started.elapsed();
+    assert_eq!((status, &body), (503, &json!({"kind":"error","code":"decode_unavailable"})));
+    assert!(
+        elapsed >= Duration::from_millis(1_500) && elapsed < Duration::from_secs(10),
+        "{elapsed:?}"
+    );
+    assert!(!directory.0.join("fresh.log").exists(), "no room file after a timed-out decode");
+    assert_eq!(server.rooms(), vec!["notes".to_owned()]);
+    let (_, snapshot) =
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?;
+    let base = snapshot["revision"].clone();
+    let (status, body) = client
+        .call("POST", "/documents/v1/rooms/notes/injections", "alice", &injection(&base)?)
+        .await?;
+    assert_eq!((status, body["code"].as_str()), (503, Some("decode_unavailable")));
+    assert_eq!(
+        client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?.1["revision"],
+        base
+    );
+    // Every worker was reaped: none of the recorded processes still exists.
+    let pids = fs::read_to_string(worker.with_extension("pids"))?;
+    let pids: Vec<&str> = pids.lines().collect();
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(pids.len(), 2, "{pids:?} {workers}");
+    for pid in pids {
+        let probe = std::process::Command::new("/bin/kill").args(["-0", pid]).output()?;
+        assert!(!probe.status.success(), "worker {pid} still exists");
+    }
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["create"], json!({"admitted":0,"refused":0,"timedOut":1,"failed":0}));
+    assert_eq!(workers["inject"], json!({"admitted":0,"refused":0,"timedOut":1,"failed":0}));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn crashing_garbage_and_oversized_workers_are_unavailable_and_the_parent_keeps_serving()
+-> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let mut servers = Vec::new();
+    for (name, body) in [
+        ("crash", "kill -SEGV $$"),
+        ("exit", "exit 70"),
+        ("garbage", "printf 'not a receipt'"),
+        ("oversized", "exec /usr/bin/head -c 100000 /dev/zero"),
+        ("unknown", "printf '{\"status\":\"refused\",\"code\":\"other\"}'"),
+    ] {
+        // Drain the request before returning the bad response. The supervisor clears the worker
+        // environment, so use shell builtins or absolute executable paths.
+        let script = format!("while IFS= read -r line; do :; done\n{body}");
+        servers.push((name, stub_worker(&stubs, name, &script)?));
+    }
+    for (name, worker) in servers {
+        // One server at a time owns the room lock.
+        let server = loop {
+            match serve_isolated_with(
+                &directory,
+                &accounts,
+                &isolated_config(5_000),
+                worker.clone(),
+            ) {
+                Err(error) if error.to_string().contains("locked") => {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                opened => break opened?,
+            }
+        };
+        let (address, stop, served) = serve_stoppable(&server).await?;
+        let client = Client { address, accounts: &accounts };
+        let unavailable = (503, json!({"kind":"error","code":"decode_unavailable"}));
+        assert_eq!(
+            client
+                .call("POST", "/documents/v1/rooms", "alice", &create_body("fresh", false)?)
+                .await?,
+            unavailable,
+            "{name}"
+        );
+        let (status, snapshot) =
+            client.call("GET", "/documents/v1/rooms/notes", "alice", &Value::Null).await?;
+        assert_eq!(status, 200, "{name}: the parent still serves");
+        let base = snapshot["revision"].clone();
+        assert_eq!(
+            client
+                .call("POST", "/documents/v1/rooms/notes/injections", "alice", &injection(&base)?)
+                .await?,
+            unavailable,
+            "{name}"
+        );
+        assert!(!directory.0.join("fresh.log").exists());
+        let (_, workers) =
+            client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+        let failed = json!({"admitted":0,"refused":0,"timedOut":0,"failed":1});
+        assert_eq!((&workers["create"], &workers["inject"]), (&failed, &failed), "{name}");
+        let _ = stop.send(());
+        served.await??;
+        drop(server);
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn raster_and_decode_workers_share_one_server_wide_child_budget() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    let worker = stub_worker(
+        &stubs,
+        "hang",
+        r#"
+if [ -s "$0.pids" ]; then
+    read -r mode previous < "$0.pids"
+    if kill -0 "$previous" 2>/dev/null; then
+        : > "$0.overlap"
+    fi
+fi
+printf '%s %s\n' "$1" "$$" >> "$0.pids"
+exec /bin/sleep 30
+"#,
+    )?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let mut config = isolated_config(2_000);
+    config["limits"]["concurrentOperations"] = json!(1);
+    let server = serve_isolated_with(&directory, &accounts, &config, worker.clone())?;
+    let address = listen(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let bytes = png()?;
+    let asset = format!("/rooms/notes/assets/{}", breditor_collab_relay::assets::asset_id(&bytes));
+    let pids = worker.with_extension("pids");
+    let create = create_body("fresh", false)?;
+    let (created, uploaded) =
+        tokio::join!(client.call("POST", "/documents/v1/rooms", "alice", &create), async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    match fs::metadata(&pids) {
+                        Ok(marker) if marker.len() > 0 => return Ok(()),
+                        Ok(_) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error),
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await??;
+            upload(&client, &asset, "image/png", &bytes).await
+        });
+    assert_eq!((created?.0, uploaded?.0), (503, 503));
+    assert!(!worker.with_extension("overlap").exists(), "the worker children overlapped");
+    let recorded = fs::read_to_string(&pids)?;
+    let children: Vec<_> = recorded.lines().filter_map(|line| line.split_once(' ')).collect();
+    assert_eq!(
+        children.iter().map(|(mode, _)| *mode).collect::<Vec<_>>(),
+        ["document-worker-v1", "raster-worker-v1",]
+    );
+    for (_, pid) in children {
+        let probe = std::process::Command::new("/bin/kill").args(["-0", pid]).output()?;
+        assert!(!probe.status.success(), "worker {pid} still exists");
+    }
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    let timeout = json!({"admitted":0,"refused":0,"timedOut":1,"failed":0});
+    assert_eq!(workers["create"], timeout);
+    assert_eq!(workers["raster"], timeout);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unavailable_decode_releases_the_room_reservation() -> Result {
+    let accounts = Accounts::new()?;
+    let stubs = Directory::new()?;
+    // Crashes the first time, then behaves as the real relay worker.
+    let worker = stub_worker(
+        &stubs,
+        "once",
+        &format!(
+            "if [ -e \"$0.used\" ]; then exec '{}' \"$@\"; fi\n: > \"$0.used\"\nexit 70",
+            relay_executable().display()
+        ),
+    )?;
+    let directory = Directory::new()?;
+    let server = serve_isolated_with(&directory, &accounts, &isolated_config(10_000), worker)?;
+    let address = listen(&server).await?;
+    let client = Client { address, accounts: &accounts };
+    let body = create_body("fresh", false)?;
+    assert_eq!(client.call("POST", "/documents/v1/rooms", "alice", &body).await?.0, 503);
+    assert!(!directory.0.join("fresh.log").exists());
+    // The same name is free again: the reservation did not outlive the failed decode.
+    let (status, created) = client.call("POST", "/documents/v1/rooms", "alice", &body).await?;
+    assert_eq!((status, created["kind"].as_str()), (201, Some("created")), "{created}");
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    assert_eq!(workers["create"], json!({"admitted":1,"refused":0,"timedOut":0,"failed":1}));
+    Ok(())
+}
+
+fn members(owner: &str, rest: &[(&str, &str)]) -> Value {
+    let mut all: Vec<(&str, &str)> = rest.to_vec();
+    all.push((owner, "owner"));
+    all.sort_unstable();
+    let list: Vec<Value> = all.iter().map(|(p, r)| json!({"principal":p,"role":r})).collect();
+    json!({"format":"breditor/relay-room-members","formatVersion":1,"room":"notes",
+        "owner":owner,"members":list})
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn members_are_listed_to_members_and_only_the_owner_changes_roles_and_revocation_closes_sockets()
+-> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (_server, address) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    let client = Client { address, accounts: &accounts };
+    client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", true)?).await?;
+    let list = "/documents/v1/rooms/notes/members";
+    let bob = "/documents/v1/rooms/notes/members/bob";
+    // The owner lists; the granted service principal is shown; a non-member is denied.
+    let (status, listed) = client.call("GET", list, "alice", &Value::Null).await?;
+    assert_eq!(status, 200);
+    assert_eq!(listed, members("alice", &[("service:documents", "editor")]));
+    let (status, denied) = client.call("GET", list, "bob", &Value::Null).await?;
+    assert_eq!((status, denied["code"].as_str()), (403, Some("permission_denied")));
+    assert_eq!(
+        client.call("GET", "/documents/v1/rooms/gone/members", "alice", &Value::Null).await?.0,
+        404
+    );
+    // Grant Editor, then Reader; each answer and the listing reflect it; repeats are idempotent.
+    let (status, granted) = client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?;
+    assert_eq!(status, 200);
+    let expected = members("alice", &[("bob", "editor"), ("service:documents", "editor")]);
+    assert_eq!(granted, expected);
+    assert_eq!(client.call("PUT", bob, "alice", &json!({"role":"editor"})).await?, (200, expected));
+    let (status, granted) = client.call("PUT", bob, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!(status, 200);
+    let expected = members("alice", &[("bob", "reader"), ("service:documents", "editor")]);
+    assert_eq!(granted, expected);
+    assert_eq!(client.call("GET", list, "bob", &Value::Null).await?, (200, expected));
+    // Readers, editors and non-members cannot change roles.
+    for (actor, path) in [("bob", "/documents/v1/rooms/notes/members/mallory"), ("mallory", bob)] {
+        let (status, refused) = client.call("PUT", path, actor, &json!({"role":"editor"})).await?;
+        assert_eq!((status, refused["code"].as_str()), (403, Some("permission_denied")));
+    }
+    client
+        .call(
+            "PUT",
+            "/documents/v1/rooms/notes/members/mallory",
+            "alice",
+            &json!({"role":"editor"}),
+        )
+        .await?;
+    let (status, _) = client.call("PUT", bob, "mallory", &json!({"role":"editor"})).await?;
+    assert_eq!(status, 403);
+    client
+        .call("PUT", "/documents/v1/rooms/notes/members/mallory", "alice", &json!({"role":null}))
+        .await?;
+    // The owner's own role, the service principal and malformed requests are refused.
+    let own = "/documents/v1/rooms/notes/members/alice";
+    let (status, refused) = client.call("PUT", own, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!((status, refused["code"].as_str()), (409, Some("owner_role")));
+    let service = "/documents/v1/rooms/notes/members/service:documents";
+    let (status, refused) = client.call("PUT", service, "alice", &json!({"role":null})).await?;
+    assert_eq!((status, refused["code"].as_str()), (409, Some("service_principal")));
+    for body in [json!({}), json!({"role":"owner"}), json!({"role":"reader","extra":1})] {
+        let (status, refused) = client.call("PUT", bob, "alice", &body).await?;
+        assert_eq!((status, refused["code"].as_str()), (400, Some("invalid_request")), "{body}");
+    }
+    let long = format!("/documents/v1/rooms/notes/members/{}", "x".repeat(129));
+    let (status, refused) = client.call("PUT", &long, "alice", &json!({"role":"reader"})).await?;
+    assert_eq!((status, refused["code"].as_str()), (400, Some("invalid_request")));
+    let missing = "/documents/v1/rooms/gone/members/bob";
+    assert_eq!(client.call("PUT", missing, "alice", &json!({"role":"reader"})).await?.0, 404);
+    // Revocation: bob's open socket is refused and closed; his REST reads are denied.
+    let (mut socket, reply) = connect_as(address, "notes", &accounts, "bob").await?;
+    assert_ne!(payload(&reply)["kind"], "error", "{reply}");
+    let synced = request(&mut socket, "sync", json!({"kind":"sync"})).await?;
+    assert_ne!(payload(&synced)["kind"], "error", "{synced}");
+    let (status, revoked) = client.call("PUT", bob, "alice", &json!({"role":null})).await?;
+    assert_eq!(status, 200);
+    assert_eq!(revoked, members("alice", &[("service:documents", "editor")]));
+    let pushed = next(&mut socket).await?;
+    assert_eq!(pushed["result"]["code"], "permission_denied", "{pushed}");
+    let closed = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match socket.next().await {
+                None | Some(Err(_) | Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "revoked socket stays open");
+    assert_eq!(client.call("GET", "/documents/v1/rooms/notes", "bob", &Value::Null).await?.0, 403);
+    assert_eq!(client.call("GET", list, "bob", &Value::Null).await?.0, 403);
+    // A reconnect is refused too.
+    if let Ok((mut socket, _)) = connect_as(address, "notes", &accounts, "bob").await {
+        let reply = request(&mut socket, "sync", json!({"kind":"sync"})).await;
+        assert!(reply.map_or(true, |r| payload(&r)["code"] == "permission_denied"));
+    }
     Ok(())
 }

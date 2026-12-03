@@ -62,6 +62,8 @@ pub use deployment_fence::{
     RoomDeploymentAuthority, RoomDeploymentIdentity, RoomDeploymentLease, RoomDeploymentSelection,
     router_with_assets_and_deployment_lease, router_with_deployment_lease,
 };
+#[doc(hidden)]
+pub use documents::run_decode_worker as run_document_worker;
 pub use documents::{
     DocumentServer, DocumentServerClock, DocumentServerConfiguration, DocumentServerIdentity,
     WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signature,
@@ -153,6 +155,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, watch};
 const HOST_CONNECTIONS: u32 = 64;
 
 mod raster_worker;
+mod supervised_worker;
 #[doc(hidden)]
 pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as run_raster_worker};
 

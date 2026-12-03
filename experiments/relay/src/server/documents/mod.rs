@@ -10,6 +10,7 @@
 mod audit;
 mod config;
 mod injection;
+mod isolation;
 mod outbox;
 mod quotas;
 mod retention;
@@ -34,6 +35,8 @@ use axum::{
 };
 use breditor_collab_feasibility::rich_replica::Command;
 pub use config::DocumentServerConfiguration;
+#[doc(hidden)]
+pub use isolation::run_decode_worker;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -77,6 +80,8 @@ struct Inner {
     room_identity: Option<Arc<IdentityGate>>,
     /// Per-tenant quotas and refusal counters.
     quotas: Arc<quotas::Quotas>,
+    /// `isolation.decode`: the supervised decode workers and their counters.
+    isolation: Option<Arc<isolation::Isolation>>,
 }
 
 /// Identity for [`DocumentServer::open_with_identity`]: a host [`IdentityAdapter`], an optional
@@ -229,10 +234,10 @@ impl DocumentServer {
             authentication,
             config,
             record_admissions,
-            Some(worker.clone()),
+            Some(worker),
             Arc::new(system_millis),
         )?;
-        let monitor = server.observe_raster_worker(&worker);
+        let monitor = server.observe_raster_worker()?;
         Ok((server, monitor))
     }
 
@@ -307,17 +312,18 @@ impl DocumentServer {
             config,
             clock,
             record_admissions,
-            Some(worker.clone()),
+            Some(worker),
         )?;
-        let monitor = server.observe_raster_worker(&worker);
+        let monitor = server.observe_raster_worker()?;
         Ok((server, monitor))
     }
 
-    fn observe_raster_worker(&self, worker: &Worker) -> RasterWorkerMonitor {
-        worker.monitor().with_transfer_slots(
+    fn observe_raster_worker(&self) -> Result<RasterWorkerMonitor> {
+        let worker = self.inner.raster_worker.as_ref().ok_or(Error::NeedsRecovery)?;
+        Ok(worker.monitor().with_transfer_slots(
             self.inner.traffic.asset_transfers.clone(),
             self.inner.config.limits.concurrent_asset_transfers,
-        )
+        ))
     }
 
     fn open_identity_rooms(
@@ -363,6 +369,19 @@ impl DocumentServer {
         {
             return Err(Error::Contract("service principal must not be a login account"));
         }
+        let isolation = if config.isolation.decode {
+            let executable = config.isolation.executable.clone().ok_or(Error::Contract(
+                "decode isolation requires an absolute worker executable",
+            ))?;
+            Some(Arc::new(isolation::Isolation::new(
+                executable,
+                config.isolation.deadline,
+                config.limits.concurrent_operations,
+            )?))
+        } else {
+            None
+        };
+        let raster_worker = isolation.as_ref().map(|worker| worker.raster()).or(raster_worker);
         let identity = Arc::new(identity);
         let room_identity = (!identity.legacy()).then(|| identity.clone());
         let (webhooks, workers) = webhooks::Webhooks::start(&config.webhooks, directory)?;
@@ -391,6 +410,7 @@ impl DocumentServer {
                 clock,
                 config,
                 raster_worker,
+                isolation,
                 rooms: RwLock::new(BTreeMap::new()),
                 creation: Mutex::new(()),
                 record_admissions,
@@ -538,6 +558,11 @@ impl DocumentServer {
             .route("/documents/v1/rooms/{room}", get(snapshot).delete(archive))
             .route("/documents/v1/rooms/{room}/threads", get(threads))
             .route("/documents/v1/rooms/{room}/service-access", axum::routing::put(service_access))
+            .route("/documents/v1/rooms/{room}/members", get(members))
+            .route(
+                "/documents/v1/rooms/{room}/members/{principal}",
+                axum::routing::put(set_member_role),
+            )
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
             .route("/documents/v1/rooms/{room}/versions", get(versions::list))
             .route("/documents/v1/rooms/{room}/versions/{version}", get(versions::get))
@@ -546,6 +571,7 @@ impl DocumentServer {
                 axum::routing::post(versions::restore),
             )
             .route("/documents/v1/usage", get(usage))
+            .route("/documents/v1/workers", get(workers))
             .route("/documents/v1/tenants/usage", get(tenants_usage))
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
             .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
@@ -756,7 +782,7 @@ async fn snapshot(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct CreateRequest {
+pub(super) struct CreateRequest {
     room: String,
     language_version: u32,
     #[serde(default)]
@@ -782,13 +808,10 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
     }
 }
 
-fn persist_room(
-    server: &DocumentServer,
-    request: CreateRequest,
-    owner: &str,
-) -> std::result::Result<(String, Option<String>), Response> {
-    // Keep the namespace and room-count checks coupled to durable creation and registration.
-    let _creation = server.inner.creation.lock().map_err(|_| failure(&Error::NeedsRecovery))?;
+fn check_room_creation<'a>(
+    server: &'a DocumentServer,
+    request: &CreateRequest,
+) -> std::result::Result<Option<&'a str>, Response> {
     let (occupied, at_capacity) = {
         let rooms = server.inner.rooms.read().map_err(|_| failure(&Error::NeedsRecovery))?;
         (rooms.contains_key(&request.room), rooms.len() >= server.inner.config.limits.max_rooms)
@@ -810,19 +833,42 @@ fn persist_room(
     if at_capacity {
         return Err(code(StatusCode::INSUFFICIENT_STORAGE, "room_budget"));
     }
-    let service = if request.service_access {
+    if request.service_access {
         match (&server.inner.config.service_principal, server.inner.config.injection) {
-            (Some(service), true) => Some(service.as_str()),
-            _ => return Err(code(StatusCode::BAD_REQUEST, "injection_disabled")),
+            (Some(service), true) => Ok(Some(service.as_str())),
+            _ => Err(code(StatusCode::BAD_REQUEST, "injection_disabled")),
         }
     } else {
-        None
+        Ok(None)
+    }
+}
+
+fn reserve_room_creation(
+    server: &DocumentServer,
+    name: &str,
+    owner: &str,
+) -> std::result::Result<quotas::RoomReservation, Response> {
+    match server.inner.quotas.reserve_room(name, owner) {
+        Ok(Some(reservation)) => Ok(reservation),
+        Ok(None) => Err(code(StatusCode::CONFLICT, "room_exists")),
+        Err(refusal) => Err(refusal.response()),
+    }
+}
+
+fn persist_room(
+    server: &DocumentServer,
+    request: CreateRequest,
+    owner: &str,
+    reservation: Option<quotas::RoomReservation>,
+) -> std::result::Result<(String, Option<String>), Response> {
+    // Keep the namespace and room-count checks coupled to durable creation and registration.
+    let _creation = server.inner.creation.lock().map_err(|_| failure(&Error::NeedsRecovery))?;
+    let service = check_room_creation(server, &request)?;
+    let reservation = match reservation {
+        Some(reservation) => reservation,
+        None => reserve_room_creation(server, &request.room, owner)?,
     };
-    let reservation = match server.inner.quotas.reserve_room(&request.room, owner) {
-        Ok(Some(reservation)) => reservation,
-        Ok(None) => return Err(code(StatusCode::CONFLICT, "room_exists")),
-        Err(refusal) => return Err(refusal.response()),
-    };
+    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
     let mut room = create_room(&log, &request, owner).map_err(|error| failure(&error))?;
     if let Some(service) = service {
         room.grant(owner, service, Some(Role::Editor)).map_err(|error| failure(&error))?;
@@ -852,6 +898,14 @@ async fn create(
     if !valid_name(&request.room) {
         return code(StatusCode::BAD_REQUEST, "invalid_room_name");
     }
+    let (reservation, parent_decode) = if let Some(isolation) = &server.inner.isolation {
+        ran!(check_room_creation(&server, &request));
+        let reservation = ran!(reserve_room_creation(&server, &request.room, &principal));
+        ran!(isolation.create(&principal, body, permit.clone()).await);
+        (Some(reservation), Some(ran!(isolation.parent_decode().await)))
+    } else {
+        (None, None)
+    };
     // Once native creation starts, finish registration and event admission even if the client leaves.
     tokio::spawn(async move {
         let worker = server.clone();
@@ -859,7 +913,8 @@ async fn create(
         let work_permit = permit.clone();
         let created = tokio::task::spawn_blocking(move || {
             let _permit = work_permit;
-            persist_room(&worker, request, &owner)
+            let _parent_decode = parent_decode;
+            persist_room(&worker, request, &owner, reservation)
         })
         .await;
         let (name, revision) = match created {
@@ -1028,25 +1083,121 @@ async fn service_access(
     reply(StatusCode::OK, &json!({"kind":"serviceAccess","editor":request.editor}))
 }
 
+fn member_list(room: &str, owner: &str, members: &[(String, &'static str)]) -> Response {
+    let members: Vec<Value> = members
+        .iter()
+        .map(|(principal, role)| json!({"principal":principal,"role":role}))
+        .collect();
+    reply(
+        StatusCode::OK,
+        &json!({"format":"breditor/relay-room-members","formatVersion":1,"room":room,
+            "owner":owner,"members":members}),
+    )
+}
+/// The room's owner and current grants. Any current member (Reader or above) may list them.
+async fn members(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let entry = room!(server, name);
+    let (owner, members) = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                Ok((room.owner().to_owned(), room.members(&principal)?))
+            })
+            .await
+    );
+    member_list(&name, &owner, &members)
+}
+
+/// The outcome of an owner's role change inside the room transaction.
+enum MemberChange {
+    Done(String, Vec<(String, &'static str)>),
+    OwnerRole,
+    Quota(quotas::Refusal),
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct InjectRequest {
+struct MemberRole {
+    // Required: `null` revokes, an absent field is a malformed request.
+    #[serde(deserialize_with = "Option::deserialize")]
+    role: Option<Role>,
+}
+/// Owner-only role change (`null` revokes). Setting the current role appends nothing.
+async fn set_member_role(
+    State(server): State<DocumentServer>,
+    Path((name, target)): Path<(String, String)>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let body = ran!(server.read_body(request).await);
+    let request: MemberRole = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => return failure(&error.into()),
+    };
+    if crate::access::principal(&target).is_err() {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    // The service principal's access is administered only by `service-access`.
+    if server.inner.config.service_principal.as_deref() == Some(target.as_str()) {
+        return code(StatusCode::CONFLICT, "service_principal");
+    }
+    let entry = room!(server, name);
+    let role = request.role;
+    let (quotas, room_name) = (server.inner.quotas.clone(), name.clone());
+    let host = entry.host.clone();
+    let outcome = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                // Ownership first: a non-owner learns nothing about the tenant's quota state.
+                if !room.is_owner(&principal)? {
+                    return Err(Error::Permission);
+                }
+                if target == room.owner() {
+                    return Ok(MemberChange::OwnerRole);
+                }
+                let current = room.account_role(&target);
+                let wanted = role.map(|r| if r == Role::Editor { "editor" } else { "reader" });
+                let changed = current != wanted;
+                // Only a grant is metered: revoking access (and a no-op) is never blocked by the
+                // byte quota, so an owner at the storage limit can still remove a member.
+                if changed
+                    && role.is_some()
+                    && let Err(refusal) = quotas.admit_write(&room_name)
+                {
+                    return Ok(MemberChange::Quota(refusal));
+                }
+                if changed {
+                    room.grant(&principal, &target, role)?;
+                    quotas.refresh_log(&room_name);
+                    // Finish the durable change and wake sockets even if the caller left.
+                    host.notify();
+                    host.notify_document_suggestions();
+                }
+                Ok(MemberChange::Done(room.owner().to_owned(), room.members(&principal)?))
+            })
+            .await
+    );
+    let (owner, members) = match outcome {
+        MemberChange::Done(owner, members) => (owner, members),
+        MemberChange::OwnerRole => return code(StatusCode::CONFLICT, "owner_role"),
+        MemberChange::Quota(refusal) => return refusal.response(),
+    };
+    member_list(&name, &owner, &members)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct InjectRequest {
     base_revision: String,
     commands: Vec<Value>,
 }
 fn commands(values: Vec<Value>, max: usize) -> std::result::Result<Vec<Command>, Response> {
-    if values.is_empty() || values.len() > max {
-        return Err(code(StatusCode::BAD_REQUEST, "command_budget"));
-    }
-    values
-        .into_iter()
-        .map(|value| {
-            if !value["kind"].as_str().is_some_and(|kind| config::INJECTABLE.contains(&kind)) {
-                return Err(code(StatusCode::BAD_REQUEST, "command_not_injectable"));
-            }
-            serde_json::from_value(value).map_err(|error| failure(&error.into()))
-        })
-        .collect()
+    isolation::decode_commands(values, max).map_err(isolation::Refusal::response)
 }
 async fn inject(
     State(server): State<DocumentServer>,
@@ -1073,6 +1224,13 @@ async fn inject(
     if request.base_revision.len() > 64 * 1024 {
         return code(StatusCode::BAD_REQUEST, "invalid_request");
     }
+    // Isolated decode: the worker decodes and checks the batch first.
+    let parent_decode = if let Some(isolation) = &server.inner.isolation {
+        ran!(isolation.inject(config.limits.max_commands, body, permit.clone()).await);
+        Some(ran!(isolation.parent_decode().await))
+    } else {
+        None
+    };
     let commands = ran!(commands(request.commands, config.limits.max_commands));
     let entry = room!(server, name);
     let Some(service) = entry.service.clone() else {
@@ -1084,6 +1242,8 @@ async fn inject(
     let outcome = ran!(
         server
             .run(&entry.host, &permit, move |room| {
+                // Held until the admitted batch has been applied, even past the handler deadline.
+                let _parent_decode = parent_decode;
                 // The calling account must itself currently hold Editor; the service principal
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;
@@ -1133,6 +1293,19 @@ async fn usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Resp
         Ok(usage) => reply(StatusCode::OK, &usage),
         Err(error) => failure(&error),
     }
+}
+/// Supervised worker counters (administrators only).
+async fn workers(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.administrators.contains(&principal) {
+        return failure(&Error::Permission);
+    }
+    let report = server
+        .inner
+        .isolation
+        .as_ref()
+        .map_or_else(isolation::report_disabled, |isolation| isolation.report());
+    reply(StatusCode::OK, &report)
 }
 /// Every tenant's usage (administrators only).
 async fn tenants_usage(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {

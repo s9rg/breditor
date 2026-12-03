@@ -30,6 +30,20 @@ impl Room {
             writer_transport_version: self.writer_transport_version(),
         })
     }
+    /// The owner and every principal currently holding a durable grant, sorted by principal, each
+    /// with its [`Room::account_role`]. Revoked principals are absent. Requires read permission.
+    /// # Errors
+    /// Rejects missing read permission or uncertain storage.
+    pub fn members(&self, principal: &str) -> Result<Vec<(String, &'static str)>> {
+        self.reader(principal)?;
+        let mut members: Vec<(String, &'static str)> = std::iter::once(self.owner.clone())
+            .chain(self.roles.keys().cloned())
+            .filter_map(|p| self.account_role(&p).map(|role| (p, role)))
+            .collect();
+        members.sort();
+        members.dedup_by(|a, b| a.0 == b.0);
+        Ok(members)
+    }
     /// Current account relation to this room: `owner`, `editor`, `reader` or none.
     #[must_use]
     pub fn account_role(&self, principal: &str) -> Option<&'static str> {
