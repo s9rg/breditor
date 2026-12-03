@@ -29,7 +29,7 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "ws"
 ring = { version = "=0.17.14", default-features = false, features = ["alloc"], optional = true }
 # Server-only TLS (rustls with the ring provider already used for JWS). Apache-2.0 OR ISC OR MIT;
 # see docs/RELAY_TLS.md for the dependency rationale.
-rustls = { version = "=0.23.43", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
 tokio = { version = "=1.53.3", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "process", "io-util"], optional = true }
 
