@@ -144,3 +144,13 @@ editor focus and native selection. The same suite compares mixed-direction
 selection fragments and a peer caret with the browser's text geometry while
 scrolling, resizing, and clipping the read-only editor.
 [Installed accessibility spec](../experiments/editor-browser/task-accessibility.spec.mjs)
+
+## Placement in right-to-left text, scroll containers and touch
+
+The shared-browser suite checks right-to-left (Hebrew) and left-to-right
+text in Chromium, Firefox and WebKit. It compares range and caret markers
+with the browser's rectangles, checks the peer label stays on screen, and
+verifies that markers follow page scrolling on an emulated touch viewport.
+The scroll-container case verifies that markers appear when selected text
+scrolls into view and stay within the visible editor viewport.
+[Shared-browser placement spec](../experiments/shared-browser/presence-placement.spec.mjs)
