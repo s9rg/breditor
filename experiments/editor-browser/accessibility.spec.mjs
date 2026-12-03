@@ -84,21 +84,66 @@ for(const {path,kind,family,toolbar=true} of pages){
  });
 }
 
-// Known gap, pinned as current behaviour. The WAI-ARIA toolbar pattern wants one tab stop and
-// Arrow-key navigation; the default @breditor/browser toolbar and BreditorToolbar layouts do that,
-// but the editor SDK's rich and shared toolbars without a layout make every enabled control a tab
-// stop and ignore Arrow keys. When roving lands this test fails: invert it to require one stop.
-test("installed editor SDK toolbar keyboard model: known gap (no roving tab stop)",async({page})=>{
- await open(page,"/shared-react.html");
- const toolbar=page.getByRole("toolbar",{name:"Shared rich text controls",exact:true});
- await expect(toolbar).toHaveCount(1);
- const enabled=toolbar.locator("button:not([disabled])");
- expect(await enabled.count()).toBeGreaterThan(1);
- const stops=await toolbar.evaluate(bar=>[...bar.querySelectorAll("button,input,select,summary")]
-  .filter(control=>control.tabIndex>=0&&!control.disabled&&control.getClientRects().length).length);
- expect(stops).toBeGreaterThan(1);
- await enabled.first().focus();
- await expect(enabled.first()).toBeFocused();
- await page.keyboard.press("ArrowRight");
- await expect(enabled.first()).toBeFocused();
+for(const {path,kind,direction,host} of [
+ {path:"/",kind:"local vanilla",direction:"ltr",host:"body"},
+ {path:"/shared-react.html",kind:"shared React",direction:"ltr",host:"body"},
+ {path:"/shared-structural.html?shell=ar",kind:"Arabic shared structural",direction:"rtl",host:"#a"},
+]){
+ test(`installed ${kind} SDK toolbar uses one Tab stop and directional keyboard navigation`,async({page})=>{
+  await open(page,path);
+  const root=page.locator(host),editor=root.locator('[role="textbox"]').first(),toolbar=root.getByRole("toolbar").first();
+  await editor.locator("[data-rich-text]").first().click();
+  const buttons=toolbar.locator(":scope > .breditor-inline-control > button:not(:disabled):visible");
+  await expect.poll(()=>buttons.count()).toBeGreaterThan(2);
+  await expect(toolbar).toHaveCSS("direction",direction);
+  const available=toolbar.locator("button, input, select, summary").filter({visible:true});
+  const stops=()=>available.evaluateAll(controls=>controls.filter(control=>
+   control.tabIndex===0&&!control.disabled&&control.getAttribute("aria-disabled")!=="true").length);
+  expect(await stops()).toBe(1);
+  await expect(buttons.first()).toHaveJSProperty("tabIndex",0);
+  await buttons.first().focus();
+  const forward=direction==="rtl"?"ArrowLeft":"ArrowRight";
+  const backward=direction==="rtl"?"ArrowRight":"ArrowLeft";
+  await page.keyboard.press(forward);
+  await expect(buttons.nth(1)).toBeFocused();
+  expect(await stops()).toBe(1);
+  await expect(buttons.nth(1)).toHaveJSProperty("tabIndex",0);
+  await page.keyboard.press(backward);
+  await expect(buttons.first()).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await toolbar.evaluate(bar=>bar.contains(document.activeElement))).toBe(false);
+  await page.keyboard.press("Shift+Tab");
+  await expect(buttons.first()).toBeFocused();
+ });
+}
+
+test("installed default toolbar keeps native inline field editing and keyboard submission",async({page})=>{
+ await open(page,"/");
+ const editor=page.locator('[role="textbox"]').first(),toolbar=page.getByRole("toolbar").first();
+ await editor.locator("button[data-select-cell]").first().press("Enter");
+ const width=toolbar.locator('input[data-rich-field="column-width"]');
+ await expect(width).toBeEnabled();
+ const nextWidth=String(Number(await width.inputValue())+1);
+ await width.press("ArrowUp");
+ await expect(width).toBeFocused();
+ await expect(width).toHaveValue(nextWidth);
+ await expect(toolbar.locator('button[data-rich-action="column-width"]')).toHaveJSProperty("tabIndex",-1);
+ await width.press("Enter");
+ await expect(editor).toBeFocused();
+ const admittedWidth=await page.evaluate(()=>window.sdk.editor.view().tables[0].columns[0].width);
+ expect(admittedWidth).toBe(Number(nextWidth));
+
+ await editor.locator("button[data-select-node]").first().press("Enter");
+ const alt=toolbar.locator('input[data-rich-field="alt"]'),description="Keyboard description";
+ await expect(alt).toBeEnabled();
+ await alt.fill(description);
+ await alt.press("End");
+ await alt.press("ArrowLeft");
+ await expect(alt).toBeFocused();
+ expect(await alt.evaluate(input=>input.selectionStart)).toBe(description.length-1);
+ await alt.press("ArrowDown");
+ await expect(alt).not.toBeFocused();
+ expect(await toolbar.evaluate(bar=>bar.contains(document.activeElement))).toBe(true);
+ await alt.press("Enter");
+ await expect(editor.locator("img").first()).toHaveAttribute("alt",description);
 });

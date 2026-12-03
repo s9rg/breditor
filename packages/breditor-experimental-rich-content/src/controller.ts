@@ -19,7 +19,7 @@ import {richInlinePresentationHasFootnotes,richInlinePresentationHasRuby} from "
 import {footnoteDeletionGuard,footnoteRemovalMessage,richFootnoteStyles} from "./footnote.js";
 import {mountToolbarControl,toolbarControlStyles,type RichControlView} from "./toolbar_control_view.js";
 import {planRichToolbarLayout,type RichToolbarLayout} from "./toolbar_layout.js";
-import {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
+import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
@@ -135,6 +135,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
+ #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
  readonly #valuePolicy:StandardInlineValuePolicyV1|null;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
@@ -173,9 +174,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
    const order=[...seen];this.#controls.sort((a,b)=>order.indexOf(a.control.id)-order.indexOf(b.control.id));
-  }else for(const control of admitted){
-   const view=this.#mountControl(this.toolbar,control,this.#abort.signal);
-   this.#controls.push({control,view});
+  }else if(admitted.length){
+   for(const control of admitted){const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});}
+   this.#flatToolbar=wireFlatRichToolbar(this.toolbar,this.#abort.signal);
   }
   this.#bookmarks=options.core.supportsBookmarks?.()===true;
   render(this.surface,this.#model,this.#renderOptions());this.#refreshControls();this.#layout?.arrange();
@@ -221,7 +222,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   */
  mountToolbar(container:HTMLElement):RichExternalToolbar{
   this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
-  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},...(this.#layout?{layoutStop:()=>this.#layout?.stop()}:{})});
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},layoutStop:()=>this.#layout?.stop()??this.#flatToolbar?.stop()});
   const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
   // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
   this.#external=mounted;this.#layout?.arrange();return mounted;
@@ -255,7 +256,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  }
  #refreshControls(only?:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void {
   const context=this.#context(),stamp=JSON.stringify(this.#options.core.view());for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
-  this.#layout?.update();
+  this.#layout?.update();this.#flatToolbar?.update();
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
