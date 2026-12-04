@@ -197,7 +197,9 @@ separate procedures.
 
 Select `installed-feature-browser` to build fresh SDK consumers and run the
 search, placeholder, fullscreen, session backup and raster backup browser
-checks, along with the three-engine rich-demo latency sample. The consumer
+checks, along with the three-engine rich-demo latency sample. The profile also
+builds the vanilla, Custom Element, Vue and React SDK examples from installed
+archives and runs each example in Chromium, Firefox and WebKit. The consumer
 checks generate their build and archive receipts in the same checkout.
 The run retains each primary installed consumer report and its corresponding
 browser report. Reviewers can compare the npm archive hashes from the producer

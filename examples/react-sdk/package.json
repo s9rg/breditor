@@ -1,0 +1,21 @@
+{
+  "name": "@breditor/example-react-sdk",
+  "private": true,
+  "version": "0.3.0-alpha.22",
+  "type": "module",
+  "scripts": {
+    "build:example": "vite build",
+    "dev:example": "vite",
+    "preview:example": "vite preview",
+    "typecheck:example": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@breditor/editor": "0.3.0-alpha.22",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7"
+  }
+}

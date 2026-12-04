@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Smoke coverage for the non-React integration examples, served from their production
+// Smoke coverage for the integration examples, served from their production
 // builds. Each test checks mount, typing, live read-only policy and the lifecycle edge
 // that example exists to demonstrate, and that no error reached the host.
 
@@ -154,4 +154,50 @@ test("Vue example updates props live and disposes owners on unmount, key change 
   expect(result.live.slice(0, -1).every((value) => !value)).toBe(true);
   expect(result.live.at(-1)).toBe(true);
   expect(result.live.length).toBeGreaterThan(before);
+});
+
+test("React SDK example restores the exact checkpoint and future Redo after reload", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("http://127.0.0.1:4214/");
+  const controls = page.locator(".session-controls");
+  const document = page.getByRole("textbox", { name: "Document", exact: true });
+  const body = document.locator('[data-rich-text="body"]');
+  const open = async () => {
+    await controls.getByRole("button", { name: "Open editor" }).click();
+    await expect(controls.getByRole("status")).toHaveText("Editor ready");
+  };
+  const save = async () => {
+    await controls.getByRole("button", { name: "Save checkpoint" }).click();
+    await expect(controls.getByRole("status")).toHaveText("Checkpoint saved");
+    return page.evaluate(() => sessionStorage.getItem("breditor-react-sdk-example"));
+  };
+  await open();
+  await body.click();
+  await page.keyboard.type("A React draft!");
+  await expect(body).toHaveText("A React draft!");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body).toHaveText("A React draft");
+
+  const readOnly = controls.getByRole("checkbox", { name: "Read only" });
+  await readOnly.check();
+  await expect(document).toHaveAttribute("aria-readonly", "true");
+  await body.click();
+  await page.keyboard.press("X");
+  await expect(body).toHaveText("A React draft");
+  await readOnly.uncheck();
+  await expect(document).toHaveAttribute("aria-readonly", "false");
+  const checkpoint = await save();
+  expect(checkpoint).toBeTruthy();
+  await controls.getByRole("button", { name: "Close editor" }).click();
+  await expect(document).toHaveCount(0);
+
+  await page.reload();
+  await open();
+  await expect(body).toHaveText("A React draft");
+  expect(await save()).toBe(checkpoint);
+  await document.focus();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(body).toHaveText("A React draft!");
+  expect(errors).toEqual([]);
 });
