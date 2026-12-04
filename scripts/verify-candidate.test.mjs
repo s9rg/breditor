@@ -751,7 +751,7 @@ test("isolated release matrices preserve the full plan's commands and report the
   ["installed-feature-browser",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
    "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
-   "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser",
+   "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
   ]],
   ["installed-generation-performance",["default-typescript-build","installed-generation-memory"]],
   ["installed-input-performance",["default-typescript-build","installed-editor-pairing","installed-input-latency"]],
