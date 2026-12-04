@@ -84,7 +84,7 @@ test("every hosted selection that runs the XML schema tests installs xmllint fir
  assert.deepEqual(setup.env,{CANDIDATE_INSTALL_XMLLINT:"${{ steps.selection.outputs.xmllint }}"});
  const includesXml=plan=>plan.checks.some(({id})=>id==="typescript-workspace-tests"||id==="default-package-release-matrix");
  assert.deepEqual(candidateCheckProfiles.filter(profile=>includesXml(candidateReleasePlan({profile}))),
-  ["full","functional","default-matrix"]);
+  ["full","functional","default-matrix","typescript-workspace"]);
  const full=candidateReleasePlan({profile:"full"});
  assert.deepEqual(candidateShardIds.filter(id=>includesXml(candidateShardPlan(full,id))),["typescript-contracts"]);
  for(const required of [true,false]){
@@ -136,7 +136,7 @@ test("hosted shard selection resolves names before setup and rejects malformed i
   };
   for(const [profile,shard,expected,xml] of [
    ["functional","","none",true],["default-matrix","none","none",true],["full","none","none",true],
-   ["editor-browser-matrix","none","none",false],["full","native","native",false],
+   ["editor-browser-matrix","none","none",false],["typescript-workspace","none","none",true],["full","native","native",false],
    ["full","restored-history","restored-history",false],["full","typescript-contracts","typescript-contracts",true],
    ["full","installed-distribution..script-contract-native-fixtures","installed-distribution..script-contract-native-fixtures",true],
    ["full","local-history..record-readers","local-history..record-readers",false],
@@ -534,7 +534,8 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
   ["installed-application-network",["--installed-application-network"]],
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
   ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],
-  ["installed-input-performance",["--installed-input-performance"]],["sdk-types",["--sdk-types"]]]){
+  ["installed-input-performance",["--installed-input-performance"]],["sdk-types",["--sdk-types"]],
+  ["typescript-workspace",["--typescript-workspace"]]]){
   const result=run(profile,"2080");
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n"),

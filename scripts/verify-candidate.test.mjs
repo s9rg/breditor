@@ -759,6 +759,10 @@ test("isolated release matrices preserve the full plan's commands and report the
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
    "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
   ]],
+  ["typescript-workspace",[
+   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+   "typescript-workspace-tests",
+  ]],
  ]){
   const run=spawnSync(process.execPath,[script,`--${profile}`,"--dry-run"],{cwd:tmpdir(),encoding:"utf8"});
   assert.equal(run.status,0,run.stderr);

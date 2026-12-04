@@ -76,6 +76,10 @@ const focusedStageIds = {
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
   "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
  ],
+ "typescript-workspace": [
+  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+  "typescript-workspace-tests",
+ ],
 };
 export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds)]);
 /** Functional success is deliberately not V1 readiness. Full adds existing browser/default

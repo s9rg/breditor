@@ -326,8 +326,11 @@ source and installed shards in that range. Shared prerequisites run once, and
 the manifest names the range and every executed stage. The hosted time limit
 applies to the whole range.
 
-The `typescript-contracts` shard runs
-the workspace and diagnostics tests. The `script-contracts-*` shards cover
+Select the `typescript-workspace` profile to run the TypeScript workspace
+suite independently with its six build prerequisites. For a local plan
+preview, use `node scripts/verify-candidate.mjs --typescript-workspace --dry-run`.
+The `typescript-contracts` shard runs the workspace and diagnostics tests.
+The `script-contracts-*` shards cover
 every script test file in groups of up to 24, with separate jobs for the
 long-running joint recovery checks. The record-cut snapshot shard captures a
 seven-family record cut before running its script tests. Use `none` to run
