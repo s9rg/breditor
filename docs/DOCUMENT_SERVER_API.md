@@ -768,6 +768,15 @@ deadline and CPU limit are the only bound on a runaway decode. Document-server
 raster uploads use the same deadline (the single-room `serve --isolated-raster`
 keeps its fixed 15 s).
 
+On x86-64 and little-endian AArch64 Linux, both built-in workers install a
+seccomp filter before reading stdin. The filter permits reads from stdin,
+writes to stdout and stderr, anonymous memory, and a limited set of
+process-local operations. It blocks filesystem access, socket creation and
+process creation, and prevents other inherited descriptors from being read,
+written or mapped. A Linux worker that cannot install the filter exits before
+reading input and the relay records a worker failure. Embedders supplying a
+custom executable are responsible for its confinement.
+
 Concurrency: every worker child of the server (create, inject and raster)
 must hold one of `limits.concurrentOperations` server-wide child slots, taken
 before it is spawned and released only after it is reaped; a request that
