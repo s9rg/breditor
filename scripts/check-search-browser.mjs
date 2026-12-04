@@ -18,9 +18,12 @@ const expectedWasm=[report.probes["probe-search-ui"].localWasmSha256,report.prob
 async function checkCanonicalSearch(engine,url){
  const browser=await engine.launch({headless:true});
  try{
-  const page=await browser.newPage(),errors=[],wasm=[];
+  const page=await browser.newPage(),errors=[],wasm=new Set();
   page.on("pageerror",error=>errors.push(String(error)));
-  page.on("response",response=>{if(new URL(response.url()).pathname.endsWith(".wasm"))wasm.push(response.body().then(sha));});
+  page.on("response",response=>{
+   const asset=new URL(response.url());
+   if(asset.origin===new URL(url).origin&&asset.pathname.endsWith(".wasm")&&response.ok())wasm.add(asset.href);
+  });
   await page.goto(url+"?canonical");
   await page.waitForFunction(()=>globalThis.searchExample?.localPanel.state().count==="2"&&globalThis.searchExample?.sharedPanel.state().count==="2");
   const primary=process.platform==="darwin"?"Meta":"Control";
@@ -65,7 +68,7 @@ async function checkCanonicalSearch(engine,url){
    await page.keyboard.press(primary+"+Shift+z");
    await waitForCount("0");
    assert.equal((await state()).documentJson,after.documentJson);
-   cases[name]={matches:"2",secondMatchOffsets:["6","11"],metadataUntouched:true,readOnlyRefusedReplace:true,oneUndoStep:true,exactUndoRedo:true};
+   cases[name]={matches:"2",secondMatchOffsets:["6","11"],metadataUntouched:true,replaceDisabledInReadOnly:true,oneUndoStep:true,exactUndoRedo:true};
   }
   const saved=await page.evaluate(async()=>{await searchExample.shared.flush();return searchExample.shared.checkpointJson();});
   await page.evaluate(()=>searchExample.close());
@@ -74,10 +77,17 @@ async function checkCanonicalSearch(engine,url){
   assert.equal(await page.evaluate(()=>searchExample.shared.checkpointJson()),saved);
   assert.deepEqual(await page.evaluate(()=>searchExample.errors),[]);
   assert.deepEqual(errors,[]);
-  const hashes=[...new Set(await Promise.all(wasm))];
+  // WebKit can evict large response bodies from the inspection buffer. Hash the same
+  // content-addressed assets from the local production preview after observing their URLs.
+  const hashes=[];
+  for(const asset of wasm){
+   const response=await page.request.get(asset);
+   try{assert.ok(response.ok());hashes.push(sha(await response.body()));}
+   finally{await response.dispose();}
+  }
   for(const expected of expectedWasm)assert.ok(hashes.includes(expected),"Canonical search must use the installed Wasm");
   await page.evaluate(()=>searchExample.close());
-  return {engine:engine.name(),browserVersion:browser.version(),local:cases.local,shared:cases.shared,exactSharedReload:true,actualWasmSha256:hashes};
+  return {engine:engine.name(),browserVersion:browser.version(),local:cases.local,shared:cases.shared,exactSharedReload:true,requestedWasmSha256:hashes};
  }finally{await browser.close();}
 }
 
