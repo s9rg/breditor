@@ -750,8 +750,8 @@ test("isolated release matrices preserve the full plan's commands and report the
   ]],
   ["installed-feature-browser",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
-   "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
-   "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
+   "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups","installed-rich-interchange",
+   "rich-demo-latency","installed-search-browser","installed-docx-import-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
   ]],
   ["installed-generation-performance",["default-typescript-build","installed-generation-memory"]],
   ["installed-input-performance",["default-typescript-build","installed-editor-pairing","installed-input-latency"]],
@@ -800,8 +800,9 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
   .map(check=>check.id)
   .filter(id=>!covered.has(id)),["reviewed-v1-readiness"]);
  const {checks}=candidateReleasePlan({profile:"installed-feature-browser"});
- for(const [feature,producerId] of [
+ for(const [feature,producerId,reportFeature=feature] of [
   ["search","installed-search-workflows"],
+  ["docx-import","installed-rich-interchange","interchange"],
   ["placeholder","installed-placeholder-workflows"],
   ["fullscreen","installed-fullscreen-workflows"],
   ["session-backups","installed-session-backups"],
@@ -810,7 +811,7 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
   const producer=checks.findIndex(check=>check.id===producerId);
   const browser=checks.findIndex(check=>check.id==="installed-"+feature+"-browser");
   assert.ok(producer>=0&&producer<browser,feature);
-  const report="target/"+feature+"-installed-consumer.json";
+  const report="target/"+reportFeature+"-installed-consumer.json";
   assert.deepEqual(checks[producer].artifacts.find(artifact=>artifact.path===report),
    {path:report,fresh:true,retain:true});
   assert.deepEqual(checks[browser].artifacts,[

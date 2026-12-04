@@ -196,10 +196,10 @@ separate procedures.
 ## Installed feature browser checks
 
 Select `installed-feature-browser` to build fresh SDK consumers and run the
-search, placeholder, fullscreen, session backup and raster backup browser
-checks, along with the three-engine rich-demo latency sample. The profile also
-builds the vanilla, Custom Element, Vue and React SDK examples from installed
-archives and runs each example in Chromium, Firefox and WebKit. Each example
+search, DOCX import, placeholder, fullscreen, session backup and raster backup
+browser checks, along with the three-engine rich-demo latency sample. The
+profile also builds the vanilla, Custom Element, Vue and React SDK examples from
+installed archives and runs each example in Chromium, Firefox and WebKit. Each example
 seeds its isolated install from the candidate lockfile and verifies the
 resolved registry artifacts before building. The consumer checks generate
 their build and archive receipts in the same checkout.
@@ -207,6 +207,15 @@ The run retains each primary installed consumer report and its corresponding
 browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
+
+The DOCX browser check uses one synthetic document saved in LibreOffice Writer
+26.8.0.0.alpha0 and a copy edited and saved in Microsoft Word 16.115.1. The
+[fixtures](../scripts/fixtures/interchange-consumer/docx-producers) retain the
+original document parts and remove personal data from the package properties.
+Both files run against the installed local and shared Wasm editors in Chromium,
+Firefox and WebKit. The retained report records native admission, a one-step paste, an exact
+IndexedDB reopen after Undo, and Redo with the original raster bytes. Both
+fixtures report four table cell styling losses.
 
 ## Installed input performance
 

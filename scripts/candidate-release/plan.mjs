@@ -67,8 +67,8 @@ const focusedStageIds = {
  ],
  "installed-feature-browser": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
-  "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
-  "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
+  "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups","installed-rich-interchange",
+  "rich-demo-latency","installed-search-browser","installed-docx-import-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
  ],
  "installed-generation-performance": ["default-typescript-build",installedGenerationStage],
  "installed-input-performance": ["default-typescript-build","installed-editor-pairing",installedInputStage],
@@ -947,6 +947,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("shared-browser-matrix","check-shared-browser-matrix.mjs",["--candidate-relay"],[{path:"target/shared-browser-report.json",fresh:true,retain:true}],5400000),
   script("rich-demo-latency","record-rich-demo-latency.mjs",[],[{path:richDemoLatencyReport,fresh:true,retain:true}],240000),
   script("installed-search-browser","check-search-browser.mjs",[],[{path:"target/search-installed-browser.json",fresh:true,retain:true}]),
+  script("installed-docx-import-browser","check-docx-import-browser.mjs",[],[{path:"target/docx-import-installed-browser.json",fresh:true,retain:true}]),
   script("installed-placeholder-browser","check-placeholder-browser.mjs",[],[{path:"target/placeholder-installed-browser.json",fresh:true,retain:true}]),
   script("installed-fullscreen-browser","check-fullscreen-browser.mjs",[],[{path:"target/fullscreen-installed-browser.json",fresh:true,retain:true}]),
   script("installed-session-backups-browser","check-session-backups-browser.mjs",[],[{path:"target/session-backups-installed-browser.json",fresh:true,retain:true}]),
