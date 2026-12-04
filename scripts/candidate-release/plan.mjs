@@ -68,7 +68,7 @@ const focusedStageIds = {
  "installed-feature-browser": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
   "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
-  "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser",
+  "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser","installed-framework-examples",
  ],
  "installed-generation-performance": ["default-typescript-build",installedGenerationStage],
  "installed-input-performance": ["default-typescript-build","installed-editor-pairing",installedInputStage],
@@ -951,6 +951,7 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("installed-fullscreen-browser","check-fullscreen-browser.mjs",[],[{path:"target/fullscreen-installed-browser.json",fresh:true,retain:true}]),
   script("installed-session-backups-browser","check-session-backups-browser.mjs",[],[{path:"target/session-backups-installed-browser.json",fresh:true,retain:true}]),
   script("installed-asset-backups-browser","check-asset-backups-browser.mjs",[],[{path:"target/asset-backups-installed-browser.json",fresh:true,retain:true}]),
+  script("installed-framework-examples","check-framework-examples-installed.mjs",["--skip-build"],[{path:"target/installed-framework-examples.json",fresh:true,retain:true}]),
   script(installedInputStage,"record-installed-input-latency.mjs",["--candidate"],
    [installedInputReport,...installedInputWorkloads.map(inputPlaywrightReport),installedInputBundle].map(path=>({path,fresh:true,retain:true})),1800000),
   script("default-package-release-matrix","verify-release.mjs",defaultBrowserEvidence?["--candidate-evidence"]:[],

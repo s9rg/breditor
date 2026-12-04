@@ -1,5 +1,5 @@
 /**
- * Build, type-check and smoke-test the vanilla, Custom Element and Vue examples against
+ * Build, type-check and smoke-test the vanilla, Custom Element, Vue and React SDK examples against
  * INSTALLED candidate archives instead of workspace links.
  *
  * The SDK packages are packed with `npm pack`, each example is copied to a temporary
@@ -15,15 +15,18 @@
  */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {cpSync,existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,isAbsolute,join,relative,resolve,sep} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
+import {validateDefaultBrowserReport} from "./candidate-release/default-browser-report.mjs";
+import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 /** Packages the local examples need, in dependency order. Collaboration and React are optional peers. */
 export const packedPackages=Object.freeze(["@breditor/browser","@breditor/experimental-rich-content","@breditor/editor"]);
-export const frameworkExamples=Object.freeze(["vanilla","web-component","vue"]);
+export const frameworkExamples=Object.freeze(["vanilla","web-component","vue","react-sdk"]);
 /** Files of an example that make up the consumer; jsdom tests import repository sources and stay in the workspace. */
 const exampleFiles=Object.freeze(["index.html","src","tsconfig.json","vite.config.ts","package.json","README.md"]);
 
@@ -148,11 +151,28 @@ async function main(argv){
    console.log(`check-framework-examples-installed: ${name} built ${modules.length} modules, ${sdk.length} from installed @breditor archives`);
   }
 
-  run(process.execPath,[resolve(repository,"node_modules/@playwright/test/cli.js"),"test","-c","playwright.framework-examples.config.ts",...playwrightArgs],repository,{
+  const browserArgs=[resolve(repository,"node_modules/@playwright/test/cli.js"),"test","-c","playwright.framework-examples.config.ts"];
+  const browserEnv={
    BREDITOR_FRAMEWORK_EXAMPLES_ROOT:temporary,
    // The web servers run `vite preview`; serving needs no SDK, so the workspace binary is enough.
    PATH:[resolve(repository,"node_modules/.bin"),process.env["PATH"]].filter(Boolean).join(process.platform==="win32"?";":":"),
-  });
+  };
+  if(playwrightArgs.length){
+   run(process.execPath,[...browserArgs,...playwrightArgs],repository,browserEnv);
+  }else{
+   const discovery=resolve(temporary,"discovery.json"),report=resolve(temporary,"report.json");
+   run(process.execPath,[...browserArgs,"--list","--reporter=json"],repository,{...browserEnv,PLAYWRIGHT_JSON_OUTPUT_FILE:discovery});
+   run(process.execPath,[...browserArgs,"--reporter=line,json"],repository,{...browserEnv,PLAYWRIGHT_JSON_OUTPUT_FILE:report});
+   const browser=validateDefaultBrowserReport(JSON.parse(readFileSync(discovery,"utf8")),JSON.parse(readFileSync(report,"utf8")));
+   assert.ok(browser.count>=frameworkExamples.length*browser.projects.length,"Every example should run in each configured engine");
+   const archiveEvidence=packs.map(pack=>({
+    name:pack.name,filename:pack.filename,
+    sha256:createHash("sha256").update(readFileSync(archives[pack.name])).digest("hex"),
+   }));
+   const evidence=resolve(repository,"target/installed-framework-examples.json");
+   mkdirSync(dirname(evidence),{recursive:true});
+   saveEvidence(evidence,{source:sourceEvidence(repository),archives:archiveEvidence,builds,browser});
+  }
   console.log(`check-framework-examples-installed: passed for ${frameworkExamples.join(", ")} (${JSON.stringify(builds)})`);
   passed=true;
  }finally{
