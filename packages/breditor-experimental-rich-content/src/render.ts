@@ -14,7 +14,9 @@ import {createPageBreakElement,richPageBreakKind} from "./page_break.js";
 import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,internalLinkOf} from "./bookmark.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
+import {isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
 export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
+[data-breditor-rich] p[${longTokenAttribute}]{font-kerning:none}
 [data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
 [data-breditor-rich] pre{font-family:ui-monospace,monospace;background:#f1f5f2;padding:12px;overflow:auto}
 [data-breditor-rich] [data-task-list]{list-style:none;padding-left:12px}
@@ -231,6 +233,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/paragraph"||node.type==="breditor/heading"){
    element.dataset["richText"]=id(node);
    applyBlockLayout(element,node);anchor(element,node);
+   if(isLongPlainAsciiToken(node))element.setAttribute(longTokenAttribute,"");
    if(node.children.length===0)element.append(document.createElement("br"));
   }
   // V4 mentions render as inert chips grouping their styled pieces.

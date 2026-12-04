@@ -12,6 +12,50 @@ test("compact typing restore and autosave keep exact history through cancelled o
  ]);
 });
 
+test("long plain tokens update their kerning through trusted typing and exact history",async({page})=>{
+ await ready(page,"/");
+ const threshold=64*1024,original="a".repeat(threshold-1),longToken="ax"+original.slice(1);
+ await page.evaluate(async bytes=>{
+  const {sdk}=window;
+  const model=JSON.parse(sdk.editor.view().documentJson);
+  const paragraph=(id,text,formats=[])=>({kind:"element",type:"breditor/paragraph",entityId:null,
+   properties:{"breditor/block-id":id},children:[{kind:"text",text,formats}]});
+  model.root.children=[paragraph("long", "a".repeat(bytes-1)),
+   paragraph("spaced","a ".repeat(bytes/2)),paragraph("unicode","é".repeat(bytes)),
+   paragraph("formatted","a".repeat(bytes),[{type:"breditor/strong",properties:{}}])];
+  sdk.dispose();
+  const host=document.querySelector("#editor");
+  const editor=await sdk.openLocalEditor({host,history:"explicit",initial:{kind:"document",documentJson:JSON.stringify(model)}});
+  window.longTokenEditor=editor;
+  editor.execute({kind:"setSelection",selection:sdk.range("long",1)});
+  editor.focus();
+ },threshold);
+ const target=page.locator('[data-rich-text="long"]');
+ const styled=page.locator("#editor p[data-rich-long-token]");
+ const state=()=>page.evaluate(()=>{
+  const {documentJson,undoDepth,redoDepth}=window.longTokenEditor.view();
+  return {text:JSON.parse(documentJson).root.children[0].children[0].text,undoDepth,redoDepth};
+ });
+ const command=kind=>page.evaluate(kind=>window.longTokenEditor.execute({kind}),kind);
+ await expect(styled).toHaveCount(0);
+ await page.keyboard.press("x");
+ await expect(styled).toHaveCount(1);
+ await expect(target).toHaveCSS("font-kerning","none");
+ expect(await state()).toEqual({text:longToken,undoDepth:1,redoDepth:0});
+ await page.keyboard.press("Space");
+ await expect(styled).toHaveCount(0);
+ expect(await target.textContent()).toBe("ax "+original.slice(1));
+ await command("undo");
+ await expect(styled).toHaveCount(1);
+ expect(await target.textContent()).toBe(longToken);
+ await command("undo");
+ await expect(styled).toHaveCount(0);
+ expect(await state()).toEqual({text:original,undoDepth:0,redoDepth:2});
+ await command("redo");
+ await expect(styled).toHaveCount(1);
+ expect(await target.textContent()).toBe(longToken);
+});
+
 test("local native views stay detached and follow publication in both selection families",async({page})=>{
  await ready(page,"/");
  const results=await page.evaluate(async()=>{
