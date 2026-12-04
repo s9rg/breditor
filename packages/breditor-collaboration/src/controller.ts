@@ -72,7 +72,7 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
 }
 export type SharedDocumentDomOptions=Omit<SharedDomOptions<"document-v1">,"selectionEditing">&{selectionEditing:"document-v1"};
 interface Work<P extends SharedSelectionPolicy> {run:(context:ActionContext<P>)=>void;revision:string;focus:boolean;boundary:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion|undefined}
-type Composition={block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void};
+type Composition=({block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void})&{lastComposingKeyWasEscape?:boolean};
 function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|null):boolean{
  if(a?.kind!==b?.kind)return false;if(!a||!b)return a===b;
  if(a.kind==="node"&&b.kind==="node")return a.block===b.block;
@@ -379,7 +379,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
   }finally{pending.release();}
  }
- #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing){
+  if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
+  return;
+ }const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
@@ -560,7 +563,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#disposed||this.#composition!==composition)return;const node=[...this.surface.querySelectorAll<HTMLElement>("[data-rich-text]")].find(n=>n.dataset["richText"]===composition.block),final=node?.textContent??composition.original;let start=0;while(start<composition.original.length&&start<final.length&&composition.original[start]===final[start])start++;if(start>0&&/[\uDC00-\uDFFF]/.test(composition.original[start]??final[start]??""))start--;
   let oldEnd=composition.original.length,newEnd=final.length;while(oldEnd>start&&newEnd>start&&composition.original[oldEnd-1]===final[newEnd-1]){oldEnd--;newEnd--;}if(oldEnd<composition.original.length&&/[\uDC00-\uDFFF]/.test(composition.original[oldEnd]??"")){oldEnd++;newEnd++;}
   this.#composition=undefined;const pending=this.#queue;this.#queue=[];
-  try{if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
+  // WebKit can erase the selected text when Escape ends the native composition.
+  // Empty terminal data with a remaining replacement still commits, including on blur.
+  const cancelledDeletion=committedText===""&&composition.lastComposingKeyWasEscape&&newEnd===start;
+  try{if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
  dispose():void{if(this.#disposed)return;this.#disposed=true;const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}

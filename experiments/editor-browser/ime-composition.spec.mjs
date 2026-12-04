@@ -32,7 +32,17 @@ async function compose(page,{surface,block,before,selected="",after="",steps,com
    const root=eval(surface),target=root.querySelector(`[data-rich-text="${block}"]`);
    const fire=(type,init)=>root.dispatchEvent(type.startsWith("composition")?new CompositionEvent(type,{bubbles:true,...init}):
     new InputEvent(type,{bubbles:true,composed:true,...init}));
-   if(cancel){
+   if(order==="webkit-empty-terminal"){
+    if(cancel)root.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",isComposing:true,bubbles:true}));
+    fire("compositionupdate",{data:" "});
+    fire("beforeinput",{inputType:"insertCompositionText",data:" ",isComposing:true});
+    target.textContent=before+" "+after;
+    fire("input",{inputType:"insertCompositionText",data:" ",isComposing:true});
+    fire("beforeinput",{inputType:"deleteCompositionText",isComposing:true});
+    target.textContent=before+commit+after;
+    fire("input",{inputType:"deleteCompositionText",isComposing:true});
+    fire("compositionend",{data:""});
+   }else if(cancel){
     target.textContent=before+selected+after;
     fire("compositionupdate",{data:""});
     fire("compositionend",{data:""});
@@ -132,6 +142,32 @@ test.describe("local editor",()=>{
   expect(done.errors).toEqual([]);
  });
 
+ // Safari delivers the final Escape keydown after the empty terminal event.
+ // The earlier Escape during composition is the evidence of cancellation.
+ for(const {name,cancel,commit,expected} of [
+  {name:"Escape restores selected text after a WebKit empty terminal",cancel:true,commit:"",expected:"Hello world"},
+  {name:"a WebKit empty deletion without Escape still commits",cancel:false,commit:"",expected:"Hello "},
+  {name:"a WebKit empty terminal keeps a nonempty DOM replacement after Escape",cancel:true,commit:"か",expected:"Hello か"},
+ ]){
+  test(name,async({page})=>{
+   const selection={kind:"text",anchor:{block:"ime",offset:"11",affinity:"after"},focus:{block:"ime",offset:"6",affinity:"after"}};
+   await page.evaluate(selection=>window.ime.editor.execute({kind:"setSelection",selection}),selection);
+   const before=await view(page);
+   await compose(page,{surface,block:"ime",before:"Hello ",selected:"world",steps:["k","か"],commit,cancel,order:"webkit-empty-terminal"});
+   await expect(page.locator('[data-rich-text="ime"]')).toHaveText(expected);
+   await expect.poll(async()=>blockText((await view(page)).json,"ime")).toBe(expected);
+   const done=await view(page);
+   expect(done.errors).toEqual([]);
+   if(expected==="Hello world"){
+    expect(done.json).toBe(before.json);
+    expect(done.undo).toBe(before.undo);
+    expect(await page.evaluate(()=>window.ime.editor.view().selection)).toEqual(selection);
+   }else{
+    expect(done.undo).toBe(before.undo+1);
+   }
+  });
+ }
+
  test("a composition over a selection replaces it in one step",async({page})=>{
   await page.evaluate(()=>window.ime.editor.execute({kind:"setSelection",selection:{kind:"text",
    anchor:{block:"ime",offset:"6",affinity:"after"},focus:{block:"ime",offset:"11",affinity:"after"}}}));
@@ -207,6 +243,19 @@ test.describe("shared editor",()=>{
    expect(blockText(replica,"intro")).toBe("SDK heading!");
   }
   expect(done.errors).toEqual([]);
+ });
+
+ test("a WebKit Escape cancellation restores selected text without publishing a deletion",async({page})=>{
+  await page.evaluate(()=>{
+   const {da,range}=window.sharedSdk;
+   da.select(range("first-head",10,6));
+  });
+  const start=await replicas(page);
+  await compose(page,{surface,block:"first-head",before:"First ",selected:"idea",steps:["k","か"],
+   commit:"",cancel:true,order:"webkit-empty-terminal"});
+  await expect(page.locator('[data-rich-text="first-head"]').first()).toHaveText("First idea");
+  await page.evaluate(()=>window.sharedSdk.sync());
+  expect(await replicas(page)).toEqual(start);
  });
 
  test("a cancelled composition publishes nothing",async({page})=>{

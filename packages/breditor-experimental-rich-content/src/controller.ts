@@ -118,7 +118,7 @@ function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null
 type Work={revision:string;focus:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion}&({command:RichCommand|DocumentIntent;search?:never;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search:RichSearchIntent;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule:MarkdownInputIntent;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule?:never;paragraph:{right:string;newItem:string|null};region?:never}|{command?:never;search?:never;inputRule?:never;paragraph?:never;region:"next"|"previous"});
 /** A paragraph with no text and no inline atoms: where the empty-line block menu may appear. */
 const emptyParagraph=(node:{type:string;children:readonly {kind:string;text?:string}[]}|undefined):boolean=>node?.type==="breditor/paragraph"&&node.children.every(child=>child.kind==="text"&&!child.text);
-type Composition={block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean};
+type Composition=({block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean})&{lastComposingKeyWasEscape?:boolean};
 export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;
  readonly toolbar:HTMLDivElement;
@@ -615,7 +615,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(!this.#composition&&!event.isComposing&&this.#footnoteKey(event))return;
   // A toolbar control that claims Shift+V keeps it; otherwise the chord arms the one-shot plain-text escape.
   if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#model.view.revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});}
-  if(this.#composition||event.isComposing)return;
+  if(this.#composition||event.isComposing){
+   if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
+   return;
+  }
   const mod=event.metaKey||event.ctrlKey;
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   // A focused native widget owns navigation/deletion even if the logical editor
@@ -868,7 +871,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(oldEnd<composition.original.length&&/[\uDC00-\uDFFF]/.test(composition.original[oldEnd]??"")){oldEnd++;newEnd++;}
    this.#composition=undefined;
    const pending=this.#queue;this.#queue=[];
-   try {if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.execute({kind:"replaceTextRange",data:{selection:{kind:"text",anchor:{...point,offset:String(prefix)},focus:{...point,offset:String(oldEnd)}},text:final.slice(prefix,newEnd)}},true,composition.revision);}}
+   // WebKit can erase the selected text when Escape ends the native composition.
+   // Empty terminal data with a remaining replacement still commits, including on blur.
+   const cancelledDeletion=committedText===""&&composition.lastComposingKeyWasEscape&&newEnd===prefix;
+   try {if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.execute({kind:"replaceTextRange",data:{selection:{kind:"text",anchor:{...point,offset:String(prefix)},focus:{...point,offset:String(oldEnd)}},text:final.slice(prefix,newEnd)}},true,composition.revision);}}
    catch(error){this.#report(error);}
    finally {for(const work of pending){try{this.#repeatWork(work);}catch(error){this.#report(error);}}this.#reconcile();this.#notifySearch();}
   });
