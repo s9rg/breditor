@@ -1,11 +1,11 @@
-/** One actual installed production-browser functional/geometry check, not platform qualification. */
+/** Installed search geometry and Unicode checks using the production SDK bundles. */
 import assert from "node:assert/strict";
 import {readFileSync,writeFileSync,mkdirSync,realpathSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {resolve,dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {build,preview} from "vite";
-import {chromium} from "playwright";
+import {chromium,firefox,webkit} from "playwright";
 import {sourceEvidence} from "./candidate-release/evidence.mjs";
 const root=resolve(dirname(fileURLToPath(import.meta.url)),".."),report=JSON.parse(readFileSync(join(root,"target/search-installed-consumer.json"),"utf8")),source=sourceEvidence(root),consumer=realpathSync(report.consumer),sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 assert.equal(report.passed,true);assert.equal(report.workspaceLinks,false);assert.equal(report.source.sha256,source.sha256,"Rebuild the installed consumer after source changes");assert.equal(report.source.commit,source.commit);
@@ -13,6 +13,74 @@ for(const file of ["search.html","search-visual.mjs","search-diagram.svg","cover
 await build({configFile:false,root:consumer,logLevel:"error",build:{target:"es2022",outDir:"dist-search",modulePreload:{polyfill:false},rolldownOptions:{input:join(consumer,"search.html"),preserveEntrySignatures:"strict",output:{strictExecutionOrder:true}}}});
 const server=await preview({configFile:false,root:consumer,logLevel:"error",build:{outDir:"dist-search"},preview:{host:"127.0.0.1",port:0,strictPort:true}});let browser;
 const output=join(root,"target/search-browser-artifacts");mkdirSync(output,{recursive:true});
+const expectedWasm=[report.probes["probe-search-ui"].localWasmSha256,report.probes["probe-search-ui"].sharedWasmSha256];
+
+async function checkCanonicalSearch(engine,url){
+ const browser=await engine.launch({headless:true});
+ try{
+  const page=await browser.newPage(),errors=[],wasm=[];
+  page.on("pageerror",error=>errors.push(String(error)));
+  page.on("response",response=>{if(new URL(response.url()).pathname.endsWith(".wasm"))wasm.push(response.body().then(sha));});
+  await page.goto(url+"?canonical");
+  await page.waitForFunction(()=>globalThis.searchExample?.localPanel.state().count==="2"&&globalThis.searchExample?.sharedPanel.state().count==="2");
+  const primary=process.platform==="darwin"?"Meta":"Control";
+  const cases={};
+  for(const name of ["local","shared"]){
+   const host=page.locator("#"+name),paragraph=host.locator("[data-rich-text=z-intro]");
+   const state=()=>page.evaluate(name=>{
+    const {documentJson,selection,undoDepth}=searchExample[name].view();
+    return {documentJson,selection,undoDepth};
+   },name);
+   const waitForCount=count=>page.waitForFunction(({name,count})=>searchExample[name+"Panel"].state().count===count,{name,count});
+   const before=await state();
+   const original="Café🙂cafe\u0301",replacement="Found🙂Found";
+   assert.equal(await paragraph.textContent(),original);
+   assert.equal(await host.locator("img").getAttribute("alt"),"café","The same search term also appears outside the searchable text");
+
+   await page.evaluate(name=>searchExample[name].setReadOnly(true),name);
+   const replace=host.locator("[data-search-action=replaceAll]");
+   await page.waitForFunction(name=>document.querySelector("#"+name+" [data-search-action=replaceAll]").disabled,name);
+   assert.equal((await state()).documentJson,before.documentJson);
+   await page.evaluate(name=>searchExample[name].setReadOnly(false),name);
+
+   const next=host.locator("[data-search-action=next]");
+   for(const index of ["0","1"]){
+    await next.click();
+    await page.waitForFunction(({name,index})=>searchExample[name+"Panel"].state().active===index,{name,index});
+   }
+   const {selection,undoDepth}=await state();
+   assert.equal(selection.kind,"text");
+   assert.deepEqual([selection.anchor.block,selection.anchor.offset,selection.focus.block,selection.focus.offset],["z-intro","6","z-intro","11"]);
+   assert.equal(undoDepth,before.undoDepth);
+   await replace.click();
+   await waitForCount("0");
+   const after=await state();
+   assert.equal(after.undoDepth,before.undoDepth+1);
+   assert.equal(await paragraph.textContent(),replacement);
+   assert.equal(await host.locator("img").getAttribute("alt"),"café");
+   await page.evaluate(name=>searchExample[name].focus(),name);
+   await page.keyboard.press(primary+"+z");
+   await waitForCount("2");
+   assert.equal((await state()).documentJson,before.documentJson);
+   await page.keyboard.press(primary+"+Shift+z");
+   await waitForCount("0");
+   assert.equal((await state()).documentJson,after.documentJson);
+   cases[name]={matches:"2",secondMatchOffsets:["6","11"],metadataUntouched:true,readOnlyRefusedReplace:true,oneUndoStep:true,exactUndoRedo:true};
+  }
+  const saved=await page.evaluate(async()=>{await searchExample.shared.flush();return searchExample.shared.checkpointJson();});
+  await page.evaluate(()=>searchExample.close());
+  await page.reload();
+  await page.waitForFunction(()=>!!globalThis.searchExample&&searchExample.sharedPanel.state().count==="0");
+  assert.equal(await page.evaluate(()=>searchExample.shared.checkpointJson()),saved);
+  assert.deepEqual(await page.evaluate(()=>searchExample.errors),[]);
+  assert.deepEqual(errors,[]);
+  const hashes=[...new Set(await Promise.all(wasm))];
+  for(const expected of expectedWasm)assert.ok(hashes.includes(expected),"Canonical search must use the installed Wasm");
+  await page.evaluate(()=>searchExample.close());
+  return {engine:engine.name(),browserVersion:browser.version(),local:cases.local,shared:cases.shared,exactSharedReload:true,actualWasmSha256:hashes};
+ }finally{await browser.close();}
+}
+
 try{
  const address=server.httpServer.address();assert.ok(address&&typeof address==="object");const url=`http://127.0.0.1:${address.port}/search.html`;
  browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1600,height:1150},deviceScaleFactor:1}),page=await context.newPage(),errors=[],wasm=[];
@@ -35,9 +103,12 @@ try{
  const exact=await page.evaluate(()=>searchExample.local.checkpointJson());await local.locator("[data-search-action=close]").click();assert.equal(await local.locator("[data-breditor-search]").isVisible(),false);assert.equal(await page.evaluate(()=>searchExample.local.checkpointJson()),exact);await local.locator("[data-open-search]").click();assert.equal(await local.locator("[data-search-field=pattern]").inputValue(),"^");
  await local.locator("[data-search-field=regex]").uncheck();await local.locator("[data-search-field=pattern]").fill("a🙂b");await page.waitForFunction(()=>searchExample.localPanel.state().count==="13");await local.locator("[data-search-action=next]").click();
  const after=await page.evaluate(()=>({local:searchExample.local.view().documentJson,shared:searchExample.shared.view().documentJson,errors:searchExample.errors}));assert.equal(after.local,after.shared);assert.deepEqual(after.errors,[]);assert.deepEqual(errors,[]);
- const hashes=await Promise.all(wasm);for(const expected of [report.probes["probe-search-ui"].localWasmSha256,report.probes["probe-search-ui"].sharedWasmSha256])assert.ok(hashes.includes(expected),"Browser must execute the exact installed Wasm bytes");
+ const hashes=await Promise.all(wasm);for(const expected of expectedWasm)assert.ok(hashes.includes(expected),"Browser must execute the exact installed Wasm bytes");
  const screenshot=join(output,"installed_search_functional.png");await page.screenshot({path:screenshot,fullPage:false});await page.evaluate(()=>searchExample.close());
+ const browserVersion=browser.version();await browser.close();browser=undefined;
+ const canonicalSearch=[];
+ for(const engine of [chromium,firefox,webkit])canonicalSearch.push(await checkCanonicalSearch(engine,url));
  const afterSource=sourceEvidence(root);assert.equal(afterSource.sha256,source.sha256);assert.equal(afterSource.commit,source.commit);
- const result={format:"breditor/search-installed-browser-functional",formatVersion:1,passed:true,source,sourceUnchanged:true,consumer,browser:browser.version(),productionBundle:true,actualWasmSha256:[...new Set(hashes)],nativeDomUnchangedByDecorations:true,viewportDecorationCounts:geometry.markers,outsideEditableDom:geometry.outside,selectedWithoutStealingEditorFocus:true,liveTypingUndoRefresh:true,atomicSharedReplaceUndo:true,readonlyNavigation:true,zeroWidthDecoration:true,closePreservesQueryAndCheckpoint:true,pageErrors:errors,screenshot:{path:screenshot,sha256:sha(readFileSync(screenshot))},scope:"One headless Chromium functional/geometry pass against production bundles from independently installed candidate packages, actual browser DOM/IDB/Web Locks and exact paired Wasm. Programmatic fixture actions and automated UI input, not physical keyboard/IME/VoiceOver/clipboard, cross-browser reliability, historical WebKit repair or V1 release qualification."};
+ const result={format:"breditor/search-installed-browser-functional",formatVersion:1,passed:true,source,sourceUnchanged:true,consumer,browser:browserVersion,productionBundle:true,actualWasmSha256:[...new Set(hashes)],nativeDomUnchangedByDecorations:true,viewportDecorationCounts:geometry.markers,outsideEditableDom:geometry.outside,selectedWithoutStealingEditorFocus:true,liveTypingUndoRefresh:true,atomicSharedReplaceUndo:true,readonlyNavigation:true,zeroWidthDecoration:true,closePreservesQueryAndCheckpoint:true,canonicalSearch,pageErrors:errors,screenshot:{path:screenshot,sha256:sha(readFileSync(screenshot))},scope:"Chromium search geometry and Chromium, Firefox and WebKit canonical search with installed production SDK bundles, paired Wasm, browser storage and keyboard input."};
  writeFileSync(join(root,"target/search-installed-browser.json"),JSON.stringify(result,null,2)+"\n");console.log(JSON.stringify(result,null,2));
 }finally{await browser?.close();await new Promise(resolve=>server.httpServer.close(resolve));}
