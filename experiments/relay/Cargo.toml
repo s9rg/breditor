@@ -36,6 +36,10 @@ tokio = { version = "=1.53.3", features = ["rt-multi-thread", "macros", "net", "
 [target.'cfg(unix)'.dependencies]
 rlimit = { version = "=0.11.0", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "=0.2.190", optional = true }
+seccompiler = { version = "=0.5.0", optional = true }
+
 [dev-dependencies]
 # Test-only certificates for the TLS tests (the repository ignores *.pem and *.key).
 rcgen = { version = "=0.13.2", default-features = false, features = ["ring", "pem"] }
@@ -44,7 +48,7 @@ tokio-tungstenite = "=0.29.0"
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 
 [features]
-server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:ring", "dep:rustls", "dep:tokio-rustls"]
+server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:libc", "dep:seccompiler", "dep:ring", "dep:rustls", "dep:tokio-rustls"]
 
 [[bin]]
 name = "breditor-collab-relay"
