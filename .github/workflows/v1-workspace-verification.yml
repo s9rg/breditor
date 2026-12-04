@@ -1,0 +1,83 @@
+name: V1 workspace unit verification
+
+on:
+  push:
+    branches:
+      - codex/v1-workspace-verification
+
+permissions:
+  contents: read
+
+jobs:
+  workspace-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      BREDITOR_WORKSPACE_CANDIDATE: a48044b4bce1bf6a18fd568c6c135a71117736cc
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    steps:
+      - name: Check out the pinned V1 source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.BREDITOR_WORKSPACE_CANDIDATE }}
+          path: candidate
+          persist-credentials: false
+      - name: Install Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.14.0'
+      - name: Install the pinned toolchain and fetch locked dependencies
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --target wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.127 --locked
+          cargo fetch --locked
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the packages used by workspace tests
+        env:
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          npm run build --workspace @breditor/wasm
+          npm run build --workspace @breditor/browser
+          npm run build --workspace @breditor/reference-highlight
+          node node_modules/typescript/bin/tsc -p packages/breditor-experimental-rich-content/tsconfig.json
+      - name: Run the workspace unit qualification
+        run: |
+          mkdir -p target/workspace-verification
+          FORCE_COLOR=0 npm run test --workspaces --if-present | tee target/workspace-verification/tests.log
+          node --input-type=module <<'EOF'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {sourceEvidence} from './scripts/candidate-release/evidence.mjs';
+          const source=sourceEvidence(process.cwd());
+          assert.equal(source.commit,process.env.BREDITOR_WORKSPACE_CANDIDATE);
+          assert.equal(source.dirty,false);
+          const hash=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+          const log='target/workspace-verification/tests.log';
+          const output=readFileSync(log,'utf8').replace(/\x1b\[[0-9;]*m/gu,'');
+          const packages=[...output.matchAll(/^> (@\S+)@[^ ]+ test$/gmu)].map(match=>match[1]);
+          const passed=[...output.matchAll(/^\s*Tests\s+(\d+) passed \(/gmu)].map(match=>Number(match[1]));
+          assert.deepEqual(packages,[
+           '@breditor/browser','@breditor/interchange','@breditor/reference-highlight',
+           '@breditor/example-react','@breditor/example-web-component',
+          ]);
+          assert.deepEqual(passed,[2249,531,57,37,12]);
+          const result={
+           source, runId:process.env.GITHUB_RUN_ID, attempt:process.env.GITHUB_RUN_ATTEMPT,
+           stage:'typescript-workspace-tests', command:'npm run test --workspaces --if-present',
+           node:process.version, packages:packages.map((name,index)=>({name,passed:passed[index]})),
+           logSha256:hash(log), wasmSha256:hash('packages/breditor-wasm/dist/breditor_wasm_bg.wasm'),
+          };
+          writeFileSync('target/workspace-verification/result.json',JSON.stringify(result,null,2)+'\n');
+          EOF
+      - name: Retain workspace unit evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d32962f4752f3646cd9
+        with:
+          name: workspace-tests-${{ env.BREDITOR_WORKSPACE_CANDIDATE }}
+          path: candidate/target/workspace-verification
+          if-no-files-found: warn
+          retention-days: 14
