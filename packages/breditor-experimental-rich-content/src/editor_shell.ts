@@ -299,7 +299,8 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
    if(event.isComposing)return;
    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeDialog();return;}
    if(event.key!=="Tab")return;
-   const list=focusables(),index=list.indexOf(d.activeElement as HTMLElement);event.preventDefault();
+   const active=readFocus();
+   const list=focusables(),index=list.findIndex(item=>item===active);event.preventDefault();
    list[event.shiftKey?(index<=0?list.length-1:index-1):(index+1)%list.length]!.focus({preventScroll:true});
   },{signal});
   close.addEventListener("click",closeDialog,{signal});
