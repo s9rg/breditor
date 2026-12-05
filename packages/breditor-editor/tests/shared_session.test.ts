@@ -19,6 +19,16 @@ function setup(){
 }
 beforeEach(()=>{for(const fn of Object.values(mocks))fn.mockReset();});
 describe("durable SDK session coordinator",()=>{
+ it("rejects restricted editing through the low-level options before opening either owner",async()=>{
+  const t=setup();
+  const coreOptions={initialRestrictedEditing:{editable:["field"]}} as never;
+  await expect(openSharedEditor({...t.options,coreOptions})).rejects.toThrow("top-level restrictedEditing");
+  await expect(openSharedDocumentEditor({...t.options,selectionEditing:"document-v1",coreOptions})).rejects.toThrow("top-level restrictedEditing");
+  expect(mocks.runtime).not.toHaveBeenCalled();
+  expect(mocks.open).not.toHaveBeenCalled();
+  expect(t.host.firstChild).toBe(t.original);
+ });
+
  it("placeholder capability rejects before durable storage or writer creation in both scopes",async()=>{
   for(const documentScope of [false,true]){const t=setup();await expect(documentScope?openSharedDocumentEditor({...t.options,selectionEditing:"document-v1",placeholder:"Prompt"}):openSharedEditor({...t.options,placeholder:"Prompt"})).rejects.toMatchObject({code:"placeholder_unavailable"});expect(mocks.open).not.toHaveBeenCalled();expect(t.profile.create).not.toHaveBeenCalled();expect(t.profile.restore).not.toHaveBeenCalled();expect(mocks.mount).not.toHaveBeenCalled();expect(t.profile.free).toHaveBeenCalledOnce();expect(t.host.firstChild).toBe(t.original);}
   mocks.runtime.mockClear();const bad=setup();mocks.runtime.mockClear();await expect(openSharedEditor({...bad.options,placeholder:"\ud800"})).rejects.toThrow("placeholder");expect(mocks.runtime).not.toHaveBeenCalled();expect(mocks.open).not.toHaveBeenCalled();expect(bad.host.firstChild).toBe(bad.original);

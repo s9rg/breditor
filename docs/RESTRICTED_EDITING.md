@@ -79,7 +79,7 @@ And any author with an ordinary formatting command could add or remove them.
   heading, code, summary) is selected whole, so typing replaces the field.
   Other regions get a caret at the start of their first text block, or a node
   selection when they contain no text.
-- In restricted mode, Tab and Shift+Tab call navigation instead of the list,
+- In local restricted mode, Tab and Shift+Tab call navigation instead of the list,
   task or grid Tab behaviour. At either end the key is not consumed, so focus
   can leave the editor.
 - Toolbar and borrowed authoring controls are disabled whenever the
@@ -102,6 +102,7 @@ And any author with an ordinary formatting command could add or remove them.
 | SDK | `openLocalEditor({restrictedEditing: {policy: {editable: [...]}}})` validates the policy before any runtime work. It applies the policy after `readOnly` and before mount, and refuses runtimes without the capability. `LocalEditor` and `LocalDocumentEditor` add `setRestrictedEditing` and `navigateRestrictedRegion`. |
 | Shared Rust | `RichReplica::{set_restricted_editing_guarded, set_restricted_editing_json_guarded, restricted_policy, restricted_selection_editable}` and `Error::Restricted`. The shared view has the same `restricted` field. |
 | Shared Wasm | `SharedEditorOwner.restricted_editing_version()` and `set_restricted_editing(observation, policyJson)`. |
+| Shared SDK | `openSharedEditor`, `openSharedDocumentEditor` and both shared search openers accept `restrictedEditing: {policy: {editable: [...]}}`. Shared sessions expose `setRestrictedEditing(policy \| null, revision?)`. The native writer facade exposes `restrictedEditingPolicy()` for the full accepted host input, including region IDs absent from the current document. |
 
 A policy change works like a read-only change. It is an effective publication:
 the revision and opaque observation advance and `readOnlyRevision` records the
@@ -138,18 +139,19 @@ Policy changes must be ordered with the room's accepted operations; a policy
 read at admission time is enough. Relay enforcement is **not implemented**. The
 relay currently enforces only writer and reader roles.
 
-Shared DOM wiring is also not implemented yet: Tab navigation, toolbar
-disabling and region marking in the collaboration controller, and an SDK
-`openSharedEditor({restrictedEditing})` option. The native shared enforcement
-and its Wasm setter are in place.
+Shared SDK openers apply the policy before the writer's initial save and
+before mounting the editor. Region roots are marked, and authoring controls
+are disabled outside an editable region while read-only-safe controls remain
+available. Shared Tab and Shift+Tab region navigation is pending.
 
 ## Persistence
 
 Persistence is the host's job:
 
 - The policy is not saved in documents, checkpoints, records or journals.
-- Restored owners start unrestricted, so a host must reapply its policy before
-  exposing a recovered owner. The SDK option does this at opening.
+- Restored owners start unrestricted. The SDK reapplies the supplied option
+  when opening a recovered owner. The shared watchdog carries live policy
+  changes into its automatic restarts, including clearing the policy.
 - A host that needs a durable policy stores it next to the document and treats
   it as host data.
 - Older runtimes lack `restrictedEditingVersion`. The SDK refuses rather than

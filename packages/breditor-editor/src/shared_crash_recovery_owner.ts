@@ -1,10 +1,11 @@
 /** Stable shared editor objects over a shared crash supervisor: every call reaches the current writer. */
+import type {SharedRestrictedEditingOptions} from "./shared_restricted_editing.js";
 import type {SharedEditorSession} from "./shared_session.js";
 import type {SharedRelaySync} from "@breditor/collaboration";
 import type {SharedDocumentEditorSession} from "./shared_document_session.js";
 import type {SharedCrashRecoveryHost,SharedCrashRecoveryState,SharedCrashSupervisor,SharedSupervisedOwner} from "./shared_crash_recovery.js";
 /** Live host policy carried into a reopened writer's options. */
-export interface SharedRecoveryPolicy {readOnly:boolean|undefined}
+export interface SharedRecoveryPolicy {readOnly:boolean|undefined;restricted:SharedRestrictedEditingOptions|undefined}
 export interface RecoverableSharedEditorSession extends SharedEditorSession,SharedCrashRecoveryHost {
  /** The current writer's watchdog-owned relay (`crashRecovery.relay`), or null without one. */
  relay():SharedRelaySync|null;
@@ -35,6 +36,9 @@ abstract class RecoverableShared<O extends Common> implements SharedCrashRecover
  focus():void{this.supervisor.call(owner=>owner.focus());}
  refreshAssets():void{this.supervisor.call(owner=>owner.refreshAssets());}
  setReadOnly(value:boolean,revision?:string):boolean{const changed=this.supervisor.call(owner=>owner.setReadOnly(value,revision));this.policy.readOnly=value;return changed;}
+ setRestrictedEditing(...args:Parameters<SharedEditorSession["setRestrictedEditing"]>):boolean{
+  return this.supervisor.call(owner=>owner.setRestrictedEditing(...args));
+ }
  closeTypingGroup(revision?:string):boolean{return this.supervisor.call(owner=>owner.closeTypingGroup(revision));}
  search():ReturnType<SharedEditorSession["search"]>{return this.supervisor.call(owner=>owner.search());}
  writing():ReturnType<SharedEditorSession["writing"]>{return this.supervisor.call(owner=>owner.writing());}

@@ -10,6 +10,7 @@ import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import type {SharedSearchResults} from "@breditor/collaboration";
 import {supportsSharedSearchHistory,restoreSharedSearchEditor,sharedAiToolsHost,sharedAgentToolsHost} from "@breditor/collaboration";
 import {initializeSharedRuntime,standardSharedProfileConfiguration,structuralSharedProfileConfigurationV2,layoutSharedProfileConfigurationV3,richSharedProfileConfigurationV4} from "./shared_profile.js";
+import {checkSharedRestrictedEditing,type SharedRestrictedEditingOptions} from "./shared_restricted_editing.js";
 import {checkSharedRichLanguage} from "./shared_language.js";
 import {claimHost,awaitInitialization} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
@@ -45,11 +46,13 @@ export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"
   * 3 layout model13 and 4 the released frozen rich V4 (model14, journal15). Never a default. */
  richLanguage?:1|2|3|4;
  readOnly?:boolean;
+ /** Enforce the host’s editable blocks on a fresh or restored writer before opening its UI. */
+ restrictedEditing?:SharedRestrictedEditingOptions;
  /** Immutable native history policy; omitted/explicit preserves existing defaults. */
  history?:"explicit"|"typing-v1";
  /** Explicit general replay/routing policy; never inferred from opaque checkpoint JSON. */
  rangeEditing?:SharedRangePolicy;
- runtimeInput?:RuntimeInput;signal?:AbortSignal;coreOptions?:Omit<SharedCoreOptions,"onError"|"searchHistory">;
+ runtimeInput?:RuntimeInput;signal?:AbortSignal;coreOptions?:Omit<SharedCoreOptions,"onError"|"searchHistory"|"initialRestrictedEditing">;
  onSaveState?:(state:SharedSaveState)=>void;
  /** Stop borrowed relay/presence/asset adapters before the native writer retires. Reporting errors cannot cancel close. */
  onClosing?:(editor:SharedEditorSession)=>void;
@@ -82,6 +85,7 @@ export interface SharedEditorSession extends SharedEditorRecovery {
  select(...args:Parameters<SharedDomEditor["select"]>):void;
  focus():void;refreshAssets():void;
  setReadOnly(value:boolean,revision?:string):boolean;
+ setRestrictedEditing(...args:Parameters<SharedDomEditor["setRestrictedEditing"]>):boolean;
  closeTypingGroup(revision?:string):boolean;
  search():RichSearchHost<SharedSearchResults>;
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost;
@@ -139,6 +143,7 @@ class SharedEditorSessionOwner implements SharedEditorSession {
  focus():void{this.#active();this.#dom.focus();}
  refreshAssets():void{this.#active();this.#dom.refreshAssets();}
  setReadOnly(value:boolean,revision?:string):boolean{this.#active();return this.#dom.setReadOnly(value,revision);}
+ setRestrictedEditing(...args:Parameters<SharedEditorSession["setRestrictedEditing"]>):boolean{this.#active();return this.#dom.setRestrictedEditing(...args);}
  closeTypingGroup(revision?:string):boolean{this.#active();return this.#dom.closeTypingGroup(revision);}
  search():RichSearchHost<SharedSearchResults>{this.#active();return this.#dom;}
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost{this.#active();return this.#dom;}
@@ -216,16 +221,23 @@ export async function openSharedSearchEditor(options:SharedSearchEditorSessionOp
 /** The watchdog reopens only through the durable opening with `resume`: a missing journal refuses, never seeds. */
 async function openRecoverableSharedEditor(options:SharedEditorSessionOptions|SharedSearchEditorSessionOptions,search:boolean):Promise<RecoverableSharedEditorSession>{
  const recovery=checkSharedCrashRecoveryOptions(options.crashRecovery);
- const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,onError,onSaveState,onClosing,...rest}=options;
- const policy:SharedRecoveryPolicy={readOnly:options.readOnly};let facade:RecoverableSharedSessionOwner|undefined;
+ const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,restrictedEditing:_restrictedEditing,coreOptions,onError,onSaveState,onClosing,...rest}=options;
+ const openingCoreOptions=coreOptions?{...coreOptions}:undefined;
+ const policy:SharedRecoveryPolicy={readOnly:options.readOnly,restricted:checkSharedRestrictedEditing(options.restrictedEditing)};let facade:RecoverableSharedSessionOwner|undefined;
  const supervisor=await SharedCrashSupervisor.open<SharedEditorSessionOwner>({
   host:options.host,options:recovery,onError,onSaveState,
   open:(callbacks,restart)=>openSharedEditorFamily({...rest,...callbacks,
+   ...(openingCoreOptions?{coreOptions:openingCoreOptions}:{}),
    onClosing:()=>{if(facade)onClosing?.(facade);},
    ...(policy.readOnly!==undefined?{readOnly:policy.readOnly}:{}),
+   ...(policy.restricted?{restrictedEditing:policy.restricted}:{}),
    ...(restart?{initial:{kind:"resume"},signal:restart.signal}:{...(initial!==undefined?{initial}:{}),...(signal?{signal}:{})})
   } as unknown as SharedEditorSessionOptions,search) as Promise<SharedEditorSessionOwner>,
-  retire:(owner,keepDom)=>retireCrashedSharedEditor(owner,keepDom),
+  retire:(owner,keepDom)=>{
+   const restricted=owner.core.restrictedEditingPolicy();
+   policy.restricted=restricted?{policy:restricted}:undefined;
+   return retireCrashedSharedEditor(owner,keepDom);
+  },
   releaseDom:owner=>releaseCrashedSharedEditorDom(owner),
   ...(recovery.relay?{attach:(owner:SharedEditorSessionOwner)=>{
    const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:SharedEditorSessionOwner["core"])=>unknown)(owner.core));
@@ -237,9 +249,12 @@ async function openRecoverableSharedEditor(options:SharedEditorSessionOptions|Sh
 }
 async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedSearchEditorSessionOptions,search:boolean):Promise<SharedEditorSession>{
  options={...options};
+ const restricted=checkSharedRestrictedEditing(options.restrictedEditing);
+ const coreOptions={...options.coreOptions};
+ if("initialRestrictedEditing" in coreOptions)throw new TypeError("Use the top-level restrictedEditing option");
  validateMarkdownInputPolicy(options.inputRules);
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
- if(options.coreOptions&&"searchHistory" in options.coreOptions&&options.coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
+ if("searchHistory" in coreOptions&&coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
  checkSharedRichLanguage(options.richLanguage);
  const imageUrl=checkImageUrlOptions(options.imageUrl);
  if(options.readOnly!==undefined&&typeof options.readOnly!=="boolean")throw new TypeError("readOnly must be Boolean");
@@ -277,7 +292,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
     return raw;
    };
   const persistence={database:options.database,room:options.room,writer:options.writer,richLanguage:language,history,create,
-   editor:{...options.coreOptions,...(options.onError?{onError:options.onError}:{})},
+   editor:{...coreOptions,...(restricted?{initialRestrictedEditing:restricted.policy}:{}),...(options.onError?{onError:options.onError}:{})},
    ...(options.onSaveState?{onState:options.onSaveState}:{}),...(options.onError?{onError:options.onError}:{})
   };
   session=search?await SharedPersistentSession.openSearch({...persistence,rangeEditing:ranges,selectionEditing:"original",restoreSearch:checkpoint=>{claim.assert();return restoreSharedSearchEditor(factory,options.room,checkpoint);}}):await SharedPersistentSession.open({...persistence,...(ranges==="general-v1"?{rangeEditing:ranges}:{}),restore:(checkpoint,storedHistory,storedRanges="original")=>{claim.assert();return storedRanges==="general-v1"?restoreSharedGeneralEditor(factory,options.room,checkpoint,storedHistory):storedHistory==="typing-v1"?restoreSharedTypingEditor(factory,options.room,checkpoint):factory.restore(options.room,checkpoint);}});

@@ -215,7 +215,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   const context=this.#context();
   // Undo the presentation-only format change for comparison with the live shared view on submit.
   const stamp=JSON.stringify({...context.model.view,format:this.#document?"breditor/shared-document-view":"breditor/shared-rich-view"});
-  for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true||control.readOnlySafe===true),stamp);
+  for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
   this.#layout?.update();this.#flatToolbar?.update();
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
@@ -311,6 +311,11 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  focus():void{this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
  /** Read-only retry after independently transferred image bytes become available. */
  refreshAssets():void{this.#live();refreshAssets(this.surface,this.#options);}
+ /** Install, replace or clear the current owner’s restricted-editing policy. */
+ setRestrictedEditing(policy:Parameters<SharedRichEditor<P>["setRestrictedEditing"]>[0],revision=this.#options.core.view().revision):boolean {
+  this.#live();if(this.#busy||this.#searchEvents.notifying||this.#writingEvents.notifying)throw Error("Editing policy cannot publish reentrantly");
+  return this.#options.core.setRestrictedEditing(policy,revision);
+ }
  setReadOnly(value:boolean,revision=this.#options.core.view().revision):boolean{this.#live();if(this.#busy||(this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Editing policy cannot publish reentrantly");return this.#options.core.setReadOnly(value,revision);}
  /** Native intent fence: update cached publication/controls, never replace children or move focus. */
  closeTypingGroup(revision=this.#options.core.view().revision):boolean{this.#live();if(this.#busy||this.#composition||(this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("History boundaries cannot publish during a command, composition or read notification");if(this.#model.view.historyGrouping!=="typing-v1")return false;let changed=false;this.#perform(c=>{changed=c.core.closeTypingGroup(c.revision);},false,revision,true);return changed;}

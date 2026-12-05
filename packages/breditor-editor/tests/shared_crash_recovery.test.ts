@@ -34,6 +34,12 @@ class FakeCore implements FakeCoreShape {
  subscribe(listener:Listener):()=>void{this.#listeners.add(listener);return()=>this.#listeners.delete(listener);}
  searchHistoryPolicy(){return null;}
  setReadOnly=vi.fn();
+ #restrictedPolicy:{editable:readonly string[]}|null=null;
+ restrictedEditingPolicy(){return this.#restrictedPolicy;}
+ setRestrictedEditing=vi.fn((policy:{editable:readonly string[]}|null,_revision?:string)=>{
+  this.#restrictedPolicy=policy===null?null:{editable:[...policy.editable]};
+  return true;
+ });
  retire():void{this.retired=true;world.trace.push("core retired");}
  type(text:string):void{
   this.#guard();if(this.retired)throw new SharedEditorError("retired");
@@ -43,7 +49,7 @@ class FakeCore implements FakeCoreShape {
  ownOpsAfter(counter:number):Op[]{this.#guard();return this.ops.filter(op=>op.writer===this.writer&&op.counter>counter);}
  dispose():void{if(this.poisoned)throw Error(trapped);}
 }
-interface SessionOptions {database:string;room:string;writer:string;create():unknown;restore():unknown;onState?:(state:unknown)=>void;onError?:(error:unknown)=>void}
+interface SessionOptions {database:string;room:string;writer:string;editor?:{initialRestrictedEditing?:{editable:readonly string[]}};create():unknown;restore():unknown;onState?:(state:unknown)=>void;onError?:(error:unknown)=>void}
 class FakeSession implements FakeSessionShape {
  closed=false;recovered:boolean;#pending:{json:string;revision:string}|undefined;#running:Promise<void>|undefined;#failure:unknown;#savedRevision:string|null=null;#released:Promise<void>|undefined;
  #unsubscribe:()=>void;
@@ -58,6 +64,7 @@ class FakeSession implements FakeSessionShape {
    const stored=world.journals.get(key);let core:FakeCore;
    if(stored!==undefined){options.restore();core=new FakeCore(options.writer,JSON.parse(stored) as Op[]);}
    else{options.create();core=new FakeCore(options.writer,[]);}
+   if(options.editor?.initialRestrictedEditing)core.setRestrictedEditing(options.editor.initialRestrictedEditing);
    const session=new FakeSession(core,key,lease,options,stored!==undefined);world.sessions.push(session);
    session.save();await session.flush();return session;
   }catch(error){world.leases.delete(lease);throw error;}
@@ -111,7 +118,7 @@ function mount(host:HTMLElement,options:Record<string,unknown>&{core:FakeCore}):
   // The controller's input path: a throw is reported through onError, never to the caller.
   input(text:string){try{core.type(text);}catch(error){report(error);}},
   execute(request:{text:string}){core.type(request.text);},
-  focus:vi.fn(()=>surface.focus()),setReadOnly:vi.fn(()=>true),setPlaceholderLabel:vi.fn(),
+  focus:vi.fn(()=>surface.focus()),setReadOnly:vi.fn(()=>true),setRestrictedEditing:core.setRestrictedEditing,setPlaceholderLabel:vi.fn(),
   dispose:vi.fn(()=>{host.replaceChildren();delete host.dataset["breditorShared"];}),
  };
  world.doms.push(dom as never);
@@ -183,6 +190,33 @@ async function openWithRelay(crashRecovery:Record<string,unknown>={},extra:Recor
 }
 
 describe("shared crash watchdog",()=>{
+ it("reapplies an owned copy of live restricted editing when the watchdog restores its writer",async()=>{
+  const editable=["initial-field"];
+  const t=await openWithRelay({}, {restrictedEditing:{policy:{editable}}});
+  const first=t.editor.core as unknown as FakeCore;
+  expect(first.setRestrictedEditing).toHaveBeenCalledWith({editable:["initial-field"]});
+  const revised=["new-field"];
+  expect(t.editor.setRestrictedEditing({editable:revised},"r0")).toBe(true);
+  revised.push("caller-mutation");
+  first.setRestrictedEditing.mockImplementationOnce(()=>{throw Error("stale policy");});
+  expect(()=>t.editor.setRestrictedEditing({editable:["refused"]},"old")).toThrow("stale policy");
+  expect(first.restrictedEditingPolicy()).toEqual({editable:["new-field"]});
+  first.setRestrictedEditing({editable:["core-field"]});
+  world.armed=true;
+  t.dom().input("trapped");
+  await settle();
+  expect(t.e.restarted).toHaveBeenCalledOnce();
+  const restored=t.editor.core as unknown as FakeCore;
+  expect(restored.setRestrictedEditing).toHaveBeenCalledExactlyOnceWith({editable:["core-field"]});
+  expect(t.editor.setRestrictedEditing(null)).toBe(true);
+  world.armed=true;
+  t.dom().input("trapped again");
+  await settle();
+  expect(t.e.restarted).toHaveBeenCalledTimes(2);
+  expect((t.editor.core as unknown as FakeCore).setRestrictedEditing).not.toHaveBeenCalled();
+  await t.editor.close();
+ });
+
  it("replays unacknowledged journaled edits exactly once after a trap mid-typing, from the durable journal",async()=>{
   const t=await openWithRelay();
   expect(t.editor.recovery()).toEqual({phase:"running",restarts:0,unconfirmedEdits:0});

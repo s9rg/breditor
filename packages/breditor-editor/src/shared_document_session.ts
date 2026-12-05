@@ -6,6 +6,7 @@ import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import type {SharedSearchResults} from "@breditor/collaboration";
 import {supportsSharedSearchHistory,restoreSharedSearchEditor,sharedAiToolsHost,sharedAgentToolsHost} from "@breditor/collaboration";
 import {initializeSharedRuntime,standardSharedProfileConfiguration,structuralSharedProfileConfigurationV2,layoutSharedProfileConfigurationV3,richSharedProfileConfigurationV4} from "./shared_profile.js";
+import {checkSharedRestrictedEditing} from "./shared_restricted_editing.js";
 import {checkSharedRichLanguage} from "./shared_language.js";
 import {claimHost,awaitInitialization} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
@@ -21,11 +22,11 @@ import {RecoverableSharedDocumentSessionOwner,type RecoverableSharedDocumentEdit
 export type SharedDocumentInitial=Extract<SharedInitial,{kind:"resume"|"empty"|"document"|"frame"}>
  |{kind:"documentCheckpoint";checkpointJson:string}
  |{kind:"documentTypingCheckpoint";checkpointJson:string};
-export interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<SharedEditorSessionOptions,"host"|"database"|"room"|"writer"|"configuration"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"history"|"runtimeInput"|"signal"|"onSaveState"> {
+export interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange">,Pick<SharedEditorSessionOptions,"host"|"database"|"room"|"writer"|"configuration"|"additionalInlinePresentation"|"richLanguage"|"readOnly"|"restrictedEditing"|"history"|"runtimeInput"|"signal"|"onSaveState"> {
  /** Opt-in crash watchdog (docs/CRASH_RECOVERY.md#shared-editors); `relay` returns document relay options. */
  crashRecovery?:SharedCrashRecoveryOptions<SharedDocumentRelayFactory>;
  initial?:SharedDocumentInitial;rangeEditing?:"general-v1";
- coreOptions?:Omit<SharedEditorOptions<"document-v1">,"selectionEditing"|"onError"|"searchHistory">;
+ coreOptions?:Omit<SharedEditorOptions<"document-v1">,"selectionEditing"|"onError"|"searchHistory"|"initialRestrictedEditing">;
  onClosing?:(editor:SharedDocumentEditorSession)=>void;
  toolbar?:(core:SharedRichEditor<"document-v1">,standard:readonly SharedToolbarControl<"document-v1">[],presentation:import("@breditor/experimental-rich-content").RichInlinePresentation)=>readonly SharedToolbarControl<"document-v1">[];
  clipboardInterchange?:ClipboardInterchangeFactory<SharedRichEditor<"document-v1">>;
@@ -44,7 +45,9 @@ export interface SharedDocumentEditorSession extends SharedDocumentEditorRecover
  pasteDocumentClipboard(...args:Parameters<SharedDomEditor<"document-v1">["pasteDocumentClipboard"]>):void;
  collapseDocumentSelection(...args:Parameters<SharedDomEditor<"document-v1">["collapseDocumentSelection"]>):void;
  focus():void;refreshAssets():void;
- setReadOnly(value:boolean,revision?:string):boolean;closeTypingGroup(revision?:string):boolean;
+ setReadOnly(value:boolean,revision?:string):boolean;
+ setRestrictedEditing(...args:Parameters<SharedDomEditor<"document-v1">["setRestrictedEditing"]>):boolean;
+ closeTypingGroup(revision?:string):boolean;
  search():RichSearchHost<SharedSearchResults>;
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost;
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost;
@@ -86,6 +89,7 @@ class DocumentSessionOwner implements SharedDocumentEditorSession {
  collapseDocumentSelection(...args:Parameters<SharedDocumentEditorSession["collapseDocumentSelection"]>):void{this.#active();this.#dom.collapseDocumentSelection(...args);}
  focus():void{this.#active();this.#dom.focus();}refreshAssets():void{this.#active();this.#dom.refreshAssets();}
  setReadOnly(...args:Parameters<SharedDocumentEditorSession["setReadOnly"]>):boolean{this.#active();return this.#dom.setReadOnly(...args);}
+ setRestrictedEditing(...args:Parameters<SharedDocumentEditorSession["setRestrictedEditing"]>):boolean{this.#active();return this.#dom.setRestrictedEditing(...args);}
  closeTypingGroup(...args:Parameters<SharedDocumentEditorSession["closeTypingGroup"]>):boolean{this.#active();return this.#dom.closeTypingGroup(...args);}
  search():RichSearchHost<SharedSearchResults>{this.#active();return this.#dom;}
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost{this.#active();return this.#dom;}
@@ -137,16 +141,23 @@ export async function openSharedDocumentSearchEditor(options:SharedDocumentSearc
 /** The watchdog reopens only through the durable document opening with `resume`; it never seeds a writer. */
 async function openRecoverableDocumentEditor(options:SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions,search:boolean):Promise<RecoverableSharedDocumentEditorSession>{
  const recovery=checkSharedCrashRecoveryOptions(options.crashRecovery);
- const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,onError,onSaveState,onClosing,...rest}=options;
- const policy:SharedRecoveryPolicy={readOnly:options.readOnly};let facade:RecoverableSharedDocumentSessionOwner|undefined;
+ const {crashRecovery:_crashRecovery,signal,initial,readOnly:_readOnly,restrictedEditing:_restrictedEditing,coreOptions,onError,onSaveState,onClosing,...rest}=options;
+ const openingCoreOptions=coreOptions?{...coreOptions}:undefined;
+ const policy:SharedRecoveryPolicy={readOnly:options.readOnly,restricted:checkSharedRestrictedEditing(options.restrictedEditing)};let facade:RecoverableSharedDocumentSessionOwner|undefined;
  const supervisor=await SharedCrashSupervisor.open<DocumentSessionOwner>({
   host:options.host,options:recovery,onError,onSaveState,
   open:(callbacks,restart)=>openDocumentEditorFamily({...rest,...callbacks,
+   ...(openingCoreOptions?{coreOptions:openingCoreOptions}:{}),
    onClosing:()=>{if(facade)onClosing?.(facade);},
    ...(policy.readOnly!==undefined?{readOnly:policy.readOnly}:{}),
+   ...(policy.restricted?{restrictedEditing:policy.restricted}:{}),
    ...(restart?{initial:{kind:"resume"},signal:restart.signal}:{...(initial!==undefined?{initial}:{}),...(signal?{signal}:{})})
   } as unknown as SharedDocumentEditorSessionOptions,search) as Promise<DocumentSessionOwner>,
-  retire:(owner,keepDom)=>retireCrashedDocumentEditor(owner,keepDom),
+  retire:(owner,keepDom)=>{
+   const restricted=owner.core.restrictedEditingPolicy();
+   policy.restricted=restricted?{policy:restricted}:undefined;
+   return retireCrashedDocumentEditor(owner,keepDom);
+  },
   releaseDom:owner=>releaseCrashedDocumentEditorDom(owner),
   ...(recovery.relay?{attach:(owner:DocumentSessionOwner)=>{
    const relayOptions=checkWatchdogRelayOptions((recovery.relay as (core:DocumentSessionOwner["core"])=>unknown)(owner.core));
@@ -157,9 +168,12 @@ async function openRecoverableDocumentEditor(options:SharedDocumentEditorSession
 }
 async function openDocumentEditorFamily(options:SharedDocumentEditorSessionOptions|SharedDocumentSearchEditorSessionOptions,search:boolean):Promise<SharedDocumentEditorSession>{
  options={...options};
+ const restricted=checkSharedRestrictedEditing(options.restrictedEditing);
+ const coreOptions={...options.coreOptions};
+ if("initialRestrictedEditing" in coreOptions)throw new TypeError("Use the top-level restrictedEditing option");
  validateMarkdownInputPolicy(options.inputRules);
  validatePlaceholderOption(options.placeholder);resolveRichUi(options.ui);if(options.toolbarContainer!==undefined&&options.host?.nodeType===1)checkRichToolbarContainer(options.toolbarContainer,options.host);
- if(options.coreOptions&&"searchHistory" in options.coreOptions&&options.coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
+ if("searchHistory" in coreOptions&&coreOptions.searchHistory!==undefined)throw new TypeError("Use the separately named search startup factory");
  if(options.selectionEditing!=="document-v1")throw new TypeError("Expected explicit selectionEditing document-v1");
  if(options.rangeEditing!==undefined&&options.rangeEditing!=="general-v1")throw new TypeError("Document editing requires general-v1 ranges");
  checkSharedRichLanguage(options.richLanguage);
@@ -188,7 +202,7 @@ async function openDocumentEditorFamily(options:SharedDocumentEditorSessionOptio
     if(block)selectInitialCaret(raw,block);return raw;
    };
   const persistence={database:options.database,room:options.room,writer:options.writer,richLanguage:language,history,create,
-   editor:{...options.coreOptions,...(options.onError?{onError:options.onError}:{})},...(options.onSaveState?{onState:options.onSaveState}:{}),...(options.onError?{onError:options.onError}:{})
+   editor:{...coreOptions,...(restricted?{initialRestrictedEditing:restricted.policy}:{}),...(options.onError?{onError:options.onError}:{})},...(options.onSaveState?{onState:options.onSaveState}:{}),...(options.onError?{onError:options.onError}:{})
   };
   session=search?await SharedPersistentSession.openSearch({...persistence,rangeEditing:"general-v1",selectionEditing:"document-v1",restoreSearch:checkpoint=>{claim.assert();return restoreSharedSearchEditor(factory,options.room,checkpoint);}}):await SharedPersistentSession.openDocument({...persistence,restore:(checkpoint,storedHistory,storedRanges="original")=>{claim.assert();return storedRanges==="general-v1"?restoreSharedGeneralEditor(factory,options.room,checkpoint,storedHistory):storedHistory==="typing-v1"?restoreSharedTypingEditor(factory,options.room,checkpoint):factory.restore(options.room,checkpoint);},restoreDocument:(checkpoint,storedHistory)=>{claim.assert();return restoreSharedDocumentEditor(factory,options.room,checkpoint,storedHistory);}});
   claim.assert();if(options.readOnly!==undefined)session.core.setReadOnly(options.readOnly);
