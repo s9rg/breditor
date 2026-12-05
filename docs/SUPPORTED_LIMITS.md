@@ -189,9 +189,11 @@ first.
 `crates/breditor-wasm/tests/rich_supported_limits.rs` covers:
 
 - text: one leaf and total document text at and one past the limit at load;
-  one past at `restoreEditor` and `restoreDocumentEditor`; post-paste admission
-  through `pasteFlowClipboard` and `pasteFlowAtText` at and one past; and the
-  clipboard byte budget through `pasteDocumentClipboard`;
+  one past at `restoreEditor` and `restoreDocumentEditor`; the 1 MiB leaf at
+  and one byte past at `restoreTypingEditor` and `restoreDocumentTypingEditor`
+  with both checkpoint envelopes below the 16 MiB restore budget; post-paste
+  admission through `pasteFlowClipboard` and `pasteFlowAtText` at and one past;
+  and the clipboard byte budget through `pasteDocumentClipboard`;
 - tables: rows and columns one past at load, restore and paste, plus row insert;
 - images: insert and paste at and past 1,024, including a saved 1,025-image
   document that loads, restores and edits;
@@ -199,10 +201,8 @@ first.
   more than 1,024 ordinary validation issues, whose synthetic issue-count
   marker is not a limit.
 
-Not yet covered by limit tests: depth, node count, children, formats,
-properties and merge records; the typing restore entry points; and
-`insertTable`, `insertTableColumn`, `insertBlocks`, `replaceBlocks`,
-`mergeTableCells`, grid, inline and general paste commands. These use the same
-classifier, but their limit paths are not pinned yet. A checkpoint history entry whose node is over a
-document limit is also classified as `document_limit` at restore, but that is
-not pinned by a test.
+Limit tests still need cases for depth, node count, children, formats,
+properties and merge records, plus the `insertTable`, `insertTableColumn`,
+`insertBlocks`, `replaceBlocks`, `mergeTableCells`, grid, inline and general
+paste commands. A checkpoint history entry whose node exceeds a document limit
+also reports `document_limit` at restore and still needs a test.
