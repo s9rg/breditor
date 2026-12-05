@@ -99,10 +99,15 @@ interface FieldFrame {instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
 interface ListInfo {readonly numId:number;readonly ilvl:number;readonly resolved:NumberingLevel}
-interface Item {
-  block:Element;list?:ListInfo|undefined;quote:boolean;left:number;caption:boolean;pageBreak:boolean;table:boolean;
+interface Continuation {block:Element;left:number}
+interface Item extends Continuation {
+  list?:ListInfo|undefined;quote:boolean;caption:boolean;pageBreak:boolean;table:boolean;
+  /** The Word list level this quote explicitly continues. */
+  listQuoteLevel?:number|undefined;
   /** Paragraph-style code (HTML Preformatted and friends): adjacent ones merge into one code block. */
   mergeCode:boolean;
+  /** Exact paragraph indents in a quote, measured after its own inset. */
+  quoteContinuation?:readonly Continuation[]|undefined;
 }
 const nativeTextBlocks=new Set(["breditor/paragraph","breditor/heading","breditor/code-block"]);
 
@@ -190,7 +195,8 @@ export class DocxConverter {
     if(change&&!this.#tracked(true))pPr=child(change,W,"pPr");
     const markRPr=child(pPr,W,"rPr");
     for(const local of ["ins","del","moveFrom","moveTo"])if(child(markRPr,W,local))this.#tracked(true);
-    const styleId=wAttr(child(pPr,W,"pStyle"),"val")??s.defaultParagraph,semantic=s.semantic(styleId);
+    const paragraphStyle=wAttr(child(pPr,W,"pStyle"),"val");
+    const styleId=paragraphStyle??s.defaultParagraph,semantic=s.semantic(styleId);
     const sectPr=child(pPr,W,"sectPr");if(sectPr)this.#section(sectPr,true);
     // Heading level: built-in Heading N / Title, else an outline level.
     let level:number|undefined;
@@ -230,7 +236,9 @@ export class DocxConverter {
     if((wasSuppressed||this.#suppressed)&&!this.#produced){this.#pendingBookmarks=bookmarks.filter(n=>!n.startsWith("_Toc"));return[];}
     const layout=this.#layout(props,list,semanticRole==="quote");
     const isCode=semanticRole==="code"||semanticRole==="breditor-code";
-    const base:Omit<Item,"block">={quote:semanticRole==="quote",left:props.left??0,caption:semanticRole==="caption",pageBreak:false,table:false,mergeCode:semanticRole==="code"};
+    const quote=semanticRole==="quote";
+    const listQuoteLevel=quote?s.listQuoteLevel(paragraphStyle):undefined;
+    const base:Omit<Item,"block">={quote,listQuoteLevel,left:props.left??0,caption:semanticRole==="caption",pageBreak:false,table:false,mergeCode:semanticRole==="code"};
     // Split at images, page breaks and rules: native images and page breaks are blocks.
     const segments:Piece[][]=[[]];
     for(const piece of pieces){if(piece.kind==="text")segments.at(-1)!.push(piece);else segments.push([piece],[]);}
@@ -671,16 +679,33 @@ export class DocxConverter {
     }
     if(!root)for(const item of kept)if(item.pageBreak)this.losses.add("block-structure");
     const flowItems=root?kept:kept.filter(i=>!i.pageBreak);
-    // Quotes: consecutive quote items share one blockquote.
+    // Adjacent list quotes and ordinary quotes need separate blocks, even with the same indent.
     const grouped:(Item|{quote:Item[]})[]=[];
     for(const item of flowItems){
-      if(item.quote){const last=grouped.at(-1);if(last&&"quote" in last&&Array.isArray(last.quote))last.quote.push(item);else grouped.push({quote:[item]});continue;}
+      if(item.quote){
+        const last=grouped.at(-1);
+        if(last&&Array.isArray(last.quote)&&last.quote[0]!.listQuoteLevel===item.listQuoteLevel)last.quote.push(item);
+        else grouped.push({quote:[item]});
+        continue;
+      }
       grouped.push(item);
     }
-    const sequence:Item[]=grouped.map(g=>"block" in g?g:{block:element(this.b,"blockquote",this.#lists(g.quote.map(i=>({...i,quote:false})),!root)),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false});
+    const sequence=grouped.map(g=>"block" in g?g:this.#quoteGroup(g.quote,!root));
     const out=this.#lists(sequence,!root);
     if(root)dropTrailingEmpty(out);
     return out;
+  }
+  #quoteGroup(items:Item[],inTable:boolean):Item {
+    const listQuoteLevel=items[0]!.listQuoteLevel;
+    const children=this.#lists(items.map(item=>({...item,quote:false,listQuoteLevel:undefined})),inTable);
+    const paragraphs=listQuoteLevel===undefined?undefined:items.map(({block,left,list})=>{
+      const contentLeft=left-720;
+      // Preserve existing grouping and loss reports when the source indent was approximated.
+      if(list||block.type!=="breditor/paragraph"||contentLeft!==720*Number(block.properties["breditor/block-indent"]??0))return undefined;
+      return {block,left:contentLeft};
+    });
+    return {block:element(this.b,"blockquote",children),quote:false,listQuoteLevel,left:0,caption:false,pageBreak:false,table:false,mergeCode:false,
+      quoteContinuation:paragraphs?.every(p=>p!==undefined)?paragraphs:undefined};
   }
   #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
@@ -723,16 +748,30 @@ export class DocxConverter {
         continue;
       }
       // Continuation: an unnumbered block indented to an open item's text.
-      if(stack.length&&!item.pageBreak){
-        let target:Open|undefined;
-        for(let i=stack.length-1;i>=0;i--){const o=stack[i]!;if(item.left>=o.indent&&(item.left-o.indent)%720===0&&item.left-o.indent<=12*720){target=o;break;}}
-        if(target){
+      if(stack.length&&!item.pageBreak&&(item.listQuoteLevel===undefined||item.quoteContinuation)){
+        const parts=item.quoteContinuation??[item];
+        const findTarget=(left:number):Open|undefined=>{
+          for(let i=stack.length-1;i>=0;i--){
+            const open=stack[i]!,extra=left-open.indent;
+            if(item.listQuoteLevel!==undefined&&open.level!==item.listQuoteLevel)continue;
+            if(extra>=0&&extra%720===0&&extra<=12*720)return open;
+          }
+          return undefined;
+        };
+        const target=findTarget(parts[0]!.left);
+        // A consecutive Quote run can straddle list items. Reuse a parent only when all agree.
+        if(target&&parts.every(({left})=>findTarget(left)===target)){
           while(stack.at(-1)!==target)stack.pop();
-          const extra=(item.left-target.indent)/720;
-          if(item.block.type!=="breditor/table"&&item.block.type!=="breditor/image"){if(extra>0)item.block.properties["breditor/block-indent"]=extra;else delete item.block.properties["breditor/block-indent"];}
+          for(const {block,left} of parts){
+            if(block.type==="breditor/table"||block.type==="breditor/image")continue;
+            const extra=(left-target.indent)/720;
+            if(extra>0)block.properties["breditor/block-indent"]=extra;
+            else delete block.properties["breditor/block-indent"];
+          }
           target.item.children.push(item.block);continue;
         }
       }
+      if(item.listQuoteLevel!==undefined)this.losses.add("block-structure");
       stack.length=0;out.push(item.block);
     }
     return out;
