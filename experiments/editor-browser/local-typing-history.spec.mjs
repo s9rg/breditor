@@ -1,8 +1,130 @@
+import {createHash} from "node:crypto";
 import {test,expect} from "@playwright/test";
 const modes=[{name:"sdk",path:"/?history=typing",language:1},{name:"v2",path:"/structural.html?history=typing",language:2}];
 const paragraph=page=>page.locator('#editor [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");}
 async function caret(page,name,block="p",offset=1){await page.evaluate(({name,block,offset})=>{const t=window[name];t.editor.execute({kind:"setSelection",selection:t.range(block,offset)});t.editor.focus();},{name,block,offset});}
+
+if(process.env.BREDITOR_TEST_MAX_LOCAL_HISTORY==="1"){
+ test("installed local history respects the live and checkpoint entry limits",async({page,browser},info)=>{
+  test.setTimeout(240_000);
+  const wasm=page.waitForResponse(response=>response.ok()&&new URL(response.url()).pathname.endsWith(".wasm"));
+  await ready(page,"/");
+  const result=await page.evaluate(async()=>{
+   const {sdk}=window,capacity=10_000,entryLimit=1_000,block="history-capacity";
+   const text=ordinal=>String(ordinal).padStart(5,"0");
+   const draft=JSON.parse(sdk.editor.view().documentJson);
+   draft.root.children=[{kind:"element",type:"breditor/paragraph",entityId:null,
+    properties:{"breditor/block-id":block},children:[{kind:"text",text:text(0),formats:[]}]}];
+   const seed=JSON.stringify(draft);
+   const profile=await sdk.createLocalProfile();
+   const host=document.createElement("main"),growth=[];
+   let source,reopened,mounted;
+
+   function verifyView(owner,ordinal,undoDepth,redoDepth){
+    const view=owner.view();
+    if(view.historyCapacity!==capacity||view.undoDepth!==undoDepth||view.redoDepth!==redoDepth
+     ||JSON.parse(view.documentJson).root.children[0].children[0].text!==text(ordinal)){
+     throw Error(`Unexpected state for edit ${ordinal} at history depths ${undoDepth}/${redoDepth}`);
+    }
+    return view;
+   }
+   function append(ordinal){
+    source.execute({kind:"setSelection",selection:sdk.range(block,0,5)});
+    source.execute({kind:"insertPlainText",text:text(ordinal)});
+    if([1,entryLimit,entryLimit+1,capacity-1,capacity,capacity+1].includes(ordinal)){
+     const {undoDepth,redoDepth}=verifyView(source,ordinal,Math.min(ordinal,capacity),0);
+     growth.push({edits:ordinal,undoDepth,redoDepth});
+    }
+   }
+   function replay(owner,oldest,newest){
+    for(let ordinal=newest-1;ordinal>=oldest;ordinal--){
+     owner.execute({kind:"undo"});
+     verifyView(owner,ordinal,ordinal-oldest,newest-ordinal);
+    }
+    for(let ordinal=oldest+1;ordinal<=newest;ordinal++){
+     owner.execute({kind:"redo"});
+     verifyView(owner,ordinal,ordinal-oldest,newest-ordinal);
+    }
+    return {oldestRetainedEdit:oldest,groupsUndone:newest-oldest,groupsRedone:newest-oldest};
+   }
+   function refusedCheckpoint(){
+    const before=JSON.stringify(source.view());
+    let code;
+    try{source.checkpointJson();}
+    catch(error){code=error.code;}
+    if(code!=="breditor_rich.checkpoint_read"||JSON.stringify(source.view())!==before){
+     throw Error(`Expected an exact, typed checkpoint refusal, received ${code}`);
+    }
+    return code;
+   }
+
+   try{
+    let refusedCapacity;
+    try{profile.createEditor(seed,String(capacity+1)).dispose();}
+    catch(error){refusedCapacity=error.code;}
+    if(refusedCapacity!=="breditor_rich.capacity_rejected")throw Error("Expected the excessive live capacity to be refused");
+    source=profile.createEditor(seed,String(capacity));
+    verifyView(source,0,0,0);
+    for(let ordinal=1;ordinal<=entryLimit;ordinal++)append(ordinal);
+
+    // The checkpoint can keep 1,000 entries divided between both stacks.
+    source.execute({kind:"undo"});
+    const saved=verifyView(source,entryLimit-1,entryLimit-1,1),checkpoint=source.checkpointJson();
+    document.body.append(host);
+    mounted=await sdk.openLocalEditor({host,initial:{kind:"checkpoint",checkpointJson:checkpoint}});
+    if(mounted.checkpointJson()!==checkpoint||mounted.view().documentJson!==saved.documentJson
+     ||JSON.stringify(mounted.view().selection)!==JSON.stringify(saved.selection)){
+     throw Error("Mounted reopen must preserve the exact checkpoint, document and selection");
+    }
+    verifyView(mounted,entryLimit-1,entryLimit-1,1);
+    const paragraph=mounted.surface.querySelector('[data-rich-text="history-capacity"]');
+    if(paragraph?.textContent!==text(entryLimit-1))throw Error("Mounted editor must render the reopened text");
+    mounted.execute({kind:"redo"},false);
+    verifyView(mounted,entryLimit,entryLimit,0);
+    mounted.execute({kind:"undo"},false);
+    verifyView(mounted,entryLimit-1,entryLimit-1,1);
+    mounted.dispose();mounted=undefined;
+
+    reopened=profile.restoreEditor(checkpoint);
+    if(reopened.checkpointJson()!==checkpoint)throw Error("Restored profile owner must retain exact bytes");
+    reopened.execute({kind:"redo"});
+    verifyView(reopened,entryLimit,entryLimit,0);
+    const checkpointReplay=replay(reopened,0,entryLimit);
+    if(source.checkpointJson()!==checkpoint)throw Error("Replaying a reopened owner changed the source history");
+    reopened.dispose();reopened=undefined;
+
+    source.execute({kind:"redo"});
+    append(entryLimit+1);
+    source.execute({kind:"undo"});
+    verifyView(source,entryLimit,entryLimit,1);
+    const checkpointRefusal=refusedCheckpoint();
+    source.execute({kind:"redo"});
+    for(let ordinal=entryLimit+2;ordinal<=capacity+1;ordinal++)append(ordinal);
+    const liveMaximumExportRefusal=refusedCheckpoint();
+    // One older edit was evicted, while all 10,000 live groups remain usable.
+    const liveReplay=replay(source,1,capacity+1);
+    const checkpointBytes=new TextEncoder().encode(checkpoint);
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",checkpointBytes));
+    const checkpointSha256=Array.from(digest,byte=>byte.toString(16).padStart(2,"0")).join("");
+    return {capacity,refusedCapacity:capacity+1,capacityRefusal:refusedCapacity,growth,
+     checkpointEntryLimit:entryLimit,checkpointBytes:checkpointBytes.length,checkpointSha256,
+     checkpointVersion:JSON.parse(checkpoint).formatVersion,saved:{undoDepth:saved.undoDepth,redoDepth:saved.redoDepth},
+     exactMountedReopen:true,independentSourceHistory:true,checkpointReplay,liveReplay,
+     firstRefusedCheckpoint:{undoDepth:entryLimit,redoDepth:1,code:checkpointRefusal},
+     liveMaximumExportRefusal,errors:sdk.errors};
+   }finally{
+    mounted?.dispose();reopened?.dispose();source?.dispose();profile.dispose();host.remove();
+   }
+  });
+  expect(result.errors).toEqual([]);
+  const wasmSha256=createHash("sha256").update(await (await wasm).body()).digest("hex");
+  await info.attach("installed-local-max-history",{
+   body:JSON.stringify({project:info.project.name,browser:browser.version(),wasmSha256,...result}),
+   contentType:"application/json",
+  });
+ });
+}
 
 test("compact typing restore and autosave keep exact history through cancelled openings and concurrent edits",async({page})=>{
  await ready(page,"/");

@@ -128,11 +128,23 @@ the number of distinct assets in a shared room.
 
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
-| Local undo capacity | default 100, maximum 10,000 | load (`historyCapacity`) | `breditor_rich.capacity_rejected` |
+| Live local undo capacity | default 100, maximum 10,000 | load (`historyCapacity`) | `breditor_rich.capacity_rejected` |
+| Local checkpoint history | 1,000 retained entries across Undo and Redo | export and restore | `breditor_rich.checkpoint_read` and `breditor_rich.checkpoint_rejected`, respectively (or the document-scope codes) |
 | Local checkpoint JSON | 16 MiB | restore | `breditor_rich.checkpoint_rejected` (or the document-scope restore code) |
 | Steps in one command group | 1–64 | insert | `breditor_rich.command_group` |
 | Shared journal entries | 1,000 | shared | `feasibility budget exceeded: rich journal entries` |
 | Shared journal bytes | 16 MiB | shared | `feasibility budget exceeded: rich journal bytes` |
+
+The checkpoint entry limit counts retained steps, including steps grouped
+into a single typing action. Export checks that limit before choosing a
+compact encoding. Above the limit the live owner keeps its history and
+continues accepting Undo and Redo. The opt-in installed browser case uses
+`BREDITOR_TEST_MAX_LOCAL_HISTORY=1` with a packaged consumer and the
+`local-typing-history.spec.mjs` case named
+“installed local history respects the live and checkpoint entry limits.”
+It verifies exact reopen at 1,000 entries and live traversal after reaching
+10,000.
+[Installed browser case](../experiments/editor-browser/local-typing-history.spec.mjs) [Qualification receipt](qualification/2026-12-05-installed-local-history-limits.json)
 
 When full branch records would exceed the checkpoint byte budget, the local
 writer can encode the exact history as compact V2 branch changes. The V2
