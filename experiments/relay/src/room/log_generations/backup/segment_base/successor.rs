@@ -96,11 +96,7 @@ impl Room {
         checkpoint: &Path,
         active_generation: &str,
     ) -> Result<ServerSealedWalPruning> {
-        let state = self.verify_live_segment_base(principal, &base)?;
-        state.restore(
-            Log::checkpoint_validation_log(checkpoint, &base)?,
-            &base.identity.checkpoint,
-        )?;
+        self.verify_compaction_checkpoint(principal, &base, checkpoint)?;
         self.log.compact_relay_wals(
             base,
             checkpoint,
@@ -108,6 +104,33 @@ impl Room {
             #[cfg(test)]
             None,
         )
+    }
+
+    fn verify_compaction_checkpoint(
+        &mut self,
+        principal: &str,
+        base: &RelaySegmentBaseFile,
+        checkpoint: &Path,
+    ) -> Result<()> {
+        let state = self.verify_live_segment_base(principal, base)?;
+        state.restore(
+            Log::checkpoint_validation_log(checkpoint, base)?,
+            &base.identity.checkpoint,
+        )?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn interrupt_relay_wal_compaction_for_test(
+        &mut self,
+        principal: &str,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: &Path,
+        active_generation: &str,
+        stop: crate::log::generations::WalCompactionInterruption,
+    ) -> Result<ServerSealedWalPruning> {
+        self.verify_compaction_checkpoint(principal, &base, checkpoint)?;
+        self.log.compact_relay_wals(base, checkpoint, active_generation, Some(stop))
     }
 
     /// Reopen the same directory from the independently selected compacted checkpoint.
