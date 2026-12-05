@@ -276,13 +276,14 @@ impl Isolation {
         // reaped and counted.
         let task = tokio::spawn(async move {
             let _operation = permit;
-            input.push(b'\n');
-            input.extend_from_slice(&body);
-            drop(body);
             let Ok(child) = this.children.clone().acquire_owned().await else {
                 this.record(kind, &Outcome::Failed);
                 return Outcome::Failed;
             };
+            // Keep the body-sized framing buffer within the live-child slot.
+            input.push(b'\n');
+            input.extend_from_slice(&body);
+            drop(body);
             let outcome = match super::super::supervised_worker::exchange(
                 &this.executable,
                 &["document-worker-v1", kind],
@@ -302,6 +303,7 @@ impl Isolation {
                 }
                 Err(super::super::supervised_worker::ExchangeFailure::Failed(_)) => Outcome::Failed,
             };
+            drop(input);
             // The exchange has reaped the child (or it never started): free its slot.
             drop(child);
             this.record(kind, &outcome);
