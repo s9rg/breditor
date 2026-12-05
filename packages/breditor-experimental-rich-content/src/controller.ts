@@ -18,7 +18,7 @@ import {standardInlineStylesV1} from "./standard_inline_v1.js";
 import {richRubyStyles} from "./ruby.js";
 import {richInlinePresentationHasFootnotes,richInlinePresentationHasRuby} from "./inline_presentation.js";
 import {footnoteDeletionGuard,footnoteRemovalMessage,richFootnoteStyles} from "./footnote.js";
-import {mountToolbarControl,toolbarControlStyles,type RichControlView} from "./toolbar_control_view.js";
+import {mountToolbarControlWithSnapshot,snapshotToolbarView,toolbarControlStyles,type LocalRichControlView} from "./toolbar_control_view.js";
 import {planRichToolbarLayout,type RichToolbarLayout} from "./toolbar_layout.js";
 import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
@@ -119,14 +119,15 @@ type Work={revision:string;focus:boolean;accepted?:((display:boolean)=>void)|und
 /** A paragraph with no text and no inline atoms: where the empty-line block menu may appear. */
 const emptyParagraph=(node:{type:string;children:readonly {kind:string;text?:string}[]}|undefined):boolean=>node?.type==="breditor/paragraph"&&node.children.every(child=>child.kind==="text"&&!child.text);
 type Composition=({block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean})&{lastComposingKeyWasEscape?:boolean};
+type LocalControl<P extends RichSelectionPolicy>=BorrowedControl<ToolbarControl<P>,LocalRichControlView<ActionContext<P>>>;
 export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;
  readonly toolbar:HTMLDivElement;
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
  readonly #plainText:PlainTextRender;
- #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
- readonly #borrowed=new Set<BorrowedControl<ToolbarControl<P>,ActionContext<P>>>();
+ #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:LocalControl<P>[]=[];
+ readonly #borrowed=new Set<LocalControl<P>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
  #general=false;
  readonly #interchange:RichClipboardInterchange|undefined;readonly #markdownPaste:MarkdownPasteSession;
@@ -242,8 +243,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #context():ActionContext<P>{return {core:this.#options.core,model:this.#model,allocate:this.#allocate,stamp:()=>({replica:"1",counter:String(this.#counter++),lamport:this.#model.view.revision})};}
  #attempt(work:()=>void):void {try{work();}catch(error){this.#report(error);this.#reconcile();}}
  #report(error:unknown):void {this.status.textContent=this.#ui.describe(error,this.#ui.text("richOperationFailed"));try{this.#options.onError?.(error);}catch{/* A host callback cannot rewind committed content. */}}
- #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):RichControlView<ActionContext<P>>{
-  return mountToolbarControl(container,control,{prefix:"rich",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>JSON.stringify(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{const command=control.command(this.#context(),value,fields);if(command)this.execute(command);}});
+ #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):LocalRichControlView<ActionContext<P>>{
+  return mountToolbarControlWithSnapshot(container,control,{prefix:"rich",...(layout?{layout}:{}),ui:this.#ui,surface:this.surface,signal,sync:()=>this.#sync(),stamp:()=>snapshotToolbarView(this.#options.core.view()),attempt:work=>this.#attempt(work),focus:()=>this.focus(),run:(value,fields)=>{const command=control.command(this.#context(),value,fields);if(command)this.execute(command);}});
  }
  /** Context UI port: the same admitted control, widget, gating and command path, in another presentation. */
  contextUiState():RichContextUiHostState{const view=this.#model.view,selection=contextSelectionKind(view.selection);return Object.freeze({revision:view.revision,closed:this.#disposed,busy:this.#busy,composing:!!this.#composition,readOnly:view.readOnly===true,selection,emptyParagraph:selection==="caret"&&emptyParagraph(this.#model.nodes.get((view.selection as Extract<RichSelection,{kind:"text"}>).focus.block))});}
@@ -260,9 +261,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.#live();const entry=this.#controls.find(item=>item.control.id===id);if(!entry)throw Error(`Toolbar control ${id} is not admitted by this editor`);
   return borrowContextControl({surface:this.surface,editor:this.#abort.signal,container,signal,mount:abort=>this.#mountControl(container,entry.control,abort),boundary:()=>this.#boundary(),borrowed:this.#borrowed,control:entry.control,refresh:item=>this.#refreshControls(item)});
  }
- #refreshControls(only?:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void {
+ #refreshControls(only?:LocalControl<P>):void {
   // Bind drafts to the admitted view that populated the controls.
-  const context=this.#context(),stamp=JSON.stringify(context.model.view);for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
+  const context=this.#context(),stamp=snapshotToolbarView(context.model.view);for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
   this.#layout?.update();this.#flatToolbar?.update();
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */

@@ -38,10 +38,27 @@ export interface RichControlView<C> {
  /** Last refreshed gate and Rust-derived pressed reading; read-only input for aggregated presentations. */
  state():Readonly<{enabled:boolean;pressed:boolean|"mixed"|undefined}>;
 }
+type ToolbarStamp=string|Readonly<{documentJson:string;metadataJson:string}>;
+/** @internal Local coordinator snapshot. Keep the document string separate from detached metadata. */
+export function snapshotToolbarView(view:{documentJson:string}):ToolbarStamp {
+ const field=Object.getOwnPropertyDescriptor(view,"documentJson");
+ // Structural host views can supply their own JSON representation.
+ if(!field?.enumerable||typeof field.value!=="string"||"toJSON" in view&&typeof view.toJSON==="function")return JSON.stringify(view);
+ return {documentJson:field.value,metadataJson:JSON.stringify({...view,documentJson:null})};
+}
+function sameToolbarStamp(left:ToolbarStamp,right:ToolbarStamp):boolean {
+ // A revision or policy change can reject a dirty draft before comparing the full document strings.
+ return left===right||typeof left!=="string"&&typeof right!=="string"&&
+  left.metadataJson===right.metadataJson&&left.documentJson===right.documentJson;
+}
+/** @internal Rich layout code still sees the public string-stamp widget contract. */
+export interface LocalRichControlView<C> extends RichControlView<C> {
+ refresh(context:C,enabled:boolean,stamp:ToolbarStamp):void;
+}
 /** Scoped to coordinator toolbar widgets, never document content. */
 export const toolbarControlStyles=`:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control{display:inline-flex;gap:4px;align-items:end;flex-wrap:wrap;max-width:100%}:is([data-breditor-rich],[data-breditor-shared]) details.breditor-inline-control{display:block;border:1px solid #a5b9af;border-radius:4px;padding:5px 8px;background:white}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control summary{cursor:pointer;font-size:13px}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control summary{line-height:24px}@media (pointer:coarse){:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control summary{line-height:44px}}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control input{box-sizing:border-box}:is([data-breditor-rich],[data-breditor-shared]) details.breditor-inline-control[open]{flex:1 1 100%}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control[open]>:not(summary){margin-top:6px}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control select{padding:5px;max-width:min(180px,calc(100vw - 3rem))}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control small{display:block;max-width:210px}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control small[hidden]{display:none}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control [aria-pressed=true]{background:#cde9dd}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control [aria-pressed=mixed]{border-style:dashed}:is([data-breditor-rich],[data-breditor-shared]) .breditor-inline-control[data-stale]{outline:2px dashed #aa6b20}`;
-export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPresentation<C>,hooks:{
- prefix:"rich"|"shared";signal:AbortSignal;sync:()=>void;stamp:()=>string;
+type ToolbarControlHooks<S extends ToolbarStamp>={
+ prefix:"rich"|"shared";signal:AbortSignal;sync:()=>void;stamp:()=>S;
  /** Optional chrome catalog; omitted keeps the English defaults. */
  ui?:RichUiLocale;
  run:(value:string|undefined,fields:Readonly<Record<string,string>>)=>void;
@@ -51,7 +68,12 @@ export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPre
  /** Set by a toolbar layout (docs/TOOLBAR_LAYOUT.md): it owns the roving tab stop, and `reveal` opens the
   * popups holding this widget before a shortcut or attachment opens its panel. */
  layout?:{reveal():void};
-}):RichControlView<C>{
+};
+export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPresentation<C>,hooks:ToolbarControlHooks<string>):RichControlView<C>{
+ return mountToolbarControlWithSnapshot(toolbar,source,hooks);
+}
+/** @internal The local coordinator can pass a split observation snapshot. */
+export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:RichControlPresentation<C>,hooks:ToolbarControlHooks<ToolbarStamp>):LocalRichControlView<C>{
  const ui=hooks.ui??defaultRichUi,control=ui.control(source),d=toolbar.ownerDocument,button=d.createElement("button"),fields=new Map<string,HTMLInputElement|HTMLSelectElement>();
  const panel=control.fields||control.panel?d.createElement("details"):undefined,container=panel??d.createElement("span");
  container.dataset[`${hooks.prefix}Control`]=control.id;container.className="breditor-inline-control";
@@ -71,7 +93,7 @@ export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPre
  button.type="button";button.textContent=definitions.length?ui.text("controlApply",{label:control.label}):control.label;button.dataset[`${hooks.prefix}Action`]=control.id;container.append(button);
  const help=d.createElement("small");help.hidden=true;help.textContent=control.mixedHint??ui.text("controlMixedHint");if(panel)container.append(help);
  toolbar.append(container);
- let lastStamp="",draft:string|undefined,enabled=false,lastContext:C,lastReading:RichToolbarReading|undefined;
+ let lastStamp:ToolbarStamp="",draft:ToolbarStamp|undefined,enabled=false,lastContext:C,lastReading:RichToolbarReading|undefined;
  let body:HTMLElement|undefined;
  if(control.panel&&panel){
   button.hidden=true;body=d.createElement("div");body.className="breditor-control-panel";container.insertBefore(body,button);
@@ -94,11 +116,11 @@ export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPre
   for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(input instanceof HTMLInputElement)input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
   for(const [id,input]of fields){const dependency=definitions.find(field=>field.id===id)?.enabledWhen;input.disabled=!enabled||dependency!==undefined&&fields.get(dependency.field)?.value!==dependency.value;}
   button.disabled=!enabled;if(summary){summary.setAttribute("aria-disabled",String(!enabled));if(!hooks.layout)summary.tabIndex=enabled?0:-1;}
-  container.toggleAttribute("data-stale",draft!==undefined&&draft!==lastStamp);
+  container.toggleAttribute("data-stale",draft!==undefined&&!sameToolbarStamp(draft,lastStamp));
  };
  const submit=()=>hooks.attempt(()=>{
   if(!enabled)return;
-  if(draft!==undefined&&draft!==hooks.stamp())throw Error("Formatting form is stale. Press Escape and reopen it.");
+  if(draft!==undefined&&!sameToolbarStamp(draft,hooks.stamp()))throw Error("Formatting form is stale. Press Escape and reopen it.");
   for(const input of fields.values())if(!input.checkValidity()){input.reportValidity();return;}
   const values=Object.freeze(Object.fromEntries([...fields].map(([id,input])=>[id,input.value])));
   hooks.run(fields.get("value")?.value,values);draft=undefined;if(lastContext!==undefined)lastReading=control.read?.(lastContext);write();if(panel)panel.open=false;if(!hooks.signal.aborted)hooks.focus();
@@ -114,7 +136,7 @@ export function mountToolbarControl<C>(toolbar:HTMLElement,source:RichControlPre
   if(event.key==="Escape"){event.preventDefault();draft=undefined;write();if(panel)panel.open=false;hooks.focus();}
   else if(event.key==="Enter"&&fields.size&&event.target!==summary&&event.target!==button){event.preventDefault();submit();}
  },{signal:hooks.signal});
- const view:RichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
+ const view:LocalRichControlView<C>={control:source,button,refresh(context,nextEnabled,stamp){lastContext=context;lastStamp=stamp;enabled=nextEnabled;lastReading=control.read?.(context);write();},activate(){if(!enabled)return;if(panel){hooks.layout?.reveal();panel.open=true;(body?.querySelector<HTMLElement>("input,button,[tabindex='0']")??fields.values().next().value)?.focus();}else submit();},state:()=>Object.freeze({enabled,pressed:lastReading?.pressed})};
  if(control.attach&&hooks.surface)control.attach({surface:hooks.surface,button,signal:hooks.signal,ui,activate:()=>hooks.attempt(()=>{hooks.sync();view.activate();}),run:values=>hooks.attempt(()=>{hooks.sync();hooks.run(undefined,Object.freeze({...values}));})});
  return view;
 }

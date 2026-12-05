@@ -4,7 +4,7 @@ export * from "./dist/browser/selection.js";
 export {standardInlineStylesV1} from "./dist/browser/standard_inline_v1.js";
 export {richPageBreakStyles} from "./dist/browser/page_break.js";
 export type {RichView,RichDocumentView,RichSelection,RichDocumentSelection,RichSelectionPolicy,RichPoint,RichCell,FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead} from "./dist/browser/core.js";
-export * from "./dist/browser/toolbar_control_view.js";
+export {mountToolbarControl,toolbarControlStyles,type RichToolbarField,type RichToolbarReading,type RichControlPresentation,type RichControlPanelPort,type RichControlAttachPort,type RichControlView} from "./dist/browser/toolbar_control_view.js";
 export * from "./dist/browser/standard_inline_controls.js";
 export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js";
 export {taskContext} from "./dist/browser/task_actions_v2.js";
