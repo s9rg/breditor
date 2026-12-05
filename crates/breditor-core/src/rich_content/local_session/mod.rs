@@ -56,6 +56,8 @@ mod replace_selection_plain_text;
 mod replace_selection_text;
 mod replace_trigger_then;
 mod retained_asset_references;
+#[cfg(test)]
+mod retained_text_measurement;
 mod select_document;
 mod set_pending_formats;
 mod set_read_only;
