@@ -651,6 +651,12 @@ frames have been cleared. The presence traffic leaves the native document and
 Undo/Redo depths intact. These timings describe the headless SDK on loopback
 with one fixed room and set no product or performance budget.
 
+The Apple M1 Pro run opened all 64 owners. The complete roster converged in
+1.46 seconds, and all 252 measured selection deliveries reached their exact
+recipients. Delivery p95 was 140.70 ms. The surviving observer released every
+remote presence entry. The document and Undo/Redo state stayed exact.
+[Presence at capacity measurement](qualification/2026-12-05-installed-presence-at-capacity.json)
+
 ## Installed local input latency
 
 Build the independent installed consumer with
