@@ -6,7 +6,7 @@ use breditor_collaboration::{
     rich_replica::{
         Command, SharedRichProfile,
         actions::InsertText,
-        selection::{Selection, TextPoint},
+        selection::{CellTarget, Selection, TextPoint},
     },
 };
 use breditor_core::rich_content::{BlockId, RichRestrictedPolicy};
@@ -124,5 +124,76 @@ fn json_policy_and_view_field_are_additive() -> Result {
     assert!(a.set_restricted_editing_json_guarded(&a.observe()?, "null")?);
     let cleared: Value = serde_json::from_str(&a.view_json()?)?;
     assert!(cleared.get("restricted").is_none());
+    Ok(())
+}
+
+#[test]
+fn region_navigation_uses_native_region_order_without_authoring_or_wrapping() -> Result {
+    let (profile, input) = setup(2)?;
+    let mut seed: Value = serde_json::from_str(&input)?;
+    let blocks = seed["root"]["children"].as_array_mut().ok_or("root blocks")?;
+    for (index, id, text) in [(0, "first", "A🙂"), (2, "last", "End")] {
+        blocks.insert(index, json!({"kind":"element","type":"breditor/paragraph","entityId":null,
+            "properties":{"breditor/block-id":id},"children":[{"kind":"text","text":text,"formats":[]}]}));
+    }
+    let mut a = profile.create(&seed.to_string(), "101".into())?;
+    a.apply(vec![insert("p", "A")])?;
+    a.apply(vec![insert("p", "B")])?;
+    assert!(a.undo()?);
+    a.enable_document_selection_guarded(&a.observe()?)?;
+    let ids = ["missing", "last", "p", "table-block", "first"]
+        .into_iter()
+        .map(BlockId::try_new)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let policy = RichRestrictedPolicy::try_new(ids)?;
+    let observation = a.observe_document()?;
+    assert!(matches!(
+        a.navigate_restricted_region_guarded(&observation, true),
+        Err(Error::Restricted)
+    ));
+    a.set_restricted_editing_guarded(&observation, Some(policy))?;
+    a.select_document_guarded(&a.observe_document()?)?;
+    let frame = a.update_frame()?;
+    let document = a.document_json().to_owned();
+
+    let first = Selection::TextRange {
+        anchor: TextPoint { block: "first".into(), offset: 0, affinity: Affinity::After },
+        focus: TextPoint { block: "first".into(), offset: 3, affinity: Affinity::After },
+    };
+    let last = Selection::TextRange {
+        anchor: TextPoint { block: "last".into(), offset: 0, affinity: Affinity::After },
+        focus: TextPoint { block: "last".into(), offset: 3, affinity: Affinity::After },
+    };
+    let document_observation = a.observe_document()?;
+    assert!(a.navigate_restricted_region_guarded(&document_observation, true)?);
+    assert_eq!(a.selection()?, Some(first.clone()));
+    let checkpoint = a.document_checkpoint()?;
+    assert!(matches!(
+        a.navigate_restricted_region_guarded(&document_observation, true),
+        Err(Error::Contract("stale or foreign shared observation"))
+    ));
+    assert!(!a.navigate_restricted_region_guarded(&a.observe_document()?, false)?);
+    assert_eq!(a.document_checkpoint()?, checkpoint);
+    assert!(a.navigate_restricted_region_guarded(&a.observe_document()?, true)?);
+    assert_eq!(a.selection()?, Some(caret("p", 0)));
+
+    let cell = CellTarget { table: "t".into(), row: "r".into(), column: "c".into() };
+    a.set_selection(Some(&Selection::Grid { anchor: cell.clone(), focus: cell }))?;
+    assert!(a.navigate_restricted_region_guarded(&a.observe_document()?, true)?);
+    assert_eq!(a.selection()?, Some(last));
+    let checkpoint = a.document_checkpoint()?;
+    assert!(!a.navigate_restricted_region_guarded(&a.observe_document()?, true)?);
+    assert_eq!(a.document_checkpoint()?, checkpoint);
+    assert!(a.navigate_restricted_region_guarded(&a.observe_document()?, false)?);
+    assert_eq!(a.selection()?, Some(caret("p", 0)));
+    a.set_read_only_guarded(&a.observe_document()?, true)?;
+    let checkpoint = a.document_checkpoint()?;
+    assert!(!a.navigate_restricted_region_guarded(&a.observe_document()?, false)?);
+    assert_eq!(a.document_checkpoint()?, checkpoint);
+    assert_eq!(a.document_json(), document);
+    assert_eq!(a.update_frame()?, frame);
+    let view: Value = serde_json::from_str(&a.document_view_json()?)?;
+    assert_eq!(view["undoDepth"], 1);
+    assert_eq!(view["redoDepth"], 1);
     Ok(())
 }

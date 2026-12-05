@@ -89,6 +89,17 @@ pub enum SelectionOutcome {
 }
 
 impl TextPoint {
+    pub(in crate::rich_replica) fn from_core(point: &RichTextPoint) -> Result<Self, Error> {
+        Ok(Self {
+            block: point.block().as_str().into(),
+            offset: u32::try_from(point.offset().get()).map_err(|_| Error::Offset)?,
+            affinity: match point.affinity() {
+                breditor_core::position::Affinity::Before => Affinity::Before,
+                breditor_core::position::Affinity::After => Affinity::After,
+            },
+        })
+    }
+
     fn core(&self) -> Result<RichTextPoint, Error> {
         Ok(RichTextPoint::new(
             BlockId::try_new(&self.block)

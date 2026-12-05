@@ -79,7 +79,7 @@ And any author with an ordinary formatting command could add or remove them.
   heading, code, summary) is selected whole, so typing replaces the field.
   Other regions get a caret at the start of their first text block, or a node
   selection when they contain no text.
-- In local restricted mode, Tab and Shift+Tab call navigation instead of the list,
+- In local and shared restricted mode, Tab and Shift+Tab call navigation instead of the list,
   task or grid Tab behaviour. At either end the key is not consumed, so focus
   can leave the editor.
 - Toolbar and borrowed authoring controls are disabled whenever the
@@ -100,8 +100,9 @@ And any author with an ordinary formatting command could add or remove them.
 | JS core | `supportsRestrictedEditing()`, `setRestrictedEditing({editable} \| null, expectedRevision?)`, `navigateRestrictedRegion(forward, expectedRevision?)`. |
 | DOM editor | `RichDomEditor.setRestrictedEditing(policy \| null, revision?)` and `.navigateRestrictedRegion("next" \| "previous", revision?)`. A policy change cancels queued edits and composition, as a read-only change does. |
 | SDK | `openLocalEditor({restrictedEditing: {policy: {editable: [...]}}})` validates the policy before any runtime work. It applies the policy after `readOnly` and before mount, and refuses runtimes without the capability. `LocalEditor` and `LocalDocumentEditor` add `setRestrictedEditing` and `navigateRestrictedRegion`. |
-| Shared Rust | `RichReplica::{set_restricted_editing_guarded, set_restricted_editing_json_guarded, restricted_policy, restricted_selection_editable}` and `Error::Restricted`. The shared view has the same `restricted` field. |
-| Shared Wasm | `SharedEditorOwner.restricted_editing_version()` and `set_restricted_editing(observation, policyJson)`. |
+| Shared Rust | `RichReplica::{set_restricted_editing_guarded, set_restricted_editing_json_guarded, restricted_policy, restricted_selection_editable, navigate_restricted_region_guarded}` and `Error::Restricted`. The shared view has the same `restricted` field. |
+| Shared Wasm | `SharedEditorOwner.restricted_editing_version()`, `set_restricted_editing(observation, policyJson)` and `navigate_restricted_region(observation, forward)`. |
+| Shared JS core | `supportsRestrictedRegionNavigation()` and `navigateRestrictedRegion(forward, revision?)`. The move publishes only the local selection and returns `false` at a region boundary or while read-only. |
 | Shared SDK | `openSharedEditor`, `openSharedDocumentEditor` and both shared search openers accept `restrictedEditing: {policy: {editable: [...]}}`. Shared sessions expose `setRestrictedEditing(policy \| null, revision?)`. The native writer facade exposes `restrictedEditingPolicy()` for the full accepted host input, including region IDs absent from the current document. |
 
 A policy change works like a read-only change. It is an effective publication:
@@ -142,7 +143,9 @@ relay currently enforces only writer and reader roles.
 Shared SDK openers apply the policy before the writer's initial save and
 before mounting the editor. Region roots are marked, and authoring controls
 are disabled outside an editable region while read-only-safe controls remain
-available. Shared Tab and Shift+Tab region navigation is pending.
+available. Tab and Shift+Tab move through editable regions in document order.
+The browser handles focus traversal at either end, while read-only, or with an
+older shared runtime that lacks the navigation method.
 
 ## Persistence
 

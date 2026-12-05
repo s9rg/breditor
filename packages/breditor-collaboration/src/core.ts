@@ -709,6 +709,18 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
    return changed;
   },revision,false);
  }
+ supportsRestrictedRegionNavigation():boolean {
+  const raw=this.#live();
+  return raw.restricted_editing_version?.()==="1"&&typeof raw.navigate_restricted_region==="function";
+ }
+ /** Move only the local selection; return false at a boundary or while read-only. */
+ navigateRestrictedRegion(forward:boolean,revision?:string):boolean {
+  if(typeof forward!=="boolean")throw new TypeError("forward must be Boolean");
+  return this.#run("local",(raw,observation)=>{
+   if(!this.supportsRestrictedRegionNavigation())throw new SharedEditorError("restricted_navigation_unavailable","Use a matching native owner with restricted-region navigation");
+   return raw.navigate_restricted_region!(observation,forward);
+  },revision,false);
+ }
  setReadOnly(value:boolean,revision?:string):boolean{if(typeof value!=="boolean")throw new TypeError("readOnly must be Boolean");return this.#run("local",(raw,o)=>{if(!this.supportsReadOnly())throw new SharedEditorError("read_only_unavailable","Use a matching native owner with read-only enforcement");return raw.set_read_only!(o,value);},revision,false);}
  /** Field-only intent is planned and admitted in Rust, never lowered from a mutable JS AST. */
  patchInlineFormatProperties(request:{format:FormatLiteral;properties:readonly string[];targets:readonly {block:string;offset:number;length:number}[]},revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!raw.patch_inline_format_properties)throw new SharedEditorError("property_patch_unavailable","Use a matching Rust owner with inline property-patch support");return raw.patch_inline_format_properties(o,JSON.stringify({formatsJson:JSON.stringify([request.format]),properties:request.properties,targets:request.targets}));},revision);}

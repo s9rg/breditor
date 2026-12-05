@@ -58,3 +58,100 @@ for(const family of ["original","document","search","document-search"]){
   }finally{await close();}
  });
 }
+
+for(const family of ["original","document"]){
+ test(`shared ${family} restricted Tab follows regions and leaves at either boundary`,async({page})=>{
+  await page.goto("/shared-restricted-editing.html");
+  await page.waitForFunction(()=>!!globalThis.sharedRestrictedFixture);
+  await page.evaluate(family=>sharedRestrictedFixture.start(family,["second","missing","field"],true),family);
+  try{
+   const read=()=>page.evaluate(()=>sharedRestrictedFixture.view());
+   const select=(block,offset)=>page.evaluate(([block,offset])=>sharedRestrictedFixture.select(block,offset),[block,offset]);
+   const checkpoint=()=>page.evaluate(()=>sharedRestrictedFixture.checkpoint());
+   const surface=page.locator("[data-rich-restricted]");
+   const beforeEditor=page.getByRole("textbox",{name:"Before editor"});
+   const afterEditor=page.getByRole("textbox",{name:"After editor"});
+   const mod=process.platform==="darwin"?"Meta":"Control";
+   await select("field",8);
+   await page.keyboard.type("!");
+   await page.keyboard.press(`${mod}+z`);
+   await expect.poll(async()=>(await read()).redoDepth).toBe(1);
+   const {documentJson,undoDepth,redoDepth}=await read();
+   const frame=await page.evaluate(()=>sharedRestrictedFixture.frame());
+
+   async function expectRegion(block,value){
+    await expect(surface).toBeFocused();
+    expect((await read()).selection).toMatchObject({kind:"text",anchor:{block,offset:"0"},focus:{block,offset:String(value.length)}});
+    expect(await page.evaluate(()=>window.getSelection().toString())).toBe(value);
+   }
+   await select("locked",2);
+   await page.keyboard.press("Tab");
+   await expectRegion("field","Writable");
+   await page.keyboard.press("Tab");
+   await expectRegion("second","Another");
+   const finalRegion=await checkpoint();
+   await page.keyboard.press("Tab");
+   await expect(afterEditor).toBeFocused();
+   expect(await checkpoint()).toBe(finalRegion);
+
+   await select("second",1);
+   await page.keyboard.press("Shift+Tab");
+   await expectRegion("field","Writable");
+   const firstRegion=await checkpoint();
+   await page.keyboard.press("Shift+Tab");
+   await expect(beforeEditor).toBeFocused();
+   expect(await checkpoint()).toBe(firstRegion);
+
+   await page.evaluate(()=>sharedRestrictedFixture.setReadOnly(true));
+   await select("field",2);
+   await expect(surface).toBeFocused();
+   const readOnly=await checkpoint();
+   await page.keyboard.press("Tab");
+   await expect(afterEditor).toBeFocused();
+   expect(await checkpoint()).toBe(readOnly);
+   expect(await read()).toMatchObject({documentJson,undoDepth,redoDepth,readOnly:true});
+   expect(await page.evaluate(()=>sharedRestrictedFixture.frame())).toBe(frame);
+   expect(await page.evaluate(()=>sharedRestrictedFixture.errors())).toEqual([]);
+  }finally{await page.evaluate(()=>sharedRestrictedFixture.close());}
+ });
+}
+
+for(const family of ["original","document"]){
+ test(`shared ${family} restricted Tab reveals distant regions in the editing scroll container`,async({page})=>{
+  await page.setViewportSize({width:580,height:320});
+  await page.goto("/shared-restricted-editing.html");
+  await page.waitForFunction(()=>!!globalThis.sharedRestrictedFixture);
+  const embedded=family==="document";
+  await page.evaluate(async({family,embedded})=>{
+   await sharedRestrictedFixture.start(family,["field","second"],true);
+   if(embedded)Object.assign(document.querySelector("#host").style,{maxHeight:"180px",overflow:"auto"});
+   document.querySelector('[data-rich-text="second"]').style.marginTop="1000px";
+   sharedRestrictedFixture.select("field",2);
+  },{family,embedded});
+  try{
+   const position=block=>page.evaluate(({block,embedded})=>{
+    const host=document.querySelector("#host"),element=[...host.querySelectorAll("[data-rich-text]")].find(node=>node.dataset.richText===block);
+    const rect=element.getBoundingClientRect(),scrollport=host.getBoundingClientRect();
+    const top=embedded?scrollport.top+host.clientTop:0,bottom=embedded?top+host.clientHeight:innerHeight;
+    return {visible:rect.top>=top-1&&rect.bottom<=bottom+1,pageY:scrollY,hostY:host.scrollTop};
+   },{block,embedded});
+   expect((await position("field")).visible).toBe(true);
+   expect((await position("second")).visible).toBe(false);
+   const before=await position("field");
+   await page.keyboard.press("Tab");
+   await expect.poll(()=>position("second"),{timeout:2500}).toMatchObject({visible:true});
+   const forward=await position("second");
+   if(embedded){
+    expect(forward.hostY).toBeGreaterThan(before.hostY);
+    expect(forward.pageY).toBe(before.pageY);
+   }else expect(forward.pageY).toBeGreaterThan(before.pageY);
+   await expect(page.locator("[data-rich-restricted]")).toBeFocused();
+   expect(await page.evaluate(()=>window.getSelection().toString())).toBe("Another");
+
+   await page.keyboard.press("Shift+Tab");
+   await expect.poll(()=>position("field"),{timeout:2500}).toMatchObject({visible:true});
+   await expect(page.locator("[data-rich-restricted]")).toBeFocused();
+   expect(await page.evaluate(()=>window.getSelection().toString())).toBe("Writable");
+  }finally{await page.evaluate(()=>sharedRestrictedFixture.close());}
+ });
+}

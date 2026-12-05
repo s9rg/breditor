@@ -384,12 +384,36 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
   }finally{pending.release();}
  }
+ /** Reveal the admitted destination after rendering, in its own scroll container. */
+ #showRestrictedSelection():void{
+  const selection=this.#model.view.selection;
+  if(selection?.kind!=="text"&&selection?.kind!=="node")return;
+  const block=selection.kind==="text"?selection.focus.block:selection.block;
+  const attribute=selection.kind==="text"?"data-rich-text":"data-rich-block";
+  [...this.surface.querySelectorAll<HTMLElement>(`[${attribute}]`)]
+   .find(element=>element.getAttribute(attribute)===block)?.scrollIntoView?.({block:"nearest",inline:"nearest"});
+ }
  #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing){
   if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
   return;
  }const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
-  if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
+  if(event.key==="Tab"&&!mod&&!event.altKey&&this.#model.view.restricted){
+   const {core}=this.#options;
+   if(!widget&&!this.#busy&&this.#model.view.readOnly!==true&&core.supportsRestrictedRegionNavigation()){
+    this.#attempt(()=>{
+     this.#sync();
+     let moved=false;
+     this.#perform(c=>{
+      moved=c.core.navigateRestrictedRegion(!event.shiftKey,c.revision);
+      if(moved)event.preventDefault();
+     },false);
+     if(moved)this.#showRestrictedSelection();
+    });
+   }
+   return;
+  }
+  if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;

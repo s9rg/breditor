@@ -12,7 +12,10 @@ use std::sync::Arc;
 
 use breditor_core::rich_content::{RichRestrictedPolicy, RichSelectionKind};
 
-use super::{RichReplica, SharedObservation};
+use super::{
+    RichReplica, SharedObservation,
+    selection::{Selection, TextPoint},
+};
 use crate::Error;
 
 impl RichReplica {
@@ -49,15 +52,47 @@ impl RichReplica {
     /// Rejects malformed causal selection state.
     pub fn restricted_selection_editable(&self) -> Result<bool, Error> {
         let Some(policy) = &self.restricted else { return Ok(true) };
-        let selection = if self.journal.ui.document_selected() {
-            Some(RichSelectionKind::Document)
-        } else {
-            self.selection_for_mapping()?
-                .map(|selection| selection.admit(&self.document))
-                .transpose()?
-                .map(|selection| selection.kind().clone())
-        };
+        let selection = self.restricted_selection()?;
         Ok(policy.selection_is_editable(&self.document, selection.as_ref()))
+    }
+
+    /// Move the local selection to the adjacent editable region without wrapping or authoring.
+    /// Read-only owners and boundaries return false without publishing.
+    /// # Errors
+    /// Rejects stale/foreign observations, missing policy or failed selection admission atomically.
+    pub fn navigate_restricted_region_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        forward: bool,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        if self.is_read_only() {
+            return Ok(false);
+        }
+        let policy = self.restricted_policy().ok_or(Error::Restricted)?;
+        let source = self.restricted_selection()?;
+        let Some(region) = policy.adjacent_region(&self.document, source.as_ref(), forward) else {
+            return Ok(false);
+        };
+        let destination = match RichRestrictedPolicy::region_selection(&self.document, &region) {
+            Some(RichSelectionKind::Node(id)) => Selection::Node { block: id.as_str().into() },
+            Some(RichSelectionKind::TextRange { anchor, focus }) => Selection::TextRange {
+                anchor: TextPoint::from_core(&anchor)?,
+                focus: TextPoint::from_core(&focus)?,
+            },
+            None => return Ok(false),
+            Some(_) => return Err(Error::Contract("restricted region destination")),
+        };
+        self.set_selection(Some(&destination))
+    }
+
+    fn restricted_selection(&self) -> Result<Option<RichSelectionKind>, Error> {
+        if self.journal.ui.document_selected() {
+            return Ok(Some(RichSelectionKind::Document));
+        }
+        self.selection_for_mapping()?
+            .map(|selection| selection.admit(&self.document).map(|proof| proof.kind().clone()))
+            .transpose()
     }
 
     /// Refuse a local candidate that changes protected content or sets protected pending styles.

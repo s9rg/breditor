@@ -142,6 +142,14 @@ impl RichReplicaProbe {
             .set_restricted_editing_json_guarded(&observation.inner, policy_json)
             .map_err(error)
     }
+    /// Publish only a guarded local selection move between adjacent editable regions.
+    pub fn navigate_restricted_region(
+        &mut self,
+        observation: &RichSharedObservation,
+        forward: bool,
+    ) -> Result<bool, JsValue> {
+        self.inner.navigate_restricted_region_guarded(&observation.inner, forward).map_err(error)
+    }
     /// Guarded field-only intent; only existing complete-format operations are persisted.
     pub fn patch_inline_format_properties(
         &mut self,
