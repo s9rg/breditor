@@ -85,9 +85,14 @@ function checkInterruption(interruption, archiveBytes, hasRasterPrefix) {
   checkDigest(completedStagedRasterSha256, "completedStagedRasterSha256");
 }
 
-export function parseNativeReceipt(log, devices, { requirePublishedLog = false, requireRasterPrefix = false } = {}) {
-  assert.ok(Object.values(devices).every(Number.isSafeInteger) && devices.data !== devices.backup,
-    "The data and backup scratch roots must use different devices");
+export function parseNativeReceipt(log, devices, {
+  requirePublishedLog = false, requireRasterPrefix = false, requireDistinctDevices = true,
+} = {}) {
+  assert.ok([devices.data, devices.backup].every(device => Number.isSafeInteger(device) && device >= 0),
+    "The scratch roots must report valid device IDs");
+  if (requireDistinctDevices) {
+    assert.notEqual(devices.data, devices.backup, "The data and backup scratch roots must use different devices");
+  }
   assert.ok(log.includes(`\ntest ${testName} ... ok\n`), "The selected native fixture did not report success");
   assert.match(log, /^test result: ok\. 1 passed; 0 failed; 0 ignored;/m, "Expected one passing native test");
   const rows = log.split("\n").filter(line => line.startsWith("{"));
