@@ -203,6 +203,44 @@ fn document_text_limit_is_typed_at_load_restore_and_paste() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn typing_restores_enforce_the_text_leaf_limit_inside_the_checkpoint() -> TestResult {
+    let profile = profile()?;
+    let mut at = create(&profile, vec![paragraph("p", &"x".repeat(LEAF))])?;
+    assert_eq!(read(at.enable_typing_history(&at.observe()))?, "true");
+    let document = read(at.observe().document_json())?;
+    let typing = read(at.checkpoint_json())?;
+    select_document(&mut at)?;
+    let document_typing = read(at.document_checkpoint_json())?;
+    let restores: [(&str, String, Restore); 2] = [
+        ("restoreTypingEditor", typing, BreditorRichProfile::restore_typing_editor),
+        (
+            "restoreDocumentTypingEditor",
+            document_typing,
+            BreditorRichProfile::restore_document_typing_editor,
+        ),
+    ];
+    for (name, checkpoint, restore) in restores {
+        let restored = restore(&profile, &checkpoint).take_editor().ok_or(name)?;
+        assert_eq!(read(restored.observe().document_json())?, document, "{name}");
+
+        // Change only the base text leaf. The complete typing envelope still fits its byte budget.
+        let mut value: Value = serde_json::from_str(&checkpoint)?;
+        let text = value
+            .pointer_mut("/checkpoint/baseDocument/root/children/0/children/0/text")
+            .ok_or("saved base text leaf")?;
+        assert_eq!(text.as_str().map(str::len), Some(LEAF), "{name}");
+        *text = Value::String("x".repeat(LEAF + 1));
+        let oversized_leaf = value.to_string();
+        assert!(oversized_leaf.len() < 16 * LEAF, "{name} checkpoint must fit the 16 MiB budget");
+
+        let mut result = restore(&profile, &oversized_leaf);
+        assert_eq!(result.error().ok_or(name)?.code(), DOCUMENT_LIMIT, "{name}");
+        assert!(result.take_editor().is_none(), "{name}");
+    }
+    Ok(())
+}
+
 fn select_document(editor: &mut BreditorRichEditor) -> TestResult<BreditorRichObservation> {
     Ok(editor.select_document(&editor.observe()).take_observation().ok_or("document selection")?)
 }
@@ -342,6 +380,10 @@ fn non_limit_failures_keep_their_existing_codes() -> TestResult {
     assert_eq!(
         code(profile.restore_document_editor("not JSON")).as_deref(),
         Some("breditor_rich.document_checkpoint_restore")
+    );
+    assert_eq!(
+        code(profile.restore_document_typing_editor("not JSON")).as_deref(),
+        Some("breditor_rich.document_typing_checkpoint_restore")
     );
     let mut editor = create(&profile, vec![paragraph("p", "")])?;
     refused(paste_flow(&mut editor, "not JSON"), "breditor_rich.command_rejected");
