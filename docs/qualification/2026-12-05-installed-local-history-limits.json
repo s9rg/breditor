@@ -1,0 +1,146 @@
+{
+  "format": "breditor/installed-local-history-limits",
+  "formatVersion": 1,
+  "status": "passed",
+  "scope": [
+    "One five-character paragraph with distinct replacements in the explicit history family of the installed local SDK.",
+    "The live case performs 10,001 edits and traverses the remaining 10,000 entries in each direction.",
+    "The checkpoint case reopens 1,000 retained entries while preserving selection and both branches. A failed export above 1,000 leaves the owner usable.",
+    "These are opt-in functional browser checks on a retained candidate SDK."
+  ],
+  "fixture": {
+    "baseCommit": "c9ab010d1dc2df4a8fb5ee99b268fb1a50e19047",
+    "test": "experiments/editor-browser/local-typing-history.spec.mjs",
+    "testBlob": "456c6212920a114a74521c98bae8305fc8a9c9e3",
+    "testTitle": "installed local history respects the live and checkpoint entry limits",
+    "defaultCasesUnchanged": 51
+  },
+  "packagedInputs": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "hostedRunId": "47551160828",
+    "hostedRunAttempt": 1,
+    "artifactId": "15948256184",
+    "artifactSha256": "1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
+    "resultManifestSha256": "16d9adb924da80ad131af0fc4d160a66b82df31a797bd2dbe6406eb073e3c872",
+    "installedReceiptSha256": "38590989d1331df365fee61a20f7b3c4ef5ea8f56afc451a37c16fb2dcdd9fd9",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "loadedLocalWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+  },
+  "rawEvidence": {
+    "playwrightReportFilename": "local-history-capacity-verified.json",
+    "playwrightReportSha256": "609c8c3d953bed3731cf90c53212fdfccdaa0ca3a919f28dec153a3cbf3f9e43",
+    "fixtureBuildReceiptFilename": "history-capacity-fixture.json",
+    "fixtureBuildReceiptSha256": "413b1ed25067f34ce05c7b2b0732109a4c13f26ceca17d2f4aca80ca32dcc339"
+  },
+  "passedCases": [
+    {
+      "project": "chromium",
+      "browserVersion": "151.0.7922.34",
+      "caseId": "a37a4c5d52839ddaaa01-56c5239ab140078d77ee"
+    },
+    {
+      "project": "firefox",
+      "browserVersion": "153.0",
+      "caseId": "a37a4c5d52839ddaaa01-fb86f487241471811061"
+    },
+    {
+      "project": "webkit",
+      "browserVersion": "26.5",
+      "caseId": "a37a4c5d52839ddaaa01-ec06d6eaa096e7f687c1"
+    }
+  ],
+  "limitsObserved": {
+    "capacity": 10000,
+    "refusedCapacity": 10001,
+    "capacityRefusal": "breditor_rich.capacity_rejected",
+    "growth": [
+      {
+        "edits": 1,
+        "undoDepth": 1,
+        "redoDepth": 0
+      },
+      {
+        "edits": 1000,
+        "undoDepth": 1000,
+        "redoDepth": 0
+      },
+      {
+        "edits": 1001,
+        "undoDepth": 1001,
+        "redoDepth": 0
+      },
+      {
+        "edits": 9999,
+        "undoDepth": 9999,
+        "redoDepth": 0
+      },
+      {
+        "edits": 10000,
+        "undoDepth": 10000,
+        "redoDepth": 0
+      },
+      {
+        "edits": 10001,
+        "undoDepth": 10000,
+        "redoDepth": 0
+      }
+    ],
+    "checkpointEntryLimit": 1000,
+    "checkpointBytes": 845968,
+    "checkpointSha256": "c825631cc3dcf4df096ef53b537dd8d7c5dfc520a110c6ffabdf7c5624cf03f1",
+    "checkpointVersion": 1,
+    "saved": {
+      "undoDepth": 999,
+      "redoDepth": 1
+    },
+    "exactMountedReopen": true,
+    "independentSourceHistory": true,
+    "checkpointReplay": {
+      "oldestRetainedEdit": 0,
+      "groupsUndone": 1000,
+      "groupsRedone": 1000
+    },
+    "liveReplay": {
+      "oldestRetainedEdit": 1,
+      "groupsUndone": 10000,
+      "groupsRedone": 10000
+    },
+    "firstRefusedCheckpoint": {
+      "undoDepth": 1000,
+      "redoDepth": 1,
+      "code": "breditor_rich.checkpoint_read"
+    },
+    "liveMaximumExportRefusal": "breditor_rich.checkpoint_read"
+  }
+}
