@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {test,expect} from "@playwright/test";
 const ready=async(page,mode,extra="")=>{await page.goto(`/code-exit.html?flow=1&mode=${mode}${extra}`);await expect(page.locator("#ready")).toHaveText("Ready");};
 const select=async(page,selection)=>page.evaluate(selection=>{const t=window.codeExit;t.select(selection);t.a.focus();},selection);
@@ -13,6 +14,111 @@ async function placement(page,target,fresh){return page.evaluate(({target,fresh}
  function find(parent){const children=parent.children??[],index=children.findIndex(n=>n.properties?.["breditor/block-id"]===target);if(index!==-1)return {target:children[index],index,fresh:children.findIndex(n=>n.properties?.["breditor/block-id"]===fresh),parent:parent.properties?.["breditor/block-id"]??"document"};for(const n of children){const found=find(n);if(found)return found;}}
  return find(root);
 },{target,fresh});}
+
+for(const [mode,direction] of [["local","rtl"],["shared","rtl"],["shared","ltr"]]){
+ test(`installed ${mode} table caption arrows follow ${direction.toUpperCase()} visual order`,async({page,browser},info)=>{
+  const runtime=mode==="shared"?/\/breditor_shared_bg[^/]*\.wasm$/u:/\/breditor_wasm_bg[^/]*\.wasm$/u;
+  const wasm=page.waitForResponse(response=>response.ok()&&runtime.test(new URL(response.url()).pathname));
+  await ready(page,mode,`&caption-direction=${direction}&toolbar=none`);
+  const legend=direction==="rtl"?"כותרת":"Label";
+  const backward=direction==="rtl"?"ArrowRight":"ArrowLeft";
+  const forward=direction==="rtl"?"ArrowLeft":"ArrowRight";
+  const table=page.locator('#a table[data-rich-block="caption-table"]');
+  const caption=table.locator('caption[data-rich-table-caption] > p[data-rich-text="table-caption"]');
+  await expect(caption).toHaveText(legend);
+  await expect(caption).toHaveCSS("direction",direction);
+  await expect(page.locator('#a [data-rich-text="caption-after"]')).toHaveCSS("direction",direction);
+  await expect(page.locator('#a [data-rich-text="bottom-b-text"]')).toHaveCSS("direction",direction);
+  expect(await table.evaluate(element=>{
+   const caption=element.caption,last=element.rows[element.rows.length-1];
+   return {firstInDom:element.firstElementChild===caption,
+    belowRows:caption.getBoundingClientRect().top>=last.getBoundingClientRect().bottom-1};
+  })).toEqual({firstInDom:true,belowRows:true});
+
+  // Leave both history branches populated while navigating the existing document.
+  await select(page,caret("caption-before"));await page.keyboard.type("X");
+  await select(page,caret("caption-after"));await page.keyboard.type("Y");await history(page);
+  await page.evaluate(()=>window.codeExit.sync());
+  const state=()=>page.evaluate(()=>{
+   const {a,b,errors}=window.codeExit;
+   const {documentJson,undoDepth,redoDepth}=a.view();
+   return {documentJson,undoDepth,redoDepth,errors,
+    frame:b?a.core.updateFrame():null,peer:b?{document:b.view().documentJson,selection:b.view().selection}:null};
+  });
+  const saved=await state();
+  expect(saved).toMatchObject({undoDepth:1,redoDepth:1,errors:[]});
+  if(mode==="shared"){
+   expect(saved.peer.document).toBe(saved.documentJson);
+   await expect(page.locator('#b caption[data-rich-table-caption]')).toHaveText(legend);
+  }
+
+  await page.evaluate(()=>{
+   const t=window.codeExit;
+   t.captionArrows=[];
+   t.a.surface.addEventListener("keydown",event=>{
+    if(event.key.startsWith("Arrow"))t.captionArrows.push({key:event.key,trusted:event.isTrusted,routed:event.defaultPrevented});
+   });
+  });
+  const position=()=>page.evaluate(()=>{
+   const {a}=window.codeExit,native=a.view().selection,dom=document.getSelection();
+   const point=(node,offset)=>{
+    const block=(node instanceof Element?node:node?.parentElement)?.closest("[data-rich-text]");
+    if(!block||!a.surface.contains(block))return null;
+    const range=document.createRange();
+    range.setStart(block,0);range.setEnd(node,offset);
+    return {block:block.dataset.richText,offset:String(range.toString().length)};
+   };
+   const model=endpoint=>endpoint?{block:endpoint.block,offset:endpoint.offset}:null;
+   return {editorFocused:document.activeElement===a.surface,nativeKind:native?.kind,nativeAnchor:model(native?.anchor),
+    nativeFocus:model(native?.focus),domCollapsed:dom?.isCollapsed,domAnchor:point(dom?.anchorNode,dom?.anchorOffset),
+    domFocus:point(dom?.focusNode,dom?.focusOffset)};
+  });
+  async function at(block,offset){
+   const point={block,offset:String(offset)};
+   await expect.poll(position).toEqual({editorFocused:true,nativeKind:"text",nativeAnchor:point,nativeFocus:point,
+    domCollapsed:true,domAnchor:point,domFocus:point});
+  }
+  const expectedArrows=[];
+  async function press(key,block,offset,routed=false){
+   await page.keyboard.press(key);
+   await at(block,offset);
+   expectedArrows.push({key,trusted:true,routed});
+  }
+  async function place(block,offset){
+   await select(page,caret(block,offset));
+   await at(block,offset);
+  }
+
+  await place("caption-after",0);
+  await press(backward,"table-caption",5,true);
+  await press(forward,"caption-after",0,true);
+  await place("bottom-b-text",3);
+  await press(forward,"table-caption",0,true);
+  await press(backward,"bottom-b-text",3,true);
+
+  await place("table-caption",2);
+  await press(forward,"table-caption",3);
+  await press(backward,"table-caption",2);
+  await press("ArrowDown","caption-after",0);
+  await press("ArrowUp","table-caption",5);
+  await place("bottom-a-text",1);
+  await press("ArrowDown","table-caption",0);
+  await press("ArrowUp","bottom-a-text",3);
+
+  expect(await page.evaluate(()=>window.codeExit.captionArrows)).toEqual(expectedArrows);
+  expect(await state()).toEqual(saved);
+  const wasmUrl=new URL((await wasm).url());
+  // Read the same static resource from the fixture server; engines may evict large response bodies.
+  const response=await page.request.get(wasmUrl.href);
+  expect(response.ok()).toBe(true);
+  const wasmSha256=createHash("sha256").update(await response.body()).digest("hex");
+  await response.dispose();
+  await info.attach("installed-caption-arrow-navigation",{
+   body:JSON.stringify({mode,direction,browser:browser.version(),wasmPath:wasmUrl.pathname,wasmSha256,arrows:expectedArrows}),
+   contentType:"application/json",
+  });
+ });
+}
 
 for(const mode of ["local","shared"]){
  test(`${mode} native logical controls retain readonly Redo ranges domains and hidden-table boundaries`,async({page})=>{
