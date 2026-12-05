@@ -1,0 +1,67 @@
+{
+  "name": "Storage filesystem rehearsal (manual)",
+  "run-name": "Storage filesystem rehearsal / ${{ github.sha }}",
+  "on": {
+    "workflow_dispatch": {}
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "jobs": {
+    "rehearse": {
+      "if": "${{ github.event_name == 'workflow_dispatch' }}",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 35,
+      "defaults": {
+        "run": {
+          "shell": "bash"
+        }
+      },
+      "steps": [
+        {
+          "name": "Check out the selected source",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0",
+            "package-manager-cache": false
+          }
+        },
+        {
+          "name": "Prepare the locked native relay dependencies",
+          "run": "rustup toolchain install 1.98.0 --profile minimal\ncargo +1.98.0 fetch --locked --manifest-path experiments/relay/Cargo.toml"
+        },
+        {
+          "name": "Run the joined restore on separate runner devices",
+          "id": "fixture",
+          "env": {
+            "CARGO_NET_OFFLINE": "true",
+            "CARGO_TERM_COLOR": "never"
+          },
+          "run": "node scripts/check-hosted-storage-filesystems.mjs"
+        },
+        {
+          "name": "Retain the joined restore manifest, receipt and test output",
+          "if": "${{ always() && (steps.fixture.outcome == 'success' || steps.fixture.outcome == 'failure') }}",
+          "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with": {
+            "name": "storage-filesystem-rehearsal-${{ github.sha }}-${{ github.run_attempt }}",
+            "path": "target/storage-filesystem-rehearsal/result.json\ntarget/storage-filesystem-rehearsal/receipt.json\ntarget/storage-filesystem-rehearsal/fixture.log",
+            "if-no-files-found": "error",
+            "retention-days": 14,
+            "include-hidden-files": false,
+            "overwrite": false,
+            "archive": true
+          }
+        }
+      ]
+    }
+  }
+}
