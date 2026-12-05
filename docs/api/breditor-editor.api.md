@@ -14913,6 +14913,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     exitCodeBlock(paragraph: string, revision?: string): boolean;
     restrictedEditingPolicy(): RichRestrictedPolicy | null;
     setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
+    supportsRestrictedRegionNavigation(): boolean;
+    navigateRestrictedRegion(forward: boolean, revision?: string): boolean;
     setReadOnly(value: boolean, revision?: string): boolean;
     patchInlineFormatProperties(request: {
         format: FormatLiteral;
@@ -15825,6 +15827,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     set_read_only?(observation: unknown, value: boolean): boolean;
     restricted_editing_version?(): string;
     set_restricted_editing?(observation: unknown, policyJson: string): boolean;
+    navigate_restricted_region?(observation: unknown, forward: boolean): boolean;
     initial_read_only_version?(): string;
     initialize_read_only?(value: boolean): void;
     recovery_origin_version?(): string;

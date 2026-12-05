@@ -3,7 +3,7 @@ use super::{
     RichReplica, SharedObservation,
     selection::{Selection, TextPoint},
 };
-use crate::{Error, anchor::Affinity};
+use crate::Error;
 use breditor_core::rich_content::{FlowMove, FlowNavigationOutcome, RichSelectionKind};
 
 impl RichReplica {
@@ -35,20 +35,10 @@ impl RichReplica {
                 return Err(Error::Contract("flow navigation cannot synthesize document scope"));
             }
             RichSelectionKind::Node(id) => Selection::Node { block: id.as_str().into() },
-            RichSelectionKind::TextRange { anchor, focus } => {
-                let point =
-                    |p: &breditor_core::rich_content::RichTextPoint| -> Result<TextPoint, Error> {
-                        Ok(TextPoint {
-                            block: p.block().as_str().into(),
-                            offset: u32::try_from(p.offset().get()).map_err(|_| Error::Offset)?,
-                            affinity: match p.affinity() {
-                                breditor_core::position::Affinity::Before => Affinity::Before,
-                                breditor_core::position::Affinity::After => Affinity::After,
-                            },
-                        })
-                    };
-                Selection::TextRange { anchor: point(anchor)?, focus: point(focus)? }
-            }
+            RichSelectionKind::TextRange { anchor, focus } => Selection::TextRange {
+                anchor: TextPoint::from_core(anchor)?,
+                focus: TextPoint::from_core(focus)?,
+            },
             RichSelectionKind::Grid { .. } => {
                 return Err(Error::Contract("shared flow destination"));
             }

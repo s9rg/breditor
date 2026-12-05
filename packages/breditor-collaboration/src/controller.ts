@@ -388,8 +388,17 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
   return;
  }const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
-  if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
+  if(event.key==="Tab"&&!mod&&!event.altKey&&this.#model.view.restricted){
+   const {core}=this.#options;
+   if(!widget&&!this.#busy&&this.#model.view.readOnly!==true&&core.supportsRestrictedRegionNavigation()){
+    this.#attempt(()=>{this.#sync();this.#perform(c=>{
+     if(c.core.navigateRestrictedRegion(!event.shiftKey,c.revision))event.preventDefault();
+    },false);});
+   }
+   return;
+  }
+  if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;
