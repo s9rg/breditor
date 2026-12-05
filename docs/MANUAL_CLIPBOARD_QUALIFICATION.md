@@ -4,6 +4,36 @@ This opt-in fixture addresses the gap between controlled `ClipboardEvent` tests
 and a person's native browser Copy/Cut/Paste workflow. It is test tooling, not
 a shipped editor feature or a declaration of Safari/iOS support.
 
+## Repeat the integrated Safari qualification
+
+On macOS, run the installed fixture with the previously built production
+consumer receipt for candidate `f715175`:
+
+```sh
+node scripts/qualify-native-safari.mjs /path/to/editor-installed-consumer.json
+```
+
+The receipt points to the four SDK archives and the isolated consumer with
+its built `dist` directory. The runner checks the archive bytes against
+the integrated evidence and rejects a changed production bundle or local
+Wasm. It serves three separate clipboard trials and a two-tab autosave
+trial on four temporary loopback origins. [Candidate archive and bundle pins](qualification/2026-12-04-integrated-performance-workloads.json)
+
+Open each printed address in desktop Safari. The clipboard pages guide
+native Copy, Paste and Cut on seeded text, verify the cut contents, and
+check exact checkpoint reload and Undo and Redo. These commands replace
+the system clipboard. Use a standard Safari window for the autosave
+trial. Type the requested character, open the competing tab, verify writer
+exclusion, and close the writer tab. Follow the remaining instructions for
+exact recovery, Undo and Redo, and a second reload.
+
+A fresh directory under `target/native-safari-qualification` retains each
+accepted trial and a combined `report.json` after all four pass. The report
+records the exact bundle and archive identities, the macOS and reported
+Safari versions, and the fixture code hashes. A rerun uses fresh origins
+and a fresh report directory. These observations apply to the measured
+installed editor workflows. [December 4 native Safari evidence](qualification/2026-12-04-integrated-native-safari.json)
+
 ## Start a disposable run
 
 ```sh

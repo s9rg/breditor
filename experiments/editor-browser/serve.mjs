@@ -14,10 +14,10 @@ const mime={
 };
 const strictPages=new Set(["/crash-recovery.html","/shared-crash-profiles.html"]);
 
-export function createEditorBrowserServer(consumer){
+export function readEditorBrowserResources(consumer){
  const resources=new Map();
  function walk(directory,prefix=""){
-  for(const entry of readdirSync(directory,{withFileTypes:true})){
+  for(const entry of readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
    const file=resolve(directory,entry.name),path=`${prefix}/${entry.name}`;
    if(entry.isDirectory())walk(file,path);
    else if(entry.isFile()){
@@ -27,10 +27,14 @@ export function createEditorBrowserServer(consumer){
   }
  }
  walk(resolve(consumer,"dist"));
- resources.set("/",resources.get("/index.html"));
+ return resources;
+}
+
+export function createEditorBrowserServer(consumer,{resources=readEditorBrowserResources(consumer),handle}={}){
  return createServer((request,response)=>{
+  if(handle?.(request,response))return;
   const path=request.url?.split("?")[0];
-  const resource=request.method==="GET"?resources.get(path):undefined;
+  const resource=request.method==="GET"?resources.get(path==="/"?"/index.html":path):undefined;
   if(!resource){
    response.writeHead(404);
    response.end("Not found");
