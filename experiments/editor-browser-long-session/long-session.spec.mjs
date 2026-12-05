@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {writeFileSync} from "node:fs";
 import {cpus,release,totalmem,version} from "node:os";
 import {performance} from "node:perf_hooks";
+import {openRendererRss} from "./renderer-rss.mjs";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
 
 const format="breditor/installed-long-session-memory";
@@ -90,6 +91,7 @@ test("measure installed local editor memory during a long scripted session",asyn
   return selectedPrefixBytes?new TextEncoder().encode(initialDocumentJson).byteLength:initialDocumentJson.length;
  },{paragraphCount,initialText,selectedPrefixBytes:largeParagraph?.selectedPrefixBytes});
 
+ const rendererRss=process.env.BREDITOR_LONG_SESSION_RENDERER_RSS==="1"?await openRendererRss(browser,cdp,page):null;
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
  const samples=[],probedCycles=[];
@@ -157,6 +159,7 @@ test("measure installed local editor memory during a long scripted session",asyn
  async function sample(){
   await cdp.send("HeapProfiler.collectGarbage");
   const heap=await cdp.send("Runtime.getHeapUsage");
+  const rss=rendererRss&&await rendererRss.read();
   const dom=await cdp.send("Memory.getDOMCounters");
   const {metrics}=await cdp.send("Performance.getMetrics");
   const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
@@ -190,6 +193,7 @@ test("measure installed local editor memory during a long scripted session",asyn
   samples.push({elapsedSeconds:(sampledAt-started)/1000,wallElapsedSeconds:(wallSampledAt-wallStarted)/1000,
    usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
    backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,
+   ...(rss?{rendererRss:rss}:{}),
    domNodes:dom.nodes,documents:dom.documents,jsEventListeners:listeners,...view,...counts});
  }
 
@@ -257,6 +261,8 @@ test("measure installed local editor memory during a long scripted session",asyn
  const closedHeap=await cdp.send("Runtime.getHeapUsage"),closedDom=await cdp.send("Memory.getDOMCounters");
  const afterClose={usedHeapBytes:closedHeap.usedSize,backingStorageBytes:closedHeap.backingStorageSize,
   domNodes:closedDom.nodes,documents:closedDom.documents,wasmMemoryBytes:counters.wasmMemoryBytes,errors:counters.errors};
+ if(rendererRss)afterClose.rendererRss=await rendererRss.read();
+ const rssBinding=rendererRss&&await rendererRss.finish([...samples,afterClose]);
 
  expect(samples.every(entry=>entry.errors===0)).toBe(true);
  expect(counts.cycles).toBeGreaterThan(0);
@@ -268,6 +274,7 @@ test("measure installed local editor memory during a long scripted session",asyn
    ...(largeParagraph?{profile:workload.name,largeParagraph}:{})},
   wasmSha256,served:await Promise.all(observed),counts,samples,afterClose,
   verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
+  ...(rssBinding?{rendererRss:rssBinding}:{}),
   ...(timing?{foregroundOperations:timing}:{})};
  const body=JSON.stringify(report);
  const measurement=info.outputPath("measurement.json");

@@ -9,6 +9,7 @@ import {inspectCadence,parseArguments,prepareReportDestination,publishVerifiedRe
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
  assert.equal(options.minutes,30);assert.equal(options.sampleSeconds,60);
+ assert.equal(options.rendererRss,false);
  assert.equal(options.workload,"standard");assert.equal(options.paragraphBytes,undefined);
  assert.ok(options.out.endsWith("docs/qualification/2026-12-02-installed-chrome-long-session-memory.json"));
  assert.ok(options.receipt.endsWith("target/editor-installed-consumer.json"));
@@ -17,6 +18,15 @@ test("arguments default to a dated record and reject malformed options",()=>{
  assert.throws(()=>parseArguments(["--bogus"]),/Unexpected argument/);
  assert.throws(()=>parseArguments(["--out","--minutes","2"]),/--out needs a path/);
  assert.throws(()=>parseArguments(["a.json","b.json"]),/Unexpected argument/);
+});
+
+test("renderer RSS is opt-in without changing standard workload defaults",()=>{
+ const options=parseArguments(["--renderer-rss","--workload","large-paragraph"],"2026-12-05");
+ assert.equal(options.rendererRss,true);
+ assert.equal(options.minutes,30);
+ assert.equal(options.sampleSeconds,60);
+ assert.ok(options.out.endsWith("2026-12-05-installed-chrome-long-session-memory-large-paragraph-renderer-rss.json"));
+ assert.throws(()=>parseArguments(["--renderer-rss","--renderer-rss"]),/Only one --renderer-rss/);
 });
 
 test("large paragraph is opt-in and all allowed leaf sizes leave room for the paste",()=>{
