@@ -1,0 +1,181 @@
+{
+  "format": "breditor/v1-linux-worker-confinement",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": {
+    "builtInWorkers": [
+      "document create admission",
+      "document command injection admission",
+      "raster decode and admission"
+    ],
+    "configuredLinuxArchitectures": [
+      "x86-64",
+      "little-endian AArch64"
+    ],
+    "localConfinement": "Process limits and filesystem, descriptor and network denials were exercised in the Linux AArch64 container.",
+    "hostedStaging": "The exact integrated candidate passed the normal two-tenant HTTPS and WebSocket staging profile on Linux x86-64, including supervised raster work and cold restart.",
+    "parentAdmission": "The relay parent still routes requests and performs the admitted create and injection work in process. Custom worker executables require host-supplied confinement.",
+    "remaining": [
+      "Public deployment, broader abuse controls and production relay host confinement.",
+      "Confinement for other platforms and the macOS address-space cap.",
+      "Isolation for journal replay, WebSocket edit admission, version restore and other native decoding outside these worker paths."
+    ]
+  },
+  "sourceComparison": {
+    "localConfinementRevision": "0489a7e0096482b2a2af0bab3444afd77a51af8d",
+    "integratedStagingRevision": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "matchingWorkerSourceAndBuildObjects": {
+      "experiments/relay": "7b8deba3bcd552aab727e43693aa26d5b5ae211e",
+      "crates/breditor-collaboration": "97d7a9af302f649150d593cb50ffcfcea9307f52",
+      "Cargo.toml": "b0d575add9429bc41d0b42f0eec60d811b31e683",
+      "Cargo.lock": "a7fee89984a9c9734b3e1e0032353a71530f2974",
+      "rust-toolchain.toml": "d0566622a1c2e982d2848bf46933fdcfbe695e4b",
+      "scripts/check-relay-tenant-staging.mjs": "60e091ad317c7b1a40eec5af21a0c0d25e1f58a0"
+    },
+    "otherChangedTrackedPaths": [
+      "crates/breditor-core/src/document/text.rs",
+      "experiments/editor-browser/local-typing-history.spec.mjs",
+      "packages/breditor-experimental-rich-content/src/plain_text_render.ts",
+      "packages/breditor-experimental-rich-content/src/render.ts"
+    ]
+  },
+  "localConfinement": {
+    "source": {
+      "commit": "0489a7e0096482b2a2af0bab3444afd77a51af8d",
+      "dirty": false,
+      "sha256": "ecc2698896bb28fa8c4b6608dc1a147ddbfdc1b63f25973338468b97c1fae1ba",
+      "files": 10272,
+      "bytes": 90961433
+    },
+    "container": {
+      "image": "rust@sha256:1469a27c125cb5a3aebfa4f4e4665d935b02fb72cc093b2c974b3d740e43f157",
+      "kernel": "Linux 7.0.14-linuxkit aarch64",
+      "externalNetwork": false,
+      "readOnlySource": true
+    },
+    "architecture": "aarch64",
+    "localReceiptSha256": "e46465cb24557ac5ba00ea3a989f8b558ceaa4e6b7bbaed10d648f1fa39bc231",
+    "retainedEarlierSummarySha256": "12d971cd07ff1d28a0ced2567157d1193ef050879a785c4c152b7e5d72d9bd19",
+    "executableSha256": "a7e2acf07f581ff4258d6b96b8f384710f2b419af5de17214e27d710cbde9326",
+    "testLogSha256": "6ceccdbdeaf1a7a90582d005705ecba421dc2f92c4e8e833ef9a283e25ecbefb",
+    "passingTests": [
+      "worker_limits::tests::decoder_caps_only_its_own_process_and_preserves_tighter_limits",
+      "isolated_decode_answers_exactly_like_in_process_decode_and_counts_outcomes",
+      "serve_documents_isolated_decode_reexecutes_the_relay_as_its_worker"
+    ],
+    "confinementChecks": [
+      "new file open denied",
+      "read of an inherited non-stdio descriptor denied",
+      "network socket creation denied"
+    ],
+    "protocolChecks": [
+      "document create",
+      "document command injection",
+      "raster admission",
+      "relay CLI re-execution"
+    ]
+  },
+  "hostedTenantStaging": {
+    "runId": 47455056303,
+    "attempt": 1,
+    "event": "workflow_dispatch",
+    "profile": "relay-tenant-staging",
+    "jobId": 145466291137,
+    "runnerLabel": "ubuntu-24.04",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "artifact": {
+      "id": 15904870848,
+      "name": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-relay-tenant-staging-1",
+      "digest": "sha256:0f7ec803cc95ee3f4873a9421447a7a4a197946eb932321f49574407a0d0bbca"
+    },
+    "manifestSha256": "a57489f0e9bb04c25e8177b3f6792594b5310ce60f32a745b084a9c0e148f0e2",
+    "verificationReceiptSha256": "5c555ce85b0331a5756b59f35536b7761976627fabf09bee37b2481d3f6fcf78",
+    "stageLogSha256": "82f3951f54a9f946872cd321e820d797c9225cabbf3562a148e105f50d1ec8e1",
+    "stageReportSha256": "82d8825c91d71c5ad986e2ecced84980ec648c619310a20ca9eea745eb6b0f83",
+    "passingStagingCases": 33,
+    "relayEmbedderSha256": "5232a667dcd42453a1516b2a6f35adba3bb32eafa7e8592ad2bc170bb5ce220b",
+    "rasterWorkerSha256": "b1499de5431a724ef679feb222985cabe89af60d1a3894903788dc1d0225aef4",
+    "workerStatsTenantOrder": [
+      "tenantA",
+      "tenantB"
+    ],
+    "workerStats": {
+      "initial": [
+        {
+          "admitted": 1,
+          "failed": 0,
+          "rejected": 0,
+          "timed_out": 0
+        },
+        {
+          "admitted": 1,
+          "failed": 0,
+          "rejected": 0,
+          "timed_out": 0
+        }
+      ],
+      "afterRestart": [
+        {
+          "admitted": 1,
+          "failed": 0,
+          "rejected": 0,
+          "timed_out": 0
+        },
+        {
+          "admitted": 0,
+          "failed": 0,
+          "rejected": 0,
+          "timed_out": 0
+        }
+      ]
+    }
+  },
+  "hostedNativeDependencyInventory": {
+    "runId": 47455059089,
+    "attempt": 1,
+    "event": "workflow_dispatch",
+    "profile": "dependency-inventories",
+    "jobId": 145466301475,
+    "runnerLabel": "ubuntu-24.04",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "artifact": {
+      "id": 15903114884,
+      "name": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-dependency-inventories-1",
+      "digest": "sha256:98accfc79c394f76059648989fda0a87f8f7cd541c614fd8f94ffc3e5229cce9"
+    },
+    "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d",
+    "nativeInventorySha256": "c02571de9d4aa75a253d72b815f82bccbe2160f85e5723752c854ff809e637f7",
+    "seccompiler": {
+      "version": "0.5.0",
+      "license": "Apache-2.0 OR BSD-3-Clause",
+      "sourceManifestSha256": "e1235f8a3c3260083b11b1ae0c49c4bb61a0097011362aa517c3406fcd58adc9",
+      "notices": [
+        {
+          "path": "LICENSE-APACHE",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "LICENSE-BSD-3-Clause",
+          "bytes": 1501,
+          "sha256": "051a73a9b3811f17c6b6ba5659d0258cee303a47af0e79ec4b05e6566e021750"
+        }
+      ],
+      "lockedArchiveSha256": "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+    }
+  }
+}

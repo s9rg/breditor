@@ -777,6 +777,12 @@ written or mapped. A Linux worker that cannot install the filter exits before
 reading input and the relay records a worker failure. Embedders supplying a
 custom executable are responsible for its confinement.
 
+The [Linux worker confinement record](qualification/2026-12-04-linux-worker-confinement.json)
+ties the AArch64 container's worker tests to matching relay sources and the
+exact integrated candidate's authenticated x86-64 staging run. The
+confinement tests cover the built-in one-shot processes. Production deployment
+qualification remains open.
+
 Concurrency: every worker child of the server (create, inject and raster)
 must hold one of `limits.concurrentOperations` server-wide child slots, taken
 before it is spawned and released only after it is reaped; a request that
