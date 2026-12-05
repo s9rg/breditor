@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Smoke coverage for the non-React integration examples, served from their production
+// Smoke coverage for the integration examples, served from their production
 // builds. Each test checks mount, typing, live read-only policy and the lifecycle edge
 // that example exists to demonstrate, and that no error reached the host.
 
@@ -25,7 +25,7 @@ async function typeAtEnd(page: Page, text: string) {
   await page.keyboard.type(text);
 }
 
-test("vanilla example opens, edits, enforces read-only and reopens from its exact checkpoint", async ({ page }) => {
+test("vanilla example opens, edits, enforces read-only and reopens from its exact checkpoint", { tag: "@vanilla" }, async ({ page }) => {
   await page.goto("http://127.0.0.1:4211/");
   await expect(page.locator("#status")).toHaveText("Ready");
   await expect(intro(page)).toHaveText("Hello from the vanilla example.");
@@ -57,7 +57,7 @@ test("vanilla example opens, edits, enforces read-only and reopens from its exac
   expect(await page.evaluate(() => (window as unknown as DemoWindow).vanillaDemo.errors)).toEqual([]);
 });
 
-test("custom element keeps its owner across moves, survives detach/reattach and cancels a disconnected startup", async ({ page }) => {
+test("custom element keeps its owner across moves, survives detach/reattach and cancels a disconnected startup", { tag: "@web-component" }, async ({ page }) => {
   await page.goto("http://127.0.0.1:4212/");
   await expect(page.locator("#status")).toHaveText("ready");
   const element = page.locator("breditor-editor");
@@ -106,7 +106,7 @@ test("custom element keeps its owner across moves, survives detach/reattach and 
   expect(await page.evaluate(() => (window as unknown as DemoWindow).webComponentDemo.errors)).toEqual([]);
 });
 
-test("Vue example updates props live and disposes owners on unmount, key change and remount during startup", async ({ page }) => {
+test("Vue example updates props live and disposes owners on unmount, key change and remount during startup", { tag: "@vue" }, async ({ page }) => {
   await page.goto("http://127.0.0.1:4213/");
   await expect(page.locator("#status")).toHaveText("ready");
   await expect(intro(page)).toHaveText("Hello from Vue document 1.");
@@ -154,4 +154,113 @@ test("Vue example updates props live and disposes owners on unmount, key change 
   expect(result.live.slice(0, -1).every((value) => !value)).toBe(true);
   expect(result.live.at(-1)).toBe(true);
   expect(result.live.length).toBeGreaterThan(before);
+});
+
+test("React SDK example restores the exact checkpoint and future Redo after reload", { tag: "@react-sdk" }, async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("http://127.0.0.1:4214/");
+  const controls = page.locator(".session-controls");
+  const document = page.getByRole("textbox", { name: "Document", exact: true });
+  const body = document.locator('[data-rich-text="body"]');
+  const open = async () => {
+    await controls.getByRole("button", { name: "Open editor" }).click();
+    await expect(controls.getByRole("status")).toHaveText("Editor ready");
+  };
+  const save = async () => {
+    await controls.getByRole("button", { name: "Save checkpoint" }).click();
+    await expect(controls.getByRole("status")).toHaveText("Checkpoint saved");
+    return page.evaluate(() => sessionStorage.getItem("breditor-react-sdk-example"));
+  };
+  await open();
+  await body.click();
+  await page.keyboard.type("A React draft!");
+  await expect(body).toHaveText("A React draft!");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(body).toHaveText("A React draft");
+
+  const readOnly = controls.getByRole("checkbox", { name: "Read only" });
+  await readOnly.check();
+  await expect(document).toHaveAttribute("aria-readonly", "true");
+  await body.click();
+  await page.keyboard.press("X");
+  await expect(body).toHaveText("A React draft");
+  await readOnly.uncheck();
+  await expect(document).toHaveAttribute("aria-readonly", "false");
+  const checkpoint = await save();
+  expect(checkpoint).toBeTruthy();
+  await controls.getByRole("button", { name: "Close editor" }).click();
+  await expect(document).toHaveCount(0);
+
+  await page.reload();
+  await open();
+  await expect(body).toHaveText("A React draft");
+  expect(await save()).toBe(checkpoint);
+  await document.focus();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(body).toHaveText("A React draft!");
+  expect(errors).toEqual([]);
+});
+
+test("React SDK example keeps the saved checkpoint through session storage failures", { tag: "@react-sdk" }, async ({ page }) => {
+  const storageKey = "breditor-react-sdk-example";
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("http://127.0.0.1:4214/");
+  const controls = page.locator(".session-controls");
+  const open = controls.getByRole("button", { name: "Open editor", exact: true });
+  const save = controls.getByRole("button", { name: "Save checkpoint" });
+  const status = controls.getByRole("status");
+  const body = page.getByRole("textbox", { name: "Document", exact: true }).locator('[data-rich-text="body"]');
+  const savedCheckpoint = () => page.evaluate(key => sessionStorage.getItem(key), storageKey);
+
+  await open.click();
+  await expect(status).toHaveText("Editor ready");
+  await body.click();
+  await page.keyboard.type("Original draft");
+  await save.click();
+  await expect(status).toHaveText("Checkpoint saved");
+  const original = await savedCheckpoint();
+  expect(original).toBeTruthy();
+
+  await page.getByRole("button", { name: "Close editor" }).click();
+  await page.evaluate(key => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (name) {
+      if (this !== sessionStorage || name !== key) return read.call(this, name);
+      Storage.prototype.getItem = read;
+      throw new DOMException("Session storage is unavailable", "SecurityError");
+    };
+  }, storageKey);
+  await open.click();
+  await expect(status).toHaveText("The saved checkpoint could not be read");
+  await expect(body).toHaveCount(0);
+  await page.getByRole("button", { name: "Open a blank editor" }).click();
+  await expect(status).toHaveText("Editor ready");
+  await expect(body).toHaveText("");
+  expect(await savedCheckpoint()).toBe(original);
+
+  await body.click();
+  await page.keyboard.type("Replacement draft");
+  await page.evaluate(key => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (this !== sessionStorage || name !== key) return write.call(this, name, value);
+      Storage.prototype.setItem = write;
+      throw new DOMException("Session storage is full", "QuotaExceededError");
+    };
+  }, storageKey);
+  await save.click();
+  await expect(status).toHaveText("The checkpoint could not be saved");
+  await expect(body).toHaveText("Replacement draft");
+  expect(await savedCheckpoint()).toBe(original);
+
+  await save.click();
+  await expect(status).toHaveText("Checkpoint saved");
+  expect(await savedCheckpoint()).not.toBe(original);
+  await page.reload();
+  await open.click();
+  await expect(status).toHaveText("Editor ready");
+  await expect(body).toHaveText("Replacement draft");
+  expect(errors).toEqual([]);
 });

@@ -55,7 +55,7 @@ export function releaseChecks(environment = process.env) {
     check("csp-runtimes", node, ["scripts/ensure-csp-runtimes.mjs"]),
     check("csp-build", npm, ["run", "build:csp"]),
     check("csp-matrix", node, [join(repository, "node_modules/@playwright/test/cli.js"), "test", "-c", "playwright.csp.config.ts"]),
-    // Framework integration examples (examples/vanilla, examples/web-component, examples/vue):
+    // Framework integration examples for vanilla, Custom Elements, Vue and the React SDK:
     // build them against the packaged runtime (after csp-build has built the collaboration
     // package the editor build imports), type-check them and run their Playwright smoke spec
     // in all three engines. Playwright fails a run that finds no tests.

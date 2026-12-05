@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Serves the prebuilt vanilla, Custom Element and Vue examples. Build them first with
+// Serves the prebuilt vanilla, Custom Element, Vue and React SDK examples. Build them first with
 // `npm run build:examples:frameworks` (the `test:examples:frameworks` script does both).
 // BREDITOR_FRAMEWORK_EXAMPLES_ROOT points at copies built from installed archives instead
 // (set by `npm run test:examples:frameworks:installed`).
@@ -9,6 +9,7 @@ const examples = [
   { name: "vanilla", port: 4211 },
   { name: "web-component", port: 4212 },
   { name: "vue", port: 4213 },
+  { name: "react-sdk", port: 4214 },
 ] as const;
 
 export default defineConfig({

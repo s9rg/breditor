@@ -1,0 +1,181 @@
+{
+  "format": "breditor/hosted-installed-framework-examples",
+  "formatVersion": 1,
+  "pullRequest": 491,
+  "source": {
+    "commit": "4d5cb82a78896463f04fd1231fc2aa1107b401c5",
+    "dirty": false,
+    "sha256": "2464c6a4d43377f7a6cd402292b036d82b4c265b3bb8b169fddb7e4683c71bdb",
+    "files": 10277,
+    "bytes": 90960684
+  },
+  "hosted": {
+    "profile": "installed-feature-browser",
+    "event": "workflow_dispatch",
+    "runId": "47263343877",
+    "runAttempt": "1",
+    "artifact": {
+      "id": 15809679379,
+      "name": "candidate-4d5cb82a78896463f04fd1231fc2aa1107b401c5-installed-feature-browser-1",
+      "digest": "sha256:c90c993ca401ed639805828b8ef443b15a37ad6e2bea363a69af1524bd550eeb"
+    }
+  },
+  "reportSha256": "4bb59ce030f8649dad044cccfffe1a4a0e696f75ead4be0fdfbc23c09531716c",
+  "selectedStages": 18,
+  "browser": {
+    "count": 12,
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ]
+  },
+  "builds": {
+    "vanilla": {
+      "sdkModules": 102,
+      "modules": 106
+    },
+    "web-component": {
+      "sdkModules": 102,
+      "modules": 107
+    },
+    "vue": {
+      "sdkModules": 102,
+      "modules": 112
+    },
+    "react-sdk": {
+      "sdkModules": 103,
+      "modules": 117
+    }
+  },
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "bd9943da6b72d0e17db216e90861c60c78f89034e9d4d73a5b037c330976c3b1"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "fixtureLockFollowup": {
+    "source": {
+      "commit": "e34de8eb39590b5321325ea6d69db999f897c82c",
+      "dirty": false,
+      "sha256": "a7f37b9f00bdf4af001d32dbac47b0f0b96ea26a7533653f72fdccfe65d2aa8f",
+      "files": 10277,
+      "bytes": 90967939
+    },
+    "localProducer": "Reused the retained candidate SDK build. All four isolated framework copies were installed, type-checked and built again.",
+    "browser": {
+      "count": 12,
+      "projects": [
+        "chromium",
+        "firefox",
+        "webkit"
+      ]
+    },
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "3a23eed8c6b569e3ac1a6e8b20681e42f7477821db2c0068c6c72da8e59022d0"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "producerLockSha256": "7fb59214803080939680586c6744a91a46f1f82df3e3cecd731aec683793b417",
+    "hostedRun": 47270055105,
+    "observations": [
+      {
+        "example": "vanilla",
+        "previousOutOfLockRegistryArtifacts": 28,
+        "installedRegistryArtifacts": 66
+      },
+      {
+        "example": "web-component",
+        "previousOutOfLockRegistryArtifacts": 28,
+        "installedRegistryArtifacts": 66
+      },
+      {
+        "example": "vue",
+        "previousOutOfLockRegistryArtifacts": 33,
+        "installedRegistryArtifacts": 86
+      },
+      {
+        "example": "react-sdk",
+        "previousOutOfLockRegistryArtifacts": 29,
+        "installedRegistryArtifacts": 71
+      }
+    ],
+    "localReportSha256": "0f1298fd9c503d6f753ecaa4a21fb8ed2e5e64b3791d39be0d851df8e0f1e6f0",
+    "hosted": {
+      "profile": "installed-feature-browser",
+      "event": "workflow_dispatch",
+      "runId": "47270055105",
+      "runAttempt": "1",
+      "artifact": {
+        "id": 15813492041,
+        "name": "candidate-e34de8eb39590b5321325ea6d69db999f897c82c-installed-feature-browser-1",
+        "digest": "sha256:412d4f435114fdce6c264342dc52a0f56e1d3c3c93711631729c7e7c18408bc2"
+      },
+      "passedStages": 18,
+      "frameworkReportSha256": "8cf7add14c302429e53701b392df0a237a81b183a10b7fd2ec2c0f06a283b75a",
+      "searchReportSha256": "498dc4f38a1790b6f99f467d28e911f87d9b2af5745c0641818c7dc6ddf49d50",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "bd9943da6b72d0e17db216e90861c60c78f89034e9d4d73a5b037c330976c3b1"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+        }
+      ],
+      "builds": {
+        "vanilla": {
+          "sdkModules": 102,
+          "modules": 106,
+          "registryArtifacts": 66
+        },
+        "web-component": {
+          "sdkModules": 102,
+          "modules": 107,
+          "registryArtifacts": 66
+        },
+        "vue": {
+          "sdkModules": 102,
+          "modules": 112,
+          "registryArtifacts": 86
+        },
+        "react-sdk": {
+          "sdkModules": 103,
+          "modules": 117,
+          "registryArtifacts": 71
+        }
+      }
+    }
+  }
+}
