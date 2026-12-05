@@ -201,7 +201,10 @@ first.
   with both checkpoint envelopes below the 16 MiB restore budget; post-paste
   admission through `pasteFlowClipboard` and `pasteFlowAtText` at and one past;
   and the clipboard byte budget through `pasteDocumentClipboard`;
-- tables: rows and columns one past at load, restore and paste, plus row insert;
+- tables: rows and columns one past at load, restore and paste, plus row insert.
+  A two-cell table accepts the 256th merge record and the 256th retraction.
+  One more merge is refused at edit and load, with exact checkpoint and
+  Undo/Redo through restore;
 - images: insert and paste at and past 1,024, including a saved 1,025-image
   document that loads, restores and edits;
 - non-limit failures keep their codes, including a malformed document with
@@ -219,8 +222,8 @@ node node_modules/@playwright/test/cli.js test \
   -c experiments/editor-browser-raster-boundary/playwright.config.mjs
 ```
 
-Limit tests still need cases for depth, node count, children, formats,
-properties and merge records, plus the `insertTable`, `insertTableColumn`,
-`insertBlocks`, `replaceBlocks`, `mergeTableCells`, grid, inline and general
-paste commands. A checkpoint history entry whose node exceeds a document limit
-also reports `document_limit` at restore and still needs a test.
+Limit tests still need cases for depth, node count, children, formats, and
+properties, plus the `insertTable`, `insertTableColumn`, `insertBlocks`,
+`replaceBlocks`, grid, inline and general paste commands. A checkpoint history
+entry whose node exceeds a document limit also reports `document_limit` at
+restore and still needs a test.
