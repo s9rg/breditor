@@ -144,13 +144,13 @@ fn verify_joined_restore(
     )?;
     let reserved = attempt.progress(&archive)?;
     assert!(!reserved.log_published && reserved.assets.is_none() && !reserved.completion_record);
-    let published = if let Some(rasters) = rasters {
-        Some(publication::PublishedLog::interrupt(
+    let interrupted = if let Some(rasters) = rasters {
+        Some(publication::InterruptedRestore::interrupt(
             attempt,
             &archive,
             &expected.assets,
             &rasters,
-            &directory.0.join("source.log"),
+            &directory.0,
         )?)
     } else {
         drop(attempt);
@@ -163,15 +163,15 @@ fn verify_joined_restore(
         RoomRecoveryPolicy::HostReacquired,
     )?;
     let progress = resumed.progress(&archive)?;
-    if let Some(published) = &published {
-        published.check_inactive(&destination, progress)?;
+    if let Some(interrupted) = &interrupted {
+        interrupted.check_inactive(&destination, progress)?;
     } else {
         assert_eq!(progress, reserved);
     }
     let restored = resumed.finish(&archive)?;
     assert!(restored.root().join(".ready.json").is_file());
-    if let Some(published) = &published {
-        published.check_retained_log(restored.root())?;
+    if let Some(interrupted) = &interrupted {
+        interrupted.check_completed(restored.root())?;
     }
     let (mut room, assets) = restored.into_parts();
     assert_eq!(room.catchup("owner")?, accepted_frame);
@@ -235,7 +235,11 @@ fn verify_joined_restore(
         "A completed backup cut never overwrites subsequent service edits"
     );
     if let Some(files) = files {
-        files.print_receipt(&destination, &expected, &published.ok_or("published log proof")?)?;
+        files.print_receipt(
+            &destination,
+            &expected,
+            &interrupted.ok_or("raster interruption proof")?,
+        )?;
     }
     Ok(())
 }

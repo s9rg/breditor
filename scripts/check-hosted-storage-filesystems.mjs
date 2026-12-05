@@ -93,7 +93,7 @@ async function rehearse() {
   const log = await runStage("fixture", binary, fixtureArgs, {
     BREDITOR_REHEARSAL_DATA_PARENT: data, BREDITOR_REHEARSAL_BACKUP_PARENT: backup,
   }, 2 * 60_000, 16 * 1024);
-  const receipt = parseNativeReceipt(log, devices, { requirePublishedLog: true });
+  const receipt = parseNativeReceipt(log, devices, { requireRasterPrefix: true });
   assert.deepEqual(nativeExecutableEvidence(root, executable.path), executable, "The selected test executable changed");
   assert.deepEqual(sourceEvidence(root), source, "The selected source changed during the rehearsal");
   for (const parent of scratch) assert.deepEqual(readdirSync(parent), [], "Fixture did not clean up its scratch child");
