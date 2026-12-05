@@ -394,8 +394,9 @@ facts (paragraph/heading, level, label) are never memoized, a failed read keeps
 the previous memo, and the result always equals the uncached
 `inspect_rich_writing_tools` read. DOM hosts also keep one read per publication,
 so a panel, a contents list and a status display share it instead of reading
-again. Nothing walks the editable DOM. This is not a measured typing-latency
-promise. `probe-writing-tools.mjs` checks actual paired Wasm, SDK and DOM fixtures;
+again. The count reads the admitted Rust document.
+
+`probe-writing-tools.mjs` checks actual paired Wasm, SDK and DOM fixtures;
 its optional two pinned earlier references additionally check exact restoration
 and future history. The default current-only mode does not claim that earlier
 reader proof. `probe-writing-tools-root-sdk.mjs` covers managed persistence and
@@ -410,3 +411,35 @@ Zero words or text domains does not prove that an atom-only document is empty.
 Performance and native-platform qualification stay
 separate V1 requirements; the historical intermittent WebKit fault is not repaired
 by writing reads.
+
+
+### Installed typing and Undo at the count limit
+
+The local comparison used the exact installed `9439d340` SDK and 1,024
+wrapped ASCII paragraphs of 4,096 bytes each. Trusted typing replaced one
+inter-word space with a letter, keeping the document at the writing reader's
+4 MiB text limit. The mounted panel displayed 706,659 words before typing,
+706,658 after typing and 706,659 after Undo. Every trial compared the exact
+native document, selection and Undo/Redo depths. The mounted panel also had
+to display counts for the current native revision after each measured edit.
+
+On the Apple M1 Pro with macOS 26.6.2 and headless Playwright Chromium
+151.0.7922.34, eight measured samples per condition gave these median times
+from the trusted input event to the expected editable DOM mutation.
+Typing took 22.60 ms with the panel off and 22.40 ms with it on. Undo took
+22.45 ms off and 22.65 ms on. With the panel mounted, the panel settled at
+147.25 ms for typing and 147.90 ms for Undo, including its default 120 ms
+debounce. This one-host comparison covers the vanilla statistics panel and
+carries zero hosted qualification stage credit. It establishes no latency
+budget.
+[Installed writing-panel measurements](qualification/2026-12-05-installed-writing-panel-typing.json)
+
+To repeat, use the exact installed package receipt beside its four archives
+and the matching installed consumer's `parse5` directory.
+
+```sh
+mkdir -p target
+node experiments/editor-browser-writing-panel/record.mjs \
+  "$EXACT_PACKAGE_RECEIPT" "$INSTALLED_CONSUMER/node_modules/parse5" \
+  target/installed-writing-panel-typing.json
+```
