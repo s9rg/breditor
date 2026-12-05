@@ -237,9 +237,11 @@ async function measurePresence(sdk,relayExecutable,scratch){
    cleanup:{departed:leaving.index,receivers:departureAt.length,
     departureMs:Math.max(...departureAt)-departureStarted,drainMs:drainedAt-drainStarted,remotePeers:0,remoteFrameBytes:0}};
  }finally{
-  for(const peer of peers.reverse())closePeer(peer);
-  try{await relay?.dispose();}
-  finally{globalThis.WebSocket=Socket;profile.free();}
+  try{for(const peer of peers.reverse())closePeer(peer);}
+  finally{
+   try{await relay?.dispose();}
+   finally{globalThis.WebSocket=Socket;profile.free();}
+  }
  }
 }
 

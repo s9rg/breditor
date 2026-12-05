@@ -482,5 +482,13 @@
       "remoteFrameBytes": 0
     }
   },
-  "scope": "One room and one fixed 64-peer presence workload. Records editor selection, relay delivery and cleanup without a product or performance budget."
+  "scope": "One room and one fixed 64-peer presence workload. Records editor selection, relay delivery and cleanup without a product or performance budget.",
+  "relayBuild": {
+    "receiptSha256": "660228e405cadcc9544b345f3183b8f21b61d60a9b6fbcabb3091acef2e2923f",
+    "target": "aarch64-apple-darwin",
+    "profile": "release",
+    "features": [
+      "server"
+    ]
+  }
 }
