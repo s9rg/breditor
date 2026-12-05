@@ -1,0 +1,104 @@
+{
+  "format": "breditor/hosted-relay-tenant-staging-architectures",
+  "formatVersion": 1,
+  "verifiedAt": "2026-12-05T16:44:31Z",
+  "source": {
+    "commit": "908cabc659549add305e20ff116f84ec34c3595b",
+    "dirty": false,
+    "sha256": "5c18c26b5fe7d9a79765edc80fa4f17378e92d592f54b762934b0b5096fc4979",
+    "files": 10345,
+    "bytes": 91672458
+  },
+  "profile": "relay-tenant-staging",
+  "scope": "Disposable test-CA staging on GitHub-hosted Linux. The observations cover HTTPS and WebSocket tenant routing, credential and raster isolation, transfer limits, and cold restart in the fixture.",
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "a2ce9a465b3a67be0ada6bd8dd835996bbd7c4e49ed445bfea13b48805011c7d",
+    "event": "workflow_dispatch"
+  },
+  "previousQualification": {
+    "path": "2026-12-05-hosted-908c-focused-qualification.json",
+    "sha256": "e4abf44d94af5bfe35574921658ea28979df9730c6a20357311d07b9c820bf89"
+  },
+  "runs": {
+    "x64": {
+      "runId": "47518432669",
+      "runAttempt": 1,
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "runner": {
+        "label": "ubuntu-24.04",
+        "jobId": 145669109396,
+        "jobsMetadataSha256": "f1988ad593c1980f62cbf7b55456022ee1730360eac7a65546271f8a0862beea"
+      },
+      "artifact": {
+        "id": 15932187271,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-relay-tenant-staging-1",
+        "digest": "sha256:ad932156e9884161d5e7b02ec6cf694f55f3bdacb163873b73647820219365b4"
+      },
+      "manifestSha256": "938378bd46560c7369a3f81281ced5172bc07532824de7a2d7e3dff2a579a36c",
+      "runnerContextSha256": "3d2e42a85d0001f7d441e1f9f5d87796e6fadb7aa6133da2e2b788cb86c5764a",
+      "individualVerifierSha256": "df786db215fc10732f424a6c80451222210c050d93cce972bc881002a1b5cc0a",
+      "stagingReport": {
+        "path": "target/relay-tenant-staging.json",
+        "bytes": 6226,
+        "sha256": "35dd4234a0a493c09d2da955afa23bf6f9463d2e1ff66a9e3f473d5fcdb9c685"
+      },
+      "nativeHostSha256": "5232a667dcd42453a1516b2a6f35adba3bb32eafa7e8592ad2bc170bb5ce220b",
+      "rasterWorkerSha256": "b1499de5431a724ef679feb222985cabe89af60d1a3894903788dc1d0225aef4",
+      "checksRecorded": 33
+    },
+    "arm64": {
+      "runId": "47543047669",
+      "runAttempt": 1,
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "arm64"
+      },
+      "runner": {
+        "label": "ubuntu-24.04-arm",
+        "jobId": 145745402121,
+        "jobsMetadataSha256": "37f6aff39a2e1cc76379b4464b62203f6af196008da5ed5846e5ebe105e6eb96"
+      },
+      "artifact": {
+        "id": 15942985140,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-relay-tenant-staging-1",
+        "digest": "sha256:798621539b1a8ca994898cd7ab438a244702f53207c29944518a9868e1f25855"
+      },
+      "manifestSha256": "9ad8c1584f8fd1bf5d72512a9af6095bae8989ba69a4494ff7cb1abd037bd3f3",
+      "runnerContextSha256": "82c84fa3b85d4ee466cd4517fbe78ef4487a9510bbc747e439cd698d2467f055",
+      "individualVerifierSha256": "88d1ca00a03a4172bfccd0d5b7ee6609402fbcdc817dd634a63c87ceea70f072",
+      "stagingReport": {
+        "path": "target/relay-tenant-staging.json",
+        "bytes": 6226,
+        "sha256": "2765e6d958791002e1214e5f73f566fba9d9b1e089232e28dffece010309a6ba"
+      },
+      "nativeHostSha256": "a1b015350cd7c3fe11d287ffff1f48109c8cf07207d87c2582245687406e292d",
+      "rasterWorkerSha256": "26554cfba1506a8df6acd5788378db93c29e6f489d423b3b02e06623f31c7f31",
+      "checksRecorded": 33
+    }
+  },
+  "comparison": {
+    "sameOrderedCheckRows": true,
+    "sameWorkerStatistics": true,
+    "distinctNativeHostAndRasterWorkerBinaries": true,
+    "openssl": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+    "normalizedChecksSha256": "22488195397e601c8a4e2d0ea428bffa54f717c84a6fa2b0116d843882d63199",
+    "normalizedWorkerStatisticsSha256": "dd4f20c81f94c966a606651e852e642a8cce6014f6e2a1de1abac2c04e972463",
+    "normalization": "UTF-8 JSON with each object key sorted and whitespace omitted."
+  },
+  "cumulativeCoverage": {
+    "authenticatedPassingRuns": 8,
+    "coveredEngineeringStages": 19,
+    "requiredEngineeringStages": 856,
+    "distinctEngineeringStagesForStaging": 1,
+    "newEngineeringStagesFromArm64": 0,
+    "complete": false,
+    "verifierSha256": "3be68e935d7725105f2148f8c2707b8323e0b166f588484f4d79fdfb9127f8cc"
+  }
+}
