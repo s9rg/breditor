@@ -416,6 +416,10 @@ node scripts/check-hosted-candidate-coverage.mjs --require-complete OWNER/REPO a
 Omit `--require-complete` to inspect partial coverage. The report records each
 authenticated archive and the stages still missing for the candidate.
 
+The [December 4 integrated snapshot](qualification/2026-12-04-hosted-v1-engineering-snapshot.json)
+records the passing run attempts and artifact digests for the exact
+candidate. It captures partial engineering coverage at that point in time.
+
 ## Relay tenant staging
 
 Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on

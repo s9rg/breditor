@@ -1,0 +1,560 @@
+{
+  "format": "breditor/hosted-v1-engineering-snapshot",
+  "formatVersion": 1,
+  "capturedAt": "2026-12-05T04:41:22Z",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Historical engineering coverage for the exact candidate revision and its hosted qualification plan. The reviewed V1 ledger and strict CSP evidence have separate acceptance checks.",
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "3437c1459f5c038e182f537ad4271e64844226093203d1f9786b24240ca4bb82",
+    "event": "workflow_dispatch",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    }
+  },
+  "sourceReceipts": {
+    "authenticatedCoverageSha256": "adea6458481280063fe351d6936e1ce42cdef1b1971f3b7ab24f9ded645ed46f",
+    "dispatchPlanSha256": "67fc999db0a84565f5264d526d0b00daf0c6fe2fc28fe1b98338b452c32e23a4",
+    "retainedRunDetailsSha256": "70c30ae2f65d04dd68948bb7a62f92ad7374d8cd2e024a1653f6239ea8f2730a"
+  },
+  "coverage": {
+    "dispatchedRuns": 74,
+    "authenticatedPassingRuns": 49,
+    "requiredEngineeringStages": 855,
+    "distinctPlannedEngineeringStages": 853,
+    "distinctAuthenticatedPassingStages": 785,
+    "engineeringStagesWithoutAuthenticatedPassingEvidence": 70,
+    "plannedStagesWithoutAuthenticatedPassingEvidence": 68,
+    "requiredStagesOutsideDispatchPlan": 2,
+    "strictCspEvidenceRecords": 0,
+    "complete": false
+  },
+  "verifiedRuns": [
+    {
+      "runId": 47455043427,
+      "attempt": 1,
+      "profile": "editor-browser-matrix",
+      "shard": null,
+      "artifactId": 15906807072,
+      "artifactDigest": "sha256:6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+      "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+      "passingStageCount": 3
+    },
+    {
+      "runId": 47455045331,
+      "attempt": 1,
+      "profile": "installed-application-network",
+      "shard": null,
+      "artifactId": 15905747326,
+      "artifactDigest": "sha256:d2930bf55e6ead0540156264345fb7adf6973a5f04cc4f274f80cf93ef55c62f",
+      "manifestSha256": "af80d2b7f978fed17704515044c6399293f371f869b3ed09852b341f1275adea",
+      "passingStageCount": 6
+    },
+    {
+      "runId": 47455047161,
+      "attempt": 1,
+      "profile": "portable-relay-recovery",
+      "shard": null,
+      "artifactId": 15903974143,
+      "artifactDigest": "sha256:82727182ebbbaa964a31b442d490af3ed4038605b441f373e1159ef0079f6077",
+      "manifestSha256": "438aa8ede9b9fc2b2437a83afde9699bfe958011943003575a6dd49ac875693c",
+      "passingStageCount": 8
+    },
+    {
+      "runId": 47455050354,
+      "attempt": 1,
+      "profile": "installed-generation-performance",
+      "shard": null,
+      "artifactId": 15904344073,
+      "artifactDigest": "sha256:c497724b382bb0933d2b2f22ad672395849d844f06153c1a66052bf23130ac3e",
+      "manifestSha256": "53b71e4ecd85cdfa8c0d056f4ebc7d0d01f01b7250103a0d729888ec4c50f99f",
+      "passingStageCount": 2
+    },
+    {
+      "runId": 47455053504,
+      "attempt": 1,
+      "profile": "installed-input-performance",
+      "shard": null,
+      "artifactId": 15903978893,
+      "artifactDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+      "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+      "passingStageCount": 3
+    },
+    {
+      "runId": 47455056303,
+      "attempt": 1,
+      "profile": "relay-tenant-staging",
+      "shard": null,
+      "artifactId": 15904870848,
+      "artifactDigest": "sha256:0f7ec803cc95ee3f4873a9421447a7a4a197946eb932321f49574407a0d0bbca",
+      "manifestSha256": "a57489f0e9bb04c25e8177b3f6792594b5310ce60f32a745b084a9c0e148f0e2",
+      "passingStageCount": 1
+    },
+    {
+      "runId": 47455059089,
+      "attempt": 1,
+      "profile": "dependency-inventories",
+      "shard": null,
+      "artifactId": 15903114884,
+      "artifactDigest": "sha256:98accfc79c394f76059648989fda0a87f8f7cd541c614fd8f94ffc3e5229cce9",
+      "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d",
+      "passingStageCount": 3
+    },
+    {
+      "runId": 47455061706,
+      "attempt": 1,
+      "profile": "sdk-types",
+      "shard": null,
+      "artifactId": 15904023466,
+      "artifactDigest": "sha256:5e52f19ffd35caeb3130586ce01f9801aacf84f5152fac193a6db32a226defb9",
+      "manifestSha256": "a8cd23ba03366d16edcf201430223a03a77465b7566345f3b49607d20d93c8cf",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47455064264,
+      "attempt": 1,
+      "profile": "typescript-workspace",
+      "shard": null,
+      "artifactId": 15905020940,
+      "artifactDigest": "sha256:8ed227dd70cedb8b7048c3f802091f892e7bab45c45605e40e691f9694248345",
+      "manifestSha256": "f2dcd946fd3e7d4e0118e2f35439376b81ba73c7869e1803e8bb7f7b63cad508",
+      "passingStageCount": 7
+    },
+    {
+      "runId": 47455066717,
+      "attempt": 1,
+      "profile": "installed-feature-browser",
+      "shard": null,
+      "artifactId": 15907135065,
+      "artifactDigest": "sha256:e2da6429a19adac33fb2921b76d7714c63f55eb8d1cd711ee5ca9dd045e46298",
+      "manifestSha256": "ec56991bfff6054e00f964960b208399c4ce32e195af1d3da5fcd70bfa69569b",
+      "passingStageCount": 17
+    },
+    {
+      "runId": 47455068902,
+      "attempt": 1,
+      "profile": "installed-distribution-workflows",
+      "shard": null,
+      "artifactId": 15905507189,
+      "artifactDigest": "sha256:ec3b5d72470ca15133d85ed25d3f1d188e5cea4bd173390af95efef2d8adbf46",
+      "manifestSha256": "afbdaaea7ac9f23bc0521c436dbe42845591cfe38342f48158ef55d51db9f21f",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47455071463,
+      "attempt": 1,
+      "profile": "input-writing-workflows",
+      "shard": null,
+      "artifactId": 15903979309,
+      "artifactDigest": "sha256:5e5c7483e332b3811c0a0bac0e440152b042e054f429a726d20afb944d9d6e55",
+      "manifestSha256": "15a825447330d0c3a2029adf0e80da02c89bc6c6a3b43c096dbcf1c39ddb45f6",
+      "passingStageCount": 12
+    },
+    {
+      "runId": 47455074315,
+      "attempt": 1,
+      "profile": "rich-browser-matrix",
+      "shard": null,
+      "artifactId": 15906671287,
+      "artifactDigest": "sha256:9875a4c3eed165c238d06d9e6c8adef303f30d0db003b9bbe23c9bf6482f2271",
+      "manifestSha256": "8a14b5e08c902644f40e59c1f5c4a9950b43a35f2a2978923a540d5ffd1d010b",
+      "passingStageCount": 6
+    },
+    {
+      "runId": 47455077393,
+      "attempt": 1,
+      "profile": "shared-browser-matrix",
+      "shard": null,
+      "artifactId": 15906872508,
+      "artifactDigest": "sha256:cd0358d2179939de5685b9a522b4d08831e76367dd2a5862f9eb5b0b1bab0479",
+      "manifestSha256": "3966b2fd2658c1ce812be9124a8cba510b74897f6051e87c6cb697a7e112de6d",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47455269036,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "restored-history",
+      "artifactId": 15913230382,
+      "artifactDigest": "sha256:27e15a89d1fdaef72c1ddaceb3b8f0106085568c07bb6d93e5c8c9eb6ecd0269",
+      "manifestSha256": "1e4f3d04a6f43b987ef7e4c8cde936cdcb71e1b8895ed37716e062ed12dd1c1e",
+      "passingStageCount": 24
+    },
+    {
+      "runId": 47455274457,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "selected-room-storage..generation-component-reconstruction-installed",
+      "artifactId": 15912706726,
+      "artifactDigest": "sha256:3cf6b9635bda50d25c9a644e126d03ef78026bb92af6f6785f552b0908c9a5a1",
+      "manifestSha256": "59b575551de1266f0234222398e06be28b5351b8e7f6c8279abd13fc2ab17f33",
+      "passingStageCount": 17
+    },
+    {
+      "runId": 47455276906,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "installed-generation-room-storage..installed-recovery-control",
+      "artifactId": 15904889887,
+      "artifactDigest": "sha256:5eb496532e6e326311896a1578ee16cf6a7dba0a2c834e8380d45c7a40795090",
+      "manifestSha256": "f4e313c7d59d42f40b00559c032d64af5fc3fd88f722b13e262c42952b221af7",
+      "passingStageCount": 21
+    },
+    {
+      "runId": 47455755068,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native",
+      "artifactId": 15908553348,
+      "artifactDigest": "sha256:5499e9b45f202ad9d7479610c09ca1bbefa44ead75509e1df8a8f4f08e605fc5",
+      "manifestSha256": "ecbe5992d76469dff78581423b1d33cd62de171174ddaa171334222e3ef15861",
+      "passingStageCount": 78
+    },
+    {
+      "runId": 47455757833,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "runtime-packages..local-history",
+      "artifactId": 15909608906,
+      "artifactDigest": "sha256:a8e69dd04317ebcf2f2fd8bedb7ad8136e4bb3a6faab994d9b885445190aa4c2",
+      "manifestSha256": "d40a525df3917fb49206f9e41a9091f494ef25c91a91119b8f164f68ffca0c82",
+      "passingStageCount": 40
+    },
+    {
+      "runId": 47455760389,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "owner-lifecycle..participant-recovery",
+      "artifactId": 15907363276,
+      "artifactDigest": "sha256:c689ed566142b5808ef7fd237de5b477ebd991ae8415246dbc921bc480a99a66",
+      "manifestSha256": "5ae40648ab26a6b39d10eb4ee4329ff6ffbfbcb8d8c5914892cd5d37a7e5b005",
+      "passingStageCount": 127
+    },
+    {
+      "runId": 47455762675,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "physical-room-catalog-and-staging..room-catalog-v2",
+      "artifactId": 15906392239,
+      "artifactDigest": "sha256:bac22a35cba9a26be95a83cc48c0d737797c2f9511bb6cde7bce7ca91c0b190f",
+      "manifestSha256": "9c192f8aa3c91072c45a836fca4fecb277483a7cbe08b0c4d7823f3bf7d30a93",
+      "passingStageCount": 49
+    },
+    {
+      "runId": 47455765054,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "editor-session-and-search..installed-segmented-delivery",
+      "artifactId": 15909160373,
+      "artifactDigest": "sha256:5e0ab216db521e7daa82457c08fa649fe872eb4a4a41498a2eb1c5589a87debf",
+      "manifestSha256": "27cca3dd6d925885e1cbb209d38fe5a161d523d0d6d83ad8cbf5fc39bbf786b3",
+      "passingStageCount": 46
+    },
+    {
+      "runId": 47456415462,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "participant-cohorts",
+      "artifactId": 15908798877,
+      "artifactDigest": "sha256:8b0c1218123ca4d04ddfaf8b210da0a1d80406ca2a1992d7ca05c9f214828af1",
+      "manifestSha256": "5de9ebec82bc47ce14424ec739c68f15c859694d4c0b90860ef8bc256fb36f5a",
+      "passingStageCount": 41
+    },
+    {
+      "runId": 47456418640,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "record-readers",
+      "artifactId": 15907090723,
+      "artifactDigest": "sha256:125542705ca561d0462dad9a943246dd336827f10ee97a7fbd152edd20438b96",
+      "manifestSha256": "84942f8b3c5db8b699eb1444507df51e009de9dd9410263be7b9bd05d95c24fe",
+      "passingStageCount": 49
+    },
+    {
+      "runId": 47456421533,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "physical-room-catalogs..physical-operation-custody",
+      "artifactId": 15915286756,
+      "artifactDigest": "sha256:64424b33a84108fedb381a39a3748facc5203c5b64b0126973e3f2332f3ad743",
+      "manifestSha256": "fc8a76499a7ef3e001ad71b1aace9e2312deb0ac4085186aa10cd7f88358e040",
+      "passingStageCount": 60
+    },
+    {
+      "runId": 47456424719,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "selected-delivery",
+      "artifactId": 15909416333,
+      "artifactDigest": "sha256:97a35040593c2f0514fe9add0fb56e6e1d0447628d7f81201be6837d68cff827",
+      "manifestSha256": "ad58a026aa257c35510cc980f66f9d8d358558b76c144d89b759def64f5288bc",
+      "passingStageCount": 40
+    },
+    {
+      "runId": 47456427443,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "metadata-handover",
+      "artifactId": 15913028059,
+      "artifactDigest": "sha256:8420e3ef11e707d11f9ef5de950a6fda482fff96e051d0ba14ed69bd17c272dd",
+      "manifestSha256": "06551afefadad18048ef7942ed5526c5fbe5a67cd2d4842e2bf951030c7fd397",
+      "passingStageCount": 32
+    },
+    {
+      "runId": 47458669416,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "local-metadata-records..metadata-server-bytes",
+      "artifactId": 15914775688,
+      "artifactDigest": "sha256:4b71c45cd8507e65e8428f632ce4284e9341665ece885cc76f0be93b989eb126",
+      "manifestSha256": "ce09364a4b8ec5cb04b313d162530b662c23ed7037077525366df79434e21659",
+      "passingStageCount": 42
+    },
+    {
+      "runId": 47458671819,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "server-metadata..server-packet-recovery",
+      "artifactId": 15912688134,
+      "artifactDigest": "sha256:f8aaf58b688a720376d48094c03fc1feefb1cb951015ef0e4de23be9e9c58d3a",
+      "manifestSha256": "db2df76e65407a25fbf1251f76d9b841405ad435adcffe0ff5400a836c2707d7",
+      "passingStageCount": 25
+    },
+    {
+      "runId": 47458674892,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-cold-restart-auth-source..native-cold-restart-both-segmented-installed",
+      "artifactId": 15913391548,
+      "artifactDigest": "sha256:9589347152e41d20a3ac883866ae2d0e5a54ad462e901389f5c91b0f0b7add04",
+      "manifestSha256": "5f0eed3b119b22026d6b02d4f22f410ae2f4229626a93f190f11b852ca094cb3",
+      "passingStageCount": 17
+    },
+    {
+      "runId": 47458677317,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "reconciled-packet-contracts-source..reconciled-packet-compatibility-installed",
+      "artifactId": 15907394271,
+      "artifactDigest": "sha256:f6676e5b0496e864400884dfb57d388ec0e81dcd4f4e777863f77dba6ca20a30",
+      "manifestSha256": "8d4dd723eaff09c32ef2973e77f97a8125cb5a0cf056b8e711ffa998e2ec76ac",
+      "passingStageCount": 15
+    },
+    {
+      "runId": 47458679933,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "generation-native-reconstruction-source..generation-native-reconstruction-installed",
+      "artifactId": 15913007562,
+      "artifactDigest": "sha256:5da74b55e0190b6779f8afdc194c19ccbdd028a4a97ce8dccde5a6352b25baac",
+      "manifestSha256": "c57b766d8ca73d8d0ce17ca57524ef2a41bb9701da8b6e1ac8254ca403c24e6d",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47458682931,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "generation-native-execution-source..generation-native-execution-installed",
+      "artifactId": 15911551349,
+      "artifactDigest": "sha256:96daea8d75639dbf644c308705538015974ef79acc9ac93e5faebdc4ca60a47d",
+      "manifestSha256": "8d75700c8aa65d8443d50242c0076e7027fdf057c209ca02a0646e67f2efe612",
+      "passingStageCount": 9
+    },
+    {
+      "runId": 47458685794,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "selected-generation-reconciliation-source..selected-generation-reconciliation-installed",
+      "artifactId": 15912612210,
+      "artifactDigest": "sha256:42136822a6fbfd77c44db0999f65baebda9796d077125ade258f0065dbaf8673",
+      "manifestSha256": "fa4b7608aef438fb298edaa80e2465a04dd52de65e7dc2e465512f67d2a89978",
+      "passingStageCount": 9
+    },
+    {
+      "runId": 47458688508,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "generation-history-provider-source..generation-history-provider-installed",
+      "artifactId": 15909064025,
+      "artifactDigest": "sha256:e69eaaf031dc9dcbefedd2f3aff8541ea7f775ae5c3269c268d9916c555c7d29",
+      "manifestSha256": "14dd436f3779fd8b03b88171f02494800d8a8cbc2c42e2bb250b51baee4d434f",
+      "passingStageCount": 9
+    },
+    {
+      "runId": 47458692050,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "complete-history-provider-source..complete-history-provider-installed",
+      "artifactId": 15908188934,
+      "artifactDigest": "sha256:9a34110f83f4647ba074259193d18be972cc62df209cb4c99058c63ccb31c7ba",
+      "manifestSha256": "2ea28113b80568fe6b4e3d7c15cfd62ff782c98bc2d24c226ea333d332236231",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47458695339,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "cold-room-recovery-source..cold-room-recovery-installed",
+      "artifactId": 15912391010,
+      "artifactDigest": "sha256:f490aded4a999a51f2f722613e3804e3f2eef401aca0eb4fff72b698ed52e4de",
+      "manifestSha256": "012e0530324377aa85f2a92ae74a1c8d1baa426da219d5c5e629ed4a87779b14",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47461753467,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "installed-room-recovery-v2",
+      "artifactId": 15909096240,
+      "artifactDigest": "sha256:ed2f04843b5a18edfdd5e6dc691fd7677a889c24cf5bf191fad867c16a15fb95",
+      "manifestSha256": "7d1ad4c15b67ebdbd4e0e8c37f73fba82b45f94911390ccc4a28df9cc5cfd13c",
+      "passingStageCount": 8
+    },
+    {
+      "runId": 47461756800,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "current-server-packet-reconciliation..independent-current-reconciliation",
+      "artifactId": 15912748677,
+      "artifactDigest": "sha256:5012e965d2eb70c48b2e9abb99909724164aef932e787421162e077418b0351b",
+      "manifestSha256": "724f4b57ea1977572c19e8556aa6c9754911d0f1b844bbef2b6a291c3e0fbf30",
+      "passingStageCount": 13
+    },
+    {
+      "runId": 47461760324,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "room-record-cut-source..retained-native-continuation-installed",
+      "artifactId": 15913960844,
+      "artifactDigest": "sha256:5414d663ac28721881630fe8c834d48db9482f940f8ac3098d1c730ebd979e42",
+      "manifestSha256": "67aa895616425658fc80954567f258ea72c1978c53350588ea864cb1f05b29bd",
+      "passingStageCount": 19
+    },
+    {
+      "runId": 47461764266,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "selected-owner-source..selected-reconciliation-installed",
+      "artifactId": 15913494782,
+      "artifactDigest": "sha256:efaf0762a486c030b198b4195c443dc2e79bb143662a720594ff419857289063",
+      "manifestSha256": "a53e7e32367363ff58c3cb1ce8161b6859747338a5e1328c8e95938e09add13d",
+      "passingStageCount": 15
+    },
+    {
+      "runId": 47461766999,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "accepted-native..native-execution",
+      "artifactId": 15911577436,
+      "artifactDigest": "sha256:c1b9012664ec9eea03b000c14355c8deba9bc1212a5b95fc797c63488a63b395",
+      "manifestSha256": "b3944362c659495230ca874f2dae37ae9ac3ff1c8e9247b2ec3e02a3b2f79812",
+      "passingStageCount": 23
+    },
+    {
+      "runId": 47461770264,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-reconstruction-source..native-actor-retirement",
+      "artifactId": 15912484091,
+      "artifactDigest": "sha256:28aac817e4c5c6292c5d32973a292ddcbb9255d5f9de93fe87e83719b9b7dd39",
+      "manifestSha256": "cbfa11a0e6862cc1fc20d4581f0488e2942f479ed06d7dfe851f904f45b61217",
+      "passingStageCount": 19
+    },
+    {
+      "runId": 47465338691,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "joint-handover-installed",
+      "artifactId": 15914883180,
+      "artifactDigest": "sha256:b8929f5bfae598863f560ff71a658bfe66c346e1203e5838934f2e29f07680db",
+      "manifestSha256": "6e3d2fa9129fdc50ca328b600d5d4a3719b4f947a38abcb42047f17dcf2efb1f",
+      "passingStageCount": 9
+    },
+    {
+      "runId": 47465341578,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-suggestion-delivery..native-revision-delivery",
+      "artifactId": 15912861386,
+      "artifactDigest": "sha256:28e806718dc37466cfe55f99f823c3f6e3aec6b2918fb985ce5146c9f9c1218b",
+      "manifestSha256": "071a7ae8de298aa9924a23a72a118ea3ba239a081ddff2029707c8bd1533e1b0",
+      "passingStageCount": 15
+    },
+    {
+      "runId": 47465344304,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "metadata-reconciliation-source..metadata-work",
+      "artifactId": 15913483554,
+      "artifactDigest": "sha256:0ca0b0c8356d4205cbe28ba680758c15b7f6065e6ab4f6ea1a522520f42999e7",
+      "manifestSha256": "d8a9d9b2b8e3910dddf625fd63cfb66a880a68e3ad3ae4579e5fe79f44e9d43c",
+      "passingStageCount": 30
+    },
+    {
+      "runId": 47465346829,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-room-execution-source..native-room-actor-routes-installed",
+      "artifactId": 15915125171,
+      "artifactDigest": "sha256:8605b5337b038351a2cbb8f0588993bd477cba0659fa00d9f2be32bc2f9b3f78",
+      "manifestSha256": "25f52fa33335d72b9adccf70c7dd03f99d9777219ae0b2f008453d8c2db160f7",
+      "passingStageCount": 15
+    },
+    {
+      "runId": 47465349571,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-actor-transfer-intrinsics-source..native-room-run-installed",
+      "artifactId": 15915890148,
+      "artifactDigest": "sha256:2b43ffdd41f37f17477d0d27028b031dc295e478f4b83696219fedc27c1217a6",
+      "manifestSha256": "341179cf26ffac3968f950c3c483577b38b26e0d19f2955505bd24451b7f71c2",
+      "passingStageCount": 15
+    },
+    {
+      "runId": 47465360395,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contract-native-fixtures..script-contracts-record-cut-snapshot",
+      "artifactId": 15913773045,
+      "artifactDigest": "sha256:721002f2c92879ab166c8c77693471a70449790d76af95a2cd290c0b208cf6b9",
+      "manifestSha256": "eb88a5f778df2b5b32182cadf8ab46315de370c71c43d2a1bda8c11d78c0ca22",
+      "passingStageCount": 13
+    }
+  ],
+  "dispatchedRunIdsWithoutAuthenticatedPassingEvidence": [
+    47455271907,
+    47461773149,
+    47465336210,
+    47465351988,
+    47465354779,
+    47465357546,
+    47465548561,
+    47465551047,
+    47465553462,
+    47465556195,
+    47465558796,
+    47465561304,
+    47465563777,
+    47465566338,
+    47465568999,
+    47465571600,
+    47465574813,
+    47465577976,
+    47465580919,
+    47465583719,
+    47465586790,
+    47465589605,
+    47465592590,
+    47465595306,
+    47465609244
+  ]
+}
