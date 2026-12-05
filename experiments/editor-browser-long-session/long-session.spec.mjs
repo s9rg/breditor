@@ -1,8 +1,9 @@
 // Long-session memory: scripted typing, paste and Undo against the installed local editor for a
-// fixed wall-clock duration, sampling Chrome's heap after explicit garbage collection.
+// fixed elapsed duration, sampling Chrome's heap after explicit garbage collection.
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
+import {performance} from "node:perf_hooks";
 
 const format="breditor/installed-long-session-memory";
 const minutes=Number(process.env.BREDITOR_LONG_SESSION_MINUTES??"30");
@@ -19,6 +20,7 @@ test.setTimeout((minutes*60+600)*1000);
 
 test("measure installed local editor memory during a long scripted session",async({page,browser,baseURL},info)=>{
  expect(Number.isFinite(minutes)&&minutes>0).toBe(true);
+ expect(Number.isFinite(sampleEverySeconds)&&sampleEverySeconds>0).toBe(true);
  const observed=[];
  page.on("response",response=>{
   const url=new URL(response.url());
@@ -107,7 +109,8 @@ test("measure installed local editor memory during a long scripted session",asyn
   },index);
  }
 
- async function sample(elapsedMs){
+ let started,wallStarted;
+ async function sample(){
   await cdp.send("HeapProfiler.collectGarbage");
   const heap=await cdp.send("Runtime.getHeapUsage");
   const dom=await cdp.send("Memory.getDOMCounters");
@@ -135,16 +138,20 @@ test("measure installed local editor memory during a long scripted session",asyn
    operation:"sampled document structure",rootChildren:view.rootChildren,initialRootChildren:samples[0]?.rootChildren,
   });
   if(mismatch)await verifyText(mismatch.expected,mismatch.actual,"sampled document",mismatch.paragraph);
-  samples.push({elapsedSeconds:Math.round(elapsedMs/1000),usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
+  const sampledAt=performance.now(),wallSampledAt=Date.now();
+  started??=sampledAt;
+  wallStarted??=wallSampledAt;
+  samples.push({elapsedSeconds:(sampledAt-started)/1000,wallElapsedSeconds:(wallSampledAt-wallStarted)/1000,
+   usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
    backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,
    domNodes:dom.nodes,documents:dom.documents,jsEventListeners:listeners,...view,...counts});
  }
 
- const started=Date.now(),deadline=started+minutes*60_000;
- await sample(0);
- let nextSample=started+sampleEverySeconds*1000;
+ await sample();
+ const deadline=started+minutes*60_000,intervalMs=sampleEverySeconds*1000;
+ let nextSample=started+intervalMs;
  let probeNextCycle=false;
- while(Date.now()<deadline){
+ while(performance.now()<deadline){
   const cycle=counts.cycles,paragraph=cycle%paragraphCount;
   const extraUndo=cycle%4===3;
   // Exercise both cycle shapes at the start and probe one cycle after each later memory sample.
@@ -174,15 +181,17 @@ test("measure installed local editor memory during a long scripted session",asyn
   }
   if(probe)probedCycles.push(cycle+1);
   counts.cycles++;
-  if(Date.now()>=nextSample){await sample(Date.now()-started);nextSample+=sampleEverySeconds*1000;probeNextCycle=true;}
+  const now=performance.now();
+  if(now>=nextSample&&now<deadline){
+   await sample();
+   // Resume the cadence from the actual observation and leave missed slots empty.
+   nextSample=performance.now()+intervalMs;
+   probeNextCycle=true;
+  }
  }
- // Avoid a duplicate final sample in the same second as the last scheduled one (it would
- // double-weight that point in the growth fit). Replace it if the final cycles changed the document.
- const elapsedMs=Date.now()-started,lastSample=samples.at(-1);
- if(lastSample.elapsedSeconds!==Math.round(elapsedMs/1000)||lastSample.cycles!==counts.cycles){
-  if(lastSample.elapsedSeconds===Math.round(elapsedMs/1000))samples.pop();
-  await sample(elapsedMs);
- }
+ // Preserve the exact final state and avoid double-weighting nearby observations in the fit.
+ await sample();
+ if(samples.length>3&&samples.at(-1).elapsedSeconds-samples.at(-2).elapsedSeconds<sampleEverySeconds/4)samples.splice(-2,1);
 
  // Close the editor, drop every page reference to it, then sample once more. Wasm linear memory
  // never shrinks, so only JS heap and DOM can show a release.

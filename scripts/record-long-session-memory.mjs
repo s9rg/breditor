@@ -4,14 +4,14 @@
  *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60] [--out path.json] [installed-sdk-receipt.json]
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
- * wall-clock minutes, sampling heap, backing storage and DOM counters after explicit garbage
+ * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
  * collection), verifies the resulting text and exact installed bytes, and writes a dated
  * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
- * never overwritten). It records growth; it does not set or raise any size budget.
+ * never overwritten). Disrupted sample timing writes an invalid-cadence diagnostic report.
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {createHash} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
 import {basename,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -69,6 +69,44 @@ export function summarize(samples,afterClose,warmupSeconds){
   start:{usedHeapBytes:first.usedHeapBytes,backingStorageBytes:first.backingStorageBytes,wasmMemoryBytes:first.wasmMemoryBytes,domNodes:first.domNodes,documentBytes:first.documentBytes},
   end:{usedHeapBytes:last.usedHeapBytes,backingStorageBytes:last.backingStorageBytes,wasmMemoryBytes:last.wasmMemoryBytes,domNodes:last.domNodes,documentBytes:last.documentBytes},
   afterClose};
+}
+
+/** Check the time series before accepting it as performance evidence. */
+export function inspectCadence({samples,workload}){
+ const durationSeconds=workload.minutes*60,intervalSeconds=workload.sampleEverySeconds;
+ assert.ok(Number.isFinite(durationSeconds)&&durationSeconds>0,"Expected a positive run duration");
+ assert.ok(Number.isFinite(intervalSeconds)&&intervalSeconds>0,"Expected a positive sample interval");
+ // Half an interval allows scheduling jitter while distinguishing one interval from two.
+ const toleranceSeconds=intervalSeconds/2;
+ const maxGapSeconds=intervalSeconds+toleranceSeconds;
+ const issues=[];
+ if(samples.length<3)issues.push({reason:"insufficient samples",count:samples.length});
+ if(samples[0]?.elapsedSeconds!==0)issues.push({reason:"missing initial sample at zero"});
+ for(const [index,sample] of samples.entries()){
+  const {elapsedSeconds,wallElapsedSeconds}=sample;
+  if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0){
+   issues.push({reason:"invalid elapsed time",index,elapsedSeconds});
+   continue;
+  }
+  const previous=samples[index-1]?.elapsedSeconds;
+  if(Number.isFinite(previous)){
+   const gapSeconds=elapsedSeconds-previous;
+   if(gapSeconds<=0)issues.push({reason:"nonincreasing elapsed time",index,elapsedSeconds,gapSeconds});
+   else if(gapSeconds>maxGapSeconds)issues.push({reason:"sample gap exceeds tolerance",index,elapsedSeconds,gapSeconds});
+   else if(index<samples.length-1&&gapSeconds<toleranceSeconds){
+    issues.push({reason:"scheduled samples too close together",index,elapsedSeconds,gapSeconds});
+   }
+  }
+  // A suspend can advance wall time while a platform's monotonic clock stops.
+  if(wallElapsedSeconds!==undefined&&(!Number.isFinite(wallElapsedSeconds)||wallElapsedSeconds-elapsedSeconds>toleranceSeconds)){
+   issues.push({reason:"wall time exceeds monotonic time",index,elapsedSeconds,wallElapsedSeconds});
+  }
+ }
+ const elapsedSeconds=samples.at(-1)?.elapsedSeconds;
+ if(Number.isFinite(elapsedSeconds)&&(elapsedSeconds<durationSeconds||elapsedSeconds>durationSeconds+toleranceSeconds)){
+  issues.push({reason:"final elapsed time outside run duration tolerance",elapsedSeconds});
+ }
+ return {durationSeconds,intervalSeconds,toleranceSeconds,maxGapSeconds,issues};
 }
 
 /** Validate behavior evidence from the current runner before writing a new qualification record. */
@@ -164,14 +202,20 @@ function main(){
   measured.served.some(({path})=>path.endsWith(".wasm")),"Missing observed installed assets");
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
  for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
- assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
+ const cadence=inspectCadence(measured);
+ if(cadence.issues.length){
+  const diagnosticPath=`${options.out}.invalid-cadence-${randomUUID()}.json`;
+  saveEvidence(diagnosticPath,{format:"breditor/installed-long-session-memory-invalid-cadence",formatVersion:1,source,cadence,measurement:measured});
+  throw Error(`Long-session memory cadence rejected (${cadence.issues[0].reason}). Diagnostics retained at ${diagnosticPath}`);
+ }
+ assert.ok(measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
  const history=verifyBehavior(measured);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
- const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history},
+ const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history},cadence,
   recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
   summary:summarize(measured.samples,measured.afterClose,warmup),
