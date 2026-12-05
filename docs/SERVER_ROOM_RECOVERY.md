@@ -223,6 +223,15 @@ binds the archive, independent cut pin and native completion record by SHA-256
 and records the devices used. Two scratch directories on the same filesystem
 can validate the workflow. Use the target mount layout for release evidence.
 
+The manual [Storage filesystem rehearsal workflow](../.github/workflows/storage-filesystem-rehearsal.yml)
+runs the same ignored fixture on GitHub-hosted Ubuntu 24.04 x64. Once the workflow
+is on the default branch, select a ref containing the workflow and fixture. It
+checks that runner temp storage and `/dev/shm` have distinct device IDs and
+verifies those IDs against the native receipt. The artifact retains the selected
+source, locked build, test executable digest, exact native receipt and bounded
+native test output. This standalone check earns zero aggregate candidate stages
+and covers only the runner's mounted scratch filesystems.
+
 The fixture covers reservation resumption and native data recovery with seeded
 accounts. For the coordinated release rehearsal, exercise interruption during
 component copy and verify the target service fence, routing and current provider
