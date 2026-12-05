@@ -46,6 +46,97 @@ test("installed durable SDK excludes duplicate writers and rolls back a cancelle
  },rounds);expect(result).toEqual({duplicate:"writer_in_use",cancelled:"AbortError",kept:true,exact:true});
 });
 
+test("a shared SDK writer lease crosses browser tabs and releases after tab close",async({page,context})=>{
+ const successor=await context.newPage(),manual="/shared-session.html?mount=manual";
+ const surface=tab=>tab.locator("#a").getByRole("textbox",{name:"Shared rich text editor",exact:true});
+ const snapshot=tab=>tab.evaluate(()=>{
+  const {a,errors}=window.durableSdk;
+  const {documentJson,selection,undoDepth,redoDepth}=a.view();
+  return {checkpoint:a.checkpointJson(),documentJson,selection,undoDepth,redoDepth,errors};
+ });
+ async function reopen(tab){
+  await expect.poll(()=>tab.evaluate(async()=>{
+   const t=window.durableSdk;
+   try{
+    t.a=await t.openSharedEditor({...t.options,host:document.querySelector("#a")});
+    return "opened";
+   }catch(error){
+    if(error.code!=="writer_in_use")throw error;
+    return error.code;
+   }
+  })).toBe("opened");
+  expect(await tab.evaluate(()=>window.durableSdk.a.recovered)).toBe(true);
+ }
+
+ await ready(page);
+ const redoDocument=await page.evaluate(async()=>{
+  const {a,b,sync,range}=window.durableSdk;
+  a.core.dispatch({commands:[{kind:"insert_text",data:{block:"deep-head",offset:0,text:"Local "}}]});
+  b.core.dispatch({commands:[{kind:"insert_text",data:{block:"caption",offset:0,text:"Peer "}}]});
+  await sync();
+  a.core.dispatch({commands:[{kind:"insert_text",data:{block:"p",offset:0,text:"Draft "}}]});
+  const redoDocument=a.view().documentJson;
+  a.core.undo();
+  a.select(range("p",0,1));
+  await a.flush();
+  return redoDocument;
+ });
+ const saved=await snapshot(page);
+ expect(saved).toMatchObject({undoDepth:1,redoDepth:1,errors:[]});
+ expect(saved.documentJson).toContain("Local Nested idea");
+ expect(saved.documentJson).toContain("Peer ");
+ expect(saved.documentJson).not.toContain("Draft ");
+ expect(redoDocument).not.toBe(saved.documentJson);
+
+ await ready(successor,manual);
+ expect(await successor.evaluate(async()=>{
+  const {options,openSharedEditor,errors}=window.durableSdk,host=document.querySelector("#a");
+  const marker=document.createElement("p");
+  host.append(marker);
+  const attempts=[];
+  for(const database of [options.database,`another-${options.database}`]){
+   try{
+    const editor=await openSharedEditor({...options,database,host});
+    await editor.discardAndClose();
+    attempts.push("opened");
+   }catch(error){
+    if(error.code!=="writer_in_use")throw error;
+    attempts.push(error.code);
+   }
+  }
+  return {attempts,hostIntact:host.firstChild===marker,errors};
+ })).toEqual({attempts:["writer_in_use","writer_in_use"],hostIntact:true,errors:[]});
+ await expect(surface(successor)).toHaveCount(0);
+ expect(await snapshot(page)).toEqual(saved);
+
+ // Release the actual browser tab without invoking the owner's graceful close.
+ await page.close();
+ await reopen(successor);
+ await expect(surface(successor)).toBeVisible();
+ expect(await snapshot(successor)).toEqual(saved);
+
+ await successor.bringToFront();
+ await successor.evaluate(()=>window.durableSdk.a.focus());
+ await successor.keyboard.press("Control+z");
+ const undone=await snapshot(successor);
+ expect(undone).toMatchObject({undoDepth:0,redoDepth:2,errors:[]});
+ expect(undone.documentJson).toContain("Nested idea");
+ expect(undone.documentJson).not.toContain("Local Nested idea");
+ expect(undone.documentJson).toContain("Peer ");
+ await successor.keyboard.press("Control+Shift+z");
+ expect((await snapshot(successor)).documentJson).toBe(saved.documentJson);
+ await successor.keyboard.press("Control+Shift+z");
+ const redone=await snapshot(successor);
+ expect(redone).toMatchObject({documentJson:redoDocument,undoDepth:2,redoDepth:0,errors:[]});
+ await successor.evaluate(()=>window.durableSdk.a.flush());
+
+ await successor.reload();
+ await expect(successor.locator("#ready")).toHaveText("Ready");
+ await reopen(successor);
+ expect(await snapshot(successor)).toEqual(redone);
+ await successor.evaluate(()=>window.durableSdk.a.close());
+});
+
 test("installed durable close seals publications and retains a failed save until exact recovery succeeds",async({page})=>{
  await ready(page);const result=await page.evaluate(async()=>{
   const t=window.durableSdk,put=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(){throw new DOMException("Expected quota failure","QuotaExceededError");};
