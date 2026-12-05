@@ -1,0 +1,196 @@
+{
+  "format": "breditor/hosted-v1-api-freeze",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "hosted": {
+    "profile": "sdk-types",
+    "event": "workflow_dispatch",
+    "runId": "47455061706",
+    "runAttempt": "1",
+    "artifact": {
+      "id": 15904023466,
+      "name": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-sdk-types-1",
+      "digest": "sha256:5e52f19ffd35caeb3130586ce01f9801aacf84f5152fac193a6db32a226defb9"
+    },
+    "conclusion": "success",
+    "manifestSha256": "a8cd23ba03366d16edcf201430223a03a77465b7566345f3b49607d20d93c8cf",
+    "verificationReceiptSha256": "dfd2cf697c82fbd1e1eaa2bea89ffbd1f0d866bef9bd52fe45aa590bc740a7f7",
+    "passingStages": [
+      "default-typescript-build",
+      "paired-local-runtime",
+      "paired-shared-runtime",
+      "rich-browser-build",
+      "collaboration-build",
+      "editor-build",
+      "workspace-types",
+      "rich-browser-types",
+      "collaboration-types",
+      "editor-types",
+      "v1-api-snapshot"
+    ]
+  },
+  "snapshot": {
+    "logSha256": "674364d936b8550ebc25b906eaff40b06e9b88c0d1310a4c1de965f8d8364a1e",
+    "apiSnapshotMatches": true,
+    "counts": {
+      "@breditor/browser": {
+        "routes": 4,
+        "exports": 667,
+        "declarations": 497,
+        "internal": 76
+      },
+      "@breditor/editor": {
+        "routes": 12,
+        "exports": 1717,
+        "declarations": 1509,
+        "internal": 473
+      },
+      "@breditor/interchange": {
+        "routes": 7,
+        "exports": 89,
+        "declarations": 88,
+        "internal": 0
+      }
+    }
+  },
+  "runtimeArtifactManifest": [
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/breditor_wasm.js",
+      "sha256": "0d70119b9145b3296acecf2838524f0dfa6d98c6ceb9fbbfc4a9244840703232",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/breditor_wasm_bg.wasm",
+      "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/breditor_wasm.d.ts",
+      "sha256": "4587ea82b80ffd3eed5bb12f55fac3b39d31db52b669c514464f7f01bcf59671",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/breditor_dependency_inventory.json",
+      "sha256": "60f4944da68c243772fc348aeb6930e2649bb6fc66eaa7ed7c6023aa8c0944ab",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/THIRD_PARTY_NOTICES.txt",
+      "sha256": "9cf06be2397a1221a26c5e60eb241834118529ae1b2461735f50cd149fbc645b",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-local-runtime",
+      "path": "packages/breditor-experimental-rich-content/dist/RUST_COPYRIGHT-library.html",
+      "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "target/normal-shared-runtime-build.json",
+      "sha256": "e5dfdd63dbb181881d5f999a8d5311dffdcdc7601698309cf3faf2d94d96fda4",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/breditor_shared.js",
+      "sha256": "39d2e66446b7dbe9d42553661501282b5adc4098790fca76cec68d81d63c27af",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/breditor_shared_bg.wasm",
+      "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/breditor_shared.d.ts",
+      "sha256": "b4acf4271c8cfd5e7a0898f9fad2185f86b29206fcd48ded1e144a8f23819761",
+      "archivedBytes": false
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/breditor_dependency_inventory.json",
+      "sha256": "d5a66a9c90789ca3a0e6bc67770ae47f5dc4be074ffaafd6c2648d3b7f27afec",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/THIRD_PARTY_NOTICES.txt",
+      "sha256": "b34573e317948500ba1956075552e39e526c8b6230514af615321af7ac786df8",
+      "archivedBytes": true
+    },
+    {
+      "stage": "paired-shared-runtime",
+      "path": "packages/breditor-collaboration/dist/runtime/RUST_COPYRIGHT-library.html",
+      "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
+      "archivedBytes": true
+    }
+  ],
+  "mainComparison": {
+    "commit": "5a8adb478cd53dedb8d55ea0eacd137280abba46",
+    "unchangedGitObjects": [
+      {
+        "path": "docs/API_CHANGE_POLICY.md",
+        "gitObject": "36483e06b287d397515eeb5c0910cd53eaeb122e"
+      },
+      {
+        "path": "docs/api",
+        "gitObject": "b3538db63d9ca5278a92d62e3910d22450feb32e"
+      },
+      {
+        "path": "packages/breditor-browser/src",
+        "gitObject": "093b13c9ef8db59aea55a8e5c8d493fd2c0b3138"
+      },
+      {
+        "path": "packages/breditor-browser/package.json",
+        "gitObject": "614f473900280973298620e7ef23b9ce12165d9a"
+      },
+      {
+        "path": "packages/breditor-editor/src",
+        "gitObject": "a934acefb83bef9462daedf3bfd1b5b2917f79f4"
+      },
+      {
+        "path": "packages/breditor-editor/package.json",
+        "gitObject": "163d1c38a2265078d912f7bd4bc5bf29c893fc1a"
+      },
+      {
+        "path": "packages/breditor-interchange/src",
+        "gitObject": "ee73c42ce2071c6722fe04fa38eeae8c1b9e6c92"
+      },
+      {
+        "path": "packages/breditor-interchange/package.json",
+        "gitObject": "8420a71ae20c7f44dddb0ee2afbba000e7e49971"
+      },
+      {
+        "path": "packages/breditor-experimental-rich-content/src",
+        "gitObject": "a3a29195bb9acfa68db7e8730521c330d4daafa3"
+      },
+      {
+        "path": "packages/breditor-collaboration/src",
+        "gitObject": "d5e76fb44c0106d55a154f14d231b718072d76aa"
+      },
+      {
+        "path": "scripts/fixtures/editor-consumer/source-boundary.json",
+        "gitObject": "14c5c3afe5b9425096c85a36ee340439c74b346b"
+      },
+      {
+        "path": "scripts/fixtures/interchange-consumer/interchange-source-boundary.json",
+        "gitObject": "fce58b1ccf2edc89f4b5d0633425f88083b5d882"
+      }
+    ]
+  },
+  "scope": "Candidate source API and TypeScript declarations. ABI, schema, history, raster and shared upgrade or rollback have separate compatibility acceptance."
+}
