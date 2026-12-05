@@ -17,8 +17,18 @@ export function rangeBlockKindTargets(model:RichPresentationModel,core:CoverageR
  if(!isMultiBlockKindRange(model,true)||selection?.kind!=="text"||core?.supportsSelectionFormatting?.()!==true||!core.selectionCoverage)return [];
  let prose=proseByView.get(model);
  if(prose===undefined){
-  const coverage=core.selectionCoverage("selection");
-  if(coverage.scope!=="text")return [];
+  let coverage;
+  try{coverage=core.selectionCoverage("selection");}
+  catch(error){
+   // An over-budget coverage read disables only these controls. Unexpected native failures still propagate.
+   const code=typeof error==="object"&&error!==null&&"code" in error?error.code:undefined;
+   if(code!=="breditor_rich.coverage_read"&&error!=="contract violation: selection coverage encoding"&&
+    error!=="contract violation: document coverage encoding")throw error;
+  }
+  if(coverage?.scope!=="text"){
+   proseByView.set(model,[]);
+   return [];
+  }
   prose=coverage.text.flatMap(({block,start,end})=>{
    if(start===end&&(block===selection.anchor.block||block===selection.focus.block))return [];
    const node=model.nodes.get(block);

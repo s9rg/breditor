@@ -38,3 +38,23 @@ it("keeps the common native group ceiling and does not fall back to partial edit
  expect(rangeBlockKindTargets(withinBudget,reader(supported.map(id=>[id,"0","1"])),2)).toEqual(supported);
  expect(rangeBlockKindTargets(withinBudget,undefined,2)).toEqual([]);
 });
+
+it.each([
+ Object.assign(new Error("The coverage could not be encoded"),{code:"breditor_rich.coverage_read"}),
+ "contract violation: selection coverage encoding",
+ "contract violation: document coverage encoding",
+])("leaves both controls unavailable without rereading a refused native range",error=>{
+ const value=presentation([node("paragraph","a"),node("paragraph","b")],"a","b");
+ const core=reader([]);
+ core.selectionCoverage.mockImplementation(()=>{throw error;});
+ expect(rangeBlockKindTargets(value,core,2)).toEqual([]);
+ expect(rangeBlockKindTargets(value,core,null)).toEqual([]);
+ expect(core.selectionCoverage).toHaveBeenCalledOnce();
+});
+
+it("lets an unexpected native coverage failure reach the session error handler",()=>{
+ const value=presentation([node("paragraph","a"),node("paragraph","b")],"a","b");
+ const core=reader([]);
+ core.selectionCoverage.mockImplementation(()=>{throw new TypeError("Unexpected owner failure");});
+ expect(()=>rangeBlockKindTargets(value,core,2)).toThrow("Unexpected owner failure");
+});

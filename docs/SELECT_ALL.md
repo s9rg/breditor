@@ -35,8 +35,8 @@ With general-range editing enabled, Heading and Paragraph use the native range's
 covered blocks. They preserve code, section summaries, captions and structural
 containers, include enclosed empty prose, and exclude boundary blocks with no
 selected text. The owner applies up to 64 changed blocks as one Undo unit.
-Wider changes leave both the document and history intact. The selection keeps its
-anchor and focus. The original range mode retains its focus-block behavior.
+Wider changes and ranges beyond the native coverage-read size leave the document
+and history intact. The selection keeps its anchor and focus. The original range mode retains its focus-block behavior.
 
 Bullet list and Numbered list wrap sibling blocks. When both endpoints belong
 to one list, those controls can change the list's kind. Other cross-parent list
