@@ -1,0 +1,356 @@
+{
+  "format": "breditor/hosted-v1-focused-qualification",
+  "formatVersion": 1,
+  "verifiedAt": "2026-12-05T18:55:47Z",
+  "source": {
+    "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+    "dirty": false,
+    "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+    "files": 10359,
+    "bytes": 91826156
+  },
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml"
+  },
+  "scope": "Focused hosted and manual fixture evidence for the pinned integrated source. Final release approval requires complete coverage on immutable release archives and the target deployment.",
+  "coverage": {
+    "authenticatedCandidateRuns": 9,
+    "authenticatedSeparateStorageRuns": 1,
+    "requiredEngineeringStages": 856,
+    "coveredEngineeringStages": 23,
+    "requiredEngineeringStagesWithoutPassingEvidence": 833,
+    "complete": false,
+    "combinedVerifierSha256": "873721ff2b5b63aac0e4da65288f08378a307a76a7387d5c7cb775e6a01d9ff1"
+  },
+  "runs": {
+    "default-editor-smoke": {
+      "runId": "47551174835",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551174835",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946211333,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-default-editor-smoke-1",
+        "digest": "sha256:f1af7bc909a2f42f80f6bda16cb78da1147b76eacfa0b03f637abf0bbac5d314"
+      },
+      "manifestSha256": "5a69344cb72b6b5dd7c48fb256e8d3e8db6b2210333fbfb78bb726b571294650",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "default-editor-smoke"
+      ]
+    },
+    "strict-csp": {
+      "runId": "47551174958",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551174958",
+      "attempt": "1",
+      "artifact": {
+        "id": 15945808692,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-strict-csp-1",
+        "digest": "sha256:edea544031725778f54026b456808b8cb0e519a642e0e2c6a567e667dbaf75c3"
+      },
+      "manifestSha256": "a92e6de9fd3f8cfba667dc44640cde39e88a02f58ecd73aebdfe21d859afb342",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "strict-csp"
+      ]
+    },
+    "sdk-types": {
+      "runId": "47551173920",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551173920",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946111686,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-sdk-types-1",
+        "digest": "sha256:a18b77426e6f0ad031ce6f14e0eb2c2a943a0443c5540e0d4128b7129bf2c5a1"
+      },
+      "manifestSha256": "b9c064914bba8f71b164db5ab74a4ad64e07b6857f721f165dc28495cd2c23bc",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "default-typescript-build",
+        "paired-local-runtime",
+        "paired-shared-runtime",
+        "rich-browser-build",
+        "collaboration-build",
+        "editor-build",
+        "workspace-types",
+        "rich-browser-types",
+        "collaboration-types",
+        "editor-types",
+        "v1-api-snapshot"
+      ]
+    },
+    "portable-relay-recovery": {
+      "runId": "47551172848",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551172848",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946131667,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-portable-relay-recovery-1",
+        "digest": "sha256:f0c208bfc190f86ebe6ffdbc3ec63c74666066b7516a2098e7b5fe0cea1a1c96"
+      },
+      "manifestSha256": "9baee04f244788c5b8674375983333852eecbce8c456a63a02b451a255fbd719",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "default-typescript-build",
+        "paired-local-runtime",
+        "paired-shared-runtime",
+        "rich-browser-build",
+        "collaboration-build",
+        "functional-native-fixtures",
+        "portable-relay-relocation",
+        "portable-relay-legacy-handover"
+      ]
+    },
+    "installed-input-performance": {
+      "runId": "47551173803",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551173803",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946231012,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-input-performance-1",
+        "digest": "sha256:29acc1ecb8abc90527b18377a5fa0f2829831ee21ffadad1b3242f56458fe64e"
+      },
+      "manifestSha256": "32cf6ec49256e4a1fd1a756d60b899bc6fbfce347500531b3f5f7d5c7037edaa",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "default-typescript-build",
+        "installed-editor-pairing",
+        "installed-input-latency"
+      ]
+    },
+    "relay-tenant-staging": {
+      "runId": "47551852567",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551852567",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946196476,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-relay-tenant-staging-1",
+        "digest": "sha256:56291ae1f163e9e77f7be7fcfa8bddbe2a8d26f9fbbb20fb8acbcf0c597e1fe7"
+      },
+      "manifestSha256": "8de216a65f2baef37bb3a6994837859aa5853af48e95444178b1bb93b3c15177",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "arm64"
+      },
+      "stageIds": [
+        "relay-tenant-staging"
+      ]
+    },
+    "installed-generation-performance": {
+      "runId": "47551164692",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551164692",
+      "attempt": "1",
+      "artifact": {
+        "id": 15946606932,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-generation-performance-1",
+        "digest": "sha256:2d875af9da0943c917dc6c7c604202faa0970a9b169c5d7bb05bcd97bb4b5af5"
+      },
+      "manifestSha256": "e70155fe2a3a366cb78c69f361e65df6a42a5ff82d3815b3bf2923e7da9e507a",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "default-typescript-build",
+        "installed-generation-memory"
+      ]
+    },
+    "installed-application-network": {
+      "runId": "47551852982",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551852982",
+      "attempt": "1",
+      "artifact": {
+        "id": 15947098497,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-application-network-1",
+        "digest": "sha256:3fd5150278c8ca625793778cd5d3fda2b33d78b39e69d775ee96d3f51bc38897"
+      },
+      "manifestSha256": "3a3837b479aa451821dd373b7f86500b822a5721d56ac4ff54c445eeed7e2959",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "relay-native-dependency-notices",
+        "default-typescript-build",
+        "installed-editor-pairing",
+        "shared-browser-vector",
+        "shared-browser-raster-fixtures",
+        "installed-application-network-matrix"
+      ]
+    },
+    "editor-browser-matrix": {
+      "runId": "47551160828",
+      "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551160828",
+      "attempt": "1",
+      "artifact": {
+        "id": 15948256184,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-editor-browser-matrix-1",
+        "digest": "sha256:1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5"
+      },
+      "manifestSha256": "16d9adb924da80ad131af0fc4d160a66b82df31a797bd2dbe6406eb073e3c872",
+      "environment": {
+        "node": "v22.14.0",
+        "platform": "linux",
+        "arch": "x64"
+      },
+      "stageIds": [
+        "relay-native-dependency-notices",
+        "default-typescript-build",
+        "installed-editor-browser-matrix"
+      ]
+    }
+  },
+  "observations": {
+    "installedEditor": {
+      "firstAttemptPassed": 1014,
+      "batches": 23,
+      "reportSha256": "744e2648c2412e3226e0bf3b688fdd1ca0a1b32f4b0ffd0c415259544cf1af4f",
+      "archivesMatchNativeChromeFixture": {
+        "materializationReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+        "archives": [
+          {
+            "name": "@breditor/browser",
+            "version": "0.3.0-alpha.22",
+            "bytes": 268115,
+            "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+          },
+          {
+            "name": "@breditor/experimental-rich-content",
+            "version": "0.3.0-alpha.22",
+            "bytes": 2662219,
+            "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4"
+          },
+          {
+            "name": "@breditor/collaboration",
+            "version": "0.3.0-alpha.22",
+            "bytes": 5746986,
+            "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+          },
+          {
+            "name": "@breditor/editor",
+            "version": "0.3.0-alpha.22",
+            "bytes": 229665,
+            "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+          }
+        ]
+      }
+    },
+    "defaultEditorSmoke": {
+      "browser-matrix": {
+        "firstAttemptPassed": 96,
+        "reportSha256": "0b9e62a5102a78b1b6adf49e13b01cce3caa935dc4928ec44759f7176aac0f4b"
+      },
+      "demo-matrix": {
+        "firstAttemptPassed": 39,
+        "reportSha256": "b836d986eb97a1dedcf65506e1b4632779da3c5a21e94bcb9d0d207313a45699"
+      }
+    },
+    "strictCsp": {
+      "firstAttemptPassed": 27,
+      "engines": [
+        "chromium",
+        "firefox",
+        "webkit"
+      ],
+      "reportSha256": "5ecba1dfb1259b038162694ec099d6c23321f845554510362e4dbb8e767641e1"
+    },
+    "installedInputPerformance": {
+      "paragraphs": {
+        "firstAttemptPassed": 3,
+        "reportSha256": "ba1debc9fbef14ae84d6fbf4de43e25d6443e661d0e997dbad3c1ecfcbc87f9d"
+      },
+      "tables": {
+        "firstAttemptPassed": 3,
+        "reportSha256": "3bc686b05e59c212395497c1da7e5f8aa5fc841b8e405689116c33528427ec3d"
+      }
+    },
+    "generationPerformance": {
+      "firstAttemptPassed": true,
+      "result": {
+        "passed": true,
+        "rounds": 160,
+        "seals": 10,
+        "exactReopens": 10,
+        "waveTimes": [
+          36669,
+          67921,
+          102317,
+          139944
+        ],
+        "offlineEditPreserved": true
+      },
+      "host": {
+        "cpu": "AMD EPYC 7763 64-Core Processor",
+        "logicalCpus": 4,
+        "memoryBytes": 16760320000,
+        "osRelease": "7.0.0-1020-azure",
+        "osVersion": "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026"
+      },
+      "browser": "151.0.7922.34",
+      "samples": 17,
+      "peakRendererRssBytes": 680812544,
+      "reportedElapsedMs": 409617,
+      "reportSha256": "3742b207ebfb585e6953f21e093d84dc35fda557b16b228e475ce50800181457"
+    },
+    "arm64TenantStaging": {
+      "fixtureChecks": 33,
+      "reportSha256": "79c1abf92677ff0829a3539c1e4a16e1febc3784ab8073eeed37810e9acdb688",
+      "relayEmbedderSha256": "a1b015350cd7c3fe11d287ffff1f48109c8cf07207d87c2582245687406e292d",
+      "rasterWorkerSha256": "26554cfba1506a8df6acd5788378db93c29e6f489d423b3b02e06623f31c7f31"
+    },
+    "installedApplicationNetwork": {
+      "firstAttemptPassed": 132,
+      "reportSha256": "78c88e062017b9dcb2ced83e1f7ffd8de306efe9fb633df72d18793a041ef5b3"
+    },
+    "storageFilesystemRehearsal": {
+      "runId": "47551173612",
+      "jobId": 145770988822,
+      "artifact": {
+        "id": 15946365412,
+        "name": "storage-filesystem-rehearsal-9439d3400240f4e58af8adcd481a3f0e3d089d9a-1",
+        "bytes": 3330,
+        "digest": "sha256:7f94a4f036d4496fefffd95038f0edddafae272d6e8d76aa12f606acde8df33b"
+      },
+      "files": {
+        "manifestSha256": "788a074b0a7d92204b70a29c2312b3871355b88cc9b02d31d2788dde8e550a5f",
+        "receiptSha256": "3aa51e9aaf00ff4d2a31bae9f209ecc4f29bbd1d776a188ca63f785a6bfe3034",
+        "fixtureLogSha256": "12109c75e475da265cbcad79af28da297df998e37a161a99dcbf80e0b57569d3"
+      },
+      "devices": {
+        "backup": 27,
+        "data": 2049
+      },
+      "archiveBytes": 14935,
+      "publishedLogBytes": 11046,
+      "publishedRasterRecordBytes": 809,
+      "seededRasterPrefixBytes": 127,
+      "completedStagedRasterBytes": 255,
+      "completedAssetsAtInterruption": 1,
+      "aggregateStageCredit": 0,
+      "verifierSha256": "34410c0bb7a6bdd96bc778c464db011be0edd355be976c1e7dbd81df614087e0"
+    }
+  }
+}
