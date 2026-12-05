@@ -7,7 +7,7 @@ import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePoli
  */
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
-import {bulletMarker,bulletMarkerOfGlyph} from "../bullet_markers.js";
+import {bulletMarker,bulletMarkerOfGlyph,isListContainer} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
 import {canonicalLanguageTagV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
@@ -113,6 +113,8 @@ export class DocxConverter {
   /** Bookmark candidates per native text block, internal link literals by raw anchor. */
   #bookmarkBlocks:{block:Element;names:string[]}[]=[];#internalLinks:{literal:Literal;raw:string}[]=[];
   #comments=new Set<string>();#counters=new Map<string,(number|undefined)[]>();#restarted=new Set<string>();#nesting=0;
+  /** Cell lists are built before their table is placed in the enclosing flow. */
+  #cellBulletGlyphs=new WeakMap<Element,string>();
   #baseline:RunProps;#basePPr:ParagraphProps;#docLang:string|undefined;
   constructor(readonly b:Budget,readonly options:ConvertOptions){
     const s=options.styles,normal=s.defaultParagraph;
@@ -128,8 +130,24 @@ export class DocxConverter {
     this.#finishBookmarks();
     if(this.#comments.size)this.losses.add("comment",this.#comments.size);
     if(!out.length)out.push(element(this.b,"paragraph"));
-    for(const node of out)normalize(node);
+    for(const node of out)this.#normalize(node,0);
     return out;
+  }
+  /** Report cell bullet losses after recovery of list ancestry, and merge equivalent text runs. */
+  #normalize(node:Element,listDepth:number):void {
+    const glyph=this.#cellBulletGlyphs.get(node);
+    if(glyph!==undefined&&bulletMarkerOfGlyph(glyph)!==bulletMarker(listDepth))this.losses.add("list-numbering");
+    const childListDepth=listDepth+(isListContainer(node.type)?1:0),merged:Node[]=[];
+    for(const child of node.children){
+      if(child.kind==="text"){
+        child.formats=child.formats.filter(f=>f.type!=="breditor-inline/removed-link");
+        if(!child.text)continue;
+        const last=merged.at(-1);
+        if(last?.kind==="text"&&JSON.stringify(last.formats)===JSON.stringify(child.formats)){last.text+=child.text;continue;}
+      }else this.#normalize(child,childListDepth);
+      merged.push(child);
+    }
+    node.children=merged;
   }
   #flow(nodes:readonly XmlElement[],inTable:boolean):Item[] {
     const items:Item[]=[];
@@ -659,12 +677,12 @@ export class DocxConverter {
       if(item.quote){const last=grouped.at(-1);if(last&&"quote" in last&&Array.isArray(last.quote))last.quote.push(item);else grouped.push({quote:[item]});continue;}
       grouped.push(item);
     }
-    const sequence:Item[]=grouped.map(g=>"block" in g?g:{block:element(this.b,"blockquote",this.#lists(g.quote.map(i=>({...i,quote:false})))),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false});
-    const out=this.#lists(sequence);
+    const sequence:Item[]=grouped.map(g=>"block" in g?g:{block:element(this.b,"blockquote",this.#lists(g.quote.map(i=>({...i,quote:false})),!root)),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false});
+    const out=this.#lists(sequence,!root);
     if(root)dropTrailingEmpty(out);
     return out;
   }
-  #lists(items:Item[]):Element[] {
+  #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
     interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean}
     const stack:Open[]=[];
@@ -690,13 +708,16 @@ export class DocxConverter {
         if(parent&&info.ilvl>parent.level+1||!parent&&info.ilvl>0)this.losses.add("block-structure");
         const props:Record<string,unknown>={};
         if(shape.numberingLoss)this.losses.add("list-numbering");
-        // No rich language stores a bullet style: only the default glyph of the list's depth (•, ◦, ▪ cycling) is exact.
-        else if(shape.kind==="breditor/bullet-list"&&bulletMarkerOfGlyph(info.resolved.level.text)!==bulletMarker(stack.length))this.losses.add("list-numbering");
         if(shape.ordered){
           let start=number!;if(start<1){this.losses.add("list-numbering");start=1;}
           props["breditor/start"]=start;if(shape.style!==undefined)props["breditor/list-style"]=shape.style;
         }
         const list=element(this.b,shape.kind.slice("breditor/".length),[listItem],props);
+        if(!shape.numberingLoss&&shape.kind==="breditor/bullet-list"){
+          const glyph=info.resolved.level.text;
+          if(inTable)this.#cellBulletGlyphs.set(list,glyph);
+          else if(bulletMarkerOfGlyph(glyph)!==bulletMarker(stack.length))this.losses.add("list-numbering");
+        }
         if(parent)parent.item.children.push(list);else out.push(list);
         stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false});
         continue;
@@ -820,21 +841,5 @@ function sanitizeBookmark(raw:string):string {
 function dropTrailingEmpty(blocks:Element[]):void {
   const last=blocks.at(-1),prev=blocks.at(-2);
   if(last&&prev?.type==="breditor/table"&&last.type==="breditor/paragraph"&&!last.children.length&&Object.keys(last.properties).every(k=>k==="breditor/block-id"))blocks.pop();
-}
-/** Removed link literals (dangling internal links) leave the run; equal neighbours merge. */
-function normalize(node:Node):void {
-  if(node.kind!=="element")return;
-  const merged:Node[]=[];
-  for(const c of node.children){
-    if(c.kind==="text"){
-      c.formats=c.formats.filter(f=>f.type!=="breditor-inline/removed-link");
-      if(!c.text)continue;
-      const last=merged.at(-1);
-      if(last?.kind==="text"&&JSON.stringify(last.formats)===JSON.stringify(c.formats)){last.text+=c.text;continue;}
-      merged.push(c);continue;
-    }
-    normalize(c);merged.push(c);
-  }
-  node.children=merged;
 }
 export type {ListLevel};

@@ -1,4 +1,6 @@
 /** Fixed OOXML package parts (ECMA-376 transitional WordprocessingML). Everything here is library-owned text. */
+import {bulletMarker,type BulletMarker} from "../bullet_markers.js";
+
 export const ns={
   w:"http://schemas.openxmlformats.org/wordprocessingml/2006/main",
   r:"http://schemas.openxmlformats.org/officeDocument/2006/relationships",
@@ -65,20 +67,21 @@ export function stylesXml(language:string|undefined,contents=false):string {
     +`</w:styles>`;
 }
 export type AbstractKind="bullet"|"decimal"|"lowerLetter"|"upperLetter"|"lowerRoman"|"upperRoman"|"taskOpen"|"taskDone";
-const bullets=["•","◦","▪"];
-/** One abstract definition per marker kind; all nine levels share the kind, indented by level. */
-export function abstractNumXml(id:number,kind:AbstractKind):string {
+const bulletGlyphs:Record<BulletMarker,string>={disc:"•",circle:"◦",square:"▪"};
+export interface NumAbstract {readonly id:number;readonly kind:AbstractKind;readonly bulletOffset:number}
+/** One abstract definition per marker kind and bullet cycle offset, indented by Word level. */
+function abstractNumXml({id,kind,bulletOffset}:NumAbstract):string {
   const levels=Array.from({length:9},(_,i)=>{
     const ind=`<w:pPr><w:ind w:left="${720*(i+1)}" w:hanging="360"/></w:pPr>`;
-    if(kind==="bullet")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${bullets[i%3]}"/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
+    if(kind==="bullet")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${bulletGlyphs[bulletMarker(i+bulletOffset)]}"/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
     if(kind==="taskOpen"||kind==="taskDone")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${kind==="taskOpen"?"☐":"☒"}"/><w:lvlJc w:val="left"/>${ind}<w:rPr><w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol" w:cs="Segoe UI Symbol" w:hint="default"/></w:rPr></w:lvl>`;
     return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${kind}"/><w:lvlText w:val="%${i+1}."/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
   }).join("");
   return `<w:abstractNum w:abstractNumId="${id}"><w:multiLevelType w:val="hybridMultilevel"/>${levels}</w:abstractNum>`;
 }
 export interface NumInstance {readonly numId:number;readonly abstractId:number;readonly level:number;readonly start:number|null}
-export function numberingXml(abstracts:readonly {id:number;kind:AbstractKind}[],nums:readonly NumInstance[]):string {
-  return `${xmlDeclaration}<w:numbering xmlns:w="${ns.w}">${abstracts.map(a=>abstractNumXml(a.id,a.kind)).join("")}${nums.map(n=>`<w:num w:numId="${n.numId}"><w:abstractNumId w:val="${n.abstractId}"/>${n.start!==null?`<w:lvlOverride w:ilvl="${n.level}"><w:startOverride w:val="${n.start}"/></w:lvlOverride>`:""}</w:num>`).join("")}</w:numbering>`;
+export function numberingXml(abstracts:readonly NumAbstract[],nums:readonly NumInstance[]):string {
+  return `${xmlDeclaration}<w:numbering xmlns:w="${ns.w}">${abstracts.map(abstractNumXml).join("")}${nums.map(n=>`<w:num w:numId="${n.numId}"><w:abstractNumId w:val="${n.abstractId}"/>${n.start!==null?`<w:lvlOverride w:ilvl="${n.level}"><w:startOverride w:val="${n.start}"/></w:lvlOverride>`:""}</w:num>`).join("")}</w:numbering>`;
 }
 export const pageSizes={letter:{width:12240,height:15840},a4:{width:11906,height:16838}} as const;
 export const pageMargin=1440;

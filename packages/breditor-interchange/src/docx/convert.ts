@@ -5,6 +5,7 @@
  * representation reports an aggregated loss code; nothing is silently dropped.
  */
 import {fail,limits} from "../budget.js";
+import {bulletMarkers} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
 import {isCanonicalLanguageTagV1} from "../language_tag.js";
 import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
@@ -13,7 +14,7 @@ import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
-import {relType,type AbstractKind,type NumInstance} from "./parts.js";
+import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -98,8 +99,16 @@ export const esc=(s:string)=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replac
 export const escAttr=(s:string)=>esc(s).replace(/"/g,"&quot;").replace(/'/g,"&apos;").replace(/\t/g,"&#9;").replace(/\n/g,"&#10;").replace(/\r/g,"&#13;");
 
 interface Media {readonly relId:string;readonly name:string;readonly image:SniffedImage}
-interface Ctx {readonly quote:number;readonly listLevel:number;readonly item:{num:{numId:number;level:number}|null}|null}
-const rootCtx:Ctx={quote:0,listLevel:-1,item:null};
+interface Ctx {
+  readonly quote:number;
+  /** List level in the current Word flow, before applying Word's nine-level limit. */
+  readonly listLevel:number;
+  /** Ancestor lists outside the current Word flow, modulo the bullet cycle. */
+  readonly bulletOffset:number;
+  readonly item:{num:{numId:number;level:number}|null}|null;
+}
+const rootCtx:Ctx={quote:0,listLevel:-1,bulletOffset:0,item:null};
+const maxWordListLevel=8;
 const twipsPerPixel=15,emuPerPixel=9525;
 const alignValue=["","left","center","right","both","left","right"] as const;
 
@@ -117,7 +126,7 @@ export class DocxWriter {
     {id:"rId3",type:relType.settings,target:"settings.xml",external:false},
   ];
   readonly media:{name:string;data:Uint8Array;image:SniffedImage}[]=[];
-  readonly abstracts:{id:number;kind:AbstractKind}[]=[];
+  readonly abstracts:NumAbstract[]=[];
   readonly nums:NumInstance[]=[];
   /** Opt-in footnotes in document order; `w:footnote` id N is entry N-1 (ids -1 and 0 are the separators). */
   readonly footnotes:string[]=[];
@@ -138,9 +147,9 @@ export class DocxWriter {
   /** The note paragraphs of `word/footnotes.xml`: the reference mark, a space and the plain text. */
   footnoteBodies():string[]{return this.footnotes.map(text=>`<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r><w:r>${this.#runContent(` ${text}`)}</w:r></w:p>`);}
   #linkRel(href:string):string{let id=this.#links.get(href);if(!id){id=this.#rel(relType.hyperlink,escAttr(href),true);this.#links.set(href,id);}return id;}
-  #num(kind:AbstractKind,level:number,start:number|null):number {
-    let abstract=this.abstracts.find(a=>a.kind===kind);
-    if(!abstract){abstract={id:this.abstracts.length,kind};this.abstracts.push(abstract);}
+  #num(kind:AbstractKind,level:number,start:number|null,bulletOffset=0):number {
+    let abstract=this.abstracts.find(a=>a.kind===kind&&a.bulletOffset===bulletOffset);
+    if(!abstract){abstract={id:this.abstracts.length,kind,bulletOffset};this.abstracts.push(abstract);}
     const numId=this.nums.length+1;this.nums.push({numId,abstractId:abstract.id,level,start});return numId;
   }
 
@@ -277,7 +286,7 @@ export class DocxWriter {
       if(height!==undefined){if(!intIn(height,100,300))this.losses.add("unsupported-attribute");else spacing=`<w:spacing w:line="${Math.round(240*height/100)}" w:lineRule="auto"/>`;}
     }
     const effectiveStyle=style??(ctx.quote>0?"Quote":undefined);
-    const listLeft=ctx.listLevel>=0?720*(ctx.listLevel+1):0,left=listLeft+720*ctx.quote+720*indent;
+    const listLeft=720*(Math.min(ctx.listLevel,maxWordListLevel)+1),left=listLeft+720*ctx.quote+720*indent;
     const explicitInd=ctx.quote>0||indent>0||(ctx.listLevel>=0&&!num);
     let p="";
     if(effectiveStyle)p+=`<w:pStyle w:val="${effectiveStyle}"/>`;
@@ -342,7 +351,8 @@ export class DocxWriter {
     }
   }
   #list(node:JsonElement,ctx:Ctx,depth:number):string {
-    let level=ctx.listLevel+1;if(level>8){level=8;this.losses.add("list-numbering");}
+    const listLevel=ctx.listLevel+1,level=Math.min(listLevel,maxWordListLevel);
+    if(level<listLevel)this.losses.add("list-numbering");
     let numId:number|null=null,open:number|null=null,done:number|null=null;
     let reverseStart:number|undefined;
     if(node.type==="breditor/ordered-list"){
@@ -358,12 +368,12 @@ export class DocxWriter {
         if(kind==="decimal"&&(start as number)>=node.children.length-1)reverseStart=start as number;
       }else if(reversed!==undefined)this.losses.add("unsupported-attribute");
       if(reverseStart===undefined)numId=this.#num(kind,level,start as number);
-    }else if(node.type==="breditor/bullet-list")numId=this.#num("bullet",level,null);
+    }else if(node.type==="breditor/bullet-list")numId=this.#num("bullet",level,null,ctx.bulletOffset);
     let out="";
     for(const [index,raw] of node.children.entries()){
       const item=checkNode(raw);this.#visit();
       if(item.kind!=="element"||!["breditor/list-item","breditor/task-item"].includes(item.type)){
-        this.losses.add("unsupported-element");out+=this.blocks([item],{...ctx,listLevel:level,item:null},depth+1);continue;
+        this.losses.add("unsupported-element");out+=this.blocks([item],{...ctx,listLevel,item:null},depth+1);continue;
       }
       let id=reverseStart===undefined?numId:this.#num("decimal",level,reverseStart-index);
       if(item.type==="breditor/task-item"||node.type==="breditor/task-list"){
@@ -372,7 +382,7 @@ export class DocxWriter {
         this.losses.add("style-approximation");
         if(checked)id=done??=this.#num("taskDone",level,null);else id=open??=this.#num("taskOpen",level,null);
       }
-      const itemCtx:Ctx={quote:ctx.quote,listLevel:level,item:{num:{numId:id!,level}}};
+      const itemCtx:Ctx={...ctx,listLevel,item:{num:{numId:id!,level}}};
       out+=this.blocks(item.children,itemCtx,depth+2)+this.#flushMarker(itemCtx);
     }
     return out;
@@ -451,7 +461,9 @@ export class DocxWriter {
     }
     const header=(cell:JsonElement)=>prop(cell,"header")===true;
     let headerRows=0;while(headerRows<rows.length&&cells[headerRows]!.every(header))headerRows++;
-    const cellCtx:Ctx=rootCtx,empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
+    // Cell numbering starts at Word level zero. Its bullets continue the containing list's cycle.
+    const cellCtx:Ctx={...rootCtx,bulletOffset:(ctx.bulletOffset+ctx.listLevel+1)%bulletMarkers.length};
+    const empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
     const finish=(xml:string)=>xml.endsWith("</w:p>")?xml:`${xml}<w:p/>`;
     const span=(c:number,cs:number)=>columns.slice(c,c+cs).reduce((s,col)=>s+col.width*twipsPerPixel,0);
     const tcPr=(c:number,cs:number,vMerge:""|"restart"|"continue",shade:boolean)=>`<w:tcPr><w:tcW w:w="${span(c,cs)}" w:type="dxa"/>${cs>1?`<w:gridSpan w:val="${cs}"/>`:""}${vMerge==="restart"?'<w:vMerge w:val="restart"/>':vMerge==="continue"?"<w:vMerge/>":""}${shade?'<w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/>':""}</w:tcPr>`;
@@ -476,7 +488,7 @@ export class DocxWriter {
       }
       body+=`<w:tr>${tr}</w:tr>`;
     }
-    const indent=(ctx.listLevel>=0?720*(ctx.listLevel+1):0)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
+    const indent=720*(Math.min(ctx.listLevel,maxWordListLevel)+1)+720*ctx.quote,width=columns.reduce((s,c)=>s+c.width*twipsPerPixel,0);
     const border=(side:string)=>`<w:${side} w:val="single" w:sz="4" w:space="0" w:color="auto"/>`;
     const tblPr=`<w:tblPr><w:tblW w:w="${width}" w:type="dxa"/>${indent?`<w:tblInd w:w="${indent}" w:type="dxa"/>`:""}<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(border).join("")}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>`;
     const grid=`<w:tblGrid>${columns.map(c=>`<w:gridCol w:w="${c.width*twipsPerPixel}"/>`).join("")}</w:tblGrid>`;

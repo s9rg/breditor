@@ -4,7 +4,7 @@ import {exportDocx} from "../src/docx.js";
 import {importDocx} from "../src/docx_import.js";
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,explicitBulletMarker} from "../src/bullet_markers.js";
 import {bulletListMarker,explicitBulletListMarker} from "../../breditor-experimental-rich-content/src/list_numbering_presentation.js";
-import {all,kids,parseXml,unzip} from "./docx_support.js";
+import {all,kids,parseXml,textContent,unzip} from "./docx_support.js";
 import {docx,para,rootOf,run,semantic,stagingOwner} from "./docx_import_support.js";
 
 /** Parser-unit staging owner. Real native admission is covered by the rich-browser Playwright specs. */
@@ -26,6 +26,24 @@ function bulletDepths(node:any,depth=0,out:number[]=[]):number[]{
  const list=["breditor/bullet-list","breditor/ordered-list","breditor/task-list"].includes(node.type);
  if(node.type==="breditor/bullet-list")out.push(depth);
  for(const child of node.children)bulletDepths(child,depth+(list?1:0),out);return out;
+}
+
+function docxParts(bytes:Uint8Array){
+ const files=unzip(bytes);
+ return (name:string)=>parseXml(new TextDecoder().decode(files.find(file=>file.name===name)!.data));
+}
+
+function tableBulletMarkers(bytes:Uint8Array){
+ const xml=docxParts(bytes),numbering=xml("word/numbering.xml");
+ const instances=all(numbering,"w:num"),definitions=all(numbering,"w:abstractNum");
+ return all(xml("word/document.xml"),"w:tbl").map(table=>all(table,"w:numPr").map(num=>{
+  const id=kids(num,"w:numId")[0]!.attributes["w:val"],level=kids(num,"w:ilvl")[0]!.attributes["w:val"];
+  const instance=instances.find(n=>n.attributes["w:numId"]===id)!;
+  const abstractId=kids(instance,"w:abstractNumId")[0]!.attributes["w:val"];
+  const definition=definitions.find(n=>n.attributes["w:abstractNumId"]===abstractId)!;
+  const used=kids(definition,"w:lvl").find(l=>l.attributes["w:ilvl"]===level)!;
+  return {level,glyph:kids(used,"w:lvlText")[0]!.attributes["w:val"],indent:all(used,"w:ind")[0]!.attributes["w:left"]};
+ }));
 }
 
 describe("default bullet marker cycle (presentation, no stored style)",()=>{
@@ -99,13 +117,61 @@ describe("DOCX bullet markers",()=>{
  it("exports the cycle per level and imports it back without notices",async()=>{
   const adapter=staging(true),value=adapter.importHtml(nested(5));
   const result=exportDocx(documentJson(value));if(!result.ok)throw Error(result.error);
-  const files=unzip(result.value),xml=(name:string)=>parseXml(new TextDecoder().decode(files.find(file=>file.name===name)!.data));
+  const xml=docxParts(result.value);
   const numbering=xml("word/numbering.xml"),bullet=all(numbering,"w:abstractNum").find(a=>kids(kids(a,"w:lvl")[0]!,"w:numFmt")[0]!.attributes["w:val"]==="bullet")!;
   expect(kids(bullet,"w:lvl").map(l=>kids(l,"w:lvlText")[0]!.attributes["w:val"])).toEqual(["•","◦","▪","•","◦","▪","•","◦","▪"]);
   const used=all(xml("word/document.xml"),"w:ilvl").map(l=>l.attributes["w:val"]);expect(used).toEqual(["0","1","2","3","4"]);
   const back=await importDocx(stagingOwner().owner,result.value);
   expect(codes(back)["list-numbering"]).toBeUndefined();
   expect(bulletDepths(rootOf(back))).toEqual([0,1,2,3,4]);
+ });
+ it.each([1,2,3])("matches HTML bullet glyphs through a table under %i ancestor lists",async depth=>{
+  const table=(body:string)=>`<table><tbody><tr><td>${body}</td></tr></tbody></table>`;
+  const cellLists=nested(3,level=>` type="${bulletMarker(level+depth)}"`);
+  let html=table(cellLists);
+  for(let level=depth-1;level>0;level--)html=`<ul type="${bulletMarker(level)}"><li><p>Ancestor ${level}</p>${html}</li></ul>`;
+  html=`<ol start="3"><li><p>Outer item</p>${html}</li></ol>${table('<ul type="disc"><li>Standalone table</li></ul>')}`;
+  const adapter=staging(true),original=adapter.importHtml(html);
+  expect(original.losses).toEqual([]);
+  const htmlAgain=adapter.exportHtml(json(original));if(!htmlAgain.ok)throw Error(htmlAgain.error);
+  expect([...htmlAgain.value.matchAll(/list-style-type:(disc|circle|square)/g)].map(match=>match[1])).toEqual(
+   [depth,depth+1,depth+2].filter(level=>level>=3).map(bulletMarker),
+  );
+  expect(adapter.importHtml(htmlAgain.value).losses).toEqual([]);
+
+  const word=exportDocx(documentJson(original));if(!word.ok)throw Error(word.error);
+  expect(word.losses).toEqual([]);
+  const glyphs=["•","◦","▪"];
+  expect(tableBulletMarkers(word.value)).toEqual([
+   [0,1,2].map(level=>({level:String(level),glyph:glyphs[(level+depth)%3],indent:String(720*(level+1))})),
+   [{level:"0",glyph:"•",indent:"720"}],
+  ]);
+  const back=await importDocx(stagingOwner().owner,word.value);
+  expect(back.losses).toEqual([]);
+  const native=rootOf(back);
+  expect(bulletDepths(native)).toEqual([...Array.from({length:depth+2},(_,index)=>index+1),0]);
+  expect(native.children.map((node:{type:string})=>node.type)).toEqual(["breditor/ordered-list","breditor/table"]);
+  expect(native.children[0].properties["breditor/start"]).toBe(3);
+  const [nestedTable,standalone]=all(docxParts(word.value)("word/document.xml"),"w:tbl");
+  expect(all(nestedTable!,"w:t").map(textContent)).toEqual(["L0","L1","L2"]);
+  expect(all(standalone!,"w:t").map(textContent)).toEqual(["Standalone table"]);
+ });
+ it("checks an imported cell glyph against the recovered placement and keeps a loss per mismatched list",async()=>{
+  const numPr=(id:number)=>`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`;
+  const definition=(id:number,format:string,marker:string)=>`<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${marker}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`;
+  const read=(glyph:string,nestedTable:boolean)=>{
+   const outer=para(run("Outer item"),numPr(1));
+   const items=["First cell item","Second cell item"].map(text=>para(run(text),numPr(2))).join("");
+   const table=`<w:tbl><w:tblPr><w:tblInd w:w="${nestedTable?720:0}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid><w:tr><w:tc>${items}</w:tc></w:tr></w:tbl>`;
+   return importDocx(stagingOwner().owner,docx({numbering:definition(1,"decimal","%1.")+definition(2,"bullet",glyph),body:outer+table}));
+  };
+  const good=await read("◦",true),wrong=await read("•",true),standalone=await read("◦",false);
+  expect(good.losses).toEqual([]);
+  expect(bulletDepths(rootOf(good))).toEqual([1]);
+  expect(codes(wrong)).toEqual({"list-numbering":1});
+  expect(semantic(rootOf(wrong))).toEqual(semantic(rootOf(good)));
+  expect(codes(standalone)).toEqual({"list-numbering":1});
+  expect(bulletDepths(rootOf(standalone))).toEqual([0]);
  });
  it("reports a bullet glyph that is not its level's default and keeps the list",async()=>{
   const abstract=(glyphs:readonly string[])=>`<w:abstractNum w:abstractNumId="0">${glyphs.map((glyph,i)=>`<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${glyph}"/><w:pPr><w:ind w:left="${720*(i+1)}" w:hanging="360"/></w:pPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`;
