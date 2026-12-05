@@ -609,6 +609,14 @@ observations below use four SDK archives matched by hash to that run. Formal
 final release-candidate review remains open.
 [Hosted editor matrix run 47455043427](https://github.com/s9rg/breditor/actions/runs/47455043427)
 
+All 207 selected hosted accessibility cases passed on the first attempt,
+69 in each engine. Per engine, the selected tests cover seven keyboard cases,
+31 axe and ARIA cases, 16 synthetic composition cases and 14 emulated touch
+and viewport cases. One additional case checks bidirectional peer-highlight
+geometry. The evidence lists each case, the installed archive hashes and the
+separate open-surface and rendered-contrast reports.
+[Automated V1 candidate evidence](qualification/2026-12-04-integrated-automated-accessibility-evidence.json)
+
 Three native Safari 26.6.2 trials verified trusted copy, paste and cut,
 exact checkpoint reload, and Undo and Redo. A two-tab autosave check
 confirmed writer exclusion and recovered the draft across reload, Undo
@@ -692,8 +700,11 @@ Physical input methods, screen readers and real devices remain untested.
 An axe pass catches a useful subset of machine-detectable accessibility
 problems. It does not certify WCAG conformance or correct announcements and
 interaction in VoiceOver, NVDA, JAWS, TalkBack, switch control, voice control,
-screen magnification, high-contrast/forced-colors modes, or user styles. Those
-remain manual release checks with representative assistive technology.
+screen magnification, high-contrast/forced-colors modes, or user styles.
+The approved V1 scope requires automated qualification on the final
+integrated artifact. Testing by outside participants with screen readers,
+physical IMEs or mobile devices falls outside that scope.
+[November 27 approved scope](V1_RELEASE_PLAN.md#approved-scope-reduction)
 
 The clipboard scenarios use real dispatched browser events with a bounded
 synchronous `clipboardData` capability. They deliberately do not grant or
