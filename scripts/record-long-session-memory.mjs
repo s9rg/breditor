@@ -5,7 +5,7 @@
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * wall-clock minutes, sampling heap, backing storage and DOM counters after explicit garbage
- * collection), checks that Chrome loaded exactly the installed archives' bytes, and writes a dated
+ * collection), verifies the resulting text and exact installed bytes, and writes a dated
  * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
  * never overwritten). It records growth; it does not set or raise any size budget.
  */
@@ -71,6 +71,24 @@ export function summarize(samples,afterClose,warmupSeconds){
   afterClose};
 }
 
+/** Validate behavior evidence from the current runner before writing a new qualification record. */
+export function verifyBehavior({counts,samples,workload,verifiedBehavior}){
+ const {cycles}=counts;
+ assert.ok(Number.isSafeInteger(cycles)&&cycles>0,"Expected completed edit cycles");
+ assert.equal(counts.typedCharacters,cycles*workload.sentenceBytes,"Unexpected typing count");
+ assert.equal(counts.pastes,cycles,"Unexpected paste count");
+ assert.equal(counts.undos,cycles+Math.floor(cycles/4),"Unexpected Undo count");
+ const final=samples.at(-1);
+ for(const [action,count] of Object.entries(counts))assert.equal(final[action],count,`Final sample missed ${action}`);
+ assert.ok(verifiedBehavior,"Expected observed behavior evidence");
+ assert.equal(verifiedBehavior.documentSamples,samples.length,"Expected document verification in every sample");
+ const {probedCycles}=verifiedBehavior;
+ assert.ok(Array.isArray(probedCycles)&&probedCycles[0]===1&&probedCycles.every((cycle,index)=>
+  Number.isSafeInteger(cycle)&&cycle<=cycles&&(index===0||cycle>probedCycles[index-1])),
+ "Expected ordered probes from within this run");
+ assert.ok(cycles<4||probedCycles.includes(4),"Expected a probe of the extra typing Undo");
+}
+
 function servedFiles(directory,prefix=""){
  return readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(entry=>{
   const path=`${prefix}/${entry.name}`,local=join(directory,entry.name);
@@ -121,6 +139,7 @@ function main(){
  assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
+ verifyBehavior(measured);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
@@ -129,7 +148,7 @@ function main(){
   summary:summarize(measured.samples,measured.afterClose,warmup),
   scope:"One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  saveEvidence(options.out,record);
- console.log(JSON.stringify({out:options.out,counts:measured.counts,summary:record.summary},null,2));
+ console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:measured.verifiedBehavior,summary:record.summary},null,2));
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main();

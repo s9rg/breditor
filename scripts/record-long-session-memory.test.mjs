@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {parseArguments,slopePerMinute,summarize} from "./record-long-session-memory.mjs";
+import {parseArguments,slopePerMinute,summarize,verifyBehavior} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
@@ -32,4 +32,20 @@ test("the summary excludes the warm-up and reports peaks, ends and the close rel
  assert.equal(summary.start.usedHeapBytes,1000);assert.equal(summary.end.usedHeapBytes,5000);
  assert.equal(summary.documentBytesPerMinute,60);
  assert.deepEqual(summary.afterClose,{usedHeapBytes:900});
+});
+
+test("new evidence binds completed actions to exact probes and all document samples",()=>{
+ const counts={cycles:8,typedCharacters:16,pastes:8,undos:10};
+ const measured={counts,workload:{sentenceBytes:2},samples:[{cycles:0},{cycles:4},{...counts}],
+  verifiedBehavior:{probedCycles:[1,4,5],documentSamples:3}};
+ assert.doesNotThrow(()=>verifyBehavior(measured));
+ assert.throws(()=>verifyBehavior({...measured,counts:{...counts,undos:8}}),/Unexpected Undo count/);
+ assert.throws(()=>verifyBehavior({...measured,samples:[...measured.samples.slice(0,-1),{...counts,cycles:7}]}),/Final sample missed cycles/);
+ assert.throws(()=>verifyBehavior({...measured,verifiedBehavior:undefined}),/Expected observed behavior evidence/);
+ for(const [verifiedBehavior,message] of [
+  [{probedCycles:[1,4,5],documentSamples:2},/verification in every sample/],
+  [{probedCycles:[1,4,4],documentSamples:3},/ordered probes/],
+  [{probedCycles:[1,4,9],documentSamples:3},/ordered probes/],
+  [{probedCycles:[1,5],documentSamples:3},/extra typing Undo/],
+ ])assert.throws(()=>verifyBehavior({...measured,verifiedBehavior}),message);
 });
