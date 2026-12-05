@@ -12,8 +12,8 @@ its durable formats and Wasm transport.
   reapplies the current host policy when it restores a writer.
   [Restricted editing](docs/RESTRICTED_EDITING.md#shared-editors-and-authority)
 - Let shared restricted editors navigate editable regions with Tab and
-  Shift+Tab. The shared core exposes the guarded navigation capability and
-  scrolls its selected region into view through the mounted editor.
+  Shift+Tab. The shared core exposes the guarded navigation capability.
+  Keyboard navigation in the mounted editor scrolls the selected region into view.
 
 - Add optional asynchronous checkpoint capture and typing-history restore hooks
   for the browser autosave and editor SDK APIs. Local editors expose
