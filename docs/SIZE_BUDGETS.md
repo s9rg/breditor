@@ -692,6 +692,18 @@ would exceed the budget and keeps the original table and checkpoint. It also
 checks that opening a 50 × 50 table leaves the host intact and that the last
 valid checkpoint reopens there with its Redo and Undo history.
 
+The table workload also checks admission with a separate 54 × 45 fixture
+that uses all 10,000 property values. After the timing samples it verifies
+typing and exact Undo/Redo at the boundary. Adding one ordinary paragraph
+must fail atomically, both as an edit and when opening the resulting document.
+Run only this admission check against the same installed consumer with
+
+```sh
+BREDITOR_INPUT_LATENCY_WORKLOAD=tables BREDITOR_INPUT_LATENCY_CANDIDATE=1 \
+  node node_modules/@playwright/test/cli.js test \
+    -c experiments/editor-browser-latency/playwright.config.mjs table-budget.spec.mjs
+```
+
 Run `node scripts/verify-candidate.mjs --installed-input-performance` to
 measure both paragraph and table workloads with the locked Playwright Chromium,
 Firefox and WebKit from fresh installed SDK archives. The qualification run

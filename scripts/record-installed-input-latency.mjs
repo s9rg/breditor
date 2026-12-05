@@ -70,7 +70,8 @@ function runInputMeasurement(workload,inputs,{candidate,versions,replay=false}){
   env.PLAYWRIGHT_JSON_OUTPUT_FILE=reportPath;
  }
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
-  "experiments/editor-browser-latency/playwright.config.mjs",candidate?"--reporter=line,json":"--reporter=line"],{
+  "experiments/editor-browser-latency/playwright.config.mjs","experiments/editor-browser-latency/input.spec.mjs",
+  candidate?"--reporter=line,json":"--reporter=line"],{
   // Playwright handles SIGINT by stopping its workers and loopback web server.
   cwd:root,env,encoding:"utf8",timeout:engines.length*240_000,killSignal:"SIGINT",maxBuffer:1024*1024,
  });
