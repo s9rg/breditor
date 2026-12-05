@@ -269,6 +269,18 @@ try {
     assert.ok(["TLSv1.2", "TLSv1.3"].includes(reply.protocol), name);
     assert.equal(reply.status, expected, name);
   };
+  const decodeWorkers = async (tenant, phase, expected) => {
+    const response = await request(tenant, "GET", "/documents/v1/workers", { token: tenant.token });
+    verifyStatus(`${tenant.name} reports its isolated workers ${phase}`, response, 200);
+    const report = JSON.parse(response.body);
+    assert.equal(report.kind, "workers");
+    assert.equal(report.isolation.decode, true);
+    for (const [kind, counters] of Object.entries(expected)) {
+      assert.deepEqual(report[kind], counters, `${tenant.name} ${kind} ${phase}`);
+    }
+    return report;
+  };
+  const workerCounts = (admitted, refused = 0) => ({ admitted, refused, timedOut: 0, failed: 0 });
   const waitForStatus = async (name, makeRequest, expected) => {
     let reply;
     for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -306,6 +318,29 @@ try {
   await once(proxy, "listening");
   const [alpha, beta] = await Promise.all(names.map(startTenant));
   const room = "/documents/v1/rooms/notes";
+  const inject = (tenant, baseRevision, commands) => request(tenant, "POST", `${room}/injections`, {
+    token: tenant.token, data: Buffer.from(JSON.stringify({ baseRevision, commands })),
+    contentType: "application/json",
+  });
+  const documentText = body => JSON.parse(body).document.root.children[0].children[0].text;
+  const applyText = async (tenant, snapshot, phase) => {
+    const { revision } = JSON.parse(snapshot);
+    const text = `Staged edit for ${tenant.name} ${phase}. `;
+    const injection = await inject(tenant, revision, [{
+      kind: "insert_text", data: { block: "body", offset: 0, text },
+    }]);
+    verifyStatus(`${tenant.name} applies an isolated text command ${phase}`, injection, 200);
+    const applied = JSON.parse(injection.body);
+    assert.equal(applied.kind, "injected");
+    assert.equal(applied.author, "service:documents");
+    assert.equal(typeof applied.revision, "string");
+    assert.notEqual(applied.revision, revision);
+    const edited = await request(tenant, "GET", room, { token: tenant.token });
+    verifyStatus(`${tenant.name} reads the isolated edit ${phase}`, edited, 200);
+    assert.equal(JSON.parse(edited.body).revision, applied.revision);
+    assert.equal(documentText(edited.body), text + documentText(snapshot));
+    return edited;
+  };
   const snapshots = new Map();
   for (const tenant of [alpha, beta]) {
     const value = "Notes for " + tenant.name;
@@ -315,9 +350,17 @@ try {
     }), 201);
     const snapshot = await request(tenant, "GET", room, { token: tenant.token });
     verifyStatus(tenant.name + " reads its room", snapshot, 200);
-    assert.equal(JSON.parse(snapshot.body).document.root.children[0].children[0].text, value);
-    snapshots.set(tenant.name, snapshot.body);
+    assert.equal(documentText(snapshot.body), value);
+    const edited = await applyText(tenant, snapshot.body, "before restart");
+    snapshots.set(tenant.name, edited.body);
   }
+  const alphaBeforeRefusal = snapshots.get(alpha.name);
+  const emptyBatch = await inject(alpha, JSON.parse(alphaBeforeRefusal).revision, []);
+  verifyStatus("Tenant A's worker refuses an empty command batch", emptyBatch, 400);
+  assert.equal(JSON.parse(emptyBatch.body).code, "command_budget");
+  const unchanged = await request(alpha, "GET", room, { token: alpha.token });
+  verifyStatus("Tenant A retains its exact revision and document after refusal", unchanged, 200);
+  assert.deepEqual(unchanged.body, alphaBeforeRefusal);
   verifyStatus("Tenant B refuses Tenant A credentials", await request(beta, "GET", room, { token: alpha.token }), 401);
   verifyStatus("Tenant A refuses Tenant B credentials", await request(alpha, "GET", room, { token: beta.token }), 401);
   verifyStatus("Tenant B scopes issuer even when audience matches", await request(beta, "GET", room, { token: makeToken(alpha.issuer, beta.audience) }), 401);
@@ -373,6 +416,14 @@ try {
   assert.equal(refused.kind, "error");
   assert.equal(refused.code, "unauthenticated");
 
+  const initialDecode = [
+    await decodeWorkers(alpha, "before restart", {
+      create: workerCounts(1), inject: workerCounts(1, 1), raster: workerCounts(1),
+    }),
+    await decodeWorkers(beta, "before restart", {
+      create: workerCounts(1), inject: workerCounts(1), raster: workerCounts(1),
+    }),
+  ];
   const initialStats = await stopTenants([alpha, beta]);
   for (const stats of initialStats) {
     assert.deepEqual(stats, { admitted: 1, rejected: 0, timed_out: 0, failed: 0 });
@@ -402,14 +453,27 @@ try {
   const duplicate = await upload(reopenedAlpha, aPath, aPng, alpha.token);
   verifyStatus("Cold Tenant A accepts an exact raster retry", duplicate, 200);
   assert.equal(JSON.parse(duplicate.body).duplicate, true);
+  await applyText(reopenedAlpha, snapshots.get(alpha.name), "after restart");
+  const independent = await request(reopenedBeta, "GET", room, { token: beta.token });
+  verifyStatus("Cold Tenant B retains its document and revision after Tenant A's edit", independent, 200);
+  assert.deepEqual(independent.body, snapshots.get(beta.name));
 
+  const finalDecode = [
+    await decodeWorkers(reopenedAlpha, "after restart", {
+      create: workerCounts(0), inject: workerCounts(1), raster: workerCounts(1),
+    }),
+    await decodeWorkers(reopenedBeta, "after restart", {
+      create: workerCounts(0), inject: workerCounts(0), raster: workerCounts(0),
+    }),
+  ];
   const finalStats = await stopTenants([reopenedAlpha, reopenedBeta]);
   assert.deepEqual(finalStats, [
     { admitted: 1, rejected: 0, timed_out: 0, failed: 0 },
     { admitted: 0, rejected: 0, timed_out: 0, failed: 0 },
   ]);
   const workerStats = { initial: initialStats, afterRestart: finalStats };
-  assert.equal(rows.length, 33);
+  const documentDecodeStats = { initial: initialDecode, afterRestart: finalDecode };
+  assert.equal(rows.length, 46);
   assert.deepEqual(sourceEvidence(root), source);
   assert.equal(binaryEvidence(binary), binaries.relayEmbedderSha256);
   assert.equal(binaryEvidence(worker), binaries.rasterWorkerSha256);
@@ -417,7 +481,7 @@ try {
     format: "breditor/relay-tenant-staging", formatVersion: 1, passed: true, source,
     ...binaries, caSha256: sha(ca), leafSha256: sha(leaf), node: process.version,
     openssl: openssl("version").trim(),
-    rows, workerStats,
+    rows, workerStats, documentDecodeStats,
   };
   saveEvidence(resultPath, report);
   console.log(JSON.stringify({ checks: rows.length, tls: rows[0].tls, workerStats, commit: source.commit }));

@@ -35,10 +35,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "format": "breditor/relay-document-api",
             "formatVersion": 1,
             "creators": ["alice"],
+            "administrators": ["alice"],
+            "servicePrincipal": "service:documents",
+            "injection": {"enabled": true, "injectors": ["alice"]},
             "limits": {"maxRooms": 2, "concurrentAssetTransfers": 1}
         })
         .to_string(),
-    )?;
+    )?
+    .with_decode_worker(PathBuf::from(worker))?;
     let (server, monitor) = DocumentServer::open_with_identity_and_isolated_assets(
         Path::new(directory),
         Authentication::origins_only([origin.clone()])?,
