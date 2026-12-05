@@ -18,7 +18,7 @@ const peerLimit=64;
 const connectionBatch=8;
 const senders=[0,15,31,63];
 const waitMs=15_000;
-const room="room",block="presence-paragraph";
+const room="room",block="presence-paragraph",body="Presence capacity probe.";
 const origin="http://127.0.0.1:4187";
 const packageNames=["@breditor/browser","@breditor/experimental-rich-content","@breditor/collaboration","@breditor/editor"];
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -33,10 +33,12 @@ const cleanView=core=>{
 export function parsePresenceArguments(args){
  const {values}=parseArgs({args,options:{
   receipt:{type:"string",default:join(root,"target/editor-installed-consumer.json")},
-  relay:{type:"string"},out:{type:"string",default:join(root,"target/installed-presence-capacity.json")},
+  relay:{type:"string"},reconnect:{type:"boolean",default:false},out:{type:"string"},
  }});
  assert.ok(values.relay,"--relay needs the trusted local relay executable");
- return {receipt:resolve(values.receipt),relay:resolve(values.relay),out:resolve(values.out)};
+ const filename=values.reconnect?"installed-presence-capacity-reconnect.json":"installed-presence-capacity.json";
+ return {receipt:resolve(values.receipt),relay:resolve(values.relay),reconnect:values.reconnect,
+  out:resolve(values.out??join(root,"target",filename))};
 }
 
 function packageFiles(directory,prefix=""){
@@ -112,6 +114,15 @@ export function observedSelectionUpdate(entries,sender,previous){
   observedCaret(entry,sender)&&entry.session===previous.session&&BigInt(entry.sequence)>BigInt(previous.sequence));
 }
 
+/** Rejoining keeps the writer ID, and every healthy peer retains its session. */
+export function matchesReconnectRoster(entries,expected,before,rejoining){
+ if(!matchesPresenceRoster(entries,expected))return false;
+ return entries.every(({writer,session})=>{
+  const previous=before.get(writer);
+  return previous!==undefined&&(writer===rejoining?session!==previous:session===previous);
+ });
+}
+
 function waitFor(check,subscribe,stage){
  return new Promise((resolve,reject)=>{
   function finish(error){
@@ -151,7 +162,114 @@ async function provision(relay,principals){
  }finally{await admin.close();}
 }
 
-async function measurePresence(sdk,relayExecutable,scratch){
+function waitDocument(peer,{documentJson,causalVersion},stage){
+ return waitFor(()=>{
+  const actual=cleanView(peer.core);
+  return actual.documentJson===documentJson&&actual.causalVersion===causalVersion;
+ },listener=>peer.core.subscribe(listener),`${stage} at client ${peer.index}`);
+}
+
+function assertDocument(peer,expected,undoDepth,redoDepth){
+ assert.deepEqual(cleanView(peer.core),{
+  documentJson:expected.documentJson,causalVersion:expected.causalVersion,undoDepth,redoDepth,
+ },`Unexpected native document or history at client ${peer.index}`);
+}
+
+function lastElapsed(observations,started){
+ return Math.max(...observations)-started;
+}
+
+async function measureReconnect(peers,pristine){
+ const writer=peers.at(-1),survivors=peers.slice(0,-1);
+ const sessionMaps=new Map(peers.map(peer=>[peer,new Map(peer.presence.view().map(entry=>[entry.writer,entry.session]))]));
+ const previous=sessionMaps.get(survivors[0]).get(writer.writer);
+ assert.ok(previous);
+ assert.ok(survivors.every(peer=>sessionMaps.get(peer).get(writer.writer)===previous));
+ const interruptions=new Set();
+ const unsubscribe=survivors.map(peer=>peer.sync.subscribe(()=>{
+  const {status,error}=peer.sync.state();
+  if(error||!["ready","syncing"].includes(status))interruptions.add(peer.index);
+ }));
+ const documentWith=suffix=>{
+  const expected=JSON.parse(pristine.documentJson);
+  expected.root.children[0].children[0].text=body+suffix;
+  return JSON.stringify(expected);
+ };
+ const remaining=peer=>survivors.filter(other=>other!==peer);
+ try{
+  const departureStarted=performance.now();
+  writer.sync.disconnect();
+  const departure=await Promise.all(survivors.map(peer=>waitPresence(peer,entries=>
+   matchesReconnectRoster(entries,remaining(peer),sessionMaps.get(peer)),"former writer departure with survivors unchanged")));
+  await writer.sync.waitForDisconnected();
+  assert.equal(writer.sync.state().status,"offline");
+
+  assert.equal(writer.core.select(caret(String(body.length))),true);
+  assert.equal(writer.core.type(" Offline"),true);
+  assert.equal(writer.core.type(" Redo"),true);
+  assert.equal(writer.core.view().documentJson,documentWith(" Offline Redo"));
+  assert.equal(writer.core.undo(),true);
+  const offline=cleanView(writer.core);
+  assert.equal(offline.documentJson,documentWith(" Offline"));
+  assert.deepEqual([offline.undoDepth,offline.redoDepth],[1,1]);
+  assert.equal(writer.sync.state().pending,true,"The offline operation must await relay durability");
+  for(const peer of survivors)assertDocument(peer,pristine,0,0);
+  writer.offset="3";
+  assert.equal(writer.core.select(caret(writer.offset)),true);
+
+  const started=performance.now();
+  const acknowledgements=writer.sync.connect().then(async()=>{
+   const connectedAt=performance.now();
+   await writer.sync.flush();
+   return {connectedAt,durableAt:performance.now()};
+  });
+  const [acknowledged,arrivals,readerRoster,documents]=await Promise.all([
+   acknowledgements,
+   Promise.all(survivors.map(peer=>waitPresence(peer,entries=>
+    matchesReconnectRoster(entries,[...remaining(peer),writer],sessionMaps.get(peer),writer.writer),"replacement writer session and caret"))),
+   waitPresence(writer,entries=>matchesReconnectRoster(entries,survivors,sessionMaps.get(writer)),"rejoining writer's unchanged survivor roster"),
+   Promise.all(survivors.map(peer=>waitDocument(peer,offline,"the staged offline document"))),
+  ]);
+  const replacements=new Set(survivors.map(peer=>peer.presence.view().find(entry=>entry.writer===writer.writer)?.session));
+  assert.equal(replacements.size,1);
+  const [replacement]=replacements;
+  assert.ok(replacement&&replacement!==previous);
+  const observed=writer.sync.state();
+  assert.equal(observed.pending,false);
+  assert.equal(observed.serverThrough,observed.localThrough);
+  assert.match(observed.serverPrefixDigest??"",/^sha256:[0-9a-f]{64}$/);
+  assert.match(observed.serverReceiptSequence??"",/^[1-9][0-9]*$/);
+  assertDocument(writer,offline,1,1);
+  for(const peer of survivors)assertDocument(peer,offline,0,0);
+
+  async function exerciseHistory(action,expected,undoDepth,redoDepth){
+   assert.equal(writer.core[action](),true);
+   const view=cleanView(writer.core);
+   assert.equal(view.documentJson,expected);
+   assertDocument(writer,view,undoDepth,redoDepth);
+   assert.equal(writer.core.select(caret(writer.offset)),true);
+   await Promise.all([writer.sync.flush(),...survivors.map(peer=>waitDocument(peer,view,action))]);
+   for(const peer of survivors)assertDocument(peer,view,0,0);
+   return view;
+  }
+  const redone=await exerciseHistory("redo",documentWith(" Offline Redo"),2,0);
+  const restored=await exerciseHistory("undo",offline.documentJson,1,1);
+  assert.deepEqual([...interruptions],[],"A survivor interrupted its relay connection during the writer rejoin");
+  for(const peer of peers)assert.ok(matchesReconnectRoster(peer.presence.view(),peers.filter(other=>other!==peer),
+   sessionMaps.get(peer),writer.writer),"The replacement roster did not survive the history checks");
+  const stateFingerprint=({documentJson,...view})=>({...view,bytes:Buffer.byteLength(documentJson),sha256:sha256(documentJson)});
+  return {restored,measurement:{writer:writer.index,survivors:survivors.length,previousSessionSha256:sha256(previous),
+   replacementSessionSha256:sha256(replacement),replacementCaretOffset:writer.offset,unchangedSurvivorSessions:true,
+   departureMs:lastElapsed(departure,departureStarted),connectMs:acknowledged.connectedAt-started,
+   durableMs:acknowledged.durableAt-started,allPeerDocumentsMs:lastElapsed(documents,started),
+   allPeerReplacementPresenceMs:lastElapsed(arrivals,started),writerRosterMs:readerRoster-started,
+   receipt:{through:observed.serverThrough,prefixDigest:observed.serverPrefixDigest,sequence:observed.serverReceiptSequence},
+   offline:stateFingerprint(offline),redo:stateFingerprint(redone),undo:stateFingerprint(restored),
+   readersRetainedEmptyHistory:true}};
+ }finally{for(const stop of unsubscribe)stop();}
+}
+
+async function measurePresence(sdk,relayExecutable,scratch,reconnect){
  const {editor:{emptyDocumentJson},collaboration:{createStructuralSharedProfileV2,structuralSharedProfileConfigurationV2,registerSharedRelayWriter,
   SharedRichEditor,SharedPresence,SharedRelaySync}}=await sdk.load();
  const configuration=structuralSharedProfileConfigurationV2;
@@ -161,7 +279,7 @@ async function measurePresence(sdk,relayExecutable,scratch){
  try{
   const descriptor=JSON.parse(profile.descriptor_json());
   const initial=JSON.parse(emptyDocumentJson(descriptor,room,block));
-  initial.root.children[0].children.push({kind:"text",text:"Presence capacity probe.",formats:[]});
+  initial.root.children[0].children.push({kind:"text",text:body,formats:[]});
   const input=JSON.stringify(initial);
   const principals=Array.from({length:peerLimit},(_,index)=>`presence-${String(index+1).padStart(2,"0")}`);
   relay=await createRelay({configuration:JSON.stringify(configuration),input,origin,richLanguage:2,standardInline:true,
@@ -220,6 +338,7 @@ async function measurePresence(sdk,relayExecutable,scratch){
   }
   // Verify every owner saw only ephemeral changes before closing the last peer.
   for(const peer of peers)assert.deepEqual(cleanView(peer.core),pristine,"Presence changed a document or its native history");
+  const rejoined=reconnect?await measureReconnect(peers,pristine):undefined;
   const leaving=peers.at(-1),remaining=peers.slice(0,-1),departureStarted=performance.now();
   closePeer(leaving);
   const departureAt=await Promise.all(remaining.map(peer=>waitPresence(peer,entries=>
@@ -229,11 +348,12 @@ async function measurePresence(sdk,relayExecutable,scratch){
   const drainedAt=await waitPresence(observer,entries=>entries.length===0,"an empty remote roster");
   assert.equal(observer.presence.pendingBytes(),0,"Stale remote presence bytes after disconnect");
   assert.equal(observer.sync.state().status,"ready","The observer must stay connected while peers leave");
-  assert.deepEqual(cleanView(observer.core),pristine,"Peer cleanup changed the observer document");
+  assertDocument(observer,rejoined?.restored??pristine,0,0);
   assert.deepEqual(errors,[],"The installed SDK reported relay or presence errors");
   return {document:{bytes:Buffer.byteLength(pristine.documentJson),sha256:sha256(pristine.documentJson)},
    admission:{registrationMs,connectionReadyMs,allRostersConvergedMs:Math.max(...fullRosterAt)-admissionStarted,
     connectedPeers:peerLimit,remotePeersPerOwner:peerLimit-1},updates,
+   ...(rejoined?{reconnect:rejoined.measurement}:{}),
    cleanup:{departed:leaving.index,receivers:departureAt.length,
     departureMs:Math.max(...departureAt)-departureStarted,drainMs:drainedAt-drainStarted,remotePeers:0,remoteFrameBytes:0}};
  }finally{
@@ -246,7 +366,7 @@ async function measurePresence(sdk,relayExecutable,scratch){
 }
 
 async function main(){
- const {receipt,relay,out}=parsePresenceArguments(process.argv.slice(2));
+ const {receipt,relay,out,reconnect}=parsePresenceArguments(process.argv.slice(2));
  assert.ok(!existsSync(out),`${out} already exists; choose a new --out`);
  mkdirSync(dirname(out),{recursive:true});
  const source=sourceEvidence(root);
@@ -254,14 +374,16 @@ async function main(){
  const scratch=mkdtempSync(join(tmpdir(),"breditor-presence-capacity-"));
  try{
   const sdk=installedInputs(receipt,relay,scratch);
-  const observation=await measurePresence(sdk,relay,scratch);
+  const observation=await measurePresence(sdk,relay,scratch,reconnect);
   sdk.verifyUnchanged();
   assert.deepEqual(sourceEvidence(root),source,"Source changed during measurement");
   const record={format:"breditor/installed-presence-capacity",formatVersion:1,source,installed:sdk.proof,
    host:{node:process.version,platform:process.platform,arch:process.arch,cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,osRelease:release(),osVersion:version()},
    workload:{livePeers:peerLimit,connectionBatch,updateSenders:senders.length,richLanguage:"standard structural V2",
     transport:"installed headless SDK over an isolated native loopback relay"},
-   observation,scope:"One room and one fixed 64-peer presence workload. Records editor selection, relay delivery and cleanup without a product or performance budget."};
+   observation,scope:reconnect
+    ?"One room and one fixed 64-peer presence workload, with an ordinary single-writer disconnect, offline edit and authenticated rejoin. Local observations carry no product or performance budget."
+    :"One room and one fixed 64-peer presence workload. Records editor selection, relay delivery and cleanup without a product or performance budget."};
   writeFileSync(out,JSON.stringify(record,null,2)+"\n",{flag:"wx",mode:0o600,flush:true});
   console.log(JSON.stringify({out,peers:peerLimit,updates:observation.updates.length,cleanup:observation.cleanup},null,2));
  }finally{rmSync(scratch,{recursive:true,force:true});}

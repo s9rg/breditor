@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {matchesPresenceRoster,observedSelectionUpdate,parsePresenceArguments} from "./record-installed-presence-capacity.mjs";
+import {matchesPresenceRoster,matchesReconnectRoster,observedSelectionUpdate,parsePresenceArguments} from "./record-installed-presence-capacity.mjs";
 
 const clients=Array.from({length:63},(_,index)=>({writer:String(index+1),principal:`presence-${index+1}`,offset:"1"}));
 const point=offset=>({block:"presence-paragraph",offset,affinity:"after"});
@@ -15,6 +15,10 @@ test("the workload requires a local executable and exposes no endpoint or peer-c
  assert.ok(options.relay.endsWith("/native"));
  assert.ok(options.receipt.endsWith("/receipt.json"));
  assert.ok(options.out.endsWith("/measurement.json"));
+ assert.equal(options.reconnect,false);
+ const reconnect=parsePresenceArguments(["--relay","./native","--reconnect"]);
+ assert.equal(reconnect.reconnect,true);
+ assert.ok(reconnect.out.endsWith("/installed-presence-capacity-reconnect.json"));
 });
 
 test("capacity and cleanup require exact distinct identities and resolved selections",()=>{
@@ -41,4 +45,17 @@ test("delivery requires a newer sequence in the same session and the exact new c
  assert.equal(observedSelectionUpdate([{...next,sequence:"invalid"}],sender,prior),false);
  assert.equal(observedSelectionUpdate([{...prior,sequence:"2"}],sender,prior),false);
  assert.equal(observedSelectionUpdate([next],sender,undefined),false);
+});
+
+test("same writer must replace its old presence session without recycling a survivor session",()=>{
+ const previous=clients.map(remote),before=new Map(previous.map(({writer,session})=>[writer,session]));
+ const rejoining={...clients[0],offset:"3"};
+ const replacement={...remote(rejoining),session:"replacement"};
+ const survivors=previous.slice(1),expected=[rejoining,...clients.slice(1)];
+ assert.equal(matchesReconnectRoster([replacement,...survivors],expected,before,rejoining.writer),true);
+ assert.equal(matchesReconnectRoster([{...replacement,session:previous[0].session},...survivors],expected,before,rejoining.writer),false);
+ assert.equal(matchesReconnectRoster([replacement,{...survivors[0],session:"other"},...survivors.slice(1)],expected,before,rejoining.writer),false);
+ assert.equal(matchesReconnectRoster([replacement,...survivors.slice(1)],expected,before,rejoining.writer),false);
+ assert.equal(matchesReconnectRoster(survivors,clients.slice(1),before),true);
+ assert.equal(matchesReconnectRoster(previous,clients.slice(1),before),false);
 });
