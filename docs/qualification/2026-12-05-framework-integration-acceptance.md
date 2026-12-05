@@ -69,9 +69,9 @@ main revision `bbf596d401c2999b79756bd5c2cdc7c908e66adf`. [PR #506](https://gith
   `8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169`,
   and its installed SDK receipt has SHA-256
   `3a9d7eebe058c5ae2b302bd9b3c74211fe501611a765bc101129928895391db5`. [Exact local receipt](2026-12-05-local-installed-framework-examples.json)
-- Earlier hosted runs cover the original example and consumer-lock follow-up at
-  their own source commits. Final hosted framework qualification was pending
-  at review.
-  Formal release gates, including final RC acceptance, remain open where
-  shown in the readiness ledger. [Earlier hosted framework runs](2026-12-04-hosted-installed-framework-examples.json)
-  [Pending hosted run](https://github.com/s9rg/breditor/actions/runs/47481164229)
+- The hosted installed-feature run on exact example commit `63795ad9` passed
+  all 18 stages. Its authenticated archive reports 15 passing example cases
+  across Chromium, Firefox and WebKit, with all three package hashes matching
+  the clean local run. Final integrated candidate review remains open.
+  [Authenticated hosted result](2026-12-05-hosted-installed-framework-acceptance.json)
+  [Hosted run](https://github.com/s9rg/breditor/actions/runs/47481164229)

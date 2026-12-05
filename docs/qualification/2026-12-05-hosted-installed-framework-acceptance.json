@@ -1,0 +1,104 @@
+{
+  "format": "breditor/hosted-framework-acceptance",
+  "formatVersion": 1,
+  "testedSource": {
+    "commit": "63795ad9385529f3bc55556070ae487fea7375cf",
+    "dirty": false,
+    "sha256": "59bc390d47e4a530e03bcd50bb6442d8dbbc41c18d44c60d4d704f254168808f",
+    "files": 10288,
+    "bytes": 91099813
+  },
+  "run": {
+    "profile": "installed-feature-browser",
+    "event": "workflow_dispatch",
+    "runId": "47481164229",
+    "runAttempt": "1",
+    "artifact": {
+      "id": 15918421441,
+      "name": "candidate-63795ad9385529f3bc55556070ae487fea7375cf-installed-feature-browser-1",
+      "digest": "sha256:9f49981f66b8ba130f86f3f288ea5506e74bd695bd413ecff854f014651ab678"
+    },
+    "conclusion": "success",
+    "manifestSha256": "c9e68e3e3eeeb6e70ed4726778ce8217b4976bf410198aa14e748855abe67b54",
+    "verifierReceiptSha256": "3ccfed4f6d1ae09a846e51f47b8806ac3b56ae8044cb7f70d9ef485636559aef"
+  },
+  "stageIds": [
+    "default-typescript-build",
+    "paired-local-runtime",
+    "paired-shared-runtime",
+    "rich-browser-build",
+    "collaboration-build",
+    "editor-build",
+    "installed-search-workflows",
+    "installed-placeholder-workflows",
+    "installed-fullscreen-workflows",
+    "installed-session-backups",
+    "installed-asset-backups",
+    "rich-demo-latency",
+    "installed-search-browser",
+    "installed-placeholder-browser",
+    "installed-fullscreen-browser",
+    "installed-session-backups-browser",
+    "installed-asset-backups-browser",
+    "installed-framework-examples"
+  ],
+  "browserReportSha256": "6a010c7b4e0530d352a082f77d7d02b5495e7879a8fe8130d2e8f0d14ce45077",
+  "browserEvidence": {
+    "source": {
+      "commit": "63795ad9385529f3bc55556070ae487fea7375cf",
+      "dirty": false,
+      "sha256": "59bc390d47e4a530e03bcd50bb6442d8dbbc41c18d44c60d4d704f254168808f",
+      "files": 10288,
+      "bytes": 91099813
+    },
+    "producerLockSha256": "7fb59214803080939680586c6744a91a46f1f82df3e3cecd731aec683793b417",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "builds": {
+      "vanilla": {
+        "sdkModules": 102,
+        "modules": 106,
+        "registryArtifacts": 66
+      },
+      "web-component": {
+        "sdkModules": 102,
+        "modules": 107,
+        "registryArtifacts": 66
+      },
+      "vue": {
+        "sdkModules": 102,
+        "modules": 112,
+        "registryArtifacts": 86
+      },
+      "react-sdk": {
+        "sdkModules": 103,
+        "modules": 117,
+        "registryArtifacts": 71
+      }
+    },
+    "browser": {
+      "count": 15,
+      "projects": [
+        "chromium",
+        "firefox",
+        "webkit"
+      ]
+    }
+  },
+  "scope": "The installed framework profile passed on the exact framework implementation revision. The three archived SDK package hashes matched the local qualification receipt. Final integrated candidate acceptance remains open."
+}
