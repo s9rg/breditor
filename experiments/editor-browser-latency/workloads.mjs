@@ -22,11 +22,11 @@ function paragraphs(content,count){
   dimensions:{paragraphs:count,topLevelBlocks:content.root.children.length}};
 }
 
-function table(content,side){
- const middle=Math.floor(side/2);
+function table(content,rowCount,columnCount=rowCount){
+ const rowIndex=Math.floor(rowCount/2),columnIndex=Math.floor(columnCount/2);
  const index=content.root.children.length;
- const columns=Array.from({length:side},(_,column)=>({id:`probe-col-${column}`,width:120}));
- const rows=Array.from({length:side},(_,row)=>{
+ const columns=Array.from({length:columnCount},(_,column)=>({id:`probe-col-${column}`,width:120}));
+ const rows=Array.from({length:rowCount},(_,row)=>{
   const cells=columns.map(({id},column)=>node("table-cell",`probe-cell-${row}-${column}`,
    [paragraph(`probe-text-${row}-${column}`,cellText)],{"breditor/column-id":id,"breditor/header":row===0}));
   return node("table-row",`probe-row-${row}`,cells,{"breditor/row-id":`probe-row-${row}`});
@@ -34,8 +34,34 @@ function table(content,side){
  content.root.children.push(node("table","probe-table",rows,{
   "breditor/table-id":"probe-grid","breditor/columns":columns,"breditor/merges":[],"breditor/retracted-merges":[],
  }));
- return {block:`probe-text-${middle}-${middle}`,text:cellText,path:[index,middle,middle,0],
-  dimensions:{rows:side,columns:side,cells:side*side}};
+ return {block:`probe-text-${rowIndex}-${columnIndex}`,text:cellText,path:[index,rowIndex,columnIndex,0],
+  dimensions:{rows:rowCount,columns:columnCount,cells:rowCount*columnCount}};
+}
+
+function valueCount(value){
+ return value!==null&&typeof value==="object"
+  ?1+Object.values(value).reduce((count,child)=>count+valueCount(child),0)
+  :1;
+}
+
+function propertyCount(properties){
+ return Object.values(properties).reduce((count,value)=>count+valueCount(value),0);
+}
+
+function documentPropertyCount(node){
+ if(node.kind==="text")return node.formats.reduce((count,format)=>count+propertyCount(format.properties),0);
+ return node.children.reduce((count,child)=>count+documentPropertyCount(child),propertyCount(node.properties));
+}
+
+export function tablePropertyBoundary(seed){
+ const content=JSON.parse(seed);
+ const target=table(content,54,45);
+ const atLimit=JSON.stringify(content);
+ const atLimitValues=documentPropertyCount(content.root);
+ const extraBlock="table-budget-extra-paragraph";
+ content.root.children.push(node("paragraph",extraBlock,[]));
+ return {target,extraBlock,atLimit,atLimitValues,oneOver:JSON.stringify(content),
+  oneOverValues:documentPropertyCount(content.root)};
 }
 
 export const workloads={

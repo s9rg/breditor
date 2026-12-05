@@ -73,12 +73,19 @@ runs. It reports the same `document_limit` code.
 | Base cells (rows × columns) | 4,096 | load, restore, paste, insert | `breditor_rich.table_limit` |
 | Merge records, and retracted merges | 256 each | load, restore, insert | `breditor_rich.table_limit` |
 
-In practice the document property budget binds before the cell ceiling. Every
-base cell carries at least four property values (cell identity, column,
-header flag and the identity of its required paragraph). The 10,000-value
-document budget therefore refuses a table of about 2,400 cells with
-`breditor_rich.document_limit` before 4,096 cells is reached. The row and
-column ceilings are reachable on their own.
+The 10,000-value document budget binds before the cell ceiling. Every base
+cell carries at least four property values (cell identity, column, header flag,
+and the identity of its required paragraph). Row identities, column records,
+merges, and other document content also use this budget, so the effective cell
+limit depends on table shape and content. Exceeding the document budget reports
+`breditor_rich.document_limit`. The row and column ceilings are reachable on
+their own.
+
+In the installed SDK fixture, the measured 49 × 49 table uses 9,886 property
+values. A separate 54 × 45 table with the same seed uses exactly 10,000. The
+admission test covers typing and Undo at that boundary and an ordinary empty
+paragraph that would add one value.
+[Installed input workload](SIZE_BUDGETS.md#installed-local-input-latency)
 
 ## Images
 

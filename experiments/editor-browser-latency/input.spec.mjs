@@ -1,6 +1,7 @@
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
+import {verifyExactTableBudget} from "./table-budget.mjs";
 import {pasteText,workloads} from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
@@ -92,11 +93,15 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
- if(workload==="tables")await test.step("The document limit preserves the live table and its saved Redo branch",async()=>{
-  const overflow=JSON.parse(initial);
-  prepare(overflow,sizes.at(-1)+1);
-  await verifyTableBudget(page,JSON.stringify(overflow));
- });
+ if(workload==="tables"){
+  await test.step("The document limit preserves the live table and its saved Redo branch",async()=>{
+   const overflow=JSON.parse(initial);
+   prepare(overflow,sizes.at(-1)+1);
+   await verifyTableBudget(page,JSON.stringify(overflow));
+  });
+  await page.evaluate(()=>window.inputTiming.editor.dispose());
+  await test.step("The table admits exactly 10,000 property values",()=>verifyExactTableBudget(page,initial));
+ }
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
   ...(candidate||workload==="tables"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
