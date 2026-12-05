@@ -58,7 +58,9 @@
     "loadedLocalWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
   },
   "rawEvidence": {
+    "playwrightReportFilename": "local-history-capacity-verified.json",
     "playwrightReportSha256": "609c8c3d953bed3731cf90c53212fdfccdaa0ca3a919f28dec153a3cbf3f9e43",
+    "fixtureBuildReceiptFilename": "history-capacity-fixture.json",
     "fixtureBuildReceiptSha256": "413b1ed25067f34ce05c7b2b0732109a4c13f26ceca17d2f4aca80ca32dcc339"
   },
   "passedCases": [
