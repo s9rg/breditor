@@ -1,10 +1,7 @@
 use super::{RelaySegmentBaseFile, Room};
 use crate::{
     Admission, DurableReceipt, Error, Role,
-    log::{
-        Log,
-        generations::{WalCompactionInterruption, test_wal_name},
-    },
+    log::generations::{WalCompactionInterruption, test_wal_name},
     room::log_generations::tests::{send, setup_profile},
 };
 use breditor_collab_feasibility::rich_replica::{Command, actions::InsertText};
@@ -113,10 +110,14 @@ fn compact_at(stop: Option<WalCompactionInterruption>) -> TestResult {
     assert!(!marker.exists());
 
     let lease = if let Some(stop) = stop {
-        let state = room.verify_live_segment_base("owner", &base)?;
-        state.restore(Log::checkpoint_validation_log(&named, &base)?, &identity.checkpoint)?;
         assert!(matches!(
-            room.log.compact_relay_wals(base.clone(), &named, "compact", Some(stop)),
+            room.interrupt_relay_wal_compaction_for_test(
+                "owner",
+                base.clone(),
+                &named,
+                "compact",
+                stop
+            ),
             Err(Error::NeedsRecovery)
         ));
         drop(room);
