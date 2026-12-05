@@ -1,0 +1,173 @@
+{
+  "format": "breditor/local-rich-view-cache-diagnostic",
+  "formatVersion": 1,
+  "scope": [
+    "One local Firefox comparison of the authenticated installed SDK and a one-chunk diagnostic variant on the wrapped 8 MiB document fixture.",
+    "The variant applies the implementation commit's view-cache behavior to the installed local JavaScript chunk. Its native Wasm and other installed resources match the baseline by SHA-256.",
+    "The first read of an observation parses the native view. Subsequent reads reuse its immutable document string and decode the metadata into fresh objects.",
+    "Timing captures browser event handling through the expected DOM text mutation. The fixture independently verifies committed native edit text and byte-exact Undo outside that interval."
+  ],
+  "baselineSdk": {
+    "source": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "dirty": false,
+      "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+      "files": 10272,
+      "bytes": 90965961
+    },
+    "runId": 47455053504,
+    "runAttempt": 1,
+    "artifactId": 15903978893,
+    "artifactDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+    "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+    "replayBundleSha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4",
+    "installedReceiptSha256": "ac8a0b3864fac941df512b1d1a5dbf47a4ddc50857207e8a17dbd71f2fb9056a",
+    "installedBundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+    "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "baselineReceipt": "docs/qualification/2026-12-05-installed-document-envelope-input-latency.json"
+  },
+  "implementation": {
+    "commit": "c7815a78014068578be74971bfb2d7f0cc932cbd",
+    "parent": "8741edf06d160160b89be1b43888e278c0a3c177",
+    "sourcePath": "packages/breditor-experimental-rich-content/index.js",
+    "baselineGitBlob": "5ef964942d658f838a144510e291d56a8ee3ea2f",
+    "implementationGitBlob": "d9ff9108a946b19ed61b9fed3cf0f0931abeec10",
+    "sourceEquivalence": "The wrapper source blob matches between the authenticated f715 commit and the implementation commit's parent.",
+    "testPath": "experiments/editor-browser/local-typing-history.spec.mjs"
+  },
+  "diagnosticVariant": {
+    "runtimeOrigin": "Authenticated installed f715175 SDK with RichCoreEditor.view replaced in one emitted JavaScript chunk.",
+    "resourceCount": 17,
+    "byteIdenticalResourceCount": 16,
+    "resourceComparisonSha256": "4eaa91ac7b503a28dd17915a099925879a0ed5a691c98be0c81bdc9e44648561",
+    "changedResource": {
+      "path": "/assets/local-C6F6On26.js",
+      "baselineSha256": "3ee3c3684578bcd36c8de812f9ca5d06f7299d0a55f8cc9b09c377fdfcfbe952",
+      "variantSha256": "c42bbfc39e113ae97b1b1b0d86a3c44a8363561b1efb11cfcf1f43ae75add844",
+      "baselineBytes": {"raw": 114507, "gzip9": 28862, "brotli6": 27579},
+      "variantBytes": {"raw": 114648, "gzip9": 28899, "brotli6": 27619},
+      "deltaBytes": {"raw": 141, "gzip9": 37, "brotli6": 40}
+    }
+  },
+  "environment": {
+    "engine": "firefox",
+    "browserVersion": "153.0",
+    "playwrightVersion": "1.62.1",
+    "platform": "darwin",
+    "architecture": "arm64",
+    "osRelease": "25.6.0",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "workers": 1,
+    "retries": 0,
+    "order": ["initial stock profile", "stock comparison", "variant comparison", "variant correctness"]
+  },
+  "fixture": {
+    "workload": "document-envelope",
+    "paragraphs": 2048,
+    "textBytesPerParagraph": 4096,
+    "aggregateTextBytes": 8388608,
+    "canonicalDocumentBytes": 8727792,
+    "canonicalDocumentSha256": "a47e79a8b11886b08bedbaf8f0017907cba25093811b986d2caf1285b87c04f4",
+    "typingReplacementBytes": 1,
+    "pasteReplacementBytes": 1000,
+    "warmupPerAction": 1,
+    "timedSamplesPerAction": 3,
+    "endingUndoDepth": 0,
+    "endingRedoDepth": 1,
+    "events": "Trusted browser typing and keyboard Undo. The fixture dispatches an ordinary text/plain paste event."
+  },
+  "pairedComparison": {
+    "latencyMs": {
+      "highestSampleDefinition": "The raw report labels its nearest-rank three-sample maximum p95.",
+      "stock": {
+        "typing": {"median": 228, "highest": 241},
+        "undoTyping": {"median": 250, "highest": 251},
+        "paste": {"median": 236, "highest": 244},
+        "undoPaste": {"median": 256, "highest": 270}
+      },
+      "variant": {
+        "typing": {"median": 225, "highest": 230},
+        "undoTyping": {"median": 239, "highest": 239},
+        "paste": {"median": 223, "highest": 225},
+        "undoPaste": {"median": 237, "highest": 239}
+      }
+    },
+    "largeJsonActivity": {
+      "scope": "Calls instrumented during the event-to-mutation interval, including each action's warmup. The Undo phase combines typing Undo and paste Undo.",
+      "thresholdCodeUnits": 4194304,
+      "timeUnit": "ms",
+      "phases": [
+        {
+          "event": "beforeinput",
+          "eventCountPerVariant": 4,
+          "fullViewParse": {"stock": {"calls": 4, "totalMs": 53}, "variant": {"calls": 4, "totalMs": 53}},
+          "documentParse": {"stock": {"calls": 4, "totalMs": 22}, "variant": {"calls": 4, "totalMs": 24}},
+          "fullViewStringify": {"stock": {"calls": 4, "totalMs": 14}, "variant": {"calls": 4, "totalMs": 18}}
+        },
+        {
+          "event": "paste",
+          "eventCountPerVariant": 4,
+          "fullViewParse": {"stock": {"calls": 8, "totalMs": 110}, "variant": {"calls": 4, "totalMs": 52}},
+          "documentParse": {"stock": {"calls": 4, "totalMs": 25}, "variant": {"calls": 4, "totalMs": 22}},
+          "fullViewStringify": {"stock": {"calls": 4, "totalMs": 18}, "variant": {"calls": 4, "totalMs": 17}}
+        },
+        {
+          "event": "keydown",
+          "eventCountPerVariant": 8,
+          "fullViewParse": {"stock": {"calls": 16, "totalMs": 209}, "variant": {"calls": 8, "totalMs": 108}},
+          "documentParse": {"stock": {"calls": 8, "totalMs": 45}, "variant": {"calls": 8, "totalMs": 46}},
+          "fullViewStringify": {"stock": {"calls": 8, "totalMs": 34}, "variant": {"calls": 8, "totalMs": 37}}
+        }
+      ]
+    }
+  },
+  "correctness": {
+    "inputRuns": "Both comparison runs passed the wrapped fixture, exact native edits, byte-exact Undo, empty editor error list and retained Redo entry checks.",
+    "variantCase": "local native views stay detached and follow publication in both selection families",
+    "variantResult": "passed",
+    "selectionFamilies": ["original", "document-v1"],
+    "variantAssertions": [
+      "Fresh nested selection objects and table arrays after the first and repeated reads.",
+      "View mutations by callers leave subsequent native reads unchanged.",
+      "Typing-group publication replaces the observation and stale revisions are rejected.",
+      "A protected edit is rejected with the complete read-only view intact.",
+      "Undo restores the original document bytes and reading after disposal is rejected."
+    ]
+  },
+  "retainedRaw": [
+    {
+      "run": "initial stock profile",
+      "startedAt": "2026-12-05T16:40:20.743Z",
+      "reportSha256": "e34cbe1795b4ed6dddc4cb5636d6dfcae619b7e4dbf272744b18ddfcd7f50505",
+      "logSha256": "c226f2c50ad78c43448f0cf863b8b9066d315d79361d0e6c744b07a3ed0bef13"
+    },
+    {
+      "run": "stock comparison",
+      "startedAt": "2026-12-05T16:43:27.534Z",
+      "reportSha256": "3cf2467ddedced3eea5aa8afe4f6f615f90dc1bb7197a681d1a7ea5955a3e023",
+      "logSha256": "3035a0b362e76193c9710ff17e485003c9b18f3debf3e99f074494ce0cccec3a"
+    },
+    {
+      "run": "variant comparison",
+      "startedAt": "2026-12-05T16:43:39.431Z",
+      "reportSha256": "d3593d41bbeaba0e4b15fc12ff9eb54ec1d5aa4b97a45b7466d4b9121a24a62a",
+      "logSha256": "745ed8e0fa26c6b582124e83d949536d824d2b3168550f6e1f5915b925ae10e6"
+    },
+    {
+      "run": "variant correctness",
+      "startedAt": "2026-12-05T16:43:50.711Z",
+      "reportSha256": "8933e3824850b13bea9626a80fea6e2774b6c5530c51c52b88176bdd0fa8794d",
+      "logSha256": "5a4a0b9e2f180a2c025fa3c7350dc56f6a4aa84693e514aa1a05fe0be09d1323"
+    }
+  ],
+  "qualification": {
+    "hostedStageCredit": 0,
+    "limits": [
+      "The JavaScript profiling hooks and small sample set make the timings diagnostic for this Firefox host and workload.",
+      "The changed chunk is a local derivation of the installed baseline. Qualification of a packaged implementation requires its own exact candidate evidence.",
+      "Observed timings and the single chunk's compressed byte sizes carry zero release stage credit and confer no performance or size budget approval."
+    ]
+  }
+}
