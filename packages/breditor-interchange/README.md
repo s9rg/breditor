@@ -361,11 +361,13 @@ lists each count as a level; quotes, sections and cells do not), repeating.
   `*` and `+` import as the same lists. A list whose first marker is zero-padded
   (`01.`) imports as ordinary decimal numbering and reports `list-numbering`
   once. `01.` is never exported.
-- **DOCX export** writes the cycle as `•`, `◦`, `▪` per `w:ilvl` (unchanged);
-  there is no `decimalZero` source to write.
+- **DOCX export** writes the cycle as `•`, `◦`, `▪`. A list inside a table cell
+  keeps Word's cell-local `w:ilvl` and indentation. Its glyphs still count the
+  native lists that contain the table. Decimal lists export as ordinary decimals.
 - **DOCX import** accepts the default glyph of the list's depth (Unicode
   `•`/`●`/`·`, `◦`/`○`, `▪`/`■`, Word's Symbol `U+F0B7`, Courier New `o`,
-  Wingdings `U+F0A7`) silently; any other bullet glyph reports `list-numbering`.
+  Wingdings `U+F0A7`) silently. For a cell list, the depth comes from the table's
+  recovered placement. Any other bullet glyph reports `list-numbering`.
   `w:numFmt decimalZero` (like every unknown format) imports as decimal with
   `list-numbering`.
 
