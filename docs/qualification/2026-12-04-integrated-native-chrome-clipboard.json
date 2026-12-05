@@ -1,0 +1,97 @@
+{
+  "format": "breditor/installed-native-chrome-clipboard",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "browser": "158.0.8127.108",
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+  "cases": [
+    {
+      "trial": 1,
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "trial": 2,
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "exactReload": true,
+      "exactUndoRedo": true
+    },
+    {
+      "trial": 3,
+      "events": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "exactReload": true,
+      "exactUndoRedo": true
+    }
+  ]
+}
