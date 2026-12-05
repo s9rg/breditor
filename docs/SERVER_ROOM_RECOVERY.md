@@ -244,10 +244,15 @@ component copying. The checked-in receipt records the verified ZIP and member
 hashes, including the exact native receipt and fixture log.
 [Hosted two-device restore evidence](qualification/2026-12-05-hosted-storage-filesystems.json)
 
-The current fixture covers resumption after durable room-log publication with
-seeded accounts. For the coordinated release rehearsal, exercise interruption
-during component copy and verify the target service fence, routing and current
-provider authority separately.
+Hosted run `47527803256` attempt 1 passed on `f84a3dc4` with the version-two
+receipt. It restored a 14,973-byte archive from `/dev/shm` (device `27`) to
+runner temp storage (device `66305`). The fixture hit a permission denial during
+raster staging after publishing an 11,086-byte room log. The destination had zero
+completed rasters and no completion record. Resumption reused the same log
+through completion. [Hosted published-log restore evidence](qualification/2026-12-05-hosted-published-log-restore.json)
+
+For the coordinated release rehearsal, exercise interruption during component
+copy and verify the target service fence, routing and current provider authority.
 
 The release storage gate still needs a coordinated rehearsal on the final RC
 with the target deployment's data and backup filesystems, ownership, quotas,
