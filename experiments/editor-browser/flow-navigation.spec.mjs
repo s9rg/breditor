@@ -99,9 +99,11 @@ for(const [mode,direction] of [["local","rtl"],["shared","rtl"],["shared","ltr"]
   await place("table-caption",2);
   await press(forward,"table-caption",3);
   await press(backward,"table-caption",2);
+  // Start at the source edge so a native move to the end of the line still triggers the probe.
+  await place("table-caption",5);
   await press("ArrowDown","caption-after",0);
   await press("ArrowUp","table-caption",5);
-  await place("bottom-a-text",1);
+  await place("bottom-a-text",3);
   await press("ArrowDown","table-caption",0);
   await press("ArrowUp","bottom-a-text",3);
 
