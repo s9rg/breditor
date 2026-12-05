@@ -210,6 +210,15 @@ can still Undo and Redo the page break and reopen the resulting journal.
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --profile-reseed
 ```
 
+The three replays also pass with the original hosted SDK packages from
+`9439d340` as the newer side. The probe accepts this authenticated editor
+archive as a second current pin. The mixed V3 room converged, the unsent edit
+and both history branches survived the writer handoff in both directions, and
+the older SDK refused the V4 journal. Explicit new-room seeding retained
+compatible visible content and layout. The original shared input-rule reader
+pins remain a separate compatibility requirement.
+[Hosted archive replay evidence](qualification/2026-12-05-hosted-9439d340-shared-sdk-compatibility.json)
+
 Grammar, schema/profile configuration, selection scope, history policy and writer
 transport are separate choices. Choosing layout language 3 does not enable general
 ranges, whole-document selection, natural typing history or review metadata.
