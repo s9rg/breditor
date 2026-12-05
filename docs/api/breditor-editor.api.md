@@ -20271,6 +20271,7 @@ Not importable, but part of an exported shape: changing them changes the public 
 interface ActionContext<P extends RichSelectionPolicy = "original"> {
     core?: RichCoreEditor<P>;
     model: RichModel<P>;
+    rangeEditing?: "general-v1";
     allocate: (kind: string) => string;
     stamp: () => {
         replica: string;

@@ -240,7 +240,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #allocate=(kind:string):string=>`${this.#namespace}:${kind}:${this.#counter++}`;
  #read():RichModel<P>{return presentationModel<P>(this.#options.core.view(),this.#selectionPolicy);}
  #logical():boolean {return ["grid","node","document"].includes(this.#model.view.selection?.kind??"");}
- #context():ActionContext<P>{return {core:this.#options.core,model:this.#model,allocate:this.#allocate,stamp:()=>({replica:"1",counter:String(this.#counter++),lamport:this.#model.view.revision})};}
+ #context():ActionContext<P>{return {core:this.#options.core,model:this.#model,...(this.#general?{rangeEditing:"general-v1"}:{}),allocate:this.#allocate,stamp:()=>({replica:"1",counter:String(this.#counter++),lamport:this.#model.view.revision})};}
  #attempt(work:()=>void):void {try{work();}catch(error){this.#report(error);this.#reconcile();}}
  #report(error:unknown):void {this.status.textContent=this.#ui.describe(error,this.#ui.text("richOperationFailed"));try{this.#options.onError?.(error);}catch{/* A host callback cannot rewind committed content. */}}
  #mountControl(container:HTMLElement,control:ToolbarControl<P>,signal:AbortSignal,layout?:{reveal():void}):LocalRichControlView<ActionContext<P>>{

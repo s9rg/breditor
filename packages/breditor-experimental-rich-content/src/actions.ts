@@ -6,8 +6,9 @@ import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.j
 import {exitEmptyTask} from "./task_actions_v2.js";
 import {selectedFlowAtom} from "./flow_controls.js";
 import {multiBlockListBackspace,multiBlockListEnter} from "./list_structure.js";
+import {isMultiBlockKindRange,rangeBlockKindTargets} from "./range_block_kind.js";
 import type {RichSelectionPolicy} from "./core.js";
-export interface ActionContext<P extends RichSelectionPolicy="original"> {core?:RichCoreEditor<P>;model:RichModel<P>;allocate:(kind:string)=>string;stamp:()=>{replica:string;counter:string;lamport:string}}
+export interface ActionContext<P extends RichSelectionPolicy="original"> {core?:RichCoreEditor<P>;model:RichModel<P>;rangeEditing?:"general-v1";allocate:(kind:string)=>string;stamp:()=>{replica:string;counter:string;lamport:string}}
 type IntentContext=ActionContext<RichSelectionPolicy>;
 export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
  id:string;label:string;type?:"text"|"number";
@@ -172,6 +173,16 @@ const anyTextEnabled=(context:IntentContext):boolean=>context.model.view.selecti
 // A V4 section summary keeps its kind: heading/paragraph conversion is unavailable there.
 const blockKindEnabled=(context:IntentContext):boolean=>{const node=selectedText(context.model);return anyTextEnabled(context)&&!(node&&isSummary(node));};
 const headingEnabled=(context:IntentContext):boolean=>blockKindEnabled(context)&&!["breditor/image","breditor/table"].includes(context.model.parents.get(selectedText(context.model)?id(selectedText(context.model)!):"")?.type??"");
+function blockKindCommand(context:IntentContext,level:number|null):RichCommand|null {
+ if(!isMultiBlockKindRange(context.model,context.rangeEditing==="general-v1")){
+  const node=selectedText(context.model);
+  return node?{kind:"setHeading",block:id(node),level}:null;
+ }
+ if(context.core?.supportsCommandGroup?.()!==true)return null;
+ const commands=rangeBlockKindTargets(context.model,context.core,level).map(block=>({kind:"setHeading" as const,block,level}));
+ if(commands.length<2)return commands[0]??null;
+ return {kind:"commandGroup",data:{commands}};
+}
 const gridEnabled=(context:IntentContext):boolean=>context.model.view.selection?.kind==="grid";
 const tableEnabled=(context:IntentContext):boolean=>selectedTable(context.model)!==undefined;
 const imageEnabled=(context:IntentContext):boolean=>selectedImage(context.model)!==undefined;
@@ -197,8 +208,8 @@ const commonToolbar:readonly Omit<ToolbarControl<RichSelectionPolicy>,"owner">[]
  {id:"undo",label:"Undo",enabled:c=>c.model.view.undoDepth>0,command:()=>({kind:"undo"})},
  {id:"redo",label:"Redo",enabled:c=>c.model.view.redoDepth>0,command:()=>({kind:"redo"})},
  {id:"bold",label:"Bold",enabled:textEnabled,command:bold},
- {id:"heading",label:"Heading 2",enabled:headingEnabled,command:c=>{const node=selectedText(c.model);return node?{kind:"setHeading",block:id(node),level:2}:null;}},
- {id:"paragraph",label:"Paragraph",enabled:blockKindEnabled,command:c=>{const node=selectedText(c.model);return node?{kind:"setHeading",block:id(node),level:null}:null;}},
+ {id:"heading",label:"Heading 2",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,2)!==null:headingEnabled(c),command:c=>blockKindCommand(c,2)},
+ {id:"paragraph",label:"Paragraph",enabled:c=>isMultiBlockKindRange(c.model,c.rangeEditing==="general-v1")?blockKindCommand(c,null)!==null:blockKindEnabled(c),command:c=>blockKindCommand(c,null)},
  {id:"bullet",label:"Bullet list",enabled:flowTextEnabled,command:c=>listCommand(c,null)},
  {id:"numbered",label:"Numbered list",enabled:flowTextEnabled,command:c=>listCommand(c,1)},
  {id:"unlist",label:"Remove list",enabled:c=>listContext(c.model)!==undefined,command:c=>{const list=listContext(c.model);return list?{kind:"unwrapList",data:{list:id(list.list)}}:null;}},

@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Apply Heading and Paragraph to covered prose as one Undo step in opt-in
+  general-range editors. Local toolbar callbacks can read the active mode
+  through the optional `rangeEditing` context field.
+
 - Add opt-in restricted editing to shared and shared-document SDK sessions,
   including search owners. Applications supply editable block IDs when opening
   a writer and can change them with `setRestrictedEditing`. The watchdog
