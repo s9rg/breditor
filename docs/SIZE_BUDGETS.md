@@ -635,6 +635,7 @@ outside both timings. The one-byte-larger valid PNG still has to be refused
 with identical asset records and checkpoint bytes.
 
 ```sh
+BREDITOR_EDITOR_CONSUMER=/path/to/verified-installed-consumer \
 BREDITOR_RASTER_FILE_TIMING=1 \
   PLAYWRIGHT_JSON_OUTPUT_FILE=target/installed-raster-file-timing.json \
   node node_modules/@playwright/test/cli.js test \
