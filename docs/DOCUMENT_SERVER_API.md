@@ -46,10 +46,11 @@ document servers through a local HTTPS and WSS terminator. Each server has its
 own issuer, audience, room directory and transfer budget. The checks cover
 certificate validation, tenant routing, isolated uploads, transfer-slot release
 on disconnect, supervised document creation and text injection, and exact
-document and asset recovery after restarting the servers. A refused command
-batch leaves the document and revision intact. The fixture verifies each
-tenant's worker counters and checks that a new edit after the restart
-preserves the other tenant's document and revision. The retained
+document and asset recovery after restarting the servers. The fixture uses
+rooms with explicit service-writer access and verifies that a refused batch
+and a denied cross-tenant edit leave the document and revision intact. It
+also checks each tenant's worker counters and proves that a new edit after
+restart preserves the other tenant's document and revision. The retained
 `target/relay-tenant-staging.json` records the candidate source, executable
 hashes, outcomes and worker counters.
 

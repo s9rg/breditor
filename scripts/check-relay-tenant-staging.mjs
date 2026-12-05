@@ -248,7 +248,7 @@ try {
     ]);
   };
   const doc = (tenant, text) => Buffer.from(JSON.stringify({
-    room: "notes", languageVersion: 4, configuration: tenant.configuration,
+    room: "notes", languageVersion: 4, configuration: tenant.configuration, serviceAccess: true,
     document: {
       format: "breditor/document", formatVersion: 2, schema: tenant.configuration.schema,
       schemaFingerprint: tenant.fingerprint,
@@ -318,13 +318,13 @@ try {
   await once(proxy, "listening");
   const [alpha, beta] = await Promise.all(names.map(startTenant));
   const room = "/documents/v1/rooms/notes";
-  const inject = (tenant, baseRevision, commands) => request(tenant, "POST", `${room}/injections`, {
-    token: tenant.token, data: Buffer.from(JSON.stringify({ baseRevision, commands })),
+  const inject = (tenant, baseRevision, commands, token = tenant.token) => request(tenant, "POST", `${room}/injections`, {
+    token, data: Buffer.from(JSON.stringify({ baseRevision, commands })),
     contentType: "application/json",
   });
   const documentText = body => JSON.parse(body).document.root.children[0].children[0].text;
   const applyText = async (tenant, snapshot, phase) => {
-    const { revision } = JSON.parse(snapshot);
+    const { revision, document } = JSON.parse(snapshot);
     const text = `Staged edit for ${tenant.name} ${phase}. `;
     const injection = await inject(tenant, revision, [{
       kind: "insert_text", data: { block: "body", offset: 0, text },
@@ -337,8 +337,11 @@ try {
     assert.notEqual(applied.revision, revision);
     const edited = await request(tenant, "GET", room, { token: tenant.token });
     verifyStatus(`${tenant.name} reads the isolated edit ${phase}`, edited, 200);
-    assert.equal(JSON.parse(edited.body).revision, applied.revision);
-    assert.equal(documentText(edited.body), text + documentText(snapshot));
+    const editedSnapshot = JSON.parse(edited.body);
+    assert.equal(editedSnapshot.revision, applied.revision);
+    const leaf = document.root.children[0].children[0];
+    leaf.text = text + leaf.text;
+    assert.deepEqual(editedSnapshot.document, document);
     return edited;
   };
   const snapshots = new Map();
@@ -361,6 +364,14 @@ try {
   const unchanged = await request(alpha, "GET", room, { token: alpha.token });
   verifyStatus("Tenant A retains its exact revision and document after refusal", unchanged, 200);
   assert.deepEqual(unchanged.body, alphaBeforeRefusal);
+  const betaBeforeDenial = snapshots.get(beta.name);
+  const deniedEdit = await inject(beta, JSON.parse(betaBeforeDenial).revision, [{
+    kind: "insert_text", data: { block: "body", offset: 0, text: "Tenant A draft. " },
+  }], alpha.token);
+  verifyStatus("Tenant B refuses an injection from Tenant A's credential", deniedEdit, 401);
+  const betaAfterDenial = await request(beta, "GET", room, { token: beta.token });
+  verifyStatus("Tenant B retains its exact revision and document after the denial", betaAfterDenial, 200);
+  assert.deepEqual(betaAfterDenial.body, betaBeforeDenial);
   verifyStatus("Tenant B refuses Tenant A credentials", await request(beta, "GET", room, { token: alpha.token }), 401);
   verifyStatus("Tenant A refuses Tenant B credentials", await request(alpha, "GET", room, { token: beta.token }), 401);
   verifyStatus("Tenant B scopes issuer even when audience matches", await request(beta, "GET", room, { token: makeToken(alpha.issuer, beta.audience) }), 401);
@@ -473,7 +484,7 @@ try {
   ]);
   const workerStats = { initial: initialStats, afterRestart: finalStats };
   const documentDecodeStats = { initial: initialDecode, afterRestart: finalDecode };
-  assert.equal(rows.length, 46);
+  assert.equal(rows.length, 48);
   assert.deepEqual(sourceEvidence(root), source);
   assert.equal(binaryEvidence(binary), binaries.relayEmbedderSha256);
   assert.equal(binaryEvidence(worker), binaries.rasterWorkerSha256);
