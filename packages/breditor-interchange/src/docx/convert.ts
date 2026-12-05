@@ -15,7 +15,6 @@ import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
-import {listQuoteStyle} from "./quote_style.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -117,6 +116,7 @@ const alignValue=["","left","center","right","both","left","right"] as const;
 export interface ConvertOptions {
   readonly image:((binding:DocxImageBinding)=>Uint8Array|undefined)|undefined;
   readonly contentWidthTwips:number;
+  readonly listQuoteStyleId:(level:number)=>string;
   /** Opt-in table of contents: headings it lists get a `_Toc` bookmark. */
   readonly contents?:ContentsCollector|undefined;
 }
@@ -292,7 +292,7 @@ export class DocxWriter {
     let effectiveStyle=style;
     if(effectiveStyle===undefined&&ctx.quote>0){
       const level=ctx.listQuoteLevel;
-      effectiveStyle=level===undefined?"Quote":listQuoteStyle(level).id;
+      effectiveStyle=level===undefined?"Quote":this.options.listQuoteStyleId(level);
       if(level!==undefined)this.#listQuoteLevels.add(level);
     }
     const listLeft=720*(Math.min(ctx.listLevel,maxWordListLevel)+1),left=listLeft+720*ctx.quote+720*indent;
