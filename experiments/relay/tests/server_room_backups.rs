@@ -19,14 +19,18 @@ mod operational_live;
 #[cfg(feature = "server")]
 #[path = "support/provider_callback_custody.rs"]
 mod provider_callback_custody;
+#[path = "support/server_recovery_rehearsal.rs"]
+mod rehearsal;
 #[path = "support/server_recovery.rs"]
 mod support;
 use breditor_collab_feasibility::rich_replica::{RichReplica, SharedRichProfile};
 use breditor_collab_relay::{
-    Role, Room, RoomRecoveryPolicy, ServerNativeHistoryDescriptor, ServerNativeHistoryLane,
-    ServerRetainedAssetReferences, ServerRoomBackup, ServerRoomRecovery, assets::asset_id,
+    Admission, Role, Room, RoomRecoveryPolicy, ServerNativeHistoryDescriptor,
+    ServerNativeHistoryLane, ServerRetainedAssetReferences, ServerRoomBackup, ServerRoomRecovery,
+    assets::asset_id,
 };
 use image::ImageFormat;
+use serde_json::Value;
 use std::fs;
 use support::{Directory, Result, fill, flush, insert, raster, source};
 
@@ -43,7 +47,24 @@ fn native_generations_joined_restore_keeps_exact_histories_rasters_offline_work_
 
 fn joined_restore_workflow(native_generations: bool) -> Result {
     let directory = Directory::new()?;
-    let (profile, mut room, mut assets) = source(&directory)?;
+    verify_joined_restore(&directory, native_generations, None)
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "requires explicit disposable data and backup filesystem parents"]
+fn joined_restore_on_selected_filesystems() -> Result {
+    let (data, backup) = rehearsal::disposable_roots()?;
+    let archive = rehearsal::ArchiveFiles::new(&data.0, &backup.0);
+    verify_joined_restore(&data, true, Some(&archive))
+}
+
+fn verify_joined_restore(
+    directory: &Directory,
+    native_generations: bool,
+    files: Option<&rehearsal::ArchiveFiles>,
+) -> Result {
+    let (profile, mut room, mut assets) = source(directory)?;
     fill(&room, &mut assets)?;
     room.grant("owner", "peer", Some(Role::Editor))?;
     let peer_registration = room.register("peer")?;
@@ -71,37 +92,67 @@ fn joined_restore_workflow(native_generations: bool) -> Result {
             "client.one".into(),
         )?;
     }
+    let before_accepted = client.document_json().to_owned();
     insert(&mut client, "p", "Accepted ")?;
-    let through = flush(&mut room, &client, "owner", &registration.lease, "0")?;
+    let accepted = client.document_json().to_owned();
+    let groups: Value =
+        serde_json::from_str(&client.writer_groups_v2_guarded(&client.observe()?, "0")?)?;
+    let frames = groups["groups"].as_array().ok_or("accepted fixture groups")?;
+    assert_eq!(frames.len(), 1);
+    let frame = frames[0].as_str().ok_or("accepted fixture group")?;
+    let Admission::Durable(mut original_receipt) =
+        room.admit("owner", &registration.lease, frame)?
+    else {
+        return Err("fixture group failed to obtain a durable receipt".into());
+    };
+    assert!(!original_receipt.duplicate);
+    let through = original_receipt.receipt.through.clone();
     if native_generations {
         room.seal_document_history_generation("owner", "server.two".into())?;
         client.seal_history_segment_guarded(&client.observe()?, "client.two".into())?;
     }
     insert(&mut client, "p", "Offline ")?;
+    let offline = client.document_json().to_owned();
     let journal =
         if native_generations { client.segmented_checkpoint()? } else { client.checkpoint()? };
+    let accepted_frame = room.catchup("owner")?;
     let cut = NativeCut::capture(&mut room, native_generations)?;
     let backup = ServerRoomBackup::capture(&mut room, &mut assets)?;
     let expected = backup.info().identity;
-    let archive = ServerRoomBackup::from_bytes(&backup.to_bytes()?)?;
+    let bytes = backup.to_bytes()?;
+    if let Some(files) = files {
+        files.persist(&bytes, &expected)?;
+    }
+    drop(backup);
     drop(room);
     drop(assets);
+    let (archive, expected) = if let Some(files) = files {
+        drop(bytes);
+        files.reopen(&expected)?
+    } else {
+        (ServerRoomBackup::from_bytes(&bytes)?, expected)
+    };
     let destination = directory.0.join("restored");
-    drop(ServerRoomRecovery::begin(
+    let attempt = ServerRoomRecovery::begin(
         &destination,
         &archive,
         &expected,
         RoomRecoveryPolicy::HostReacquired,
-    )?);
-    let restored = ServerRoomRecovery::resume(
+    )?;
+    let reserved = attempt.progress(&archive)?;
+    assert!(!reserved.log_published && reserved.assets.is_none() && !reserved.completion_record);
+    drop(attempt);
+    let resumed = ServerRoomRecovery::resume(
         &destination,
         &archive,
         &expected,
         RoomRecoveryPolicy::HostReacquired,
-    )?
-    .finish(&archive)?;
+    )?;
+    assert_eq!(resumed.progress(&archive)?, reserved);
+    let restored = resumed.finish(&archive)?;
     assert!(restored.root().join(".ready.json").is_file());
     let (mut room, assets) = restored.into_parts();
+    assert_eq!(room.catchup("owner")?, accepted_frame);
     cut.check(&mut room)?;
     assert!(room.validate_lease("owner", &registration.lease).is_err());
     let lease = room.resume("owner", &registration.lease.writer, &registration.credential)?;
@@ -109,11 +160,30 @@ fn joined_restore_workflow(native_generations: bool) -> Result {
         room.resume("peer", &peer_registration.lease.writer, &peer_registration.credential)
             .is_err()
     );
+    let before_retry = fs::read(destination.join("room.log"))?;
+    let Admission::Durable(retried) = room.admit("owner", &lease, frame)? else {
+        return Err("fixture retry failed to obtain the original durable receipt".into());
+    };
+    original_receipt.duplicate = true;
+    assert_eq!(retried, original_receipt);
+    assert_eq!(fs::read(destination.join("room.log"))?, before_retry);
     let mut client = restore_client(&profile, native_generations, &journal)?;
     let mut through = flush(&mut room, &client, "owner", &lease, &through)?;
+    for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::WebP] {
+        let bytes = raster(format)?;
+        let restored = room.read_asset("reader", &assets, &asset_id(&bytes))?;
+        assert_eq!(restored.ok_or("restored fixture raster")?.bytes, bytes);
+    }
     let png = raster(ImageFormat::Png)?;
     let image = asset_id(&png);
-    for redo in [false, true, false, false, true, true] {
+    for (redo, expected_document) in [
+        (false, &accepted),
+        (true, &offline),
+        (false, &accepted),
+        (false, &before_accepted),
+        (true, &accepted),
+        (true, &offline),
+    ] {
         if redo {
             assert!(client.redo()?);
         } else {
@@ -121,7 +191,8 @@ fn joined_restore_workflow(native_generations: bool) -> Result {
         }
         through = flush(&mut room, &client, "owner", &lease, &through)?;
         let observer = profile.join_frame("room".into(), "900".into(), &room.catchup("reader")?)?;
-        assert_eq!(observer.document_json(), client.document_json());
+        assert_eq!(client.document_json(), expected_document.as_str());
+        assert_eq!(observer.document_json(), expected_document.as_str());
         assert!(observer.document_json().contains("Peer preserved"));
         assert_eq!(room.read_asset("reader", &assets, &image)?.ok_or("history raster")?.bytes, png);
         assert_eq!(assets.count(), 3);
@@ -141,6 +212,9 @@ fn joined_restore_workflow(native_generations: bool) -> Result {
         changed,
         "A completed backup cut never overwrites subsequent service edits"
     );
+    if let Some(files) = files {
+        files.print_receipt(&destination, &expected)?;
+    }
     Ok(())
 }
 
