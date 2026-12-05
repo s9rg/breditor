@@ -99,10 +99,13 @@ interface FieldFrame {instr:string;phase:"instr"|"result";kind:"toc"|"hyperlink"
 type Piece={kind:"text";text:string;formats:Literal[]}|{kind:"image";node:Element}|{kind:"page-break"}|{kind:"rule"};
 interface InlineState {readonly link:Literal|null|undefined;readonly paragraphRPr:readonly XmlElement[];readonly hyperlink:boolean}
 interface ListInfo {readonly numId:number;readonly ilvl:number;readonly resolved:NumberingLevel}
-interface Item {
-  block:Element;list?:ListInfo|undefined;quote:boolean;left:number;caption:boolean;pageBreak:boolean;table:boolean;
+interface Continuation {block:Element;left:number}
+interface Item extends Continuation {
+  list?:ListInfo|undefined;quote:boolean;caption:boolean;pageBreak:boolean;table:boolean;
   /** Paragraph-style code (HTML Preformatted and friends): adjacent ones merge into one code block. */
   mergeCode:boolean;
+  /** Exact paragraph indents in a quote, measured after its own inset. */
+  quoteContinuation?:readonly Continuation[]|undefined;
 }
 const nativeTextBlocks=new Set(["breditor/paragraph","breditor/heading","breditor/code-block"]);
 
@@ -677,10 +680,21 @@ export class DocxConverter {
       if(item.quote){const last=grouped.at(-1);if(last&&"quote" in last&&Array.isArray(last.quote))last.quote.push(item);else grouped.push({quote:[item]});continue;}
       grouped.push(item);
     }
-    const sequence:Item[]=grouped.map(g=>"block" in g?g:{block:element(this.b,"blockquote",this.#lists(g.quote.map(i=>({...i,quote:false})),!root)),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false});
+    const sequence=grouped.map(g=>"block" in g?g:this.#quoteGroup(g.quote,!root));
     const out=this.#lists(sequence,!root);
     if(root)dropTrailingEmpty(out);
     return out;
+  }
+  #quoteGroup(items:Item[],inTable:boolean):Item {
+    const children=this.#lists(items.map(item=>({...item,quote:false})),inTable);
+    const paragraphs=items.map(({block,left,list})=>{
+      const contentLeft=left-720;
+      // Preserve existing grouping and loss reports when the source indent was approximated.
+      if(list||block.type!=="breditor/paragraph"||contentLeft!==720*Number(block.properties["breditor/block-indent"]??0))return undefined;
+      return {block,left:contentLeft};
+    });
+    return {block:element(this.b,"blockquote",children),quote:false,left:0,caption:false,pageBreak:false,table:false,mergeCode:false,
+      quoteContinuation:paragraphs.every(p=>p!==undefined)?paragraphs:undefined};
   }
   #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
@@ -724,12 +738,24 @@ export class DocxConverter {
       }
       // Continuation: an unnumbered block indented to an open item's text.
       if(stack.length&&!item.pageBreak){
-        let target:Open|undefined;
-        for(let i=stack.length-1;i>=0;i--){const o=stack[i]!;if(item.left>=o.indent&&(item.left-o.indent)%720===0&&item.left-o.indent<=12*720){target=o;break;}}
-        if(target){
+        const parts=item.quoteContinuation??[item];
+        const findTarget=(left:number):Open|undefined=>{
+          for(let i=stack.length-1;i>=0;i--){
+            const open=stack[i]!,extra=left-open.indent;
+            if(extra>=0&&extra%720===0&&extra<=12*720)return open;
+          }
+          return undefined;
+        };
+        const target=findTarget(parts[0]!.left);
+        // A consecutive Quote run can straddle list items. Reuse a parent only when all agree.
+        if(target&&parts.every(({left})=>findTarget(left)===target)){
           while(stack.at(-1)!==target)stack.pop();
-          const extra=(item.left-target.indent)/720;
-          if(item.block.type!=="breditor/table"&&item.block.type!=="breditor/image"){if(extra>0)item.block.properties["breditor/block-indent"]=extra;else delete item.block.properties["breditor/block-indent"];}
+          for(const {block,left} of parts){
+            if(block.type==="breditor/table"||block.type==="breditor/image")continue;
+            const extra=(left-target.indent)/720;
+            if(extra>0)block.properties["breditor/block-indent"]=extra;
+            else delete block.properties["breditor/block-indent"];
+          }
           target.item.children.push(item.block);continue;
         }
       }

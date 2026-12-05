@@ -114,6 +114,68 @@ describe("DOCX import round trip",()=>{
 
 const lossMap=(result:{losses:readonly {code:string;count:number}[]})=>Object.fromEntries(result.losses.map(l=>[l.code,l.count]));
 const texts=(node:any):string[]=>node.kind==="text"?[node.text]:node.children.flatMap(texts);
+
+describe("DOCX quote continuations in lists",()=>{
+  function quoteAndTable({quoteLeft,tableLeft,glyph}:{quoteLeft:number;tableLeft:number;glyph:string}) {
+    const numbering=[{id:1,format:"decimal",marker:"%1."},{id:2,format:"bullet",marker:glyph}]
+      .map(({id,format,marker})=>`<w:abstractNum w:abstractNumId="${id}">
+        <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${marker}"/>
+          <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
+        </w:lvl></w:abstractNum><w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`).join("");
+    const numbered=(text:string,id:number)=>para(run(text),`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`);
+    const quoted=(text:string,left:number)=>para(run(text),`<w:pStyle w:val="Quote"/><w:ind w:left="${left}"/>`);
+    const table=`<w:tbl><w:tblPr><w:tblInd w:w="${tableLeft}" w:type="dxa"/></w:tblPr>
+      <w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid><w:tr><w:tc>${numbered("Cell bullet",2)}</w:tc></w:tr></w:tbl>`;
+    const body=numbered("First item",1)+quoted("Quoted detail",quoteLeft)
+      +quoted("Indented detail",quoteLeft+720)+table+numbered("Second item",1)+para(run("After the list"));
+    return importDocx(stagingOwner().owner,docx({body,numbering}));
+  }
+
+  it.each(["◦","•"])("keeps the quote and table in the list item with cell glyph %s",async glyph=>{
+    const result=await quoteAndTable({quoteLeft:1440,tableLeft:720,glyph}),root=rootOf(result);
+    const first=root.children[0].children[0],quote=first.children[1],table=first.children[2];
+    expect({root:root.children.map((n:any)=>n.type),first:first.children.map((n:any)=>n.type),losses:result.losses}).toEqual({
+      root:["breditor/ordered-list","breditor/paragraph"],
+      first:["breditor/paragraph","breditor/blockquote","breditor/table"],
+      losses:glyph==="◦"?[]:[{code:"list-numbering",count:1,effect:"loss"}],
+    });
+    expect(texts(quote)).toEqual(["Quoted detail","Indented detail"]);
+    expect(quote.properties).toEqual({"breditor/block-id":expect.any(String)});
+    expect(quote.children.map((n:any)=>n.properties["breditor/block-indent"])).toEqual([undefined,1]);
+    expect(table.children[0].children[0].children[0].type).toBe("breditor/bullet-list");
+    expect(texts(table)).toEqual(["Cell bullet"]);
+    expect(texts(root.children[0].children[1])).toEqual(["Second item"]);
+    expect(texts(root.children[1])).toEqual(["After the list"]);
+  });
+
+  it("keeps a standalone quote and zero-indented table outside the preceding list",async()=>{
+    const result=await quoteAndTable({quoteLeft:720,tableLeft:0,glyph:"•"}),root=rootOf(result);
+    expect(root.children.map((n:any)=>n.type)).toEqual([
+      "breditor/ordered-list","breditor/blockquote","breditor/table","breditor/ordered-list","breditor/paragraph",
+    ]);
+    expect(root.children[3].properties["breditor/start"]).toBe(2);
+    expect(root.children[1].children.map((n:any)=>n.properties["breditor/block-indent"])).toEqual([undefined,1]);
+    expect(result.losses).toEqual([]);
+  });
+
+  it("round trips the writer's quote, table and next numbered item in order",async()=>{
+    const bullet=el("bullet-list",{},[el("list-item",{},[p(t("Cell bullet"))])]);
+    const table=el("table",{"table-id":"t","columns":[{id:"c",width:120}],merges:[],"retracted-merges":[]},[
+      el("table-row",{"row-id":"r"},[cell("c",false,bullet)]),
+    ]);
+    const first=el("list-item",{},[p(t("Third item")),el("blockquote",{},[p(t("Quoted detail"))]),table]);
+    const source=doc(el("ordered-list",{start:3},[first,el("list-item",{},[p(t("Fourth item"))])]));
+    const result=await importDocx(stagingOwner().owner,exportBytes(source));
+    const root=rootOf(result);
+    expect(result.losses).toEqual([]);
+    expect(root.children).toHaveLength(1);
+    expect(root.children[0].properties["breditor/start"]).toBe(3);
+    expect(root.children[0].children[0].children.map((n:any)=>n.type)).toEqual([
+      "breditor/paragraph","breditor/blockquote","breditor/table",
+    ]);
+    expect(texts(root)).toEqual(["Third item","Quoted detail","Cell bullet","Fourth item"]);
+  });
+});
 const imageRun=(id:string,descr:string)=>`<w:r><w:drawing><wp:inline><wp:extent cx="95250" cy="95250"/><wp:docPr id="1" name="P" descr="${descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
 
 describe("DOCX import policies and losses",()=>{
