@@ -535,6 +535,39 @@ The eager chunk can exceed Vite's generic 500 kB warning while still passing
 the explicit product budgets; the gate does not suppress or relabel that
 warning as an error.
 
+## Integrated candidate workloads and headroom
+
+The December 4 candidate `f715175d97f20d5fa1048f8303c7199215038d81`
+passed all ten existing default build size ceilings. The reference application's
+JavaScript was 223,636 gzip bytes against a 225,000-byte ceiling, leaving
+1,364 bytes of headroom. The installed local and shared SDK runtime downloads
+measured 2,032,479 and 3,887,498 gzip bytes respectively for each Wasm binary
+and its JavaScript glue at gzip level 9.
+
+The hosted installed-input run measured typing, paste and Undo with Chromium,
+Firefox and WebKit. The largest paragraph fixture had 131 top-level blocks,
+and the largest table fixture had 2,401 cells. The highest measured p95 paste
+times across the three engines were 10 ms for the paragraph fixture and 67 ms
+for the table fixture.
+
+Desktop Chrome completed 9,604 editing cycles in 30 minutes on the installed
+local editor. The 31 samples recorded peaks of 4.50 MiB of Wasm linear memory
+and 6.61 MiB of used JavaScript heap after explicit garbage collection. The
+report retains the closing sample and the late-session renderer RSS
+observations.
+
+The macOS portable restore rehearsal replayed 129 retained WAL files. The
+relay reached its listening state in 60.7 ms, and the writer reattached
+5.59 seconds after capture began. The saturated fixture had zero active
+record and continuation-file headroom before recovery. The room recovery
+measurements use four peers and the same 9,441,668-byte raster across
+Chromium, Firefox and WebKit. The report preserves the Linux samples and
+the macOS rerun with corrected fixture response framing.
+
+The workload sizes describe the fixtures. Supported production workloads
+and approval of V1 performance budgets remain open.
+[Measured workloads, source hashes and budget results](qualification/2026-12-04-integrated-performance-workloads.json)
+
 ## Rich editor demo latency sample
 
 With the paired rich runtime built, run

@@ -1,0 +1,568 @@
+{
+  "format": "breditor/integrated-performance-workloads",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Observed candidate workloads and headroom against existing default size ceilings. Supported production workloads and V1 performance budget approval remain open.",
+  "retainedReports": {
+    "chromeLongSession": {
+      "filename": "2026-12-04-integrated-chrome-long-session.json",
+      "sha256": "19d4e2b0355ea65128b49593c45d5fe16f8e63bcbc3e475d61bf357539a1a323"
+    },
+    "portableRelayRestore": {
+      "filename": "2026-12-04-integrated-macos-portable-restore.json",
+      "sha256": "ecc846bd51b8718cab5645fae71638f754b3a3a799bb9cf1d9fe95c0b7ab6d18"
+    },
+    "defaultSizeAndHostedRooms": {
+      "filename": "2026-12-04-integrated-size-and-network-performance.json",
+      "sha256": "5ebe9baf42a1fa95d5c0863d86d56851d962346e9217569f5a0c8b54f80133c8"
+    },
+    "macosRoomReplay": {
+      "filename": "2026-12-04-integrated-macos-room-recovery-replay.json",
+      "sha256": "934200ec8a85232166db184c727155f07899917137420ddfc99537ff3603fffd"
+    },
+    "hostedInstalledInput": {
+      "filename": "installed-input-performance.json",
+      "sha256": "91a7dc4491f0f5b17060335cd6d30de7da6cd81bb75df23b117963efe8a97c7d"
+    }
+  },
+  "installedSdk": {
+    "archiveSource": {
+      "commit": "4c4ff5744ab78eb47f3b3da385cf656d85beea7c",
+      "dirty": false,
+      "sha256": "5ae9fd04642a3283645f7630c6f151dda10a3afb4dbb5c2e9a988d0bf0c56cc5",
+      "files": 10271,
+      "bytes": 90960731
+    },
+    "archivedSdkRunId": "47453252657",
+    "integratedEditorRunId": "47455043427",
+    "integratedEditorManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "localBundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ]
+  },
+  "defaultSize": {
+    "passed": true,
+    "reportSha256": "1359ae1e3a1ad650fe89f487c4aa1436ce84ae1ed7d258688495e0a4a455c7f4",
+    "budgets": [
+      {
+        "label": "browser emitted JavaScript",
+        "actual": 920968,
+        "maximum": 1085000,
+        "remaining": 164032,
+        "passed": true
+      },
+      {
+        "label": "browser declarations",
+        "actual": 265259,
+        "maximum": 276000,
+        "remaining": 10741,
+        "passed": true
+      },
+      {
+        "label": "reference Showcase emitted JavaScript",
+        "actual": 77808,
+        "maximum": 82000,
+        "remaining": 4192,
+        "passed": true
+      },
+      {
+        "label": "reference Showcase declarations",
+        "actual": 67167,
+        "maximum": 72000,
+        "remaining": 4833,
+        "passed": true
+      },
+      {
+        "label": "generated Wasm binary",
+        "actual": 1412356,
+        "maximum": 1610000,
+        "remaining": 197644,
+        "passed": true
+      },
+      {
+        "label": "generated Wasm JavaScript glue",
+        "actual": 34258,
+        "maximum": 100000,
+        "remaining": 65742,
+        "passed": true
+      },
+      {
+        "label": "reference application JavaScript",
+        "actual": 837723,
+        "maximum": 865000,
+        "remaining": 27277,
+        "passed": true
+      },
+      {
+        "label": "reference application JavaScript (gzip)",
+        "actual": 223636,
+        "maximum": 225000,
+        "remaining": 1364,
+        "passed": true
+      },
+      {
+        "label": "reference application Wasm",
+        "actual": 1412356,
+        "maximum": 1610000,
+        "remaining": 197644,
+        "passed": true
+      },
+      {
+        "label": "reference application Wasm (gzip)",
+        "actual": 393710,
+        "maximum": 452000,
+        "remaining": 58290,
+        "passed": true
+      }
+    ]
+  },
+  "installedRuntimeDownloads": {
+    "scope": "The Wasm binary and JavaScript glue for each installed SDK runtime.",
+    "reportSha256": "6c7ef6d1708759697e2cf761ec807166d27686f7ca628a49cba8ed43858bed95",
+    "gzipLevel": 9,
+    "brotliQuality": 6,
+    "profiles": [
+      {
+        "profile": "local",
+        "rawBytes": 7068970,
+        "gzipBytes": 2032479,
+        "brotliBytes": 1532801
+      },
+      {
+        "profile": "shared",
+        "rawBytes": 15016919,
+        "gzipBytes": 3887498,
+        "brotliBytes": 2749979
+      }
+    ]
+  },
+  "installedInput": {
+    "runId": "47455053504",
+    "archiveDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+    "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+    "reportSha256": "91a7dc4491f0f5b17060335cd6d30de7da6cd81bb75df23b117963efe8a97c7d",
+    "receiptSha256": "ac8a0b3864fac941df512b1d1a5dbf47a4ddc50857207e8a17dbd71f2fb9056a",
+    "replayBundleSha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4",
+    "platform": "linux",
+    "arch": "x64",
+    "host": {
+      "cpu": "Intel(R) Xeon(R) 6975P-C",
+      "logicalCpus": 4,
+      "memoryBytes": 16464273408,
+      "osRelease": "7.0.0-1018-aws"
+    },
+    "pasteBytes": 1000,
+    "largestParagraphFixture": {
+      "paragraphs": 128,
+      "topLevelBlocks": 131,
+      "documentBytes": 56219,
+      "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+      "samplesPerAction": 20
+    },
+    "largestTableFixture": {
+      "rows": 49,
+      "columns": 49,
+      "cells": 2401,
+      "documentBytes": 917558,
+      "documentSha256": "e3ab6089c9815d2f40d2429cc88a0ba4a1d9c2e2dee947017973210883ee48f9",
+      "samplesPerAction": 12
+    },
+    "observations": [
+      {
+        "engine": "chromium",
+        "browserVersion": "151.0.7922.34",
+        "paragraphs": {
+          "pageReadyMs": 399.44742199999973,
+          "openMs": 8,
+          "p95Ms": {
+            "typing": 6.7000000000116415,
+            "undoTyping": 5.800000000046566,
+            "paste": 6.7999999999883585,
+            "undoPaste": 5.7000000000116415
+          }
+        },
+        "tables": {
+          "pageReadyMs": 421.81572600000004,
+          "openMs": 87.30000000004657,
+          "p95Ms": {
+            "typing": 31,
+            "undoTyping": 35.199999999953434,
+            "paste": 29.699999999953434,
+            "undoPaste": 31.400000000023283
+          }
+        }
+      },
+      {
+        "engine": "firefox",
+        "browserVersion": "153.0",
+        "paragraphs": {
+          "pageReadyMs": 585.5585979999998,
+          "openMs": 14,
+          "p95Ms": {
+            "typing": 7,
+            "undoTyping": 7,
+            "paste": 8,
+            "undoPaste": 8
+          }
+        },
+        "tables": {
+          "pageReadyMs": 587.4129050000001,
+          "openMs": 246,
+          "p95Ms": {
+            "typing": 57,
+            "undoTyping": 61,
+            "paste": 67,
+            "undoPaste": 62
+          }
+        }
+      },
+      {
+        "engine": "webkit",
+        "browserVersion": "26.5",
+        "paragraphs": {
+          "pageReadyMs": 390.0561520000001,
+          "openMs": 13,
+          "p95Ms": {
+            "typing": 10,
+            "undoTyping": 8,
+            "paste": 10,
+            "undoPaste": 10
+          }
+        },
+        "tables": {
+          "pageReadyMs": 403.287374,
+          "openMs": 114,
+          "p95Ms": {
+            "typing": 28,
+            "undoTyping": 36,
+            "paste": 36,
+            "undoPaste": 30
+          }
+        }
+      }
+    ]
+  },
+  "chromeLongSession": {
+    "scope": "One installed local editor measured after explicit garbage collection. Short Safari and accessibility checks ran separately on the same machine during the observation.",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+      "cpu": "Apple M1 Pro",
+      "logicalCpus": 10,
+      "memoryBytes": 34359738368,
+      "osRelease": "25.6.0"
+    },
+    "browserVersion": "158.0.8127.108",
+    "reportSha256": "6fa48b7692837d2ce0df0a918b458284025bb3eb5c098cae2b4901e483743638",
+    "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+    "benchmark": {
+      "runnerSha256": "8c5d7a39dc52bbffe367eb5b8449e370244ae9c026e4c5f0cc2d94ea5ade05d5",
+      "testSha256": "6811b5729d09918f7fa86317c9d7697ae263149bf2c4a206fc40e1504c072eb5"
+    },
+    "workload": {
+      "minutes": 30,
+      "sampleEverySeconds": 60,
+      "history": "typing-v1, SDK default capacity",
+      "sentenceBytes": 43,
+      "pasteBytes": 928,
+      "cycle": "select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"
+    },
+    "counts": {
+      "typedCharacters": 412972,
+      "pastes": 9604,
+      "undos": 12005,
+      "cycles": 9604
+    },
+    "documentSerializationCodeUnits": {
+      "start": 24315,
+      "end": 334044
+    },
+    "sampleCount": 31,
+    "peak": {
+      "usedHeapBytes": 6934956,
+      "backingStorageBytes": 2864103,
+      "wasmMemoryBytes": 4718592,
+      "domNodes": 1312
+    },
+    "afterClose": {
+      "usedHeapBytes": 4747904,
+      "backingStorageBytes": 2526207,
+      "domNodes": 526,
+      "documents": 1,
+      "wasmMemoryBytes": 4718592,
+      "errors": 0
+    },
+    "lateSessionRendererRss": {
+      "scope": "Operating-system resident memory sampled in the benchmark-owned Chrome renderer processes late in the session. Summed RSS can count a shared page in more than one process.",
+      "sampleLogSha256": "db8835419b1da5b615bfeabbe27a01d914939a739eded4ce31a6aa70e4398028",
+      "sampleCount": 14,
+      "sampledSpanSeconds": 716,
+      "peakLargestRendererBytes": 535838720,
+      "peakSummedRendererBytes": 678019072
+    }
+  },
+  "portableRelayRestore": {
+    "scope": "Saturated retained-WAL rehearsal in disposable loopback stores, with one cold-start sample per runtime mode. The retained files are hashed before timing and may be warm in the filesystem cache. Capture time for the exact hosted SDK includes the selected portable handover through authenticated writer reattachment and acknowledgement. The storage setup and retention settings belong to the fixture.",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+      "cpu": "Apple M1 Pro",
+      "logicalCpus": 10,
+      "memoryBytes": 34359738368,
+      "osRelease": "25.6.0"
+    },
+    "relayExecutableSha256": "8129b570a0323cd705b9e706f135698df36f1a11645f9e900bf3ab65f28b7e6f",
+    "relayTarget": "aarch64-apple-darwin",
+    "cargoLockSha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013",
+    "sdkReceiptSha256": "68f365d11dd186a22bc98b924310ddb2a37350731719ebb452cb575fc0eeb1cc",
+    "testSha256": "b257a2cc11a7fc8374cd4c5df9eb22aa525aeac4b3347f7fa28a4b6676bde727",
+    "reportSha256": "a3078e172877ad926000bbcd40ed3e31bead943a2507c3747d884b9f7c84fb84",
+    "runtimeMode": "exactHostedSdk",
+    "coldStart": {
+      "walFiles": 129,
+      "walBytes": 1513771,
+      "walInventorySha256": "6b22835fd61de5e449c29f8a04020dda58659e8407502279221d31de59876712",
+      "listeningMs": 60.70933299999888,
+      "residentAtListeningBytes": 15613952,
+      "maximumResidentBytes": 15761408,
+      "exactWalReplay": true,
+      "exactHistoriesAndReceipts": true,
+      "replayedWithoutSubmissions": true
+    },
+    "walExhaustion": {
+      "nextSequence": "4245",
+      "activeRecordsRemaining": 0,
+      "continuationFilesRemaining": 0,
+      "verifiedColdReopen": true,
+      "refusedAppend": true,
+      "offlineEditAndCommentAccepted": true
+    },
+    "restoredOfflineLanes": 6,
+    "undoRedoLanes": 2,
+    "captureToWriterReattachedMs": 5586.5921670000025
+  },
+  "roomRecovery": {
+    "scope": "Four-peer room fixtures using the same raster. Linux observations cover one representative round per engine and peer mode. The macOS replay used a local test fixture server with corrected Content-Length headers.",
+    "peers": 4,
+    "raster": {
+      "width": 2048,
+      "height": 1536,
+      "encodedBytes": 9441668,
+      "sha256": "54c2744a3ca8cfc5b58b7ae709125a4071b2ba030dce32068c8b8b3001ce5dd9"
+    },
+    "linux": {
+      "runId": "47455043427",
+      "reportSha256": "8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169",
+      "platform": "linux",
+      "arch": "x64",
+      "host": {
+        "cpu": "Intel(R) Xeon(R) 6975P-C",
+        "logicalCpus": 4,
+        "memoryBytes": 16464265216,
+        "osRelease": "7.0.0-1018-aws"
+      },
+      "observations": [
+        {
+          "engine": "chromium",
+          "browserVersion": "151.0.7922.34",
+          "mode": "single",
+          "offlineReplayMs": 1330.8314180000016,
+          "relayRestartMs": 486.2430999999997
+        },
+        {
+          "engine": "chromium",
+          "browserVersion": "151.0.7922.34",
+          "mode": "mixed",
+          "offlineReplayMs": 1816.3656580000024,
+          "relayRestartMs": 477.5330639999993
+        },
+        {
+          "engine": "firefox",
+          "browserVersion": "153.0",
+          "mode": "single",
+          "offlineReplayMs": 1437.2799180000002,
+          "relayRestartMs": 475.03342500000144
+        },
+        {
+          "engine": "firefox",
+          "browserVersion": "153.0",
+          "mode": "mixed",
+          "offlineReplayMs": 1750.1600429999962,
+          "relayRestartMs": 473.4126730000062
+        },
+        {
+          "engine": "webkit",
+          "browserVersion": "26.5",
+          "mode": "single",
+          "offlineReplayMs": 2660.7974219999996,
+          "relayRestartMs": 476.86567699999796
+        },
+        {
+          "engine": "webkit",
+          "browserVersion": "26.5",
+          "mode": "mixed",
+          "offlineReplayMs": 1775.5681250000052,
+          "relayRestartMs": 486.61919599999965
+        }
+      ]
+    },
+    "macos": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "host": {
+        "cpu": "Apple M1 Pro",
+        "logicalCpus": 10,
+        "memoryBytes": 34359738368,
+        "osRelease": "25.6.0"
+      },
+      "relayExecutableSha256": "c36dfa016949170d71b205c5838a717963783ec544ef6ad8cccd3a6e53aa6279",
+      "relayBuildReceiptSha256": "660228e405cadcc9544b345f3183b8f21b61d60a9b6fbcabb3091acef2e2923f",
+      "correctedFixtureCommit": "9b77da7401456d2d0f1db58b52f2f70e0070f513",
+      "correctedFixtureSha256": "c1be7527e863bf75c38b5137c18030d49a64590097db339602049e85bd67ed19",
+      "initialStartupFailures": 1,
+      "initialStartupFailureTraceSha256": "91fa66f593e63b6e47786e41e7173f6d029bdc3b31ef8c0b919df7d0f34640da",
+      "passingReplays": 18,
+      "retentionRetry": {
+        "passing": 3,
+        "reportSha256": "1683939dd46cc791b01a3ef6914502efb375ef2b76dd6a7d05a65114d3d84451",
+        "browsers": [
+          "chromium",
+          "firefox",
+          "webkit"
+        ]
+      },
+      "observations": [
+        {
+          "engine": "chromium",
+          "browserVersion": "151.0.7922.34",
+          "mode": "single",
+          "rounds": 3,
+          "reportSha256": "0d40f94053d3e897a0c2ac51b843c7f02cd82364680f01bb3b5602165709f3e3",
+          "offlineReplayMs": {
+            "min": 689.3502500000004,
+            "median": 756.0932090000006,
+            "max": 945.0039579999998
+          },
+          "relayRestartMs": {
+            "min": 204.06225000000086,
+            "median": 205.96550000000025,
+            "max": 227.15012500000012
+          }
+        },
+        {
+          "engine": "chromium",
+          "browserVersion": "151.0.7922.34",
+          "mode": "mixed",
+          "rounds": 3,
+          "reportSha256": "0d40f94053d3e897a0c2ac51b843c7f02cd82364680f01bb3b5602165709f3e3",
+          "offlineReplayMs": {
+            "min": 1349.6335,
+            "median": 1350.123042000001,
+            "max": 1414.819834
+          },
+          "relayRestartMs": {
+            "min": 464.5669170000001,
+            "median": 473.89858300000014,
+            "max": 477.6092499999995
+          }
+        },
+        {
+          "engine": "firefox",
+          "browserVersion": "153.0",
+          "mode": "single",
+          "rounds": 3,
+          "reportSha256": "6f01c340f60e1e610f0c92d3330251bc7c7d88cf27b46f81f115ade05b02f7de",
+          "offlineReplayMs": {
+            "min": 1060.3077500000009,
+            "median": 1087.9602080000004,
+            "max": 1321.1832079999995
+          },
+          "relayRestartMs": {
+            "min": 462.70929100000103,
+            "median": 518.3313749999998,
+            "max": 627.7214170000007
+          }
+        },
+        {
+          "engine": "firefox",
+          "browserVersion": "153.0",
+          "mode": "mixed",
+          "rounds": 3,
+          "reportSha256": "6f01c340f60e1e610f0c92d3330251bc7c7d88cf27b46f81f115ade05b02f7de",
+          "offlineReplayMs": {
+            "min": 1318.089541999998,
+            "median": 1399.4827499999992,
+            "max": 1477.0585830000018
+          },
+          "relayRestartMs": {
+            "min": 456.1665839999987,
+            "median": 465.62679200000275,
+            "max": 467.9428340000013
+          }
+        },
+        {
+          "engine": "webkit",
+          "browserVersion": "26.5",
+          "mode": "single",
+          "rounds": 3,
+          "reportSha256": "591a6b2a78a1822dd04dc10534d5f152f542d4c796c4b295d64e07511304f0ca",
+          "offlineReplayMs": {
+            "min": 1997.4264169999997,
+            "median": 2226.760875,
+            "max": 2347.0846250000004
+          },
+          "relayRestartMs": {
+            "min": 296.5562090000003,
+            "median": 315.5011250000007,
+            "max": 613.2611660000002
+          }
+        },
+        {
+          "engine": "webkit",
+          "browserVersion": "26.5",
+          "mode": "mixed",
+          "rounds": 3,
+          "reportSha256": "591a6b2a78a1822dd04dc10534d5f152f542d4c796c4b295d64e07511304f0ca",
+          "offlineReplayMs": {
+            "min": 1089.705334000002,
+            "median": 1322.5295000000006,
+            "max": 1428.0572500000017
+          },
+          "relayRestartMs": {
+            "min": 465.3440420000006,
+            "median": 473.1503329999978,
+            "max": 981.8380409999991
+          }
+        }
+      ]
+    }
+  }
+}
