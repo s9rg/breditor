@@ -1,0 +1,128 @@
+{
+  "format": "breditor/hosted-storage-filesystem-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f84a3dc4739e49142ad67b59c480c4741a6db5f1",
+    "dirty": false,
+    "sha256": "5a5d6d7ac18a6c58e173ca1c304274f02b3e47001917f70283aacecc4063dba0",
+    "files": 10346,
+    "bytes": 91681662
+  },
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/storage-filesystem-rehearsal.yml",
+    "id": 441830052,
+    "ref": "refs/heads/codex/v1-published-log-restore-resume",
+    "event": "workflow_dispatch",
+    "runId": 47527803256,
+    "runAttempt": 1,
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47527803256",
+    "jobId": 145698144538,
+    "jobUrl": "https://github.com/s9rg/breditor/actions/runs/47527803256/job/145698144538",
+    "completedAt": "2026-12-05T14:02:21Z",
+    "conclusion": "success",
+    "runner": {
+      "label": "ubuntu-24.04",
+      "environment": "github-hosted",
+      "os": "Linux",
+      "arch": "X64",
+      "node": "v22.14.0",
+      "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)\nbinary: rustc\ncommit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea\ncommit-date: 2026-08-18\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.0\nLLVM version: 22.1.8"
+    }
+  },
+  "build": {
+    "cargoLock": {
+      "path": "experiments/relay/Cargo.lock",
+      "bytes": 58278,
+      "sha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013"
+    },
+    "cargoLog": {
+      "bytes": 245178,
+      "sha256": "e9f14b4eb7cc871f3a998d5c6895e77ddda3c6157845e44a63b0342e00a9f530"
+    },
+    "fixtureSources": [
+      {
+        "path": "experiments/relay/tests/server_room_backups.rs",
+        "bytes": 11212,
+        "sha256": "c1ff5bfae75e570e202b3c5b0f85b7f5ae65bd95f841845293fe48b54768be9c"
+      },
+      {
+        "path": "experiments/relay/tests/support/server_recovery_publication.rs",
+        "bytes": 5266,
+        "sha256": "d309cb2ae7f1fd82a660050ff5aac4848f4a97790e6562cbb199d524025b7598"
+      },
+      {
+        "path": "experiments/relay/tests/support/server_recovery_rehearsal.rs",
+        "bytes": 5076,
+        "sha256": "39e28fb1d8a73d2d12232b3d7ace0ff140c30ee95e2f4ee29510b97878219f6c"
+      }
+    ],
+    "testExecutable": {
+      "path": "target/storage-filesystem-rehearsal/build-target/x86_64-unknown-linux-gnu/release/deps/server_room_backups-79e22b121bca942a",
+      "bytes": 30052872,
+      "sha256": "34fd115efbe1ffb04c490ceb21a55a503e235afa0ff402b8d74078ea642c9fb5"
+    }
+  },
+  "artifact": {
+    "id": 15935604160,
+    "name": "storage-filesystem-rehearsal-f84a3dc4739e49142ad67b59c480c4741a6db5f1-1",
+    "bytes": 2897,
+    "digest": "sha256:c3cd0894d5eb8fd15f5ec423647e604f6deaf5b55443a77e5637b4b49ace0cd3",
+    "expiresAt": "2026-12-19T14:02:18Z",
+    "members": [
+      {
+        "path": "result.json",
+        "bytes": 3771,
+        "sha256": "aad6403caffd39eb4b7e1a2c0d31054f16e540fb986a527c2c56ac2d46efbe2c"
+      },
+      {
+        "path": "receipt.json",
+        "bytes": 813,
+        "sha256": "bb87142e5d2db7e573d9246c8f604cb09ad7acdee7f54b2771346d4ef2e52ff9"
+      },
+      {
+        "path": "fixture.log",
+        "bytes": 977,
+        "sha256": "9b6fd678c06912d88b34fcfaf4ffc293624c61e45287b13164065256538ea9d5"
+      }
+    ]
+  },
+  "fixture": {
+    "name": "joined_restore_on_selected_filesystems",
+    "testsPassed": 1,
+    "nativeReceiptFormat": "breditor/joined-restore-filesystem-rehearsal",
+    "nativeReceiptFormatVersion": 2,
+    "archiveBytes": 14973,
+    "archiveSha256": "0eeb9fbc284040c632d41293828e0146de792d4b05f465376348a1275dfcece0",
+    "selectedCutSha256": "dbc6a5af6e945ca4a6f378c9df772711bbf0aec2a9755ba12181fa2ae2131389",
+    "completionSha256": "c6759382e796b5fc0a9a03a432f33573eff8abe62eadf4cdf95a3b1d5eb12bc3",
+    "data": {
+      "mount": "runner-temp",
+      "device": 66305
+    },
+    "backup": {
+      "mount": "/dev/shm",
+      "device": 27
+    },
+    "interruption": {
+      "assetWriteDenied": true,
+      "completeAssets": 0,
+      "completionRecord": false,
+      "publishedLogBytes": 11086,
+      "publishedLogSha256": "135d1b97b0df584438de078e1667a9894d84884848283eb7d938572d43036581",
+      "stage": "room-log-published"
+    }
+  },
+  "aggregateStageCredit": 0,
+  "scope": [
+    "One ignored joined room and raster restore fixture on the GitHub-hosted runner’s two scratch devices.",
+    "Ordinary joined finish synced and published the room log before the fixture’s controlled permission denial during raster staging. The inactive destination had zero completed rasters and no completion record.",
+    "Resume preserved the reservation and the same published room-log inode and bytes through completion. The fixture checked the original durable receipt on retry, three raster formats, offline replay and selective Undo/Redo that preserved a peer’s edit.",
+    "The ZIP, manifest, receipt and fixture log digests were checked locally against the authenticated attempt and exact source checkout. The native receipt was recovered independently from the passing fixture log."
+  ],
+  "remainingV1Qualification": [
+    "Repeat the coordinated rehearsal on the final RC with the target data and backup filesystems, service account, quotas and routing.",
+    "Fence the old owner, resume an interruption during component copy and verify current host and provider authority before serving.",
+    "Retain the independently selected cut and accepted receipts, restored raster bytes, outstanding client edits and selective Undo/Redo evidence for the target run."
+  ]
+}
