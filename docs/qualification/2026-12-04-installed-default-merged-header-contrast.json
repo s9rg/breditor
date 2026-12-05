@@ -1,0 +1,274 @@
+{
+  "format": "breditor/default-merged-header-contrast-review",
+  "formatVersion": 1,
+  "recordedAt": "2026-12-05T04:00:14.352Z",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "sdk": {
+    "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "hostedEditorRunId": "47455043427",
+    "hostedEditorRunUrl": "https://github.com/s9rg/breditor/actions/runs/47455043427"
+  },
+  "inputs": {
+    "defaultAuditSha256": "531dda9fe7757a08ceec5e8ee6c0133258fefb4edca2ec1ca3a557d253fc052c",
+    "renderedReportSha256": "7125f2d90b45676dd7d133be637bb86b83fc529ae3b000d55f71599bfd0eea90",
+    "diagnosticRunnerSha256": "a813dbb844ae9fe9181e648d21c91c0047e579721730bd27120847050546cb7e",
+    "fixtureServerSha256": "470e75873bf37c431bf5f8ec214fb7ce82dff59663b7d0361005da51c3e927dd",
+    "axeVersion": "4.13.0",
+    "axeSha256": "138a93a4ce7b7c6c08ed84144e45dcd8cc36d2d4ff8ed673619faf0406906d88",
+    "tracedAxeSha256": "6f00a6c58aaef3bf80448493b962e123dd6d771101827115417340bc14530a9d"
+  },
+  "scope": {
+    "viewport": {
+      "width": 1280,
+      "height": 900,
+      "deviceScaleFactor": 1,
+      "colorScheme": "light"
+    },
+    "defaultScans": 45,
+    "flaggedFixturesPerEngine": 4,
+    "paragraphInstances": 28,
+    "nativePoints": 756,
+    "statement": "Default merged-header paragraphs flagged under color-contrast in the four installed editor fixtures."
+  },
+  "method": [
+    "Serve the independently installed hosted SDK archives and open each fixture at its default state with the recorded viewport and light color scheme.",
+    "Use Range.getClientRects() for each character of the reported paragraph. Run document.elementsFromPoint at three inset horizontal and three inset vertical positions per range.",
+    "Capture the baseline page. Set visibility:hidden only on the transparent reported paragraphs, preserving layout, and capture the same viewport. Compare sRGB pixels inside the character ranges and read the background under changed pixels from the second image.",
+    "Compute relative-luminance contrast using the computed text color and measured background for the two Latin glyphs. Use the changed pixels for the emoji as visibility evidence.",
+    "Trace the locked axe scanner's bgOverlap branch to record the stack it computed before its virtual geometry is cleared."
+  ],
+  "result": {
+    "foreground": "#173D37",
+    "background": "#EAF1EE",
+    "fontSizeCssPixels": 16,
+    "fontWeight": 700,
+    "contrastRatio": 10.41,
+    "minimumRatio": 4.5,
+    "criterion": "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html",
+    "nativePointsHittingTarget": 756,
+    "paragraphInstancesWithAllGlyphsPainted": 28,
+    "scannerResult": "At every flagged paragraph, axe ranked a transparent table row above the target in its virtual stack. Native hit-testing and rendered pixels confirmed the text remained visible.",
+    "representativeDiagnostic": {
+      "engine": "chromium",
+      "fixture": "/layout-visual.html",
+      "block": "p-1-0",
+      "scannerHead": {
+        "tag": "tr",
+        "block": null,
+        "cell": null,
+        "sourceCell": null,
+        "background": "rgba(0, 0, 0, 0)",
+        "rect": {
+          "left": 111.5,
+          "top": 666.5,
+          "right": 515.3125,
+          "bottom": 804.5
+        }
+      },
+      "scannerNext": {
+        "tag": "p",
+        "block": "p-1-0",
+        "cell": null,
+        "sourceCell": null,
+        "background": "rgba(0, 0, 0, 0)",
+        "rect": {
+          "left": 120,
+          "top": 695,
+          "right": 306.8125,
+          "bottom": 721
+        }
+      },
+      "nativeHit": "p-1-0"
+    }
+  },
+  "browsers": [
+    {
+      "engine": "chromium",
+      "version": "151.0.7922.34",
+      "paragraphInstances": 8,
+      "nativePoints": 216,
+      "paintedPixelsPerLatinGlyph": [
+        78,
+        92
+      ],
+      "paintedPixelsPerEmoji": [
+        303,
+        308
+      ],
+      "pages": [
+        {
+          "fixture": "/layout-visual.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "abfc3ad3e9684fd0cff0ac681fa5595b5ac1510bf677eb8ffc8d646448b12d83",
+          "textHiddenPngSha256": "2292243384533c508da70dafdfd62d8a277184f0e7c3f6c778e8a8e60d1a4f5d"
+        },
+        {
+          "fixture": "/layout-react.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "b2bf771260fa60fc1dac7aa63cf83ec4927df2f233c4b70d2ffc5d80c0773364",
+          "textHiddenPngSha256": "284c9c6f460fc0ad46c888198413ba53346b6a3ddd44c8d1a9b333d7d5165db9"
+        },
+        {
+          "fixture": "/selection-formatting.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "787d189f0173dfb39b703c09e9c7ccafd7a83944b3d391e97a4a7b38d0233d5b",
+          "textHiddenPngSha256": "028dd22929db1d750f1f7fd0249ce305349e082765a13bd5bd361f1bbf717f80"
+        },
+        {
+          "fixture": "/general-range.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "d0449c780c123c08569a4cb43e4cbff1b40c31a0dc5e76950a31ef7009e8fb2c",
+          "textHiddenPngSha256": "3f8aa348e7d84cfcd0e96912abd9e457e9c38555e975a386ea0352304e7ba277"
+        }
+      ]
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "paragraphInstances": 8,
+      "nativePoints": 216,
+      "paintedPixelsPerLatinGlyph": [
+        76,
+        99
+      ],
+      "paintedPixelsPerEmoji": [
+        307,
+        307
+      ],
+      "pages": [
+        {
+          "fixture": "/layout-visual.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "7b3725987c25a0e200e1445eb5c837c2d4e418793f374c3b8493a39365b18b0c",
+          "textHiddenPngSha256": "bdccc193589105959ad3d2bf8b4d2596776121967fbe37793f18ba0d46bebba9"
+        },
+        {
+          "fixture": "/layout-react.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "f0671370f13eb6594fe52125e24ad3fedc8efd7babfcff5366227cdb3948b5bf",
+          "textHiddenPngSha256": "bc10ac50a051479fd7812c9d7319c36398fd23be94a61bf7296f729d3fc7050e"
+        },
+        {
+          "fixture": "/selection-formatting.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "7b178102f202954bcfb17b22e8afe0501b176c3679efa1a33e69fefd198de618",
+          "textHiddenPngSha256": "b97434cb3767b68ab7b4d284035cd3ff10c9fa456cd6893500a272da4ef66da0"
+        },
+        {
+          "fixture": "/general-range.html",
+          "paragraphBlocks": [
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "1df8f3ee7c2c8a3650b23fc43e91e3231741ab5f2be7d5728ce6109a038eeb46",
+          "textHiddenPngSha256": "1bb4d6bad288effbf3f50eca68892287d515e4111864004bfdb72beab075783f"
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "paragraphInstances": 12,
+      "nativePoints": 324,
+      "paintedPixelsPerLatinGlyph": [
+        70,
+        89
+      ],
+      "paintedPixelsPerEmoji": [
+        324,
+        324
+      ],
+      "pages": [
+        {
+          "fixture": "/layout-visual.html",
+          "paragraphBlocks": [
+            "p-0-1",
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "53c7eec95614001c291558f98fb24d62608419147e1fec5632abfb7ca5b64c07",
+          "textHiddenPngSha256": "9ed23c7200771fb23143b3fba5330f66c33c539375386331980a594a7c659848"
+        },
+        {
+          "fixture": "/layout-react.html",
+          "paragraphBlocks": [
+            "p-0-1",
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "9b3720fca7a52882a1743b8e72f32a2d76fee705dfb6912d29ec6d5b7f89d56d",
+          "textHiddenPngSha256": "86119c02a37103af6e24e9081b1d57212a735f95af5c5ea854027ebfb2d89a0b"
+        },
+        {
+          "fixture": "/selection-formatting.html",
+          "paragraphBlocks": [
+            "p-0-1",
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "1a905efa9ad1333aea120efbd67580a57c120242ded0a785f579b901503579aa",
+          "textHiddenPngSha256": "6ea6655366ba32ae0867d024a9302f9cba534ef8b00c6f63b037936837e15e6e"
+        },
+        {
+          "fixture": "/general-range.html",
+          "paragraphBlocks": [
+            "p-0-1",
+            "p-1-0",
+            "p-1-1"
+          ],
+          "visiblePngSha256": "474d5394a624ae40e5e2f933032b8a742ec7f4462b50cbd8eaf5fc61e5786567",
+          "textHiddenPngSha256": "d6050b3e3dbba48e4dc9d01fa1be6cfd0c23b81f08e3c1637bd5cfa9f466a498"
+        }
+      ]
+    }
+  ]
+}
