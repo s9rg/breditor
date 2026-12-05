@@ -1,8 +1,8 @@
 // Installed editor surfaces in their default (loaded) state: axe WCAG 2.0–2.2 A/AA rules and ARIA
 // structure, in Chromium, Firefox and WebKit, against the independently installed SDK consumer.
-// Transient surfaces (floating and context toolbars, menus, dialogs, popups) are not opened here.
-import AxeBuilder from "@axe-core/playwright";
+// task-accessibility.spec.mjs scans the shared editor's open menu and shortcuts dialog.
 import {expect,test} from "@playwright/test";
+import {expectAxeAccessible} from "./axe-accessibility.mjs";
 
 // Every default installed page that mounts an editor surface. `toolbar:false` marks the page whose
 // host supplies no toolbar controls; `family` selects the status region the SDK renders.
@@ -23,11 +23,10 @@ const pages=[
  {path:"/general-range.html",kind:"general ranges without toolbar controls",family:"rich",toolbar:false},
  {path:"/code-exit.html",kind:"code exit",family:"rich"},
 ];
-const wcag=["wcag2a","wcag2aa","wcag21a","wcag21aa","wcag22aa"];
 const status={rich:'[data-breditor-rich] [role="status"]',shared:'[data-breditor-shared] [role="status"]'};
 // axe reports colour contrast as "incomplete" (needs review) where text sits over layered or
 // gradient backgrounds it cannot resolve; no other rule may stay undecided.
-const reviewable=new Set(["color-contrast"]);
+const reviewable=["color-contrast"];
 
 async function open(page,path){
  await page.goto(path);
@@ -37,16 +36,8 @@ async function open(page,path){
 for(const {path,kind,family,toolbar=true} of pages){
  test(`installed ${kind} editor surfaces pass axe WCAG 2.x A/AA`,async({page})=>{
   await open(page,path);
-  // Every scanned selector must match on this page: axe silently skips an include that matches
-  // nothing when another include matches, which would hide an unscanned surface.
   const selectors=['[role="textbox"]',status[family],...(toolbar?['[role="toolbar"]']:[])];
-  for(const selector of selectors)expect(await page.locator(selector).count(),selector).toBeGreaterThan(0);
-  const axe=new AxeBuilder({page}).withTags(wcag);
-  for(const selector of selectors)axe.include(selector);
-  const {violations,incomplete,passes}=await axe.analyze();
-  expect(passes.length).toBeGreaterThan(0);
-  expect(violations.map(({id,impact,nodes})=>({id,impact,targets:nodes.map(node=>node.target.join(" "))}))).toEqual([]);
-  expect(incomplete.map(({id})=>id).filter(id=>!reviewable.has(id))).toEqual([]);
+  await expectAxeAccessible(page,selectors,{reviewable});
  });
 
  test(`installed ${kind} editor surfaces expose a named multiline textbox and named, populated toolbars`,async({page})=>{
