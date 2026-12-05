@@ -3,6 +3,9 @@ const cellText="Table content 🙂";
 export const pasteText="Clipboard timing sample. ".repeat(40);
 export const candidateInputEngines=Object.freeze(["chromium","firefox","webkit"]);
 export const tableBoundaryDimensions=Object.freeze({rows:54,columns:45,cells:2430,propertyValues:10_000});
+export const documentEnvelopeDimensions=Object.freeze({
+ paragraphs:2048,topLevelBlocks:2048,aggregateTextBytes:8*1024*1024,maxTextLeafBytes:4096,
+});
 
 function node(kind,block,children,properties={}){
  const entries=Object.entries({"breditor/block-id":block,...properties});
@@ -21,6 +24,31 @@ function paragraphs(content,count){
  content.root.children.push(...Array.from({length:count},(_,index)=>paragraph(`input-latency-${index}`,paragraphText)));
  return {block:`input-latency-${middle}`,text:paragraphText,path:[start+middle],
   dimensions:{paragraphs:count,topLevelBlocks:content.root.children.length}};
+}
+
+function documentEnvelope(content,{paragraphs:count,maxTextLeafBytes}){
+ const middle=Math.floor(count/2);
+ const passage="The editor keeps the working copy open while the author revises a paragraph. Each sentence flows across the page, and the surrounding text stays in place after Undo. ";
+ const body=passage.repeat(Math.ceil(maxTextLeafBytes/passage.length));
+ content.root.children=Array.from({length:count},(_,index)=>paragraph(`envelope-${index}`,
+  (`Paragraph ${index+1}. `+body).slice(0,maxTextLeafBytes)));
+ const target=content.root.children[middle];
+ return {block:target.properties["breditor/block-id"],text:target.children[0].text,path:[middle],
+  dimensions:{paragraphs:count,topLevelBlocks:content.root.children.length,...summarizeDocumentText(content.root)}};
+}
+
+export function summarizeDocumentText(node){
+ if(node.kind==="text"){
+  const bytes=Buffer.byteLength(node.text);
+  return {aggregateTextBytes:bytes,maxTextLeafBytes:bytes};
+ }
+ let aggregateTextBytes=0,maxTextLeafBytes=0;
+ for(const child of node.children){
+  const summary=summarizeDocumentText(child);
+  aggregateTextBytes+=summary.aggregateTextBytes;
+  maxTextLeafBytes=Math.max(maxTextLeafBytes,summary.maxTextLeafBytes);
+ }
+ return {aggregateTextBytes,maxTextLeafBytes};
 }
 
 function table(content,rowCount,columnCount=rowCount){
@@ -79,5 +107,9 @@ export const workloads={
    const target=table(content,rows,columns);
    return {...target,dimensions:{...target.dimensions,propertyValues:documentPropertyCount(content.root)}};
   },
+ },
+ "document-envelope":{
+  format:"breditor/installed-document-envelope-input-latency",sizes:[documentEnvelopeDimensions],samples:3,
+  engines:candidateInputEngines,prepare:documentEnvelope,
  },
 };

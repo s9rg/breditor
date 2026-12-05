@@ -739,6 +739,22 @@ in reverse build order measured 122 to 121 ms for typing and 187 to 147 ms for
 paste Undo. Firefox timings at smaller table sizes were mixed. Both builds
 used the same browser versions, Wasm and canonical input documents.
 
+### Aggregate document text boundary
+
+The `document-envelope` workload opens 2,048 wrapped paragraphs with 4,096
+text bytes each, totaling the 8 MiB document text limit. Typing replaces one
+ASCII byte and the fixture paste replaces 1,000 ASCII bytes. Each edit keeps
+the text size fixed and each Undo must restore the exact full document. The
+run records one warmup and three samples per action on each pinned browser.
+
+```sh
+BREDITOR_INPUT_LATENCY_WORKLOAD=document-envelope BREDITOR_INPUT_LATENCY_CANDIDATE=1 \
+  PLAYWRIGHT_JSON_OUTPUT_FILE=target/installed-document-envelope-input-playwright.json \
+  node node_modules/@playwright/test/cli.js test \
+    -c experiments/editor-browser-latency/playwright.config.mjs input.spec.mjs \
+    --workers=1 --reporter=line,json
+```
+
 ## Long-session local editor memory
 
 `scripts/record-long-session-memory.mjs` drives the installed local editor in

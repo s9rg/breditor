@@ -2,7 +2,9 @@ import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
 import {verifyExactTableBudget} from "./table-budget.mjs";
-import {documentPropertyCount,pasteText,tableBoundaryDimensions,workloads} from "./workloads.mjs";
+import {
+ documentEnvelopeDimensions,documentPropertyCount,pasteText,summarizeDocumentText,tableBoundaryDimensions,workloads,
+} from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 function percentiles(values){
@@ -13,6 +15,8 @@ function percentiles(values){
 test("measure installed local typing, paste and Undo through browser input",async({page,browser,baseURL},info)=>{
  const {workload,candidate}=info.config.metadata;
  const {format,sizes,samples:sampleCount,prepare}=workloads[workload];
+ const envelope=workload==="document-envelope";
+ const typingSpan=envelope?1:0,pasteSpan=envelope?pasteText.length:0;
  const observed=[];
  page.on("response",response=>{
   const url=new URL(response.url());
@@ -61,8 +65,8 @@ test("measure installed local typing, paste and Undo through browser input",asyn
     editor.surface.addEventListener(event,begin,true);
     observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
    });
-   window.inputTiming={editor,errors,baseline,block,text,path,arm,select:()=>{
-    editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0)});
+   window.inputTiming={editor,errors,baseline,block,text,path,arm,select:(end=0)=>{
+    editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0,end)});
    }};
    return {baseline,openMs};
   },{documentJson:JSON.stringify(content),...target});
@@ -71,29 +75,46 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    expect(dimensions).toEqual(tableBoundaryDimensions);
    expect(documentPropertyCount(JSON.parse(fixture.baseline).root)).toBe(tableBoundaryDimensions.propertyValues);
   }
+  if(envelope){
+   expect(dimensions).toEqual(documentEnvelopeDimensions);
+   const {root}=JSON.parse(fixture.baseline);
+   expect(root.children).toHaveLength(documentEnvelopeDimensions.topLevelBlocks);
+   expect(summarizeDocumentText(root)).toEqual({aggregateTextBytes:dimensions.aggregateTextBytes,
+    maxTextLeafBytes:dimensions.maxTextLeafBytes});
+   const wrapped=await page.locator(`#editor [data-rich-text="${target.block}"]`).evaluate(block=>{
+    const range=document.createRange();
+    range.selectNodeContents(block);
+    return new Set(Array.from(range.getClientRects(),line=>line.top)).size>1;
+   });
+   expect(wrapped).toBe(true);
+  }
   const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
   const samples={typing:[],undoTyping:[],paste:[],undoPaste:[]};
   for(let index=0;index<=sampleCount;index++){
-   await page.evaluate(()=>{
-    const timing=window.inputTiming;timing.select();
-    timing.pending=timing.arm("beforeinput","x"+timing.text,true);
-   });
+   await page.evaluate(span=>{
+    const timing=window.inputTiming;timing.select(span);
+    timing.pending=timing.arm("beforeinput","x"+timing.text.slice(span),true);
+   },typingSpan);
    await page.keyboard.press("x");
    const typing=await page.evaluate(()=>window.inputTiming.pending);
-   const undoTyping=await undo(page,undoKey,"x");
-   await page.evaluate(text=>{
-    const timing=window.inputTiming;timing.select();
-    timing.pending=timing.arm("paste",text+timing.text,false);
+   const undoTyping=await undo(page,undoKey,"x",typingSpan);
+   await page.evaluate(({text,span})=>{
+    const timing=window.inputTiming;timing.select(span);
+    timing.pending=timing.arm("paste",text+timing.text.slice(span),false);
     const event=new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData:new DataTransfer()});
     // Firefox copies the supplied DataTransfer when constructing a ClipboardEvent.
     event.clipboardData.setData("text/plain",text);
     if(timing.editor.surface.dispatchEvent(event))throw Error("Paste was not consumed");
-   },pasteText);
+   },{text:pasteText,span:pasteSpan});
    const pasteMs=await page.evaluate(()=>window.inputTiming.pending);
-   const undoPaste=await undo(page,undoKey,pasteText);
+   const undoPaste=await undo(page,undoKey,pasteText,pasteSpan);
    if(index>0){samples.typing.push(typing);samples.undoTyping.push(undoTyping);samples.paste.push(pasteMs);samples.undoPaste.push(undoPaste);}
   }
   expect(await page.evaluate(()=>window.inputTiming.errors)).toEqual([]);
+  if(envelope)expect(await page.evaluate(()=>{
+   const {undoDepth,redoDepth}=window.inputTiming.editor.view();
+   return {undoDepth,redoDepth};
+  })).toEqual({undoDepth:0,redoDepth:1});
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
@@ -156,15 +177,15 @@ async function verifyTableBudget(page,oversizedDocument){
   hostUnchanged:true,nativeUnchanged:true,tableUnchanged:true,exactReopen:true,exactRedo:true,exactUndo:true});
 }
 
-async function undo(page,key,inserted){
- await page.evaluate(inserted=>{
+async function undo(page,key,inserted,span){
+ await page.evaluate(({inserted,span})=>{
   const timing=window.inputTiming;
   const root=JSON.parse(timing.editor.view().documentJson).root;
   const edited=timing.path.reduce((node,index)=>node?.children[index],root);
   if(edited?.properties["breditor/block-id"]!==timing.block||
-   edited.children.map(child=>child.text).join("")!==inserted+timing.text)throw Error("The observed DOM edit did not commit in the native document");
+   edited.children.map(child=>child.text).join("")!==inserted+timing.text.slice(span))throw Error("The observed DOM edit did not commit in the native document");
   timing.pending=timing.arm("keydown",timing.text,true);
- },inserted);
+ },{inserted,span});
  await page.keyboard.press(key);
  return page.evaluate(async()=>{
   const timing=window.inputTiming,duration=await timing.pending;
