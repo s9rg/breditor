@@ -1,0 +1,114 @@
+{
+  "format": "breditor/hosted-storage-filesystem-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "b5e54bf9ac9829c98605b5e90cf3fc691ce72bf0",
+    "dirty": false,
+    "sha256": "4ae97c17b5c9c09cf145029992e60196e6088bcc086465468b3be97c483d18b5",
+    "files": 10342,
+    "bytes": 91658126
+  },
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/storage-filesystem-rehearsal.yml",
+    "id": 441830052,
+    "ref": "refs/heads/codex/v1-hosted-storage-filesystems",
+    "event": "workflow_dispatch",
+    "runId": 47500991376,
+    "runAttempt": 1,
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47500991376",
+    "jobId": 145614744577,
+    "jobUrl": "https://github.com/s9rg/breditor/actions/runs/47500991376/job/145614744577",
+    "completedAt": "2026-12-05T08:53:33Z",
+    "conclusion": "success",
+    "runner": {
+      "label": "ubuntu-24.04",
+      "environment": "github-hosted",
+      "os": "Linux",
+      "arch": "X64",
+      "node": "v22.14.0",
+      "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)\nbinary: rustc\ncommit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea\ncommit-date: 2026-08-18\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.0\nLLVM version: 22.1.8"
+    }
+  },
+  "build": {
+    "cargoLock": {
+      "path": "experiments/relay/Cargo.lock",
+      "bytes": 58278,
+      "sha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013"
+    },
+    "cargoLog": {
+      "bytes": 245178,
+      "sha256": "0ca4b13d0dcefc1b850932a26a481a3e1074e6ef0c93cae0c379448bc8b0e29a"
+    },
+    "fixtureSources": [
+      {
+        "path": "experiments/relay/tests/server_room_backups.rs",
+        "bytes": 10482,
+        "sha256": "2feca86cedc5a57d67dc63d97080ef6ce8339999daf7b82efe8f37f2e794caa5"
+      },
+      {
+        "path": "experiments/relay/tests/support/server_recovery_rehearsal.rs",
+        "bytes": 4963,
+        "sha256": "86b4d6c50dac86b9fb50327764010c58542bfdef95520a5ded60f8fc39606b14"
+      }
+    ],
+    "testExecutable": {
+      "path": "target/storage-filesystem-rehearsal/build-target/x86_64-unknown-linux-gnu/release/deps/server_room_backups-79e22b121bca942a",
+      "bytes": 29976112,
+      "sha256": "b8a654e4a62a32ddb1e27f1d0dce1bd4bb25061bd9063afeb9db31435b9f7a86"
+    }
+  },
+  "artifact": {
+    "id": 15925130674,
+    "name": "storage-filesystem-rehearsal-b5e54bf9ac9829c98605b5e90cf3fc691ce72bf0-1",
+    "bytes": 2536,
+    "digest": "sha256:43360b33154d3762c152c8599e199933dbbdae9e1bf1e293c321d90ea4f170ed",
+    "expiresAt": "2026-12-19T08:53:29Z",
+    "members": [
+      {
+        "path": "result.json",
+        "bytes": 3528,
+        "sha256": "17c75c721396df4fc28043537012551b4c8b75760a28d0526f8b278be44d5efa"
+      },
+      {
+        "path": "receipt.json",
+        "bytes": 545,
+        "sha256": "5b618590c6aa2871a8588b2c1116121e3da170c9e967466aaed8c71212794204"
+      },
+      {
+        "path": "fixture.log",
+        "bytes": 709,
+        "sha256": "1958591268b3bebabace9c5556b9cd0924c6ed70817cfee4f56e4b93fa0d479b"
+      }
+    ]
+  },
+  "fixture": {
+    "name": "joined_restore_on_selected_filesystems",
+    "testsPassed": 1,
+    "nativeReceiptFormat": "breditor/joined-restore-filesystem-rehearsal",
+    "nativeReceiptFormatVersion": 1,
+    "archiveBytes": 14962,
+    "archiveSha256": "7ba2915b2331cb859bb893cbe91c5bac958431850d46a44cc89472f48bab6ee3",
+    "selectedCutSha256": "8f89f3543ba2be53b38e84a40ae85c149b87b83d2db1a81a6e916ffc847b14a6",
+    "completionSha256": "9f79694a3bfeea7c19d52fcc596c54f204d0141c3a1c418a20c9e69788f1f743",
+    "data": {
+      "mount": "runner-temp",
+      "device": 64512
+    },
+    "backup": {
+      "mount": "/dev/shm",
+      "device": 30
+    }
+  },
+  "aggregateStageCredit": 0,
+  "scope": [
+    "One ignored joined room and raster restore fixture on two isolated scratch devices of the GitHub-hosted runner.",
+    "The fixture resumed after dropping the inactive reservation before component copy. It verified the accepted native cut, original durable receipt on retry, three raster formats, offline replay and selective Undo/Redo that preserved a peer's edit.",
+    "The ZIP, manifest, receipt and fixture log digests were checked locally against the authenticated attempt and exact source checkout. The native receipt was recovered independently from the passing fixture log."
+  ],
+  "remainingV1Qualification": [
+    "Repeat the coordinated rehearsal on the final RC with the target data and backup filesystems, service account, quotas and routing.",
+    "Fence the old owner, resume an interruption during component copy and verify current host and provider authority before serving.",
+    "Retain the independently selected cut and accepted receipts, restored raster bytes, outstanding client edits and selective Undo/Redo evidence for the target run."
+  ]
+}
