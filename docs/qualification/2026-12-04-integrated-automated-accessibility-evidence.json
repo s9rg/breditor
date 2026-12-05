@@ -1,0 +1,221 @@
+{
+  "format": "breditor/integrated-automated-accessibility-evidence",
+  "formatVersion": 1,
+  "gate": "accessibility-input-mobile",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "approvedScopeDate": "2026-11-27",
+  "scope": "Candidate evidence for automated keyboard editing and navigation, axe and accessibility semantics, synthetic composition events and emulated touch and viewport behavior. The focused reports cover the scoped open surfaces and sampled rendered contrast. Testing by outside participants with screen readers, physical IMEs or mobile devices falls outside the approved V1 scope. Final integrated release-candidate review remains open.",
+  "hostedMatrix": {
+    "runId": "47455043427",
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47455043427",
+    "runAttempt": 1,
+    "artifactId": "15906807072",
+    "artifactName": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-editor-browser-matrix-1",
+    "artifactSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+    "resultManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "browserReportSha256": "8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169",
+    "installedReceiptSha256": "3a9d7eebe058c5ae2b302bd9b3c74211fe501611a765bc101129928895391db5",
+    "installedArchives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ]
+  },
+  "selectedHostedCases": {
+    "engines": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "discovered": 207,
+    "passed": 207,
+    "passedPerEngine": {
+      "chromium": 69,
+      "firefox": 69,
+      "webkit": 69
+    },
+    "failed": 0,
+    "skipped": 0,
+    "retried": 0,
+    "criteria": {
+      "keyboardNavigation": {
+        "scope": "Keyboard access and focus return for the installed toolbars, inline toolbar fields, task labels and completion, and the right-to-left editor shell.",
+        "casesPerEngine": 7,
+        "files": [
+          {
+            "path": "experiments/editor-browser/accessibility.spec.mjs",
+            "caseTitles": [
+              "installed Arabic shared structural SDK toolbar uses one Tab stop and directional keyboard navigation",
+              "installed default toolbar keeps native inline field editing and keyboard submission",
+              "installed local vanilla SDK toolbar uses one Tab stop and directional keyboard navigation",
+              "installed shared React SDK toolbar uses one Tab stop and directional keyboard navigation"
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "caseTitles": [
+              "installed Arabic shared editor shell keeps RTL keyboard navigation and restores editing focus",
+              "installed local task labels and completion are usable from the keyboard",
+              "installed shared task labels and completion are usable from the keyboard"
+            ]
+          }
+        ]
+      },
+      "accessibilityTreeAndAria": {
+        "scope": "Axe and DOM/ARIA structure on 15 default editor fixtures, plus the named Arabic peer roster, live updates and retained editor focus.",
+        "casesPerEngine": 31,
+        "files": [
+          {
+            "path": "experiments/editor-browser/accessibility.spec.mjs",
+            "caseTitles": [
+              "installed code exit editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed code exit editor surfaces pass axe WCAG 2.x A/AA",
+              "installed crash recovery editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed crash recovery editor surfaces pass axe WCAG 2.x A/AA",
+              "installed durable shared React editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed durable shared React editor surfaces pass axe WCAG 2.x A/AA",
+              "installed durable shared vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed durable shared vanilla editor surfaces pass axe WCAG 2.x A/AA",
+              "installed general ranges without toolbar controls editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed general ranges without toolbar controls editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local React editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local React editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local layout React editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local layout React editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local layout editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local layout editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local structural React editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local structural React editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local structural editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local structural editor surfaces pass axe WCAG 2.x A/AA",
+              "installed local vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed local vanilla editor surfaces pass axe WCAG 2.x A/AA",
+              "installed selection formatting editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed selection formatting editor surfaces pass axe WCAG 2.x A/AA",
+              "installed shared structural React editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed shared structural React editor surfaces pass axe WCAG 2.x A/AA",
+              "installed shared structural editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed shared structural editor surfaces pass axe WCAG 2.x A/AA",
+              "installed shared vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+              "installed shared vanilla editor surfaces pass axe WCAG 2.x A/AA"
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "caseTitles": [
+              "the Arabic roster exposes peers without moving native editor focus or selection"
+            ]
+          }
+        ]
+      },
+      "compositionEvents": {
+        "scope": "Synthetic local and shared composition sequences, including ordering, cancellation, selection replacement, Undo grouping and peer delivery.",
+        "casesPerEngine": 16,
+        "files": [
+          {
+            "path": "experiments/editor-browser/ime-composition.spec.mjs",
+            "caseTitles": [
+              "Chinese pinyin candidate selection commits once as one Undo step",
+              "Escape restores selected text after a WebKit empty terminal",
+              "Japanese kana to kanji conversion commits once as one Undo step",
+              "Korean Hangul syllable assembly commits once as one Undo step",
+              "a WebKit Escape cancellation restores selected text without publishing a deletion",
+              "a WebKit empty deletion without Escape still commits",
+              "a WebKit empty terminal keeps a nonempty DOM replacement after Escape",
+              "a cancelled composition leaves the document and history unchanged",
+              "a cancelled composition publishes nothing",
+              "a committed composition reaches the peer once",
+              "a composition over a selection replaces it in one step",
+              "a firefox-ordered commit (Japanese) commits once as one Undo step",
+              "a peer edit that arrives during a composition survives on both replicas",
+              "a stray insertFromComposition after compositionend does not insert twice",
+              "a webkit-ordered commit (Japanese) commits once as one Undo step",
+              "consecutive compositions stay separate Undo steps"
+            ]
+          }
+        ]
+      },
+      "emulatedTouchAndViewport": {
+        "scope": "Touch-size and narrow layout checks, emulated keyboard viewport shrink and caret visibility, and local and shared task touch targets.",
+        "casesPerEngine": 14,
+        "files": [
+          {
+            "path": "experiments/editor-browser/mobile-layout.spec.mjs",
+            "caseTitles": [
+              "/ toolbar and editor chrome fit a 320 px viewport",
+              "/ toolbar controls meet the 24 px target size and disclosures are touch-sized",
+              "/layout-visual.html toolbar and editor chrome fit a 320 px viewport",
+              "/layout-visual.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+              "/shared-structural.html toolbar and editor chrome fit a 320 px viewport",
+              "/shared-structural.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+              "/shared.html toolbar and editor chrome fit a 320 px viewport",
+              "/shared.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+              "/structural.html toolbar and editor chrome fit a 320 px viewport",
+              "/structural.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+              "the caret stays visible at the end of a paragraph taller than the shrunken viewport",
+              "the caret stays visible when the viewport shrinks for a keyboard"
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "caseTitles": [
+              "installed local task completion has a touch-sized target",
+              "installed shared task completion has a touch-sized target"
+            ]
+          }
+        ]
+      }
+    },
+    "supplemental": {
+      "bidirectionalPeerHighlight": {
+        "scope": "Supplemental overlay geometry in a scroll container with bidirectional text.",
+        "casesPerEngine": 1,
+        "files": [
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "caseTitles": [
+              "peer highlights follow visible bidirectional text inside a scroll container"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "focusedReports": [
+    {
+      "pullRequest": 497,
+      "path": "docs/qualification/2026-12-04-integrated-open-editor-accessibility.json",
+      "sha256": "f868c5ed863cb30ad4e1dcb45b7c73b08dfd24ae8cb520e78950035acf619e4c",
+      "scope": "Nine additional axe and accessibility-tree checks for the Arabic textbox, Edit menu and shortcuts dialog, with right-to-left keyboard navigation and modal focus behavior."
+    },
+    {
+      "pullRequest": 500,
+      "path": "docs/qualification/2026-12-04-installed-default-merged-header-contrast.json",
+      "sha256": "9b19d17a0cfd728607e414399bcca0cab86343599120bd7c6092649f6d7938eb",
+      "scope": "Rendered contrast review of the 28 default merged-header paragraphs flagged by axe, with 756 native hit tests."
+    }
+  ]
+}
