@@ -770,6 +770,13 @@ The comparison used authenticated `f715175` SDK bytes and a local variant with
 one changed JavaScript chunk. It carries zero hosted qualification stage credit.
 [Firefox view-cache diagnostic](qualification/2026-12-05-firefox-rich-view-cache-diagnostic.json)
 
+The exact `b52cc4bc` installed SDK passed the 8 MiB fixture in Chromium,
+Firefox and WebKit. Firefox paste peaked at 400 ms in that replay and at
+226 ms and 225 ms in two follow-up trials with the same package. Each run
+restored the canonical document bytes with Undo. These local runs carry zero
+hosted qualification stage credit.
+[Exact installed replay and Firefox comparison](qualification/2026-12-05-exact-installed-rich-view-cache-replay.json)
+
 ## Long-session local editor memory
 
 `scripts/record-long-session-memory.mjs` drives the installed local editor in
