@@ -2,26 +2,42 @@
 
 ## Verify the release candidate
 
-Run this command from a clean checkout of the proposed candidate commit to
-check the reviewed feature rows and prerequisite gates.
+Use the [final checkpoint](#final-checkpoint-qualify-the-release-candidate)
+and the [reviewed readiness ledger](v1-readiness.json) as the current V1
+release criteria. The dated sections record the scope and results at each
+checkpoint.
 
-```sh
-node scripts/check-v1-readiness.mjs --json --require-pre-rc
-```
+1. Run the reviewed-ledger guard in a clean checkout of the proposed candidate
+   commit.
 
-The prerelease check allows the final RC approval to remain open. It reads
-the ledger and leaves it unchanged. The strict `--require-ready` check still
-requires every gate.
+   ```sh
+   node scripts/check-v1-readiness.mjs --json --require-pre-rc
+   ```
 
-Review complete engineering evidence from that same checkout with
-`node scripts/check-candidate-coverage.mjs --require-complete <result.json>...`.
-Keep the downloaded manifests with their stage logs and retained reports. See
-[V1 candidate checks](V1_CANDIDATE_CHECKS.md) for the full and focused profiles.
-Complete coverage validates the source and required stage evidence.
+   This read-only check requires every feature row to be implemented and allows
+   only `final-rc` to remain open. Keep the output with the candidate evidence.
+2. Verify complete engineering coverage from the same checkout. For local
+   manifests, run
+   `node scripts/check-candidate-coverage.mjs --require-complete <result.json>...`.
+   For hosted runs, verify the authenticated workflow attempts and retained
+   strict CSP evidence together.
 
-For the reviewed RC, record the exact tag target, clean-install results,
-archive hashes, and final gate decision together. Obtain separate approval for
-publication and deployment.
+   ```sh
+   node scripts/check-hosted-candidate-run.mjs --require-complete --require-csp OWNER/REPO RUN_ID...
+   ```
+
+   Retain the manifests, stage logs, and reports. The hosted checker also
+   accepts saved artifact lists. See [V1 candidate checks](V1_CANDIDATE_CHECKS.md)
+   for profile selection and artifact verification.
+3. Review the engineering reports alongside the gate evidence that requires a
+   separate review, including the supported native browser results and clean
+   install, upgrade, and rollback records. Bind them to the candidate source
+   commit and the tested archive or binary hashes. Tag the reviewed RC, and
+   record the tag target, hashes, verification results, and approval in the
+   `final-rc` evidence once all acceptance criteria are confirmed.
+4. Run `npm run check:v1` against the completed reviewed ledger. The command
+   requires every gate to pass, including `final-rc`. Obtain separate approval
+   for package publication and public deployment.
 
 ## November 28 parity round
 
@@ -6920,24 +6936,62 @@ documentation. No unapproved exception counts as parity.
 
 ### Final checkpoint qualify the release candidate
 
-All entries in the audit's `gates` array must close on the exact RC artifacts.
-This includes package promotion, migration/API promises, CI, historical WebKit
-reliability, native clipboard, physical IME/accessibility, supported mobile,
-measured size/latency/memory, public deployment hardening, storage lifecycle,
-dependency notices, support documentation and a real application pilot.
+Qualify all feature groups and all twelve gates in the
+[reviewed readiness ledger](v1-readiness.json) on one candidate revision. Use the
+immutable RC archives and binaries for installed and deployed checks. Record
+the version, profile, execution environment, and artifact hashes with the evidence.
 
-The earlier decision to defer IME and accessibility allowed functional feature
-work to finish; it did not waive those V1 gates. Per-file WebKit isolation keeps
-test coverage but does not demonstrate a repair of the historical fault.
+The [November 27 approved scope](#approved-scope-reduction) keeps every catalog
+capability in V1. The first-party pilot workspace remains a demo and its
+automated checks continue to run. An application pilot or sign-off by outside
+testers, independent collaborators, or independent consumers is outside the
+release exit criteria. V1 still requires clean-consumer installs and automation
+for accessibility, text input, and mobile editing.
 
-Before publishing a collaboration-capable product, address bounded journal
-lifetime and backup/compaction, resource-limited imports and image decoding, and
-real identity/TLS/tenant integration. Do not expose the local demo bootstrap or
-reinterpret content hashes as authentication.
-
-Exit: immutable candidate archives and binaries pass the complete automated and
-native matrix, clean install/upgrade/rollback drills and the pilot with documented
-limits. Publication and public deployment remain separate authorized actions.
+- **Catalog coverage and compatibility.** Verify the versioned Tiptap and
+  CKEditor acceptance cases and document approved differences. State the
+  source, ABI, schema, journal, and asset compatibility promises separately.
+  Exercise supported old-version recovery and migration and deliberate
+  rejection paths.
+- **Distribution and release CI.** Install the supported paired profiles and
+  production module in clean consumers with the packaged assets. Run the
+  default, rich, shared, relay, and installed-consumer checks on the same
+  revision. Retain the candidate hashes, successful results, and failed runs
+  used for diagnosis.
+- **Browser reliability.** Qualify native Safari and Chrome, including
+  repeated lifecycle and clipboard sessions. Record closure of the historical
+  WebKit fault or an explicit supported-environment policy resolving the gate.
+  Per-file isolation provides coverage for those files and supplies no evidence
+  of an engine repair on its own.
+- **Accessibility, input, and mobile.** On the final integrated artifact, run
+  keyboard-only editing, accessibility-tree and ARIA checks, IME
+  composition-event checks, and emulated mobile and touch layouts. Outside
+  screen-reader, physical IME, and device qualification was removed from scope.
+- **Performance and size.** State the supported document, table, image,
+  history, and peer sizes. Measure startup, typing, paste, Undo, reconnect,
+  and long-session memory on named hardware and browser versions. Evaluate
+  distribution size and measurements against their applicable budgets.
+- **Public relay hardening.** Exercise resource isolation for imports and image
+  decoding, real TLS, identity, and tenant integration, abuse limits,
+  observability, and deployment tests. Keep demo bootstrap confined to
+  loopback, use identity credentials for production authentication, and use
+  content hashes for integrity checks.
+- **Storage lifecycle.** Preserve Undo/Redo and outstanding offline edits
+  across generations. Define document lifetime within the supported journal,
+  log, and asset bounds. Exercise safe compaction, asset retention, and
+  coordinated restore. Independent-writer credential recovery is outside the
+  approved V1 scope.
+- **Dependencies, licensing, and support.** Review the notices and SBOM for
+  browser, Wasm, and native relay artifacts, including the pinned replication
+  patch and decoders. Verify reproducibility and vulnerability response
+  ownership. Match the install guide, capability matrix, host responsibilities,
+  security reporting, troubleshooting, upgrade guide, and contribution policy
+  to the distributed archives.
+- **Final RC.** Verify the clean install, upgrade, and rollback drills against
+  the reviewed tag and immutable artifact hashes. Follow the
+  [verification and approval sequence](#verify-the-release-candidate) to
+  close `final-rc` and obtain separate publication and public deployment
+  approvals.
 
 ## Run the preparation checks
 

@@ -1,5 +1,13 @@
 # V1 candidate checks
 
+Use the [release plan](V1_RELEASE_PLAN.md#final-checkpoint-qualify-the-release-candidate)
+for the approved V1 scope and the
+[release candidate checklist](V1_RELEASE_PLAN.md#verify-the-release-candidate)
+for the order of checks and approvals. Complete engineering coverage verifies
+the required stages for a single revision. The final RC review also needs the
+reviewed readiness ledger, gate-specific evidence, and the immutable archive
+and binary hashes.
+
 ## Temporary directories for independent installs
 
 The installed-consumer checks create fresh fixtures under the system temporary
