@@ -16,7 +16,7 @@ import {
  installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage,
  readInstalledGenerationMeasurement,verifyInstalledGenerationStage,
 } from "./candidate-release/installed-generation-report.mjs";
-import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
+import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInputMeasurements,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
 import {installedInputBundle} from "./candidate-release/installed-input-bundle.mjs";
 import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
@@ -415,6 +415,28 @@ test("installed input failures retain both Playwright workload reports",()=>{
   }
   assert.deepEqual(retainCandidateBrowserReports(root).reports.map(report=>report.path),paths);
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("the opt-in table measurement verifies the exact fixture without changing hosted coverage",()=>{
+ const workload="table-boundary",wasmSha256="a".repeat(64);
+ const metrics=Object.fromEntries(["typing","undoTyping","paste","undoPaste"].map(action=>[
+  action,{samples:12,p50:50,p95:60},
+ ]));
+ const record={format:workloads[workload].format,formatVersion:1,engine:"chromium",browser:"151.0.7922.34",
+  pasteBytes:Buffer.byteLength(pasteText),wasmSha256,platform:"darwin",arch:"arm64",pageReadyMs:350,
+  host:{cpu:"Fixture CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"25.0",osVersion:"Darwin"},
+  served:["/","/assets/editor.js","/assets/editor.wasm"].map(path=>({path,sha256:wasmSha256})),
+  rows:[{rows:54,columns:45,cells:2430,propertyValues:10_000,openMs:50,documentBytes:925_000,
+   documentSha256:"d".repeat(64),metrics}],
+ };
+ const options={workload,engines:["chromium"],wasmSha256};
+ assert.deepEqual(installedInputWorkloads,["paragraphs","tables"]);
+ assert.deepEqual(workloads.tables.sizes,[8,16,32,49]);
+ verifyInputMeasurements([record],options);
+ for(const fixture of [{propertyValues:9_999},{propertyValues:10_001},{rows:49,columns:49,cells:2401}]){
+  const changed={...record,rows:[{...record.rows[0],...fixture}]};
+  assert.throws(()=>verifyInputMeasurements([changed],options),/Expected the exact table property boundary fixture/u);
+ }
 });
 
 test("browser failure reports stop at the total artifact budget",()=>{

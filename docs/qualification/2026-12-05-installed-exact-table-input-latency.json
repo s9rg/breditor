@@ -1,0 +1,242 @@
+{
+  "format": "breditor/installed-exact-table-input-latency",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-05T12:12:48.207Z",
+  "scope": [
+    "One serialized run of the exact table property boundary on the authenticated installed SDK, with one table fixture per browser.",
+    "Typing is a trusted key, paste uses fixture clipboard data, and Undo uses the native keyboard path. The timer ends when the matching DOM text is observable. Exact document checks are outside the measured interval.",
+    "The estimates describe one host and workload. With 12 samples, the nearest-rank p95 is the highest measured sample. No V1 performance budget is approved by this observation."
+  ],
+  "measurementSource": {
+    "commit": "40def76e0c295f40bf8bf06dbfb8a93806a32358",
+    "dirty": false,
+    "sha256": "b66e99f67c521f9f7fc440e150168012b66cb9c2af0fb362a80ae6cbaab1751c",
+    "files": 10345,
+    "bytes": 91675663
+  },
+  "sdk": {
+    "source": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "dirty": false,
+      "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+      "files": 10272,
+      "bytes": 90965961
+    },
+    "runId": 47455053504,
+    "runAttempt": 1,
+    "artifactId": 15903978893,
+    "artifactDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+    "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+    "replayBundleSha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4",
+    "installed": {
+      "receiptSha256": "ac8a0b3864fac941df512b1d1a5dbf47a4ddc50857207e8a17dbd71f2fb9056a",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+        }
+      ],
+      "bundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+      "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    "servedResources": [
+      {
+        "path": "/",
+        "sha256": "e21b913c3bacbc82c30d2500de4fbd3790a8519f45555fb7da72fe9cf5bb7fe0"
+      },
+      {
+        "path": "/assets/breditor_wasm-DbcDC3p5.js",
+        "sha256": "58dcf8e2e3afb8fd3be6be47e6b057356a1fa597dc550eba7a2316e5df025d1c"
+      },
+      {
+        "path": "/assets/breditor_wasm-ZBzjcPbo.js",
+        "sha256": "77af5f5fd5d19898b5a0f318d28b673f9f21a6d3fab6d708dd86d1db15a3bfa4"
+      },
+      {
+        "path": "/assets/breditor_wasm_bg-BHYv-4fI.wasm",
+        "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+      },
+      {
+        "path": "/assets/collaboration-Dx3dEhXM.js",
+        "sha256": "7234edf2127bf3818c0c7e61ed589a48c73e593d39b0da0ecded69cf92f1e1f8"
+      },
+      {
+        "path": "/assets/consumer-Cja808T7.js",
+        "sha256": "68f4d13d164892d1b742cf714eefb78121464fe89b626423e4f304a54933a93c"
+      },
+      {
+        "path": "/assets/crash_watch-n5rQpsf0.js",
+        "sha256": "6d78a1302e690617b1d40a85eff54dcdb2d93881c935ca26d92b1b0779877ba5"
+      },
+      {
+        "path": "/assets/local-C6F6On26.js",
+        "sha256": "3ee3c3684578bcd36c8de812f9ca5d06f7299d0a55f8cc9b09c377fdfcfbe952"
+      },
+      {
+        "path": "/assets/local-PLYHL1Fa.js",
+        "sha256": "431d987fcd942543f185d17f9783f5ad23a886700a4e1a4b20112d8570d92240"
+      },
+      {
+        "path": "/assets/local_autosave-Bevj9Nx0.js",
+        "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+      },
+      {
+        "path": "/assets/local_document-3jZx9qqS.js",
+        "sha256": "d598cca9439002a1aa8d7bf31352b6c954c37702245af9262828bd70066194d4"
+      },
+      {
+        "path": "/assets/local_session_store-D2gD_nrq.js",
+        "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+      },
+      {
+        "path": "/assets/preload-helper-c79ulphk.js",
+        "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+      },
+      {
+        "path": "/assets/rolldown-runtime-8BhlS34s.js",
+        "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+      },
+      {
+        "path": "/assets/seed-cmF_MeMd.js",
+        "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+      },
+      {
+        "path": "/assets/shared_session-DFmcOQXC.js",
+        "sha256": "488b91c6489baf51afb2539871612e0c64b26f6ae9d1a8f033f1940ece1d970c"
+      },
+      {
+        "path": "/assets/store-BHxrKtsH.js",
+        "sha256": "58dc4c7bfa9d734e18865ca4b268ce363d58521436590853497fb1b9e179ddc7"
+      }
+    ]
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0"
+  },
+  "fixture": {
+    "rows": 54,
+    "columns": 45,
+    "cells": 2430,
+    "propertyValues": 10000,
+    "documentBytes": 929113,
+    "documentSha256": "88c4fb849adca3ddfca44ba845fd76709724effa2c9bdbb2b4cbb680cc999f67",
+    "pasteBytes": 1000,
+    "warmupPerAction": 1,
+    "samplesPerAction": 12
+  },
+  "observations": [
+    {
+      "engine": "chromium",
+      "browser": "151.0.7922.34",
+      "pageReadyMs": 306.910666,
+      "openDocumentMs": 88.89999985694885,
+      "latencyMs": {
+        "typing": {
+          "samples": 12,
+          "p50": 22,
+          "p95": 24.200000047683716
+        },
+        "undoTyping": {
+          "samples": 12,
+          "p50": 22.100000143051147,
+          "p95": 22.799999952316284
+        },
+        "paste": {
+          "samples": 12,
+          "p50": 23.59999990463257,
+          "p95": 25.40000009536743
+        },
+        "undoPaste": {
+          "samples": 12,
+          "p50": 21.799999952316284,
+          "p95": 23.5
+        }
+      }
+    },
+    {
+      "engine": "firefox",
+      "browser": "153.0",
+      "pageReadyMs": 451.4897920000001,
+      "openDocumentMs": 278,
+      "latencyMs": {
+        "typing": {
+          "samples": 12,
+          "p50": 55,
+          "p95": 61
+        },
+        "undoTyping": {
+          "samples": 12,
+          "p50": 59,
+          "p95": 68
+        },
+        "paste": {
+          "samples": 12,
+          "p50": 60,
+          "p95": 69
+        },
+        "undoPaste": {
+          "samples": 12,
+          "p50": 58,
+          "p95": 60
+        }
+      }
+    },
+    {
+      "engine": "webkit",
+      "browser": "26.5",
+      "pageReadyMs": 278.2182090000001,
+      "openDocumentMs": 87,
+      "latencyMs": {
+        "typing": {
+          "samples": 12,
+          "p50": 21,
+          "p95": 22
+        },
+        "undoTyping": {
+          "samples": 12,
+          "p50": 27,
+          "p95": 29
+        },
+        "paste": {
+          "samples": 12,
+          "p50": 28,
+          "p95": 30
+        },
+        "undoPaste": {
+          "samples": 12,
+          "p50": 28,
+          "p95": 30
+        }
+      }
+    }
+  ],
+  "retainedReport": {
+    "playwright": "1.62.1",
+    "workers": 1,
+    "passed": 3,
+    "retries": 0,
+    "reportSha256": "d78baf90ed9c2b17530a3509d60fa7d54e6dadbd26ba9d08efd4b04db7d1b24b",
+    "logSha256": "4bc42d132546259de3229646243d1d1298490f6af51bb2b876c235574b074e90"
+  }
+}
