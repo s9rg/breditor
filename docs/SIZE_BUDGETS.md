@@ -623,6 +623,29 @@ convergence, browser rendering and the image hash checks. Relay restart through
 document convergence took 0.19–0.48 seconds. These are observed times for one
 four-peer room and one encoded PNG.
 
+### Exact local raster file boundary
+
+The opt-in raster file timing uses the existing 2,048 × 1,705 PNG encoded in
+exactly 10,485,760 bytes. It measures the file input's change event through the
+committed image figure appearing in the editor. The asset store completes its
+IndexedDB transaction before the editor publishes the image reference. A second
+timer measures browser navigation through the image load event after saving
+and reopening the same session. Digest, checkpoint and refusal checks run
+outside both timings. The one-byte-larger valid PNG still has to be refused
+with identical asset records and checkpoint bytes.
+
+```sh
+BREDITOR_RASTER_FILE_TIMING=1 \
+  PLAYWRIGHT_JSON_OUTPUT_FILE=target/installed-raster-file-timing.json \
+  node node_modules/@playwright/test/cli.js test \
+    -c experiments/editor-browser-raster-boundary/playwright.config.mjs \
+    --workers=1 --repeat-each=3 --reporter=line,json
+```
+
+Each trial uses a fresh browser context. The timing attachment records the
+installed resources, Wasm digest, browser version, host and exact raster
+dimensions. It measures local admission and reopen for this fixture.
+
 ## Installed relay presence at 64 live peers
 
 The opt-in presence recorder exercises the documented
