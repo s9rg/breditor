@@ -718,6 +718,13 @@ BREDITOR_INPUT_LATENCY_WORKLOAD=table-boundary BREDITOR_INPUT_LATENCY_CANDIDATE=
     --workers=1 --reporter=line,json
 ```
 
+The exact table measured 929,113 canonical document bytes on the installed
+`f715175` SDK. On the Apple M1 Pro, typing and typing Undo measured 24.2 ms
+and 22.8 ms p95 in Chromium 151, 61 ms and 68 ms in Firefox 153, and 22 ms and
+29 ms in WebKit 26.5. Paste and paste Undo samples are retained with the
+archive and resource hashes. The timings describe this host and workload.
+[Exact table input observation](qualification/2026-12-05-installed-exact-table-input-latency.json)
+
 Run `node scripts/verify-candidate.mjs --installed-input-performance` to
 measure both paragraph and table workloads with the locked Playwright Chromium,
 Firefox and WebKit from fresh installed SDK archives. The qualification run
