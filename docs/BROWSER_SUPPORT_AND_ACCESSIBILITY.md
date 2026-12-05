@@ -658,6 +658,18 @@ axe and accessibility-tree checks in Chromium, Firefox and WebKit. The
 observations include right-to-left keyboard navigation, modal focus
 trapping and focus return. [Open-surface evidence](qualification/2026-12-04-integrated-open-editor-accessibility.json)
 
+### December 5 installed accessibility evidence
+
+The hosted installed-editor matrix on `9439d340` passed all 1,014
+cases in Chromium, Firefox and Playwright WebKit. All 216 selected cases for
+keyboard navigation, axe and ARIA checks, synthetic composition and emulated
+touch passed, along with 27 supplemental cases. The selection includes the
+two-row configured shared RTL toolbar, focus return after a shortcuts opener
+becomes unavailable, modal Tab cycling inside a shadow root, and visible
+keyboard focus in the open Format menu after a landscape resize. The same
+automated workset still needs to pass on the final integrated release candidate.
+[Case IDs and hosted artifact digests](qualification/2026-12-05-hosted-9439d340-installed-accessibility.json)
+
 ## Synthetic IME composition and emulated mobile layout
 
 `experiments/editor-browser/ime-composition.spec.mjs` drives the installed
