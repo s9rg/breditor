@@ -785,6 +785,15 @@ document retained the expected single leaf. The foreground probes verified
 exact text through the 1,041,312-byte paste and both Undo paths.
 [Near-limit Chrome smoke and exact installed archive hashes](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-smoke.json)
 
+The 30-minute run used the same archived SDK bytes on an Apple M1 Pro.
+Chrome completed 9,113 cycles with zero editor errors and 31 verified
+observations. The largest interval was 60.278 seconds. The native history
+held all 100 steps by the first one-minute sample, and Wasm linear memory
+measured 114.69 MiB at every later sample. Peak used JavaScript heap was
+9.83 MiB, and the sampled document size stayed fixed. Process-level memory
+budgets remain open.
+[30-minute observation and raw browser measurements](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json)
+
 The matching native history test counted 101 unique text buffers across the
 current document and saved boundaries at 100 retained steps. They held
 105,079,712 text bytes, of which 104,039,328 bytes were outside the current
