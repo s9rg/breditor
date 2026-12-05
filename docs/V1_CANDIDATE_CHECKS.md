@@ -446,6 +446,13 @@ The [December 4 integrated snapshot](qualification/2026-12-04-hosted-v1-engineer
 records the passing run attempts and artifact digests for the exact
 candidate. It captures partial engineering coverage at that point in time.
 
+The [December 5 follow-up](qualification/2026-12-05-hosted-v1-engineering-follow-up.json)
+records 17 more authenticated passing runs for `f715175`, bringing coverage
+to 66 of 74 dispatched runs and 827 of 855 required engineering stages.
+Of the 28 required stages still without authenticated passing evidence, 26
+were in the dispatch plan and two were outside it. The release CI gate
+remains open.
+
 Authenticated hosted run [47481433128](https://github.com/s9rg/breditor/actions/runs/47481433128)
 passed all four bounded checks on `2ff81113`, including 27 first-attempt
 results across Chromium, Firefox and WebKit.

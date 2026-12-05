@@ -1,0 +1,262 @@
+{
+  "format": "breditor/hosted-v1-engineering-follow-up",
+  "formatVersion": 1,
+  "capturedAt": "2026-12-05T06:47:37Z",
+  "previousSnapshot": "2026-12-04-hosted-v1-engineering-snapshot.json",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Partial hosted engineering coverage for one exact candidate. Formal release CI acceptance still requires complete authenticated engineering coverage. Strict CSP acceptance and release approval are recorded separately.",
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "3437c1459f5c038e182f537ad4271e64844226093203d1f9786b24240ca4bb82",
+    "event": "workflow_dispatch",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    }
+  },
+  "sourceReceipts": {
+    "authenticatedCoverageSha256": "039545f7fa68a38b0f2a2a61971e0f41f538f79a44227d394894554831048f6c",
+    "verifierLogSha256": "d9600695bca70c4b8bcf11e2c2e9e27c388283bfb0ffabbbc8e9460a0287530e",
+    "dispatchPlanSha256": "67fc999db0a84565f5264d526d0b00daf0c6fe2fc28fe1b98338b452c32e23a4",
+    "previousSnapshotSha256": "2ad7cb79ceac7a9aef16d4e55c170d46d88317028a6a77c7ab4051bb68167711"
+  },
+  "coverage": {
+    "dispatchedRuns": 74,
+    "previouslyAuthenticatedPassingRuns": 49,
+    "newlyAuthenticatedPassingRuns": 17,
+    "authenticatedPassingRuns": 66,
+    "requiredEngineeringStages": 855,
+    "distinctPlannedEngineeringStages": 853,
+    "previouslyAuthenticatedPassingStages": 785,
+    "newlyAuthenticatedPassingStages": 42,
+    "distinctAuthenticatedPassingStages": 827,
+    "engineeringStagesWithoutAuthenticatedPassingEvidence": 28,
+    "plannedStagesWithoutAuthenticatedPassingEvidence": 26,
+    "requiredStagesOutsideDispatchPlan": 2,
+    "strictCspEvidenceRecords": 0,
+    "complete": false
+  },
+  "newlyVerifiedRuns": [
+    {
+      "runId": 47455271907,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "cold-joint-handover-source..sealed-joint-recovery-installed",
+      "artifactId": 15918762971,
+      "artifactDigest": "sha256:7ace9cefd1022cd4d441320a9bf8dd01542d574e5931085bd8e494472c580949",
+      "manifestSha256": "7affd621de2ace137ff15efd86b2b89d21e7b2d39ff79e6ed57ac18be75d91e9",
+      "passingStageCount": 12
+    },
+    {
+      "runId": 47461773149,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "cold-room-execution-source..cold-room-execution-installed",
+      "artifactId": 15917038367,
+      "artifactDigest": "sha256:34aa789cb1f10829cfa503df1381eec847846c81af7fc36c8b8f11dafd0218fc",
+      "manifestSha256": "2f1465381cf8258072ad06b69f05163f8f105318038069b5d0fda4f81c5cd6b1",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47465336210,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-handover-activation-installed..joint-handover-source",
+      "artifactId": 15915891625,
+      "artifactDigest": "sha256:24fbf2669ab3a60b02dc85aacfbd3dc597966f9d54dfe9e64c53b3f67e44755a",
+      "manifestSha256": "fce96396587a0c386a2c19411fc6e34a79916a7702fcab0fa3870c33e9e9eef6",
+      "passingStageCount": 12
+    },
+    {
+      "runId": 47465351988,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native-room-promotion-source..native-room-promotion-installed",
+      "artifactId": 15917105020,
+      "artifactDigest": "sha256:526363f7f8d0d0fe0a0351bde5fcae823f07be09f62be59a9e24cf9f9060ca7f",
+      "manifestSha256": "ea4d0e062f638455d6fbe8f76851bb007c4ed425f496ca046e0a5cd43c4ba8b9",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47465354779,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "completed-room-inspection-source..completed-room-inspection-installed",
+      "artifactId": 15915494754,
+      "artifactDigest": "sha256:1a967cb0bff07256d38059c5cd07a01fe7fc366ebaba692b171d4a032b166f1f",
+      "manifestSha256": "37b362cf724901f6355f5101ae0c1136226b2a092b45951780e9908b0178bedc",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47465357546,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "journal-source-opening-source..journal-source-opening-installed",
+      "artifactId": 15916844743,
+      "artifactDigest": "sha256:e843f16e7ac3f30a5b477373f283ec7311355b90b0dbe4b10492cc59717aad94",
+      "manifestSha256": "4354cb5ae8cb8b1efaf7a5f66ae2ab4658fc35d53c684a4a2686c89f8b5c8439",
+      "passingStageCount": 11
+    },
+    {
+      "runId": 47465548561,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-joint-activation",
+      "artifactId": 15918992398,
+      "artifactDigest": "sha256:928f6777975ddf7f84817690eb8ad819bb29b196eaef86301f7b0c4acda25b06",
+      "manifestSha256": "ca9cefe7271b556b534390ccf90b214232b66483f93085016e2de414a54c6293",
+      "passingStageCount": 23
+    },
+    {
+      "runId": 47465551047,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-joint-handover",
+      "artifactId": 15917538167,
+      "artifactDigest": "sha256:1d3867f76fa7d62b3a65221daf220971e11ee640555360884746008f187a5929",
+      "manifestSha256": "ae0cd11d3c6e03acc1d39410704d001a0a0f1bc57d63175e6ab4a121660e6880",
+      "passingStageCount": 23
+    },
+    {
+      "runId": 47465553462,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-joint-reassociation",
+      "artifactId": 15919240575,
+      "artifactDigest": "sha256:5bad867df7c97506b0e7e16de3554078beadeeb898330a735f49b5af32970704",
+      "manifestSha256": "7140e2a10ef7e6376c957690b8f81890fee8e7f1cee9d82595c8e2c414cd1f5d",
+      "passingStageCount": 24
+    },
+    {
+      "runId": 47465556195,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-joint-reassociation-repeated",
+      "artifactId": 15919419303,
+      "artifactDigest": "sha256:9f9c7d6a34ec70774ee4817eba8b2aa39643cf7871fcc55a491c43346a67fbbd",
+      "manifestSha256": "ac99922b679423e3121f160b7c134009eab74e4215841cba06efe7f938204d5d",
+      "passingStageCount": 24
+    },
+    {
+      "runId": 47465558796,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-joint-reassociation-pending-repeated",
+      "artifactId": 15919477029,
+      "artifactDigest": "sha256:82c6417f44d1b42384e209bf96a5f28b9b710fb7ec923e2d77d3f0fa592c1640",
+      "manifestSha256": "30c0daa7e3b42207c0ba90d0f95498ed190e0e1666a8cf710a221c7263e72476",
+      "passingStageCount": 24
+    },
+    {
+      "runId": 47465561304,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-cold-joint-activation",
+      "artifactId": 15918603697,
+      "artifactDigest": "sha256:97f5dba12cb7bededfdad0b89e7aeffa816b36cdea48eb7202fee474909013fa",
+      "manifestSha256": "e403c066e85a75e96489347be7e4394dafa63dc35b9c622878d93a373c947769",
+      "passingStageCount": 23
+    },
+    {
+      "runId": 47465563777,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-cold-joint-handover",
+      "artifactId": 15919253247,
+      "artifactDigest": "sha256:e0407250107c592653f2bb1f33febdd6d5c88a5fa4895bf6cd44299c40808e52",
+      "manifestSha256": "f77b5711869f63de3a0ed57494503cefd69c82b5464fa5c2b5088f16c276173a",
+      "passingStageCount": 23
+    },
+    {
+      "runId": 47465566338,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-sealed-joint-recovery..script-contracts-01",
+      "artifactId": 15919821971,
+      "artifactDigest": "sha256:b691fa6da3768c5dec74717149006dc71e785cbc45f2cdb53cc8eae76c6670ec",
+      "manifestSha256": "807e24490378e2e60008166202b31be27892941cd64eb9c4c96c99fd209879fa",
+      "passingStageCount": 24
+    },
+    {
+      "runId": 47465568999,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-02..script-contracts-04",
+      "artifactId": 15918957066,
+      "artifactDigest": "sha256:f6da906b516ed97090201926b9dd5b8175db0b3df132d2e4c8c0614c283f35f8",
+      "manifestSha256": "8a943f09113a5bf654d392dc8831e7dd4ade076ae31463ea340cdfaa1aa26370",
+      "passingStageCount": 26
+    },
+    {
+      "runId": 47465577976,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-14..script-contracts-17",
+      "artifactId": 15919719760,
+      "artifactDigest": "sha256:412224e678acf6abd83f08e3ce67e5dea2bbca3f932d9fed3bd86956b2098680",
+      "manifestSha256": "e6373b26cdf2a3b9520511ad43767a9ecc0a7eb1e62a16276e5580808e243bad",
+      "passingStageCount": 27
+    },
+    {
+      "runId": 47465595306,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-35",
+      "artifactId": 15919878785,
+      "artifactDigest": "sha256:018c351c90803c5dfdf0ff3b0a9a4f9ad9cd1119e53adc8aa5c283eaf5b19556",
+      "manifestSha256": "f71f8f1e68d7bbde6d376fbc9856baad2ebe36441c64639d884fcd78edf159e2",
+      "passingStageCount": 26
+    }
+  ],
+  "dispatchedRunIdsWithoutAuthenticatedPassingEvidence": [
+    47465571600,
+    47465574813,
+    47465580919,
+    47465583719,
+    47465586790,
+    47465589605,
+    47465592590,
+    47465609244
+  ],
+  "failingRunsReportedByVerifier": [],
+  "plannedStagesWithoutAuthenticatedPassingEvidence": [
+    "script-contracts-05",
+    "script-contracts-06",
+    "script-contracts-07",
+    "script-contracts-08",
+    "script-contracts-09",
+    "script-contracts-10",
+    "script-contracts-11",
+    "script-contracts-12",
+    "script-contracts-13",
+    "script-contracts-18",
+    "script-contracts-19",
+    "script-contracts-20",
+    "script-contracts-21",
+    "script-contracts-22",
+    "script-contracts-23",
+    "script-contracts-24",
+    "script-contracts-25",
+    "script-contracts-26",
+    "script-contracts-27",
+    "script-contracts-28",
+    "script-contracts-29",
+    "script-contracts-30",
+    "script-contracts-31",
+    "script-contracts-32",
+    "script-contracts-33",
+    "script-contracts-34"
+  ],
+  "requiredStagesOutsideDispatchPlan": [
+    "typescript-diagnostics-tests",
+    "default-package-release-matrix"
+  ]
+}
