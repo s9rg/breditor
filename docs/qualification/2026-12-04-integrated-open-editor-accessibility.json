@@ -1,0 +1,190 @@
+{
+  "format": "breditor/open-editor-accessibility",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "origin": "disposable loopback",
+  "input": {
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+    "integratedEditorRunId": "47455043427",
+    "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "fixtureSha256": "470e75873bf37c431bf5f8ec214fb7ce82dff59663b7d0361005da51c3e927dd",
+    "axeVersion": "4.13.0"
+  },
+  "runs": [
+    {
+      "engine": "chromium",
+      "version": "151.0.7922.34",
+      "cases": [
+        {
+          "name": "default-textbox",
+          "rulePasses": 22,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "5ff8774255fc79aacfc41165018b9d130d1d140fb6f1f0188338dd3bcfa2e029",
+          "rootRole": "- textbox \"محرر النص المنسق المشترك\":"
+        },
+        {
+          "name": "open-menu",
+          "rulePasses": 13,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "3f89939c18726a41cf8ffa370bb5424c1238f33812c9ff0c4f58ce8fd469757a",
+          "rootRole": "- menu \"تحرير\":"
+        },
+        {
+          "name": "open-shortcuts",
+          "rulePasses": 17,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "cfd5dcb74269eb45b3b2613714b8b4dcc226ac7f3a5d43751305012b74a5517e",
+          "rootRole": "- dialog \"اختصارات لوحة المفاتيح\":"
+        }
+      ],
+      "sharedRuntime": {
+        "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+        "source": "browser response body"
+      },
+      "exactDocumentAndHistory": true,
+      "focusReturned": true,
+      "rtlKeyboardNavigation": true,
+      "modalFocusTrapped": true
+    },
+    {
+      "engine": "firefox",
+      "version": "153.0",
+      "cases": [
+        {
+          "name": "default-textbox",
+          "rulePasses": 22,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "5ff8774255fc79aacfc41165018b9d130d1d140fb6f1f0188338dd3bcfa2e029",
+          "rootRole": "- textbox \"محرر النص المنسق المشترك\":"
+        },
+        {
+          "name": "open-menu",
+          "rulePasses": 13,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "3f89939c18726a41cf8ffa370bb5424c1238f33812c9ff0c4f58ce8fd469757a",
+          "rootRole": "- menu \"تحرير\":"
+        },
+        {
+          "name": "open-shortcuts",
+          "rulePasses": 17,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "cfd5dcb74269eb45b3b2613714b8b4dcc226ac7f3a5d43751305012b74a5517e",
+          "rootRole": "- dialog \"اختصارات لوحة المفاتيح\":"
+        }
+      ],
+      "sharedRuntime": {
+        "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+        "source": "same static URL requested after Firefox evicted the observed successful response"
+      },
+      "exactDocumentAndHistory": true,
+      "focusReturned": true,
+      "rtlKeyboardNavigation": true,
+      "modalFocusTrapped": true
+    },
+    {
+      "engine": "webkit",
+      "version": "26.5",
+      "cases": [
+        {
+          "name": "default-textbox",
+          "rulePasses": 22,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "5ff8774255fc79aacfc41165018b9d130d1d140fb6f1f0188338dd3bcfa2e029",
+          "rootRole": "- textbox \"محرر النص المنسق المشترك\":"
+        },
+        {
+          "name": "open-menu",
+          "rulePasses": 13,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "3f89939c18726a41cf8ffa370bb5424c1238f33812c9ff0c4f58ce8fd469757a",
+          "rootRole": "- menu \"تحرير\":"
+        },
+        {
+          "name": "open-shortcuts",
+          "rulePasses": 17,
+          "violations": [],
+          "incomplete": [],
+          "accessibilityTreeSha256": "cfd5dcb74269eb45b3b2613714b8b4dcc226ac7f3a5d43751305012b74a5517e",
+          "rootRole": "- dialog \"اختصارات لوحة المفاتيح\":"
+        }
+      ],
+      "sharedRuntime": {
+        "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+        "source": "browser response body"
+      },
+      "exactDocumentAndHistory": true,
+      "focusReturned": true,
+      "rtlKeyboardNavigation": true,
+      "modalFocusTrapped": true
+    }
+  ],
+  "rawReportSha256": "5e0da63d2125731a5e771b42328373375d116289c229c806ee73fe0277c4f4c0",
+  "runnerSha256": "b43d01b7900123adc608bccfed2bf79263630e2e94a7b68023a455c85a3f18a3",
+  "candidateAcceptance": {
+    "gate": "accessibility-input-mobile",
+    "status": "verified",
+    "sourceCommit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "hostedRunId": "47455043427",
+    "reportSha256": "8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169",
+    "criteria": {
+      "keyboardNavigation": {
+        "chromium": 7,
+        "firefox": 7,
+        "webkit": 7
+      },
+      "accessibilityTreeAndAria": {
+        "chromium": 31,
+        "firefox": 31,
+        "webkit": 31
+      },
+      "compositionEvents": {
+        "chromium": 16,
+        "firefox": 16,
+        "webkit": 16
+      },
+      "emulatedTouchAndViewport": {
+        "chromium": 14,
+        "firefox": 14,
+        "webkit": 14
+      }
+    },
+    "additionalOpenSurfaceCases": 9
+  },
+  "scope": "Browser accessibility tree and axe inspection of the Arabic shared editor textbox, open Edit menu and open shortcuts dialog. Keyboard inputs exercised RTL arrows, Tab, Shift-Tab and Escape. The same static resource was re-fetched for Firefox byte verification after its debugger evicted the observed successful Wasm response."
+}

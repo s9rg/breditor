@@ -593,6 +593,22 @@ test fails when roving lands and must then be inverted.
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
 
+### December 4 candidate evidence
+
+These observations are bound to candidate `f715175d97f20d5fa1048f8303c7199215038d81`
+and four installed SDK archives matched by hash to hosted editor run
+`47455043427`. Formal final release-candidate review remains open.
+
+Three native Safari 26.6.2 trials verified trusted copy, paste and cut,
+exact checkpoint reload, and Undo and Redo. A two-tab autosave check
+confirmed writer exclusion and recovered the draft across reload, Undo
+and Redo. [Native Safari evidence](qualification/2026-12-04-integrated-native-safari.json)
+
+The Arabic shared-editor textbox, open Edit menu and shortcuts dialog passed
+axe and accessibility-tree checks in Chromium, Firefox and WebKit. The
+observations include right-to-left keyboard navigation, modal focus
+trapping and focus return. [Open-surface evidence](qualification/2026-12-04-integrated-open-editor-accessibility.json)
+
 ## Synthetic IME composition and emulated mobile layout
 
 `experiments/editor-browser/ime-composition.spec.mjs` drives the installed

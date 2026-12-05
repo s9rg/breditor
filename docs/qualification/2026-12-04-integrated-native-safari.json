@@ -1,0 +1,167 @@
+{
+  "format": "breditor/integrated-native-safari-qualification",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "macOS": "26.6.2",
+    "build": "25G83"
+  },
+  "method": "Native desktop Safari controlled through Codex computer use on disposable loopback origins. A local validator recorded trusted clipboard events, compared the serialized checkpoint across reload, verified Undo/Redo and checked each loaded Wasm digest.",
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "archivedSdkRunId": "47453252657",
+  "archivedSdkSource": {
+    "commit": "4c4ff5744ab78eb47f3b3da385cf656d85beea7c",
+    "dirty": false,
+    "sha256": "5ae9fd04642a3283645f7630c6f151dda10a3afb4dbb5c2e9a988d0bf0c56cc5",
+    "files": 10271,
+    "bytes": 90960731
+  },
+  "installedReceiptSha256": "68f365d11dd186a22bc98b924310ddb2a37350731719ebb452cb575fc0eeb1cc",
+  "integratedEditorRunId": "47455043427",
+  "integratedEditorManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+  "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+  "trials": [
+    {
+      "trial": 1,
+      "reportSha256": "a5ba2b736ec8790333b2be1f37ba0d553b9b32e48b00e22b66a67c3cd1650fc7",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "exactReload": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactUndoRedo": true
+    },
+    {
+      "trial": 2,
+      "reportSha256": "adaa3fc8697d4a7e23299ee635f9b11fcbf8c88ef54fc99c22694942fdb1a0db",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "exactReload": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactUndoRedo": true
+    },
+    {
+      "trial": 3,
+      "reportSha256": "ab7c94015f2350ab7932632670dc29ecbba9a620077979e99d91dc532148ac15",
+      "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+      "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "checkpointSha256": "898b5125bda2829aa5e7c9ae61de525c90a7a03b022c68a185f32c0843b5842f",
+      "clipboardEvents": [
+        {
+          "type": "copy",
+          "trusted": true
+        },
+        {
+          "type": "paste",
+          "trusted": true
+        },
+        {
+          "type": "cut",
+          "trusted": true
+        }
+      ],
+      "cutClipboardVerified": true,
+      "exactReload": true,
+      "history": [
+        "undo",
+        "undo",
+        "redo",
+        "redo"
+      ],
+      "exactUndoRedo": true
+    }
+  ],
+  "autosave": {
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Safari/605.1.15",
+    "method": "Manual native Safari commands and accessibility tree observations with Codex computer use.",
+    "initialWriter": "Ready",
+    "concurrentTab": {
+      "status": "Another tab is writing",
+      "editableSurface": false
+    },
+    "writerClosed": true,
+    "afterReload": {
+      "status": "Ready",
+      "document": "Safari autosave draftx"
+    },
+    "afterUndo": "Safari autosave draft",
+    "afterRedo": "Safari autosave draftx",
+    "afterSecondReload": "Safari autosave draftx",
+    "fixtureHtmlSha256": "d7a913672e172279396eaf6431003c628585f5de7bd68435e0d4c2a3f8931796",
+    "fixtureModuleSha256": "8c4bddf4d87cb9b1b71ee9f0f73b8a35dbbf66f0df8bc17585e4e523b36b9607"
+  },
+  "testInputs": {
+    "serverSha256": "dac43adeeccf679a835ec21a67683be51648263cb1d8e8a9e52409929194d56e",
+    "clientSha256": "e87296e3ef4276a8b474515fa707a152688a58a9e964f3d01d46d89d5d68283a"
+  }
+}
