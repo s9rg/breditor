@@ -879,10 +879,11 @@ export function nativeAddEventListener<EventType extends Event>(
   target: EventTarget,
   type: string,
   listener: (event: EventType) => void,
+  capture = false,
 ): void {
   const intrinsics = domIntrinsics();
   if (intrinsics === undefined) throw new TypeError("DOM is unavailable");
-  Reflect.apply(intrinsics.addEventListener, target, [type, listener]);
+  Reflect.apply(intrinsics.addEventListener, target, [type, listener, capture]);
 }
 
 /** Removes an event listener without consulting an own target method. */
@@ -890,10 +891,11 @@ export function nativeRemoveEventListener<EventType extends Event>(
   target: EventTarget,
   type: string,
   listener: (event: EventType) => void,
+  capture = false,
 ): void {
   const intrinsics = domIntrinsics();
   if (intrinsics === undefined) throw new TypeError("DOM is unavailable");
-  Reflect.apply(intrinsics.removeEventListener, target, [type, listener]);
+  Reflect.apply(intrinsics.removeEventListener, target, [type, listener, capture]);
 }
 
 /** Removes one element from its current parent through the captured method. */

@@ -102,6 +102,8 @@ export type ToolbarLayoutFactory = (
 
 const LAYOUT_GROUP_ID = /^[a-z][a-z0-9-]{0,63}$/u;
 const PREVENT_SCROLL: FocusOptions = Object.freeze({ preventScroll: true });
+const POPUP_VIEWPORT_MARGIN = 8;
+const POPUP_ANCHOR_GAP = 4;
 let nextOverflowIdentity = 1;
 
 /**
@@ -260,6 +262,21 @@ function cssPixels(value: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+function popupStyle(element: HTMLElement, property: string, value: number): void {
+  const pixels = `${Math.round(value * 100) / 100}px`;
+  if (element.style.getPropertyValue(property) !== pixels) {
+    element.style.setProperty(property, pixels);
+  }
+}
+
+function elementScale(renderedSize: number, layoutSize: number): number {
+  return renderedSize > 0 && layoutSize > 0 ? renderedSize / layoutSize : 1;
+}
+
+function between(value: number, lower: number, upper: number): number {
+  return Math.min(Math.max(lower, value), Math.max(lower, upper));
+}
+
 function sameNodes(actual: readonly Node[], expected: readonly Node[]): boolean {
   return (
     actual.length === expected.length &&
@@ -304,6 +321,9 @@ class ToolbarLayoutView implements ToolbarLayoutController {
   #observer: ResizeObserver | undefined;
   #focusTimer: ReturnType<typeof setTimeout> | undefined;
   #frame: number | undefined;
+  #popupFrame: number | undefined;
+  #popupViewport: VisualViewport | undefined;
+  #popupScrollRoot: Node | undefined;
 
   constructor(
     host: ToolbarLayoutHost,
@@ -391,13 +411,14 @@ class ToolbarLayoutView implements ToolbarLayoutController {
     nativeSetAttribute(more, "aria-controls", this.#popupId);
     setLayoutStyle(popup, {
       position: "absolute",
-      top: "100%",
-      "inset-inline-end": "0",
+      top: "0px",
+      left: "0px",
       "z-index": "1",
       "flex-direction": "column",
       "align-items": "flex-start",
-      "max-width": "100%",
+      width: "max-content",
       "box-sizing": "border-box",
+      overflow: "auto",
     });
     setShown(popup, false);
     nativeAppendChild(this.#rows[this.#rows.length - 1]!, more);
@@ -527,6 +548,8 @@ class ToolbarLayoutView implements ToolbarLayoutController {
       [...next].some((index) => !this.#overflow.has(index))
     ) {
       this.#apply(next);
+    } else if (this.#open) {
+      this.#onPopupViewportChange();
     }
   }
 
@@ -606,7 +629,9 @@ class ToolbarLayoutView implements ToolbarLayoutController {
     nativeFocusHtmlElement(element, PREVENT_SCROLL);
     if (nativeTreeRootActiveElement(nativeTreeRoot(element)) !== element) {
       this.#host.fault();
+      return;
     }
+    this.#revealPopupControl(element);
   }
 
   /** A control in the menu keeps "More" as the single tab stop. */
@@ -700,6 +725,112 @@ class ToolbarLayoutView implements ToolbarLayoutController {
     return true;
   }
 
+  /** Keep the popup in its owned DOM, translating viewport coordinates into the toolbar's box. */
+  #placePopup(): void {
+    const popup = this.#popup;
+    const { ownerDocument, root } = this.#host;
+    const view = nativeDocumentDefaultView(ownerDocument);
+    if (!this.#open || popup === undefined || view === null) return;
+    const anchor = this.#more!.getBoundingClientRect();
+    if (!Number.isFinite(anchor.top) || anchor.width === 0 || anchor.height === 0) return;
+    const viewport = view.visualViewport;
+    const viewportWidth = viewport?.width ?? (ownerDocument.documentElement.clientWidth || view.innerWidth);
+    const viewportHeight = viewport?.height ?? (ownerDocument.documentElement.clientHeight || view.innerHeight);
+    const margin = Math.min(POPUP_VIEWPORT_MARGIN, viewportWidth / 4, viewportHeight / 4);
+    const left = (viewport?.offsetLeft ?? 0) + margin;
+    const top = (viewport?.offsetTop ?? 0) + margin;
+    const right = left + viewportWidth - 2 * margin;
+    const bottom = top + viewportHeight - 2 * margin;
+    const rootBox = root.getBoundingClientRect();
+    const scaleX = elementScale(rootBox.width, root.offsetWidth);
+    const scaleY = elementScale(rootBox.height, root.offsetHeight);
+
+    popupStyle(popup, "max-width", Math.min(root.clientWidth || viewportWidth, (right - left) / scaleX));
+    const above = Math.max(0, Math.min(bottom, anchor.top - POPUP_ANCHOR_GAP) - top);
+    const below = Math.max(0, bottom - Math.max(top, anchor.bottom + POPUP_ANCHOR_GAP));
+    // scrollHeight retains the full content height even after the popup has been constrained.
+    const naturalHeight = (popup.scrollHeight + popup.offsetHeight - popup.clientHeight) * scaleY;
+    const openBelow = naturalHeight <= below || below >= above;
+    popupStyle(popup, "max-height", (openBelow ? below : above) / scaleY);
+    const box = popup.getBoundingClientRect();
+    const rtl = view.getComputedStyle(root).direction === "rtl";
+    const x = between(rtl ? anchor.left : anchor.right - box.width, left, right - box.width);
+    const y = between(openBelow ? anchor.bottom + POPUP_ANCHOR_GAP : anchor.top - POPUP_ANCHOR_GAP - box.height,
+      top, bottom - box.height);
+    popupStyle(popup, "left", Number.parseFloat(popup.style.left) + (x - box.left) / scaleX);
+    popupStyle(popup, "top", Number.parseFloat(popup.style.top) + (y - box.top) / scaleY);
+
+    const focused = nativeTreeRootActiveElement(nativeTreeRoot(root));
+    if (focused !== null) this.#revealPopupControl(focused);
+  }
+
+  /** Roving focus uses preventScroll, so reveal the target inside this scroll box only. */
+  #revealPopupControl(control: Element): void {
+    const popup = this.#popup;
+    if (!this.#open || popup === undefined || !nativeContainsNode(popup, control)) return;
+    const box = popup.getBoundingClientRect();
+    const target = control.getBoundingClientRect();
+    const xScale = elementScale(box.width, popup.offsetWidth);
+    const yScale = elementScale(box.height, popup.offsetHeight);
+    const left = box.left + popup.clientLeft * xScale;
+    const top = box.top + popup.clientTop * yScale;
+    const right = left + popup.clientWidth * xScale;
+    const bottom = top + popup.clientHeight * yScale;
+    if (target.top < top) popup.scrollTop += (target.top - top) / yScale;
+    else if (target.bottom > bottom) popup.scrollTop += (target.bottom - bottom) / yScale;
+    if (target.left < left) popup.scrollLeft += (target.left - left) / xScale;
+    else if (target.right > right) popup.scrollLeft += (target.right - right) / xScale;
+  }
+
+  readonly #onPopupViewportChange = (event?: Event): void => {
+    this.#host.guard(() => {
+      const view = nativeDocumentDefaultView(this.#host.ownerDocument);
+      if (!this.#open || view === null || this.#popupFrame !== undefined ||
+        (event !== undefined && readDomEventBase(event)?.target === this.#popup)) return;
+      this.#popupFrame = view.requestAnimationFrame(() => {
+        this.#popupFrame = undefined;
+        this.#host.guard(() => this.#placePopup());
+      });
+    });
+  };
+
+  #trackPopup(): void {
+    const view = nativeDocumentDefaultView(this.#host.ownerDocument);
+    if (view === null) return;
+    nativeAddEventListener(view, "resize", this.#onPopupViewportChange);
+    nativeAddEventListener(view, "scroll", this.#onPopupViewportChange, true);
+    const tree = nativeTreeRoot(this.#host.root);
+    if (tree !== this.#host.ownerDocument) {
+      this.#popupScrollRoot = tree;
+      nativeAddEventListener(tree, "scroll", this.#onPopupViewportChange, true);
+    }
+    const viewport = view.visualViewport;
+    if (viewport !== null && viewport !== undefined) {
+      this.#popupViewport = viewport;
+      nativeAddEventListener(viewport, "scroll", this.#onPopupViewportChange);
+      nativeAddEventListener(viewport, "resize", this.#onPopupViewportChange);
+    }
+  }
+
+  #untrackPopup(): void {
+    const view = nativeDocumentDefaultView(this.#host.ownerDocument);
+    if (view !== null) {
+      nativeRemoveEventListener(view, "resize", this.#onPopupViewportChange);
+      nativeRemoveEventListener(view, "scroll", this.#onPopupViewportChange, true);
+      if (this.#popupFrame !== undefined) view.cancelAnimationFrame(this.#popupFrame);
+    }
+    this.#popupFrame = undefined;
+    if (this.#popupScrollRoot !== undefined) {
+      nativeRemoveEventListener(this.#popupScrollRoot, "scroll", this.#onPopupViewportChange, true);
+      this.#popupScrollRoot = undefined;
+    }
+    if (this.#popupViewport !== undefined) {
+      nativeRemoveEventListener(this.#popupViewport, "scroll", this.#onPopupViewportChange);
+      nativeRemoveEventListener(this.#popupViewport, "resize", this.#onPopupViewportChange);
+      this.#popupViewport = undefined;
+    }
+  }
+
   #openMenu(): void {
     if (this.#popup === undefined || this.#open || this.#overflow.size === 0) {
       return;
@@ -707,12 +838,15 @@ class ToolbarLayoutView implements ToolbarLayoutController {
     this.#open = true;
     setShown(this.#popup, true, "flex");
     nativeSetAttribute(this.#more!, "aria-expanded", "true");
+    this.#placePopup();
+    this.#trackPopup();
   }
 
   #close(focusMore: boolean): void {
     const more = this.#more;
     if (this.#popup === undefined || more === undefined) return;
     if (this.#open) {
+      this.#untrackPopup();
       this.#host.records.forEach((record, index) => {
         if (this.#isOverflowed(index) && record.form?.isOpen) {
           record.form.close(false, true);
@@ -880,6 +1014,7 @@ class ToolbarLayoutView implements ToolbarLayoutController {
         // Disposal completes even over damaged application DOM.
       }
     };
+    quietly(() => this.#untrackPopup());
     quietly(() => this.#observer?.disconnect());
     this.#observer = undefined;
     const view = nativeDocumentDefaultView(this.#host.ownerDocument);
