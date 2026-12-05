@@ -87,6 +87,34 @@ export function verifyBehavior({counts,samples,workload,verifiedBehavior}){
   Number.isSafeInteger(cycle)&&cycle<=cycles&&(index===0||cycle>probedCycles[index-1])),
  "Expected ordered probes from within this run");
  assert.ok(cycles<4||probedCycles.includes(4),"Expected a probe of the extra typing Undo");
+ const probes=new Set(probedCycles),first=samples[0];
+ const {historyCapacity,rootChildren}=first;
+ assert.equal(first.cycles,0,"Expected an initial document and history sample");
+ assert.ok(Number.isSafeInteger(rootChildren)&&rootChildren>0,"Expected the original root child count");
+ assert.ok(Number.isSafeInteger(historyCapacity)&&historyCapacity>0,"Expected the editor's native history capacity");
+ for(const [index,sample] of samples.entries()){
+  const completed=sample.cycles;
+  assert.ok(Number.isSafeInteger(completed)&&completed>=0&&completed<=cycles
+   &&(index===0||completed>=samples[index-1].cycles),"Expected ordered sample cycles from within this run");
+  if(completed<cycles)assert.ok(probes.has(completed+1),`Expected a probe immediately after sample at cycle ${completed}`);
+  assert.equal(sample.rootChildren,rootChildren,"Sampled document root child count changed");
+  assert.equal(sample.historyGrouping,"typing-v1","Expected the native typing history policy");
+  assert.equal(sample.historyCapacity,historyCapacity,"Sampled history capacity changed");
+  const {historyStepCount,undoDepth,redoDepth}=sample;
+  // Capacity counts original native steps, while Undo/Redo depths count grouped units.
+  // Even a single step per retained sentence reaches capacity once enough cycles complete.
+  // The latest cycle's typed sentence and paste still count because Undo retains the redo entries.
+  const minimumSteps=completed===0?0:Math.min(historyCapacity,completed+1-Math.floor((completed-1)/4));
+  assert.ok(Number.isSafeInteger(historyStepCount)&&historyStepCount>=minimumSteps&&historyStepCount<=historyCapacity,
+   `Expected ${minimumSteps}–${historyCapacity} retained history steps after ${completed} cycles, got ${historyStepCount}`);
+  assert.equal(redoDepth,completed===0?0:1+Number(completed%4===0),`Expected redo history from the last cycle at ${completed}`);
+  assert.ok(Number.isSafeInteger(undoDepth)&&undoDepth>=0&&undoDepth+redoDepth<=historyStepCount,
+   `Inconsistent grouped Undo/Redo depth after ${completed} cycles`);
+  if(completed===0)assert.equal(historyStepCount,0,"Expected an empty initial history");
+  else if(completed%4!==0)assert.ok(undoDepth>0,"Expected the retained typing to remain undoable");
+ }
+ const peakRetainedSteps=Math.max(...samples.map(({historyStepCount})=>historyStepCount));
+ return {capacity:historyCapacity,peakRetainedSteps,capacityReached:peakRetainedSteps===historyCapacity};
 }
 
 function servedFiles(directory,prefix=""){
@@ -139,16 +167,17 @@ function main(){
  assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
- verifyBehavior(measured);
+ const history=verifyBehavior(measured);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
- const record={...measured,recordedAt:new Date().toISOString().slice(0,10),source,
+ const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history},
+  recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
   summary:summarize(measured.samples,measured.afterClose,warmup),
   scope:"One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  saveEvidence(options.out,record);
- console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:measured.verifiedBehavior,summary:record.summary},null,2));
+ console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary:record.summary},null,2));
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main();

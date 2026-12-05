@@ -60,6 +60,11 @@ test("measure installed local editor memory during a long scripted session",asyn
   // The SDK's default local history capacity applies, so old entries keep being evicted.
   const editor=await sdk.openLocalEditor({host,history:"typing-v1",
    initial:{kind:"document",documentJson:JSON.stringify(initial)},onError:error=>errors.push(String(error))});
+  const documentStructure=({root:{children,...root},...document})=>JSON.stringify({
+   document,root,childCount:children.length,prefix:children.slice(0,first),
+  });
+  const initialDocumentJson=editor.view().documentJson;
+  const initialStructure=documentStructure(JSON.parse(initialDocumentJson));
   // Rotate the edited paragraph so growth spreads across blocks, as in ordinary writing; editing
   // one block forever would measure that block's size times history instead of the document.
   const paragraphText=(document,index)=>{
@@ -68,25 +73,31 @@ test("measure installed local editor memory during a long scripted session",asyn
     ||block.type!=="breditor/paragraph"||block.children.some(child=>child.kind!=="text"))return null;
    return block.children.map(child=>child.text).join("");
   };
-  window.longSession={editor,errors,paragraphText,select:cycle=>{
+  window.longSession={editor,errors,paragraphText,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:cycle=>{
    editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(`long-session-${cycle%paragraphCount}`,0)});
   }};
-  return editor.view().documentJson.length;
+  return initialDocumentJson.length;
  },{paragraphCount,initialText});
 
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
  const samples=[],probedCycles=[];
 
+ async function failBehavior(message,details){
+  const diagnostic={counts,probedCycles,lastSample:samples.at(-1),...details};
+  await info.attach("long-session-behavior-mismatch",{contentType:"application/json",body:JSON.stringify(diagnostic)});
+  throw Error(message);
+ }
+
  async function verifyText(expected,actual,operation,paragraph){
   if(actual===expected)return;
   let mismatchAt=0;
   while(mismatchAt<expected.length&&expected[mismatchAt]===actual?.[mismatchAt])mismatchAt++;
-  const diagnostic={operation,paragraph,counts,probedCycles,lastSample:samples.at(-1),
+  await failBehavior(`Long-session ${operation} mismatch in paragraph ${paragraph} after ${counts.cycles} cycles at offset ${mismatchAt}`,{
+   operation,paragraph,
    mismatchAt,expectedLength:expected.length,actualLength:actual?.length??null,
-   expectedExcerpt:expected.slice(mismatchAt,mismatchAt+80),actualExcerpt:actual?.slice(mismatchAt,mismatchAt+80)??null};
-  await info.attach("long-session-behavior-mismatch",{contentType:"application/json",body:JSON.stringify(diagnostic)});
-  throw Error(`Long-session ${operation} mismatch in paragraph ${paragraph} after ${counts.cycles} cycles at offset ${mismatchAt}`);
+   expectedExcerpt:expected.slice(mismatchAt,mismatchAt+80),actualExcerpt:actual?.slice(mismatchAt,mismatchAt+80)??null,
+  });
  }
 
  async function readParagraph(index){
@@ -102,9 +113,10 @@ test("measure installed local editor memory during a long scripted session",asyn
   const dom=await cdp.send("Memory.getDOMCounters");
   const {metrics}=await cdp.send("Performance.getMetrics");
   const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
-  const {mismatch,...view}=await page.evaluate(({cycles,paragraphCount,initialText,sentence})=>{
-   const {editor,errors,paragraphText}=window.longSession,memories=window.__longSessionWasmMemories;
-   const {documentJson}=editor.view(),document=JSON.parse(documentJson);
+  const {structureMatches,mismatch,...view}=await page.evaluate(({cycles,paragraphCount,initialText,sentence})=>{
+   const {editor,errors,paragraphText,hasOriginalStructure}=window.longSession,memories=window.__longSessionWasmMemories;
+   const {documentJson,historyGrouping,historyCapacity,historyStepCount,undoDepth,redoDepth}=editor.view();
+   const document=JSON.parse(documentJson),structureMatches=hasOriginalStructure(document);
    let mismatch=null;
    for(let paragraph=0;paragraph<paragraphCount;paragraph++){
     const visits=Math.max(0,Math.ceil((cycles-paragraph)/paragraphCount));
@@ -115,9 +127,13 @@ test("measure installed local editor memory during a long scripted session",asyn
      break;
     }
    }
-   return {documentBytes:documentJson.length,errors:errors.length,wasmMemories:memories.length,
-    wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0),mismatch};
+   return {documentBytes:documentJson.length,rootChildren:document.root.children.length,errors:errors.length,
+    historyGrouping,historyCapacity,historyStepCount,undoDepth,redoDepth,wasmMemories:memories.length,
+    wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0),structureMatches,mismatch};
   },{cycles:counts.cycles,paragraphCount,initialText,sentence});
+  if(!structureMatches)await failBehavior(`Long-session seeded document structure changed after ${counts.cycles} cycles`,{
+   operation:"sampled document structure",rootChildren:view.rootChildren,initialRootChildren:samples[0]?.rootChildren,
+  });
   if(mismatch)await verifyText(mismatch.expected,mismatch.actual,"sampled document",mismatch.paragraph);
   samples.push({elapsedSeconds:Math.round(elapsedMs/1000),usedHeapBytes:heap.usedSize,totalHeapBytes:heap.totalSize,
    backingStorageBytes:heap.backingStorageSize,embedderHeapUsedBytes:heap.embedderHeapUsedSize,
