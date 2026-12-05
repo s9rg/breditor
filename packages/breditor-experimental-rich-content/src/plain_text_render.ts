@@ -3,11 +3,19 @@ import type {RenderOptions} from "./render.js";
 
 // Avoid observing small non-table documents just to preserve a few DOM nodes.
 const largeDocumentLength=64*1024;
+const longTokenLength=64*1024;
+export const longTokenAttribute="data-rich-long-token";
 
 function singlePlainRun(node:ElementNode|undefined):TextNode|undefined {
  if(node?.type!=="breditor/paragraph"||node.children.length!==1)return;
  const [run]=node.children;
  return run?.kind==="text"&&run.formats.length===0&&run.text&&!run.text.endsWith("\n")?run:undefined;
+}
+
+/** Kerning a very long unbroken token makes WebKit caret restoration expensive. */
+export function isLongPlainAsciiToken(node:ElementNode|undefined):boolean {
+ const text=singlePlainRun(node)?.text;
+ return text!==undefined&&text.length>=longTokenLength&&!/[^!-~]/u.test(text);
 }
 
 /** Preserve surrounding DOM when a Rust publication changes only one plain
@@ -58,13 +66,14 @@ export class PlainTextRender {
   const paragraph=Array.from(this.surface.querySelectorAll("p[data-rich-text]"))
    .find(node=>node.getAttribute("data-rich-text")===block);
   const node=paragraph?.firstChild;
-  if(!node||node.nodeType!==3||node.nextSibling||node.nodeValue!==oldRun.text)return false;
+  if(!paragraph||!node||node.nodeType!==3||node.nextSibling||node.nodeValue!==oldRun.text)return false;
   // A checkbox property may be changed without a DOM mutation record.
   for(const check of this.surface.querySelectorAll<HTMLInputElement>("input[data-task-check]")){
    const checked=before.nodes.get(check.dataset["taskCheck"]??"")?.properties["breditor/checked"]===true;
    if(check.checked!==checked)return false;
   }
   node.nodeValue=newRun.text;
+  paragraph.toggleAttribute(longTokenAttribute,isLongPlainAsciiToken(newBlock));
   observer.takeRecords();
   this.#rendered={document:after.view.documentJson,tables:frame.tables};
   return true;

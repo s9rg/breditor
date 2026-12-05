@@ -39,6 +39,17 @@ impl TextNode {
     }
 
     pub(crate) fn byte_offset_at_utf16(&self, requested: u32) -> Result<usize, Utf16BoundaryError> {
+        // Every non-ASCII scalar takes more bytes in UTF-8 than code units in UTF-16.
+        if u32::try_from(self.text.len()) == Ok(self.utf16_length) {
+            return usize::try_from(requested)
+                .ok()
+                .filter(|&offset| offset <= self.text.len())
+                .ok_or(Utf16BoundaryError::OutOfBounds {
+                    offset: requested,
+                    length: self.utf16_length,
+                });
+        }
+
         let mut utf16_offset = 0_u32;
         for (byte_offset, character) in self.text.char_indices() {
             if requested == utf16_offset {
@@ -85,4 +96,31 @@ impl TextNode {
 pub(crate) enum Utf16BoundaryError {
     OutOfBounds { offset: u32, length: u32 },
     SplitsScalar { offset: u32 },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TextNode, Utf16BoundaryError};
+    use crate::document::{FormatSet, LocalInvariantError};
+
+    #[test]
+    fn byte_offsets_preserve_ascii_and_unicode_boundaries() -> Result<(), LocalInvariantError> {
+        let ascii = TextNode::try_new("a\r\nb".to_owned(), FormatSet::default())?;
+        for (offset, byte) in [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)] {
+            assert_eq!(ascii.byte_offset_at_utf16(offset), Ok(byte));
+        }
+        let out_of_bounds = Err(Utf16BoundaryError::OutOfBounds { offset: 5, length: 4 });
+        assert_eq!(ascii.byte_offset_at_utf16(5), out_of_bounds);
+
+        let unicode = TextNode::try_new("a🙂é".to_owned(), FormatSet::default())?;
+        assert_eq!(unicode.byte_offset_at_utf16(1), Ok(1));
+        assert_eq!(
+            unicode.byte_offset_at_utf16(2),
+            Err(Utf16BoundaryError::SplitsScalar { offset: 2 })
+        );
+        assert_eq!(unicode.byte_offset_at_utf16(3), Ok(5));
+        assert_eq!(unicode.byte_offset_at_utf16(4), Ok(7));
+        assert_eq!(unicode.byte_offset_at_utf16(5), out_of_bounds);
+        Ok(())
+    }
 }
