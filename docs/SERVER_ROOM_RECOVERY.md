@@ -192,6 +192,42 @@ edits during selective Undo. The installed SDK reopened the restored sessions
 and raster archives in Chromium, Firefox, and WebKit.
 [Hosted storage evidence](qualification/2026-12-05-hosted-storage-restore.json)
 
+## Rehearse on selected filesystems
+
+On Unix, run the joined restore fixture from the pinned candidate checkout under
+the target service account. Pre-provision absolute, writable scratch parents on
+the target data and backup mounts with the intended ownership and quota policy.
+Use dedicated scratch parents whose contents are controlled by the account
+running the fixture. Prepare the locked Cargo dependencies before the run.
+
+```sh
+BREDITOR_REHEARSAL_DATA_PARENT=/path/to/data-scratch \
+BREDITOR_REHEARSAL_BACKUP_PARENT=/path/to/backup-scratch \
+cargo test --manifest-path experiments/relay/Cargo.toml --locked --offline --release \
+  --features server --test server_room_backups joined_restore_on_selected_filesystems \
+  -- --ignored --exact --nocapture
+```
+
+The fixture creates and removes only its own private children under the two
+parents. It stores the synced archive on the backup filesystem and the trusted
+cut pin in a separate file on the data filesystem. It stops the fixture's
+source owners, reopens the two files, reserves an inactive destination on the
+data filesystem and drops the attempt before copying. It resumes the same
+selection and checks the exact accepted native cut, the original durable receipt
+on retry and three raster formats. It then replays an offline edit and verifies
+selective Undo/Redo preserves a peer's edit.
+
+Save the fixture's JSON receipt with the candidate SHA, test executable hash,
+scratch mount configuration and service-account/quota settings. The receipt
+binds the archive, independent cut pin and native completion record by SHA-256
+and records the devices used. Two scratch directories on the same filesystem
+can validate the workflow. Use the target mount layout for release evidence.
+
+The fixture covers reservation resumption and native data recovery with seeded
+accounts. For the coordinated release rehearsal, exercise interruption during
+component copy and verify the target service fence, routing and current provider
+authority separately.
+
 The release storage gate still needs a coordinated rehearsal on the final RC
 with the target deployment's data and backup filesystems, ownership, quotas,
 and service routing. Retain the approved cut identity independently. Stop and
