@@ -723,9 +723,10 @@ Delivery is **at-least-once** across relay restarts and crashes.
 ## Isolated decode
 
 `"isolation": { "decode": true }` runs the document server's untrusted-input
-native decode and admission paths first in a supervised one-shot worker
-process, so a hostile body that crashes, hangs or exhausts memory in native
-code takes down only that child. Off by default; without it nothing changes.
+native decode and admission paths first in a supervised one-shot worker.
+A failed admission stops the request before native room creation, command
+application, or raster publication. Document decode isolation is opt-in.
+The raster-only flag is a separate option.
 
 The worker is the relay binary re-executing itself (`serve-documents` passes
 its own executable). Embedders call
@@ -741,86 +742,76 @@ before the Tokio runtime starts.
 | `POST …/injections` | `document-worker-v1 inject` | parse of the bounded body; command budget, injectable kinds and native command decode | on admission, decode again and apply in the room transaction as before |
 | `PUT /rooms/{room}/assets/{id}` | `raster-worker-v1` | raster decode and admission, as `serve --isolated-raster` | rebinds the receipt to the original bytes and publishes |
 
-The parent still parses the outer JSON envelope (serde, recursion-limited,
-bounded by `limits.maxRequestBytes`) to route the request: the room name,
-existence, room budget, service-access checks and tenant reservation run
-before the worker. The room and its destination are checked again before
-durable creation and registration. The second in-process
-pass after admission runs the same deterministic code on input the worker
-already admitted under limits; isolation protects against crashes, hangs and
-memory blow-ups, not against a different answer.
+The parent parses the outer JSON envelope using serde's recursion limit and
+`limits.maxRequestBytes`. It checks the room name, existence, room budget,
+service access and tenant reservation before the worker. It rechecks the
+room and its destination before durable creation and registration.
 
-Protocol: the parent writes one header JSON line (`{"owner":…}` for `create`,
+The relay writes a JSON header (`{"owner":…}` for `create` or
 `{"maxCommands":…}` for `inject`), a newline and the raw request body to the
-child's stdin (at most 4 MiB plus 4 KiB), and reads at most 256 bytes of reply:
+document worker's stdin (at most 4 MiB plus 4 KiB). The relay accepts at most
+256 bytes of reply,
 `{"status":"admitted"}` or `{"status":"refused","code":…}` with a closed code
 (`invalid_request`, `group_rejected`, `permission_denied`, `lease_rejected`,
 `storage_unavailable`, `entropy_unavailable`, `command_budget`,
-`command_not_injectable`). The child has an empty environment and no stderr.
+`command_not_injectable`). The supervisor clears the environment, pipes stdin
+and stdout, and discards stderr. It starts the executable under the relay
+user and working directory.
 
-Limits: a per-worker deadline (`isolation.deadlineMillis`, 0.1–10 s, default
-10 s; capped at the worker's 10 s CPU limit so a CPU-bound decode is counted
-`timedOut`, not `failed`), after which the child is killed and reaped; in the child, `RLIMIT_CPU` 10 s,
-`RLIMIT_NOFILE` 64, no core files, `RLIMIT_FSIZE` 0 and, on Linux only,
-`RLIMIT_AS` 768 MiB (`experiments/relay/src/worker_limits.rs`, shared with the
-raster worker). macOS does not enforce an address-space limit, so there the
-deadline and CPU limit are the only bound on a runaway decode. Document-server
-raster uploads use the same deadline (the single-room `serve --isolated-raster`
-keeps its fixed 15 s).
+`isolation.deadlineMillis` bounds the request write, reply read and child exit
+after spawn. It accepts 100–10,000 ms and defaults to 10,000 ms. On timeout or a
+failed exchange the supervisor attempts to kill the child and waits to reap it
+before releasing its slot. The worker counters distinguish an elapsed deadline
+from a failed start, unsuccessful exit or unusable reply. Document-server
+raster uploads supervised through `isolation.decode` use the same deadline.
+Raster-only supervision uses the raster worker's fixed 15-second deadline.
 
-On x86-64 and little-endian AArch64 Linux, both built-in workers install a
-seccomp filter before reading stdin. The filter permits reads from stdin,
-writes to stdout and stderr, anonymous memory, and a limited set of
-process-local operations. It blocks filesystem access, socket creation and
-process creation, and prevents other inherited descriptors from being read,
-written or mapped. A Linux worker that cannot install the filter exits before
-reading input and the relay records a worker failure. Embedders supplying a
-custom executable are responsible for its confinement.
+The built-in workers lower their CPU limit to 10 seconds, open-file limit to
+64, and core and file-size limits to zero, preserving tighter inherited
+limits. On Linux they also lower the address-space limit to 768 MiB. On
+little-endian x86-64 and AArch64 Linux they install seccomp before reading
+stdin. The filter allows standard-stream I/O, anonymous memory and limited
+process-local operations. It denies filesystem access, network and process
+creation, and I/O or file-backed mappings through other inherited descriptors.
+An unsupported Linux architecture or failure to install the limits or
+filter stops the built-in worker before it reads the request.
 
-The [Linux worker confinement record](qualification/2026-12-04-linux-worker-confinement.json)
-ties the AArch64 container's worker tests to matching relay sources and the
-exact integrated candidate's authenticated x86-64 staging run. The
-confinement tests cover the built-in one-shot processes. Production deployment
-qualification remains open.
+On macOS the built-in workers use the same supervisor, CPU, descriptor,
+core and file-size limits. Filesystem, network and memory containment are
+host responsibilities. For a custom worker on any platform
+the relay supervises the exchange, and the embedder supplies the executable's
+resource limits and confinement. The relay parent and other host processes
+remain outside the worker filter. Production host confinement and public
+deployment qualification remain open.
 
-Concurrency: every worker child of the server (create, inject and raster)
-must hold one of `limits.concurrentOperations` server-wide child slots, taken
-before it is spawned and released only after it is reaped; a request that
-finds none free waits for one. So at most `concurrentOperations` worker
-processes exist at once, whatever the number of rooms. Create and inject also
-keep their API operation slot until their child is reaped, even if the caller
-disconnects.
+The confinement evidence covers built-in worker process limits and
+filesystem, descriptor and network denials in an AArch64 Linux container.
+The hosted x86-64 and native ARM64 receipts cover supervised raster admission
+and restart in the two-tenant loopback staging profile. [Linux worker confinement](qualification/2026-12-04-linux-worker-confinement.json)
+[Native ARM64 staging](qualification/2026-12-04-native-arm64-relay-tenant-staging.json)
 
-What the worker protects: after admission the parent decodes the same input
-again in-process (`Room::create*`, or the command batch it then applies).
-Isolation therefore protects the parent against crashes, hangs and inputs whose
-decode exceeds the worker's limits; it does **not** reduce the parent's cost
-for an input just under them, and on macOS there is no memory limit at all, so
-there an admitted input costs the parent what it cost the worker. To bound that
-cost, the parent runs these post-admission decodes one at a time (a single
-slot held from the decode through the room transaction), so its peak is one
-admitted input rather than `concurrentOperations` of them. The outer JSON
-envelope parse before the worker is not serialised (it is bounded by
-`limits.maxRequestBytes`).
+A server with `isolation.decode` shares `limits.concurrentOperations`
+child slots across create, inject and raster. The detached worker task holds
+its child slot until the supervisor reaps the child. It also keeps the
+request's API operation slot for create and inject, or its transfer slot for
+raster, if the HTTP caller disconnects.
 
-Containment: the worker runs as the same user, in the same working directory,
-with sockets available; it has an empty environment and no stderr. The code
-for these modes opens and writes no file, and `RLIMIT_FSIZE` 0 stops it from
-growing one, but nothing stops a compromised worker from reading, truncating
-or unlinking files the relay user can reach or from opening connections.
-Filesystem and network containment (sandbox, separate user, namespaces)
-remain missing.
+After admission the parent runs its create or injection work in-process. One
+shared permit serializes this second native decode through the room transaction.
+The parent still processes the bounded JSON envelope before admission and
+does the post-admission work under its own host limits.
 
-Shutdown: decode and raster children run in detached tasks. When the runtime
-shuts down they are killed with it (`kill_on_drop`) and not awaited, so no
-outcome is counted for them; nothing is created or applied for a decode whose
-child had not replied.
+At runtime shutdown, unfinished worker tasks use the supervisor's
+kill-on-drop guard. The runtime does not wait for their outcomes. The
+raster-only CLI flag and its observed embedding entry points also provide
+the raster transfer drain described above.
 
-Failures: a worker refusal answers with the same status and body as the
-in-process path for that input. A timeout, crash, unsuccessful exit, or a
-missing, unreadable or oversized reply is `503 {"kind":"error","code":"decode_unavailable"}`;
-nothing is created (the tenant reservation is released) or applied, and the
-parent keeps serving.
+A document worker refusal answers with the same status and body as the
+in-process path for that input. A failed start, timeout, unsuccessful exit
+or unusable reply returns `503 {"kind":"error","code":"decode_unavailable"}`.
+The server releases the creation reservation or leaves the injection unapplied.
+Raster worker failures use the raster upload's error handling and publish no
+asset bytes. The parent keeps serving.
 
 `GET /documents/v1/workers` (administrators) reports in-memory counters since
 start-up:
@@ -923,10 +914,14 @@ non-zero-exit, garbage, oversized and unknown-code stub workers (`503` while the
 parent keeps serving, counted as `failed`); with `concurrentOperations: 1` two
 concurrent uploads against a hanging raster stub never have more than one live
 child; a create answered `503` by a crashing worker leaves the name free, so
-the retry through the real worker is `201`. `tests/serve_cli.rs` runs
+the retry through the real worker is `201`. A missing configured document
+worker also leaves the tenant reservation and operation slot free, and a
+retry on the same server succeeds once its trusted worker is available.
+`tests/serve_cli.rs` runs
 `serve-documents` with `isolation.decode`, so the binary re-executes itself as
-the worker for an admitted and a refused creation. No Linux address-space
-test is included.
+the worker for an admitted and a refused creation. The separate built-in
+worker limit test checks the Linux address-space cap and process confinement.
+[Built-in worker tests](../experiments/relay/src/worker_limits.rs)
 
 Identity adapters (`experiments/relay/tests/identity_adapters.rs`): the same
 server behind the OIDC/JWT adapter, with every identity error class, role

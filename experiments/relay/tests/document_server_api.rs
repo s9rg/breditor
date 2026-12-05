@@ -3481,6 +3481,64 @@ async fn an_unavailable_decode_releases_the_room_reservation() -> Result {
     Ok(())
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_document_worker_spawn_failure_releases_the_creation_slot() -> Result {
+    let accounts = Accounts::new()?;
+    let directory = Directory::new()?;
+    let worker_directory = Directory::new()?;
+    let worker = worker_directory.0.join("document-worker");
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    config["tenants"] = json!({"defaults":{"maxRooms":1}});
+    // Embedders can opt in from the ordinary configuration by setting the worker path.
+    let server = serve_isolated_with(&directory, &accounts, &config, worker.clone())?;
+    let mut router = server.router();
+    let create = || {
+        rest_request(
+            &accounts,
+            "POST",
+            "/documents/v1/rooms",
+            Some("alice"),
+            Body::from(create_body("notes", false)?.to_string()),
+        )
+    };
+    let workers =
+        || rest_request(&accounts, "GET", "/documents/v1/workers", Some("admin"), Body::empty());
+    let response =
+        tokio::time::timeout(Duration::from_secs(12), router_call(&mut router, create()?)).await?;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = axum::body::to_bytes(response.into_body(), 4096).await?;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body)?,
+        json!({"kind":"error","code":"decode_unavailable"})
+    );
+    assert!(server.rooms().is_empty());
+    assert!(!directory.0.join("notes.log").exists());
+    assert!(!directory.0.join("notes.log.assets").exists());
+
+    let response = router_call(&mut router, workers()?).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 4096).await?;
+    let report: Value = serde_json::from_slice(&body)?;
+    assert_eq!(report["isolation"], json!({"decode":true,"deadlineMillis":10_000}));
+    assert_eq!(report["create"], json!({"admitted":0,"refused":0,"timedOut":0,"failed":1}));
+
+    std::os::unix::fs::symlink(relay_executable(), worker)?;
+    let response =
+        tokio::time::timeout(Duration::from_secs(12), router_call(&mut router, create()?)).await?;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(server.rooms(), vec!["notes".to_owned()]);
+    assert!(directory.0.join("notes.log").is_file());
+
+    let response = router_call(&mut router, workers()?).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 4096).await?;
+    let report: Value = serde_json::from_slice(&body)?;
+    assert_eq!(report["create"], json!({"admitted":1,"refused":0,"timedOut":0,"failed":1}));
+    Ok(())
+}
+
 fn members(owner: &str, rest: &[(&str, &str)]) -> Value {
     let mut all: Vec<(&str, &str)> = rest.to_vec();
     all.push((owner, "owner"));
