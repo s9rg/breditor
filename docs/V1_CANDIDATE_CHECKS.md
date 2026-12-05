@@ -456,10 +456,15 @@ By December 5 at 07:24 UTC, six more authenticated passing runs for
 `f715175` brought coverage to 72 of 74 dispatched runs and 850 of 855 required
 engineering stages. [Hosted engineering evidence](qualification/2026-12-05-hosted-v1-engineering-72-runs.json)
 
-Two dispatched runs had yet to supply authenticated passing evidence for
-`script-contracts-28`, `script-contracts-33`, and `script-contracts-34`.
-`typescript-diagnostics-tests` and `default-package-release-matrix` were
-outside the dispatch plan. The release CI gate remains open.
+By December 5 at 08:41 UTC, authenticated attempts for `script-contracts-28`,
+`script-contracts-33`, and `script-contracts-34` completed the dispatch plan for
+`f715175`. All 74 dispatched runs passed, covering all 853 planned engineering
+stages. [Completed dispatch plan evidence](qualification/2026-12-05-hosted-v1-engineering-74-runs.json)
+
+Full engineering coverage requires 855 stages. `typescript-diagnostics-tests`
+and `default-package-release-matrix` were outside the dispatch plan and still
+need authenticated passing evidence for this candidate. The release CI gate
+remains open.
 
 Authenticated hosted run [47481433128](https://github.com/s9rg/breditor/actions/runs/47481433128)
 passed all four bounded checks on `2ff81113`, including 27 first-attempt
