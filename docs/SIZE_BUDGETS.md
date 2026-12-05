@@ -751,6 +751,13 @@ document retained the expected single leaf. The foreground probes verified
 exact text through the 1,041,312-byte paste and both Undo paths.
 [Near-limit Chrome smoke and exact installed archive hashes](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-smoke.json)
 
+The matching native history test counted 101 unique text buffers across the
+current document and saved boundaries at 100 retained steps. They held
+105,079,712 text bytes, of which 104,039,328 bytes were outside the current
+document. This census excludes metadata, recipe-only references, temporary
+copies and allocator overhead. The test verifies exact text, selection and
+pending formats through edits, Undo and Redo.
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by

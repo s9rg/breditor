@@ -60,14 +60,13 @@ fn make_owner(text: &str, capacity: HistoryCapacity) -> TestResult<RichLocalSess
 
 fn paragraph_text(document: &RichDocument) -> TestResult<&str> {
     let root = document.document().root().as_element().ok_or("document root")?;
-    let [paragraph] = root.children() else {
-        return Err("expected one paragraph in the measurement fixture".into());
-    };
-    let paragraph = paragraph.as_element().ok_or("paragraph element")?;
-    let [leaf] = paragraph.children() else {
-        return Err("expected one text leaf in the measurement fixture".into());
-    };
-    Ok(leaf.as_text().ok_or("paragraph text")?.text())
+    assert_eq!(root.children().len(), 1, "expected one paragraph in the measurement fixture");
+    let paragraph =
+        root.children().get(0).and_then(|node| node.as_element()).ok_or("paragraph element")?;
+    assert_eq!(paragraph.children().len(), 1, "expected one text leaf in the measurement fixture");
+    let leaf =
+        paragraph.children().get(0).and_then(|node| node.as_text()).ok_or("paragraph text")?;
+    Ok(leaf.text())
 }
 
 fn text_backing(document: &RichDocument) -> TestResult<TextBacking> {
