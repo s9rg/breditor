@@ -284,7 +284,7 @@ class RichRootSet {
 }
 
 class RichCoreEditor {
-  #raw; #observation; #language; #selectionPolicy; #viewJson;
+  #raw; #observation; #language; #selectionPolicy; #viewSnapshot;
   #assetReferences=new RichRetainedAssetReferenceRegistry();
   #searches=new Set();
   constructor(raw,descriptor,selectionPolicy="original") { this.#raw = raw;rootOwners.set(this,()=>this.#live());this.#selectionPolicy=selectionPolicy;try{this.#language=JSON.parse(descriptor).richLanguageVersion??1;this.#observation = raw.observe();if((this.#language===3||this.#language===4)&&!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_runtime","Use matching native layout V3 commands and reads");if(this.#language===4&&!this.supportsListNumbering())throw new RichCommandError("breditor_rich.list_numbering_runtime","Use matching native rich V4 list numbering commands");if(this.#language===4&&!this.supportsTextLanguage())throw new RichCommandError("breditor_rich.text_language_runtime","Use matching native rich V4 text language commands");if(this.#language===4&&!this.supportsImageLinks())throw new RichCommandError("breditor_rich.image_link_runtime","Use matching native rich V4 image link commands");if(this.#language===4&&!this.supportsDetails())throw new RichCommandError("breditor_rich.details_runtime","Use matching native rich V4 collapsible section commands");if(this.#language===4&&!this.supportsMentions())throw new RichCommandError("breditor_rich.mention_runtime","Use matching native rich V4 mention commands");if(this.#language===4&&!this.supportsTableCaptions())throw new RichCommandError("breditor_rich.table_caption_runtime","Use matching native rich V4 table caption commands");if(this.#language===4&&!this.supportsPageBreaks())throw new RichCommandError("breditor_rich.page_break_runtime","Use matching native rich V4 page break commands");if(this.#language===4&&!this.supportsBookmarks())throw new RichCommandError("breditor_rich.bookmark_runtime","Use matching native rich V4 bookmark commands");if(selectionPolicy==="document-v1"&&!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use complete matching native document-selection capabilities");}catch(error){this.#observation?.free();raw.free();this.#raw=undefined;throw error;} }
@@ -355,15 +355,20 @@ class RichCoreEditor {
   #replaceObservation(next) {
     this.#observation?.free();
     this.#observation=next;
-    this.#viewJson=undefined;
+    this.#viewSnapshot=undefined;
   }
   view() {
     this.#live();
-    // A native observation is immutable. Parse on every read so callers receive detached objects.
-    if(this.#viewJson!==undefined)return JSON.parse(this.#viewJson);
+    // A native observation is immutable. Detach the object metadata on each read and reuse the document string.
+    if(this.#viewSnapshot!==undefined){
+      const {documentJson,metadataJson}=this.#viewSnapshot;
+      const view=JSON.parse(metadataJson);
+      view.documentJson=documentJson;
+      return view;
+    }
     const encoded=read(this.#selectionPolicy==="document-v1"?this.#observation.documentViewJson():this.#observation.viewJson());
     const view=JSON.parse(encoded);
-    this.#viewJson=encoded;
+    this.#viewSnapshot={documentJson:view.documentJson,metadataJson:JSON.stringify({...view,documentJson:null})};
     return view;
   }
   selectionPolicy(){this.#live();return this.#selectionPolicy;}

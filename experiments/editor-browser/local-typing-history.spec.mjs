@@ -63,31 +63,45 @@ test("local native views stay detached and follow publication in both selection 
   try{
    return [false,true].map(documentScope=>{
     const owner=documentScope?profile.createDocumentEditor(documentJson):profile.createEditor(documentJson);
+    const errorCode=operation=>{try{operation();}catch(error){return error.code;}return null;};
+    let published;
     try{
      owner.execute({kind:"setSelection",selection:sdk.range("p",1)});
-     const initial=owner.view(),other=owner.view();
+     const initial=owner.view(),snapshot=JSON.stringify(initial);
+     initial.documentJson="discarded first read";
+     initial.selection.anchor.offset="888";
+     initial.tables.push({id:"discarded first table"});
+     const cached=owner.view(),other=owner.view();
+     const fresh=cached!==other&&cached.selection!==other.selection&&cached.selection.anchor!==other.selection.anchor&&cached.tables!==other.tables;
      other.documentJson="discarded";
      other.selection.anchor.offset="999";
-     const detached=JSON.stringify(owner.view())===JSON.stringify(initial);
+     other.tables.push({id:"discarded cached table"});
+     const detached=JSON.stringify(cached)===snapshot&&JSON.stringify(owner.view())===snapshot;
      owner.enableTypingHistory();
      const grouping=owner.view().historyGrouping;
+     const stale=errorCode(()=>owner.closeTypingGroup(initial.revision));
      owner.execute({kind:"insertTypingText",data:{text:"X",clockMs:"1"}});
      const edited=owner.view();
      owner.closeTypingGroup(edited.revision);
      const closedGroup=owner.view().revision!==edited.revision;
      owner.setReadOnly(true);
      const readOnly=owner.view().readOnly;
+     const protectedBefore=JSON.stringify(owner.view());
+     const protectedEdit=errorCode(()=>owner.execute({kind:"insertTypingText",data:{text:"No",clockMs:"2"}}));
+     const protectedExact=JSON.stringify(owner.view())===protectedBefore;
      owner.setReadOnly(false);
      owner.execute({kind:"undo"});
      const restored=owner.view().documentJson===documentJson;
      if(documentScope)owner.selectDocument();
-     return {format:initial.format,detached,grouping,closedGroup,readOnly,restored,
+     published={format:initial.format,fresh,detached,grouping,stale,closedGroup,readOnly,protectedEdit,protectedExact,restored,
       edited:edited.documentJson!==documentJson,selection:owner.view().selection?.kind};
     }finally{owner.dispose();}
+    return {...published,disposed:errorCode(()=>owner.view())};
    });
   }finally{profile.dispose();}
  });
- const exact={detached:true,grouping:"typing-v1",closedGroup:true,readOnly:true,restored:true,edited:true};
+ const exact={fresh:true,detached:true,grouping:"typing-v1",stale:"breditor_rich.stale_observation",closedGroup:true,
+  readOnly:true,protectedEdit:"breditor_rich.read_only",protectedExact:true,restored:true,edited:true,disposed:"breditor_rich.disposed"};
  expect(results).toEqual([
   {...exact,format:"breditor/rich-view",selection:"text"},
   {...exact,format:"breditor/rich-document-view",selection:"document"},
