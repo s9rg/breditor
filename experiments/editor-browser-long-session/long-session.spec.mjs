@@ -2,6 +2,7 @@
 // fixed elapsed duration, sampling Chrome's heap after explicit garbage collection.
 import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
+import {writeFileSync} from "node:fs";
 import {cpus,release,totalmem,version} from "node:os";
 import {performance} from "node:perf_hooks";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
@@ -269,6 +270,8 @@ test("measure installed local editor memory during a long scripted session",asyn
   verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
   ...(timing?{foregroundOperations:timing}:{})};
  const body=JSON.stringify(report);
- await info.attach(format,{contentType:"application/json",body});
+ const measurement=info.outputPath("measurement.json");
+ writeFileSync(measurement,body,{flag:"wx",mode:0o600,flush:true});
+ await info.attach(format,{contentType:"application/json",path:measurement});
  console.log(body);
 });

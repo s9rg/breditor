@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {test} from "node:test";
 import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
-import {inspectCadence,parseArguments,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
+import {inspectCadence,parseArguments,prepareReportDestination,publishVerifiedReport,readRawMeasurement,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
@@ -12,6 +15,7 @@ test("arguments default to a dated record and reject malformed options",()=>{
  assert.equal(parseArguments(["--minutes","2","--sample-seconds","10"]).minutes,2);
  assert.throws(()=>parseArguments(["--minutes","0"]),/positive number/);
  assert.throws(()=>parseArguments(["--bogus"]),/Unexpected argument/);
+ assert.throws(()=>parseArguments(["--out","--minutes","2"]),/--out needs a path/);
  assert.throws(()=>parseArguments(["a.json","b.json"]),/Unexpected argument/);
 });
 
@@ -48,6 +52,50 @@ test("replacement, paste and Undo keep one bounded ASCII paragraph through repea
   recovered=operations.typingUndo??operations.pasteUndo;
   assert.equal(largeParagraphTextAfter(selected,cycle+1),recovered);
  }
+});
+
+test("report preflight creates a missing parent and refuses occupied or invalid destinations",t=>{
+ const directory=mkdtempSync(join(tmpdir(),"breditor-report-preflight-"));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const parent=join(directory,"missing","nested"),out=join(parent,"report.json");
+ prepareReportDestination(out);
+ assert.deepEqual(readdirSync(parent),[],"A preflight should leave the report path available");
+ writeFileSync(out,"existing report");
+ assert.throws(()=>prepareReportDestination(out),/already exists/);
+ assert.throws(()=>prepareReportDestination(join(out,"nested.json")),/ENOTDIR/);
+ assert.throws(()=>prepareReportDestination(parent),/already exists/);
+ const link=join(parent,"dangling.json");
+ symlinkSync(join(parent,"missing.json"),link,"file");
+ assert.throws(()=>prepareReportDestination(link),/already exists/);
+ assert.equal(readFileSync(out,"utf8"),"existing report");
+});
+
+test("publication cannot replace a competing report and retains the verified record after a late failure",t=>{
+ const directory=mkdtempSync(join(tmpdir(),"breditor-report-publication-"));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const output=join(directory,"published.json"),run=join(directory,"run");
+ mkdirSync(run);
+ prepareReportDestination(output);
+ publishVerifiedReport(output,{winner:1},run);
+ assert.deepEqual(JSON.parse(readFileSync(output,"utf8")),{winner:1});
+ assert.equal(existsSync(join(run,"verified-record.json")),false);
+ assert.throws(()=>publishVerifiedReport(output,{winner:2},run),/Verified record retained/);
+ assert.deepEqual(JSON.parse(readFileSync(output,"utf8")),{winner:1});
+ assert.deepEqual(JSON.parse(readFileSync(join(run,"verified-record.json"),"utf8")),{winner:2});
+});
+
+test("the recorder requires one physical Playwright measurement matching the reported bytes",t=>{
+ const directory=mkdtempSync(join(tmpdir(),"breditor-report-raw-"));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const raw='{"format":"breditor/installed-long-session-memory","formatVersion":1}';
+ assert.throws(()=>readRawMeasurement(directory,raw),/Expected one raw Playwright measurement/);
+ const testDirectory=join(directory,"long-session.spec");
+ mkdirSync(testDirectory);
+ writeFileSync(join(testDirectory,"measurement.json"),raw);
+ assert.deepEqual(readRawMeasurement(directory,raw),JSON.parse(raw));
+ assert.throws(()=>readRawMeasurement(directory,`${raw} `),/differs from console output/);
+ writeFileSync(join(directory,"measurement.json"),raw);
+ assert.throws(()=>readRawMeasurement(directory,raw),/Expected one raw Playwright measurement/);
 });
 
 test("the slope is a least-squares fit per minute",()=>{

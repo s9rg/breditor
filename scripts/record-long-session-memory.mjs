@@ -9,12 +9,14 @@
  * collection), verifies the resulting text and exact installed bytes, and writes a dated
  * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
  * never overwritten). Disrupted sample timing writes an invalid-cadence diagnostic report.
+ * Each run retains measurement.json under target/installed-long-session-playwright. If publishing
+ * the verified report fails, the recorder retains verified-record.json in the same run directory.
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {createHash,randomUUID} from "node:crypto";
-import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
-import {basename,join,resolve} from "node:path";
+import {closeSync,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
+import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
 import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
@@ -33,7 +35,7 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
    options[arg==="--minutes"?"minutes":"sampleSeconds"]=value;
   }else if(arg==="--out"){
    options.out=args[++index];
-   assert.ok(options.out,"--out needs a path");
+   assert.ok(options.out&&!options.out.startsWith("--"),"--out needs a path");
   }else if(arg==="--workload"||arg==="--paragraph-bytes"){
    const key=arg==="--workload"?"workload":"paragraphBytes";
    assert.equal(options[key],undefined,`Only one ${arg} may be supplied`);
@@ -52,6 +54,54 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
  options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
+}
+
+function stagingReport(path,action){
+ const directory=mkdtempSync(join(dirname(path),".breditor-memory-"));
+ try{return action(join(directory,"report.json"));}
+ finally{rmSync(directory,{recursive:true,force:true});}
+}
+
+/** Verify the same directory and publication operation that the final report will use. */
+export function prepareReportDestination(path){
+ assert.ok(!lstatSync(path,{throwIfNoEntry:false}),`${path} already exists; choose another --out`);
+ mkdirSync(dirname(path),{recursive:true});
+ stagingReport(path,staged=>{
+  saveEvidence(staged,{});
+  linkSync(staged,`${staged}.link`);
+ });
+}
+
+function saveNewReport(path,value){
+ stagingReport(path,staged=>{
+  saveEvidence(staged,value);
+  linkSync(staged,path); // Publish the complete file without replacing any existing destination.
+  if(process.platform!=="win32"){
+   const parent=openSync(dirname(path),"r");
+   try{fsyncSync(parent);}finally{closeSync(parent);}
+  }
+ });
+}
+
+export function publishVerifiedReport(path,record,runDirectory){
+ try{saveNewReport(path,record);}
+ catch(error){
+  const fallback=join(runDirectory,"verified-record.json");
+  try{saveNewReport(fallback,record);}
+  catch(failure){
+   throw new AggregateError([error,failure],`Report publication failed. Raw Playwright output is in ${runDirectory}`);
+  }
+  throw Error(`Report publication failed. Verified record retained at ${fallback}`,{cause:error});
+ }
+}
+
+export function readRawMeasurement(runDirectory,stdoutRecord){
+ const files=readdirSync(runDirectory,{recursive:true,withFileTypes:true})
+  .filter(entry=>entry.isFile()&&entry.name==="measurement.json");
+ assert.equal(files.length,1,`Expected one raw Playwright measurement in ${runDirectory}`);
+ const path=join(files[0].parentPath,files[0].name),body=readFileSync(path,"utf8");
+ assert.ok(body===stdoutRecord,`Raw Playwright measurement differs from console output at ${path}`);
+ return JSON.parse(body);
 }
 
 /** Least-squares slope of value over minutes, so a single noisy sample cannot decide growth. */
@@ -230,14 +280,18 @@ function installedInput(receipt){
 
 function main(){
  const options=parseArguments(process.argv.slice(2));
- assert.ok(!existsSync(options.out),`${options.out} already exists; choose another --out`);
+ prepareReportDestination(options.out);
  const source=sourceEvidence(root);
  assert.ok(source.commit&&!source.dirty,"Check out one clean source for the long-session measurement");
  const inputs=installedInput(options.receipt);
  const selectedWorkload=selectLongSessionWorkload(options.workload,options.paragraphBytes);
+ const playwrightOutput=join(root,"target/installed-long-session-playwright");
+ mkdirSync(playwrightOutput,{recursive:true});
+ const runDirectory=mkdtempSync(join(playwrightOutput,"run-"));
+ console.log(`Raw Playwright output will be retained in ${runDirectory}`);
  const timeout=(options.minutes*60+900)*1000;
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
-  "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line"],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
+  "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line","--output",runDirectory],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
    BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds),
    BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
@@ -245,7 +299,7 @@ function main(){
  if(error)throw error;
  const records=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"format":"breditor/installed-long-session-memory",'));
  if(status!==0||records.length!==1){process.stdout.write(stdout);assert.fail("Long-session measurement failed");}
- const measured=JSON.parse(records[0]);
+ const measured=readRawMeasurement(runDirectory,records[0]);
  assert.equal(measured.formatVersion,1);
  assert.equal(measured.wasmSha256,inputs.wasmSha256,"Chrome loaded different local Wasm bytes");
  assert.equal(measured.workload.minutes,options.minutes,"The spec ran a different duration");
@@ -257,7 +311,7 @@ function main(){
  const cadence=inspectCadence(measured);
  if(cadence.issues.length){
   const diagnosticPath=`${options.out}.invalid-cadence-${randomUUID()}.json`;
-  saveEvidence(diagnosticPath,{format:"breditor/installed-long-session-memory-invalid-cadence",formatVersion:1,source,cadence,measurement:measured});
+  saveNewReport(diagnosticPath,{format:"breditor/installed-long-session-memory-invalid-cadence",formatVersion:1,source,cadence,measurement:measured});
   throw Error(`Long-session memory cadence rejected (${cadence.issues[0].reason}). Diagnostics retained at ${diagnosticPath}`);
  }
  assert.ok(measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
@@ -275,7 +329,7 @@ function main(){
   scope:largeParagraph?
    "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
    "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
- saveEvidence(options.out,record);
+ publishVerifiedReport(options.out,record,runDirectory);
  console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary:record.summary},null,2));
 }
 
