@@ -1,0 +1,182 @@
+{
+  "format": "breditor/installed-presence-capacity-reconnect-observation",
+  "formatVersion": 1,
+  "reportWrittenAt": "2026-12-05T19:38:31+00:00",
+  "scope": {
+    "case": "One deliberate SDK disconnect/reconnect in one disposable relay room, with the same authenticated writer identity and 63 uninterrupted peers.",
+    "contains": "Two ordinary edits while disconnected, one undone before reconnect. Relay durability plus exact reader convergence, replacement presence and exact Undo/Redo.",
+    "hostedAggregateStageCredit": 0,
+    "budgetApproval": false
+  },
+  "rawMeasurementSha256": "7f61ab502d44dc421ff515c8b68465e3b4f8c374c5afa90c4fbdf9755496f5fb",
+  "fixtureSource": {
+    "commit": "13be43f475e146081ae4bcabaadd87dc8b2b8537",
+    "dirty": false,
+    "sha256": "f2cd92900c3dd0673be40799a6132347f69d4cbc2243f2987b565e2e3e8eaaa5",
+    "files": 10370,
+    "bytes": 91981225
+  },
+  "installedSdk": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "hosted": {
+      "profile": "installed-generation-performance",
+      "event": "workflow_dispatch",
+      "runId": "47551164692",
+      "runAttempt": "1",
+      "artifact": {
+        "id": 15946606932,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-generation-performance-1",
+        "digest": "sha256:2d875af9da0943c917dc6c7c604202faa0970a9b169c5d7bb05bcd97bb4b5af5"
+      }
+    },
+    "manifestSha256": "e70155fe2a3a366cb78c69f361e65df6a42a5ff82d3815b3bf2923e7da9e507a",
+    "hostedInstalledConsumerReceiptSha256": "f7fdf4cc13c69cd435a50608d121eaf08c34fef86ab94f3f8a14d22f16016c85",
+    "localConsumerAdapterSha256": "a4a8a40b6e1742699a17b31a789cba229b1a460f90460dd757cb820afd0e14ce",
+    "materializedPackageReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+    "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "bytes": 268115,
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "integrity": "sha512-KtMAReJb8YrEYGksg1Tp0TnIOAlaT2EZFf87ElIXg0cCkxCvAwbjhaLSFEwAEI6UHaw1tDI5K9pkVBBnW/GVBA==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "bytes": 2662219,
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4",
+        "integrity": "sha512-60+JG4XTFT4wijGm9OqZXquc6Ilphe6o+hRytDjr2I5jtJOygOU8xcXH+EFWW9x8a92+brP7MmnO6RVzaFLz4g==",
+        "provenance": "Repacked current tracked SDK sources and TypeScript output with archived native runtime bytes and current hosted dependency inventory."
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "bytes": 5746986,
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "integrity": "sha512-av7s1JYGtqRix/zlIA9lrtzSTNhCKiey3de6vhw0Q2kdK8l/kPfEei7+eJpELHlhsni/yd4aqMNY6qOT56lSMQ==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "bytes": 229665,
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a",
+        "integrity": "sha512-i/lwJYB6yLAbbeJgIrAIxYD3uDkfldobMqzMGiKV2l0eSymxpXjSApYx7vLHnyFRtR3Kj4N479k0na6CveGbmg==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      }
+    ]
+  },
+  "nativeRelay": {
+    "source": {
+      "commit": "73d5e59ea0de1b4e2614029896eff6c9fe010804",
+      "dirty": false,
+      "sha256": "3f06dd50c7a0a18f073ae576c29f76e509aa69e9e327cc82992d6efb3a6009c5",
+      "files": 10366,
+      "bytes": 91941947
+    },
+    "comparedWithMain": "c9ab010d1dc2df4a8fb5ee99b268fb1a50e19047",
+    "matchingSourcePaths": [
+      ".cargo",
+      "Cargo.toml",
+      "Cargo.lock",
+      "crates",
+      "rust-toolchain",
+      "rust-toolchain.toml"
+    ],
+    "macosReleaseExecutableSha256": "90717c8785d58395af0241a523e416bc73e91cbd815ec3debccd847c5e3dee9f",
+    "localTenantStagingReceiptSha256": "4a68acb4732aa0fd62616213a9dc942581013aa0f7dc8548f8ca2b46757c756a",
+    "localTenantStagingPassingCases": 48
+  },
+  "host": {
+    "node": "v22.14.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000",
+    "macosProductVersion": "26.6.2",
+    "macosBuild": "25G83"
+  },
+  "workload": {
+    "livePeers": 64,
+    "connectionBatch": 8,
+    "updateSenders": 4,
+    "richLanguage": "standard structural V2",
+    "transport": "installed headless SDK over an isolated native loopback relay"
+  },
+  "observations": {
+    "baselineDocument": {
+      "bytes": 521,
+      "sha256": "7c191a18670a0d22f7b82dec2a2ea795934034990e1e0f18fe8fa62b1ab2b947"
+    },
+    "admission": {
+      "allRostersConvergedMs": 1472.420959,
+      "connectedPeers": 64,
+      "remotePeersPerOwner": 63
+    },
+    "baselinePresenceDeliveries": 252,
+    "reconnect": {
+      "writer": 63,
+      "survivors": 63,
+      "previousSessionSha256": "88ce554409924a39bbf1965ef97f1729cd11e3452c94f082a16185cf95545042",
+      "replacementSessionSha256": "fa5ec099c813334da12cd7d90216fa7426ccc61f929a211f9356c674a47f3324",
+      "replacementCaretOffset": "3",
+      "unchangedSurvivorSessions": true,
+      "departureMs": 43.80525000000034,
+      "connectMs": 76.48604200000045,
+      "durableMs": 1419.4415420000005,
+      "allPeerDocumentsMs": 2662.4177500000005,
+      "allPeerReplacementPresenceMs": 2662.373917,
+      "writerRosterMs": 76.41891699999996,
+      "receipt": {
+        "through": "22",
+        "prefixDigest": "sha256:5703284c1bb01e001aa984b5a1b66b0cf8b837e06c873d162347a6360278eb8a",
+        "sequence": "131"
+      },
+      "offline": {
+        "causalVersion": "{\"1\":\"52\",\"65\":\"22\"}",
+        "undoDepth": 1,
+        "redoDepth": 1,
+        "bytes": 529,
+        "sha256": "44caaf2504c6d2f4e214b319e53faaaf9b568962d2849b67aeb9b22617bccd13"
+      },
+      "redo": {
+        "causalVersion": "{\"1\":\"52\",\"65\":\"29\"}",
+        "undoDepth": 2,
+        "redoDepth": 0,
+        "bytes": 534,
+        "sha256": "0ddeda467dff7803cbe592796c74d61235fede57d187fdabe02c131f4d71a76e"
+      },
+      "undo": {
+        "causalVersion": "{\"1\":\"52\",\"65\":\"34\"}",
+        "undoDepth": 1,
+        "redoDepth": 1,
+        "bytes": 529,
+        "sha256": "44caaf2504c6d2f4e214b319e53faaaf9b568962d2849b67aeb9b22617bccd13"
+      },
+      "readersRetainedEmptyHistory": true
+    },
+    "cleanup": {
+      "departed": 63,
+      "receivers": 63,
+      "departureMs": 516.2407910000002,
+      "drainMs": 34.13008300000001,
+      "remotePeers": 0,
+      "remoteFrameBytes": 0
+    }
+  }
+}

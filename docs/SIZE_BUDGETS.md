@@ -686,6 +686,28 @@ recipients. Delivery p95 was 140.70 ms. The surviving observer released every
 remote presence entry. The document and Undo/Redo state stayed exact.
 [Presence at capacity measurement](qualification/2026-12-05-installed-presence-at-capacity.json)
 
+With `--reconnect`, the same fixture deliberately disconnects one writer
+while the other 63 stay connected. The writer makes two offline edits and
+undoes the second, then reconnects using the same authenticated identity.
+All surviving observers must keep their presence sessions and receive the
+returning writer's new presence session and caret. The relay must acknowledge
+the offline edit, and all 64 editors must converge on the exact document.
+The writer exercises its preexisting Redo and Undo after reconnect, with
+native document bytes checked at every peer.
+
+On the Apple M1 Pro, the Node 22 headless SDK from `9439d340` ran against the
+local macOS relay built at `73d5e59e`. The previous presence session cleared
+from all 63 observers in 43.8 ms. From the reconnect call, the authenticated
+connection returned in 76.5 ms, the edit received its durable relay receipt
+in 1.42 seconds, and all 63 peers observed the exact document and replacement
+presence within 2.67 seconds. All observers retained their sessions and
+their empty local Undo/Redo histories. This single loopback observation
+carries zero hosted qualification stage credit and sets no new budget.
+[Reconnect at presence capacity measurement](qualification/2026-12-05-installed-presence-capacity-reconnect.json)
+
+Add `--reconnect` to the command above to run the additional case. It records
+`target/installed-presence-capacity-reconnect.json` by default.
+
 ## Installed local input latency
 
 Build the independent installed consumer with
