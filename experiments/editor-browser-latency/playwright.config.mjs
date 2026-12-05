@@ -6,6 +6,11 @@ const origin=`http://127.0.0.1:${editorBrowserPort()}`;
 const workload=process.env.BREDITOR_INPUT_LATENCY_WORKLOAD??"paragraphs";
 if(!Object.hasOwn(workloads,workload))throw new Error(`Unknown input latency workload: ${workload}`);
 const candidate=process.env.BREDITOR_INPUT_LATENCY_CANDIDATE==="1";
+const outputNames={
+ paragraphs:"installed-input-latency",
+ tables:"installed-table-input-latency",
+ "table-boundary":"installed-table-boundary-input-latency",
+};
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},
  chromium:devices["Desktop Chrome"],
@@ -14,7 +19,7 @@ const desktop={
 };
 export default defineConfig({testDir:".",workers:1,retries:0,timeout:180_000,
  metadata:{workload,candidate},
- outputDir:workload==="tables"?"../../target/installed-table-input-latency-playwright":"../../target/installed-input-latency-playwright",
+ outputDir:`../../target/${outputNames[workload]}-playwright`,
  use:{baseURL:origin,trace:"retain-on-failure"},
  projects:(candidate?candidateInputEngines:workloads[workload].engines).map(name=>({name,use:desktop[name]})),
  webServer:{command:"node experiments/editor-browser/serve.mjs",cwd:"../..",url:`${origin}/`,reuseExistingServer:false,timeout:10_000},

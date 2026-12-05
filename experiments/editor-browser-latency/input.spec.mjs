@@ -2,7 +2,7 @@ import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
 import {verifyExactTableBudget} from "./table-budget.mjs";
-import {pasteText,workloads} from "./workloads.mjs";
+import {documentPropertyCount,pasteText,tableBoundaryDimensions,workloads} from "./workloads.mjs";
 
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 function percentiles(values){
@@ -66,7 +66,11 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    }};
    return {baseline,openMs};
   },{documentJson:JSON.stringify(content),...target});
-  if(workload==="tables")await expect(page.locator('#editor [data-rich-text^="probe-text-"]')).toHaveCount(dimensions.cells);
+  if(dimensions.cells!==undefined)await expect(page.locator('#editor [data-rich-text^="probe-text-"]')).toHaveCount(dimensions.cells);
+  if(workload==="table-boundary"){
+   expect(dimensions).toEqual(tableBoundaryDimensions);
+   expect(documentPropertyCount(JSON.parse(fixture.baseline).root)).toBe(tableBoundaryDimensions.propertyValues);
+  }
   const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
   const samples={typing:[],undoTyping:[],paste:[],undoPaste:[]};
   for(let index=0;index<=sampleCount;index++){
@@ -103,7 +107,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
   await test.step("The table admits exactly 10,000 property values",()=>verifyExactTableBudget(page,initial));
  }
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
-  ...(candidate||workload==="tables"?{engine:info.project.name}:{}),
+  ...(candidate||workload!=="paragraphs"?{engine:info.project.name}:{}),
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   pageReadyMs,pasteBytes:Buffer.byteLength(pasteText),wasmSha256,served:await Promise.all(observed),rows};
  const body=JSON.stringify(report);

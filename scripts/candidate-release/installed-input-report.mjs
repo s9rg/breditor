@@ -40,7 +40,10 @@ export function verifyInputMeasurements(records,{workload,engines,wasmSha256,ver
   for(const [index,size] of sizes.entries()){
    const row=record.rows[index];
    if(workload==="tables")assert.deepEqual([row.rows,row.columns,row.cells],[size,size,size*size]);
-   else{
+   else if(workload==="table-boundary"){
+    assert.deepEqual({rows:row.rows,columns:row.columns,cells:row.cells,propertyValues:row.propertyValues},size,
+     "Expected the exact table property boundary fixture");
+   }else{
     assert.equal(row.paragraphs,size);
     assert.ok(Number.isSafeInteger(row.topLevelBlocks)&&row.topLevelBlocks>=size);
    }

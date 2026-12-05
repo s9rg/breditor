@@ -2,6 +2,7 @@ const paragraphText="Mixed content still surrounds these measured edit paragraph
 const cellText="Table content 🙂";
 export const pasteText="Clipboard timing sample. ".repeat(40);
 export const candidateInputEngines=Object.freeze(["chromium","firefox","webkit"]);
+export const tableBoundaryDimensions=Object.freeze({rows:54,columns:45,cells:2430,propertyValues:10_000});
 
 function node(kind,block,children,properties={}){
  const entries=Object.entries({"breditor/block-id":block,...properties});
@@ -48,14 +49,14 @@ function propertyCount(properties){
  return Object.values(properties).reduce((count,value)=>count+valueCount(value),0);
 }
 
-function documentPropertyCount(node){
+export function documentPropertyCount(node){
  if(node.kind==="text")return node.formats.reduce((count,format)=>count+propertyCount(format.properties),0);
  return node.children.reduce((count,child)=>count+documentPropertyCount(child),propertyCount(node.properties));
 }
 
 export function tablePropertyBoundary(seed){
  const content=JSON.parse(seed);
- const target=table(content,54,45);
+ const target=table(content,tableBoundaryDimensions.rows,tableBoundaryDimensions.columns);
  const atLimit=JSON.stringify(content);
  const atLimitValues=documentPropertyCount(content.root);
  const extraBlock="table-budget-extra-paragraph";
@@ -71,4 +72,12 @@ export const workloads={
  // fixture exceeds the document property-value budget.
  tables:{format:"breditor/installed-table-input-latency",sizes:[8,16,32,49],samples:12,
   engines:["chrome","firefox","webkit"],prepare:table},
+ "table-boundary":{
+  format:"breditor/installed-table-boundary-input-latency",sizes:[tableBoundaryDimensions],samples:12,
+  engines:candidateInputEngines,
+  prepare(content,{rows,columns}){
+   const target=table(content,rows,columns);
+   return {...target,dimensions:{...target.dimensions,propertyValues:documentPropertyCount(content.root)}};
+  },
+ },
 };
