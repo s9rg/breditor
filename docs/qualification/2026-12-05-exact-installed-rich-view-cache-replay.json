@@ -1,0 +1,169 @@
+{
+  "format": "breditor/exact-installed-rich-view-cache-replay",
+  "formatVersion": 1,
+  "scope": [
+    "The local three-engine replay used the unchanged installed SDK bytes from the authenticated b52cc4bc hosted artifact.",
+    "The four local Firefox trials compared the exact installed f715175 and b52cc4bc SDKs in baseline, candidate, candidate, baseline order.",
+    "Each browser run verified all 17 resources against its SDK's authenticated inventory. Both SDKs served the same local Wasm and admitted the same canonical document bytes."
+  ],
+  "relatedEvidence": {
+    "baseline": "docs/qualification/2026-12-05-installed-document-envelope-input-latency.json",
+    "instrumentedDiagnostic": "docs/qualification/2026-12-05-firefox-rich-view-cache-diagnostic.json"
+  },
+  "installedSources": {
+    "baseline": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "runId": 47455053504,
+      "runAttempt": 1,
+      "artifactId": 15903978893,
+      "artifactDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+      "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+      "replayBundleSha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4",
+      "installedReceiptSha256": "ac8a0b3864fac941df512b1d1a5dbf47a4ddc50857207e8a17dbd71f2fb9056a",
+      "installedBundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+      "localRichArchiveSha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    "candidate": {
+      "commit": "b52cc4bcbf9ab68aa8f1493f14f26730eb8d179a",
+      "sourceSha256": "e8f9c3e7c5ae69c8dba71c104c853ce087fecbff89cecd827aeed5175817c931",
+      "runId": 47544103914,
+      "runAttempt": 1,
+      "artifactId": 15942404006,
+      "artifactDigest": "sha256:ced3d0f1d9fd04b5f6bf98aef7fbbe418d30c2debd34a15a98c313a03f330094",
+      "manifestSha256": "525e63e1ebb934c178c1ba6cd7f69a00df5854d192131af52fe9175cae3ef233",
+      "replayBundleSha256": "4a9709d779ec5d82c190c8f819b559d19c4dce9d4209f514a30f0eb362d2efee",
+      "installedReceiptSha256": "f227026ae176d531118251f224d3c8e706956f6e668843973926ca112148a218",
+      "installedBundleSha256": "462d1864ee574124ae99821e379bd443327e6635b7db48a2d4d267f37a9938d1",
+      "localRichArchiveSha256": "8bef27db57d58c234f56fa10e5a80ffa92d4623b0782ede353f81467390d09cb"
+    },
+    "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "verifiedResourcesPerBrowserRun": 17
+  },
+  "environment": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "osRelease": "25.6.0",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "playwrightVersion": "1.62.1",
+    "browserVersions": {"chromium": "151.0.7922.34", "firefox": "153.0", "webkit": "26.5"}
+  },
+  "method": {
+    "spec": "experiments/editor-browser-latency/input.spec.mjs",
+    "workload": "document-envelope",
+    "workers": 1,
+    "retries": 0,
+    "instrumented": false,
+    "warmupsPerAction": 1,
+    "timedSamplesPerAction": 3,
+    "timings": "Time from browser event to expected DOM mutation. The fixture verifies native edits and exact Undo outside that interval. The maximum is the highest of three samples.",
+    "input": "Trusted typing and keyboard Undo. The fixture dispatches ordinary text/plain paste and leaves the system clipboard untouched."
+  },
+  "fixture": {
+    "paragraphs": 2048,
+    "textBytesPerParagraph": 4096,
+    "aggregateTextBytes": 8388608,
+    "canonicalDocumentBytes": 8727792,
+    "canonicalDocumentSha256": "a47e79a8b11886b08bedbaf8f0017907cba25093811b986d2caf1285b87c04f4",
+    "typingReplacementBytes": 1,
+    "pasteReplacementBytes": 1000,
+    "endingUndoDepth": 0,
+    "endingRedoDepth": 1,
+    "exactUndoInAllRuns": true
+  },
+  "threeEngineReplay": {
+    "source": "candidate",
+    "startedAt": "2026-12-05T16:59:20.865Z",
+    "passedFirstAttempt": 3,
+    "verifiedReceiptSha256": "6df55b7111f82338188f43478311ba4eb3b963a7700364ba2b2cb73c6025d65c",
+    "reportSha256": "9867e3aa710746f4fc2528eb599a0d8baa381934eba376fafa0cd3122dad3d06",
+    "logSha256": "9435a387937210be03fe692cfe046eca89d7761c15fe1d8026118468e813ad9e",
+    "latencyMs": {
+      "chromium": {
+        "open": 127.6,
+        "typing": {"median": 50.6, "max": 53.2},
+        "undoTyping": {"median": 50.6, "max": 58.8},
+        "paste": {"median": 40.1, "max": 44.7},
+        "undoPaste": {"median": 49.4, "max": 56.9}
+      },
+      "firefox": {
+        "open": 444,
+        "typing": {"median": 238, "max": 273},
+        "undoTyping": {"median": 247, "max": 305},
+        "paste": {"median": 229, "max": 400},
+        "undoPaste": {"median": 240, "max": 245}
+      },
+      "webkit": {
+        "open": 121,
+        "typing": {"median": 53, "max": 55},
+        "undoTyping": {"median": 54, "max": 55},
+        "paste": {"median": 55, "max": 57},
+        "undoPaste": {"median": 55, "max": 56}
+      }
+    }
+  },
+  "firefoxContrast": {
+    "passedFirstAttempt": 4,
+    "verifiedReceiptSha256": "e52e1f883995e6aa7be5b40ab2014b5a456917c72682e0105394d7dd702d33ec",
+    "trials": [
+      {
+        "source": "baseline",
+        "startedAt": "2026-12-05T17:00:52.566Z",
+        "reportSha256": "85cfaf19b68406885a0528c2ff85532d9ad22f7fcdcf208f9333733204af669b",
+        "logSha256": "873e94cf5e49da12eaabad9ea62b72e0963b06f32cf18bbddc9d1d7d8222ef06",
+        "latencyMs": {
+          "open": 437,
+          "typing": {"median": 226, "max": 227},
+          "undoTyping": {"median": 250, "max": 252},
+          "paste": {"median": 237, "max": 238},
+          "undoPaste": {"median": 253, "max": 253}
+        }
+      },
+      {
+        "source": "candidate",
+        "startedAt": "2026-12-05T17:01:04.236Z",
+        "reportSha256": "9013834e9a3d1bbcc12fad12fbf330cc4211580a8fd265868466fec24513bcdc",
+        "logSha256": "38a09e1ac021bfe57d6055a8d41b72477d1d113f7c1fbc0ec19fecc487405563",
+        "latencyMs": {
+          "open": 434,
+          "typing": {"median": 224, "max": 226},
+          "undoTyping": {"median": 239, "max": 239},
+          "paste": {"median": 225, "max": 226},
+          "undoPaste": {"median": 237, "max": 246}
+        }
+      },
+      {
+        "source": "candidate",
+        "startedAt": "2026-12-05T17:01:15.427Z",
+        "reportSha256": "c91a3b82cf0e4cb1c5e01447d0b2315d914a3056f638bb1be636ae00f839c35f",
+        "logSha256": "7a9a0dbe0dcb1211424c190df097428e9dcf903ed307bd9c0b700527dc2c1636",
+        "latencyMs": {
+          "open": 431,
+          "typing": {"median": 226, "max": 228},
+          "undoTyping": {"median": 239, "max": 239},
+          "paste": {"median": 225, "max": 225},
+          "undoPaste": {"median": 239, "max": 240}
+        }
+      },
+      {
+        "source": "baseline",
+        "startedAt": "2026-12-05T17:01:26.436Z",
+        "reportSha256": "5ac676dfb764cb8431be636b54117ad30a012b4ab1678efc8e35b6ed301ad2d2",
+        "logSha256": "1d32b50fc8742441af3f03956bb6419a330500efaf59bf7bde580b5ea6b33a30",
+        "latencyMs": {
+          "open": 430,
+          "typing": {"median": 224, "max": 226},
+          "undoTyping": {"median": 251, "max": 252},
+          "paste": {"median": 236, "max": 238},
+          "undoPaste": {"median": 251, "max": 257}
+        }
+      }
+    ],
+    "pasteObservation": "Firefox paste maxed at 400 ms in the three-engine replay. The four comparison runs peaked at 238, 226, 225 and 238 ms in order, so the 400 ms observation did not recur."
+  },
+  "qualification": {
+    "localHostedStageCredit": 0,
+    "limits": "These local observations cover one host and fixture with three timed samples per action. The observed timings carry zero formal stage credit, no performance or size budget approval, and support no general speedup or regression claim."
+  }
+}
