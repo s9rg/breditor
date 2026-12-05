@@ -623,6 +623,34 @@ convergence, browser rendering and the image hash checks. Relay restart through
 document convergence took 0.19–0.48 seconds. These are observed times for one
 four-peer room and one encoded PNG.
 
+## Installed relay presence at 64 live peers
+
+The opt-in presence recorder exercises the documented
+[64 live presence peers per relay room](SUPPORTED_LIMITS.md#peers).
+It starts one disposable loopback relay and uses 64 separate authenticated
+writer identities with the installed headless SDK. The clients open in batches
+of eight. Each client must resolve the other 63 exact carets before four
+representative writers move their selections one at a time. The recorder
+checks every delivery against the new selection and the previous sequence of
+the same peer session.
+
+With the independent SDK receipt from `node scripts/check-editor-package.mjs`
+and a trusted local native relay executable, run this on Node 22.
+
+```sh
+node scripts/record-installed-presence-capacity.mjs \
+  --relay target/relay-native/release/breditor-collab-relay
+```
+
+The report defaults to `target/installed-presence-capacity.json` and records
+the relay executable, installed archives, shared Wasm and host identity. It
+separately measures writer registration, authenticated connection readiness,
+full roster convergence, local selection, recipient delivery and disconnect
+cleanup. The final observer stays connected and checks that remote presence
+frames have been cleared. The presence traffic leaves the native document and
+Undo/Redo depths intact. These timings describe the headless SDK on loopback
+with one fixed room and set no product or performance budget.
+
 ## Installed local input latency
 
 Build the independent installed consumer with
