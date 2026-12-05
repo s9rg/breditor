@@ -4,17 +4,14 @@ import {expect,test} from "@playwright/test";
 import {createHash} from "node:crypto";
 import {cpus,release,totalmem,version} from "node:os";
 import {performance} from "node:perf_hooks";
+import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,largeParagraphTypedPrefix,paste,selectLongSessionWorkload,sentence} from "./workload.mjs";
 
 const format="breditor/installed-long-session-memory";
 const minutes=Number(process.env.BREDITOR_LONG_SESSION_MINUTES??"30");
 const sampleEverySeconds=Number(process.env.BREDITOR_LONG_SESSION_SAMPLE_SECONDS??"60");
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
-// One cycle: type a sentence, paste a block, Undo the paste, then every fourth cycle Undo the
-// sentence too, so the document grows slowly and history keeps evicting at its capacity.
-const sentence="Long session typing keeps the editor busy. ";
-const paste="Pasted paragraph content for the long session memory run. ".repeat(16);
-const paragraphCount=64;
-const initialText="Surrounding content for the long session. ".repeat(4);
+const workload=selectLongSessionWorkload(process.env.BREDITOR_LONG_SESSION_WORKLOAD,process.env.BREDITOR_LONG_SESSION_PARAGRAPH_BYTES);
+const {paragraphCount,initialText,largeParagraph}=workload;
 
 test.setTimeout((minutes*60+600)*1000);
 
@@ -52,9 +49,10 @@ test("measure installed local editor memory during a long scripted session",asyn
  const cdp=await page.context().newCDPSession(page);
  await cdp.send("Performance.enable");
 
- const initialBytes=await page.evaluate(async({paragraphCount,initialText})=>{
+ const initialBytes=await page.evaluate(async({paragraphCount,initialText,selectedPrefixBytes})=>{
   const {sdk}=window,initial=JSON.parse(sdk.editor.view().documentJson);
   sdk.dispose();
+  if(selectedPrefixBytes)initial.root.children=[];
   const first=initial.root.children.length;
   initial.root.children.push(...Array.from({length:paragraphCount},(_,index)=>({kind:"element",type:"breditor/paragraph",entityId:null,
    properties:{"breditor/block-id":`long-session-${index}`},children:[{kind:"text",text:initialText,formats:[]}]})));
@@ -75,15 +73,35 @@ test("measure installed local editor memory during a long scripted session",asyn
     ||block.type!=="breditor/paragraph"||block.children.some(child=>child.kind!=="text"))return null;
    return block.children.map(child=>child.text).join("");
   };
-  window.longSession={editor,errors,paragraphText,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:cycle=>{
-   editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(`long-session-${cycle%paragraphCount}`,0)});
+  const observeLargeParagraph=async document=>{
+   const text=paragraphText(document,0);
+   if(text===null)return null;
+   const leaves=document.root.children[first].children;
+   const bytes=new TextEncoder().encode(text);
+   const digest=await crypto.subtle.digest("SHA-256",bytes);
+   const sha256=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
+   const singlePlainLeaf=leaves.length===1&&leaves[0].formats?.length===0;
+   return {paragraphBytes:bytes.byteLength,textLeafBytes:singlePlainLeaf?bytes.byteLength:null,sha256};
+  };
+  window.longSession={editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure:document=>documentStructure(document)===initialStructure,select:cycle=>{
+   editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(`long-session-${cycle%paragraphCount}`,0,selectedPrefixBytes)});
   }};
-  return initialDocumentJson.length;
- },{paragraphCount,initialText});
+  return selectedPrefixBytes?new TextEncoder().encode(initialDocumentJson).byteLength:initialDocumentJson.length;
+ },{paragraphCount,initialText,selectedPrefixBytes:largeParagraph?.selectedPrefixBytes});
 
  const undoKey=process.platform==="darwin"?"Meta+z":"Control+z";
  const counts={typedCharacters:0,pastes:0,undos:0,cycles:0};
  const samples=[],probedCycles=[];
+ const largeProbes=[];
+ const timing=largeParagraph?Object.fromEntries(foregroundOperations.map(name=>[name,{count:0,totalMs:0,maxMs:0}])):null;
+ const foreground=timing?async(name,action)=>{
+  const started=performance.now();
+  await action();
+  const elapsed=performance.now()-started,operation=timing[name];
+  operation.count++;
+  operation.totalMs+=elapsed;
+  operation.maxMs=Math.max(operation.maxMs,elapsed);
+ }:(_name,action)=>action();
 
  async function failBehavior(message,details){
   const diagnostic={counts,probedCycles,lastSample:samples.at(-1),...details};
@@ -109,6 +127,31 @@ test("measure installed local editor memory during a long scripted session",asyn
   },index);
  }
 
+ async function verifyLargeParagraph(expected,actual,operation){
+  const observation=expectedLargeParagraphObservation(expected);
+  if(actual?.sha256!==observation.sha256)await verifyText(expected,await readParagraph(0),operation,0);
+  if(actual?.paragraphBytes!==observation.paragraphBytes||actual.textLeafBytes!==observation.textLeafBytes||actual.sha256!==observation.sha256){
+   await failBehavior(`Long-session ${operation} did not observe the expected single plain text leaf`,{operation,expected:observation,actual});
+  }
+ }
+
+ async function probeText(expected,operation,paragraph,observations){
+  if(!largeParagraph)return verifyText(expected,await readParagraph(paragraph),operation,paragraph);
+  const actual=await page.evaluate(()=>{
+   const {editor,observeLargeParagraph}=window.longSession;
+   return observeLargeParagraph(JSON.parse(editor.view().documentJson));
+  });
+  await verifyLargeParagraph(expected,actual,operation);
+  observations[operation]=actual;
+ }
+
+ function expectedCycle(cycle,extraUndo){
+  if(largeParagraph)return largeParagraphCycle(workload,cycle);
+  const beforeTyping=sentence.repeat(extraUndo?0:Math.floor(cycle/paragraphCount))+initialText;
+  const typing=sentence+beforeTyping;
+  return {beforeTyping,typing,paste:sentence+paste+beforeTyping,pasteUndo:typing,typingUndo:beforeTyping};
+ }
+
  let started,wallStarted;
  async function sample(){
   await cdp.send("HeapProfiler.collectGarbage");
@@ -116,12 +159,12 @@ test("measure installed local editor memory during a long scripted session",asyn
   const dom=await cdp.send("Memory.getDOMCounters");
   const {metrics}=await cdp.send("Performance.getMetrics");
   const listeners=metrics.find(entry=>entry.name==="JSEventListeners")?.value??null;
-  const {structureMatches,mismatch,...view}=await page.evaluate(({cycles,paragraphCount,initialText,sentence})=>{
-   const {editor,errors,paragraphText,hasOriginalStructure}=window.longSession,memories=window.__longSessionWasmMemories;
+  const {structureMatches,mismatch,...view}=await page.evaluate(async({cycles,paragraphCount,initialText,sentence,large})=>{
+   const {editor,errors,paragraphText,observeLargeParagraph,hasOriginalStructure}=window.longSession,memories=window.__longSessionWasmMemories;
    const {documentJson,historyGrouping,historyCapacity,historyStepCount,undoDepth,redoDepth}=editor.view();
    const document=JSON.parse(documentJson),structureMatches=hasOriginalStructure(document);
    let mismatch=null;
-   for(let paragraph=0;paragraph<paragraphCount;paragraph++){
+   for(let paragraph=0;!large&&paragraph<paragraphCount;paragraph++){
     const visits=Math.max(0,Math.ceil((cycles-paragraph)/paragraphCount));
     const expected=sentence.repeat(paragraph%4===3?0:visits)+initialText;
     const actual=paragraphText(document,paragraph);
@@ -130,14 +173,16 @@ test("measure installed local editor memory during a long scripted session",asyn
      break;
     }
    }
-   return {documentBytes:documentJson.length,rootChildren:document.root.children.length,errors:errors.length,
+   return {documentBytes:large?new TextEncoder().encode(documentJson).byteLength:documentJson.length,rootChildren:document.root.children.length,errors:errors.length,
     historyGrouping,historyCapacity,historyStepCount,undoDepth,redoDepth,wasmMemories:memories.length,
-    wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0),structureMatches,mismatch};
-  },{cycles:counts.cycles,paragraphCount,initialText,sentence});
+    wasmMemoryBytes:memories.reduce((sum,memory)=>sum+memory.buffer.byteLength,0),structureMatches,mismatch,
+    ...(large?{largeParagraph:await observeLargeParagraph(document)}:{})};
+  },{cycles:counts.cycles,paragraphCount,initialText:largeParagraph?undefined:initialText,sentence,large:!!largeParagraph});
   if(!structureMatches)await failBehavior(`Long-session seeded document structure changed after ${counts.cycles} cycles`,{
    operation:"sampled document structure",rootChildren:view.rootChildren,initialRootChildren:samples[0]?.rootChildren,
   });
   if(mismatch)await verifyText(mismatch.expected,mismatch.actual,"sampled document",mismatch.paragraph);
+  if(largeParagraph)await verifyLargeParagraph(largeParagraphTextAfter(workload,counts.cycles),view.largeParagraph,"sampled document");
   const sampledAt=performance.now(),wallSampledAt=Date.now();
   started??=sampledAt;
   wallStarted??=wallSampledAt;
@@ -159,27 +204,32 @@ test("measure installed local editor memory during a long scripted session",asyn
   const probe=cycle===0||cycle===3||probeNextCycle;
   probeNextCycle=false;
   await page.evaluate(cycle=>window.longSession.select(cycle),cycle);
-  const before=probe?sentence.repeat(extraUndo?0:Math.floor(cycle/paragraphCount))+initialText:null;
-  if(probe)await verifyText(before,await readParagraph(paragraph),"before typing",paragraph);
-  await page.keyboard.type(sentence);
-  counts.typedCharacters+=sentence.length;
-  if(probe)await verifyText(sentence+before,await readParagraph(paragraph),"typing",paragraph);
-  await page.evaluate(text=>{
+  const typed=largeParagraph?largeParagraphTypedPrefix(cycle):sentence;
+  const expected=probe?expectedCycle(cycle,extraUndo):null;
+  const observations={};
+  if(expected)await probeText(expected.beforeTyping,"beforeTyping",paragraph,observations);
+  await foreground("typing",()=>largeParagraph?page.keyboard.insertText(typed):page.keyboard.type(typed));
+  counts.typedCharacters+=typed.length;
+  if(expected)await probeText(expected.typing,"typing",paragraph,observations);
+  await foreground("paste",()=>page.evaluate(text=>{
    const {editor}=window.longSession,clipboardData=new DataTransfer();
    clipboardData.setData("text/plain",text);
    if(editor.surface.dispatchEvent(new ClipboardEvent("paste",{bubbles:true,cancelable:true,clipboardData})))throw Error("Paste was not consumed");
-  },paste);
+  },paste));
   counts.pastes++;
-  if(probe)await verifyText(sentence+paste+before,await readParagraph(paragraph),"paste",paragraph);
-  await page.keyboard.press(undoKey);
+  if(expected)await probeText(expected.paste,"paste",paragraph,observations);
+  await foreground("pasteUndo",()=>page.keyboard.press(undoKey));
   counts.undos++;
-  if(probe)await verifyText(sentence+before,await readParagraph(paragraph),"paste Undo",paragraph);
+  if(expected)await probeText(expected.pasteUndo,"pasteUndo",paragraph,observations);
   if(extraUndo){
-   await page.keyboard.press(undoKey);
+   await foreground("typingUndo",()=>page.keyboard.press(undoKey));
    counts.undos++;
-   if(probe)await verifyText(before,await readParagraph(paragraph),"typing Undo",paragraph);
+   if(expected)await probeText(expected.typingUndo,"typingUndo",paragraph,observations);
   }
-  if(probe)probedCycles.push(cycle+1);
+  if(probe){
+   probedCycles.push(cycle+1);
+   if(largeParagraph)largeProbes.push({cycle:cycle+1,operations:observations});
+  }
   counts.cycles++;
   const now=performance.now();
   if(now>=nextSample&&now<deadline){
@@ -212,9 +262,12 @@ test("measure installed local editor memory during a long scripted session",asyn
  const report={format,formatVersion:1,browser:browser.version(),platform:process.platform,arch:process.arch,
   host:{cpu:cpus()[0]?.model??"unknown",logicalCpus:cpus().length,memoryBytes:totalmem(),osRelease:release(),osVersion:version()},
   workload:{minutes,sampleEverySeconds,history:"typing-v1, SDK default capacity",initialDocumentBytes:initialBytes,sentenceBytes:sentence.length,pasteBytes:paste.length,
-   cycle:"select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence"},
+   cycle:largeParagraph?"replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle":
+    "select the start of paragraph (cycle mod 64), type sentence, paste block, Undo paste; every fourth cycle also Undo the sentence",
+   ...(largeParagraph?{profile:workload.name,largeParagraph}:{})},
   wasmSha256,served:await Promise.all(observed),counts,samples,afterClose,
-  verifiedBehavior:{probedCycles,documentSamples:samples.length}};
+  verifiedBehavior:{probedCycles,documentSamples:samples.length,...(largeParagraph?{largeParagraphProbes:largeProbes}:{})},
+  ...(timing?{foregroundOperations:timing}:{})};
  const body=JSON.stringify(report);
  await info.attach(format,{contentType:"application/json",body});
  console.log(body);
