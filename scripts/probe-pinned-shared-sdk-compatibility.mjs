@@ -23,7 +23,8 @@ function fixture(name,expected){
  const directory=new URL(fixtureRoot+name+"/",import.meta.url);
  const raw=readFileSync(new URL("journal.json",directory),"utf8");
  assert.equal(sha(raw),expected);
- return {raw,configuration:JSON.parse(readFileSync(new URL("profile.json",directory))),sha256:expected};
+ const configuration=readFileSync(new URL("profile.json",directory));
+ return {raw,configuration:JSON.parse(configuration),configurationSha256:sha(configuration),sha256:expected};
 }
 function unzip(path,entry){return execFileSync("unzip",["-p",path,entry],tools);}
 
@@ -72,9 +73,74 @@ function block(owner,id){
 }
 function blockText(owner,id){return block(owner,id).children.map(run=>run.text).join("");}
 
-async function probe(older,current){
+function bindVisibleDocument(document,{schema,schemaFingerprint},room){
+ const visible=JSON.parse(document);
+ visible.schema=schema;
+ visible.schemaFingerprint=schemaFingerprint;
+ visible.root.properties["breditor/document-id"]=room;
+ return visible;
+}
+
+function profileReseed({older,current,olderV3,currentV4,oldWriter,wrap,step,reopens}){
+ const source={document:oldWriter.documentJson(),journal:oldWriter.checkpointJson(),view:oldWriter.view()};
+ assert.ok(source.view.undoDepth>0&&source.view.redoDepth>0,"The legacy checkpoint must retain both history branches");
+ const descriptorV3=JSON.parse(olderV3.descriptor_json());
+ const descriptorV4=JSON.parse(currentV4.descriptor_json());
+ assert.deepEqual([descriptorV3.modelVersion,descriptorV3.journalVersion,descriptorV4.modelVersion,descriptorV4.journalVersion],[13,14,14,15]);
+ assert.notEqual(descriptorV3.schemaFingerprint,descriptorV4.schemaFingerprint);
+ const seed=(build,profile,document,writer)=>wrap(build,profile.create(JSON.stringify(document),writer));
+ const exactSeed=(build,profile,expected,room,writer,version)=>{
+  const owner=seed(build,profile,expected,writer),journal=owner.checkpointJson();
+  assert.deepEqual(JSON.parse(owner.documentJson()),expected,"The destination changed visible content or layout");
+  const record=JSON.parse(journal);
+  assert.deepEqual([record.document,record.writer,record.version,record.entries],[room,writer,version,[]]);
+  assert.deepEqual([owner.view().undoDepth,owner.view().redoDepth],[0,0]);
+  reopens(build,profile,room,journal);
+  return {owner,evidence:{room,writer,journalVersion:version,documentSha256:sha(owner.documentJson()),journalSha256:sha(journal)}};
+ };
+ const schemaRefusal="contract violation: rich replica schema admission";
+ const v4Room="compatibility-reseed-v4",v4Writer="303";
+ const wrongBinding=bindVisibleDocument(source.document,descriptorV3,v4Room);
+ assert.throws(()=>seed(current,currentV4,wrongBinding,v4Writer),error=>String(error)===schemaRefusal);
+ const compatibleV4=bindVisibleDocument(source.document,descriptorV4,v4Room);
+ const {owner:v4,evidence:forward}=exactSeed(current,currentV4,compatibleV4,v4Room,v4Writer,15);
+
+ const v3Room="compatibility-reseed-v3",v3Writer="404";
+ const compatibleV3=bindVisibleDocument(v4.documentJson(),descriptorV3,v3Room);
+ assert.deepEqual(compatibleV3,bindVisibleDocument(source.document,descriptorV3,v3Room));
+ const compatibleBeforeEdit=v4.documentJson();
+ step(v4,editor=>editor.insertPageBreak("compatibility-reseed-break",null));
+ const pageBreak=block(v4,"compatibility-reseed-break");
+ assert.equal(pageBreak.type,"breditor/page-break");
+ const withBreak=v4.documentJson(),withBreakJournal=v4.checkpointJson();
+ reopens(current,currentV4,v4Room,withBreakJournal);
+ const incompatibleV3=bindVisibleDocument(withBreak,descriptorV3,v3Room);
+ assert.throws(()=>seed(older,olderV3,incompatibleV3,v3Writer),error=>String(error)===schemaRefusal);
+ assert.equal(v4.documentJson(),withBreak);
+ assert.equal(v4.checkpointJson(),withBreakJournal);
+ assert.equal(oldWriter.documentJson(),source.document);
+ assert.equal(oldWriter.checkpointJson(),source.journal);
+ assert.deepEqual(oldWriter.view(),source.view);
+ reopens(older,olderV3,JSON.parse(source.journal).document,source.journal);
+ // Retry the same destination with supported visible content after the refusal.
+ const {evidence:reverse}=exactSeed(older,olderV3,compatibleV3,v3Room,v3Writer,14);
+ step(v4,editor=>editor.undo());
+ assert.equal(v4.documentJson(),compatibleBeforeEdit);
+ assert.deepEqual([v4.view().undoDepth,v4.view().redoDepth],[0,1]);
+ step(v4,editor=>editor.redo());
+ assert.equal(v4.documentJson(),withBreak);
+ assert.deepEqual([v4.view().undoDepth,v4.view().redoDepth],[1,0]);
+ const redoneJournal=v4.checkpointJson();
+ reopens(current,currentV4,v4Room,redoneJournal);
+ return {sourceJournalSha256:sha(source.journal),sourceUndoDepth:source.view.undoDepth,sourceRedoDepth:source.view.redoDepth,
+  forward,reverse,wrongProfileRefusal:schemaRefusal,pageBreakRefusal:schemaRefusal,
+  currentPageBreakJournalSha256:sha(withBreakJournal),currentRedoneJournalSha256:sha(redoneJournal),
+  originalJournalPreserved:true,retrySameDestination:true,exactCurrentUndoRedo:true};
+}
+
+async function probe(older,current,mode){
  const v3=fixture("shared-v3-first-sdk","523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b");
- const v4=fixture("shared-unwrap-pre-marker","2eafea7787e111f3a640e9d656f6b5bde35dcfdbaa4d990321dfc23f40f9b4c0");
+ if(mode==="--profile-reseed")assert.equal(v3.configurationSha256,"dad795ea57dfb0fbc674696a0c4011b2483aa3c05c5d54fe980557a963e1e945");
  const {room,clock,checkpoint}=JSON.parse(v3.raw);
  const holders=[];
  const own=handle=>{holders.push(()=>handle.free());return handle;};
@@ -84,7 +150,6 @@ async function probe(older,current){
   return owner;
  };
  const olderV3=own(older.sdk.compileStandardLayoutSharedProfileV3(older.wasm,v3.configuration));
- const currentV3=own(current.sdk.compileStandardLayoutSharedProfileV3(current.wasm,v3.configuration));
  const actualNow=Date.now;
  let now=clock;
  const step=(owner,command)=>{now+=2000;assert.equal(command(owner),true);};
@@ -100,13 +165,23 @@ async function probe(older,current){
  };
  try{
   Date.now=()=>now;
+  const oldWriter=restore(older,olderV3,room,checkpoint);
+  assert.equal(oldWriter.checkpointJson(),checkpoint);
+  if(mode==="--profile-reseed"){
+   const currentV4=own(current.sdk.compileStandardRichSharedProfileV4(current.wasm,{...v3.configuration,formatVersion:4}));
+   return {format:"breditor/pinned-shared-profile-reseed",formatVersion:1,
+    scope:"Explicit host re-seeding of compatible visible content into new V3 and V4 rooms with fresh history. The installed V3 reader refuses V4-only content at schema admission.",
+    artifacts:{older:older.evidence,current:current.evidence},
+    fixture:{journalSha256:v3.sha256,configurationSha256:v3.configurationSha256},
+    ...profileReseed({older,current,olderV3,currentV4,oldWriter,wrap,step,reopens})};
+  }
+  const v4=fixture("shared-unwrap-pre-marker","2eafea7787e111f3a640e9d656f6b5bde35dcfdbaa4d990321dfc23f40f9b4c0");
+  const currentV3=own(current.sdk.compileStandardLayoutSharedProfileV3(current.wasm,v3.configuration));
   const descriptor=JSON.parse(olderV3.descriptor_json());
   assert.equal(JSON.parse(currentV3.descriptor_json()).schemaFingerprint,descriptor.schemaFingerprint);
   assert.deepEqual([descriptor.abiVersion,descriptor.modelVersion,descriptor.journalVersion],[1,13,14]);
 
-  const oldWriter=restore(older,olderV3,room,checkpoint);
   const newReader=restore(current,currentV3,room,checkpoint);
-  assert.equal(oldWriter.checkpointJson(),checkpoint);
   assert.equal(newReader.checkpointJson(),checkpoint);
   insert(newReader,"summary",6,"?");
   const recent=newReader.checkpointJson();
@@ -167,12 +242,14 @@ async function probe(older,current){
  }
 }
 
-assert.equal(process.argv.length,4,"Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip>");
-const inputs=process.argv.slice(2).map(path=>resolve(path));
+const [olderPath,currentPath,mode,...extra]=process.argv.slice(2);
+assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed")&&extra.length===0,
+ "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip> [--profile-reseed]");
+const inputs=[olderPath,currentPath].map(path=>resolve(path));
 for(const [index,path] of inputs.entries())assert.equal(sha(readFileSync(path)),archives[index].zipSha256,`Expected exact hosted run ${archives[index].runId} artifact`);
 const directory=mkdtempSync(join(tmpdir(),"breditor-pinned-shared-sdk-"));
 try{
  const older=await install(inputs[0],archives[0],join(directory,"older"));
  const current=await install(inputs[1],archives[1],join(directory,"current"));
- console.log(JSON.stringify(await probe(older,current),null,2));
+ console.log(JSON.stringify(await probe(older,current,mode),null,2));
 }finally{rmSync(directory,{recursive:true,force:true});}
