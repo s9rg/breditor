@@ -1,0 +1,830 @@
+{
+  "format": "breditor/hosted-installed-accessibility-evidence",
+  "formatVersion": 1,
+  "gate": "accessibility-input-mobile",
+  "approvedScopeDate": "2026-11-27",
+  "scope": "Exact candidate evidence for the approved automated workset. Chromium, Firefox and Playwright WebKit run the installed fixture. Testing by outside people with screen readers, physical IMEs or mobile devices is outside the approved V1 scope. Final integrated release-candidate qualification remains open.",
+  "source": {
+    "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+    "dirty": false,
+    "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+    "files": 10359,
+    "bytes": 91826156
+  },
+  "hostedMatrix": {
+    "runId": "47551160828",
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47551160828",
+    "runAttempt": 1,
+    "artifactId": "15948256184",
+    "artifactName": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-editor-browser-matrix-1",
+    "artifactSha256": "1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
+    "resultManifestSha256": "16d9adb924da80ad131af0fc4d160a66b82df31a797bd2dbe6406eb073e3c872",
+    "browserReportSha256": "744e2648c2412e3226e0bf3b688fdd1ca0a1b32f4b0ffd0c415259544cf1af4f",
+    "installedReceiptSha256": "38590989d1331df365fee61a20f7b3c4ef5ea8f56afc451a37c16fb2dcdd9fd9",
+    "installedArchives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "runner": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "playwright": "1.62.1",
+    "observedBrowserVersions": {
+      "chromium": "151.0.7922.34",
+      "firefox": "153.0",
+      "webkit": "26.5"
+    },
+    "finishedAt": "2026-12-05T18:52:32.805Z",
+    "batches": 23,
+    "passed": 1014
+  },
+  "selectedHostedCases": {
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "discovered": 243,
+    "passed": 243,
+    "failed": 0,
+    "skipped": 0,
+    "retried": 0,
+    "passedPerEngine": 81,
+    "approvedCriteriaPassed": 216,
+    "supplementalPassed": 27,
+    "criteria": {
+      "keyboardNavigation": {
+        "scope": "Flat and configured toolbars, task labels and completion, the Arabic shared menu bar, and shortcut help in ordinary and shadow-root hosts. The open Arabic case also checks ARIA snapshots, axe without unresolved results, focus return and unchanged document and history for Edit and shortcut help.",
+        "casesPerEngine": 10,
+        "files": [
+          {
+            "path": "experiments/editor-browser/accessibility.spec.mjs",
+            "gitBlob": "7697bc972f55a54ea7122323b078d2a2bf1c812c",
+            "cases": [
+              {
+                "title": "installed Arabic shared structural SDK toolbar uses one Tab stop and directional keyboard navigation",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-441369c875ecace800a8",
+                  "firefox": "a334d9d3eb462d454b6a-0b2ee5e118634e678bea",
+                  "webkit": "a334d9d3eb462d454b6a-e2c62658bfde0e931e74"
+                }
+              },
+              {
+                "title": "installed default toolbar keeps native inline field editing and keyboard submission",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-ac56ac153ea3c004a46c",
+                  "firefox": "a334d9d3eb462d454b6a-8dcd7e231eca1dab4223",
+                  "webkit": "a334d9d3eb462d454b6a-8fff8365a6678ccb88a3"
+                }
+              },
+              {
+                "title": "installed local vanilla SDK toolbar uses one Tab stop and directional keyboard navigation",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-ff33d06e3af3c68d47e0",
+                  "firefox": "a334d9d3eb462d454b6a-f908c2f0a235474b98f6",
+                  "webkit": "a334d9d3eb462d454b6a-808b997f04979e7ffbbb"
+                }
+              },
+              {
+                "title": "installed shared React SDK toolbar uses one Tab stop and directional keyboard navigation",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-fb1c0f99a342a4dbc32c",
+                  "firefox": "a334d9d3eb462d454b6a-201892a969bd174383d4",
+                  "webkit": "a334d9d3eb462d454b6a-cfe8e4dab819b2742c15"
+                }
+              }
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "gitBlob": "4be76d9932125366de757763494e728473808b62",
+            "cases": [
+              {
+                "title": "installed Arabic shared editor shell keeps RTL keyboard navigation and restores editing focus",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-0661a7403e31c66c0b1a",
+                  "firefox": "b934ed7b422c0d7c2296-fb654b42018ae204a11a",
+                  "webkit": "b934ed7b422c0d7c2296-f66a9a65c3fdb85a331f"
+                }
+              },
+              {
+                "title": "installed local task labels and completion are usable from the keyboard",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-be21d05976e3268a7076",
+                  "firefox": "b934ed7b422c0d7c2296-f6ee39eb510aed53d182",
+                  "webkit": "b934ed7b422c0d7c2296-10588aab8714d278a33b"
+                }
+              },
+              {
+                "title": "installed shared task labels and completion are usable from the keyboard",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-bd15882fcb6b50a5fd20",
+                  "firefox": "b934ed7b422c0d7c2296-e4b0b94f2e3a6aa70b68",
+                  "webkit": "b934ed7b422c0d7c2296-024e88aa5c2481003aab"
+                }
+              },
+              {
+                "title": "installed shortcut help returns editing focus when its host opener becomes unavailable",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-fbc5725561a12a77dad7",
+                  "firefox": "b934ed7b422c0d7c2296-ffbcdaabfe438fe77f77",
+                  "webkit": "b934ed7b422c0d7c2296-0d0004ad7be26e53753d"
+                }
+              },
+              {
+                "title": "installed shortcut help cycles both Tab directions inside a shadow root",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-81045e96c6ee3aa677cc",
+                  "firefox": "b934ed7b422c0d7c2296-fc1678f3a2b80b527c56",
+                  "webkit": "b934ed7b422c0d7c2296-7a0e344c437b95c32077"
+                }
+              }
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/layout-shared-rtl-toolbar.spec.mjs",
+            "gitBlob": "a471a2fdb509979e7e67673a9a17b52b051571d6",
+            "cases": [
+              {
+                "title": "configured shared RTL toolbar preserves host and editor keyboard focus",
+                "ids": {
+                  "chromium": "db5c377f11ab70a92840-9d49930d4059ec8ab271",
+                  "firefox": "db5c377f11ab70a92840-4125613ce6c4a092d250",
+                  "webkit": "db5c377f11ab70a92840-be7714514b5c876c0619"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "accessibilityTreeAndAria": {
+        "scope": "Scoped WCAG A/AA axe rules and named editor and toolbar semantics on 15 default fixtures, plus Arabic peer-roster live updates. The default axe tests permit unresolved color-contrast checks for separate review.",
+        "casesPerEngine": 31,
+        "files": [
+          {
+            "path": "experiments/editor-browser/accessibility.spec.mjs",
+            "gitBlob": "7697bc972f55a54ea7122323b078d2a2bf1c812c",
+            "cases": [
+              {
+                "title": "installed code exit editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-950e7968195eb8d52896",
+                  "firefox": "a334d9d3eb462d454b6a-b314acbb71ab3a03b8c2",
+                  "webkit": "a334d9d3eb462d454b6a-5159d65702848e641096"
+                }
+              },
+              {
+                "title": "installed code exit editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-5b5981d937b40b4820d0",
+                  "firefox": "a334d9d3eb462d454b6a-1656ac2258005f3638f8",
+                  "webkit": "a334d9d3eb462d454b6a-0c945cb9e330d37991f6"
+                }
+              },
+              {
+                "title": "installed crash recovery editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-c5a86c55f08cb4092aaa",
+                  "firefox": "a334d9d3eb462d454b6a-7dd8727fa11769b75a10",
+                  "webkit": "a334d9d3eb462d454b6a-70315e45604cf399f020"
+                }
+              },
+              {
+                "title": "installed crash recovery editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-46f1a7b4207f77638cb3",
+                  "firefox": "a334d9d3eb462d454b6a-1cc87ec667ca2c9fd63e",
+                  "webkit": "a334d9d3eb462d454b6a-5a94fa9edabd86f5cb83"
+                }
+              },
+              {
+                "title": "installed durable shared React editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-d09ee7f5d95adca5936a",
+                  "firefox": "a334d9d3eb462d454b6a-d8074615bc70e5255bb0",
+                  "webkit": "a334d9d3eb462d454b6a-106a76213c318f59aabc"
+                }
+              },
+              {
+                "title": "installed durable shared React editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-d511e08eb8ebebd1ab24",
+                  "firefox": "a334d9d3eb462d454b6a-012d5d9c820b2710cd7b",
+                  "webkit": "a334d9d3eb462d454b6a-3f66084069f97cf3571a"
+                }
+              },
+              {
+                "title": "installed durable shared vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-42ac9efaec0a994f7a77",
+                  "firefox": "a334d9d3eb462d454b6a-cb583ad373708b7cd409",
+                  "webkit": "a334d9d3eb462d454b6a-c8cdc92ba814275360c8"
+                }
+              },
+              {
+                "title": "installed durable shared vanilla editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-4b344ea18411d467e264",
+                  "firefox": "a334d9d3eb462d454b6a-fe4f2996fe9b59e059d2",
+                  "webkit": "a334d9d3eb462d454b6a-69afbb338dbd44c95c3b"
+                }
+              },
+              {
+                "title": "installed general ranges without toolbar controls editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-6423d31243b7e973e2d7",
+                  "firefox": "a334d9d3eb462d454b6a-9c01ae81344227a64542",
+                  "webkit": "a334d9d3eb462d454b6a-824be6cdfad7b1bb7907"
+                }
+              },
+              {
+                "title": "installed general ranges without toolbar controls editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-904582d150f86071fc97",
+                  "firefox": "a334d9d3eb462d454b6a-36b469834f76f476bbaa",
+                  "webkit": "a334d9d3eb462d454b6a-dfb5750430fc35955d2f"
+                }
+              },
+              {
+                "title": "installed local React editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-62a407547b993ab73a2a",
+                  "firefox": "a334d9d3eb462d454b6a-a4145809418774359811",
+                  "webkit": "a334d9d3eb462d454b6a-8336610fd4ac3afd657c"
+                }
+              },
+              {
+                "title": "installed local React editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-1d371e7005939219cea7",
+                  "firefox": "a334d9d3eb462d454b6a-648bb7bab83f46b19932",
+                  "webkit": "a334d9d3eb462d454b6a-7c75a480e476cadd6efa"
+                }
+              },
+              {
+                "title": "installed local layout React editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-4f4ee32ac5bbbf4766be",
+                  "firefox": "a334d9d3eb462d454b6a-2bb7d312e6497fed6482",
+                  "webkit": "a334d9d3eb462d454b6a-34275c029725224bad58"
+                }
+              },
+              {
+                "title": "installed local layout React editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-d4784bbe0c18b1e7beab",
+                  "firefox": "a334d9d3eb462d454b6a-811289e02e09f0146038",
+                  "webkit": "a334d9d3eb462d454b6a-31e0a0b14ca6322763b5"
+                }
+              },
+              {
+                "title": "installed local layout editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-f06c9424af97500fb169",
+                  "firefox": "a334d9d3eb462d454b6a-1ecf89b97745018da7cd",
+                  "webkit": "a334d9d3eb462d454b6a-ace91e8181f6a8c14c54"
+                }
+              },
+              {
+                "title": "installed local layout editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-f34650b89412c3c699d8",
+                  "firefox": "a334d9d3eb462d454b6a-6e719dcc6556974af4a8",
+                  "webkit": "a334d9d3eb462d454b6a-0d65fa68826ea0872ec5"
+                }
+              },
+              {
+                "title": "installed local structural React editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-82f6da021a1dcc253eed",
+                  "firefox": "a334d9d3eb462d454b6a-d24228886ebd66ad07ee",
+                  "webkit": "a334d9d3eb462d454b6a-74c627a80dbfee52d799"
+                }
+              },
+              {
+                "title": "installed local structural React editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-eea0a47f8cd1dccfcf8e",
+                  "firefox": "a334d9d3eb462d454b6a-e3f857784261d8da7cc4",
+                  "webkit": "a334d9d3eb462d454b6a-327e3e1ea1b2851216df"
+                }
+              },
+              {
+                "title": "installed local structural editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-bc237a8a53aa0bdac637",
+                  "firefox": "a334d9d3eb462d454b6a-69e2627f7b4bbb156085",
+                  "webkit": "a334d9d3eb462d454b6a-7aad171a76195e38a7c2"
+                }
+              },
+              {
+                "title": "installed local structural editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-7db1b7b38d0ad41a194d",
+                  "firefox": "a334d9d3eb462d454b6a-b4a4624eee77284a4544",
+                  "webkit": "a334d9d3eb462d454b6a-26bb5855062eebf08544"
+                }
+              },
+              {
+                "title": "installed local vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-3710dd846e56bec0645d",
+                  "firefox": "a334d9d3eb462d454b6a-780c6fdca84e9ec57590",
+                  "webkit": "a334d9d3eb462d454b6a-ebffa27cf6aceb8fe0df"
+                }
+              },
+              {
+                "title": "installed local vanilla editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-5501701d0851ee0bc95a",
+                  "firefox": "a334d9d3eb462d454b6a-ae80027f3bedff472eec",
+                  "webkit": "a334d9d3eb462d454b6a-966451eb5e19cd84e91c"
+                }
+              },
+              {
+                "title": "installed selection formatting editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-652b3a29009e6bd6ac57",
+                  "firefox": "a334d9d3eb462d454b6a-7d1972aa673e1c8ec968",
+                  "webkit": "a334d9d3eb462d454b6a-2a69890116f5e6343d06"
+                }
+              },
+              {
+                "title": "installed selection formatting editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-884f877f5ceabfe9a048",
+                  "firefox": "a334d9d3eb462d454b6a-7936fcdc1260391c7a7b",
+                  "webkit": "a334d9d3eb462d454b6a-e3a63c129fbdad82c768"
+                }
+              },
+              {
+                "title": "installed shared structural React editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-efabcd2c4dae13884e42",
+                  "firefox": "a334d9d3eb462d454b6a-3a8b0f31ea6ad2a189c5",
+                  "webkit": "a334d9d3eb462d454b6a-4cc5753496f8e1d5b19f"
+                }
+              },
+              {
+                "title": "installed shared structural React editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-8093b8805ba31ea9088c",
+                  "firefox": "a334d9d3eb462d454b6a-047b028952621745142c",
+                  "webkit": "a334d9d3eb462d454b6a-8826f948c5fdcbbbfdce"
+                }
+              },
+              {
+                "title": "installed shared structural editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-2e97d51219d0a5718cd5",
+                  "firefox": "a334d9d3eb462d454b6a-c28d52ad8fdae16304d4",
+                  "webkit": "a334d9d3eb462d454b6a-246952d1ffc6485f5b71"
+                }
+              },
+              {
+                "title": "installed shared structural editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-7f28f292db4de52becd0",
+                  "firefox": "a334d9d3eb462d454b6a-ed11f00b318dcdaf785a",
+                  "webkit": "a334d9d3eb462d454b6a-d4728b6d5a4ff27813ba"
+                }
+              },
+              {
+                "title": "installed shared vanilla editor surfaces expose a named multiline textbox and named, populated toolbars",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-b3c8ef8d52fb29237959",
+                  "firefox": "a334d9d3eb462d454b6a-3bb659d67ca4ac12371c",
+                  "webkit": "a334d9d3eb462d454b6a-f9234a6521813f6e76df"
+                }
+              },
+              {
+                "title": "installed shared vanilla editor surfaces pass axe WCAG 2.x A/AA",
+                "ids": {
+                  "chromium": "a334d9d3eb462d454b6a-ca255a4debf4d2ed38e8",
+                  "firefox": "a334d9d3eb462d454b6a-d83f3ef5f9705eb25a82",
+                  "webkit": "a334d9d3eb462d454b6a-1e6d32e6876c9123f456"
+                }
+              }
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "gitBlob": "4be76d9932125366de757763494e728473808b62",
+            "cases": [
+              {
+                "title": "the Arabic roster exposes peers without moving native editor focus or selection",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-d3aa475a92643a050e15",
+                  "firefox": "b934ed7b422c0d7c2296-60fc52ef0f80e5263036",
+                  "webkit": "b934ed7b422c0d7c2296-efe591cf4013fd4abd8d"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "compositionEvents": {
+        "scope": "Synthetic local and shared composition sequences cover Japanese, Chinese and Korean text, event ordering, cancellation, selection replacement, Undo grouping and peer delivery.",
+        "casesPerEngine": 16,
+        "files": [
+          {
+            "path": "experiments/editor-browser/ime-composition.spec.mjs",
+            "gitBlob": "4135082af0e9b2abbc4494234ed2e1930fd1ebc6",
+            "cases": [
+              {
+                "title": "Chinese pinyin candidate selection commits once as one Undo step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-27b6340434455c20b73f",
+                  "firefox": "2d14cde6d98b35b60013-a539054f23889b924d2f",
+                  "webkit": "2d14cde6d98b35b60013-eb41a7e3ea41e212752f"
+                }
+              },
+              {
+                "title": "Escape restores selected text after a WebKit empty terminal",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-840fdb612f8a6473920e",
+                  "firefox": "2d14cde6d98b35b60013-882ba99e7536940b73a6",
+                  "webkit": "2d14cde6d98b35b60013-dee3c09acfdbe51093d1"
+                }
+              },
+              {
+                "title": "Japanese kana to kanji conversion commits once as one Undo step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-a399104133213d13f249",
+                  "firefox": "2d14cde6d98b35b60013-af2ec4e2026294af4466",
+                  "webkit": "2d14cde6d98b35b60013-866e137a68d37dbdf6ea"
+                }
+              },
+              {
+                "title": "Korean Hangul syllable assembly commits once as one Undo step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-74020475313ba422100c",
+                  "firefox": "2d14cde6d98b35b60013-c450f3d694f1223f964b",
+                  "webkit": "2d14cde6d98b35b60013-a63bdd59a8316c1cd000"
+                }
+              },
+              {
+                "title": "a WebKit Escape cancellation restores selected text without publishing a deletion",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-088232d7c781398cf796",
+                  "firefox": "2d14cde6d98b35b60013-57839876f721c0f7caff",
+                  "webkit": "2d14cde6d98b35b60013-8f4a620e9557885db765"
+                }
+              },
+              {
+                "title": "a WebKit empty deletion without Escape still commits",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-6e93b0c5e93a656295e2",
+                  "firefox": "2d14cde6d98b35b60013-21c8172d2727a38825a0",
+                  "webkit": "2d14cde6d98b35b60013-44398231c77741b5f78d"
+                }
+              },
+              {
+                "title": "a WebKit empty terminal keeps a nonempty DOM replacement after Escape",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-e110b1892aa641b932f8",
+                  "firefox": "2d14cde6d98b35b60013-0ee198ce98226a9079d1",
+                  "webkit": "2d14cde6d98b35b60013-2b387ec1f189783c0450"
+                }
+              },
+              {
+                "title": "a cancelled composition leaves the document and history unchanged",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-86f2f7d82fea277bb8e6",
+                  "firefox": "2d14cde6d98b35b60013-db2624f458dc49a584f8",
+                  "webkit": "2d14cde6d98b35b60013-8b2e15e7e9be148e13af"
+                }
+              },
+              {
+                "title": "a cancelled composition publishes nothing",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-87f65ba27e16f6315f4a",
+                  "firefox": "2d14cde6d98b35b60013-47f4faaa668bfbc6f6c3",
+                  "webkit": "2d14cde6d98b35b60013-cc6dcaae5e2abdb72050"
+                }
+              },
+              {
+                "title": "a committed composition reaches the peer once",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-cf9dc20d18f131d08f8f",
+                  "firefox": "2d14cde6d98b35b60013-ca30e192066cb51006f8",
+                  "webkit": "2d14cde6d98b35b60013-ecb2ef125d696fd0cdec"
+                }
+              },
+              {
+                "title": "a composition over a selection replaces it in one step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-040d06ec6259e9f62c8b",
+                  "firefox": "2d14cde6d98b35b60013-439fa862eb549c60b676",
+                  "webkit": "2d14cde6d98b35b60013-5671b232331e6d56ea04"
+                }
+              },
+              {
+                "title": "a firefox-ordered commit (Japanese) commits once as one Undo step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-da3805412cba6376876c",
+                  "firefox": "2d14cde6d98b35b60013-9eceb07bcf47416e5bf0",
+                  "webkit": "2d14cde6d98b35b60013-5482d0ebc8d181f3256e"
+                }
+              },
+              {
+                "title": "a peer edit that arrives during a composition survives on both replicas",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-6a89c6152e41f16d3b29",
+                  "firefox": "2d14cde6d98b35b60013-4a51145b7a003c3d7f60",
+                  "webkit": "2d14cde6d98b35b60013-5d5db615d796f1d9bb9c"
+                }
+              },
+              {
+                "title": "a stray insertFromComposition after compositionend does not insert twice",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-4133a3a0420cbbc6f498",
+                  "firefox": "2d14cde6d98b35b60013-1cfad42dff764caabbda",
+                  "webkit": "2d14cde6d98b35b60013-bbad2fc2f9cfee7c973e"
+                }
+              },
+              {
+                "title": "a webkit-ordered commit (Japanese) commits once as one Undo step",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-8fbef1c6bf4a4913d593",
+                  "firefox": "2d14cde6d98b35b60013-560433a9901efa064ead",
+                  "webkit": "2d14cde6d98b35b60013-f199451bb36af1122e4c"
+                }
+              },
+              {
+                "title": "consecutive compositions stay separate Undo steps",
+                "ids": {
+                  "chromium": "2d14cde6d98b35b60013-bc749b640afc73e6f5a8",
+                  "firefox": "2d14cde6d98b35b60013-a10ab74ed2836dae6ecc",
+                  "webkit": "2d14cde6d98b35b60013-bf7b1faccefe6967c3e7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "emulatedTouchAndViewport": {
+        "scope": "320 px layout, 24 px controls and 44 px touch disclosures and task completion, caret visibility with a shrunken viewport, and keyboard-focus visibility inside the open RTL Format menu after a landscape resize.",
+        "casesPerEngine": 15,
+        "files": [
+          {
+            "path": "experiments/editor-browser/mobile-layout.spec.mjs",
+            "gitBlob": "f2a1c25210e4dfe491282dc0c94a2e0d1c47209f",
+            "cases": [
+              {
+                "title": "/ toolbar and editor chrome fit a 320 px viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-5ff3a711b04bd0bba878",
+                  "firefox": "d2bcf4eb79ae557ae9c9-257ed21ee40e52cb6ba4",
+                  "webkit": "d2bcf4eb79ae557ae9c9-ce7e94fbc30d92b4cbe2"
+                }
+              },
+              {
+                "title": "/ toolbar controls meet the 24 px target size and disclosures are touch-sized",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-512f9b38f25057a5bdf6",
+                  "firefox": "d2bcf4eb79ae557ae9c9-5ceceddb9e4ef381956a",
+                  "webkit": "d2bcf4eb79ae557ae9c9-02a43ee601dba265612f"
+                }
+              },
+              {
+                "title": "/layout-visual.html toolbar and editor chrome fit a 320 px viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-b35d3c1fbc9f4e335533",
+                  "firefox": "d2bcf4eb79ae557ae9c9-f1154915362ac9d0de88",
+                  "webkit": "d2bcf4eb79ae557ae9c9-eb0d31019389855aee3c"
+                }
+              },
+              {
+                "title": "/layout-visual.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-9213b528f3b8dbf587d3",
+                  "firefox": "d2bcf4eb79ae557ae9c9-8f6cfdfe7180017b8d41",
+                  "webkit": "d2bcf4eb79ae557ae9c9-26349e4e37ad8f34c051"
+                }
+              },
+              {
+                "title": "/shared-structural.html toolbar and editor chrome fit a 320 px viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-59aaddb1bfdf7d112d88",
+                  "firefox": "d2bcf4eb79ae557ae9c9-664e1462db531a308ae7",
+                  "webkit": "d2bcf4eb79ae557ae9c9-91fdc90cef2681240167"
+                }
+              },
+              {
+                "title": "/shared-structural.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-e185e2a53f51c65dda59",
+                  "firefox": "d2bcf4eb79ae557ae9c9-7708b1db789c878ff6d9",
+                  "webkit": "d2bcf4eb79ae557ae9c9-37e9b4cd1c0d4eb2fedb"
+                }
+              },
+              {
+                "title": "/shared.html toolbar and editor chrome fit a 320 px viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-63b2f5a3004ad0f7c46c",
+                  "firefox": "d2bcf4eb79ae557ae9c9-92df21f2049ba82fef6e",
+                  "webkit": "d2bcf4eb79ae557ae9c9-06a9cd0cfa64ad3cd9a6"
+                }
+              },
+              {
+                "title": "/shared.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-c51f0ec0e71ec6caed9b",
+                  "firefox": "d2bcf4eb79ae557ae9c9-d92bef892b53b4fcfb81",
+                  "webkit": "d2bcf4eb79ae557ae9c9-cf47af4f745c546c78dc"
+                }
+              },
+              {
+                "title": "/structural.html toolbar and editor chrome fit a 320 px viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-80279649d6fdcc292f99",
+                  "firefox": "d2bcf4eb79ae557ae9c9-41fe83a6aeedf73d4e38",
+                  "webkit": "d2bcf4eb79ae557ae9c9-fe84f5b47e644227eae0"
+                }
+              },
+              {
+                "title": "/structural.html toolbar controls meet the 24 px target size and disclosures are touch-sized",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-8b25723824d723b192e3",
+                  "firefox": "d2bcf4eb79ae557ae9c9-a028ff41101f7e0b162b",
+                  "webkit": "d2bcf4eb79ae557ae9c9-f6030da5b7b237fdcf40"
+                }
+              },
+              {
+                "title": "the caret stays visible at the end of a paragraph taller than the shrunken viewport",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-82e579829569c4ca11cd",
+                  "firefox": "d2bcf4eb79ae557ae9c9-ad2228371008eab49fd9",
+                  "webkit": "d2bcf4eb79ae557ae9c9-48826e551ef709eec755"
+                }
+              },
+              {
+                "title": "the caret stays visible when the viewport shrinks for a keyboard",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-5aba5d6ae9d619f30b53",
+                  "firefox": "d2bcf4eb79ae557ae9c9-6c057e609512328caf10",
+                  "webkit": "d2bcf4eb79ae557ae9c9-b947863925b6c4748c28"
+                }
+              },
+              {
+                "title": "the open shared Format menu reveals keyboard focus after rotating to landscape",
+                "ids": {
+                  "chromium": "d2bcf4eb79ae557ae9c9-2c739fd3311e3839e82d",
+                  "firefox": "d2bcf4eb79ae557ae9c9-1745bf7241d6b57002a7",
+                  "webkit": "d2bcf4eb79ae557ae9c9-6f5ec462eab2a1b4a62f"
+                }
+              }
+            ]
+          },
+          {
+            "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+            "gitBlob": "4be76d9932125366de757763494e728473808b62",
+            "cases": [
+              {
+                "title": "installed local task completion has a touch-sized target",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-354ef7ae824dcab43a2a",
+                  "firefox": "b934ed7b422c0d7c2296-68973dfac2af9a73d5a8",
+                  "webkit": "b934ed7b422c0d7c2296-f28a57bd58910c5b2fbb"
+                }
+              },
+              {
+                "title": "installed shared task completion has a touch-sized target",
+                "ids": {
+                  "chromium": "b934ed7b422c0d7c2296-5ee259f4743078307732",
+                  "firefox": "b934ed7b422c0d7c2296-3f4b202f0e914950e960",
+                  "webkit": "b934ed7b422c0d7c2296-b0f27e819eb434f2ba48"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "supplemental": {
+      "scope": "Read-only keyboard activation, footnote roles and status changes, and bidirectional peer highlight geometry.",
+      "casesPerEngine": 9,
+      "files": [
+        {
+          "path": "experiments/editor-browser/task-accessibility.spec.mjs",
+          "gitBlob": "4be76d9932125366de757763494e728473808b62",
+          "cases": [
+            {
+              "title": "peer highlights follow visible bidirectional text inside a scroll container",
+              "ids": {
+                "chromium": "b934ed7b422c0d7c2296-7d859b30dc73b21161cc",
+                "firefox": "b934ed7b422c0d7c2296-145d67701402a78c5787",
+                "webkit": "b934ed7b422c0d7c2296-624c88a3db50b47d0e18"
+              }
+            }
+          ]
+        },
+        {
+          "path": "experiments/editor-browser/footnotes.spec.mjs",
+          "gitBlob": "c240f19971abafa22a9a698decc027158fffc3dc",
+          "cases": [
+            {
+              "suite": "installed local footnotes",
+              "title": "read-only note links open and return with the keyboard",
+              "ids": {
+                "chromium": "0175feea9d356025cd6e-fc9d08998cfeb6921dd7",
+                "firefox": "0175feea9d356025cd6e-aa70a16823b159ef39cf",
+                "webkit": "0175feea9d356025cd6e-747caeb1e303814b59ef"
+              }
+            },
+            {
+              "suite": "installed local footnotes",
+              "title": "Backspace announces the anchor before deleting it and one Undo restores the note",
+              "ids": {
+                "chromium": "0175feea9d356025cd6e-d3f891b3e45b5c42d438",
+                "firefox": "0175feea9d356025cd6e-c694c6bb310573b8a5f8",
+                "webkit": "0175feea9d356025cd6e-9ebe3c343f4f7f5d6da7"
+              }
+            },
+            {
+              "suite": "installed shared footnotes",
+              "title": "read-only note links open and return with the keyboard",
+              "ids": {
+                "chromium": "0175feea9d356025cd6e-b0bff857f96bb64394da",
+                "firefox": "0175feea9d356025cd6e-5249133318f2e9e7daf4",
+                "webkit": "0175feea9d356025cd6e-9e3e08f0cb36d8c75498"
+              }
+            },
+            {
+              "suite": "installed shared footnotes",
+              "title": "Backspace announces the anchor before deleting it and one Undo restores the note",
+              "ids": {
+                "chromium": "0175feea9d356025cd6e-a9dc44c5c8e655d5bdf5",
+                "firefox": "0175feea9d356025cd6e-9350581717281a946c63",
+                "webkit": "0175feea9d356025cd6e-8710b747b1f8308b84a9"
+              }
+            }
+          ]
+        },
+        {
+          "path": "experiments/editor-browser/read-only.spec.mjs",
+          "gitBlob": "3a70d6f00593ffec7a8304076c8cd01c8bde9ed8",
+          "cases": [
+            {
+              "title": "installed local-v1 keyboard activates native table and image selection in read-only mode",
+              "ids": {
+                "chromium": "0513d6ceb632227951d6-0b46bd19416ff2069bf1",
+                "firefox": "0513d6ceb632227951d6-16f3d6f6919b08a07ecc",
+                "webkit": "0513d6ceb632227951d6-ebe0fc0b742e255034dc"
+              }
+            },
+            {
+              "title": "installed local-v2 keyboard activates native table and image selection in read-only mode",
+              "ids": {
+                "chromium": "0513d6ceb632227951d6-17dc7d0e94f177bc310c",
+                "firefox": "0513d6ceb632227951d6-d39fab682e900055b9b8",
+                "webkit": "0513d6ceb632227951d6-3a96d0c90291105799a8"
+              }
+            },
+            {
+              "title": "installed shared-v1 keyboard activates native table and image selection in read-only mode",
+              "ids": {
+                "chromium": "0513d6ceb632227951d6-7ffa34bf487444457e46",
+                "firefox": "0513d6ceb632227951d6-3b9d7db55105075c1ef5",
+                "webkit": "0513d6ceb632227951d6-5e2016655d173175c1d6"
+              }
+            },
+            {
+              "title": "installed shared-v2 keyboard activates native table and image selection in read-only mode",
+              "ids": {
+                "chromium": "0513d6ceb632227951d6-e2971b388f66cb2a37c0",
+                "firefox": "0513d6ceb632227951d6-95e09f5fd77daa3fe793",
+                "webkit": "0513d6ceb632227951d6-2ffec584c5a72517e3f2"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
