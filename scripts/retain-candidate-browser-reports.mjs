@@ -8,7 +8,7 @@ import {readHostedRunnerContext} from "./candidate-release/hosted-context.mjs";
 import {candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {richBrowserDiscoveryPath,usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.mjs";
-import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath,usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
+import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath,strictCspProfile,usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
 import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorBrowserStage,usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-editor-browser-report.mjs";
 import {installedGenerationPlaywrightReport,installedGenerationStage} from "./candidate-release/installed-generation-report.mjs";
 import {inputPlaywrightReport,installedInputStage,installedInputWorkloads} from "./candidate-release/installed-input-report.mjs";
@@ -58,6 +58,7 @@ function failureReportPaths(root,failure){
  const rich=/^rich-browser-(chromium|firefox|webkit)$/u.exec(stage);
  if(rich)return [check.env.PLAYWRIGHT_JSON_OUTPUT_FILE,...(usesRichBrowserDiscovery(root)?[richBrowserDiscoveryPath(rich[1])]:[])];
  if(stage==="default-package-release-matrix"&&usesDefaultReleaseBrowserEvidence(root))return defaultReleaseBrowserChecks.map(defaultReleaseBrowserPath);
+ if(stage===strictCspProfile)return [defaultReleaseBrowserPath("csp-matrix")];
  if(stage===installedEditorBrowserStage&&usesInstalledEditorBrowserEvidence(root))return [installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
  if(stage==="installed-application-network-matrix")return ["target/shared-application-browser-playwright.json"];
  if(stage===installedGenerationStage)return [installedGenerationPlaywrightReport];

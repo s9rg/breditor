@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateDefaultBrowserReport } from "./candidate-release/default-browser-report.mjs";
-import { defaultReleaseBrowserChecks, defaultReleaseBrowserEvidence, defaultReleaseBrowserPath } from "./candidate-release/default-release-browser-evidence.mjs";
+import {
+  defaultReleaseBrowserChecks, defaultReleaseBrowserEvidence, defaultReleaseBrowserPath, strictCspChecks,
+  strictCspCompletion, strictCspLogLabel, strictCspMatrixLine, strictCspProfile, validateStrictCspBrowserReport,
+} from "./candidate-release/default-release-browser-evidence.mjs";
 import { saveEvidence } from "./candidate-release/evidence.mjs";
 
 export const repository = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -72,7 +75,7 @@ function browserReport(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function runBrowserCheck(check, options, run, report, evidenceRoot) {
+function runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, label }) {
   const directory = mkdtempSync(join(tmpdir(), "breditor-default-browser-"));
   try {
     const invoke = (args, filename) => run(check.command, [...check.args, ...args], {
@@ -90,18 +93,21 @@ function runBrowserCheck(check, options, run, report, evidenceRoot) {
         try {
           saveEvidence(retained, defaultReleaseBrowserEvidence(check.id, inventory, browserReport(resultsFile)));
         } catch (error) {
-          report(`verify-release: ${check.id} failed-result evidence unavailable: ${error.message}`);
+          report(`${label}: ${check.id} failed-result evidence unavailable: ${error.message}`);
         }
       }
       return result;
     }
     const execution = browserReport(resultsFile);
     if (retained) saveEvidence(retained, defaultReleaseBrowserEvidence(check.id, inventory, execution));
-    const verified = validateDefaultBrowserReport(inventory, execution);
-    report(`verify-release: ${check.id} verified ${verified.count} passing results in ${verified.projects.join(", ")}`);
+    const { count, projects } = strictCsp
+      ? validateStrictCspBrowserReport(inventory, execution)
+      : validateDefaultBrowserReport(inventory, execution);
+    report(strictCsp ? strictCspMatrixLine(count, projects)
+      : `${label}: ${check.id} verified ${count} passing results in ${projects.join(", ")}`);
     return result;
   } catch (error) {
-    report(`verify-release: ${check.id} evidence rejected: ${error.message}`);
+    report(`${label}: ${check.id} evidence rejected: ${error.message}`);
     return { status: 1 };
   } finally {
     rmSync(directory, { recursive: true, force: true });
@@ -109,49 +115,59 @@ function runBrowserCheck(check, options, run, report, evidenceRoot) {
 }
 
 /** Stop on the first unsuccessful or interrupted process; never report it green. */
-export function runReleaseChecks(checks, run = spawnSync, report = console.log, { evidenceRoot } = {}) {
+export function runReleaseChecks(checks, run = spawnSync, report = console.log, { evidenceRoot, strictCsp = false } = {}) {
+  if (strictCsp && (checks.length !== strictCspChecks.length || checks.some(({ id }, index) => id !== strictCspChecks[index]))) {
+    throw new Error("Expected the four ordered strict CSP checks");
+  }
+  const label = strictCsp ? strictCspLogLabel : "verify-release";
   if (evidenceRoot) {
-    for (const id of defaultReleaseBrowserChecks) {
+    for (const id of strictCsp ? ["csp-matrix"] : defaultReleaseBrowserChecks) {
       const path = join(evidenceRoot, defaultReleaseBrowserPath(id));
       mkdirSync(dirname(path), { recursive: true });
       rmSync(path, { force: true });
     }
   }
   for (const [index, check] of checks.entries()) {
-    report(`verify-release: [${index + 1}/${checks.length}] ${check.id}`);
+    report(`${label}: [${index + 1}/${checks.length}] ${check.id}`);
     const options = {
       cwd: repository,
       env: { ...process.env, ...check.env },
       stdio: "inherit",
       shell: false,
     };
-    const result = browserChecks.has(check.id) ? runBrowserCheck(check, options, run, report, evidenceRoot) : run(check.command, check.args, options);
+    const result = browserChecks.has(check.id) ? runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, label }) : run(check.command, check.args, options);
     if (!passed(result)) {
-      report(`verify-release: FAILED ${check.id}; later gates were not run.`);
+      report(`${label}: FAILED ${check.id}; later gates were not run.`);
       return result.signal === "SIGINT" ? 130
         : result.signal === "SIGTERM" ? 143
         : Number.isInteger(result.status) && result.status > 0 ? result.status : 1;
     }
   }
-  report(`verify-release: all ${checks.length} gates passed for default packages; opt-in nested lists, physical input and nested budget acceptance are not qualified; nothing published.`);
+  report(strictCsp ? strictCspCompletion
+    : `verify-release: all ${checks.length} gates passed for default packages; opt-in nested lists, physical input and nested budget acceptance are not qualified; nothing published.`);
   return 0;
 }
 
 function main(args) {
   if (args.length === 1 && args[0] === "--help") {
-    console.log("Usage: node scripts/verify-release.mjs [--dry-run | --candidate-evidence]\nRuns default-package release checks; never publishes packages. Opt-in nested lists, physical input and nested budget acceptance require separate qualification. --dry-run only prints the plan.");
+    console.log("Usage: node scripts/verify-release.mjs [--strict-csp] [--dry-run | --candidate-evidence]\nRuns default-package release checks; never publishes packages. --strict-csp selects the four CSP checks. Opt-in nested lists, physical input and nested budget acceptance require separate qualification. --dry-run only prints the plan.");
     return 0;
   }
-  if (args.length > 1 || (args.length === 1 && !["--dry-run","--candidate-evidence"].includes(args[0]))) {
+  const strictCsp = args.includes("--strict-csp");
+  const mode = args.filter(arg => arg !== "--strict-csp");
+  if (args.length !== new Set(args).size || mode.length > 1 || mode.some(arg => !["--dry-run", "--candidate-evidence"].includes(arg))) {
     console.error("verify-release: unknown argument; use --help.");
     return 2;
   }
-  const checks = releaseChecks();
-  if (args[0] === "--dry-run") {
-    console.log(JSON.stringify({ executed: false, scope: releaseScope, experimentalNestedListsQualified: false, cwd: repository, checks }, null, 2));
+  const checks = strictCsp ? releaseChecks().filter(check => strictCspChecks.includes(check.id)) : releaseChecks();
+  if (mode[0] === "--dry-run") {
+    const scope = strictCsp ? strictCspProfile : releaseScope;
+    console.log(JSON.stringify({ executed: false, scope, experimentalNestedListsQualified: false, cwd: repository, checks }, null, 2));
     return 0;
   }
-  return runReleaseChecks(checks, spawnSync, console.log, { evidenceRoot: args[0] === "--candidate-evidence" ? repository : undefined });
+  return runReleaseChecks(checks, spawnSync, console.log, {
+    evidenceRoot: mode[0] === "--candidate-evidence" ? repository : undefined, strictCsp,
+  });
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {

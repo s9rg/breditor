@@ -1,6 +1,6 @@
 /**
  * Confirm saved hosted candidate runs: authenticated coverage (optionally complete) and the strict
- * Content Security Policy stages of the default release matrix.
+ * Content Security Policy evidence from the default matrix or the standalone CSP profile.
  *
  *   node scripts/check-hosted-candidate-run.mjs [--require-complete] [--require-csp] <owner/repo> <run-id | artifacts.json>...
  *
@@ -19,14 +19,12 @@ import {dirname,join,relative,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {repository as candidateRoot} from "./candidate-release/plan.mjs";
 import {githubRepositoryName,verifiedGitHubArchive} from "./candidate-release/github-artifact.mjs";
-import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
+import {defaultReleaseBrowserPath,strictCspChecks as cspChecks,strictCspEngines as cspEngines} from "./candidate-release/default-release-browser-evidence.mjs";
 import {validateDefaultBrowserReport} from "./candidate-release/default-browser-report.mjs";
 import {verifyHostedCandidateCoverage} from "./check-hosted-candidate-coverage.mjs";
 
 export const cspStage="default-package-release-matrix";
-/** verify-release's strict-CSP checks, in plan order (scripts/verify-release.mjs). */
-export const cspChecks=Object.freeze(["csp-test-types","csp-runtimes","csp-build","csp-matrix"]);
-export const cspEngines=Object.freeze(["chromium","firefox","webkit"]);
+export {cspChecks,cspEngines};
 
 /** The CSP checks ran in order inside a verify-release run that reported every gate passed. */
 export function strictCspFromLog(text){
@@ -156,7 +154,9 @@ async function main(){
   for(const operand of operands)lists.push(operand.endsWith(".json")?operand:await saveHostedRun(repository,operand));
   const inputs=lists.flatMap(readArtifactList);
   const coverage=await verifyHostedCandidateCoverage(candidateRoot,repository,inputs);
-  const csp=strictCspEvidence(inputs.map(input=>input.manifest));
+  const csp=coverage.evidence.flatMap(({path,strictCsp})=>strictCsp
+   ? [{manifest:relative(candidateRoot,path),...strictCsp}]
+   : strictCspEvidence([path]));
   console.log(JSON.stringify({format:"breditor/hosted-candidate-check",formatVersion:1,source:coverage.source,
    saved:lists.map(list=>relative(candidateRoot,resolve(list))),
    runs:coverage.evidence.map(({profile,shard,hosted,githubArtifact})=>({profile,shard,event:hosted.event,runId:hosted.runId,
@@ -165,7 +165,7 @@ async function main(){
    strictCsp:csp},null,2));
   const failures=[];
   if(requireComplete&&!coverage.complete)failures.push(`${coverage.missing.length} of ${coverage.requiredStages} required stages have no passing hosted evidence`);
-  if(requireCsp&&!csp.length)failures.push(`no authenticated run includes the ${cspStage} stage with the strict CSP checks`);
+  if(requireCsp&&!csp.length)failures.push("no authenticated default matrix or strict-csp run includes passing strict CSP evidence");
   for(const failure of failures)console.error(`check-hosted-candidate-run: ${failure}`);
   if(failures.length)process.exitCode=1;
  }catch(error){

@@ -67,7 +67,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
   assert.deepEqual(receipt.shard,plan.shard);
   assert.deepEqual(receipt.stages.map(stage=>stage.id),plan.checks.map(check=>check.id),
    `Stage sequence differs from the candidate plan in ${input}`);
-  let sharedRuntimeSha256,nativeHostBuildSha256,selectedDeliveryHostSha256,recordedCheckout;
+  let sharedRuntimeSha256,nativeHostBuildSha256,selectedDeliveryHostSha256,recordedCheckout,strictCsp;
   for(const [index,check] of plan.checks.entries()){
    const stage=receipt.stages[index], log=`${String(index+1).padStart(2,"0")}-${check.id}.log`;
    assert.equal(stage.status,"passed",`Stage did not pass in ${input}: ${check.id}`);
@@ -87,7 +87,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
     requireRetainedBytes(directory,retained,observed);
    }
    verifyRichBrowserStage(root,directory,stage);
-   verifyDefaultReleaseBrowserStage(root,directory,stage);
+   strictCsp=verifyDefaultReleaseBrowserStage(root,directory,stage)??strictCsp;
    verifyInstalledEditorBrowserStage(root,directory,stage,receipt.stages.slice(0,index));
    if(check.id==="installed-application-network-matrix")verifyApplicationNetworkStage(directory,stage,receipt.stages.slice(0,index));
    if(check.id===installedInputStage)verifyInstalledInputStage(directory,stage,receipt.stages.slice(0,index),source);
@@ -120,7 +120,7 @@ export function candidateCoverage(root,manifests,{requireHosted=false}={}) {
    covered.add(check.id);
   }
   const hosted=requireHosted?{hosted:verifyHostedContext(root,directory,receipt,plan)}:{};
-  evidence.push({path:input,profile:receipt.profile,shard:receipt.shard?.id,environment:receipt.environment,sha256:record.sha256,...hosted});
+  evidence.push({path:input,profile:receipt.profile,shard:receipt.shard?.id,environment:receipt.environment,sha256:record.sha256,...hosted,...(strictCsp?{strictCsp}:{})});
  }
  assert.deepEqual(sourceEvidence(root),source,"Candidate source changed during evidence review");
  const required=full.checks.filter(check=>check.id!=="reviewed-v1-readiness").map(check=>check.id);
