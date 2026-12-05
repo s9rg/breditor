@@ -1,5 +1,5 @@
 //! Optional physical archive round trip for the disposable joined restore proof.
-use super::{publication::PublishedLog, support::Result};
+use super::{publication::InterruptedRestore, support::Result};
 use breditor_collab_relay::{ServerRoomBackup, ServerRoomBackupIdentity};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -41,7 +41,7 @@ impl ArchiveFiles {
         &self,
         restored: &Path,
         selected: &ServerRoomBackupIdentity,
-        published: &PublishedLog,
+        interrupted: &InterruptedRestore,
     ) -> Result {
         let pin = fs::read(&self.selection)?;
         assert_eq!(serde_json::from_slice::<ServerRoomBackupIdentity>(&pin)?, *selected);
@@ -57,13 +57,13 @@ impl ArchiveFiles {
         let devices = Value::Null;
         let receipt = json!({
             "format": "breditor/joined-restore-filesystem-rehearsal",
-            "formatVersion": 2,
+            "formatVersion": 3,
             "archiveBytes": file.len(),
             "archiveSha256": archive_sha256,
             "selectedCutSha256": <[u8; 32]>::from(Sha256::digest(&pin)),
             "completionSha256": <[u8; 32]>::from(Sha256::digest(&ready)),
             "devices": devices,
-            "interruption": published.evidence(),
+            "interruption": interrupted.evidence(),
         });
         println!("{receipt}");
         Ok(())
@@ -79,7 +79,7 @@ impl ArchiveFiles {
     }
 }
 
-fn write_new(path: &Path, bytes: &[u8]) -> Result {
+pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

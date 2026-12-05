@@ -57,7 +57,35 @@ function checkDigest(digest, name) {
     digest.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255), `Invalid ${name}`);
 }
 
-export function parseNativeReceipt(log, devices, { requirePublishedLog = false } = {}) {
+function checkInterruption(interruption, archiveBytes, hasRasterPrefix) {
+  const { stage, assetWriteDenied, completeAssets, completionRecord, publishedLogBytes, publishedLogSha256, ...raster } = interruption;
+  const expected = hasRasterPrefix ? ["raster-record-append", true, 1, false] : ["room-log-published", true, 0, false];
+  assert.deepEqual([stage, assetWriteDenied, completeAssets, completionRecord], expected,
+    hasRasterPrefix ? "Expected one published raster and denied append before completion" :
+      "Expected a published room log with denied raster copying and no completion record");
+  assert.ok(Number.isSafeInteger(publishedLogBytes) && publishedLogBytes > 0 && publishedLogBytes < archiveBytes,
+    "Invalid published room log size");
+  checkDigest(publishedLogSha256, "publishedLogSha256");
+  if (!hasRasterPrefix) {
+    assert.deepEqual(raster, {}, "Unexpected interruption receipt fields");
+    return;
+  }
+
+  const {
+    publishedRasterRecordBytes, publishedRasterRecordSha256, seededRasterPrefixBytes, seededRasterPrefixSha256,
+    completedStagedRasterBytes, completedStagedRasterSha256, ...extra
+  } = raster;
+  assert.deepEqual(extra, {}, "Unexpected raster prefix receipt fields");
+  for (const bytes of [publishedRasterRecordBytes, seededRasterPrefixBytes, completedStagedRasterBytes]) {
+    assert.ok(Number.isSafeInteger(bytes) && bytes > 0 && bytes < archiveBytes, "Invalid raster record or prefix size");
+  }
+  assert.ok(seededRasterPrefixBytes < completedStagedRasterBytes, "The staged prefix must be shorter than its completed raster record");
+  checkDigest(publishedRasterRecordSha256, "publishedRasterRecordSha256");
+  checkDigest(seededRasterPrefixSha256, "seededRasterPrefixSha256");
+  checkDigest(completedStagedRasterSha256, "completedStagedRasterSha256");
+}
+
+export function parseNativeReceipt(log, devices, { requirePublishedLog = false, requireRasterPrefix = false } = {}) {
   assert.ok(Object.values(devices).every(Number.isSafeInteger) && devices.data !== devices.backup,
     "The data and backup scratch roots must use different devices");
   assert.ok(log.includes(`\ntest ${testName} ... ok\n`), "The selected native fixture did not report success");
@@ -67,9 +95,11 @@ export function parseNativeReceipt(log, devices, { requirePublishedLog = false }
   const [encoded] = rows;
   const receipt = JSON.parse(encoded);
   assert.equal(receipt.format, "breditor/joined-restore-filesystem-rehearsal");
-  assert.ok([1, 2].includes(receipt.formatVersion), "Unknown native receipt version");
-  const afterPublication = receipt.formatVersion === 2;
+  assert.ok([1, 2, 3].includes(receipt.formatVersion), "Unknown native receipt version");
+  const afterPublication = receipt.formatVersion >= 2;
+  const hasRasterPrefix = receipt.formatVersion === 3;
   assert.ok(!requirePublishedLog || afterPublication, "The hosted fixture must verify resumption after publishing the room log");
+  assert.ok(!requireRasterPrefix || hasRasterPrefix, "The hosted fixture must verify resumption of a staged raster prefix");
   const fields = [
     "archiveBytes", "archiveSha256", "completionSha256", "devices", "format", "formatVersion", "selectedCutSha256",
   ];
@@ -80,14 +110,7 @@ export function parseNativeReceipt(log, devices, { requirePublishedLog = false }
     checkDigest(receipt[field], field);
   }
   if (afterPublication) {
-    const { stage, assetWriteDenied, completeAssets, completionRecord, publishedLogBytes, publishedLogSha256, ...extra } =
-      receipt.interruption;
-    assert.deepEqual(extra, {}, "Unexpected interruption receipt fields");
-    assert.deepEqual([stage, assetWriteDenied, completeAssets, completionRecord], ["room-log-published", true, 0, false],
-      "Expected a published room log with denied raster copying and no completion record");
-    assert.ok(Number.isSafeInteger(publishedLogBytes) && publishedLogBytes > 0 && publishedLogBytes < receipt.archiveBytes,
-      "Invalid published room log size");
-    checkDigest(publishedLogSha256, "publishedLogSha256");
+    checkInterruption(receipt.interruption, receipt.archiveBytes, hasRasterPrefix);
   }
   assert.deepEqual(receipt.devices, devices, "Native receipt devices differ from the allocated scratch roots");
   return `${encoded}\n`;

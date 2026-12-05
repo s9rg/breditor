@@ -114,4 +114,22 @@ test("the exact native receipt proves a single successful test on the selected d
   }
   const malformed = { ...afterPublication, interruption: { ...interruption, publishedLogSha256: [256] } };
   assert.throws(() => parseNativeReceipt(log(malformed), devices, requirePublishedLog), /Invalid publishedLogSha256/);
+
+  const requireRasterPrefix = { requireRasterPrefix: true };
+  for (const older of [native, afterPublication]) {
+    assert.throws(() => parseNativeReceipt(log(older), devices, requireRasterPrefix), /resumption of a staged raster prefix/);
+  }
+  const interruptedRaster = {
+    ...interruption, stage: "raster-record-append", completeAssets: 1,
+    publishedRasterRecordBytes: 821, publishedRasterRecordSha256: digest,
+    seededRasterPrefixBytes: 430, seededRasterPrefixSha256: digest,
+    completedStagedRasterBytes: 860, completedStagedRasterSha256: digest,
+  };
+  const withRasterPrefix = { ...native, formatVersion: 3, interruption: interruptedRaster };
+  assert.equal(parseNativeReceipt(log(withRasterPrefix), devices, requireRasterPrefix), `${JSON.stringify(withRasterPrefix)}\n`);
+  const changedRaster = change => log({ ...withRasterPrefix, interruption: { ...interruptedRaster, ...change } });
+  assert.throws(() => parseNativeReceipt(changedRaster({ completeAssets: 0 }), devices, requireRasterPrefix), /one published raster/);
+  assert.throws(() => parseNativeReceipt(changedRaster({ stage: "room-log-published" }), devices, requireRasterPrefix), /denied append/);
+  assert.throws(() => parseNativeReceipt(changedRaster({ seededRasterPrefixBytes: 860 }), devices, requireRasterPrefix), /shorter/);
+  assert.throws(() => parseNativeReceipt(changedRaster({ seededRasterPrefixSha256: [1] }), devices, requireRasterPrefix), /Invalid seededRasterPrefixSha256/);
 });

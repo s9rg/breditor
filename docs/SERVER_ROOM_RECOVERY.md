@@ -212,21 +212,23 @@ The fixture creates and removes only its own private children under the two
 parents. It stores the synced archive on the backup filesystem and the trusted
 cut pin in a separate file on the data filesystem. It stops the fixture's
 source owners, reopens the two files and reserves an inactive destination on the
-data filesystem. The unprivileged fixture temporarily removes write permission
-from its own reserved raster directory. The ordinary restore publishes and
-syncs the room log, then receives a permission denial during raster staging.
-The fixture restores the directory permissions and verifies that the destination
-still has no completion record. It resumes the same selection and checks that
-the same log inode and bytes survive through completion. The fixture also checks
-the original durable receipt on retry and three raster formats, replays an
-offline edit and verifies selective Undo/Redo preserves a peer's edit.
+data filesystem. The unprivileged fixture seeds and syncs a prefix of the second
+raster record from its source bytes. It temporarily removes write permission
+from that staging file only. Ordinary joined restore publishes the room log and
+the first raster durably, then encounters a permission denial when appending to
+the seeded prefix. The first raster and the prefix remain intact in the inactive
+destination. The fixture restores the original file permissions and resumes the
+same selection. It verifies that the published log and first raster retain their
+bytes and inodes, and that the same staged inode completes the second raster.
+It checks the original durable receipt on retry and three raster formats, replays
+an offline edit and verifies selective Undo/Redo preserves a peer's edit.
 
-Save the fixture's version-two JSON receipt with the candidate SHA, executable hash,
-scratch mount configuration and service-account/quota settings. The receipt
-binds the archive, independent cut pin, previously published room log and native
-completion record by SHA-256 and records the devices used. Two scratch directories
-on the same filesystem can validate the workflow. Use the target mount layout
-for release evidence.
+Save the fixture's version-three JSON receipt with the candidate SHA, executable
+hash, scratch mount configuration and service-account/quota settings. The receipt
+binds the archive, independent cut pin, previously published room log, raster
+records, staged prefix and native completion record by SHA-256. It records the
+devices used. Two scratch directories on the same filesystem can validate the
+workflow. Use the target mount layout for release evidence.
 
 The manual [Storage filesystem rehearsal workflow](../.github/workflows/storage-filesystem-rehearsal.yml)
 runs the same ignored fixture on GitHub-hosted Ubuntu 24.04 x64. Once the workflow
