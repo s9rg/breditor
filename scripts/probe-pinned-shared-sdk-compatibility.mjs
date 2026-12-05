@@ -1,4 +1,4 @@
-/** Replay ordinary shared journals with two original hosted archive sets. */
+/** Replay ordinary shared journals using pinned original hosted archives. */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
@@ -7,12 +7,15 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 
-const archives=[
- {runId:"46675965853",artifactId:"15510759870",commit:"e795739211f2f053043b81230e460ec5fe86f8c5",
-  zipSha256:"283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
-  wasmSha256:"7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3"},
+const olderArchive={runId:"46675965853",artifactId:"15510759870",commit:"e795739211f2f053043b81230e460ec5fe86f8c5",
+ zipSha256:"283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
+ wasmSha256:"7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3"};
+const currentArchives=[
  {runId:"47455043427",artifactId:"15906807072",commit:"f715175d97f20d5fa1048f8303c7199215038d81",
   zipSha256:"6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+  wasmSha256:"aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"},
+ {runId:"47551160828",artifactId:"15948256184",commit:"9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+  zipSha256:"1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
   wasmSha256:"aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"},
 ];
 const packages=["browser","experimental-rich-content","collaboration","editor"];
@@ -319,10 +322,13 @@ const [olderPath,currentPath,mode,...extra]=process.argv.slice(2);
 assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed"||mode==="--offline-v3-handoff")&&extra.length===0,
  "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip> [--profile-reseed | --offline-v3-handoff]");
 const inputs=[olderPath,currentPath].map(path=>resolve(path));
-for(const [index,path] of inputs.entries())assert.equal(sha(readFileSync(path)),archives[index].zipSha256,`Expected exact hosted run ${archives[index].runId} artifact`);
+const [olderDigest,currentDigest]=inputs.map(path=>sha(readFileSync(path)));
+assert.equal(olderDigest,olderArchive.zipSha256,`Expected exact hosted run ${olderArchive.runId} artifact`);
+const currentArchive=currentArchives.find(pin=>pin.zipSha256===currentDigest);
+assert.ok(currentArchive,"Expected an exact pinned current hosted artifact");
 const directory=mkdtempSync(join(tmpdir(),"breditor-pinned-shared-sdk-"));
 try{
- const older=await install(inputs[0],archives[0],join(directory,"older"));
- const current=await install(inputs[1],archives[1],join(directory,"current"));
+ const older=await install(inputs[0],olderArchive,join(directory,"older"));
+ const current=await install(inputs[1],currentArchive,join(directory,"current"));
  console.log(JSON.stringify(await probe(older,current,mode),null,2));
 }finally{rmSync(directory,{recursive:true,force:true});}
