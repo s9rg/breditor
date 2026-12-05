@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import config from "../experiments/editor-browser/playwright.config.mjs";
+import sharedToolbarConfig from "../experiments/editor-browser-shared-toolbar/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
 import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../experiments/editor-browser/relay-raster-workload.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
@@ -17,6 +18,7 @@ import {
 import {relayNoticePaths} from "./build-relay-notices.mjs";
 
 const browserProjects=["chromium","firefox","webkit"];
+const sharedToolbarSpec="layout-shared-rtl-toolbar.spec.mjs";
 const browserReport=(file,projects,titles)=>({
  errors:[],stats:{expected:projects.length*titles.length,skipped:0,unexpected:0,flaky:0},
  suites:[{file,title:file,specs:titles.flatMap((title,index)=>projects.map(project=>({file,title,
@@ -67,7 +69,9 @@ test("retained installed browser coverage requires the planned batches and exact
   const root=join(fixture,"source"),results=join(fixture,"run");
   const write=(path,bytes)=>{mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);};
   write(join(root,"scripts/candidate-release/installed-editor-browser-report.mjs"),"");
-  for(const file of ["example.spec.mjs","shared-structural-network.spec.mjs"])write(join(root,"experiments/editor-browser",file),"");
+  for(const file of ["example.spec.mjs",sharedToolbarSpec,"shared-structural-network.spec.mjs"]){
+   write(join(root,"experiments/editor-browser",file),"");
+  }
   const retain=(stage,path,value)=>{
    const retainedPath=`artifacts/${stage}/${path}`,bytes=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value));
    write(join(results,retainedPath),bytes);
@@ -86,6 +90,9 @@ test("retained installed browser coverage requires the planned batches and exact
   const review=(value,installation=install,archives=[])=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
    artifacts:[installation,retain(installedEditorBrowserStage,installedEditorBrowserPath,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}]);
   review(evidence);
+  const withoutSharedToolbar=batches.filter(batch=>!batch.files.includes(sharedToolbarSpec));
+  assert.equal(withoutSharedToolbar.length,batches.length-1);
+  assert.throws(()=>review({...evidence,batches:withoutSharedToolbar}),/batches differ from the candidate/);
   assert.throws(()=>review({...evidence,installationSha256:"0".repeat(64)}),/another editor installation/);
   assert.throws(()=>review({...evidence,relaySha256:"0".repeat(64)}),/differs from the inventoried build/);
   assert.throws(()=>review({...evidence,batches:batches.slice(0,1)}),/batches differ from the candidate/);
@@ -189,6 +196,15 @@ test("native V3 layout and durable recovery retain every engine in a dedicated p
 });
 test("V3 visual and structure matrices have separate budgets without hiding any engine",()=>{
  assert.deepEqual(editorBrowserRuns(["layout-visual.spec.mjs","layout-structure.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"]),[["a.spec.mjs"],["layout-structure.spec.mjs"],["layout-visual.spec.mjs"],["shared-structural-network.spec.mjs"]]);
+});
+test("the configured shared RTL toolbar has one complete installed batch and an exact focused entry point",()=>{
+ const {batches}=editorBrowserPlan();
+ assert.deepEqual(batches.filter(batch=>batch.files.includes(sharedToolbarSpec)),[
+  {files:[sharedToolbarSpec],projects:browserProjects},
+ ]);
+ assert.equal(sharedToolbarConfig.testDir,"../editor-browser");
+ assert.equal(sharedToolbarConfig.testMatch,sharedToolbarSpec);
+ assert.deepEqual(sharedToolbarConfig.projects.map(project=>project.name),browserProjects);
 });
 test("durable general range editing retains a dedicated complete three-engine process",()=>{
  assert.deepEqual(editorBrowserRuns(["general-range.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"]),[["a.spec.mjs"],["general-range.spec.mjs"],["shared-structural-network.spec.mjs"]]);
