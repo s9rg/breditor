@@ -2,6 +2,7 @@
 import {createLayoutLocalProfileV3,openLocalDocumentEditor,mountSearchPanel} from "@breditor/editor";
 import {createLayoutSharedProfileV3,openSharedDocumentSearchEditor} from "@breditor/editor/collaboration";
 import {coverageSeed} from "./coverage-seed.mjs";
+import {openCanonicalSearch} from "./search-canonical.mjs";
 const query={pattern:"a🙂b",mode:"literal",caseSensitive:true,wholeWords:false},errors=[];
 const report=error=>{errors.push(String(error));document.querySelector("#ready").textContent=String(error);};
 try{
@@ -13,6 +14,6 @@ try{
  }finally{localProfile.dispose();sharedProfile.free();}
  const localPanel=mountSearchPanel(document.querySelector("#local .controls"),local.search(),{initialQuery:query,initialReplacement:{text:"Found",mode:"literal"},debounceMs:0,onError:report}),sharedPanel=mountSearchPanel(document.querySelector("#shared .controls"),shared.search(),{initialQuery:query,initialReplacement:{text:"Found",mode:"literal"},debounceMs:0,onError:report});
  document.querySelector("#local [data-open-search]").addEventListener("click",()=>localPanel.focus());document.querySelector("#shared [data-open-search]").addEventListener("click",()=>sharedPanel.focus());
- globalThis.searchExample={local,shared,localPanel,sharedPanel,errors,snapshot(){return{local:local.view(),shared:shared.view(),localSearch:localPanel.state(),sharedSearch:sharedPanel.state()};},async close(){localPanel.dispose();sharedPanel.dispose();local.dispose();await shared.close();}};
+ globalThis.searchExample={local,shared,localPanel,sharedPanel,errors,openCanonicalSearch,snapshot(){return{local:local.view(),shared:shared.view(),localSearch:localPanel.state(),sharedSearch:sharedPanel.state()};},async close(){localPanel.dispose();sharedPanel.dispose();local.dispose();await shared.close();}};
  document.querySelector("#ready").textContent="Ready · Two actual native owners · Search is transient; replacements use exact native history";
 }catch(error){report(error);throw error;}
