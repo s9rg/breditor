@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
 import {fileEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
-import {verifyFailedHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
+import {runHostedCandidateArtifactCli,verifyFailedHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
 
 test("failed hosted evidence binds the stage records and setup-only runs to exact archived bytes",async t=>{
  const directory=mkdtempSync(join(tmpdir(),"breditor-failed-hosted-proof-"));
@@ -54,6 +54,9 @@ test("failed hosted evidence binds the stage records and setup-only runs to exac
   return {repository,artifactMetadata,runMetadata,archive,extracted};
  }
  const failed=fixture("failed"),report=await verifyFailedHostedCandidateArtifact(root,failed);
+ const failureCli=["--failed",repository,failed.artifactMetadata,failed.runMetadata,failed.archive,failed.extracted];
+ assert.deepEqual(await runHostedCandidateArtifactCli(failureCli,root),report);
+ await assert.rejects(runHostedCandidateArtifactCli([...failureCli,"run-attempt-jobs.json"],root),/Usage:/);
  assert.equal(report.format,"breditor/hosted-candidate-failure");
  assert.equal(report.failureStep,"candidate");
  assert.deepEqual(report.result.lastStage,{id:"default-package-release-matrix",status:"failed",exitCode:1,signal:null});

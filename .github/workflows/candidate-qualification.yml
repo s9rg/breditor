@@ -1,6 +1,6 @@
 {
   "name": "Candidate qualification (manual and weekly; not a release)",
-  "run-name": "Candidate qualification / ${{ github.event_name == 'schedule' && 'weekly browser and strict-CSP matrices' || format('{0}{1}', inputs.profile, inputs.shard && inputs.shard != 'none' && format(' / {0}', inputs.shard) || '') }}",
+  "run-name": "Candidate qualification / ${{ github.event_name == 'schedule' && 'weekly browser and strict-CSP matrices' || format('{0}{1}{2}', inputs.profile, inputs.shard && inputs.shard != 'none' && format(' / {0}', inputs.shard) || '', inputs.architecture == 'arm64' && ' / arm64' || '') }}",
   "on": {
     "workflow_dispatch": {
       "inputs": {
@@ -34,6 +34,16 @@
           "required": false,
           "default": "none",
           "type": "string"
+        },
+        "architecture": {
+          "description": "Runner architecture. arm64 is available for the unsharded relay-tenant-staging profile.",
+          "required": false,
+          "default": "x64",
+          "type": "choice",
+          "options": [
+            "x64",
+            "arm64"
+          ]
         }
       }
     },
@@ -48,7 +58,7 @@
   },
   "jobs": {
     "qualify": {
-      "runs-on": "ubuntu-24.04",
+      "runs-on": "${{ github.event_name == 'workflow_dispatch' && inputs.profile == 'relay-tenant-staging' && (!inputs.shard || inputs.shard == 'none') && inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}",
       "timeout-minutes": 360,
       "strategy": {
         "fail-fast": false,
@@ -86,9 +96,10 @@
           "name": "Validate the selected candidate shard",
           "env": {
             "CANDIDATE_PROFILE": "${{ matrix.profile }}",
-            "CANDIDATE_SHARD": "${{ inputs.shard }}"
+            "CANDIDATE_SHARD": "${{ inputs.shard }}",
+            "CANDIDATE_ARCHITECTURE": "${{ inputs.architecture }}"
           },
-          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n' >> \"$GITHUB_OUTPUT\"",
+          "run": "node --input-type=module -e '\n  import {candidateCheckProfiles,candidateReleasePlan} from \"./scripts/candidate-release/plan.mjs\";\n  import {candidateShardPlan,candidateShardSelectionIds} from \"./scripts/candidate-release/shards.mjs\";\n  import {supportsHostedArm64} from \"./scripts/candidate-release/hosted-context.mjs\";\n  const profile = process.env.CANDIDATE_PROFILE;\n  const shard = process.env.CANDIDATE_SHARD || \"none\";\n  if (!candidateCheckProfiles.includes(profile)) {\n    console.error(\"Choose a known candidate profile\");\n    process.exit(2);\n  }\n  if (shard !== \"none\" && (profile !== \"full\" || !candidateShardSelectionIds(shard).length)) {\n    console.error(\"Choose a known shard or forward shard range of the full candidate profile\");\n    process.exit(2);\n  }\n  const base = candidateReleasePlan({profile,environment:{}});\n  const plan = shard === \"none\" ? base : candidateShardPlan(base,shard);\n  const architecture = process.env.CANDIDATE_ARCHITECTURE || \"x64\";\n  if (![\"x64\",\"arm64\"].includes(architecture)) {\n    console.error(\"Choose a known candidate runner architecture\");\n    process.exit(2);\n  }\n  if (architecture === \"arm64\" && !supportsHostedArm64({profile,shard,event:process.env.GITHUB_EVENT_NAME},plan)) {\n    console.error(\"ARM64 is available only for the unsharded relay-tenant-staging dispatch\");\n    process.exit(2);\n  }\n  if (process.env.RUNNER_OS !== \"Linux\" || process.env.RUNNER_ARCH !== architecture.toUpperCase()) {\n    console.error(\"Candidate runner does not match the selected Linux architecture\");\n    process.exit(2);\n  }\n  const xml = plan.checks.some(({id})=>id===\"typescript-workspace-tests\"||id===\"default-package-release-matrix\");\n  console.log(\"shard=\"+shard);\n  console.log(\"xmllint=\"+xml);\n' >> \"$GITHUB_OUTPUT\"",
           "id": "selection"
         },
         {

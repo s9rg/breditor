@@ -10,6 +10,7 @@ const runs=readdirSync(directory,{withFileTypes:true})
  .filter(entry=>entry.isDirectory()&&/^run-[a-z0-9]+$/i.test(entry.name)&&existsSync(join(directory,entry.name,"result.json")));
 const lines=["## Candidate qualification","",
  `- Profile ${code(context.get("profile"))} at ${code(context.get("revision"),/^[0-9a-f]{40}$/)}.`];
+if(context.has("os")&&context.has("arch"))lines.push(`- Runner ${code(context.get("os"))} ${code(context.get("arch"))}.`);
 
 const shard=context.get("shard")??"none";
 if(shard!=="none")lines.push(`- Selected full-profile shard ${code(shard)}.`);

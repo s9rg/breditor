@@ -16,7 +16,7 @@ import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evid
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 import {candidateCoverage} from "./check-candidate-coverage.mjs";
-import {verifyHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
+import {runHostedCandidateArtifactCli,verifyHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
 import {verifyHostedCandidateCoverage} from "./check-hosted-candidate-coverage.mjs";
 import {retainSharedRuntimeBuild,sharedRuntimeBuildReport} from "./candidate-release/shared-runtime-evidence.mjs";
 import {sharedRuntimeReceiptVariable} from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
@@ -110,7 +110,10 @@ test("candidate coverage requires one clean source, complete selected stages and
    runMetadata,archive,manifest:run.manifest,...patch});
   saveEvidence(artifactMetadata,artifact);
   saveEvidence(runMetadata,githubRun);
-  assert.deepEqual((await verify()).githubArtifact,{id:artifact.id,name:artifact.name,digest:artifact.digest});
+  const identity={id:artifact.id,name:artifact.name,digest:artifact.digest};
+  assert.deepEqual((await verify()).githubArtifact,identity);
+  const x64Cli=[runner.repository,artifactMetadata,runMetadata,archive,run.manifest];
+  assert.deepEqual((await runHostedCandidateArtifactCli(x64Cli,root)).githubArtifact,identity);
   // One failing sibling job (weekly matrix) fails the run; this profile's own successful job still counts.
   const jobsMetadata=join(artifactRoot,"run-attempt-jobs.json");
   const job={id:9,name:`qualify (${runner.profile})`,run_id:123,run_attempt:2,head_sha:runner.revision,status:"completed",conclusion:"success"};
