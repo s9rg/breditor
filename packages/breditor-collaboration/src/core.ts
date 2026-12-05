@@ -6,7 +6,7 @@ import type {RichInlineFormatStateRead} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import type {SharedSelectionPolicy,SharedEditorView} from "./types.js";
-import type {RichClipboardTransfer} from "@breditor/experimental-rich-content";
+import type {RichClipboardTransfer,RichRestrictedPolicy} from "@breditor/experimental-rich-content";
 import type {RichWritingToolsRead} from "@breditor/experimental-rich-content";
 import type {RichRetainedAssetReferencesRead} from "@breditor/experimental-rich-content";
 import {RichRetainedAssetReferenceRegistry} from "@breditor/experimental-rich-content/rendering";
@@ -67,6 +67,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  readonly #packetAssetReferences=new SharedPacketAssetReferenceRegistry();
  #raw:SharedRustOwner|undefined;#observation:ReturnType<SharedRustOwner["observe"]>|undefined;#view="";#descriptor="";
  #readState:CoreReadState|undefined;
+ #restrictedEditingPolicy:RichRestrictedPolicy|null=null;
  #ruby:boolean|undefined;
  #footnotes:boolean|undefined;
  #disposedRevisions:{documentRevision:string;reviewRevision:string}|undefined;
@@ -171,6 +172,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
    if(view.format!==(this.#selectionPolicy==="document-v1"?"breditor/shared-document-view":"breditor/shared-rich-view")||view.formatVersion!==1)throw new SharedEditorError("owner_abi","Use the matching explicitly selected shared view family");
    if(this.#selectionPolicy==="document-v1"&&(!("selectionEditing" in view)||view.selectionEditing!=="document-v1"))throw new SharedEditorError("selection_policy","Native document view did not declare the selected scope policy");
    if(view.rangeEditing!==undefined&&(view.rangeEditing!=="general-v1"||!this.supportsGeneralRanges()))throw new SharedEditorError("general_range_unavailable","Use a complete matching native general-range owner");
+   if(options.initialRestrictedEditing!==undefined)this.setRestrictedEditing(options.initialRestrictedEditing);
    registerManagedCore(this,()=>{this.#live();if(this.#retired)throw new SharedEditorError("retired","The shared writer no longer has live managed custody");},()=>this.#retainedRevisions());
    registerCoreReadStamp(this,()=>{this.#live();return{document:this.#documentReadStamp,review:this.#reviewReadStamp};});
    registerCoreReadState(this,()=>{this.#live();return this.#publicationState();});
@@ -693,6 +695,20 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  insertParagraphAdjacent(paragraph:string,side:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsFlowNavigation())throw new SharedEditorError("flow_navigation_unavailable","Use a matching native flow-navigation owner");return raw.insert_paragraph_adjacent!(o,paragraph,side);},revision);}
  /** Named native planning only: no fallback to a JavaScript flow transaction. */
  exitCodeBlock(paragraph:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsCodeExit())throw new SharedEditorError("code_exit_unavailable","Use a matching native code-exit owner");return raw.exit_code_block!(o,paragraph);},revision);}
+ /** Read the last accepted host policy without observing the native owner. */
+ restrictedEditingPolicy():RichRestrictedPolicy|null{return this.#restrictedEditingPolicy;}
+ /** Install, replace or clear the live native host policy. */
+ setRestrictedEditing(policy:RichRestrictedPolicy|null,revision?:string):boolean {
+  const editable=policy===null?null:Array.isArray(policy?.editable)?Array.from(policy.editable):undefined;
+  if(editable===undefined||editable?.some(block=>typeof block!=="string"))throw new TypeError("Restricted editing requires editable block ids");
+  const input=JSON.stringify(editable===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable});
+  return this.#run("local",(raw,observation)=>{
+   if(raw.restricted_editing_version?.()!=="1"||typeof raw.set_restricted_editing!=="function")throw new SharedEditorError("restricted_editing_unavailable","Use a matching native owner with restricted editing");
+   const changed=raw.set_restricted_editing(observation,input);
+   this.#restrictedEditingPolicy=editable===null?null:Object.freeze({editable:Object.freeze(editable)});
+   return changed;
+  },revision,false);
+ }
  setReadOnly(value:boolean,revision?:string):boolean{if(typeof value!=="boolean")throw new TypeError("readOnly must be Boolean");return this.#run("local",(raw,o)=>{if(!this.supportsReadOnly())throw new SharedEditorError("read_only_unavailable","Use a matching native owner with read-only enforcement");return raw.set_read_only!(o,value);},revision,false);}
  /** Field-only intent is planned and admitted in Rust, never lowered from a mutable JS AST. */
  patchInlineFormatProperties(request:{format:FormatLiteral;properties:readonly string[];targets:readonly {block:string;offset:number;length:number}[]},revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!raw.patch_inline_format_properties)throw new SharedEditorError("property_patch_unavailable","Use a matching Rust owner with inline property-patch support");return raw.patch_inline_format_properties(o,JSON.stringify({formatsJson:JSON.stringify([request.format]),properties:request.properties,targets:request.targets}));},revision);}

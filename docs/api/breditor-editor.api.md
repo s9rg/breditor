@@ -10023,6 +10023,7 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
     focus(): void;
     refreshAssets(): void;
     setReadOnly(value: boolean, revision?: string): boolean;
+    setRestrictedEditing(...args: Parameters<SharedDomEditor<"document-v1">["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
     search(): RichSearchHost<SharedSearchResults>;
     writing(): import("@breditor/experimental-rich-content").RichWritingToolsHost;
@@ -10043,11 +10044,11 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
 ### SharedDocumentEditorSessionOptions
 
 ```ts
-interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions, "core" | "coreOwnership" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<SharedEditorSessionOptions, "host" | "database" | "room" | "writer" | "configuration" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "history" | "runtimeInput" | "signal" | "onSaveState"> {
+interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptions, "core" | "coreOwnership" | "toolbar" | "inlinePresentation" | "inlineTag" | "clipboardInterchange">, Pick<SharedEditorSessionOptions, "host" | "database" | "room" | "writer" | "configuration" | "additionalInlinePresentation" | "richLanguage" | "readOnly" | "restrictedEditing" | "history" | "runtimeInput" | "signal" | "onSaveState"> {
     crashRecovery?: SharedCrashRecoveryOptions<SharedDocumentRelayFactory>;
     initial?: SharedDocumentInitial;
     rangeEditing?: "general-v1";
-    coreOptions?: Omit<SharedEditorOptions<"document-v1">, "selectionEditing" | "onError" | "searchHistory">;
+    coreOptions?: Omit<SharedEditorOptions<"document-v1">, "selectionEditing" | "onError" | "searchHistory" | "initialRestrictedEditing">;
     onClosing?: (editor: SharedDocumentEditorSession) => void;
     toolbar?: (core: SharedRichEditor<"document-v1">, standard: readonly SharedToolbarControl<"document-v1">[], presentation: import("@breditor/experimental-rich-content").RichInlinePresentation) => readonly SharedToolbarControl<"document-v1">[];
     clipboardInterchange?: ClipboardInterchangeFactory<SharedRichEditor<"document-v1">>;
@@ -10469,6 +10470,7 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     checkpointJson(): string;
     focus(): void;
     refreshAssets(): void;
+    setRestrictedEditing(policy: Parameters<SharedRichEditor<P>["setRestrictedEditing"]>[0], revision?: string): boolean;
     setReadOnly(value: boolean, revision?: string): boolean;
     closeTypingGroup(revision?: string): boolean;
     dispose(): void;
@@ -10588,6 +10590,7 @@ interface SharedEditorOptions<P extends SharedSelectionPolicy = "original"> {
     maxPendingFrames?: number;
     maxPendingBytes?: number;
     onError?: (error: unknown) => void;
+    initialRestrictedEditing?: RichRestrictedPolicy;
     segmentedHistory?: "segmented-v1" | "continued-v2";
     searchHistory?: "search-v1";
     reviewedHistory?: SharedReviewedHistoryIdentity;
@@ -10621,6 +10624,7 @@ interface SharedEditorSession extends SharedEditorRecovery {
     focus(): void;
     refreshAssets(): void;
     setReadOnly(value: boolean, revision?: string): boolean;
+    setRestrictedEditing(...args: Parameters<SharedDomEditor["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
     search(): RichSearchHost<SharedSearchResults>;
     writing(): import("@breditor/experimental-rich-content").RichWritingToolsHost;
@@ -10665,11 +10669,12 @@ interface SharedEditorSessionOptions extends Omit<SharedDomOptions, "core" | "co
     additionalInlinePresentation?: unknown;
     richLanguage?: 1 | 2 | 3 | 4;
     readOnly?: boolean;
+    restrictedEditing?: SharedRestrictedEditingOptions;
     history?: "explicit" | "typing-v1";
     rangeEditing?: SharedRangePolicy;
     runtimeInput?: RuntimeInput;
     signal?: AbortSignal;
-    coreOptions?: Omit<SharedCoreOptions, "onError" | "searchHistory">;
+    coreOptions?: Omit<SharedCoreOptions, "onError" | "searchHistory" | "initialRestrictedEditing">;
     onSaveState?: (state: SharedSaveState) => void;
     onClosing?: (editor: SharedEditorSession) => void;
     toolbar?: (core: SharedRichEditor, standard: readonly SharedToolbarControl[], presentation: import("@breditor/experimental-rich-content").RichInlinePresentation) => readonly SharedToolbarControl[];
@@ -14906,6 +14911,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
     insertParagraphAdjacent(paragraph: string, side: "before" | "after", revision?: string): boolean;
     exitCodeBlock(paragraph: string, revision?: string): boolean;
+    restrictedEditingPolicy(): RichRestrictedPolicy | null;
+    setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
     setReadOnly(value: boolean, revision?: string): boolean;
     patchInlineFormatProperties(request: {
         format: FormatLiteral;
@@ -15816,6 +15823,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     patch_inline_format_properties?(observation: unknown, input: string): boolean;
     read_only_version?(): string;
     set_read_only?(observation: unknown, value: boolean): boolean;
+    restricted_editing_version?(): string;
+    set_restricted_editing?(observation: unknown, policyJson: string): boolean;
     initial_read_only_version?(): string;
     initialize_read_only?(value: boolean): void;
     recovery_origin_version?(): string;
@@ -25324,6 +25333,14 @@ interface SharedReadOnlyHistoryRustCapability {
     read_only_history_lifecycle_version?(): string;
     enable_read_only_segmented_history?(observation: unknown, root: string, active: string): void;
     seal_read_only_history_segment?(observation: unknown, next: string): void;
+}
+```
+
+### SharedRestrictedEditingOptions
+
+```ts
+interface SharedRestrictedEditingOptions {
+    readonly policy: RichRestrictedPolicy;
 }
 ```
 

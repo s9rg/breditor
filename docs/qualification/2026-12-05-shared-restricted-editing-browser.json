@@ -1,0 +1,59 @@
+{
+  "format": "breditor/shared-restricted-editing-browser-observations",
+  "formatVersion": 1,
+  "productSource": "cc975d8a9a15c8c4c6697e75a0bc19087ddc56eb",
+  "sharedWasm": {
+    "source": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+    "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "pinnedPackageReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220"
+  },
+  "archives": {
+    "breditor-collaboration-0.3.0-alpha.22.tgz": "c774c566b8b9cdad1a527c82a81e84c310801ffe25fec8fce013448bc3a58119",
+    "breditor-editor-0.3.0-alpha.22.tgz": "e0c6a398ae97dbc796f627cd6deff3efa8361a52510e0121f4537ba1b19d9d73"
+  },
+  "fixtureFiles": {
+    "experiments/editor-browser/shared-restricted-editing.spec.mjs": "6f4b3e8f61d41482ee71874310726ddf0835869a6ef66d347947f07aad5d1801",
+    "scripts/fixtures/editor-consumer/shared-restricted-editing.html": "17aa08145b9b825fce56804736e30a9edce62b3156e300cef458078fa1bc5fd9",
+    "scripts/fixtures/editor-consumer/shared-restricted-editing.mjs": "7fc715b21a8514ced015b2c476daeb45832b8c936bcda128ecd097b3df610f93"
+  },
+  "host": {
+    "platform": "macOS",
+    "version": "26.6.2",
+    "architecture": "arm64"
+  },
+  "startTime": "2026-12-05T20:24:33.292Z",
+  "results": [
+    {
+      "engine": "Chromium",
+      "version": "151.0.7922.34",
+      "passedOnFirstAttempt": 4
+    },
+    {
+      "engine": "Firefox",
+      "version": "153.0",
+      "passedOnFirstAttempt": 4
+    },
+    {
+      "engine": "Playwright WebKit",
+      "version": "26.5",
+      "passedOnFirstAttempt": 4
+    }
+  ],
+  "openers": [
+    "openSharedEditor",
+    "openSharedDocumentEditor",
+    "openSharedSearchEditor",
+    "openSharedDocumentSearchEditor"
+  ],
+  "observed": [
+    "Protected typing preserves the exact checkpoint",
+    "Authoring toolbar state follows native selection, with read-only-safe controls still available",
+    "Editable typing is one Undo step",
+    "Reopen restores exact document and selection, reapplies the policy and executes retained Redo and Undo",
+    "Stale same-owner policy change is refused, and clearing removes region markers",
+    "Opening without a supplied policy recovers the document and history without a restriction"
+  ],
+  "reportSha256": "98e724c0d428b7acd43ce28fb83285ca9d5bc564e6b6728a253ff73f4e7cbfaa",
+  "logSha256": "b119b1718c7f787b3bea70a04fef055137b203208039a1ecda330837f75fccf7",
+  "scope": "Local production bundles of two locally packed SDK archives and matched archived dependencies. Physical assistive technology, native Safari, relay authority and hosted release qualification remain separate."
+}

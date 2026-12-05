@@ -1,3 +1,4 @@
+import type {RichRestrictedPolicy} from "@breditor/experimental-rich-content";
 import type {RichView,RichSelection,RichPoint,FormatLiteral,TextNode} from "@breditor/experimental-rich-content/rendering";
 import type {SharedProtocolBinding} from "./protocol.js";
 import type {SharedReviewRustCapability} from "./review_types.js";
@@ -165,6 +166,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  patch_inline_format_properties?(observation:unknown,input:string):boolean;
  read_only_version?():string;
  set_read_only?(observation:unknown,value:boolean):boolean;
+ restricted_editing_version?():string;
+ set_restricted_editing?(observation:unknown,policyJson:string):boolean;
  /** One-shot fresh host policy before either observation family is issued. Not persisted. */
  initial_read_only_version?():string;
  initialize_read_only?(value:boolean):void;
@@ -258,6 +261,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
 }
 export interface SharedPublication<P extends SharedSelectionPolicy="original"> {source:"local"|"remote";view:SharedEditorView<P>}
 export interface SharedEditorOptions<P extends SharedSelectionPolicy="original"> {selectionEditing?:P;maxPendingFrames?:number;maxPendingBytes?:number;onError?:(error:unknown)=>void;
+ /** A live host policy applied before the owner is returned or persisted. */
+ initialRestrictedEditing?:RichRestrictedPolicy;
  /** Explicit adoption of an already segmented native owner; never enables or infers a migration. */
  segmentedHistory?:"segmented-v1"|"continued-v2";
  /** Explicit new recovery family. Old durable factories refuse it; use search-aware storage. */

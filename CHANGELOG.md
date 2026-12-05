@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add opt-in restricted editing to shared and shared-document SDK sessions,
+  including search owners. Applications supply editable block IDs when opening
+  a writer and can change them with `setRestrictedEditing`. The watchdog
+  reapplies the current host policy when it restores a writer.
+  [Restricted editing](docs/RESTRICTED_EDITING.md#shared-editors-and-authority)
+
 - Add optional asynchronous checkpoint capture and typing-history restore hooks
   for the browser autosave and editor SDK APIs. Local editors expose
   `checkpointJsonAsync(signal)` for cancellable checkpoint capture.
