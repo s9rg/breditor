@@ -115,6 +115,11 @@ Keyboard (APG menubar pattern; Left/Right swap under right-to-left chrome):
 | Menu bar item or closed menu control | Tab / Shift+Tab | Close the menu and move to the next / previous control outside the menu bar |
 | Open field form | Tab / Shift+Tab | Move focus using the form's native tab order |
 
+Keyboard navigation scrolls a tall menu just enough to reveal the focused
+item while keeping the surrounding page in place. The installed mobile case
+checks this after a portrait-to-landscape resize, then verifies focus, selection,
+and Undo/Redo history on return to the editor.
+
 Running an item closes the menu after the control returned focus to the editor;
 a refused field form keeps the menu open. Inside a field form the widget keeps
 its keys (Enter applies, Escape cancels the draft and returns to the editor).

@@ -51,13 +51,13 @@ function decorateItem(view:RichContextControlView,hideDisabled:boolean):void{
 /** First-character typeahead with a short multi-character buffer, as in the WAI-ARIA menu patterns. */
 function typeahead(realm:Window){
  let buffer="",timer=0,scope:HTMLElement|undefined;
- return (event:KeyboardEvent,list:readonly HTMLElement[],current:number):boolean=>{
+ return (event:KeyboardEvent,list:readonly HTMLElement[],current:number,focus:(item:HTMLElement)=>void):boolean=>{
   if([...event.key].length!==1||event.key===" "||event.ctrlKey||event.metaKey||event.altKey||!list.length)return false;
   // A buffer never carries over from the menu bar into a menu (or between menus).
   if(scope!==list[0]){scope=list[0];buffer="";}
   realm.clearTimeout(timer);buffer+=event.key.toLocaleLowerCase();timer=realm.setTimeout(()=>{buffer="";},500);
   const start=buffer.length===1?current+1:Math.max(current,0);
-  for(let step=0;step<list.length;step++){const item=list[(start+step)%list.length]!;if((item.textContent??"").trim().toLocaleLowerCase().startsWith(buffer)){event.preventDefault();item.focus({preventScroll:true});return true;}}
+  for(let step=0;step<list.length;step++){const item=list[(start+step)%list.length]!;if((item.textContent??"").trim().toLocaleLowerCase().startsWith(buffer)){event.preventDefault();focus(item);return true;}}
   return false;
  };
 }
@@ -120,6 +120,15 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
  const find=typeahead(realm);
  const decorate=()=>{for(const menu of built)for(const view of menu.views)decorateItem(view,hideDisabled);};
  const items=(menu:Menu):HTMLElement[]=>[...menu.views.filter(view=>!view.element.hidden&&enabledView(view)).map(itemOf),...menu.extra];
+ const focusItem=(menu:Menu,item:HTMLElement=menu.top)=>{
+  item.focus({preventScroll:true});
+  if(item===menu.top||d.activeElement!==item)return;
+  // Reveal roving focus within the popup without moving the surrounding host page.
+  const {popup}=menu,top=popup.getBoundingClientRect().top+popup.clientTop,bottom=top+popup.clientHeight;
+  const itemBox=item.getBoundingClientRect();
+  if(itemBox.top<top)popup.scrollTop+=itemBox.top-top;
+  else if(itemBox.bottom>bottom)popup.scrollTop+=itemBox.bottom-bottom;
+ };
  const tabbable=(index:number)=>{current=index;built.forEach((menu,i)=>{menu.top.tabIndex=i===index?0:-1;});};
  const closeMenu=(focus:"editor"|"top"|"none")=>{
   const menu=open;if(menu){open=null;for(const panel of menu.popup.querySelectorAll("details"))panel.open=false;menu.popup.hidden=true;menu.top.setAttribute("aria-expanded","false");}
@@ -128,7 +137,8 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
  const openMenu=(index:number,focus:"first"|"last"|"top"):boolean=>{
   if(disposed||host.contextUiState().closed)return false;const menu=built[index];if(!menu)return false;
   if(open!==menu)closeMenu("none");decorate();tabbable(index);menu.popup.hidden=false;menu.top.setAttribute("aria-expanded","true");open=menu;
-  const list=items(menu),target=focus==="first"?list[0]:focus==="last"?list[list.length-1]:undefined;(target??menu.top).focus({preventScroll:true});return true;
+  const list=items(menu),target=focus==="first"?list[0]:focus==="last"?list[list.length-1]:undefined;
+  focusItem(menu,target);return true;
  };
  const focusBar=():boolean=>{if(disposed||host.contextUiState().closed)return false;decorate();built[current]!.top.focus({preventScroll:true});return true;};
  const update=()=>{
@@ -137,7 +147,7 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
    if(host.contextUiState().closed){dispose();return;}
    decorate();if(!open)return;
    const active=d.activeElement as HTMLElement|null,list=items(open);
-   if(active&&open.popup.contains(active)&&!list.includes(active)&&!active.closest("details"))(list[0]??open.top).focus({preventScroll:true});
+   if(active&&open.popup.contains(active)&&!list.includes(active)&&!active.closest("details"))focusItem(open,list[0]);
   }catch(error){report(error);}
  };
  function dispose():void{if(disposed)return;closeMenu("none");disposed=true;unsubscribe();abort.abort();element.remove();release();for(const free of shortcuts)free();}
@@ -155,7 +165,7 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
     else if(event.key==="ArrowUp"){event.preventDefault();openMenu(top,"last");}
     else if(event.key==="Escape"){event.preventDefault();closeMenu("editor");}
     else if(event.key==="Tab")closeMenu("none");
-    else if(find(event,built.map(menu=>menu.top),top)){const index=built.findIndex(menu=>menu.top===d.activeElement);if(index>=0){if(open)openMenu(index,"top");else tabbable(index);}}
+    else if(find(event,built.map(menu=>menu.top),top,item=>item.focus({preventScroll:true}))){const index=built.findIndex(menu=>menu.top===d.activeElement);if(index>=0){if(open)openMenu(index,"top");else tabbable(index);}}
     return;
    }
    const owner=built.findIndex(menu=>menu.popup.contains(target));if(owner<0)return;
@@ -169,11 +179,11 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
    }
    // Keys inside a borrowed field form (inputs, selects, its Apply button) keep their own meaning.
    if(index<0)return;
-   const go=(item:HTMLElement|undefined)=>{event.preventDefault();item?.focus({preventScroll:true});};
+   const go=(item:HTMLElement|undefined)=>{event.preventDefault();if(item)focusItem(menu,item);};
    if(event.key==="ArrowDown")go(list[(index+1)%list.length]);else if(event.key==="ArrowUp")go(list[(index-1+list.length)%list.length]);
    else if(event.key==="Home")go(list[0]);else if(event.key==="End")go(list[list.length-1]);
    else if(event.key===next||event.key===previous){if(target.tagName==="SUMMARY"&&(target.parentElement as HTMLDetailsElement).open)return;event.preventDefault();openMenu((owner+(event.key===next?1:-1)+count)%count,"first");}
-   else find(event,list,index);
+   else find(event,list,index,item=>focusItem(menu,item));
   },{signal});
   for(const [index,menu] of built.entries()){
    // On a menu item, Escape belongs to the menu (back to its bar item) before the borrowed widget's own Escape,
