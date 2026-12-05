@@ -368,6 +368,12 @@ selections and recovery. A separate native Chromium production page qualifies
 activation/viewport/events, typing/history and browser storage in 12 configurations,
 not physical Escape or the final V1 platform/release requirements.
 
+The installed Chromium check also moves both the page and a scrolling ancestor
+while the editor is fullscreen. A toolbar exit in a local editor and a native
+external exit in a shared editor restore both offsets and keep the exact
+checkpoint, backward text selection and focus.
+[Fullscreen scroll and selection evidence](qualification/2026-12-05-installed-fullscreen-scroll.json)
+
 ## Editing aids
 
 Show blocks, invisible characters and a focused-block attribute are separate

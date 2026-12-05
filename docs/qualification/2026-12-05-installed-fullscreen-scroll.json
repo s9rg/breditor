@@ -1,0 +1,109 @@
+{
+  "format": "breditor/installed-fullscreen-scroll-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+    "dirty": false,
+    "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+    "files": 10359,
+    "bytes": 91826156
+  },
+  "qualificationBaseCommit": "c9ab010d1dc2df4a8fb5ee99b268fb1a50e19047",
+  "packageProof": {
+    "runId": "47551160828",
+    "artifact": {
+      "id": 15948256184,
+      "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-editor-browser-matrix-1",
+      "digest": "sha256:1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5"
+    },
+    "materializationReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "bytes": 268115,
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "bytes": 2662219,
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "bytes": 5746986,
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "bytes": 229665,
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ]
+  },
+  "testedHelperSha256": "477cee8ddcf11b2ee6bab56959cc0604543397670f640ba38f528e3d9ce36207",
+  "localObservationSha256": "f17a519d6da344b6d80fd6d8a7b40c76764a5dffeb79581144fc305f72e25a56",
+  "browser": {
+    "name": "Playwright Chromium",
+    "version": "151.0.7922.34",
+    "headless": true
+  },
+  "platform": {
+    "system": "Darwin",
+    "machine": "arm64",
+    "release": "25.6.0"
+  },
+  "loadedWasmSha256": [
+    "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+  ],
+  "transitions": [
+    {
+      "kind": "local",
+      "exit": "control",
+      "before": {
+        "windowTop": 640,
+        "paneTop": 87
+      },
+      "displaced": {
+        "windowTop": 0,
+        "paneTop": 0
+      },
+      "restored": {
+        "windowTop": 640,
+        "paneTop": 87
+      },
+      "selection": {
+        "text": "🙂b",
+        "anchorOffset": 4,
+        "focusOffset": 1
+      }
+    },
+    {
+      "kind": "shared",
+      "exit": "native",
+      "before": {
+        "windowTop": 670,
+        "paneTop": 129
+      },
+      "displaced": {
+        "windowTop": 0,
+        "paneTop": 0
+      },
+      "restored": {
+        "windowTop": 670,
+        "paneTop": 129
+      },
+      "selection": {
+        "text": "🙂b",
+        "anchorOffset": 4,
+        "focusOffset": 1
+      }
+    }
+  ],
+  "formalHostedStageCredit": 0,
+  "scope": "Real browser fullscreen toolbar and external native exit on the installed packages. Exact checkpoint, backward DOM and model selection, editor focus, and page and ancestor offsets. Final artifact and native Safari qualification remain open."
+}
