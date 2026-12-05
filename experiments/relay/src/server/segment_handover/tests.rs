@@ -26,6 +26,7 @@ const POLICY: RoomRecoveryPolicy = RoomRecoveryPolicy::HostReacquired;
 mod asset_retention;
 mod client_rasters;
 mod client_uploads;
+mod continued_restore_boundary;
 mod coordinated;
 mod discussion_backup;
 mod maintenance;
