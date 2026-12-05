@@ -440,6 +440,21 @@ carries zero hosted qualification stage credit. It establishes no latency
 budget.
 [Installed writing-panel measurements](qualification/2026-12-05-installed-writing-panel-typing.json)
 
+The same archived SDK, served assets and 4 MiB document were measured on
+the same Mac in headless Firefox 153 and Playwright WebKit 26.5. Firefox
+median typing and Undo reached the editable DOM in 109.5 and 116.5 ms with
+the panel off, and 110 and 117 ms with it on. The mounted panel settled at
+265 and 276.5 ms. WebKit median typing and Undo took 26 and 25.5 ms off,
+and 26 and 26 ms on. Its panel settled at 150 ms for both actions. Both
+engines retained the same exact document fingerprints, native selections,
+Undo/Redo depths and visible count changes as Chromium.
+
+The follow-ups use the recorder based on `5cb85e18` and SDK archives from
+`9439d340`. Each engine has eight timed pairs per condition. The archived
+SDK results describe these headless workloads on one host and carry zero
+hosted qualification stage credit.
+[Firefox and WebKit writing-panel measurements](qualification/2026-12-05-installed-writing-panel-typing-cross-engine.json)
+
 To repeat, use the exact installed package receipt beside its four archives
 and the matching installed consumer's `parse5` directory.
 
@@ -449,3 +464,6 @@ node experiments/editor-browser-writing-panel/record.mjs \
   "$EXACT_PACKAGE_RECEIPT" "$INSTALLED_CONSUMER/node_modules/parse5" \
   target/installed-writing-panel-typing.json
 ```
+
+The recorder defaults to Chromium. Pass `--engine firefox` or `--engine webkit`
+and choose a new report filename for each run.
