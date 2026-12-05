@@ -300,6 +300,113 @@ fn table_limits_are_typed_at_load_restore_paste_and_insert() -> TestResult {
     Ok(())
 }
 
+const MERGE_RECORD_LIMIT: usize = 256;
+
+fn merge_budget_id(index: usize) -> String {
+    format!("merge-{index:03}")
+}
+
+fn merge_budget_data(index: usize) -> Value {
+    json!({"merge":merge_budget_id(index),"replica":"1",
+        "counter":index.to_string(),"lamport":(index + 1).to_string()})
+}
+
+fn select_merge_budget_cells(editor: &mut BreditorRichEditor) {
+    let selection = json!({"kind":"setSelection","selection":{"kind":"grid",
+        "anchor":{"table":"t","row":"t-r0","column":"t-c0"},
+        "focus":{"table":"t","row":"t-r0","column":"t-c1"}}});
+    let result = editor.execute(&editor.observe(), &selection.to_string());
+    assert_eq!(result.status(), "selection");
+    assert!(result.error().is_none());
+}
+
+fn first_table(document: &str) -> TestResult<Value> {
+    let mut document: Value = serde_json::from_str(document)?;
+    Ok(document["root"]["children"][0].take())
+}
+
+#[test]
+fn table_merge_record_limit_preserves_the_selected_cut_and_history() -> TestResult {
+    let profile = profile()?;
+    let mut seed = table("t", 1, 2);
+    let cells = seed["children"][0]["children"].as_array_mut().ok_or("two-cell table")?;
+    cells[0]["children"][0] = paragraph("t-p-0-0", "Left");
+    cells[1]["children"][0] = paragraph("t-p-0-1", "Right");
+    let split = json!({"cell":{"table":"t","row":"t-r0","column":"t-c0"}});
+    let mut source = create(&profile, vec![seed])?;
+    select_merge_budget_cells(&mut source);
+    assert_eq!(execute(&mut source, "mergeTableCells", merge_budget_data(0)).0, "content");
+    assert_eq!(execute(&mut source, "splitTableCell", split.clone()).0, "content");
+
+    // Seed the saved result of repeated merge/split operations from one native record.
+    let mut seed = first_table(&read(source.observe().document_json())?)?;
+    assert_eq!(seed["properties"]["breditor/retracted-merges"], json!([merge_budget_id(0)]));
+    let template = seed["properties"]["breditor/merges"][0].clone();
+    let record = |index: usize| {
+        let mut record = template.clone();
+        record["id"] = json!(merge_budget_id(index));
+        record["counter"] = json!(index.to_string());
+        record["lamport"] = json!((index + 1).to_string());
+        record
+    };
+    seed["properties"]["breditor/merges"] =
+        Value::Array((0..MERGE_RECORD_LIMIT - 1).map(&record).collect());
+    seed["properties"]["breditor/retracted-merges"] = Value::Array(
+        (0..MERGE_RECORD_LIMIT - 1).map(|index| json!(merge_budget_id(index))).collect(),
+    );
+    let mut editor = create(&profile, vec![seed])?;
+    select_merge_budget_cells(&mut editor);
+    let before = read(editor.observe().document_json())?;
+    assert_eq!(
+        execute(&mut editor, "mergeTableCells", merge_budget_data(MERGE_RECORD_LIMIT - 1)).0,
+        "content"
+    );
+    let at = read(editor.observe().document_json())?;
+    let at_table = first_table(&at)?;
+    assert_eq!(
+        at_table["properties"]["breditor/merges"].as_array().ok_or("merge records")?.len(),
+        MERGE_RECORD_LIMIT
+    );
+    let view: Value = serde_json::from_str(&read(editor.observe().view_json())?)?;
+    assert_eq!(view["tables"][0]["cells"][0]["columnSpan"], 2);
+    let checkpoint = read(editor.checkpoint_json())?;
+    refused(
+        execute(&mut editor, "mergeTableCells", merge_budget_data(MERGE_RECORD_LIMIT)),
+        TABLE_LIMIT,
+    );
+    assert_eq!(read(editor.checkpoint_json())?, checkpoint);
+
+    let mut restored =
+        profile.restore_editor(&checkpoint).take_editor().ok_or("restore at merge limit")?;
+    assert_eq!(read(restored.checkpoint_json())?, checkpoint);
+    assert_eq!(execute(&mut restored, "undo", Value::Null).0, "undo");
+    assert_eq!(read(restored.observe().document_json())?, before);
+    assert_eq!(execute(&mut restored, "redo", Value::Null).0, "redo");
+    assert_eq!(read(restored.observe().document_json())?, at);
+
+    let mut over = at_table;
+    over["properties"]["breditor/merges"]
+        .as_array_mut()
+        .ok_or("merge records")?
+        .push(record(MERGE_RECORD_LIMIT));
+    over["properties"]["breditor/retracted-merges"]
+        .as_array_mut()
+        .ok_or("retractions")?
+        .push(json!(merge_budget_id(MERGE_RECORD_LIMIT - 1)));
+    assert_eq!(create_refusal(&profile, vec![over])?, TABLE_LIMIT);
+
+    assert_eq!(execute(&mut restored, "splitTableCell", split).0, "content");
+    let split_table = first_table(&read(restored.observe().document_json())?)?;
+    assert_eq!(
+        split_table["properties"]["breditor/retracted-merges"]
+            .as_array()
+            .ok_or("retractions")?
+            .len(),
+        MERGE_RECORD_LIMIT
+    );
+    Ok(())
+}
+
 fn images(count: usize) -> Vec<Value> {
     let mut children: Vec<_> = (0..count).map(image).collect();
     children.push(paragraph("p", ""));
