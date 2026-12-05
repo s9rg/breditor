@@ -146,14 +146,22 @@ export async function verifyFailedHostedCandidateArtifact(root,{repository,artif
   conclusion:run.conclusion,failureStep,result,githubArtifact:{id:artifact.id,name:artifact.name,digest:artifact.digest}};
 }
 
+export async function runHostedCandidateArtifactCli(args,root=candidateRoot){
+ const failed=args[0]==="--failed";
+ const operands=failed?args.slice(1):args;
+ assert.ok(operands.length===5||(!failed&&operands.length===6),[
+  "Usage: node scripts/check-hosted-candidate-artifact.mjs <owner/repo> <artifact.json> <run-attempt.json> <artifact.zip> <result.json> [run-attempt-jobs.json]",
+  "       node scripts/check-hosted-candidate-artifact.mjs --failed <owner/repo> <artifact.json> <run-attempt.json> <artifact.zip> <extracted-dir>",
+ ].join("\n"));
+ const [repository,artifactMetadata,runMetadata,archive,input,jobsMetadata]=operands;
+ const options={repository,artifactMetadata,runMetadata,archive};
+ return failed?verifyFailedHostedCandidateArtifact(root,{...options,extracted:input}):
+  verifyHostedCandidateArtifact(root,{...options,manifest:input,jobsMetadata});
+}
+
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url)){
- const args=process.argv.slice(2),failed=args[0]==="--failed";
- if(failed)args.shift();
  try{
-  assert.equal(args.length,5,"Usage: node scripts/check-hosted-candidate-artifact.mjs [--failed] <owner/repo> <artifact.json> <run-attempt.json> <artifact.zip> <result.json or extracted-dir>");
-  const [repository,artifactMetadata,runMetadata,archive,input]=args,options={repository,artifactMetadata,runMetadata,archive};
-  const report=failed?await verifyFailedHostedCandidateArtifact(candidateRoot,{...options,extracted:input}):
-   await verifyHostedCandidateArtifact(candidateRoot,{...options,manifest:input});
+  const report=await runHostedCandidateArtifactCli(process.argv.slice(2));
   console.log(JSON.stringify(report,null,2));
  }catch(error){
   console.error(`check-hosted-candidate-artifact: ${error.message}`);

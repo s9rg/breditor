@@ -5,7 +5,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from
 import {tmpdir} from "node:os";
 import {basename,dirname,join} from "node:path";
 import {test} from "node:test";
-import {verifyHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
+import {runHostedCandidateArtifactCli} from "./check-hosted-candidate-artifact.mjs";
 import {verifyHostedContext} from "./candidate-release/hosted-context.mjs";
 import {candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
@@ -63,8 +63,8 @@ test("hosted native ARM64 coverage authenticates only the unsharded relay stagin
  const jobsPath=join(root,"target","jobs.json");
  writeFileSync(artifactPath,JSON.stringify(artifactMetadata));
  writeFileSync(runPath,JSON.stringify(runMetadata));
- const verifyArtifact=jobsMetadata=>verifyHostedCandidateArtifact(root,{repository:repoName,artifactMetadata:artifactPath,
-  runMetadata:runPath,jobsMetadata,archive,manifest:run.manifest});
+ const cli=[repoName,artifactPath,runPath,archive,run.manifest];
+ const verifyArtifact=(...extra)=>runHostedCandidateArtifactCli([...cli,...extra],root);
  const job={name:`qualify (${profile})`,run_id:runMetadata.id,run_attempt:runMetadata.run_attempt,
   head_sha:runMetadata.head_sha,status:"completed",conclusion:"success",labels:["ubuntu-24.04-arm"]};
  const writeJobs=jobs=>writeFileSync(jobsPath,JSON.stringify({total_count:jobs.length,jobs}));

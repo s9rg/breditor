@@ -378,6 +378,15 @@ intended to qualify, then run this in the exact clean candidate checkout.
 node scripts/check-hosted-candidate-artifact.mjs OWNER/REPO artifact.json run-attempt.json artifact.zip extracted/run-NAME/result.json
 ```
 
+For ARM64, also save the authenticated response for
+`repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100` as
+`run-attempt-jobs.json`. Use the same run ID and attempt as `run-attempt.json`
+and retain the complete jobs response. Pass that file as the last argument.
+
+```sh
+node scripts/check-hosted-candidate-artifact.mjs OWNER/REPO artifact.json run-attempt.json artifact.zip extracted/run-NAME/result.json run-attempt-jobs.json
+```
+
 The command checks the ZIP digest from the artifact API and requires a
 successful attempt of the candidate workflow. It uses `unzip` to verify that
 the authenticated ZIP contains one matching manifest, runner context and
@@ -387,8 +396,10 @@ responses supply the trusted repository and run metadata.
 
 For cumulative authenticated coverage, save a JSON array with an entry per
 archive. Each entry supplies `artifactMetadata`, `runMetadata`, `archive` and
-`manifest` paths. Relative paths resolve beside the list. Run the coverage check
-in the exact clean checkout to verify each archive and combine its stages.
+`manifest` paths. For ARM64, include a `jobsMetadata` path for the same
+run-attempt jobs response. Relative paths resolve beside the list. Run the
+coverage check in the exact clean checkout to verify each archive and combine
+its stages.
 
 ```sh
 node scripts/check-hosted-candidate-coverage.mjs --require-complete OWNER/REPO artifacts.json
