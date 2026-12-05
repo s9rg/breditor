@@ -4,14 +4,14 @@
  *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60] [--out path.json] [installed-sdk-receipt.json]
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
- * wall-clock minutes, sampling heap, backing storage and DOM counters after explicit garbage
- * collection), checks that Chrome loaded exactly the installed archives' bytes, and writes a dated
+ * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
+ * collection), verifies the resulting text and exact installed bytes, and writes a dated
  * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
- * never overwritten). It records growth; it does not set or raise any size budget.
+ * never overwritten). Disrupted sample timing writes an invalid-cadence diagnostic report.
  */
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
-import {createHash} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
 import {basename,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
@@ -71,6 +71,90 @@ export function summarize(samples,afterClose,warmupSeconds){
   afterClose};
 }
 
+/** Check the time series before accepting it as performance evidence. */
+export function inspectCadence({samples,workload}){
+ const durationSeconds=workload.minutes*60,intervalSeconds=workload.sampleEverySeconds;
+ assert.ok(Number.isFinite(durationSeconds)&&durationSeconds>0,"Expected a positive run duration");
+ assert.ok(Number.isFinite(intervalSeconds)&&intervalSeconds>0,"Expected a positive sample interval");
+ // Half an interval allows scheduling jitter while distinguishing one interval from two.
+ const toleranceSeconds=intervalSeconds/2;
+ const maxGapSeconds=intervalSeconds+toleranceSeconds;
+ const issues=[];
+ if(samples.length<3)issues.push({reason:"insufficient samples",count:samples.length});
+ if(samples[0]?.elapsedSeconds!==0)issues.push({reason:"missing initial sample at zero"});
+ for(const [index,sample] of samples.entries()){
+  const {elapsedSeconds,wallElapsedSeconds}=sample;
+  if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0){
+   issues.push({reason:"invalid elapsed time",index,elapsedSeconds});
+   continue;
+  }
+  const previous=samples[index-1]?.elapsedSeconds;
+  if(Number.isFinite(previous)){
+   const gapSeconds=elapsedSeconds-previous;
+   if(gapSeconds<=0)issues.push({reason:"nonincreasing elapsed time",index,elapsedSeconds,gapSeconds});
+   else if(gapSeconds>maxGapSeconds)issues.push({reason:"sample gap exceeds tolerance",index,elapsedSeconds,gapSeconds});
+   else if(index<samples.length-1&&gapSeconds<toleranceSeconds){
+    issues.push({reason:"scheduled samples too close together",index,elapsedSeconds,gapSeconds});
+   }
+  }
+  // A suspend can advance wall time while a platform's monotonic clock stops.
+  if(wallElapsedSeconds!==undefined&&(!Number.isFinite(wallElapsedSeconds)||wallElapsedSeconds-elapsedSeconds>toleranceSeconds)){
+   issues.push({reason:"wall time exceeds monotonic time",index,elapsedSeconds,wallElapsedSeconds});
+  }
+ }
+ const elapsedSeconds=samples.at(-1)?.elapsedSeconds;
+ if(Number.isFinite(elapsedSeconds)&&(elapsedSeconds<durationSeconds||elapsedSeconds>durationSeconds+toleranceSeconds)){
+  issues.push({reason:"final elapsed time outside run duration tolerance",elapsedSeconds});
+ }
+ return {durationSeconds,intervalSeconds,toleranceSeconds,maxGapSeconds,issues};
+}
+
+/** Validate behavior evidence from the current runner before writing a new qualification record. */
+export function verifyBehavior({counts,samples,workload,verifiedBehavior}){
+ const {cycles}=counts;
+ assert.ok(Number.isSafeInteger(cycles)&&cycles>0,"Expected completed edit cycles");
+ assert.equal(counts.typedCharacters,cycles*workload.sentenceBytes,"Unexpected typing count");
+ assert.equal(counts.pastes,cycles,"Unexpected paste count");
+ assert.equal(counts.undos,cycles+Math.floor(cycles/4),"Unexpected Undo count");
+ const final=samples.at(-1);
+ for(const [action,count] of Object.entries(counts))assert.equal(final[action],count,`Final sample missed ${action}`);
+ assert.ok(verifiedBehavior,"Expected observed behavior evidence");
+ assert.equal(verifiedBehavior.documentSamples,samples.length,"Expected document verification in every sample");
+ const {probedCycles}=verifiedBehavior;
+ assert.ok(Array.isArray(probedCycles)&&probedCycles[0]===1&&probedCycles.every((cycle,index)=>
+  Number.isSafeInteger(cycle)&&cycle<=cycles&&(index===0||cycle>probedCycles[index-1])),
+ "Expected ordered probes from within this run");
+ assert.ok(cycles<4||probedCycles.includes(4),"Expected a probe of the extra typing Undo");
+ const probes=new Set(probedCycles),first=samples[0];
+ const {historyCapacity,rootChildren}=first;
+ assert.equal(first.cycles,0,"Expected an initial document and history sample");
+ assert.ok(Number.isSafeInteger(rootChildren)&&rootChildren>0,"Expected the original root child count");
+ assert.ok(Number.isSafeInteger(historyCapacity)&&historyCapacity>0,"Expected the editor's native history capacity");
+ for(const [index,sample] of samples.entries()){
+  const completed=sample.cycles;
+  assert.ok(Number.isSafeInteger(completed)&&completed>=0&&completed<=cycles
+   &&(index===0||completed>=samples[index-1].cycles),"Expected ordered sample cycles from within this run");
+  if(completed<cycles)assert.ok(probes.has(completed+1),`Expected a probe immediately after sample at cycle ${completed}`);
+  assert.equal(sample.rootChildren,rootChildren,"Sampled document root child count changed");
+  assert.equal(sample.historyGrouping,"typing-v1","Expected the native typing history policy");
+  assert.equal(sample.historyCapacity,historyCapacity,"Sampled history capacity changed");
+  const {historyStepCount,undoDepth,redoDepth}=sample;
+  // Capacity counts original native steps, while Undo/Redo depths count grouped units.
+  // Even a single step per retained sentence reaches capacity once enough cycles complete.
+  // The latest cycle's typed sentence and paste still count because Undo retains the redo entries.
+  const minimumSteps=completed===0?0:Math.min(historyCapacity,completed+1-Math.floor((completed-1)/4));
+  assert.ok(Number.isSafeInteger(historyStepCount)&&historyStepCount>=minimumSteps&&historyStepCount<=historyCapacity,
+   `Expected ${minimumSteps}–${historyCapacity} retained history steps after ${completed} cycles, got ${historyStepCount}`);
+  assert.equal(redoDepth,completed===0?0:1+Number(completed%4===0),`Expected redo history from the last cycle at ${completed}`);
+  assert.ok(Number.isSafeInteger(undoDepth)&&undoDepth>=0&&undoDepth+redoDepth<=historyStepCount,
+   `Inconsistent grouped Undo/Redo depth after ${completed} cycles`);
+  if(completed===0)assert.equal(historyStepCount,0,"Expected an empty initial history");
+  else if(completed%4!==0)assert.ok(undoDepth>0,"Expected the retained typing to remain undoable");
+ }
+ const peakRetainedSteps=Math.max(...samples.map(({historyStepCount})=>historyStepCount));
+ return {capacity:historyCapacity,peakRetainedSteps,capacityReached:peakRetainedSteps===historyCapacity};
+}
+
 function servedFiles(directory,prefix=""){
  return readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(entry=>{
   const path=`${prefix}/${entry.name}`,local=join(directory,entry.name);
@@ -118,18 +202,26 @@ function main(){
   measured.served.some(({path})=>path.endsWith(".wasm")),"Missing observed installed assets");
  const files=new Map(inputs.bundle.map(({path,sha256})=>[path,sha256]));
  for(const {path,sha256} of measured.served)assert.equal(sha256,files.get(path==="/"?"/index.html":path),`Chrome loaded different bytes for ${path}`);
- assert.ok(measured.samples.length>=3&&measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
+ const cadence=inspectCadence(measured);
+ if(cadence.issues.length){
+  const diagnosticPath=`${options.out}.invalid-cadence-${randomUUID()}.json`;
+  saveEvidence(diagnosticPath,{format:"breditor/installed-long-session-memory-invalid-cadence",formatVersion:1,source,cadence,measurement:measured});
+  throw Error(`Long-session memory cadence rejected (${cadence.issues[0].reason}). Diagnostics retained at ${diagnosticPath}`);
+ }
+ assert.ok(measured.samples.every(sample=>sample.errors===0),"Expected error-free samples");
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
+ const history=verifyBehavior(measured);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
- const record={...measured,recordedAt:new Date().toISOString().slice(0,10),source,
+ const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history},cadence,
+  recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
   summary:summarize(measured.samples,measured.afterClose,warmup),
   scope:"One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  saveEvidence(options.out,record);
- console.log(JSON.stringify({out:options.out,counts:measured.counts,summary:record.summary},null,2));
+ console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary:record.summary},null,2));
 }
 
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))main();
