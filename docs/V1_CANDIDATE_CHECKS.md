@@ -473,6 +473,13 @@ node scripts/verify-candidate.mjs --default-editor-smoke --dry-run
 gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f profile=default-editor-smoke
 ```
 
+[Hosted run 47490125129](https://github.com/s9rg/breditor/actions/runs/47490125129)
+on `5fd6f7e8` passed all four checks, with 96 editor and 39 demo results at the
+first attempt. The same source produced the identical case inventory in a
+separate local run. The [acceptance record](qualification/2026-12-05-hosted-default-editor-acceptance.json)
+links the archived manifests, logs and reports, and records the earlier Firefox
+Axe report failure that the corrected test harness resolved.
+
 ## Relay tenant staging
 
 Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on
