@@ -755,6 +755,14 @@ BREDITOR_INPUT_LATENCY_WORKLOAD=document-envelope BREDITOR_INPUT_LATENCY_CANDIDA
     --workers=1 --reporter=line,json
 ```
 
+On the authenticated `f715175` SDK and Apple M1 Pro, opening the 8,727,792-byte
+canonical document took 118.7 ms in Chromium 151, 450 ms in Firefox 153, and
+117 ms in WebKit 26.5. The highest observed typing and typing Undo samples
+were 51.1 ms and 58.4 ms in Chromium, 232 ms and 258 ms in Firefox, and 57 ms
+and 73 ms in WebKit. All three recorded the same document hash and retained
+one Redo entry at the end. These are observations for one host and fixture.
+[Aggregate text boundary observation](qualification/2026-12-05-installed-document-envelope-input-latency.json)
+
 ## Long-session local editor memory
 
 `scripts/record-long-session-memory.mjs` drives the installed local editor in

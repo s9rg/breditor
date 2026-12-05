@@ -1,0 +1,245 @@
+{
+  "format": "breditor/installed-document-envelope-input-latency",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-05T15:17:51.808Z",
+  "scope": [
+    "One serialized run of the ordinary wrapped document fixture at the aggregate text limit, using the authenticated installed SDK.",
+    "The measured document opens after the installed fixture shell is ready. Typing and paste replace selected ASCII text with the same byte count. Each keyboard Undo restores the full canonical document.",
+    "The input timer ends at the matching DOM text mutation. Exact native document checks run outside the timed interval. Three samples per action describe this host and workload."
+  ],
+  "measurementSource": {
+    "commit": "1c294d413ac249dc16c1820c11a7984b496ac167",
+    "dirty": false,
+    "sha256": "84395526d53a9440a6996d6b442f5783c8b0c7e073daa34de259f37002a311d0",
+    "files": 10346,
+    "bytes": 91688522
+  },
+  "sdk": {
+    "source": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "dirty": false,
+      "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+      "files": 10272,
+      "bytes": 90965961
+    },
+    "runId": 47455053504,
+    "runAttempt": 1,
+    "artifactId": 15903978893,
+    "artifactDigest": "sha256:e7b7648f4d933c1c40334e3f2c9848ba1767c5935e6c03a7fc0851e44b0d07a0",
+    "manifestSha256": "b5a307812bbcd8f11e759ab55d93a507507ce6205ce61e7d46d8c639e2d3eab6",
+    "replayBundleSha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4",
+    "installed": {
+      "receiptSha256": "ac8a0b3864fac941df512b1d1a5dbf47a4ddc50857207e8a17dbd71f2fb9056a",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+        }
+      ],
+      "bundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+      "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    "servedResources": [
+      {
+        "path": "/",
+        "sha256": "e21b913c3bacbc82c30d2500de4fbd3790a8519f45555fb7da72fe9cf5bb7fe0"
+      },
+      {
+        "path": "/assets/breditor_wasm-DbcDC3p5.js",
+        "sha256": "58dcf8e2e3afb8fd3be6be47e6b057356a1fa597dc550eba7a2316e5df025d1c"
+      },
+      {
+        "path": "/assets/breditor_wasm-ZBzjcPbo.js",
+        "sha256": "77af5f5fd5d19898b5a0f318d28b673f9f21a6d3fab6d708dd86d1db15a3bfa4"
+      },
+      {
+        "path": "/assets/breditor_wasm_bg-BHYv-4fI.wasm",
+        "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+      },
+      {
+        "path": "/assets/collaboration-Dx3dEhXM.js",
+        "sha256": "7234edf2127bf3818c0c7e61ed589a48c73e593d39b0da0ecded69cf92f1e1f8"
+      },
+      {
+        "path": "/assets/consumer-Cja808T7.js",
+        "sha256": "68f4d13d164892d1b742cf714eefb78121464fe89b626423e4f304a54933a93c"
+      },
+      {
+        "path": "/assets/crash_watch-n5rQpsf0.js",
+        "sha256": "6d78a1302e690617b1d40a85eff54dcdb2d93881c935ca26d92b1b0779877ba5"
+      },
+      {
+        "path": "/assets/local-C6F6On26.js",
+        "sha256": "3ee3c3684578bcd36c8de812f9ca5d06f7299d0a55f8cc9b09c377fdfcfbe952"
+      },
+      {
+        "path": "/assets/local-PLYHL1Fa.js",
+        "sha256": "431d987fcd942543f185d17f9783f5ad23a886700a4e1a4b20112d8570d92240"
+      },
+      {
+        "path": "/assets/local_autosave-Bevj9Nx0.js",
+        "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+      },
+      {
+        "path": "/assets/local_document-3jZx9qqS.js",
+        "sha256": "d598cca9439002a1aa8d7bf31352b6c954c37702245af9262828bd70066194d4"
+      },
+      {
+        "path": "/assets/local_session_store-D2gD_nrq.js",
+        "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+      },
+      {
+        "path": "/assets/preload-helper-c79ulphk.js",
+        "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+      },
+      {
+        "path": "/assets/rolldown-runtime-8BhlS34s.js",
+        "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+      },
+      {
+        "path": "/assets/seed-cmF_MeMd.js",
+        "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+      },
+      {
+        "path": "/assets/shared_session-DFmcOQXC.js",
+        "sha256": "488b91c6489baf51afb2539871612e0c64b26f6ae9d1a8f033f1940ece1d970c"
+      },
+      {
+        "path": "/assets/store-BHxrKtsH.js",
+        "sha256": "58dc4c7bfa9d734e18865ca4b268ce363d58521436590853497fb1b9e179ddc7"
+      }
+    ]
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0"
+  },
+  "fixture": {
+    "paragraphs": 2048,
+    "topLevelBlocks": 2048,
+    "aggregateTextBytes": 8388608,
+    "maxTextLeafBytes": 4096,
+    "documentBytes": 8727792,
+    "documentSha256": "a47e79a8b11886b08bedbaf8f0017907cba25093811b986d2caf1285b87c04f4",
+    "typingReplacementBytes": 1,
+    "pasteReplacementBytes": 1000,
+    "warmupPerAction": 1,
+    "samplesPerAction": 3,
+    "endingUndoDepth": 0,
+    "endingRedoDepth": 1
+  },
+  "observations": [
+    {
+      "engine": "chromium",
+      "browser": "151.0.7922.34",
+      "fixtureShellReadyMs": 318.81712500000003,
+      "openDocumentMs": 118.69999980926514,
+      "latencyMs": {
+        "typing": {
+          "samples": 3,
+          "p50": 46.40000009536743,
+          "p95": 51.09999990463257
+        },
+        "undoTyping": {
+          "samples": 3,
+          "p50": 50.60000014305115,
+          "p95": 58.39999985694885
+        },
+        "paste": {
+          "samples": 3,
+          "p50": 39.799999952316284,
+          "p95": 40.10000014305115
+        },
+        "undoPaste": {
+          "samples": 3,
+          "p50": 48.59999990463257,
+          "p95": 58.40000009536743
+        }
+      }
+    },
+    {
+      "engine": "firefox",
+      "browser": "153.0",
+      "fixtureShellReadyMs": 552.2719590000002,
+      "openDocumentMs": 450,
+      "latencyMs": {
+        "typing": {
+          "samples": 3,
+          "p50": 231,
+          "p95": 232
+        },
+        "undoTyping": {
+          "samples": 3,
+          "p50": 257,
+          "p95": 258
+        },
+        "paste": {
+          "samples": 3,
+          "p50": 238,
+          "p95": 239
+        },
+        "undoPaste": {
+          "samples": 3,
+          "p50": 255,
+          "p95": 257
+        }
+      }
+    },
+    {
+      "engine": "webkit",
+      "browser": "26.5",
+      "fixtureShellReadyMs": 288.488292,
+      "openDocumentMs": 117,
+      "latencyMs": {
+        "typing": {
+          "samples": 3,
+          "p50": 53,
+          "p95": 57
+        },
+        "undoTyping": {
+          "samples": 3,
+          "p50": 70,
+          "p95": 73
+        },
+        "paste": {
+          "samples": 3,
+          "p50": 71,
+          "p95": 71
+        },
+        "undoPaste": {
+          "samples": 3,
+          "p50": 72,
+          "p95": 73
+        }
+      }
+    }
+  ],
+  "retainedReport": {
+    "playwright": "1.62.1",
+    "workers": 1,
+    "passed": 3,
+    "retries": 0,
+    "reportSha256": "36540908a3ae5f014710b3b1e898242ffc5c50b48904eb1c47604478a620346a",
+    "logSha256": "68f8c49cec0eb46ffc047eb587a72901a77b4e6337bb56f9d4792f2d55740b86"
+  }
+}
