@@ -90,3 +90,54 @@ for(const mode of ["local","shared"])for(const natural of [false,true]){
   await history(page,true,units);expect(await document(page)).toBe(after);await clean(page);
  });
 }
+
+for(const mode of ["local","shared"])for(const backward of [false,true]){
+ test(`${mode} ${backward?"backward":"forward"} general heading and paragraph convert covered prose as one unit`,async({page})=>{
+  await ready(page,mode,false,"&block-kinds=1");
+  const read=()=>page.evaluate(()=>window.generalRange.a.view());
+  const selection=await page.evaluate(backward=>{
+   const owner=window.generalRange;
+   const selected=backward?owner.range("code",10,"z-intro",0):owner.range("z-intro",0,"code",10);
+   owner.select(selected);
+   return selected;
+  },backward);
+  const before=await read();
+  expect(before.selection).toEqual(selection);
+  const expected=JSON.parse(before.documentJson);
+  // This fixture selects from the first prose through the code block. Its image caption,
+  // hidden table, and structural atoms must retain their original data and ancestry.
+  const convert=(node,parent)=>{
+   if(node.kind!=="element")return;
+   if(node.type==="breditor/paragraph"&&parent?.type!=="breditor/image"){
+    node.type="breditor/heading";
+    node.properties["breditor/level"]=2;
+   }
+   node.children.forEach(child=>convert(child,node));
+  };
+  convert(expected.root);
+  const heading=page.getByRole("button",{name:/^(Heading 2|H2)$/u});
+  await expect(heading).toBeEnabled();
+  await heading.click();
+  const asHeadings=await read();
+  expect(JSON.parse(asHeadings.documentJson)).toEqual(expected);
+  expect(asHeadings.selection).toEqual(selection);
+  expect([asHeadings.undoDepth,asHeadings.redoDepth]).toEqual([1,0]);
+  const paragraph=page.getByRole("button",{name:"Paragraph",exact:true});
+  await paragraph.click();
+  const asParagraphs=await read();
+  expect(asParagraphs).toMatchObject({documentJson:before.documentJson,selection,undoDepth:2,redoDepth:0});
+
+  await history(page);
+  const beforeSave=await read();
+  expect(JSON.parse(beforeSave.documentJson)).toEqual(expected);
+  expect(beforeSave).toMatchObject({selection,undoDepth:1,redoDepth:1});
+  const saved=await page.evaluate(()=>window.generalRange.save());
+  await reloadInstalledEditor(page,mode);
+  expect(await page.evaluate(()=>window.generalRange.a.checkpointJson())).toBe(saved);
+  await history(page);
+  expect(await read()).toMatchObject({documentJson:before.documentJson,selection,undoDepth:0,redoDepth:2});
+  await history(page,true,2);
+  expect(await read()).toMatchObject({documentJson:asParagraphs.documentJson,selection,undoDepth:2,redoDepth:0});
+  await clean(page);
+ });
+}

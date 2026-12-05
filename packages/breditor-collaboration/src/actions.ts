@@ -12,6 +12,7 @@ export interface ActionContext<P extends SharedSelectionPolicy="original"> {core
 /** Minimal intent port, not a replacement owner/view. Private generic observer/listener state is
  * deliberately absent; every operation still invokes the real native-backed facade. */
 type IntentCore=Pick<SharedRichEditor,"splitWithAutolink"|"dispatch"|"select"|"setPendingFormats"|"replace"|"richLanguageVersion"|"supportsAtomEditing"|"deleteAtom"|"hardBreak"|"replaceGeneralRangePlainText"|"insertGeneralParagraph"|"undo"|"redo">&{
+ supportsSelectionFormatting?():boolean;selectionCoverage?:SharedRichEditor["selectionCoverage"];
  selectionPolicy?():SharedSelectionPolicy;replaceDocumentPlainText?(paragraph:string,text:string,revision?:string):boolean;
 };
 export interface SharedIntentContext extends Omit<ActionContext,"core"|"model"> {core:IntentCore;model:RichPresentationModel}
