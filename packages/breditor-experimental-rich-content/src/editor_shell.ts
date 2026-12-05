@@ -245,14 +245,20 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
   }
  };
  const focusables=():HTMLElement[]=>[body,close];
+ const hasHostFocus=()=>{
+  const active=d.activeElement;
+  return !!active&&active!==d.body&&active!==d.documentElement&&!element.contains(active)&&!surface.contains(active);
+ };
  const closeDialog=()=>{
   if(!isOpen)return;
   isOpen=false;
   const target=previous;previous=null;
   element.hidden=true;
   if(dialog.open)dialog.close();
-  if(isOpen||host.contextUiState().closed)return;
-  if(target&&target.isConnected&&target!==d.body&&target!==surface&&!surface.contains(target))target.focus({preventScroll:true});else host.focus();
+  if(isOpen||host.contextUiState().closed||hasHostFocus())return;
+  if(target&&target.isConnected&&target!==d.body&&!surface.contains(target))target.focus({preventScroll:true});
+  // A connected opener may be disabled or hidden. Preserve any focus the host set during dismissal.
+  if(!isOpen&&!host.contextUiState().closed&&!hasHostFocus())host.focus();
  };
  const openDialog=():boolean=>{
   if(disposed||host.contextUiState().closed||!element.isConnected)return false;if(isOpen)return true;

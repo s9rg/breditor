@@ -160,6 +160,22 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    menu.dispose();bar.dispose();expect(help.entries().map(e=>e.id)).not.toContain("ui:menubar");expect(help.entries().map(e=>e.id)).not.toContain("ui:context-menu");
    expect(f.errors).toEqual([]);help.dispose();
   });
+  it(`${mode}: shortcut help preserves host focus established while dismissing`,()=>{
+   const {dom}=fixture(mode),help=mountRichShortcutHelp(dom),dialog=stubModal(help.element);
+   const opener=document.createElement("button"),next=document.createElement("button");
+   document.body.append(opener,next);
+   opener.focus();help.open();
+   opener.addEventListener("focus",()=>next.focus(),{once:true});
+   help.close();
+   expect(document.activeElement).toBe(next);
+
+   opener.focus();help.open();opener.disabled=true;
+   const nativeClose=dialog.close;
+   dialog.close=()=>{nativeClose();next.focus();};
+   help.close();
+   expect(document.activeElement).toBe(next);
+   help.dispose();dom.dispose();
+  });
   it(`${mode}: help uses Apple symbols and the chrome catalog`,()=>{
    const f=fixture(mode,{lang:"fr",strings:{shortcutHelpTitle:"Raccourcis clavier",shortcutUndo:"Annuler",shortcutGroupHistory:"Historique",keyCommand:"Commande",keyShift:"Maj"},controls:{bold:{label:"Gras"}}}),help=mountRichShortcutHelp(f.dom,{platform:"apple",shortcut:"Alt+F1"});
    expect(()=>mountRichShortcutHelp(f.dom)).toThrow("already has a shortcut help dialog");

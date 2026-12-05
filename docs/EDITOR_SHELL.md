@@ -132,8 +132,11 @@ one is open switches menus, pointer-down outside closes.
   rest of the page inert. The heading labels the dialog and receives initial
   focus. The intro describes the dialog. Tab and Shift+Tab cycle between the
   scrollable list and Close. Escape, Close or a backdrop click closes the
-  dialog and returns focus to the opener. `host.focus()` restores the editor
-  surface's Rust selection when the dialog was opened from the editor.
+  dialog and returns focus to the opener. If the opener has been disabled,
+  hidden or removed, the editor surface regains focus with its Rust selection.
+  Focus assigned by the browser or host during dismissal is preserved.
+  `host.focus()` also restores the Rust selection when the dialog was opened
+  from the editor.
 - Content is built at each open from the registry (`entries()`), grouped
   History, Text formatting, Blocks, Navigation and selection, Commands, Editor
   interface; empty groups are omitted.
