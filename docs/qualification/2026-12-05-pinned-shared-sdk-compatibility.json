@@ -1,0 +1,69 @@
+{
+  "format": "breditor/pinned-shared-sdk-compatibility",
+  "formatVersion": 1,
+  "artifacts": {
+    "older": {
+      "runId": "46675965853",
+      "artifactId": "15510759870",
+      "commit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+      "zipSha256": "283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
+      "wasmSha256": "7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3",
+      "source": {
+        "commit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+        "dirty": false,
+        "sha256": "7e17ce57f2074d751ba465adcff30beb0b9bd82f2bde61a9586fd7060fb126e9",
+        "files": 10128,
+        "bytes": 88635874
+      },
+      "manifestSha256": "9030ba79449a0451e392968f651efd29ee7e9fc87a72e4f2972bfde74c52d488",
+      "packageDigests": {
+        "breditor-browser.tgz": "d2a6708e7e2dc0cb7754242a4760313ee009d0defe3e502d982b54f38d77048f",
+        "breditor-experimental-rich-content.tgz": "b59b6e33d102a28d1fd76acc5c598c5a803efc3f8398eb565068ceec83a9272e",
+        "breditor-collaboration.tgz": "f569a1cc5250b6cd55852925a4da67b8578da178c3a254410b0f52c71d16866f",
+        "breditor-editor.tgz": "034c7bbefb842b7a13b9b3893a1df5113f2922d00946546e62aca7822cf0f05d"
+      }
+    },
+    "current": {
+      "runId": "47455043427",
+      "artifactId": "15906807072",
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "zipSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+      "wasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "source": {
+        "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+        "dirty": false,
+        "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+        "files": 10272,
+        "bytes": 90965961
+      },
+      "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+      "packageDigests": {
+        "breditor-browser.tgz": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "breditor-experimental-rich-content.tgz": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f",
+        "breditor-collaboration.tgz": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "breditor-editor.tgz": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    }
+  },
+  "fixtures": {
+    "v3Sha256": "523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b",
+    "v4Sha256": "2eafea7787e111f3a640e9d656f6b5bde35dcfdbaa4d990321dfc23f40f9b4c0"
+  },
+  "scope": "Original hosted shared SDK facades and matching runtimes, ordinary V3 model 13 and journal 14 edits, and V4 journal refusal by the older V3 reader. This is a bounded application data check.",
+  "v3": {
+    "exactOldAndCurrentRestore": true,
+    "olderReadsCurrentCheckpoint": true,
+    "olderRetainsUndoRedo": true,
+    "mixedRoomConverged": true,
+    "peerEditSurvivesSelectiveUndo": true,
+    "exactMixedWriterReopens": 2,
+    "currentCheckpointSha256": "18ebf658f0c2709aa59288d89c9275f6bf9bbb96c28e63e6015e41517de0109a",
+    "mixedDocumentSha256": "1d0b7d0bf5dec9fc9127f7ea31ceaaf1002af855b46d47c996c3436c9b721678"
+  },
+  "v4": {
+    "currentJournalSha256": "b89237d199f313cf0bff366d3ba2e8c5f7b5809951af2275160b037da754df87",
+    "currentExactRestore": true,
+    "olderV3Refusal": "contract violation: rich replica journal version"
+  },
+  "olderV3StillReopensAfterRefusal": true
+}
