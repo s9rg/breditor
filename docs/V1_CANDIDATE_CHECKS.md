@@ -446,6 +446,11 @@ The [December 4 integrated snapshot](qualification/2026-12-04-hosted-v1-engineer
 records the passing run attempts and artifact digests for the exact
 candidate. It captures partial engineering coverage at that point in time.
 
+Authenticated hosted run [47481433128](https://github.com/s9rg/breditor/actions/runs/47481433128)
+passed all four bounded checks on `2ff81113`, including 27 first-attempt
+results across Chromium, Firefox and WebKit.
+[Strict CSP evidence](qualification/2026-12-05-hosted-strict-csp-acceptance.json)
+
 ## Relay tenant staging
 
 Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on
