@@ -10,6 +10,7 @@ const outputNames={
  paragraphs:"installed-input-latency",
  tables:"installed-table-input-latency",
  "table-boundary":"installed-table-boundary-input-latency",
+ "document-envelope":"installed-document-envelope-input-latency",
 };
 const desktop={
  chrome:{...devices["Desktop Chrome"],channel:"chrome"},

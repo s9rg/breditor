@@ -43,6 +43,10 @@ export function verifyInputMeasurements(records,{workload,engines,wasmSha256,ver
    else if(workload==="table-boundary"){
     assert.deepEqual({rows:row.rows,columns:row.columns,cells:row.cells,propertyValues:row.propertyValues},size,
      "Expected the exact table property boundary fixture");
+   }else if(workload==="document-envelope"){
+    assert.deepEqual({paragraphs:row.paragraphs,topLevelBlocks:row.topLevelBlocks,
+     aggregateTextBytes:row.aggregateTextBytes,maxTextLeafBytes:row.maxTextLeafBytes},size,
+    "Expected the exact aggregate document text fixture");
    }else{
     assert.equal(row.paragraphs,size);
     assert.ok(Number.isSafeInteger(row.topLevelBlocks)&&row.topLevelBlocks>=size);

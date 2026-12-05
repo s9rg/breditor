@@ -417,25 +417,32 @@ test("installed input failures retain both Playwright workload reports",()=>{
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
-test("the opt-in table measurement verifies the exact fixture without changing hosted coverage",()=>{
- const workload="table-boundary",wasmSha256="a".repeat(64);
- const metrics=Object.fromEntries(["typing","undoTyping","paste","undoPaste"].map(action=>[
-  action,{samples:12,p50:50,p95:60},
- ]));
- const record={format:workloads[workload].format,formatVersion:1,engine:"chromium",browser:"151.0.7922.34",
-  pasteBytes:Buffer.byteLength(pasteText),wasmSha256,platform:"darwin",arch:"arm64",pageReadyMs:350,
-  host:{cpu:"Fixture CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"25.0",osVersion:"Darwin"},
-  served:["/","/assets/editor.js","/assets/editor.wasm"].map(path=>({path,sha256:wasmSha256})),
-  rows:[{rows:54,columns:45,cells:2430,propertyValues:10_000,openMs:50,documentBytes:925_000,
-   documentSha256:"d".repeat(64),metrics}],
- };
- const options={workload,engines:["chromium"],wasmSha256};
+test("opt-in input measurements verify exact fixtures without changing hosted coverage",()=>{
+ const wasmSha256="a".repeat(64);
  assert.deepEqual(installedInputWorkloads,["paragraphs","tables"]);
  assert.deepEqual(workloads.tables.sizes,[8,16,32,49]);
- verifyInputMeasurements([record],options);
- for(const fixture of [{propertyValues:9_999},{propertyValues:10_001},{rows:49,columns:49,cells:2401}]){
-  const changed={...record,rows:[{...record.rows[0],...fixture}]};
-  assert.throws(()=>verifyInputMeasurements([changed],options),/Expected the exact table property boundary fixture/u);
+ for(const {workload,samples,fixture,rejections} of [
+  {workload:"table-boundary",samples:12,fixture:{rows:54,columns:45,cells:2430,propertyValues:10_000},
+   rejections:[{propertyValues:9_999},{propertyValues:10_001},{rows:49,columns:49,cells:2401}]},
+  {workload:"document-envelope",samples:3,fixture:{paragraphs:2048,topLevelBlocks:2048,
+   aggregateTextBytes:8_388_608,maxTextLeafBytes:4096},
+   rejections:[{aggregateTextBytes:8_388_607},{aggregateTextBytes:8_388_609},{maxTextLeafBytes:4097}]},
+ ]){
+  const metrics=Object.fromEntries(["typing","undoTyping","paste","undoPaste"].map(action=>[
+   action,{samples,p50:50,p95:60},
+  ]));
+  const record={format:workloads[workload].format,formatVersion:1,engine:"chromium",browser:"151.0.7922.34",
+   pasteBytes:Buffer.byteLength(pasteText),wasmSha256,platform:"darwin",arch:"arm64",pageReadyMs:350,
+   host:{cpu:"Fixture CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"25.0",osVersion:"Darwin"},
+   served:["/","/assets/editor.js","/assets/editor.wasm"].map(path=>({path,sha256:wasmSha256})),
+   rows:[{...fixture,openMs:50,documentBytes:9_250_000,documentSha256:"d".repeat(64),metrics}],
+  };
+  const options={workload,engines:["chromium"],wasmSha256};
+  verifyInputMeasurements([record],options);
+  for(const invalid of rejections){
+   const changed={...record,rows:[{...record.rows[0],...invalid}]};
+   assert.throws(()=>verifyInputMeasurements([changed],options),/Expected the exact /u);
+  }
  }
 });
 
