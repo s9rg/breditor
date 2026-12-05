@@ -743,6 +743,14 @@ automation round trips around text input, paste, and Undo. The report has its
 own `-large-paragraph.json` suffix and sets no memory, throughput, or product
 budget.
 
+On candidate `f715175d`, Chrome 158.0.8127.108 completed 288 cycles in
+60 seconds with zero editor errors. The sampled native history reached all 100
+steps by 30 seconds. Wasm linear memory rose from 8.69 MiB to 114.69 MiB
+by that sample and stayed there through the final observation. Every sampled
+document retained the expected single leaf. The foreground probes verified
+exact text through the 1,041,312-byte paste and both Undo paths.
+[Near-limit Chrome smoke and exact installed archive hashes](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-smoke.json)
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by
