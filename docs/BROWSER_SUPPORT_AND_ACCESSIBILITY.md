@@ -621,6 +621,7 @@ Three native Safari 26.6.2 trials verified trusted copy, paste and cut,
 exact checkpoint reload, and Undo and Redo. A two-tab autosave check
 confirmed writer exclusion and recovered the draft across reload, Undo
 and Redo. [Native Safari evidence](qualification/2026-12-04-integrated-native-safari.json)
+Repeat these workflows with the [installed Safari qualification fixture](MANUAL_CLIPBOARD_QUALIFICATION.md#repeat-the-integrated-safari-qualification).
 
 Installed Google Chrome 158.0.8127.108 ran headless against the same SDK on
 loopback. Three separate browser contexts used keyboard copy, paste and cut
