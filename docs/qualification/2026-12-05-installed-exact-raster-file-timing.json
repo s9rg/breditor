@@ -1,0 +1,139 @@
+{
+  "format": "breditor/exact-installed-raster-file-timing",
+  "formatVersion": 1,
+  "measuredAt": "2026-12-05T18:24:04.941Z",
+  "scope": [
+    "The installed SDK replay retained all hosted production resources unchanged for the ordinary local file-input fixture.",
+    "File change to the committed figure includes IndexedDB ingestion and native insertion. Browser navigation to image load covers reopening the saved session and resolving the retained raster.",
+    "Browser-side event markers delimit both measurements. Exact checkpoint, asset identity and refusal assertions run outside the timers."
+  ],
+  "measurementSource": {
+    "commit": "768180c9641395997c35f2e4506790e8c2574237",
+    "dirty": false,
+    "spec": "experiments/editor-browser-raster-boundary/raster-file-budget.spec.mjs",
+    "config": "experiments/editor-browser-raster-boundary/playwright.config.mjs"
+  },
+  "installed": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "runId": 47551173803,
+    "runAttempt": 1,
+    "artifactId": 15946231012,
+    "artifactDigest": "sha256:29acc1ecb8abc90527b18377a5fa0f2829831ee21ffadad1b3242f56458fe64e",
+    "manifestSha256": "32cf6ec49256e4a1fd1a756d60b899bc6fbfce347500531b3f5f7d5c7037edaa",
+    "replayBundleSha256": "5751bc924a1302d9407ba5bc5eb89d70e40e8bdae89c1cb723308d719e130436",
+    "installedReceiptSha256": "87b7cf3de1f0fca750e79f24e68cb0b95b37266ba25544be45219f5d161f5b9f",
+    "installedBundleSha256": "dac98619c65794e3918337c377314d5ce29aaa6500099efa79eaa80a3e383991",
+    "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "verifiedResources": 17
+  },
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0"
+  },
+  "browserVersions": {
+    "chromium": "151.0.7922.34",
+    "firefox": "153.0",
+    "webkit": "26.5"
+  },
+  "playwrightVersion": "1.62.1",
+  "sampling": {
+    "workers": 1,
+    "retries": 0,
+    "trialsPerBrowser": 3,
+    "freshContexts": true
+  },
+  "fixture": {
+    "mime": "image/png",
+    "accepted": {
+      "width": 2048,
+      "height": 1705,
+      "encodedBytes": 10485760,
+      "sha256": "ee9640dfba51ad71ea5fdcc7a78de467e74b58470247e88003baf60330bf8fc4"
+    },
+    "refused": {
+      "width": 2048,
+      "height": 1705,
+      "encodedBytes": 10485761,
+      "sha256": "c81d510b49fbb1468be2163be0b2a4f8a90f26bee9e0994fef3353eebab6240b"
+    },
+    "reopened": {
+      "mime": "image/png",
+      "bytes": 10485760,
+      "sha256": "ee9640dfba51ad71ea5fdcc7a78de467e74b58470247e88003baf60330bf8fc4"
+    },
+    "checkpointUnchangedAfterRefusal": true,
+    "assetRecordsUnchangedAfterRefusal": true
+  },
+  "observedMs": {
+    "chromium": [
+      {
+        "trial": 1,
+        "changeToCommitMs": 90.40000009536743,
+        "navigationToImageLoadMs": 164.20000004768372
+      },
+      {
+        "trial": 2,
+        "changeToCommitMs": 90.40000009536743,
+        "navigationToImageLoadMs": 160
+      },
+      {
+        "trial": 3,
+        "changeToCommitMs": 92.40000009536743,
+        "navigationToImageLoadMs": 163.60000014305115
+      }
+    ],
+    "firefox": [
+      {
+        "trial": 1,
+        "changeToCommitMs": 113,
+        "navigationToImageLoadMs": 321
+      },
+      {
+        "trial": 2,
+        "changeToCommitMs": 167,
+        "navigationToImageLoadMs": 347
+      },
+      {
+        "trial": 3,
+        "changeToCommitMs": 108,
+        "navigationToImageLoadMs": 362
+      }
+    ],
+    "webkit": [
+      {
+        "trial": 1,
+        "changeToCommitMs": 142,
+        "navigationToImageLoadMs": 137
+      },
+      {
+        "trial": 2,
+        "changeToCommitMs": 140,
+        "navigationToImageLoadMs": 146
+      },
+      {
+        "trial": 3,
+        "changeToCommitMs": 88,
+        "navigationToImageLoadMs": 165
+      }
+    ]
+  },
+  "raw": {
+    "reportSha256": "3167f2b4366e985b5350687a0fc651ba0a7ada3eb75daeab2d3147991d2aaf45",
+    "logSha256": "ff138aa1ae4718b4e7114f28b6b507f7df39d7b9e310e218a4c4d9deffc95f45",
+    "verifiedReceiptSha256": "e2b139b5e57a6fd9cb60d677d1e044069ebb4ab0d651a020c4202bce4326171b"
+  },
+  "qualification": {
+    "localHostedStageCredit": 0,
+    "limits": "Three serial observations per browser on one host and one raster. The timings describe local admission and reopen for this fixture. Release budget decisions remain open."
+  }
+}

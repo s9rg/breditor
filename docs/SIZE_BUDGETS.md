@@ -623,6 +623,35 @@ convergence, browser rendering and the image hash checks. Relay restart through
 document convergence took 0.19–0.48 seconds. These are observed times for one
 four-peer room and one encoded PNG.
 
+### Exact local raster file boundary
+
+The opt-in raster file timing uses the existing 2,048 × 1,705 PNG encoded in
+exactly 10,485,760 bytes. It measures the file input's change event through the
+committed image figure appearing in the editor. The asset store completes its
+IndexedDB transaction before the editor publishes the image reference. A second
+timer measures browser navigation through the image load event after saving
+and reopening the same session. Digest, checkpoint and refusal checks run
+outside both timings. The one-byte-larger valid PNG still has to be refused
+with identical asset records and checkpoint bytes.
+
+```sh
+BREDITOR_EDITOR_CONSUMER=/path/to/verified-installed-consumer \
+BREDITOR_RASTER_FILE_TIMING=1 \
+  PLAYWRIGHT_JSON_OUTPUT_FILE=target/installed-raster-file-timing.json \
+  node node_modules/@playwright/test/cli.js test \
+    -c experiments/editor-browser-raster-boundary/playwright.config.mjs \
+    --workers=1 --repeat-each=3 --reporter=line,json
+```
+
+Each trial uses a fresh browser context. The timing attachment records the
+installed resources, Wasm digest, browser version, host and exact raster
+dimensions. On Apple M1 Pro with the exact `9439d340` SDK, the three trials per
+browser measured change-to-commit times of 90.4–92.4 ms in Chromium,
+108–167 ms in Firefox and 88–142 ms in WebKit. The same respective
+navigation-to-image-load ranges were 160–164.2, 321–362 and 137–165 ms. Each
+trial verified byte-exact reopen and the one-byte refusal.
+[Exact raster file timing and provenance](qualification/2026-12-05-installed-exact-raster-file-timing.json)
+
 ## Installed relay presence at 64 live peers
 
 The opt-in presence recorder exercises the documented
@@ -776,6 +805,13 @@ Firefox and WebKit. Firefox paste peaked at 400 ms in that replay and at
 restored the canonical document bytes with Undo. These local runs carry zero
 hosted qualification stage credit.
 [Exact installed replay and Firefox comparison](qualification/2026-12-05-exact-installed-rich-view-cache-replay.json)
+
+The exact `9439d340` installed SDK also passed the 8 MiB workload in all three
+engines. The first Firefox run reached 408 ms for typing and 391 ms for typing
+Undo. In the matched four-run Firefox comparison of `b52cc4bc` and `9439d340`,
+the two `9439d340` runs peaked at 274 and 250 ms for typing and 291 and 248 ms
+for typing Undo. Each run restored the canonical document and retained Redo.
+[Main SDK replay and matched Firefox observations](qualification/2026-12-05-installed-main-document-envelope-input.json)
 
 ## Long-session local editor memory
 
