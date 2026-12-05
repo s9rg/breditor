@@ -43,6 +43,10 @@ editor.toolbarLayoutState(); // {open, overflow, groups} or null without a layou
 
 The same `toolbarLayout` option exists on `SharedDomOptions` and flows through
 `openLocalEditor`/`openSharedEditor` options (and their document variants).
+The default flat SDK toolbar already provides roving focus across its direct
+widgets and keeps native field keys. Set `toolbarLayout` when the host needs
+rows, groups, separators or overflow.
+[Installed keyboard checks](BROWSER_SUPPORT_AND_ACCESSIBILITY.md#installed-editor-surface-checks)
 
 Entries:
 

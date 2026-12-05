@@ -591,12 +591,15 @@ controllers now drop the role and label and hide it, with an explicit
 `[hidden]{display:none}` rule because the toolbar's own `display:flex` would
 otherwise win. Second, the vanilla fixture's file input had no label.
 
-**Known gap (pinned):** the editor SDK's rich and shared toolbars without a
-toolbar layout do not implement the WAI-ARIA toolbar keyboard pattern. Every
-enabled control is its own tab stop, and Arrow keys do not move focus. The
-default `@breditor/browser` toolbar and `BreditorToolbar` layouts do implement
-it. The spec asserts the current behaviour with strict preconditions, so the
-test fails when roving lands and must then be inverted.
+**Default SDK toolbar keyboard navigation.** The installed local vanilla,
+shared React and Arabic shared structural fixtures use one top-level Tab stop
+without a configured layout. In the button checks, Left and Right move focus
+through enabled controls in their chrome direction. Tab leaves the toolbar
+and Shift+Tab returns to its active stop. A fourth case on the vanilla
+fixture checks native number-field and text-caret keys, Enter submission
+and focus return to the editor. All four cases passed in each of Chromium,
+Firefox and WebKit on candidate `f715175`.
+[Installed default-toolbar evidence](qualification/2026-12-05-installed-flat-toolbar-qualification.json)
 
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
