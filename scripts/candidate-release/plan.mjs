@@ -19,7 +19,7 @@ import {nativeColdCaseIds,nativeColdReport,nativeColdSelection} from "../native-
 import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection} from "../reconciled-packet-recovery-plan.mjs";
 import {metadataReconciliationHostReceipt,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./metadata-reconciliation-hosts.mjs";
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
-import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
+import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath,strictCspProfile} from "./default-release-browser-evidence.mjs";
 import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
 import {installedEditorArchivePaths} from "./installed-editor-archives.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
@@ -81,7 +81,7 @@ const focusedStageIds = {
   "typescript-workspace-tests",
  ],
 };
-export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds)]);
+export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds),strictCspProfile]);
 /** Functional success is deliberately not V1 readiness. Full adds existing browser/default
  * release checks and the fail-closed readiness ledger; it cannot approve manual gates. */
 export function candidateReleasePlan({profile="full",environment=process.env,richBrowserDiscovery=true,defaultBrowserEvidence=true,installedEditorBrowserEvidence=true,installedEditorArchiveEvidence=true}={}){
@@ -98,6 +98,13 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
  const sharedBrowserNativeEnv={CARGO_TARGET_DIR:resolve(repository,"target/collaboration-native"),CARGO_PROFILE_DEV_DEBUG:"0",CARGO_INCREMENTAL:"0"};
  const executablePath=name=>`target/owned-history-relay-native/release/examples/${name}${process.platform==="win32"?".exe":""}`,executable=name=>resolve(repository,executablePath(name)),stage=(id,command,args,env={},artifacts=[],timeoutMs=1800000)=>Object.freeze({id,command,args:Object.freeze(args),env:Object.freeze({...tools,...env}),artifacts:Object.freeze(artifacts.map(value=>Object.freeze(typeof value==="string"?{path:value}:value))),timeoutMs});
  const script=(id,file,args=[],artifacts=[],timeout)=>stage(id,node,[`scripts/${file}`,...args],{},artifacts,timeout);
+ // The CSP-only receipt supplements the aggregate default matrix, which still owns its full stage.
+ if(profile===strictCspProfile){
+  const check=script(strictCspProfile,"verify-release.mjs",["--strict-csp","--candidate-evidence"],
+   [{path:defaultReleaseBrowserPath("csp-matrix"),fresh:true,retain:true}]);
+  return Object.freeze({profile,qualification:"candidate-checks-not-release-approval",v1Ready:false,
+   deferred:Object.freeze(["full-candidate-qualification"]),checks:Object.freeze([check])});
+ }
  const retainedRuntimeNotices=directory=>runtimeNoticeFiles.map(file=>({path:`${directory}/${file}`,fresh:true,retain:true}));
  const withSharedRuntime=check=>Object.freeze({...check,requiresSharedRuntime:true});
  const sharedCargo=(id,[command,...args])=>stage(id,cargo,[command,"--manifest-path","crates/breditor-collaboration/Cargo.toml",...args],{CARGO_TARGET_DIR:shared});

@@ -4,13 +4,14 @@ import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {basename,dirname,join} from "node:path";
 import {fileEvidence} from "./evidence.mjs";
+import {strictCspProfile} from "./default-release-browser-evidence.mjs";
 import {installedInputStage} from "./installed-input-report.mjs";
 
 const contextFile="runner-context.tsv";
 const workflowFile=".github/workflows/candidate-qualification.yml";
 const successfulSteps=["checkout","node","rust","npm","cargo","candidate"];
 const browserStages=new Set([
- "default-package-release-matrix","installed-editor-browser-matrix","installed-application-network-matrix",
+ "default-package-release-matrix",strictCspProfile,"installed-editor-browser-matrix","installed-application-network-matrix",
  "rich-browser-chromium","rich-browser-firefox","rich-browser-webkit","shared-browser-matrix","rich-demo-latency",
  "installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser",
  "installed-session-backups-browser","installed-asset-backups-browser","installed-generation-memory",installedInputStage,

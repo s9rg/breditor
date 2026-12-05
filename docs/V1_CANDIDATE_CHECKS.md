@@ -40,13 +40,29 @@ A run ID is saved first under `target/hosted-candidate-runs/RUN_ID/`. The save
 includes the API record of the latest attempt, the record and ZIP of each
 candidate artifact, the extraction, and an `artifacts.json` list. Pass that
 list instead of the ID to re-check without GitHub access. Every archive is then
-authenticated with `check-hosted-candidate-coverage`. `--require-csp` requires
-an authenticated `default-package-release-matrix` stage whose log shows
-`csp-test-types`, `csp-runtimes`, `csp-build` and `csp-matrix` in order inside
-a `verify-release` run where every gate passed. It also requires the retained
-`csp-matrix` results to pass in Chromium, Firefox and WebKit.
-`--require-complete` additionally requires every stage of the full plan. Pass
-several IDs or lists to combine shards.
+authenticated with `check-hosted-candidate-coverage`. `--require-csp` accepts
+an authenticated `default-package-release-matrix` stage or a standalone
+`strict-csp` stage. Both require `csp-test-types`, `csp-runtimes`, `csp-build`
+and `csp-matrix` in order, with a passing log and retained Playwright results
+for Chromium, Firefox and WebKit.
+
+## Standalone strict CSP qualification
+
+Dispatch `strict-csp` on the candidate revision to run those four checks in
+one bounded Linux x64 job. The candidate archive retains the branded step log
+and the Playwright discovery and result reports. The verifier derives the
+passing browser case count from that discovery and execution pair.
+
+```sh
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f profile=strict-csp
+node scripts/verify-candidate.mjs --strict-csp --dry-run
+node scripts/check-hosted-candidate-run.mjs --require-csp OWNER/REPO RUN_ID
+```
+
+The standalone result supplies CSP evidence. Full engineering coverage still
+requires the entire `default-package-release-matrix` stage alongside the other
+stages in the full plan. Pass `--require-complete` and the saved runs or lists
+together to check cumulative engineering coverage on the exact same revision.
 
 ## Hosted setup evidence
 
