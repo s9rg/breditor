@@ -1,0 +1,222 @@
+{
+  "format": "breditor/installed-near-limit-renderer-rss-observation",
+  "formatVersion": 1,
+  "scope": "One headless desktop Chrome renderer process hosting the installed rich editor on macOS. RSS includes all resident allocations in that process. The post-disposal observation uses the still-open page. This observation sets no process memory budget.",
+  "referenceWasmObservation": "2026-12-05-integrated-chrome-near-limit-paragraph-soak.json",
+  "measurementSource": {
+    "commit": "1d3f00b2997be2035c093ba42690ff05f3a32873",
+    "dirty": false,
+    "sha256": "ceb307917ae85e7c4c7869ed4698a4ba5a6fcce9e54c9fea500a583d14d5d7d7",
+    "files": 10329,
+    "bytes": 91584979
+  },
+  "installed": {
+    "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "bundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131"
+  },
+  "installedWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+  "browser": "158.0.8127.108",
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+  },
+  "workload": {
+    "minutes": 30,
+    "sampleEverySeconds": 60,
+    "history": "typing-v1, SDK default capacity",
+    "initialDocumentBytes": 1040877,
+    "sentenceBytes": 43,
+    "pasteBytes": 928,
+    "cycle": "replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle",
+    "profile": "large-paragraph",
+    "largeParagraph": {
+      "initialTextBytes": 1040384,
+      "textLeafLimitBytes": 1048576,
+      "selectedPrefixBytes": 43
+    }
+  },
+  "counts": {
+    "typedCharacters": 427549,
+    "pastes": 9943,
+    "undos": 12428,
+    "cycles": 9943
+  },
+  "verifiedBehavior": {
+    "documentSamples": 31,
+    "representativeCycles": [
+      1,
+      4,
+      341,
+      681,
+      1023,
+      1363,
+      1704,
+      2041,
+      2381,
+      2717,
+      3059,
+      3398,
+      3735,
+      4072,
+      4408,
+      4730,
+      5038,
+      5369,
+      5702,
+      6037,
+      6327,
+      6657,
+      6987,
+      7321,
+      7657,
+      7989,
+      8321,
+      8653,
+      8981,
+      9312,
+      9642
+    ],
+    "history": {
+      "capacity": 100,
+      "peakRetainedSteps": 100,
+      "capacityReached": true
+    },
+    "largeParagraph": {
+      "initialTextBytes": 1040384,
+      "peakTextLeafBytes": 1041312,
+      "headroomAtPeakBytes": 7264
+    }
+  },
+  "cadence": {
+    "durationSeconds": 1800,
+    "intervalSeconds": 60,
+    "toleranceSeconds": 30,
+    "maxGapSeconds": 90,
+    "issues": [],
+    "observedMaximumGapSeconds": 60.258
+  },
+  "renderer": {
+    "scope": "main-frame-renderer-process",
+    "method": "chrome-frame-trace-and-macos-ps",
+    "initial": {
+      "pid": 53400,
+      "frameId": "74504A8E69CEE8750AD5E1318DAE5ABA",
+      "loaderId": "4CA506E3AEA862313E5E1FDAD8FB788B",
+      "processStartedAt": "Sat Dec 5 02:36:00 2026"
+    },
+    "final": {
+      "pid": 53400,
+      "frameId": "74504A8E69CEE8750AD5E1318DAE5ABA",
+      "loaderId": "4CA506E3AEA862313E5E1FDAD8FB788B",
+      "processStartedAt": "Sat Dec 5 02:36:00 2026"
+    },
+    "reason": null,
+    "summary": {
+      "availableSamples": 31,
+      "missingSamples": 0,
+      "peakBytes": 423952384,
+      "afterCloseBytes": 378191872
+    },
+    "firstBytes": 264749056,
+    "finalBytes": 404488192,
+    "minAfterHistoryFilledBytes": 401768448,
+    "maxAfterHistoryFilledBytes": 423952384,
+    "warmupSeconds": 300,
+    "bytesPerMinuteAfterWarmup": -340837
+  },
+  "otherMemoryObservations": {
+    "warmupSeconds": 300,
+    "steadySamples": 26,
+    "usedHeapBytesPerMinute": 6551,
+    "backingStorageBytesPerMinute": 355,
+    "wasmMemoryBytesPerMinute": 0,
+    "domNodesPerMinute": 0,
+    "documentBytesPerMinute": 0,
+    "peak": {
+      "usedHeapBytes": 10301864,
+      "backingStorageBytes": 4607681,
+      "wasmMemoryBytes": 120258560,
+      "domNodes": 978
+    },
+    "start": {
+      "usedHeapBytes": 9377112,
+      "backingStorageBytes": 3562107,
+      "wasmMemoryBytes": 9109504,
+      "domNodes": 977,
+      "documentBytes": 1040877
+    },
+    "end": {
+      "usedHeapBytes": 10206996,
+      "backingStorageBytes": 3567298,
+      "wasmMemoryBytes": 120258560,
+      "domNodes": 978,
+      "documentBytes": 1040877
+    },
+    "afterClose": {
+      "usedHeapBytes": 4584124,
+      "backingStorageBytes": 2525900,
+      "domNodes": 526,
+      "documents": 1,
+      "wasmMemoryBytes": 120258560,
+      "errors": 0,
+      "rendererRss": {
+        "bytes": 378191872,
+        "reason": null
+      }
+    }
+  },
+  "foregroundOperations": {
+    "typing": {
+      "count": 9943,
+      "totalMs": 478767.81068699656,
+      "maxMs": 170.1184999998659
+    },
+    "paste": {
+      "count": 9943,
+      "totalMs": 517987.9389870118,
+      "maxMs": 181.81058300007135
+    },
+    "pasteUndo": {
+      "count": 9943,
+      "totalMs": 593055.0137320075,
+      "maxMs": 218.75004199985415
+    },
+    "typingUndo": {
+      "count": 2485,
+      "totalMs": 137760.2357169973,
+      "maxMs": 173.11650000000373
+    }
+  },
+  "rawBrowserMeasurements": {
+    "file": "2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.raw.json.gz",
+    "sizeBytes": 44179,
+    "sha256": "77b765bd3e96f512e4edc307b9b07a781fbd472babd8ad2bb1db0c547983909e",
+    "compressedSha256": "dc05364b66574b8439cd00e1da7225ba224c5264b5cb46005f204933e19a527f",
+    "verifierOutputSha256": "5064ee4551df75c46066cad49db96ecf475909bd6862838b8476d6975792e98c"
+  }
+}

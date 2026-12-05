@@ -820,6 +820,16 @@ measured 114.69 MiB at every later sample. Peak used JavaScript heap was
 budgets remain open.
 [30-minute observation and raw browser measurements](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json)
 
+A second 30-minute run with the same SDK, Wasm, browser and workload added
+resident memory measurements for the main-frame renderer. Chrome completed
+9,943 cycles with zero editor errors and all 31 RSS observations bound to
+one renderer identity. With 100 history steps, observed RSS ranged from
+383.16 to 404.31 MiB. The renderer measured 360.67 MiB after editor disposal
+with the page still open. Wasm linear memory held at 114.69 MiB after the
+history filled. The observation supplies measured process memory for this
+host and workload. Process budgets and final RC performance remain open.
+[Renderer RSS observation and raw measurements](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json)
+
 The matching native history test counted 101 unique text buffers across the
 current document and saved boundaries at 100 retained steps. They held
 105,079,712 text bytes, of which 104,039,328 bytes were outside the current
