@@ -1,0 +1,240 @@
+{
+  "format": "breditor/native-arm64-relay-tenant-staging",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f980b20749da131e4f5e632cdcdb287eeddc648b",
+    "dirty": false,
+    "sha256": "f6b39e54a48cdf7dee2a19305bb09c9b083d716d5fe5f9db9aa1019a5b6e8c21",
+    "files": 10279,
+    "bytes": 91036200
+  },
+  "scope": "Focused HTTPS and WebSocket staging on a native Linux ARM64 runner with two disposable loopback tenants. The cases cover certificate validation, tenant identity and routing, asset and transfer isolation, supervised raster work, and cold restart. Public deployment qualification remains open.",
+  "passed": true,
+  "hostedRun": {
+    "repository": "s9rg/breditor",
+    "workflow": ".github/workflows/candidate-qualification.yml",
+    "workflowSha256": "55cc854bb4664669a819a2af2c89ae029c6311dca832028ac5943a290e1acb05",
+    "profile": "relay-tenant-staging",
+    "event": "workflow_dispatch",
+    "runId": 47477041179,
+    "attempt": 1,
+    "conclusion": "success",
+    "job": {
+      "id": 145538866495,
+      "name": "qualify (relay-tenant-staging)",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "conclusion": "success",
+      "completedAt": "2026-12-05T04:21:22Z"
+    },
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "arm64"
+    },
+    "artifact": {
+      "id": 15915051949,
+      "name": "candidate-f980b20749da131e4f5e632cdcdb287eeddc648b-relay-tenant-staging-1",
+      "digest": "sha256:df4fb54a1aba7bc4cdff316ad4fcc80b952dfc1f17ef7e6dcb0343df67a89f13"
+    },
+    "verification": {
+      "coveredStages": 1,
+      "completeEngineeringCoverage": false,
+      "verifierReceiptSha256": "eebeff83b374f6035f08405e3d94c83d46ba19b6260bce24501eccb8faac0fd0",
+      "runAttemptMetadataSha256": "5208addb8088efa160973cd75c0f56cf5e2213995042adac50c5600df9c02efa",
+      "runAttemptJobsMetadataSha256": "98abd6182192797a3cf4cc1d8108f2b60b66e56f443c58c720b8cedb8f611c50",
+      "manifestSha256": "7ffd9afbb8e990bae86abdf4973584c0258ab84ab82f1a87f50da70ac994981a",
+      "stageReportSha256": "0aaada6436c9367900127f817ee0b820e599a6e5a519c52bcb147e0a5ff924f7"
+    }
+  },
+  "sourceComparison": {
+    "integratedCandidate": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "stagingRevision": "f980b20749da131e4f5e632cdcdb287eeddc648b",
+    "matchingSourceAndLockfileObjects": {
+      "crates": "a6699350ea4cbe372af6d77a9783c400496b9c88",
+      "packages": "12e2a5d631482837b9d336a4bae490ff88f591e4",
+      "experiments/relay": "7b8deba3bcd552aab727e43693aa26d5b5ae211e",
+      "experiments/collaboration": "62089210f7b9ba994fef5d556b48de2964a5e6ba",
+      "Cargo.toml": "b0d575add9429bc41d0b42f0eec60d811b31e683",
+      "Cargo.lock": "a7fee89984a9c9734b3e1e0032353a71530f2974",
+      "package.json": "3b29854c10ec90bd23c97221fa4e0a4401c2315b",
+      "package-lock.json": "fd81e2ea269b4256f2d1277ca4304885f517e41a"
+    }
+  },
+  "testedBinaries": {
+    "relayEmbedderSha256": "a1b015350cd7c3fe11d287ffff1f48109c8cf07207d87c2582245687406e292d",
+    "rasterWorkerSha256": "26554cfba1506a8df6acd5788378db93c29e6f489d423b3b02e06623f31c7f31"
+  },
+  "transport": {
+    "httpsResponsesWithVerifiedCertificate": 27,
+    "httpsProtocol": "TLSv1.3",
+    "openssl": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)"
+  },
+  "passedCaseCount": 33,
+  "cases": [
+    {
+      "name": "Tenant A creates its room",
+      "httpStatus": 201
+    },
+    {
+      "name": "Tenant A reads its room",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B creates its room",
+      "httpStatus": 201
+    },
+    {
+      "name": "Tenant B reads its room",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B refuses Tenant A credentials",
+      "httpStatus": 401
+    },
+    {
+      "name": "Tenant A refuses Tenant B credentials",
+      "httpStatus": 401
+    },
+    {
+      "name": "Tenant B scopes issuer even when audience matches",
+      "httpStatus": 401
+    },
+    {
+      "name": "Tenant B scopes audience even when issuer matches",
+      "httpStatus": 401
+    },
+    {
+      "name": "TLS name and HTTP host must select the same tenant",
+      "httpStatus": 421
+    },
+    {
+      "name": "Client refuses a name outside the certificate",
+      "tlsClientError": "ERR_TLS_CERT_ALTNAME_INVALID"
+    },
+    {
+      "name": "Wrong tenant cannot upload through Tenant B",
+      "httpStatus": 401
+    },
+    {
+      "name": "Anonymous upload refused",
+      "httpStatus": 401
+    },
+    {
+      "name": "Tenant A raster admitted",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B raster admitted",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A's exact raster survives TLS download",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B's exact raster survives TLS download",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A raster is absent from Tenant B storage",
+      "httpStatus": 404
+    },
+    {
+      "name": "Tenant B raster is absent from Tenant A storage",
+      "httpStatus": 404
+    },
+    {
+      "name": "An interrupted Tenant A upload reserves its only transfer slot",
+      "httpStatus": 503
+    },
+    {
+      "name": "Tenant B can still read during Tenant A transfer contention",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A releases its slot after the client disconnects",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A authenticates over WSS",
+      "webSocketResult": "authenticated"
+    },
+    {
+      "name": "Tenant B authenticates over WSS",
+      "webSocketResult": "authenticated"
+    },
+    {
+      "name": "Tenant B refuses Tenant A credentials over WSS",
+      "webSocketResult": "error",
+      "webSocketCode": "unauthenticated"
+    },
+    {
+      "name": "Tenant A retains its exact room and revision after drain and cold restart",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A retains its exact raster after cold restart",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant A reconnects over WSS with its original credential",
+      "webSocketResult": "authenticated"
+    },
+    {
+      "name": "Tenant B retains its exact room and revision after drain and cold restart",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B retains its exact raster after cold restart",
+      "httpStatus": 200
+    },
+    {
+      "name": "Tenant B reconnects over WSS with its original credential",
+      "webSocketResult": "authenticated"
+    },
+    {
+      "name": "Cold Tenant B still refuses Tenant A credentials",
+      "httpStatus": 401
+    },
+    {
+      "name": "Cold Tenant B still has no Tenant A raster",
+      "httpStatus": 404
+    },
+    {
+      "name": "Cold Tenant A accepts an exact raster retry",
+      "httpStatus": 200
+    }
+  ],
+  "workerStats": {
+    "initial": {
+      "tenantA": {
+        "admitted": 1,
+        "failed": 0,
+        "rejected": 0,
+        "timed_out": 0
+      },
+      "tenantB": {
+        "admitted": 1,
+        "failed": 0,
+        "rejected": 0,
+        "timed_out": 0
+      }
+    },
+    "afterRestart": {
+      "tenantA": {
+        "admitted": 1,
+        "failed": 0,
+        "rejected": 0,
+        "timed_out": 0
+      },
+      "tenantB": {
+        "admitted": 0,
+        "failed": 0,
+        "rejected": 0,
+        "timed_out": 0
+      }
+    }
+  }
+}
