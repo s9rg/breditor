@@ -1,7 +1,7 @@
 // Exact immutable production files from the retained clean installed consumer, not workspace modules.
 import {randomBytes} from "node:crypto";
 import {createServer} from "node:http";
-import {readFileSync,readdirSync} from "node:fs";
+import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {editorBrowserPort} from "./port.mjs";
@@ -49,7 +49,8 @@ export function createEditorBrowserServer(consumer){
  });
 }
 
-if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+const entry=process.argv[1];
+if(entry&&existsSync(entry)&&realpathSync(entry)===realpathSync(fileURLToPath(import.meta.url))){
  const port=editorBrowserPort();
  const consumer=process.env["BREDITOR_EDITOR_CONSUMER"]??JSON.parse(readFileSync("target/editor-installed-consumer.json","utf8")).consumer;
  const server=createEditorBrowserServer(consumer);

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
 import {once} from "node:events";
-import {mkdtemp,mkdir,rm,writeFile} from "node:fs/promises";
+import {mkdtemp,mkdir,rm,symlink,writeFile} from "node:fs/promises";
 import {request} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {test} from "node:test";
+import {fileURLToPath} from "node:url";
 import {createEditorBrowserServer} from "../experiments/editor-browser/serve.mjs";
 import {strictContentSecurityPolicy} from "../tests/csp/policy.mjs";
 
@@ -74,4 +76,17 @@ test("the installed browser fixture counts CSP page bytes after nonce expansion"
   nonces.add(nonce);
  }
  assert.equal(nonces.size,2);
+});
+
+test("the fixture command runs when invoked through a symlinked directory",async t=>{
+ const temporary=await mkdtemp(join(tmpdir(),"breditor-editor-fixture-cli-"));
+ t.after(()=>rm(temporary,{recursive:true,force:true}));
+ const directory=fileURLToPath(new URL("../experiments/editor-browser/",import.meta.url));
+ const alias=join(temporary,"editor-browser");
+ await symlink(directory,alias,"junction");
+ assert.throws(()=>execFileSync(process.execPath,[join(alias,"serve.mjs")],{
+  env:{...process.env,BREDITOR_EDITOR_PORT:"invalid"},
+  stdio:"pipe",
+  timeout:5000,
+ }),error=>error.status===1&&error.stderr.toString().includes("Invalid installed editor browser port"));
 });
