@@ -153,11 +153,15 @@ group or "Show more items" button.
   Firefox and WebKit. Screen-reader announcement
   of the aggregated group state is not qualified.
 
-The installed shared toolbar fixture covers a two-row RTL layout in an external
-host container. It exercises host Tab order, directional movement across rows,
-native Link field editing, focus return after Escape and a shared command, and
-one Undo on the writer with matching peer state. Run the focused case against
-the installed editor consumer.
+The installed editor matrix includes a dedicated three-engine batch for the
+shared toolbar's two-row RTL layout in an external host container. It checks
+host Tab order, directional movement across rows, native Link field editing,
+focus return after Escape and a shared command, and writer-local Undo with
+matching peer state. All three engines passed the focused batch using the
+archived `f715175` SDK. [Installed shared RTL toolbar evidence](qualification/2026-12-05-installed-shared-rtl-toolbar.json)
+
+Run only this case against an existing installed editor consumer with the
+focused configuration.
 
 ```sh
 node node_modules/@playwright/test/cli.js test \

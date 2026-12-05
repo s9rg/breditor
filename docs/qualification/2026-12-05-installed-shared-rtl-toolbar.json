@@ -1,0 +1,89 @@
+{
+  "format": "breditor/installed-shared-rtl-toolbar-qualification",
+  "formatVersion": 1,
+  "scope": "Focused local installed-editor batch on candidate f715175. This records one keyboard scenario per desktop engine using the archived SDK. The complete installed workset and final release-candidate review remain separate.",
+  "testedAt": "2026-12-05T08:57:15.074Z",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "macOS": "26.6.2"
+  },
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "archivedSdk": {
+    "integratedEditorRunId": "47455043427",
+    "integratedEditorManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "installedReceiptSha256": "68f365d11dd186a22bc98b924310ddb2a37350731719ebb452cb575fc0eeb1cc",
+    "bundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ],
+    "sharedWasm": {
+      "path": "/assets/breditor_shared_bg-D3WZc7sl.wasm",
+      "sha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+    }
+  },
+  "batch": {
+    "stage": "installed-editor-browser-matrix",
+    "configuration": "experiments/editor-browser/playwright.config.mjs",
+    "spec": {
+      "path": "experiments/editor-browser/layout-shared-rtl-toolbar.spec.mjs",
+      "sha256": "71b4c14e995596600e4e8b5cc9722bdcd16b0c9851dd7e89a0e0fa5d0b11d8b7"
+    },
+    "caseTitle": "configured shared RTL toolbar preserves host and editor keyboard focus",
+    "discoverySha256": "a5fc62f341ad569a6c132abd4e94b9a08b34b5b5434bcdc6580e1df58cac0e89",
+    "reportSha256": "b483b99b0dc1886930f228e493e4cf3424d57c5e43835e58e1278d20d43e0847",
+    "tests": [
+      {
+        "id": "db5c377f11ab70a92840-9d49930d4059ec8ab271",
+        "engine": "chromium",
+        "browserVersion": "151.0.7922.34",
+        "status": "passed",
+        "retry": 0
+      },
+      {
+        "id": "db5c377f11ab70a92840-4125613ce6c4a092d250",
+        "engine": "firefox",
+        "browserVersion": "153.0",
+        "status": "passed",
+        "retry": 0
+      },
+      {
+        "id": "db5c377f11ab70a92840-be7714514b5c876c0619",
+        "engine": "webkit",
+        "browserVersion": "26.5",
+        "status": "passed",
+        "retry": 0
+      }
+    ],
+    "verifiedBehaviors": [
+      "Host Tab and Shift+Tab order and RTL arrow navigation across two toolbar rows",
+      "Native Link URL caret movement and Escape focus return without document or history changes",
+      "Shared formatting command and writer-local Undo with matching peer state"
+    ]
+  }
+}

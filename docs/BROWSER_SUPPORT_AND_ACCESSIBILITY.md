@@ -741,5 +741,8 @@ The local and two-writer demos expose one main landmark and a keyboard skip
 link. In the shared demo the writer sections, contents navigation and
 scrollable tables have distinct names. The demo specs test skip-link focus
 and activation and run axe on the rich, contents and code pages in Chromium,
-Firefox and WebKit. Physical IME, spoken screen-reader output and touch
-qualification still require the final integrated candidate.
+Firefox and WebKit. The final integrated artifact still needs the automated
+keyboard, accessibility-tree/ARIA, composition-event and emulated touch
+workset. The November 27 approval removed testing by outside participants
+with screen readers, physical IMEs or real devices from V1.
+[Approved scope](V1_RELEASE_PLAN.md#approved-scope-reduction)
