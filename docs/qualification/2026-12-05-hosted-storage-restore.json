@@ -1,0 +1,274 @@
+{
+  "format": "breditor/hosted-storage-restore-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "3437c1459f5c038e182f537ad4271e64844226093203d1f9786b24240ca4bb82",
+    "event": "workflow_dispatch",
+    "runner": "ubuntu-24.04",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "scope": [
+    "Four authenticated hosted fixture runs on the exact source. Selected stage log and report commitments match the archived bytes.",
+    "Native room and raster archive capture, cold restore, and resumption checks use disposable local filesystems. The listed native suites overlap.",
+    "Shared Wasm backup probes use fixture browser storage and locks. A separate installed SDK run exercises fresh disk-backed browser storage.",
+    "Source and installed SDK relocation results come from separate runs of the same disposable relay fixture under one hosted job."
+  ],
+  "runs": [
+    {
+      "runId": 47455755068,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "native",
+      "finishedAt": "2026-12-05T01:54:35.347Z",
+      "artifactId": 15908553348,
+      "artifactDigest": "sha256:5499e9b45f202ad9d7479610c09ca1bbefa44ead75509e1df8a8f4f08e605fc5",
+      "manifestSha256": "ecbe5992d76469dff78581423b1d33cd62de171174ddaa171334222e3ef15861",
+      "stages": [
+        {
+          "id": "relay-native",
+          "logSha256": "48c4c6eb4a62543e3e21036ed57f1ceebcaa438e2a83910cb6c634c0ef894dbf",
+          "selectedSuite": "relay library",
+          "passingTestsInSelectedSuite": 640,
+          "ignoredTestsInSelectedSuite": 1,
+          "includedCases": [
+            "all_ten_joined_capture_choices_keep_exact_unchanged_native_and_raster_archives_without_source_mutation",
+            "every_joined_synced_prefix_resumes_actual_native_history_and_exact_rasters_without_early_completion",
+            "every_owned_restore_prefix_resumes_without_resetting_old_native_history_or_exposing_prepared_rooms",
+            "record_link_manifest_link_and_post_ack_interruptions_are_all_resumable",
+            "cold_compaction_recovers_each_durable_boundary"
+          ]
+        },
+        {
+          "id": "relay-room-backups",
+          "logSha256": "b748dacf34b5c3313f99a9b65749a6942ab1695eded2df28ccb9ff437207fa2a",
+          "passingTestsInSelectedSuite": 4,
+          "ignoredTestsInSelectedSuite": 0,
+          "includedCases": [
+            "public_archive_preserves_all_durable_lanes_and_never_reexecutes_a_final_accept",
+            "public_native_history_boundaries_recover_review_versions_revisions_and_exactly_once_accept"
+          ]
+        },
+        {
+          "id": "relay-asset-backups",
+          "logSha256": "de6fc51a9be86e1ac2aec4e0c61c44ffa1da231fe1ca0f3aa44be11bb8878888",
+          "passingTestsInSelectedSuite": 1,
+          "ignoredTestsInSelectedSuite": 0,
+          "includedCases": [
+            "public_asset_and_room_recovery_retains_original_images_and_future_offline_undo_redo"
+          ]
+        },
+        {
+          "id": "relay-server-room-backups",
+          "logSha256": "7a85778dae295129294b824b3a9f9cc40d6ebafe5aef9560fdd0bddf3c59a031",
+          "passingTestsInSelectedSuite": 41,
+          "ignoredTestsInSelectedSuite": 0,
+          "includedCases": [
+            "joined_restore_retains_offline_work_and_selective_history_without_undoing_a_peer",
+            "actual_host_capture_retains_http_upload_and_restore_requires_fresh_authentication",
+            "native_generations_joined_restore_keeps_exact_histories_rasters_offline_work_and_peer_undo"
+          ]
+        }
+      ]
+    },
+    {
+      "runId": 47455760389,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "owner-lifecycle..participant-recovery",
+      "finishedAt": "2026-12-05T01:51:14.436Z",
+      "artifactId": 15907363276,
+      "artifactDigest": "sha256:c689ed566142b5808ef7fd237de5b477ebd991ae8415246dbc921bc480a99a66",
+      "manifestSha256": "5ae40648ab26a6b39d10eb4ee4329ff6ffbfbcb8d8c5914892cd5d37a7e5b005",
+      "stages": [
+        {
+          "id": "shared-session-backups",
+          "logSha256": "5d16db37c7900394f4c89a83dfb2333f63548eab87c024b188075066a337c19c",
+          "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+          "observed": {
+            "cases": 36,
+            "exactRestores": 36,
+            "exactReopens": 36,
+            "futureCheckpoints": 144,
+            "atomicAborts": 6
+          }
+        },
+        {
+          "id": "retained-store-backups",
+          "logSha256": "3863a90dcc04e6675c7e01a93b096bdaee2da50e9c08a4bac64e8c157f684e3c",
+          "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+          "observed": {
+            "cases": 30,
+            "storeRestores": 90,
+            "storeReopens": 90,
+            "exactFutureCheckpoints": 120,
+            "atomicAborts": 3,
+            "abortRetries": 3,
+            "networkCalls": 0
+          }
+        },
+        {
+          "id": "participant-backups",
+          "logSha256": "123b3de651b74c4f672fa02f58922038edab2c4fcf8399a2fd20e6c8e3dba789",
+          "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+          "observed": {
+            "cases": 30,
+            "restoredParticipants": 30,
+            "restoredUploadRecords": 90,
+            "unreferencedUploads": 30,
+            "exactComponentArchives": 90,
+            "futureDocumentCheckpoints": 180,
+            "missingBytesPending": 1,
+            "networkCalls": 0
+          }
+        }
+      ]
+    },
+    {
+      "runId": 47455047161,
+      "attempt": 1,
+      "profile": "portable-relay-recovery",
+      "shard": null,
+      "finishedAt": "2026-12-05T00:44:01.171Z",
+      "artifactId": 15903974143,
+      "artifactDigest": "sha256:82727182ebbbaa964a31b442d490af3ed4038605b441f373e1159ef0079f6077",
+      "manifestSha256": "438aa8ede9b9fc2b2437a83afde9699bfe958011943003575a6dd49ac875693c",
+      "stages": [
+        {
+          "id": "portable-relay-relocation",
+          "logSha256": "2b40bf1e5f917552be048bcc1bce50f44df01c5355c7f84a96eec16bf1da3ed0",
+          "report": {
+            "name": "qualified-portable-relocation.json",
+            "sha256": "e2a9b5e0eb30d18d84584a6468a6455319b44c0e2b58451ca16468a9752f4ece"
+          },
+          "relaySha256": "6bd0e6404047288310c2c0ab8b7e0ea8282d64087747543219a97511f1624fac",
+          "observedBySdkMode": [
+            {
+              "mode": "source",
+              "portableRestores": 3,
+              "coldResumes": 5,
+              "authenticatedTakeovers": 3,
+              "clientUploadArchives": 2,
+              "clientUploadReceipts": 1,
+              "clientOnlyUploadDeferredThroughColdRestart": true,
+              "archiveOnlyRasterReads": 1,
+              "offlineImageRedo": 1,
+              "oldServingRefusals": 2
+            },
+            {
+              "mode": "installed",
+              "portableRestores": 3,
+              "coldResumes": 5,
+              "authenticatedTakeovers": 3,
+              "clientUploadArchives": 2,
+              "clientUploadReceipts": 1,
+              "clientOnlyUploadDeferredThroughColdRestart": true,
+              "archiveOnlyRasterReads": 1,
+              "offlineImageRedo": 1,
+              "oldServingRefusals": 2
+            }
+          ]
+        },
+        {
+          "id": "portable-relay-legacy-handover",
+          "logSha256": "4c4be7494511683542f78afa1809f6a66b77316ede52ce43f8029a46736c28b8",
+          "report": {
+            "name": "qualified-carried-participant-alternate.json",
+            "sha256": "2e57457f7c7a311607a11275d71ee53bece02eebcc55abc5e68dfc127be2c548"
+          },
+          "relaySha256": "6bd0e6404047288310c2c0ab8b7e0ea8282d64087747543219a97511f1624fac",
+          "observedBySdkMode": [
+            {
+              "mode": "source",
+              "portableRestores": 2,
+              "coldResumes": 3,
+              "restoredOfflineLanes": 6,
+              "undoRedoLanes": 2,
+              "stagedClientRasters": 3,
+              "retainedOutboxPendings": 4,
+              "saturatedSuccessorColdReopens": 1,
+              "saturatedSuccessorDescriptorLimit": 160
+            },
+            {
+              "mode": "installed",
+              "portableRestores": 2,
+              "coldResumes": 3,
+              "restoredOfflineLanes": 6,
+              "undoRedoLanes": 2,
+              "stagedClientRasters": 3,
+              "retainedOutboxPendings": 4,
+              "saturatedSuccessorColdReopens": 1,
+              "saturatedSuccessorDescriptorLimit": 160
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "runId": 47455066717,
+      "attempt": 1,
+      "profile": "installed-feature-browser",
+      "shard": null,
+      "finishedAt": "2026-12-05T01:21:46.830Z",
+      "artifactId": 15907135065,
+      "artifactDigest": "sha256:e2da6429a19adac33fb2921b76d7714c63f55eb8d1cd711ee5ca9dd045e46298",
+      "manifestSha256": "ec56991bfff6054e00f964960b208399c4ce32e195af1d3da5fcd70bfa69569b",
+      "stages": [
+        {
+          "id": "installed-session-backups-browser",
+          "logSha256": "b9ed7b635301e16af90e7eedced983ea49756a90e3394b1546100e3e6a74e297",
+          "report": {
+            "name": "session-backups-installed-browser.json",
+            "sha256": "6c11a2d7de6e7fd7cbc3a0990e4783477469608af9bc887a1cb24c37c639d4d9"
+          },
+          "browserVersions": {
+            "chromium": "151.0.7922.34",
+            "firefox": "153.0",
+            "webkit": "26.5"
+          },
+          "storageProfile": "fresh-disk-backed",
+          "observedPerBrowser": {
+            "cases": 20,
+            "futureHistoryChecks": 20,
+            "exactReopens": 20
+          }
+        },
+        {
+          "id": "installed-asset-backups-browser",
+          "logSha256": "c193ffbf7848efe152c336a8d2944944c4f3b24b548543c51da9d7c0118121ac",
+          "report": {
+            "name": "asset-backups-installed-browser.json",
+            "sha256": "eeeb39cb80f995333646d89159bed79b3db002323ce429df3beb561b33789231"
+          },
+          "browserVersions": {
+            "chromium": "151.0.7922.34",
+            "firefox": "153.0",
+            "webkit": "26.5"
+          },
+          "storageProfile": "fresh-disk-backed",
+          "observedPerBrowser": {
+            "assets": 4,
+            "atomicAbortRetries": 1,
+            "retainedAssets": 4,
+            "exactArchiveAfterReload": true,
+            "exactFutureCheckpoint": true
+          }
+        }
+      ]
+    }
+  ],
+  "remainingV1Qualification": [
+    "Rehearse coordinated restore on the final RC using target-environment data and backup filesystems, configured ownership, quotas, and service routing.",
+    "Retain the approved cut identity independently, stop and fence old serving, and confirm interrupted restore resumes on a clean destination with current host authority before exposure.",
+    "Verify accepted receipts, exact rasters, outstanding client edits, and selective Undo/Redo after the target restore. Keep the run and selected-cut receipts."
+  ]
+}
