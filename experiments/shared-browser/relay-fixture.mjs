@@ -11,7 +11,7 @@ const binary = process.env.BREDITOR_BROWSER_RELAY_EXE ??
   resolve(root, "target/relay-native/debug/breditor-collab-relay");
 const execute = promisify(execFile);
 
-export async function createRelay({configuration, input, origin,richLanguage=1,standardInline=false,assetRetention=false,additionalPrincipals=[]}) {
+export async function createRelay({configuration, input, origin,richLanguage=1,standardInline=false,assetRetention=false,additionalPrincipals=[],executable=binary}) {
   if(richLanguage!==1&&richLanguage!==2&&richLanguage!==3)throw Error("Expected an explicit relay test language");
   const accounts = ["owner", "alice", "bob", "reader", "ungranted", ...additionalPrincipals];
   if(new Set(accounts).size!==accounts.length)throw Error("Duplicate relay test principal");
@@ -36,7 +36,7 @@ export async function createRelay({configuration, input, origin,richLanguage=1,s
     try { return await exit; } finally { clearTimeout(timer); }
   }
   async function start(bind="127.0.0.1:0") {
-    child = spawn(binary,["serve",log,auth,bind,...(assetRetention?["--operations",operations]:[])],{cwd:root,stdio:["ignore","pipe","pipe"]});
+    child = spawn(executable,["serve",log,auth,bind,...(assetRetention?["--operations",operations]:[])],{cwd:root,stdio:["ignore","pipe","pipe"]});
     const current = child;
     exit = new Promise(resolveExit=>{current.once("exit",(code,signal)=>resolveExit({code,signal}));current.once("error",()=>resolveExit({code:null,signal:null}));});
     address = await new Promise((resolveAddress,reject)=>{
@@ -51,7 +51,7 @@ export async function createRelay({configuration, input, origin,richLanguage=1,s
   }
   try {
     const mode=richLanguage===3?(standardInline?"init-standard-v3":"init-v3"):richLanguage===2?(standardInline?"init-standard-v2":"init-v2"):"init";
-    await execute(binary,[mode,log,profile,document,"owner"],{cwd:root,timeout:10_000,maxBuffer:16_384});
+    await execute(executable,[mode,log,profile,document,"owner"],{cwd:root,timeout:10_000,maxBuffer:16_384});
     const url = await start();
     return {url,tokens,async restart(){await stop();return start();},async offline(){await stop();},async online(){if(child)throw Error("Relay already online");return start(address);},
       async restartAfterKill(){

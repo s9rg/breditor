@@ -1,4 +1,4 @@
-// Browser test client only, not the distributable reconnect coordinator.
+// Test provisioning client only, not the distributable reconnect coordinator.
 export async function connect(url,principal,token) {
   const socket = new WebSocket(url), pending = new Map(), events = [];
   let next = 0;
@@ -21,4 +21,4 @@ export async function connect(url,principal,token) {
   const authenticated=await request({kind:"authenticate",principal,token});
   return {socket,events,authenticated,request,closed,async close(){socket.close();await closed;}};
 }
-window.relaySocketFixture={connect};
+if(typeof window!=="undefined")window.relaySocketFixture={connect};
