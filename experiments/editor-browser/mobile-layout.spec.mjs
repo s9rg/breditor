@@ -52,6 +52,79 @@ test.describe("narrow toolbar",()=>{
  }
 });
 
+test("the open shared Format menu reveals keyboard focus after rotating to landscape",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await open(page,"/shared-structural.html?shell=ar");
+ await page.evaluate(()=>{
+  const {a,range}=window.sharedV2;
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:1,text:"X"}}]});
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:2,text:"Y"}}]});
+  a.core.undo();
+  a.select(range("p",1,2));
+  a.focus();
+  // Keep the toolbar in view so this test isolates scrolling inside its popup.
+  scrollTo(0,0);
+ });
+ const state=()=>page.evaluate(()=>{
+  const {a}=window.sharedV2,{documentJson,selection,undoDepth,redoDepth}=a.view();
+  return {documentJson,selection,undoDepth,redoDepth,checkpoint:a.checkpointJson()};
+ });
+ const before=await state();
+ expect(before).toMatchObject({undoDepth:1,redoDepth:1});
+ const host=page.locator("#a"),menubar=host.getByRole("menubar");
+ const surface=host.getByRole("textbox",{name:"محرر النص المنسق المشترك",exact:true});
+ const format=menubar.getByRole("menuitem",{name:"تنسيق",exact:true});
+ const menu=host.getByRole("menu",{name:"تنسيق",exact:true});
+ const bold=menu.getByRole("menuitemcheckbox",{name:"عريض",exact:true});
+ const tasks=menu.getByRole("menuitem",{name:"قائمة مهام",exact:true});
+ await page.keyboard.press("Alt+F9");
+ await page.keyboard.press("ArrowLeft");
+ await page.keyboard.press("ArrowLeft");
+ await expect(format).toBeFocused();
+ await page.keyboard.press("Enter");
+ await expect(bold).toBeFocused();
+ await page.setViewportSize({width:844,height:390});
+ expect(await page.evaluate(()=>matchMedia("(orientation: landscape) and (pointer: coarse)").matches)).toBe(true);
+
+ const menuGeometry=()=>menu.evaluate(popup=>{
+  const item=document.activeElement,box=popup.getBoundingClientRect();
+  const {top,bottom}=item.getBoundingClientRect();
+  const visibleTop=box.top+popup.clientTop,visibleBottom=visibleTop+popup.clientHeight;
+  return {inside:popup.contains(item)&&top>=visibleTop-1&&bottom<=visibleBottom+1,
+   inViewport:top>=0&&bottom<=innerHeight,scrollable:popup.scrollHeight>popup.clientHeight,
+   popupScrollTop:popup.scrollTop,pageX:scrollX,pageY:scrollY};
+ });
+ const initial=await menuGeometry();
+ expect(initial).toMatchObject({inside:true,inViewport:true,scrollable:true,popupScrollTop:0});
+ let previousScrollTop=initial.popupScrollTop;
+ const visiblyFocused=async(item,down)=>{
+  await expect(item).toBeFocused();
+  const geometry=await menuGeometry();
+  expect(geometry).toMatchObject({inside:true,inViewport:true,pageX:initial.pageX,pageY:initial.pageY});
+  if(down)expect(geometry.popupScrollTop).toBeGreaterThan(previousScrollTop);
+  else expect(geometry.popupScrollTop).toBeLessThan(previousScrollTop);
+  previousScrollTop=geometry.popupScrollTop;
+ };
+ await page.keyboard.press("End");
+ await visiblyFocused(tasks,true);
+ await page.keyboard.press("Home");
+ await visiblyFocused(bold,false);
+ await page.keyboard.press("ArrowUp");
+ await visiblyFocused(tasks,true);
+ await page.keyboard.press("ArrowDown");
+ await visiblyFocused(bold,false);
+ await page.keyboard.press("Escape");
+ await expect(format).toBeFocused();
+ await page.keyboard.press("ArrowUp");
+ await visiblyFocused(tasks,true);
+ await page.keyboard.press("Escape");
+ await expect(format).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(surface).toBeFocused();
+ expect(await state()).toEqual(before);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
+
 test.describe("on-screen keyboard",()=>{
  test.use({viewport:{width:390,height:844}});
  test("the caret stays visible when the viewport shrinks for a keyboard",async({page})=>{
