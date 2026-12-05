@@ -1,0 +1,66 @@
+{
+  "format": "breditor/general-range-block-kind-browser-observations",
+  "formatVersion": 1,
+  "productSource": "ac6cdab06f0480bbcff9aa2d70d7df8327757c90",
+  "archivedRuntimeSource": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+  "wasmSha256": {
+    "breditor_shared_bg-D3WZc7sl.wasm": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "breditor_wasm_bg-BHYv-4fI.wasm": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+  },
+  "archives": {
+    "breditor-collaboration-0.3.0-alpha.22.tgz": "dfef7d49dd7dfb8e96c5bfcbdf3023e59282335d18c24f55265ddba890a51a5f",
+    "breditor-editor-0.3.0-alpha.22.tgz": "e0c6a398ae97dbc796f627cd6deff3efa8361a52510e0121f4537ba1b19d9d73",
+    "breditor-experimental-rich-content-0.3.0-alpha.22.tgz": "c3d12fe1720fad98679e4ad5f774080c996d6dd65a2a6aeef0be8aa8e3766281"
+  },
+  "fixtureSha256": {
+    "experiments/editor-browser/general-range.spec.mjs": "9bb67eb360f8b40b50b08cc53a4f46e25b5d03d31483a7b790fbf7eaadc30518",
+    "scripts/fixtures/editor-consumer/general-range.mjs": "b3ec9f5890846351132295af340df297b3a86f898a74d8f0e65c11cb95323957",
+    "scripts/fixtures/editor-consumer/coverage-seed.mjs": "08c88631e83e1d2ee285cea413bd518d5cdb5b8d9670ae7cc52af4094c7fa2d5"
+  },
+  "host": {
+    "platform": "macOS",
+    "version": "26.6.2",
+    "architecture": "arm64"
+  },
+  "observedAt": "2026-12-05T20:44:36.560Z",
+  "engines": [
+    {
+      "name": "Chromium",
+      "version": "151.0.7922.34",
+      "passedOnFirstAttempt": 4
+    },
+    {
+      "name": "Firefox",
+      "version": "153.0",
+      "passedOnFirstAttempt": 4
+    },
+    {
+      "name": "Playwright WebKit",
+      "version": "26.5",
+      "passedOnFirstAttempt": 4
+    }
+  ],
+  "scenarios": {
+    "owners": [
+      "local",
+      "shared"
+    ],
+    "directions": [
+      "forward",
+      "backward"
+    ],
+    "checks": [
+      "Exact covered prose and retained structural blocks",
+      "Same native selection before and after each conversion",
+      "One Undo step per action",
+      "Durable checkpoint equality and exact Undo/Redo after reopen"
+    ]
+  },
+  "baseline": {
+    "case": "local forward general heading and paragraph",
+    "failure": "native document differs from the expected covered prose conversion",
+    "reportSha256": "4dab116d3b9c8d5af923bf0a8b1942ed56987ff28498f266ee4ae4463781c05b"
+  },
+  "reportSha256": "9756726e26baa55bbbf028500db1d91fc4dc077b99b24540b0a8815b97de1860",
+  "scope": "Local installed Chromium, Firefox and Playwright WebKit on production bundles from locally packed SDKs with authenticated Wasm. Native Safari and hosted release qualification remain separate."
+}
