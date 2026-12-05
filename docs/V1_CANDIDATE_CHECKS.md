@@ -526,6 +526,13 @@ receipt agree on Linux ARM64 and that GitHub's run-attempt jobs record shows
 a successful `ubuntu-24.04-arm` qualification job. Keep both authenticated run
 IDs when staging on both architectures. They cover the same candidate stage.
 
+The hosted Linux x64 and ARM64 runs for `908cabc6` recorded identical results
+for all 33 staging checks and the raster worker statistics. Each run retained
+distinct native host and raster worker hashes. The eight authenticated runs
+for this candidate cover 19 of 856 required engineering stages, with both
+architectures counted under `relay-tenant-staging`.
+[Cross-architecture staging evidence](qualification/2026-12-05-hosted-908c-arm64-tenant-staging.json)
+
 ## Whole-room activation jobs
 
 Select `portable-relay-recovery` to run both relocation checks in a dedicated
