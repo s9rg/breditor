@@ -24,11 +24,27 @@ pub(super) fn replace_head(
     expected: &[u8],
     bytes: &[u8],
 ) -> Result<File> {
-    let path = directory.path.join(".head.json");
-    guard_head(directory, held, expected, "physical log head differs before publication")?;
+    replace_control(directory, ".head.json", held, expected, bytes)
+}
+
+pub(super) fn replace_control(
+    directory: &Directory,
+    name: &str,
+    held: &File,
+    expected: &[u8],
+    bytes: &[u8],
+) -> Result<File> {
+    let path = directory.path.join(name);
+    guard_control(
+        directory,
+        name,
+        held,
+        expected,
+        "physical log control differs before publication",
+    )?;
     let stage = format!(".stage-{}", credentials::issue()?);
     let next = directory.create_file(&stage, bytes)?;
-    guard_head(directory, held, expected, "physical log head changed during staging")?;
+    guard_control(directory, name, held, expected, "physical log control changed during staging")?;
     FileIdentity::of(&next)?.guard(&next, &directory.path.join(&stage))?;
     fs::rename(directory.path.join(stage), path)?;
     directory.sync()?;
@@ -41,8 +57,18 @@ pub(super) fn guard_head(
     expected: &[u8],
     reason: &'static str,
 ) -> Result<()> {
+    guard_control(directory, ".head.json", held, expected, reason)
+}
+
+fn guard_control(
+    directory: &Directory,
+    name: &str,
+    held: &File,
+    expected: &[u8],
+    reason: &'static str,
+) -> Result<()> {
     directory.guard()?;
-    FileIdentity::of(held)?.guard(held, &directory.path.join(".head.json"))?;
+    FileIdentity::of(held)?.guard(held, &directory.path.join(name))?;
     if held_file::read(held, format::MAX_CONTROL)? != expected {
         return Err(Error::Contract(reason));
     }

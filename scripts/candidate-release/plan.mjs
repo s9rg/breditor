@@ -11,16 +11,23 @@ import {sharedRuntimeBuildReport} from "./shared-runtime-evidence.mjs";
 import {nativeSuggestionBuildReport, nativeSuggestionExample, nativeSuggestionExecutable} from "./native-suggestion-build-evidence.mjs";
 import {defaultSizeBudgetReport} from "../record-default-size-budgets.mjs";
 import {richDemoLatencyReport} from "../record-rich-demo-latency.mjs";
+import {installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage} from "./installed-generation-report.mjs";
+import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads} from "./installed-input-report.mjs";
+import {installedInputBundle} from "./installed-input-bundle.mjs";
 import {candidateRuntimeSizeReport} from "../measure-candidate-runtime-size.mjs";
 import {nativeColdCaseIds,nativeColdReport,nativeColdSelection} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds,reconciledPacketReport,reconciledPacketSelection} from "../reconciled-packet-recovery-plan.mjs";
-import {metadataReconciliationHostReceipt} from "./metadata-reconciliation-hosts.mjs";
+import {metadataReconciliationHostReceipt,selectedDeliveryHostReceipt,selectedDeliveryHostStage} from "./metadata-reconciliation-hosts.mjs";
 import {richBrowserCommand,richBrowserEngines,richBrowserRunner} from "./rich-browser-report.mjs";
 import {defaultReleaseBrowserChecks,defaultReleaseBrowserPath} from "./default-release-browser-evidence.mjs";
+import {installedEditorBrowserPath,installedEditorBrowserStage,installedEditorReceiptPath} from "./installed-editor-browser-report.mjs";
+import {installedEditorArchivePaths} from "./installed-editor-archives.mjs";
 import {nativePublicationBuildReport} from "../sdk-native-publication-plan.mjs";
+import {sdkActivationBuildReport} from "../sdk-native-activation-plan.mjs";
 import {nativeProcessBuildReport} from "../native-process-recovery-plan.mjs";
 import {recoveryRasterBuildReport} from "../recovery-raster-plan.mjs";
 import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
+import {sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./sealed-restart-choices.mjs";
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"../..");
 export const deferredFunctionalGates=Object.freeze([
  "default-package-release-matrix","installed-editor-browser-matrix","shared-browser-matrix",
@@ -46,6 +53,7 @@ const focusedStageIds = {
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
   "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover",
  ],
+ "relay-tenant-staging": ["relay-tenant-staging"],
  "dependency-inventories": ["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"],
  "installed-distribution-workflows": [
   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
@@ -62,15 +70,21 @@ const focusedStageIds = {
   "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
   "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser",
  ],
+ "installed-generation-performance": ["default-typescript-build",installedGenerationStage],
+ "installed-input-performance": ["default-typescript-build","installed-editor-pairing",installedInputStage],
  "sdk-types": [
-  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-  "workspace-types","rich-browser-types","collaboration-types","editor-types",
+  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+  "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
+ ],
+ "typescript-workspace": [
+  "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+  "typescript-workspace-tests",
  ],
 };
 export const candidateCheckProfiles=Object.freeze(["full","functional",...Object.keys(focusedStageIds)]);
 /** Functional success is deliberately not V1 readiness. Full adds existing browser/default
  * release checks and the fail-closed readiness ledger; it cannot approve manual gates. */
-export function candidateReleasePlan({profile="full",environment=process.env,richBrowserDiscovery=true,defaultBrowserEvidence=true}={}){
+export function candidateReleasePlan({profile="full",environment=process.env,richBrowserDiscovery=true,defaultBrowserEvidence=true,installedEditorBrowserEvidence=true,installedEditorArchiveEvidence=true}={}){
  if(!candidateCheckProfiles.includes(profile))throw Error("Unknown candidate verification profile");
  const tool=(name,override)=>{const local=resolve(homedir(),`.cargo/bin/${name}`);return override??(existsSync(local)?local:name);};
  const cargo=tool("cargo",environment.BREDITOR_CARGO??environment.CARGO_BIN),rustc=tool("rustc",environment.BREDITOR_RUSTC??environment.RUSTC_BIN??environment.RUSTC),bindgen=tool("wasm-bindgen",environment.BREDITOR_WASM_BINDGEN??environment.WASM_BINDGEN_BIN),runner=tool("wasm-bindgen-test-runner",environment.WASM_BINDGEN_TEST_RUNNER_BIN),npm=environment.BREDITOR_NPM??environment.NPM_BIN??"npm",node=process.execPath;
@@ -113,6 +127,9 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("relay-lint",cargo,["clippy","--manifest-path","experiments/relay/Cargo.toml","--features","server","--all-targets","--locked","--offline","--release","--","-D","warnings"],{CARGO_TARGET_DIR:relay}),
   relayCargo("relay-no-server-lint",["clippy","--no-default-features","--all-targets","--locked","--offline","--release","--","-D","warnings"]),
   relayCargo("relay-native",["test","--features","server","--locked","--offline","--release"]),
+  script("relay-tenant-staging","check-relay-tenant-staging.mjs",[],[
+   {path:"target/relay-tenant-staging.json",fresh:true,retain:true},
+  ],1800000),
   stage("relay-native-dependency-notices",node,["scripts/build-relay-notices.mjs"],{CARGO_TARGET_DIR:relay},
    relayNoticePaths.map(path=>({path,fresh:true,retain:true}))),
   stage('sealed-room-cli-plan-contracts',node,['--test','scripts/sealed-room-cli-candidate-plan.test.mjs']),
@@ -492,13 +509,19 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('delivery-path-control-public-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-generation-delivery-path-control.ts']),
   stage('delivery-control-sdk-contracts',node,['--test','scripts/generation-delivery-control.test.mjs']),
   stage('delivery-control-public-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-generation-delivery-recovery-control.ts']),
-  relayCargo('selected-delivery-native-host',['build','--example','selected_delivery_functional','--features','server','--locked','--offline','--release'],[executablePath('selected_delivery_functional')]),
+  relayCargo(selectedDeliveryHostStage,['build','--example','selected_delivery_functional','--features','server','--locked','--offline','--release'],[
+   {path:executablePath('selected_delivery_functional'),nativeExecutable:true},
+   {path:selectedDeliveryHostReceipt,fresh:true,retain:true},
+  ]),
+  relayCargo('metadata-reconciliation-root-host',['build','--features','server','--locked','--offline','--release','--example','generation_complete_control_functional'],[
+   {path:executablePath('generation_complete_control_functional'),nativeExecutable:true},
+  ]),
   stage('selected-delivery-sdk',node,['--test','scripts/selected-delivery-native-host.test.mjs'],{},[],1800000),
   script('installed-selected-delivery','check-selected-delivery-installed.mjs',[],[{path:'target/selected-delivery-installed-consumer.json',fresh:true}],3600000),
   stage('delivery-journal-resume-plan-contracts',node,['--test','scripts/delivery-journal-resume-candidate-plan.test.mjs']),
   stage('delivery-journal-resume-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-coupled-delivery-development.ts','scripts/fixtures/editor-consumer/types-delivery-journal-resume.ts']),
   stage('retained-delivery-work-contracts',node,['--test','scripts/native-delivery-work-admission.test.mjs','scripts/native-relay-delivery-sdk.test.mjs','scripts/selected-delivery-journal-contracts.test.mjs','scripts/coupled-delivery-contracts.test.mjs','scripts/delivery-journal-resume-contracts.test.mjs']),
-  stage('retained-delivery-owner',node,['--test','scripts/retained-delivery-owner-sdk.test.mjs','scripts/selected-owner-authenticated-delivery.test.mjs'],{},[],2400000),
+  withSharedRuntime(stage('retained-delivery-owner',node,['--test','scripts/retained-delivery-owner-sdk.test.mjs','scripts/selected-owner-authenticated-delivery.test.mjs'],{},[],2400000)),
   stage('selected-delivery-preparation-native',node,['--test','scripts/selected-delivery-preparation-sdk.test.mjs'],{},[],2400000),
   stage('selected-delivery-current-inventory-native',node,['--test','scripts/selected-delivery-current-inventory-sdk.test.mjs'],{},[],2400000),
   stage('selected-delivery-journal-native',node,['--test','scripts/selected-delivery-journal-sdk.test.mjs'],{},[],2400000),
@@ -506,17 +529,17 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('delivery-resume-admission-cleanup-native',node,['--test','scripts/delivery-resume-admission-cleanup.test.mjs'],{},[],1800000),
   stage('delivery-journal-cold-resume-native',node,['--test','scripts/coupled-delivery-cold.test.mjs'],{},[],3000000),
   stage('delivery-journal-handover-native',node,['--test','scripts/coupled-delivery-handover.test.mjs'],{},[],3000000),
-  script('installed-delivery-journal-cold-resume','check-delivery-journal-resume-installed.mjs',[],[{path:'target/delivery-journal-resume-installed-consumer.json',fresh:true}],3600000),
+  withSharedRuntime(script('installed-delivery-journal-cold-resume','check-delivery-journal-resume-installed.mjs',[],[{path:'target/delivery-journal-resume-installed-consumer.json',fresh:true}],3600000)),
   stage('local-review-delivery-plan-contracts',node,['--test','scripts/local-review-delivery-candidate-plan.test.mjs']),
   stage('local-review-delivery-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-local-review-delivery.ts']),
   stage('local-review-delivery-storage-contracts',node,['--test','scripts/local-review-delivery-contracts.test.mjs','scripts/local-review-delivery-storage.test.mjs']),
   stage('local-review-delivery-cold-native',node,['--test','scripts/local-review-delivery-native.test.mjs'],{},[],3000000),
-  script('installed-local-review-delivery','check-local-review-delivery-installed.mjs',[],[{path:'target/local-review-delivery-installed-consumer.json',fresh:true}],3600000),
+  withSharedRuntime(script('installed-local-review-delivery','check-local-review-delivery-installed.mjs',[],[{path:'target/local-review-delivery-installed-consumer.json',fresh:true}],3600000)),
   stage('local-review-restore-plan-contracts',node,['--test','scripts/local-review-restore-candidate-plan.test.mjs']),
   stage('local-review-restore-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-local-review-restore.ts']),
   stage('local-review-restore-storage-contracts',node,['--test','scripts/local-review-restore-contracts.test.mjs','scripts/local-review-restore-storage.test.mjs']),
   stage('local-review-restore-cold-native',node,['--test','scripts/local-review-restore-native.test.mjs'],{},[],4200000),
-  script('installed-local-review-restore','check-local-review-restore-installed.mjs',[],[{path:'target/local-review-restore-installed-consumer.json',fresh:true}],4200000),
+  withSharedRuntime(script('installed-local-review-restore','check-local-review-restore-installed.mjs',[],[{path:'target/local-review-restore-installed-consumer.json',fresh:true}],4200000)),
   relayCargo('metadata-native-hosts',['build','--features','server','--locked','--offline','--release','--example','review_functional','--example','suggestions_functional','--example','suggestion_revisions_functional'],['review_functional','suggestions_functional','suggestion_revisions_functional'].map(executablePath)),
   stage('native-owned-suggestion-plan-contracts',node,['--test','scripts/native-owned-suggestion-candidate-plan.test.mjs']),
   stage('native-owned-suggestion-private-types',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM','scripts/fixtures/editor-consumer/types-native-owned-suggestion.ts']),
@@ -596,7 +619,6 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage('metadata-server-bytes-component-contracts',node,['--test','scripts/recovery-server-bytes-contracts.test.mjs']),
   stage('metadata-server-bytes-native',node,['--test','scripts/metadata-recovery-bytes-same-server-native.test.mjs','scripts/metadata-recovery-bytes-advanced-server-native.test.mjs'],{},[],3600000),
   script('installed-metadata-server-bytes','check-metadata-server-bytes-installed.mjs',[],[{path:metadataRecoveryArtifacts.serverBytes,fresh:true}],7800000),
-  relayCargo('metadata-reconciliation-root-host',['build','--features','server','--locked','--offline','--release','--example','generation_complete_control_functional'],[executablePath('generation_complete_control_functional')]),
   withSharedRuntime(script('continued-room-provider','check-continued-room-provider.mjs',[executable('generation_complete_control_functional'),'both'],[{path:'target/qualified-continued-room-provider-both.json',fresh:true}])),
   script('server-metadata-native-host','build-server-metadata-native.mjs',[],[{path:'target/server-metadata-native-build.json',fresh:true},{path:'target/server-metadata-native/release/examples/selected_suggestion_delivery_functional'},{path:'target/server-metadata-native/release/examples/complete_cohort_control_functional'}],1800000),
   stage('server-metadata-sdk-plan-contracts',node,['--test','scripts/server-metadata-candidate-plan.test.mjs','scripts/build-artifact-bytes.test.mjs']),
@@ -760,8 +782,8 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   withSharedRuntime(script('installed-native-room-promotion','check-native-room-promotion-installed.mjs',[],[{path:'target/native-room-promotion-installed-consumer.json',fresh:true}],7200000)),
   stage('cold-room-recovery-contracts',node,['--test','scripts/cold-room-recovery-candidate-plan.test.mjs']),
   stage('cold-room-recovery-type-fence',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM,ESNext.Disposable',...['types-native-actor-custody.ts','types-native-actor-root.ts','types-reconciled-asset-base-data.ts','types-native-actor-retirement.ts','types-native-room-execution.ts','types-native-actor-routes.ts','types-native-room-run.ts','types-native-room-promotion.ts','types-selected-owner-boundary.ts','types-room-actor-acquisition.ts','types-cold-room-recovery.ts'].map(name=>'scripts/fixtures/editor-consumer/'+name)]),
-  withSharedRuntime(script('cold-room-recovery','check-cold-room-recovery-sdk.mjs',[],[{path:'target/cold-room-recovery-sdk.json',fresh:true}],7200000)),
-  withSharedRuntime(script('installed-cold-room-recovery','check-cold-room-recovery-installed.mjs',[],[{path:'target/cold-room-recovery-installed-consumer.json',fresh:true}],7200000)),
+  withSharedRuntime(script('cold-room-recovery','check-cold-room-recovery-sdk.mjs',[],[{path:'target/cold-room-recovery-sdk.json',fresh:true,retain:true}],7200000)),
+  withSharedRuntime(script('installed-cold-room-recovery','check-cold-room-recovery-installed.mjs',[],[{path:'target/cold-room-recovery-installed-consumer.json',fresh:true,retain:true}],7200000)),
   stage('completed-room-inspection-contracts',node,['--test','scripts/completed-room-inspection-candidate-plan.test.mjs']),
   stage('completed-room-inspection-type-fence',node,['node_modules/typescript/bin/tsc','--noEmit','--strict','--exactOptionalPropertyTypes','--noUncheckedIndexedAccess','--target','ES2022','--module','NodeNext','--lib','ES2022,DOM,ESNext.Disposable',...['types-native-actor-custody.ts','types-native-actor-root.ts','types-reconciled-asset-base-data.ts','types-native-actor-retirement.ts','types-native-room-execution.ts','types-native-actor-routes.ts','types-native-room-run.ts','types-native-room-promotion.ts','types-selected-owner-boundary.ts','types-room-actor-acquisition.ts','types-cold-room-recovery.ts','types-complete-existing-room.ts'].map(name=>'scripts/fixtures/editor-consumer/'+name)]),
   withSharedRuntime(script('completed-room-inspection','check-completed-room-inspection-sdk.mjs',[],[{path:'target/completed-room-inspection-sdk.json',fresh:true}],7200000)),
@@ -883,16 +905,23 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   stage("typescript-workspace-tests",npm,["run","test","--workspaces","--if-present"]),
   stage("typescript-diagnostics-tests",npm,["run","test:diagnostics"]),
   script("sdk-native-publication-fixture","build-sdk-native-publication.mjs",["--release"],[{path:nativePublicationBuildReport,fresh:true}],2100000),
+  script("sdk-native-activation-fixture","build-sdk-native-activation.mjs",[],[{path:sdkActivationBuildReport,fresh:true}],2100000),
   script("native-joint-process-fixture","build-native-joint-process.mjs",[],[{path:"target/native-joint-process-native-build.json",fresh:true}],2100000),
   script("native-recovery-raster-fixture","build-recovery-raster.mjs",[],[{path:recoveryRasterBuildReport,fresh:true}],2100000),
   script("native-process-recovery-fixture","build-native-process-recovery.mjs",[],[{path:nativeProcessBuildReport,fresh:true}],2100000),
   withSharedRuntime(script("record-cut-snapshot-fixture","prepare-record-cut-snapshot.mjs",[recordCutSnapshotDirectory],
    ["cut.archive","selection.json"].map(file=>({path:recordCutSnapshotDirectory+"/"+file,fresh:true})))),
   // Script tests use the source-bound Native fixtures and paired compilation.
-  ...candidateScriptContractGroups.map(({id,files})=>withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],
-   id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{},
-   [],14400000))),
-  // The frozen V1 source API (docs/API_CHANGE_POLICY.md): declaration shapes and name inventories of the dist the editor-build stages emitted.
+  ...candidateScriptContractGroups.map(({id,files})=>{
+   const producesSealedChoices=id===sealedRestartChoicesStage;
+   const env={
+    ...(id==="script-contracts-record-cut-snapshot"?{BREDITOR_RECORD_CUT_SNAPSHOT_FIXTURE:resolve(repository,recordCutSnapshotDirectory)}:{}),
+    ...(producesSealedChoices||files.includes(sealedRestartChoicesTest)?{[sealedRestartChoicesVariable]:resolve(repository,sealedRestartChoicesReport)}:{}),
+   };
+   const artifacts=producesSealedChoices?[{path:sealedRestartChoicesReport,fresh:true,retain:true}]:[];
+   return withSharedRuntime(stage(id,node,["--test","--test-concurrency=2",...files],env,artifacts,14400000));
+  }),
+  // Check the committed declaration shapes against the built SDKs.
   withSharedRuntime(script("v1-api-snapshot","check-api-snapshot.mjs")),
   script("readiness-inventory","check-v1-readiness.mjs",["--json"]),
  ];
@@ -926,9 +955,17 @@ export function candidateReleasePlan({profile="full",environment=process.env,ric
   script("installed-fullscreen-browser","check-fullscreen-browser.mjs",[],[{path:"target/fullscreen-installed-browser.json",fresh:true,retain:true}]),
   script("installed-session-backups-browser","check-session-backups-browser.mjs",[],[{path:"target/session-backups-installed-browser.json",fresh:true,retain:true}]),
   script("installed-asset-backups-browser","check-asset-backups-browser.mjs",[],[{path:"target/asset-backups-installed-browser.json",fresh:true,retain:true}]),
+  script(installedInputStage,"record-installed-input-latency.mjs",["--candidate"],
+   [installedInputReport,...installedInputWorkloads.map(inputPlaywrightReport),installedInputBundle].map(path=>({path,fresh:true,retain:true})),1800000),
   script("default-package-release-matrix","verify-release.mjs",defaultBrowserEvidence?["--candidate-evidence"]:[],
    defaultBrowserEvidence?defaultReleaseBrowserChecks.map(check=>({path:defaultReleaseBrowserPath(check),fresh:true,retain:true})):[],7200000),
-  script("installed-editor-browser-matrix","check-editor-browser.mjs",["--candidate-relay"],[{path:"target/editor-installed-consumer.json",fresh:true,retain:true}],7200000),
+  script(installedEditorBrowserStage,"check-editor-browser.mjs",["--candidate-relay"],
+   [installedEditorReceiptPath,...(installedEditorBrowserEvidence?[installedEditorBrowserPath]:[]),
+    ...(installedEditorBrowserEvidence&&installedEditorArchiveEvidence?installedEditorArchivePaths:[])]
+    .map(path=>({path,fresh:true,retain:true})),7200000),
+  script(installedGenerationStage,"record-installed-generation-memory.mjs",[],
+   [installedGenerationMemoryReport,installedEditorReceiptPath,installedGenerationPlaywrightReport]
+    .map(path=>({path,fresh:true,retain:true})),3600000),
   script("reviewed-v1-readiness","check-v1-readiness.mjs",["--require-ready"]),
  );
  const selectedIds=focusedStageIds[profile];

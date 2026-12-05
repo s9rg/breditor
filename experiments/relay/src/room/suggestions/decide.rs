@@ -5,6 +5,7 @@ use super::{
     prepare_effect::{EffectPreparation, PreparedEffect},
 };
 use crate::{Error, Result, log::Event};
+use breditor_collab_feasibility::rich_replica::PreparedWriterGroup;
 pub(super) enum DecisionPreparation {
     Duplicate(Box<StoredSuggestionDecision>),
     Pending(Vec<breditor_collab_feasibility::rich_replica::WriterDependency>),
@@ -85,13 +86,14 @@ impl Room {
         principal: &str,
         request: &SuggestionDecisionRequest,
     ) -> Result<DocumentSuggestionDecisionAdmission> {
-        self.decide_suggestion_inner(principal, request, None)
+        self.decide_suggestion_inner(principal, request, None, |_| Ok(()))
     }
     pub(super) fn decide_suggestion_inner(
         &mut self,
         principal: &str,
         request: &SuggestionDecisionRequest,
         accepting_writer: Option<&str>,
+        check_assets: impl FnOnce(&PreparedWriterGroup) -> Result<()>,
     ) -> Result<DocumentSuggestionDecisionAdmission> {
         let prepared = self.prepare_suggestion_decision(principal, request, None)?;
         let descriptor = self.document_suggestions_descriptor(principal)?;
@@ -104,6 +106,9 @@ impl Room {
                 return Ok(DocumentSuggestionDecisionAdmission::Conflict { targets });
             }
             DecisionPreparation::New(effect) => {
+                if let Some(effect) = &effect {
+                    check_assets(&effect.receiver)?;
+                }
                 let metadata = effect.as_ref().map(|prepared| prepared.effect.clone());
                 let frame = effect.as_ref().map(|prepared| prepared.frame.clone());
                 let event = if let Some(writer) = accepting_writer {

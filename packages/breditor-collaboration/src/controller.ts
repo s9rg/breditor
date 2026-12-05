@@ -12,7 +12,7 @@ import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom} from "@breditor/experimental-rich-content/rendering";
 import {atomArrowPlan,crossedBlock,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
-import {planRichToolbarLayout,arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
+import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
 import {standardSelectionInlineControls,selectionFormatChanges} from "@breditor/experimental-rich-content/rendering";
 import {richRubyStyles,richInlinePresentationHasRuby,richFootnoteStyles,richInlinePresentationHasFootnotes,footnoteDeletionGuard,footnoteRemovalMessage} from "@breditor/experimental-rich-content/rendering";
@@ -72,7 +72,7 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
 }
 export type SharedDocumentDomOptions=Omit<SharedDomOptions<"document-v1">,"selectionEditing">&{selectionEditing:"document-v1"};
 interface Work<P extends SharedSelectionPolicy> {run:(context:ActionContext<P>)=>void;revision:string;focus:boolean;boundary:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion|undefined}
-type Composition={block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void};
+type Composition=({block:string;original:string;revision:string;release:()=>void;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;release:()=>void})&{lastComposingKeyWasEscape?:boolean};
 function sameSelection(a:SharedDocumentSelection|null,b:SharedDocumentSelection|null):boolean{
  if(a?.kind!==b?.kind)return false;if(!a||!b)return a===b;
  if(a.kind==="node"&&b.kind==="node")return a.block===b.block;
@@ -91,6 +91,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
+ #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
  #prefix=`shared:${crypto.randomUUID()}`;#counter=0n;#controls:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}>();
@@ -125,7 +126,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
    const order=[...seen];this.#controls.sort((a,b)=>order.indexOf(a.control.id)-order.indexOf(b.control.id));
-  }else for(const control of admitted){const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});}
+  }else if(admitted.length){
+   for(const control of admitted){const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});}
+   this.#flatToolbar=wireFlatRichToolbar(this.toolbar,this.#abort.signal);
+  }
   this.#placeholder=placeholder?new RichPlaceholderPresentation(this.surface,placeholder.label):undefined;
   root.replaceChildren(style,this.toolbar,this.#placeholder?.container??this.surface,this.status);this.#markdownPaste.mount();render(this.surface,this.#model,sharedV4RenderOptions(options.core,options));this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
@@ -137,6 +141,9 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal});
+  this.surface.addEventListener("click",event=>{
+   if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
+  },{signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal});
   this.toolbar.addEventListener("focusin",()=>this.#boundary(),{capture:true,signal});
@@ -163,7 +170,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   */
  mountToolbar(container:HTMLElement):RichExternalToolbar{
   this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
-  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorShared",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},...(this.#layout?{layoutStop:()=>this.#layout?.stop()}:{})});
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorShared",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},layoutStop:()=>this.#layout?.stop()??this.#flatToolbar?.stop()});
   const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
   // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
   this.#external=mounted;this.#layout?.arrange();return mounted;
@@ -204,7 +211,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#borrowed.add(entry);abort.signal.addEventListener("abort",()=>{this.#borrowed.delete(entry);element.remove();},{once:true});this.#refreshControls(entry);
   return Object.freeze({id,element,button:view.button,activate:()=>{if(!abort.signal.aborted)view.activate();}});
  }
- #refreshControls(only?:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void{const context=this.#context(),stamp=JSON.stringify(this.#options.core.view());for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true||control.readOnlySafe===true),stamp);this.#layout?.update();}
+ #refreshControls(only?:{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void{
+  const context=this.#context();
+  // Undo the presentation-only format change for comparison with the live shared view on submit.
+  const stamp=JSON.stringify({...context.model.view,format:this.#document?"breditor/shared-document-view":"breditor/shared-rich-view"});
+  for(const {control,view}of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true||control.readOnlySafe===true),stamp);
+  this.#layout?.update();this.#flatToolbar?.update();
+ }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
  #refresh(focus:boolean,force=false):void{
@@ -311,7 +324,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else c.core.replace(selection,"",c.revision);
  }
- #pick(event:PointerEvent):void{const target=event.target as Element,cell=target.closest<HTMLElement>("[data-select-cell]"),node=target.closest<HTMLElement>("[data-select-node]"),figure=target.closest<HTMLElement>("[data-rich-image]");
+ #pick(event:MouseEvent):void{const target=event.target as Element,cell=target.closest<HTMLElement>("[data-select-cell]"),node=target.closest<HTMLElement>("[data-select-node]"),figure=target.closest<HTMLElement>("[data-rich-image]");
   this.#boundary();
   if(target.closest("input[data-task-check]"))return;
   if(cell){event.preventDefault();const focus=JSON.parse(cell.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection,anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===focus.table?prior.anchor:focus;this.#attempt(()=>this.select({kind:"grid",anchor,focus}));}
@@ -366,13 +379,17 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    this.#attempt(()=>{if(pending.revision===this.#model.view.revision&&crossedBlock(pending.plan.probe!))this.#applyArrowPlan(pending.plan);else this.#sync();});
   }finally{pending.release();}
  }
- #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing)return;const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
+ #key(event:KeyboardEvent):void{this.#settleVertical();if(this.#footnoteKey(event))return;if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#options.core.view().revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#options.core.view().revision===revision)this.pasteText(text,"literal");});}if(this.#composition||event.isComposing){
+  if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
+  return;
+ }const mod=event.metaKey||event.ctrlKey,key=event.key.toLowerCase();
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   const widget=(event.target as Element).closest("input,button,select,textarea");
   if(widget&&!(mod&&!event.altKey&&["z","y"].includes(key))){
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;
   }
+  if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("sup[data-rich-footnote-ref]>a[href]"))return;
   if(this.#model.view.readOnly===true&&(["Backspace","Delete","Enter"].includes(event.key)||!mod&&!event.altKey&&[...event.key].length===1||mod&&!event.altKey&&["z","y","b","i","u","k"].includes(key))){event.preventDefault();return;}
   if(this.#model.view.selection?.kind==="document"&&this.#document){
    const side=({ArrowLeft:"before",ArrowUp:"before",Home:"before",PageUp:"before",ArrowRight:"after",ArrowDown:"after",End:"after",PageDown:"after",Escape:"before"} as const)[event.key as "ArrowLeft"];
@@ -546,7 +563,10 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   if(this.#disposed||this.#composition!==composition)return;const node=[...this.surface.querySelectorAll<HTMLElement>("[data-rich-text]")].find(n=>n.dataset["richText"]===composition.block),final=node?.textContent??composition.original;let start=0;while(start<composition.original.length&&start<final.length&&composition.original[start]===final[start])start++;if(start>0&&/[\uDC00-\uDFFF]/.test(composition.original[start]??final[start]??""))start--;
   let oldEnd=composition.original.length,newEnd=final.length;while(oldEnd>start&&newEnd>start&&composition.original[oldEnd-1]===final[newEnd-1]){oldEnd--;newEnd--;}if(oldEnd<composition.original.length&&/[\uDC00-\uDFFF]/.test(composition.original[oldEnd]??"")){oldEnd++;newEnd++;}
   this.#composition=undefined;const pending=this.#queue;this.#queue=[];
-  try{if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
+  // WebKit can erase the selected text when Escape ends the native composition.
+  // Empty terminal data with a remaining replacement still commits, including on blur.
+  const cancelledDeletion=committedText===""&&composition.lastComposingKeyWasEscape&&newEnd===start;
+  try{if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.#perform(c=>{c.core.replace({kind:"text",anchor:{...point,offset:String(start)},focus:{...point,offset:String(oldEnd)}},final.slice(start,newEnd),c.revision);},true,composition.revision);}}
   catch(error){this.#report(error);}finally{this.#finishComposition(composition,pending,true);}
  });}
  dispose():void{if(this.#disposed)return;this.#disposed=true;const vertical=this.#vertical;this.#vertical=undefined;if(vertical)this.surface.ownerDocument.defaultView?.clearTimeout(vertical.timer);this.#placeholder?.dispose();this.#unsubscribe();vertical?.release();this.#abort.abort();this.#cancelQueue(Error("The shared DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();if(this.#options.coreOwnership!=="borrow")this.#options.core.dispose();this.#composition?.release();this.#composition=undefined;releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorShared"];}

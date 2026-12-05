@@ -5,6 +5,7 @@ import {resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 export const applicationExports=Object.freeze(["SharedArchiveDigest","SharedEditorOwner","SharedObservation","SharedRichProfile","SharedVersionRestorePlan","SharedSuggestionPreparation","SharedSuggestionEffectProof","SharedSearchResults","default","initSync"]);
 export const searchOwnerMethods=Object.freeze(["search_version","find_text","check_search_results","select_search_match","replace_search_one","replace_search_all","search_history_enabled","enable_search_history","search_checkpoint"]);
+export const selectionFormattingOwnerMethods=Object.freeze(["selection_formatting_version","selection_coverage_json","selection_format_state_json","standard_script_state_json","change_selection_formats"]);
 export const writingOwnerMethods=Object.freeze(["writing_tools_version","writing_tools_json"]);
 export const retainedAssetOwnerMethods=Object.freeze(["retained_asset_references_version","retained_asset_references_json"]);
 export const packetAssetOwnerMethods=Object.freeze(["packet_asset_references_version","document_version_asset_references_json","document_suggestion_asset_references_json","document_suggestion_revision_asset_references_json"]);
@@ -12,7 +13,7 @@ export const recoveryOriginOwnerMethods=Object.freeze(["recovery_origin_version"
 export const retainedDocumentBranchOwnerMethods=Object.freeze(["retained_document_branch_version","retained_document_branch_input_bytes","verify_retained_document_branch","reconcile_retained_document_branch"]);
 export const retainedNativeBranchOwnerMethods=Object.freeze(["retained_native_branch_version","verify_retained_native_branch"]);
 export const nativeBranchUnionOwnerMethods=Object.freeze(["native_branch_union_version","native_branch_union_input_bytes","verify_native_branch_union","reconcile_native_branch_union"]);
-export const segmentedHistoryOwnerMethods=Object.freeze(["segmented_history_version","segmented_history_enabled","segmented_history_info_json","enable_segmented_history","seal_history_segment","segmented_checkpoint","verify_segmented_recovery_origin"]);
+export const segmentedHistoryOwnerMethods=Object.freeze(["segmented_history_version","segmented_history_enabled","segmented_history_info_json","document_history_capacity_json","enable_segmented_history","seal_history_segment","segmented_checkpoint","verify_segmented_recovery_origin"]);
 export const segmentedHistoryProfileMethods=Object.freeze(["segmented_history_version","restore_segmented"]);
 export const continuedHistoryOwnerMethods=Object.freeze(["continue_history","continued_history_checkpoint","continued_history_enabled"]);
 export const continuedHistoryProfileMethods=Object.freeze(["restore_continued_history"]);
@@ -73,7 +74,7 @@ export function admitApplicationSurface(module,binary,declarations){
  for(const name of ["code_exit_version","exit_code_block"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded code-exit capability ${name}`);
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded flow-navigation capability ${name}`);
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded atom-edit capability ${name}`);
- for(const name of ["selection_formatting_version","selection_coverage_json","selection_format_state_json","standard_script_state_json","change_selection_formats"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native selection-formatting capability ${name}`);
+ for(const name of selectionFormattingOwnerMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native selection-formatting capability ${name}`);
  for(const name of ["rich_language_version","list_numbering_version","text_language_version","image_link_version","details_version","mention_version","table_caption_version","page_break_version","bookmark_version"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 capability ${name}`);
  for(const name of ["inline_commands_v4_version","set_text_language","insert_mention","set_image_link"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 inline command ${name}`);
  for(const name of ["v4_block_fields_version","set_details_open","bookmark_index_json","structure_commands_v4_version"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing shared V4 block-field or structure command ${name}`);
@@ -84,7 +85,7 @@ export function admitApplicationSurface(module,binary,declarations){
  for(const name of ["general_copy_version","copy_general_clipboard"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general Copy capability ${name}`);
  for(const name of ["general_flow_paste_version","paste_general_flow_clipboard"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general flow paste capability ${name}`);
  for(const name of ["general_paragraph_version","insert_general_paragraph"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native general paragraph capability ${name}`);
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native writer transport V2 capability ${name}`);
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native writer transport V2 capability ${name}`);
  for(const name of ["clipboard_text_policy_version","project_clipboard_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native clipboard text policy capability ${name}`);
  for(const name of clipboardInterchangeMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native clipboard interchange capability ${name}`);
  for(const name of reviewMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded native review capability ${name}`);

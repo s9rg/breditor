@@ -7,8 +7,9 @@ import type {SharedWriterClock,SharedSelectionPolicy} from "../types.js";
 import {checkSourceCheckpoint} from "../persistence/source_checkpoint.js";
 import {RelayChannel} from "./channel.js";
 import {RelayPresence} from "./presence.js";
+import {sharedRelayAssetPublication} from "./assets.js";
 import {accountToken} from "./registration.js";
-import {SharedRelayError,checkClock,checkDescriptor,clock,counter,decimal,descriptor,digest,frame,groupMetadata,identity,object,prefixAt,timeout,writer} from "./validation.js";
+import {SharedRelayError,checkClock,checkDescriptor,clock,counter,decimal,descriptor,digest,frame,groupMetadata,identity,object,prefixAt,timeout,writer,type GroupMetadata} from "./validation.js";
 import type {SharedRelayIdentity,SharedRelayOptions,SharedRelayState,SharedRelayStatus,SharedDocumentRelayOptions} from "./types.js";
 import {transportVersion,transportCapabilities} from "./validation.js";
 import {relayPresenceSnapshot,type RelayPresencePeer} from "./presence_snapshot.js";
@@ -39,6 +40,8 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
  #latest:string|undefined;#drain:Run|undefined;#pump:Run|undefined;#pumpAgain=false;#scheduled=false;
  #notifyQueued=false;#reported:string|null=null;#localFailure=false;#waiters=new Set<Waiter>();
  #assetHintQueued=false;#assetHints=false;
+ readonly #uploadPublicationAsset:ReturnType<typeof sharedRelayAssetPublication>|undefined;
+ #assetPublicationV1=false;
  #presence:RelayPresence<P>|undefined;#presenceEnabled=false;
  #presenceNegotiated=false;#presenceStarted=false;#earlyPresence:RelayPresencePeer[]|undefined;
  #milliseconds:number;#minimum:number;#maximum:number;
@@ -58,6 +61,10 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
   if(policy!=="original"&&policy!=="document-v1"||policy!==(core.selectionPolicy?.()??"original"))throw new SharedRelayError("relay_selection_policy");
   if(attached.has(core))throw new SharedRelayError("relay_already_attached");
   this.#core=core;this.#identity=identity(options.identity);this.#options={...options,identity:this.#identity};
+  if(options.assetRecovery){
+   if(typeof options.persistLocal!=="function")throw new SharedRelayError("asset_publication_unavailable");
+   this.#uploadPublicationAsset=sharedRelayAssetPublication(options.assetRecovery,this.#identity.endpoint,this.#identity.principal);
+  }
   this.#durableSource=selectedDocumentSource(sourceOptions);
   this.#transport=transportVersion(this.#identity.writerTransport);
   const reviewed=core.reviewedHistoryIdentity?.()??null;
@@ -114,6 +121,7 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
   this.#epoch++;this.#ready=false;this.#latest=undefined;this.#drain=undefined;this.#pump=undefined;this.#pumpAgain=false;this.#missing=[];this.#connecting=undefined;
   this.#abort?.abort();this.#abort=undefined;const channel=this.#channel;this.#channel=undefined;channel?.close();
   this.#presence?.stop();this.#presenceEnabled=false;
+  this.#assetHints=false;this.#assetPublicationV1=false;
   this.#presenceNegotiated=false;this.#presenceStarted=false;this.#earlyPresence=undefined;
   this.#suggestionsNegotiated=false;this.#suggestionPermissions=null;
   this.#revisionsNegotiated=false;
@@ -167,8 +175,9 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
   const channel=await(this.#options.suggestions?RelayChannel.openSuggestions(this.#identity.endpoint,this.#milliseconds,e=>this.#event(e,epoch),e=>this.#fail(e,epoch),this.#core.selectionPolicy(),abort.signal):open(this.#identity.endpoint,this.#milliseconds,e=>this.#event(e,epoch),e=>this.#fail(e,epoch),abort.signal));
   if(!this.#active(epoch)){channel.close();throw new SharedRelayError("disconnected");}this.#channel=channel;
   const presenceCapability=this.#core.selectionPolicy()==="document-v1"?"documentPresenceV1":"presence";
-  const wanted=[...(this.#options.onAssetsChanged?["assets"]:[]),...(this.#presence?[presenceCapability]:[]),...(this.#transport===2?["writerTransportV2"]:[]),...(this.#options.suggestions?["documentSuggestionsV1"]:[]),...(this.#options.suggestionRevisions?["documentSuggestionRevisionsV1"]:[])];
+  const wanted=[...((this.#options.onAssetsChanged||this.#uploadPublicationAsset)?["assets"]:[]),...(this.#presence?[presenceCapability]:[]),...(this.#transport===2?["writerTransportV2"]:[]),...(this.#options.suggestions?["documentSuggestionsV1"]:[]),...(this.#options.suggestionRevisions?["documentSuggestionRevisionsV1"]:[])];
   this.#nativeDelivery?.check();const authenticated=await channel.request({kind:"authenticate",principal:this.#identity.principal,token,...(wanted.length?{capabilities:wanted}:{})});
+  if(!this.#active(epoch))throw new SharedRelayError("disconnected");
   if(authenticated["kind"]!=="authenticated")throw new SharedRelayError("protocol_error");checkDescriptor(this.#core,descriptor(authenticated["descriptor"]));
   let confirmed=authenticated["capabilities"];
   if(this.#options.suggestions){
@@ -182,7 +191,8 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
    confirmed=confirmed.filter(c=>c!=="documentSuggestionRevisionsV1");revisionsDescriptor(authenticated["documentSuggestionRevisionsDescriptor"],this.#options.suggestionRevisions.binding,{room:this.#identity.room,binding:this.#options.suggestions!.binding});this.#revisionsNegotiated=true;
   }
   const capabilities=transportCapabilities(confirmed,this.#transport,this.#core.selectionPolicy());
-  this.#assetHints=!!this.#options.onAssetsChanged&&capabilities.includes("assets");
+  this.#assetHints=wanted.includes("assets")&&capabilities.includes("assets");
+  this.#assetPublicationV1=!!this.#uploadPublicationAsset&&this.#assetHints&&authenticated["assetPublicationV1"]===true;
   this.#presenceEnabled=!!this.#presence&&capabilities.includes(presenceCapability);
   this.#presenceNegotiated=true;
   if(this.#presence&&this.#core.selectionPolicy()==="document-v1"&&!this.#presenceEnabled)throw new SharedRelayError("presence_protocol_unavailable");
@@ -271,6 +281,32 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
   const epoch=this.#epoch,run:Run={epoch,promise:Promise.resolve()};this.#pump=run;this.#pumpAgain=false;this.#settle();
   run.promise=this.#work.run(()=>this.#sendGroups(epoch)).catch(error=>{if(this.#active(epoch))this.#fail(error instanceof SharedRelayError?error:new SharedRelayError("group_export_failed"),epoch);}).finally(()=>{if(this.#pump===run){this.#pump=undefined;const again=this.#pumpAgain;this.#pumpAgain=false;this.#settle();if(again)this.#schedulePump();}});
  }
+ async #submitGroup(channel:RelayChannel,raw:string,group:GroupMetadata,epoch:number):Promise<Record<string,unknown>>{
+  const useRecovery=this.#assetPublicationV1;
+  const request={kind:"submit",group:raw,...(useRecovery?{assetPublicationV1:true}:{})};
+  let response=await channel.request(request);
+  if(!this.#active(epoch)||response["kind"]!=="assetsRequired")return response;
+  const upload=this.#uploadPublicationAsset,assets=response["assets"];
+  if(!useRecovery||!upload||response["writer"]!==group.writer||response["from"]!==group.from||
+     response["through"]!==group.through||response["groupDigest"]!==group.groupDigest||
+     !Array.isArray(assets)||assets.length===0||assets.length>1024){
+   throw new SharedRelayError("asset_request_mismatch");
+  }
+  const keys=assets.map(digest);
+  if(new Set(keys).size!==keys.length)throw new SharedRelayError("asset_request_mismatch");
+  const allowed=new Set(this.#core.authoredGroupAssetIds(group.from,group.through));
+  if(keys.some(asset=>!allowed.has(asset)))throw new SharedRelayError("asset_request_mismatch");
+  const signal=this.#abort!.signal;
+  for(const asset of keys){
+   this.#nativeDelivery?.check();
+   await upload(asset,signal);
+   if(!this.#active(epoch))return response;
+  }
+  this.#nativeDelivery?.check();
+  response=await channel.request(request);
+  if(this.#active(epoch)&&response["kind"]==="assetsRequired")throw new SharedRelayError("asset_reupload_required");
+  return response;
+ }
  async #sendGroups(epoch:number):Promise<void>{
   if(!this.#acked||!this.#channel)return;const channel=this.#channel,target=this.#clock().through;
   if(BigInt(target)<=BigInt(this.#acked.through))return;
@@ -279,7 +315,7 @@ export class SharedRelaySync<P extends SharedSelectionPolicy="original"> {
    const groups=this.#groups(this.#acked.through);if(!groups.length)throw new SharedRelayError("group_export_failed");
    for(const raw of groups){const g=groupMetadata(raw,this.#transport);if(BigInt(g.through)>BigInt(target))return;
     if(g.writer!==this.#identity.writer||g.from!==this.#acked.through||g.previousDigest!==this.#acked.prefixDigest)throw new SharedRelayError("history_fork");
-    this.#nativeDelivery?.check();this.#missing=[];const result=await channel.request({kind:"submit",group:raw});if(!this.#active(epoch))return;
+    this.#nativeDelivery?.check();this.#missing=[];const result=await this.#submitGroup(channel,raw,g,epoch);if(!this.#active(epoch))return;
     if(result["kind"]==="pending"){
      const dependencies=result["missing"];if(result["writer"]!==this.#identity.writer||!Array.isArray(dependencies)||!dependencies.length||dependencies.length>1024)throw new SharedRelayError("protocol_error");
      this.#missing=dependencies.map(value=>{const d=object(value),n=counter(d["counter"]);if(n==="0")throw new SharedRelayError("protocol_error");return{writer:writer(d["writer"]),counter:n};});return;

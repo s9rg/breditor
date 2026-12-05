@@ -1,11 +1,33 @@
 //! Exact checkpoint capture and sealed WAL reclamation under the serving lease.
 use crate::{
-    RelayCheckpoint, Result, ServerSealedWalArchive, ServerSealedWalPacking,
-    server::ServerBackupHandle,
+    RelayCheckpoint, RelaySegmentBaseFile, Result, ServerSealedWalArchive, ServerSealedWalPacking,
+    ServerSealedWalPruning, server::ServerBackupHandle,
 };
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 impl ServerBackupHandle {
+    /// Compact this room's WALs under the current authenticated serving lease. The caller
+    /// retains the exact checkpoint selection, recovery copy and new generation ID for restart.
+    /// A started operation can finish after its waiter is cancelled.
+    ///
+    /// # Errors
+    /// Refuses non-owner credentials, stale serving epochs, custody faults, a checkpoint that
+    /// differs from the complete live cut, and interrupted maintenance.
+    pub async fn compact_relay_wals(
+        &self,
+        principal: &str,
+        token: &str,
+        base: Arc<RelaySegmentBaseFile>,
+        checkpoint: PathBuf,
+        generation: &str,
+    ) -> Result<ServerSealedWalPruning> {
+        let generation = generation.to_owned();
+        self.maintain(principal, token, move |_, room, principal| {
+            room.compact_relay_wals(principal, base, &checkpoint, &generation)
+        })
+        .await
+    }
+
     /// Materialize the current room at an empty active WAL as its authenticated owner.
     /// Store the returned bytes privately and retain their expected identity separately.
     /// # Errors

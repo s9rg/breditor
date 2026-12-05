@@ -13,6 +13,8 @@ pub use store::AssetStore;
 pub(crate) use store::MAX_STAGE_BYTES;
 #[cfg(feature = "server")]
 pub use store::PendingRasterUpload;
+#[cfg(feature = "server")]
+pub(crate) use store::write_raster_archive_without;
 pub use store::{
     AssetBackupIdentity, AssetBackupInfo, AssetRecoveryPolicy, AssetRestore, AssetRestoreProgress,
     AssetStoreBackup, MAX_SERVER_ASSET_BACKUP_BYTES,

@@ -97,14 +97,14 @@ fn cumulative_remote_records_retain_only_new_ops_and_recover_exact_future_histor
                 a.receive(bytes)?;
                 assert_eq!(checkpoint(&a)?, before);
             }
-            let retained: usize =
-                a.journal
-                    .entries
-                    .iter()
-                    .filter_map(|e| {
-                        if let Entry::Remote { bytes } = e { Some(bytes.len()) } else { None }
-                    })
-                    .sum();
+            let retained: usize = a
+                .journal
+                .entries
+                .iter()
+                .filter_map(|e| {
+                    if let Entry::Remote { bytes } = e.as_ref() { Some(bytes.len()) } else { None }
+                })
+                .sum();
             assert!(
                 retained < supplied / 2,
                 "cumulative prefixes were retained: {retained}/{supplied}"
@@ -136,7 +136,7 @@ fn causally_pending_operations_are_retained_even_when_the_integrated_vector_did_
             a.receive(later.clone())?;
             assert_eq!(a.doc.oplog_vv(), before);
             assert!(
-                matches!(a.journal.entries.last(),Some(Entry::Remote{bytes}) if *bytes == later)
+                matches!(a.journal.entries.last().map(AsRef::as_ref), Some(Entry::Remote { bytes }) if *bytes == later)
             );
             let mut recovered = restore(&p, &a)?;
             assert_eq!(checkpoint(&a)?, checkpoint(&recovered)?);
@@ -157,7 +157,9 @@ fn original_replay_retains_exact_remote_bytes_and_semantic_noops_do_not_bypass_a
     let mut original = p.join_frame(a.document_id().into(), "202".into(), &a.update_frame()?)?;
     let blob = alternate_known(&original)?;
     original.receive(blob.clone())?;
-    assert!(matches!(original.journal.entries.last(),Some(Entry::Remote{bytes}) if *bytes == blob));
+    assert!(
+        matches!(original.journal.entries.last().map(AsRef::as_ref), Some(Entry::Remote { bytes }) if *bytes == blob)
+    );
     a.set_read_only_guarded(&a.observe_document()?, true)?;
     let before = checkpoint(&a)?;
     let observation = a.observe_document()?;

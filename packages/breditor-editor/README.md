@@ -822,9 +822,13 @@ committed `flush()` before disposing autosave, disposing the editor and
 closing the store. For typing-history or document-selection sessions, select
 the matching editor and checkpoint family when restoring.
 
-The host owns the storage key and any cross-tab exclusivity. The local
-checkpoint saves native content and Undo/Redo history. Keep asset bytes in the
-separate asset store.
+The host owns the storage key and cross-tab exclusivity. For example, hold an
+exclusive Web Lock for the key from before loading the checkpoint until after
+autosave, the editor and the store have closed. For an explicit handoff, stop
+editing and await a committed flush before releasing the lock. Hold the lock
+if a write fails so the current writer can retry. The next tab acquires the
+lock, then loads the last acknowledged checkpoint. The local checkpoint saves
+native content and Undo/Redo history. Keep asset bytes in the separate store.
 
 ### Crash restart
 
@@ -838,8 +842,9 @@ host with its history. `recovery()` reports the phase and the edits since that
 checkpoint, and `keptCheckpointJson()` returns it in every phase. After
 `maxRestarts` restarts within `windowMs`, the editor stays frozen and read-only,
 and `onFailed` is called. Mount autosave and borrowed panels again in
-`onRestarted`, and read `view()` again there, because no `onChange` is emitted for the
-revert. The React components reject this option. See `docs/CRASH_RECOVERY.md` in the repository.
+`onRestarted` and read `view()` there after the recovery. The React local and
+document components take the same option in `initialOptions.crashRecovery`.
+See `docs/CRASH_RECOVERY.md` in the repository.
 
 ## React ownership
 

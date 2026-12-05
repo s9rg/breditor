@@ -5,14 +5,18 @@
 //! every actual revision and inverse. No group crosses the saved history cursor;
 //! active typing continuation is deliberately not restored.
 
-use super::{JsonFailure, RichSessionCodecError, RichSessionJsonCodec, json_size::JsonByteCounter};
+use super::{
+    JsonFailure, RichSessionCodecError, RichSessionJsonCodec,
+    json_size::JsonByteCounter,
+    rich_session_json::{COMPACT_SESSION_FORMAT_VERSION, EncodedSession},
+};
 use crate::{rich_content::RichLocalSession, session::HistoryCapacity, state::EditorContext};
 use serde::{
     Deserialize, Serialize,
     de::{DeserializeSeed, Error as _, SeqAccess, Visitor},
 };
 use serde_json::value::RawValue;
-use std::fmt;
+use std::{fmt, future::Future};
 
 /// Explicit family for native local typing-history partitions; not a sync protocol.
 pub const RICH_TYPING_SESSION_FORMAT: &str = "breditor/rich-typing-session";
@@ -49,16 +53,71 @@ impl RichTypingSessionJsonCodec {
     pub fn encode(&self, session: &RichLocalSession) -> Result<String, RichSessionCodecError> {
         let groups = session.typing_partition().ok_or(RichSessionCodecError::Format)?;
         session.validate_typing_partition(groups)?;
-        let checkpoint = self.inner.encode_explicit_records(session)?;
-        let checkpoint =
-            RawValue::from_string(checkpoint).map_err(|error| JsonFailure::from_serde(&error))?;
+        let checkpoint = self.inner.encode_explicit_records(session, false)?;
+        let version = checkpoint.version;
+        match self.encode_envelope(checkpoint, groups) {
+            Err(RichSessionCodecError::Limit) if version != COMPACT_SESSION_FORMAT_VERSION => {
+                self.encode_envelope(self.inner.encode_explicit_records(session, true)?, groups)
+            }
+            result => result,
+        }
+    }
+
+    /// Capture the current typing checkpoint and encode it with a trusted platform SHA-256.
+    ///
+    /// The snapshot is captured before returning the future. The provider returns lowercase
+    /// hex for the exact UTF-8 branch bytes, or `Ok(None)` to use the native SHA-256.
+    ///
+    /// # Errors
+    /// Rejects invalid history, resource-limit violations and digest provider errors.
+    pub fn encode_with_branch_digests<F, D>(
+        &self,
+        session: &RichLocalSession,
+        mut digest: D,
+    ) -> impl Future<Output = Result<String, RichSessionCodecError>> + use<F, D>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+        D: FnMut(&str) -> F,
+    {
+        let snapshot = (|| {
+            let groups = session.typing_partition().ok_or(RichSessionCodecError::Format)?;
+            session.validate_typing_partition(groups)?;
+            Ok::<_, RichSessionCodecError>((session.durable_checkpoint()?, groups.to_vec()))
+        })();
+        let codec = self.clone();
+        async move {
+            let (snapshot, groups) = snapshot?;
+            let checkpoint =
+                codec.inner.encode_snapshot_async(&snapshot, false, &mut digest).await?;
+            let version = checkpoint.version;
+            match codec.encode_envelope(checkpoint, &groups) {
+                Err(RichSessionCodecError::Limit) if version != COMPACT_SESSION_FORMAT_VERSION => {
+                    let compact =
+                        codec.inner.encode_snapshot_async(&snapshot, true, &mut digest).await?;
+                    codec.encode_envelope(compact, &groups)
+                }
+                result => result,
+            }
+        }
+    }
+
+    fn encode_envelope(
+        &self,
+        checkpoint: EncodedSession,
+        groups: &[u32],
+    ) -> Result<String, RichSessionCodecError> {
+        let version = checkpoint.version;
+        let checkpoint = RawValue::from_string(checkpoint.json)
+            .map_err(|error| JsonFailure::from_serde(&error))?;
         let value = Encoding {
             format: if self.inner.document_selection {
                 super::rich_document_session_json::RICH_DOCUMENT_TYPING_SESSION_FORMAT
             } else {
                 RICH_TYPING_SESSION_FORMAT
             },
-            format_version: if self.inner.document_selection {
+            format_version: if version == COMPACT_SESSION_FORMAT_VERSION {
+                COMPACT_SESSION_FORMAT_VERSION
+            } else if self.inner.document_selection {
                 super::rich_document_session_json::RICH_DOCUMENT_SESSION_FORMAT_VERSION
             } else {
                 RICH_TYPING_SESSION_FORMAT_VERSION
@@ -82,6 +141,42 @@ impl RichTypingSessionJsonCodec {
     /// Rejects unknown/duplicate fields, wrong families/versions, oversized/invalid
     /// groups, a cursor inside a group, invalid original replay or resource limits.
     pub fn decode(&self, input: &str) -> Result<RichLocalSession, RichSessionCodecError> {
+        let (value, groups) = self.prepare_checkpoint(input)?;
+        let mut owner =
+            self.inner.decode_records(value.checkpoint.get(), Some(value.format_version))?;
+        owner.restore_typing_partition(groups)?;
+        Ok(owner)
+    }
+
+    /// Replay a typing checkpoint using a trusted platform's SHA-256 implementation.
+    ///
+    /// The digest provider must hash the exact supplied UTF-8 bytes and return lowercase
+    /// hex, or return `Ok(None)` to use the built-in SHA-256 for that branch.
+    /// An error aborts the replay before a usable owner is returned.
+    ///
+    /// # Errors
+    /// Rejects invalid checkpoints and propagates errors from the digest provider.
+    pub async fn decode_with_branch_digests<F>(
+        &self,
+        input: &str,
+        digest: impl FnMut(&str) -> F,
+    ) -> Result<RichLocalSession, RichSessionCodecError>
+    where
+        F: Future<Output = Result<Option<String>, RichSessionCodecError>>,
+    {
+        let (value, groups) = self.prepare_checkpoint(input)?;
+        let mut owner = self
+            .inner
+            .decode_records_async(value.checkpoint.get(), value.format_version, digest)
+            .await?;
+        owner.restore_typing_partition(groups)?;
+        Ok(owner)
+    }
+
+    fn prepare_checkpoint<'a>(
+        &self,
+        input: &'a str,
+    ) -> Result<(Envelope<'a>, Vec<u32>), RichSessionCodecError> {
         if input.len() > self.inner.max_json_bytes {
             return Err(RichSessionCodecError::Limit);
         }
@@ -97,7 +192,10 @@ impl RichTypingSessionJsonCodec {
         } else {
             RICH_TYPING_SESSION_FORMAT_VERSION
         };
-        if value.format != format || value.format_version != version {
+        if value.format != format
+            || (value.format_version != version
+                && value.format_version != COMPACT_SESSION_FORMAT_VERSION)
+        {
             return Err(RichSessionCodecError::Format);
         }
         let mut reader = serde_json::Deserializer::from_str(value.groups.get());
@@ -105,9 +203,7 @@ impl RichTypingSessionJsonCodec {
             .deserialize(&mut reader)
             .map_err(|error| JsonFailure::from_serde(&error))?;
         reader.end().map_err(|error| JsonFailure::from_serde(&error))?;
-        let mut owner = self.inner.decode(value.checkpoint.get())?;
-        owner.restore_typing_partition(groups)?;
-        Ok(owner)
+        Ok((value, groups))
     }
 }
 

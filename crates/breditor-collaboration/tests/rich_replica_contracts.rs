@@ -2,14 +2,15 @@
 use breditor_collaboration::rich_replica::{
     Command, RichReplica,
     actions::{
-        DeleteBlock, DeleteColumn, InsertText, MoveBlock, MoveColumn, ResizeColumn, ResizeImage,
-        SetFormat, SetImageAlt,
+        DeleteBlock, DeleteColumn, InsertBlocks, InsertText, MoveBlock, MoveColumn, PasteBlocks,
+        ResizeColumn, ResizeImage, SetFormat, SetImageAlt,
     },
 };
 use breditor_core::{
     codec::DocumentJsonCodecV2,
     extension::{ExtensionLimits, ExtensionSet},
     identity::QualifiedName,
+    rich_content::RICH_MAX_DOCUMENT_IMAGES,
     schema::{CompiledSchema, SchemaId, SchemaVersion},
 };
 use serde_json::{Value, json};
@@ -122,6 +123,73 @@ fn seeded_shared_primitives_export_the_exact_admitted_rich_ast() -> TestResult {
     let b = RichReplica::join(codec, "room".into(), "2".into(), a.updates()?)?;
     assert_eq!(a.document_json(), b.document_json());
     assert_eq!(b.undo_count(), 0);
+    Ok(())
+}
+
+#[test]
+fn authoring_image_limit_preserves_concurrent_images_and_saved_history() -> TestResult {
+    let codec = codec()?;
+    let image = |index| {
+        json!({
+            "kind":"element", "type":"breditor/image", "entityId":null, "children":[],
+            "properties":{
+                "breditor/block-id":format!("image-block-{index}"),
+                "breditor/image-id":format!("image-{index}"),
+                "breditor/asset-id":"asset", "breditor/asset-generation":"generation",
+                "breditor/decorative":false, "breditor/alt-text":"Diagram"
+            }
+        })
+    };
+    let paste = |index| {
+        Command::PasteBlocks(PasteBlocks { parent: None, before: None, nodes: vec![image(index)] })
+    };
+    let limit = RICH_MAX_DOCUMENT_IMAGES;
+    let mut input: Value = serde_json::from_str(&source(&codec)?)?;
+    let mut children = (0..limit - 1).map(image).collect::<Vec<_>>();
+    children.push(json!({
+        "kind":"element", "type":"breditor/paragraph", "entityId":null,
+        "properties":{"breditor/block-id":"p"}, "children":[]
+    }));
+    input["root"]["children"] = json!(children);
+    let input = input.to_string();
+    codec.decode(&input)?;
+    let mut a = RichReplica::new(codec.clone(), &input, "1".into())?;
+    let mut b = RichReplica::join(codec.clone(), "room".into(), "2".into(), a.updates()?)?;
+
+    assert!(a.apply(vec![Command::InsertBlocks(InsertBlocks {
+        parent: None,
+        before: None,
+        nodes: vec![image(limit - 1)],
+    })])?);
+    let at_limit = a.checkpoint()?;
+    assert!(matches!(
+        a.apply(vec![paste(limit + 1)]),
+        Err(breditor_collaboration::Error::Limit("rich document image count"))
+    ));
+    assert_eq!(a.checkpoint()?, at_limit);
+
+    assert!(b.apply(vec![paste(limit)])?);
+    sync(&mut a, &mut b)?;
+    let merged = a.document_json().to_owned();
+    assert!(node(&value(&a)?["root"], &format!("image-block-{}", limit - 1)).is_some());
+    assert!(node(&value(&a)?["root"], &format!("image-block-{limit}")).is_some());
+
+    let mut reopened = RichReplica::restore(codec, "room", &a.checkpoint()?)?;
+    assert_eq!(reopened.document_json(), merged);
+    assert!(reopened.undo()?);
+    assert!(reopened.redo()?);
+    assert_eq!(reopened.document_json(), merged);
+    assert!(reopened.apply(vec![insert("p", 0, "Edit while above the image limit")])?);
+    assert!(reopened.apply(vec![
+        Command::DeleteBlock(DeleteBlock { block: "image-block-0".into() }),
+        paste(limit + 2),
+    ])?);
+    let above_limit = reopened.checkpoint()?;
+    assert!(matches!(
+        reopened.apply(vec![paste(limit + 3)]),
+        Err(breditor_collaboration::Error::Limit("rich document image count"))
+    ));
+    assert_eq!(reopened.checkpoint()?, above_limit);
     Ok(())
 }
 

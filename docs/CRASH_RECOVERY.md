@@ -184,6 +184,22 @@ checkpoint:
 
 The watchdog catches and ignores exceptions thrown by listeners.
 
+## React editors
+
+Pass the same options through `initialOptions.crashRecovery` on
+`BreditorEditor` or `BreditorDocumentEditor`. The options apply for one
+`sessionKey`. The React ref keeps the same editor object throughout a
+successful restart, and `onReady` fires for the first owner in each session. Use `onRestarted`
+to read the restored view and reattach autosave or borrowed panels.
+
+During recovery the wrapper reports `data-breditor-phase="restarting"`
+and `aria-busy="true"`. A live `readOnly` prop change during this phase
+applies to the replacement before it accepts input. If the restart budget
+or recovery fails, the wrapper announces the crash with an alert and keeps
+the original checkpoint available. Read it with
+`ref.current.getEditor().keptCheckpointJson()` after checking that the
+editor exposes that method.
+
 ## Limitations
 
 - **One Wasm instance per page.** The generated glue initializes the module once
@@ -192,18 +208,10 @@ The watchdog catches and ignores exceptions thrown by listeners.
   restore fail or trap. That ends in the failed state, not in a loop. Resetting
   the instance fully still needs a page reload. Reload with
   `keptCheckpointJson()` or the durable store.
-- **React.** `BreditorEditor`, `BreditorDocumentEditor`, `BreditorSharedEditor`,
-  `BreditorSharedSearchEditor`, `BreditorSharedDocumentEditor` and
-  `BreditorSharedDocumentSearchEditor` reject `crashRecovery` in
-  `initialOptions`. The type omits it, and an untyped value fails startup with a
-  `TypeError` before any owner opens. Use the imperative openings. For the
-  shared components this is deliberate: a restart replaces the writer and its
-  `core` inside one stable editor object, and the host must stop and re-attach
-  its relay, presence and asset adapters around it. Those adapters live in host
-  code, not in the component, and the component's `initialOptions` are a
-  first-render snapshot, so listeners passed through it would be stale. A React
-  host can open the shared editor imperatively in an effect and keep the
-  watchdog's `onClosing`/`onRestarted` wiring next to its relay code.
+- **Shared watchdogs in React hosts.** Open the shared editor imperatively in
+  an effect and manage the relay, presence and asset adapters through the
+  watchdog's `onClosing` and `onRestarted` callbacks. A restart replaces the
+  writer and its `core` inside the stable editor object.
 - **Edits since the kept checkpoint are lost** (local editors). `editsLost` and
   `editsSinceCheckpoint` count them; there is no replay of unverified edits.
   Shared editors lose only edits that never reached the durable journal; see
@@ -407,7 +415,21 @@ calls an inline `unreachable` Wasm export from that wrapper during an API call,
 a genuine engine trap (`wasm-trap`, `source: "api"`). A third sets a zero restart budget and checks
 that the first trap ends in the frozen failed state.
 
-The shared watchdog is covered only by jsdom fault-injection tests
-(`packages/breditor-editor/tests/shared_crash_recovery.test.ts`) against a fake
-durable session and a reference relay model. It has no Playwright or real-Wasm
-qualification yet.
+The installed shared-editor Playwright suite also triggers an `unreachable`
+Wasm trap at the generated typing boundary. It exercises the V2 shared writer,
+IndexedDB and a Rust relay with peers in separate browser contexts. The tests
+check byte-exact journal recovery, focus inside the replacement editor, relay
+replacement, one acknowledged prefix after reconnect, and selective Undo/Redo.
+With a zero restart budget, they check that the writer lease is released and
+the same journal can reopen after discarding the failed host.
+
+The [installed shared startup matrix](../experiments/editor-browser/shared-crash-profiles.spec.mjs)
+covers `openSharedDocumentEditor`, `openSharedSearchEditor` and
+`openSharedDocumentSearchEditor` in Chromium, Firefox and WebKit. It injects
+Wasm traps during trusted typing and at the old native owner's `free()`
+boundary. The replacement writer restores the exact IndexedDB journal and
+retains focus, the range and search policy, and selective Undo/Redo across
+reconnect and a clean reopen. Two browser writers exchange frames through a
+host-owned adapter that reconnects in `onRestarted`. These tests and the
+installed local watchdog tests enforce the same [strict CSP](CONTENT_SECURITY_POLICY.md)
+and check for zero policy violations.

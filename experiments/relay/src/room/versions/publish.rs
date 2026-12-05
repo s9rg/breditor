@@ -3,7 +3,7 @@ use super::{
     DocumentVersionAdmission, DocumentVersionCatalogEntry, DurableDocumentVersion, Room,
     StoredVersion, prepare::Preparation,
 };
-use crate::{Error, Result, log::Event};
+use crate::{Error, Result, log::Event, room::CheckPacketAssets};
 use breditor_collab_feasibility::rich_replica::DocumentVersionInfo;
 
 impl Room {
@@ -31,7 +31,16 @@ impl Room {
         principal: &str,
         packet: &str,
     ) -> Result<DocumentVersionAdmission> {
-        match self.prepare_document_version(principal, packet)? {
+        self.publish_document_version_checked(principal, packet, None)
+    }
+
+    pub(crate) fn publish_document_version_checked(
+        &mut self,
+        principal: &str,
+        packet: &str,
+        check_assets: Option<CheckPacketAssets<'_>>,
+    ) -> Result<DocumentVersionAdmission> {
+        match self.prepare_document_version_checked(principal, packet, check_assets)? {
             Preparation::Pending(missing) => Ok(DocumentVersionAdmission::Pending { missing }),
             Preparation::Duplicate(id) => {
                 let entry = self

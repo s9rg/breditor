@@ -3,29 +3,12 @@
 use super::RichActionError;
 use crate::rich_content::RichDocument;
 use crate::{
-    document::{Document, ElementNode, NodeRef, PropertyMap, PropertyValue},
+    document::{ElementNode, NodeRef, PropertyMap, PropertyValue},
     identity::QualifiedName,
     position::NodePath,
     state::EditorContext,
 };
 use std::collections::BTreeMap;
-
-fn replace(
-    node: &NodeRef,
-    path: &[u32],
-    replacement: &NodeRef,
-) -> Result<NodeRef, RichActionError> {
-    let element = node.as_element().ok_or(RichActionError::Rewrite)?;
-    let Some((index, rest)) = path.split_first() else {
-        return Ok(replacement.clone());
-    };
-    let mut children = element.children().to_vec();
-    let child = children
-        .get_mut(usize::try_from(*index).map_err(|_| RichActionError::Rewrite)?)
-        .ok_or(RichActionError::Rewrite)?;
-    *child = replace(child, rest, replacement)?;
-    Ok(NodeRef::element(element.try_with_children(children).map_err(|_| RichActionError::Rewrite)?))
-}
 
 pub(super) fn rewrite(
     context: &EditorContext,
@@ -73,9 +56,7 @@ pub(super) fn replace_node(
     path: &NodePath,
     replacement: &NodeRef,
 ) -> Result<RichDocument, RichActionError> {
-    let root = replace(document.document().root(), &path.to_vec(), replacement)?;
-    let candidate = Document::try_new(context.schema(), root, context.limits())?;
-    Ok(RichDocument::try_admit(context.schema(), candidate, context.limits())?)
+    document.try_replace_branch(context.schema(), context.limits(), path, replacement)
 }
 
 pub(super) fn integer(value: u32) -> Result<PropertyValue, RichActionError> {

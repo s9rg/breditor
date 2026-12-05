@@ -1,4 +1,4 @@
-import {SharedRelayError,endpoint,object,string,timeout} from "./validation.js";
+import {SharedRelayError,endpoint,object,string,timeout,rasterPublicationError} from "./validation.js";
 
 type Result=Record<string,unknown>;
 interface Pending {resolve:(value:Result)=>void;reject:(error:SharedRelayError)=>void;timer:ReturnType<typeof setTimeout>}
@@ -50,7 +50,7 @@ export class RelayChannel {
    const raw=string(data,MAX_BYTES);if(new TextEncoder().encode(raw).length>MAX_BYTES)throw new SharedRelayError("protocol_error");
    const e=object(JSON.parse(raw));if(Object.keys(e).sort().join(",")!=="format,formatVersion,id,result"||e["format"]!=="breditor/relay"||e["formatVersion"]!==1)throw new SharedRelayError("protocol_error");
    const result=object(e["result"]),kind=string(result["kind"],32);let error:SharedRelayError|undefined;
-   if(kind==="error"){const code=string(result["code"],64);if(!codes.has(code))throw new SharedRelayError("protocol_error");error=new SharedRelayError(code);}
+   if(kind==="error"){const code=string(result["code"],64);if(!codes.has(code))throw new SharedRelayError("protocol_error");error=rasterPublicationError(result)??new SharedRelayError(code);}
    if(e["id"]===null){if(kind!=="catchup"&&kind!=="error"&&!(this.#versions?kind==="documentVersionsChanged":this.#review?kind==="reviewChanged":kind==="assetsChanged"||kind===this.#presenceKind||this.#suggestions&&kind==="documentSuggestionsChanged"))throw new SharedRelayError("protocol_error");this.#onEvent(result);return;}
    const id=string(e["id"],64),pending=this.#pending.get(id);if(!pending)throw new SharedRelayError("protocol_error");
    this.#pending.delete(id);clearTimeout(pending.timer);if(error)pending.reject(error);else pending.resolve(result);

@@ -1,0 +1,129 @@
+{
+  "format": "breditor/installed-generation-host-comparison",
+  "formatVersion": 1,
+  "scope": "One run per host, using the same source and locked Chromium version. Each host built and installed its own archives. The measurements characterize the recorded hosts and workload.",
+  "profile": "installed-generation-performance",
+  "fixture": {
+    "editUndoCycles": 160,
+    "writerSeals": 10,
+    "exactIndexedDbReopens": 10,
+    "offlineEditDeliveredOnce": true,
+    "selectiveUndoRedo": true,
+    "samplesPerHost": 17
+  },
+  "local": {
+    "source": {
+      "commit": "0a30df6d17778fad54dd5b0466b5d7ee8e48fc67",
+      "dirty": false,
+      "sha256": "1b771db6960746d8f036eaa0da84a0441fd750fb40d3b4500be7d1e941d8003c",
+      "files": 9965,
+      "bytes": 86127523
+    },
+    "browser": "151.0.7922.34",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+      "cpu": "Apple M1 Pro",
+      "logicalCpus": 10,
+      "memoryBytes": 34359738368,
+      "osRelease": "25.6.0",
+      "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "evidenceSha256": "e75bb283b17c2b979fcd4967b5ecca6738ec6e65e9df08d4947b33fb51ee8ba7",
+    "installedReceiptSha256": "5dd4ff1f57d9199d22c9a838b3e11546d29ead865f838a16d0df4741a3741e1b",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1199d14fe5b3d5b2e0318642a9bbf9f5b84773e97265597f72e190be43869ae0"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "f2b75c9242eebf458213c52ee001ed56d3f645ea374b1c003da3be9f59b3d1fc"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "88d44cb0dd286567d23d4949bfa55799ba3650451a4d37e32a72c63826a6e384"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "326de3ae18171e144fc23b0a12b5767af23223ef17d1a0bd5601f440d24865b1"
+      }
+    ],
+    "sharedWasmSha256": "19e04522618a060233a1ede9b7a1b7459610b49ccad102713a6a0fbdcf7e337b",
+    "waveTimesMs": [
+      18268,
+      33193,
+      48742,
+      65905
+    ],
+    "elapsedMs": 196552,
+    "sampledPeakRendererRssBytes": 704282624,
+    "finalClosedRendererRssBytes": 497205248,
+    "finalClosedV8UsedHeapBytes": 4324360,
+    "sampledPeakWasmLinearBytes": 233046016,
+    "finalClosedWasmLinearBytes": 233046016
+  },
+  "hosted": {
+    "source": {
+      "commit": "0a30df6d17778fad54dd5b0466b5d7ee8e48fc67",
+      "dirty": false,
+      "sha256": "1b771db6960746d8f036eaa0da84a0441fd750fb40d3b4500be7d1e941d8003c",
+      "files": 9965,
+      "bytes": 86127523
+    },
+    "browser": "151.0.7922.34",
+    "platform": "linux",
+    "arch": "x64",
+    "host": {
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "logicalCpus": 4,
+      "memoryBytes": 16760320000,
+      "osRelease": "7.0.0-1020-azure",
+      "osVersion": "#21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026"
+    },
+    "evidenceSha256": "810ab1288b969ceda8e7f574f5d7f45f877ad995b0d37fef8427a7c1a7bfc60b",
+    "installedReceiptSha256": "95301a20fa95fc760a764942c11b1c5dce05ae654a921eaa0073d3e13bd01f9f",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1199d14fe5b3d5b2e0318642a9bbf9f5b84773e97265597f72e190be43869ae0"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "8d00009bea91504a6a965aa2a2813804e529a00caeb001057e2f27b0b35438bc"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "4bb9474df19bd884aadfd45478005d736b894a3a0a40f7fec22e2529afd8d414"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "326de3ae18171e144fc23b0a12b5767af23223ef17d1a0bd5601f440d24865b1"
+      }
+    ],
+    "sharedWasmSha256": "b969eedcf84380db32ca01343cef528dfbca10c41c991f965144ccead0fd54ca",
+    "waveTimesMs": [
+      30377,
+      57043,
+      86835,
+      118351
+    ],
+    "elapsedMs": 346247,
+    "sampledPeakRendererRssBytes": 675708928,
+    "finalClosedRendererRssBytes": 468684800,
+    "finalClosedV8UsedHeapBytes": 4096668,
+    "sampledPeakWasmLinearBytes": 233046016,
+    "finalClosedWasmLinearBytes": 233046016,
+    "workflowRunId": 46366959859,
+    "artifactId": 15353347082,
+    "workflowArtifactDigest": "sha256:d6b96162f76922f6e0b916d5b0ecb7340bf9e7a167620e3997cb823bb0f46a79"
+  }
+}

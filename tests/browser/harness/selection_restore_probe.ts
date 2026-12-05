@@ -9,6 +9,44 @@ import {
   createReferenceFormattingDocumentJson,
 } from "@breditor/reference-highlight";
 
+const probeText = "Hello 🙂 world";
+const probeLineage = "selection-restore-probe";
+const semanticProfile = {
+  bootstrapJson: REFERENCE_FORMATTING_PROFILE_BOOTSTRAP_JSON,
+  formatVersion: 2 as const,
+};
+
+/** Repeatedly construct the fresh document used by the selection stress fixture. */
+export async function probeFreshDocumentProjections(iterations: number): Promise<{
+  iterations: number;
+  reads: number;
+}> {
+  await initialize();
+  const documentJson = createReferenceFormattingDocumentJson(probeText);
+  for (let iteration = 0; iteration < iterations; iteration += 1) {
+    const initial = bootstrapWasmEngine(wasm, {
+      kind: "document", lineageId: probeLineage, documentJson, historyCapacity: 20, semanticProfile,
+    });
+    if (!initial.ok) throw new Error(`fresh document bootstrap ${iteration}: ${initial.error.code}`);
+    try {
+      const { snapshot, paragraphs } = initial.projection;
+      const paragraph = paragraphs[0];
+      const run = paragraph?.runs[0];
+      if (snapshot.lineage !== probeLineage || snapshot.revision !== "0" ||
+          paragraphs.length !== 1 || paragraph?.runs.length !== 1 || run?.text !== probeText ||
+          run.formats.length !== 0 || run.formatDetails.length !== 0 || run.strong) {
+        throw new Error(`fresh document projection differs at ${iteration}`);
+      }
+    } finally {
+      initial.observation.free();
+      initial.engine.free();
+      initial.profileGeneration.free();
+    }
+    if (iteration % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return { iterations, reads: iterations };
+}
+
 /**
  * Exercises real generated selection getters without DOM selection or React.
  * Each restored owner alternates absent, forward, collapsed, and backward
@@ -21,13 +59,9 @@ export async function probeRestoredSelections(iterations: number): Promise<{
   reads: number;
 }> {
   await initialize();
-  const semanticProfile = {
-    bootstrapJson: REFERENCE_FORMATTING_PROFILE_BOOTSTRAP_JSON,
-    formatVersion: 2 as const,
-  };
   const initial = bootstrapWasmEngine(wasm, {
-    kind: "document", lineageId: "selection-restore-probe",
-    documentJson: createReferenceFormattingDocumentJson("Hello 🙂 world"),
+    kind: "document", lineageId: probeLineage,
+    documentJson: createReferenceFormattingDocumentJson(probeText),
     historyCapacity: 20, semanticProfile,
   });
   if (!initial.ok) throw new Error(`selection seed: ${initial.error.code}`);

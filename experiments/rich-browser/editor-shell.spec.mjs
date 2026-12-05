@@ -59,6 +59,42 @@ test("menu bar: Alt+F9, arrows and typeahead run one admitted command with one U
  expect(await page.evaluate(()=>window.shell.blocks()[0])).toBe("paragraph:Hi shell");
 });
 
+test("Tab and Shift+Tab leave an open menu in the surrounding focus order", async ({page, browserName}) => {
+ await page.evaluate(() => {
+  const {shell, editor} = window;
+  shell.bar = shell.api.mountRichMenuBar(editor, {menus: [
+   {id: "edit", controls: ["undo", "redo"]},
+   {id: "format", controls: ["bold", "italic"]},
+  ]});
+  shell.select("p", 1);
+  const before = document.createElement("button");
+  before.textContent = "Before menu bar";
+  shell.bar.element.before(before);
+  const after = document.createElement("button");
+  after.textContent = "After menu bar";
+  shell.bar.element.after(after);
+ });
+ const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+ const format = page.getByRole("menuitem", {name: "Format", exact: true});
+ await page.keyboard.press("Alt+F9");
+ await page.keyboard.press("End");
+ await expect(format).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ const bold = page.getByRole("menuitemcheckbox", {name: "Bold", exact: true});
+ await expect(bold).toBeFocused();
+ await page.keyboard.press(tab);
+ await expect(format).toHaveAttribute("aria-expanded", "false");
+ await expect(page.getByRole("button", {name: "After menu bar"})).toBeFocused();
+
+ await page.keyboard.press(`Shift+${tab}`);
+ await expect(format).toBeFocused();
+ await page.keyboard.press("ArrowDown");
+ await expect(bold).toBeFocused();
+ await page.keyboard.press(`Shift+${tab}`);
+ await expect(format).toHaveAttribute("aria-expanded", "false");
+ await expect(page.getByRole("button", {name: "Before menu bar"})).toBeFocused();
+});
+
 test("menu bar disabled state follows Rust action state and the pointer toggles menus",async({page})=>{
  await page.evaluate(()=>{window.shell.bar=window.shell.api.mountRichMenuBar(window.editor,{menus:[{id:"edit",controls:["undo","redo"]},{id:"format",controls:["bold","italic"]}]});window.shell.select("p",1);});
  const bar=page.getByRole("menubar");
@@ -132,7 +168,7 @@ for(const presentation of ["menu bar","context menu"]){
 test("Alt+0 opens the modal shortcut help built from the active registry; Escape returns to the text",async({page})=>{
  await page.evaluate(()=>{window.shell.help=window.shell.api.mountRichShortcutHelp(window.editor,{platform:"other"});window.shell.api.mountRichSelectionToolbar(window.editor);window.shell.select("tail",2);});
  await page.keyboard.press("Alt+Digit0");
- const dialog=page.getByRole("dialog",{name:"Keyboard shortcuts"});await expect(dialog).toBeVisible();await expect(dialog).toBeFocused();
+ const dialog=page.getByRole("dialog",{name:"Keyboard shortcuts"});await expect(dialog).toBeVisible();await expect(dialog.getByRole("heading",{name:"Keyboard shortcuts"})).toBeFocused();
  await expect(dialog).toHaveAttribute("aria-modal","true");
  const row=id=>dialog.locator(`tr[data-shortcut="${id}"]`);
  await expect(row("control:bold")).toContainText("Ctrl+B");await expect(row("control:link")).toContainText("Ctrl+K");
@@ -148,11 +184,61 @@ test("Alt+0 opens the modal shortcut help built from the active registry; Escape
  expect(await page.evaluate(()=>window.shell.active())).toBe("surface");
  await page.keyboard.type("!");
  expect(await page.evaluate(()=>({blocks:window.shell.blocks(),errors:window.errors}))).toEqual({blocks:["paragraph:Hello shell","paragraph:","paragraph:Ta!il"],errors:[]});
- // Apple display uses symbols with spelled-out accessible names.
+ // Apple display uses symbols while assistive technology gets the spelled-out keys.
  await page.evaluate(()=>{window.shell.help.dispose();window.shell.help=window.shell.api.mountRichShortcutHelp(window.editor,{platform:"apple"});window.shell.help.open();});
- await expect(row("redo").locator("kbd")).toHaveText(["⌘Y","⇧⌘Z"]);
- await expect(row("redo").locator("kbd").last()).toHaveAttribute("aria-label","Shift+Command+Z");
+ const redoKeys=row("redo").locator("kbd");
+ await expect(redoKeys.locator('[aria-hidden="true"]')).toHaveText(["⌘Y","⇧⌘Z"]);
+ expect(await redoKeys.last().getAttribute("aria-label")).toBeNull();
+ const redoTree=await redoKeys.last().ariaSnapshot();
+ expect(redoTree).toContain("Shift+Command+Z");
+ expect(redoTree).not.toContain("⇧⌘Z");
  await dialog.getByRole("button",{name:"Close"}).click();await expect(dialog).toBeHidden();
+});
+
+test("shortcut help stays visible above a clipped editor and blocks background controls", async ({page}) => {
+ await page.setViewportSize({width: 390, height: 640});
+ await page.evaluate(() => {
+  const host = window.editor.surface.closest("main");
+  Object.assign(host.style, {height: "72px", width: "220px", overflow: "hidden", transform: "translateZ(0)"});
+  const launcher = document.createElement("button");
+  launcher.textContent = "Show editor shortcuts";
+  const background = document.createElement("button");
+  background.textContent = "Host action";
+  background.style.cssText = "position:fixed;top:2px;left:2px;height:22px;z-index:2000";
+  let backgroundClicks = 0;
+  background.addEventListener("click", () => backgroundClicks++);
+  document.body.prepend(launcher, background);
+  const help = window.shell.api.mountRichShortcutHelp(window.editor);
+  launcher.addEventListener("click", () => help.open());
+  window.shell.modal = {background, backgroundClicks: () => backgroundClicks};
+ });
+
+ const launcher = page.getByRole("button", {name: "Show editor shortcuts"});
+ await launcher.focus();
+ await page.keyboard.press("Enter");
+ const dialog = page.getByRole("dialog", {name: "Keyboard shortcuts"});
+ const close = dialog.getByRole("button", {name: "Close"});
+ await expect(close).toBeInViewport();
+ expect(await close.evaluate(button => {
+  const {x, y, width, height} = button.getBoundingClientRect();
+  return document.elementFromPoint(x + width / 2, y + height / 2) === button;
+ })).toBe(true);
+ const heading = dialog.getByRole("heading", {name: "Keyboard shortcuts"});
+ await expect(heading).toBeFocused();
+ await page.evaluate(() => window.shell.modal.background.focus());
+ await expect(heading).toBeFocused();
+ // A backdrop click over a host control only dismisses the help.
+ const background = page.locator("button").filter({hasText: /^Host action$/});
+ const box = await background.boundingBox();
+ const point = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+ expect(await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.className, point))
+  .toBe("breditor-shortcut-help-backdrop");
+ await page.mouse.click(point.x, point.y);
+ await expect(dialog).toBeHidden();
+ await expect(launcher).toBeFocused();
+ expect(await page.evaluate(() => window.shell.modal.backgroundClicks())).toBe(0);
+ await background.click();
+ expect(await page.evaluate(() => window.shell.modal.backgroundClicks())).toBe(1);
 });
 
 test("empty-line block menu: appears at an empty paragraph, never steals typing, Alt+F10 reaches it",async({page})=>{

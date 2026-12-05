@@ -1,12 +1,8 @@
 import {test,expect} from "@playwright/test";
-import {readFileSync} from "node:fs";
-import {fileURLToPath} from "node:url";
-// Opt-in emoji input (docs/EMOJI.md) over the actual Rust/Wasm rich V4 owner: the `:` menu, emoji-shortcode-v1 and
-// the inline-code exclusion. The built-in data entry is served from the editor build (it has no runtime imports).
-const data=readFileSync(fileURLToPath(new URL("../../packages/breditor-editor/dist/emoji_data.js",import.meta.url)),"utf8");
+import {emojiDataModule} from "./emoji-data-fixture.mjs";
 const code={type:"breditor-inline/code",properties:{}};
 test.beforeEach(async({page})=>{
- await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:data}));
+ await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:emojiDataModule}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async code=>{
   const api=await import("/rich.js"),{emojiDatasetEn}=await import("/emoji-data.js");

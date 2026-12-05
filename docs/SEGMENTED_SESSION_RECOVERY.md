@@ -67,6 +67,11 @@ BREDITOR_EDITOR_CONSUMER="$(node -p 'require("./target/editor-installed-consumer
   npx playwright test --config experiments/editor-browser-rollover/playwright.config.mjs
 ```
 
+Set `BREDITOR_EDITOR_ROLLOVER_ALL_ENGINES=1` when running Playwright to include
+Firefox and WebKit. Firefox has a longer deadline for the full recovery
+scenario. Playwright records the same assertions and phase timings for each
+engine.
+
 ```ts
 import {
   SharedSegmentedPersistentSession,
@@ -203,7 +208,38 @@ archives, with 1,296 exact cold restores and 864 future document/comment
 comparisons in each run. These are functional recovery checks, not room activation
 or physical browser durability approval.
 
+## Automatic rollover
+
+Pass `automaticRollover: true` when opening a writable segmented or continued
+session to seal after new replay inputs bring the active generation to 750
+entries or 12 MiB of canonical UTF-8 JSON. Use
+`automaticRollover: { activeEntries: 600, activeBytes: 10 * 1024 * 1024 }`
+to select different positive thresholds below the native segment limits. The
+host supplies this policy on each open. The session chooses an opaque ID for
+each new generation.
+
+The session seals the eligible native cut at a publication boundary, including
+while an older cut awaits IndexedDB acknowledgement. The seal uses the same
+paired save queue, so an uncertain older transaction settles before the seal
+is committed. A failed write retries the exact pending cut. Cold open reads the
+saved bytes exactly. New replay inputs can schedule a seal, while review-only
+and UI-only changes keep the current generation. Read-only and retiring writers
+keep their current native generation.
+
+The native owner still enforces generation and total archive limits. A refused
+automatic seal reports through `onError` and the already admitted edits remain
+eligible for persistence. The explicit `sealGeneration` operation remains
+available for a host-selected boundary.
+
 ## Keep the bounds and remaining work explicit
+
+Use `session.core.documentHistoryCapacity()` at a storage decision point to
+measure canonical UTF-8 bytes and replay entries against the active file and
+complete checkpoint limits. The read also reports available Undo/Redo items
+and used generation slots. It applies to original, segmented and continued
+shared owners, and returns `null` with an earlier paired runtime. Measuring
+capacity encodes the active journal. A reading describes the current owner
+and carries no persistence acknowledgement or reserve for a later edit.
 
 The native archive retains its separate 64-generation and 64 MiB ceilings;
 each original root or segment keeps its 1,000-entry and 16 MiB bounds. The

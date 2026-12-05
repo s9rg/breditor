@@ -28,7 +28,7 @@ import {encodeCaseChangeIntent} from "@breditor/experimental-rich-content/render
 import {sharedStructureRequestV4} from "./structure_v4.js";
 import type {RichSearchQuery,RichSearchReplacement,RichInputRuleOutcome,RichInputRuleId,RichTypographyOptions} from "@breditor/experimental-rich-content";
 import {SharedSearchResults,nativeSearchResults} from "./search_results.js";
-import {parseSegmentedHistoryInfo,type SharedSegmentedHistoryInfo} from "./segmented_history.js";
+import {parseDocumentHistoryCapacity,parseSegmentedHistoryInfo,type SharedDocumentHistoryCapacity,type SharedSegmentedHistoryInfo} from "./segmented_history.js";
 import {registerManagedCore} from "./managed_custody.js";
 import {registerCoreReadStamp} from './core_read_stamp.js';
 import {registerCoreReadState,type CoreReadState} from './core_read_state.js';
@@ -194,6 +194,12 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsSegmentedHistory():boolean{const r=this.#live();return r.segmented_history_version?.()==="1"&&[r.segmented_history_enabled,r.segmented_history_info_json,r.enable_segmented_history,r.seal_history_segment,r.segmented_checkpoint,r.verify_segmented_recovery_origin].every(f=>typeof f==="function");}
  segmentedHistoryPolicy():"segmented-v1"|"continued-v2"|null{this.#live();return this.#continuedHistory?"continued-v2":this.#segmented?"segmented-v1":null;}
  segmentedHistoryInfo():Readonly<SharedSegmentedHistoryInfo>|null{if(!this.supportsSegmentedHistory())throw new SharedEditorError("segmented_history_unavailable","Use matching native generation reads");const info=parseSegmentedHistoryInfo(this.#live().segmented_history_info_json!(),this.#continuedHistory);if((info!==null)!==this.#segmented)throw new SharedEditorError("segmented_history_policy","Native generation mode differs from the selected facade");return info;}
+ /** Measure this owner's canonical history sizes. Earlier paired runtimes return null. */
+ documentHistoryCapacity():Readonly<SharedDocumentHistoryCapacity>|null{
+  const raw=this.#live();
+  return typeof raw.document_history_capacity_json==="function"
+   ?parseDocumentHistoryCapacity(raw.document_history_capacity_json(),this.#segmented):null;
+ }
  /** Select after configuring original capabilities, and before attaching any old durable store. */
  enableSegmentedHistory(root:string,active:string,revision?:string):void{
   this.#check(revision);if(!this.supportsSegmentedHistory())throw new SharedEditorError("segmented_history_unavailable","Use complete native generation capabilities");
@@ -712,6 +718,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  resolvePresence(frame:string):SharedPresenceResolution<P>{const raw=this.#live();if(!this.supportsPresence())throw new SharedEditorError("presence_unavailable","Use a Rust owner with the explicitly selected causal presence capability");return JSON.parse(this.#selectionPolicy==="document-v1"?raw.resolve_document_presence!(frame):raw.resolve_presence!(frame)) as SharedPresenceResolution<P>;}
  supportsWriterTransport():boolean{const raw=this.#live();return typeof raw.writer_groups==="function"&&typeof raw.writer_clock==="function";}
  /** Explicit V2 reads never fall back to packing-dependent original digests. */
+ /** Read image asset IDs written in one complete local action. */
+ authoredGroupAssetIds(from:string, through:string):readonly string[]{
+  this.#check();
+  const raw=this.#live();
+  if(typeof raw.authored_group_asset_ids!=="function")throw new SharedEditorError("asset_publication_unavailable","Use matching native authored image reads");
+  if(!/^(0|[1-9][0-9]{0,9})$/.test(from)||!/^[1-9][0-9]{0,9}$/.test(through))throw new SharedEditorError("writer_counter","Expected bounded decimal author counters");
+  return JSON.parse(raw.authored_group_asset_ids(this.#observation,from,through)) as string[];
+ }
  supportsWriterTransportV2():boolean{const raw=this.#live();return typeof raw.writer_transport_v2_version==="function"&&raw.writer_transport_v2_version()==="2"&&typeof raw.writer_groups_v2==="function"&&typeof raw.writer_clock_v2==="function";}
  writerGroupsV2(after:string,revision?:string):SharedWriterGroupsV2{this.#check(revision);const raw=this.#live();if(!this.supportsWriterTransportV2())throw new SharedEditorError("writer_transport_v2_unavailable","Use matching native packing-independent writer transport");if(typeof after!=="string"||after.length>10)throw new SharedEditorError("writer_counter","Expected a bounded decimal author counter");return JSON.parse(raw.writer_groups_v2!(this.#observation,after)) as SharedWriterGroupsV2;}
  writerClockV2(writer:string):SharedWriterClock{const raw=this.#live();if(!this.supportsWriterTransportV2())throw new SharedEditorError("writer_transport_v2_unavailable","Use matching native packing-independent writer transport");if(typeof writer!=="string"||writer.length>20)throw new SharedEditorError("writer_identity","Expected a bounded decimal writer identity");return JSON.parse(raw.writer_clock_v2!(writer)) as SharedWriterClock;}

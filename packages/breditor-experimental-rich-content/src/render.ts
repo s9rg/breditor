@@ -21,6 +21,7 @@ export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{whit
 [data-breditor-rich] [data-rich-task]{display:grid;grid-template-columns:var(--breditor-task-control-size,24px) minmax(0,1fr);gap:8px;margin:8px 0}
 [data-breditor-rich] input[data-task-check]{inline-size:var(--breditor-task-control-size,18px);block-size:var(--breditor-task-control-size,18px);margin:4px 0}
 [data-breditor-rich] [data-task-body]>:first-child{margin-top:0}
+[data-breditor-rich] button[data-select-cell]{min-inline-size:24px;min-block-size:24px}
 @media (pointer:coarse){[data-breditor-rich] [data-rich-task]{--breditor-task-control-size:44px}}
 [data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
 [data-breditor-rich] details[data-rich-details]{border:1px solid #c9d8d2;border-radius:6px;margin:12px 0;padding:4px 12px}
@@ -108,8 +109,10 @@ export function applyRestrictedPresentation(surface:HTMLElement,value:RichPresen
   const node=value.nodes.get(block),parts=node?.type==="breditor/table-row"?node.children.filter(child=>child.kind==="element").map(child=>id(child as ElementNode)):node?.type==="breditor/table-cell"?[block]:[];
   for(const part of parts){const cell=sourceCell(value,part);if(cell)cells.add(cellKey(cell));}
  }
- for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-block]"))element.toggleAttribute("data-rich-editable-region",editable.has(element.dataset["richBlock"]??""));
- for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-cell]"))element.toggleAttribute("data-rich-editable-region",cells.has(element.dataset["richCell"]??""));
+ const blockSelector=editable.size?"[data-rich-block]":"[data-rich-block][data-rich-editable-region]";
+ const cellSelector=cells.size?"[data-rich-cell]":"[data-rich-cell][data-rich-editable-region]";
+ for(const element of surface.querySelectorAll<HTMLElement>(blockSelector))element.toggleAttribute("data-rich-editable-region",editable.has(element.dataset["richBlock"]??""));
+ for(const element of surface.querySelectorAll<HTMLElement>(cellSelector))element.toggleAttribute("data-rich-editable-region",cells.has(element.dataset["richCell"]??""));
 }
 /** Default marking for `data-rich-editable-region` under `data-rich-restricted`; hosts may restyle. */
 export const richRestrictedEditingStyles="[data-rich-restricted] [data-rich-editable-region]{outline:1px dashed color-mix(in srgb,Highlight 70%,transparent);outline-offset:2px;background:color-mix(in srgb,Highlight 8%,transparent)}";
@@ -258,9 +261,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide="bottom";caption.append(flow(captionNode));element.append(caption);}
   const cols=document.createElement("colgroup");for(const column of geometry.columns){const col=document.createElement("col");col.style.width=`${column.width}px`;cols.append(col);}element.append(cols);
   const body=document.createElement("tbody");
+  const cells=new Map(geometry.cells.map(cell=>[cellKey(cell.base),cell] as const));
   for(const row of geometry.rows){const tr=document.createElement("tr");
-   for(const column of geometry.columns){const cell=geometry.cells.find(cell=>cell.base.row===row&&cell.base.column===column.id);if(!cell||cellKey(cell.base)!==cellKey(cell.master))continue;
-    const base=bodies.get(cellKey(cell.base)),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=cellKey(cell.base);
+   for(const column of geometry.columns){const key=cellKey({table:tableId,row,column:column.id}),cell=cells.get(key);
+    if(!cell||cell.master.table!==tableId||cell.master.row!==row||cell.master.column!==column.id)continue;
+    const base=bodies.get(key),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=key;
     const pick=document.createElement("button");pick.type="button";pick.contentEditable="false";pick.dataset["selectCell"]=JSON.stringify(cell.base);pick.textContent="Select cell";td.append(pick);
     for(const source of cell.sources){const original=bodies.get(cellKey(source));if(!original)continue;const partition=document.createElement("div");partition.dataset["sourceCell"]=JSON.stringify(source);for(const child of original.children)partition.append(flow(child));td.append(partition);}
     tr.append(td);
@@ -325,8 +330,13 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  }
 }
 export function paintSelection(surface:HTMLElement,value:RichPresentationModel):void {
- surface.toggleAttribute("data-document-selected",value.view.selection?.kind==="document");
+ const selection=value.view.selection;
+ surface.toggleAttribute("data-document-selected",selection?.kind==="document");
  const masters=new Set(value.view.grid?.masters.map(cellKey)??[]);
- for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-cell]"))element.toggleAttribute("data-selected",masters.has(element.dataset["richCell"]??""));
- for(const element of surface.querySelectorAll<HTMLElement>("[data-rich-block]"))element.toggleAttribute("data-node-selected",value.view.selection?.kind==="node"&&value.view.selection.block===element.dataset["richBlock"]);
+ const node=selection?.kind==="node"?selection.block:undefined;
+ // Ordinary text editing only needs to clear markers left by an earlier selection.
+ const cellSelector=masters.size?"[data-rich-cell]":"[data-rich-cell][data-selected]";
+ const blockSelector=node!==undefined?"[data-rich-block]":"[data-rich-block][data-node-selected]";
+ for(const element of surface.querySelectorAll<HTMLElement>(cellSelector))element.toggleAttribute("data-selected",masters.has(element.dataset["richCell"]??""));
+ for(const element of surface.querySelectorAll<HTMLElement>(blockSelector))element.toggleAttribute("data-node-selected",node!==undefined&&node===element.dataset["richBlock"]);
 }

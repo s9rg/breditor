@@ -23,6 +23,7 @@ use std::{
 type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 const POLICY: RoomRecoveryPolicy = RoomRecoveryPolicy::HostReacquired;
 
+mod asset_retention;
 mod client_rasters;
 mod client_uploads;
 mod coordinated;
@@ -38,6 +39,7 @@ mod portable_activation;
 mod portable_backup;
 mod portable_seal_custody;
 mod provider_commit;
+mod raster_retirement;
 mod retained_backup;
 mod retained_upload_capacity;
 mod retired_history;

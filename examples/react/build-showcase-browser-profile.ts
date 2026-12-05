@@ -10,7 +10,11 @@ const errorConstructors = new Set(["Error", "TypeError", "RangeError"]);
 // Build-profile flags this showcase folds to `false`. `breditorTextLanguage`
 // removes text-language rendering and its direction tables; the showcase has no
 // `safeLanguageTagV1` recipe (src/showcaseBuildProfile.test.ts guards this).
-const foldedFlags = new Set(["breditorExperimentalBlockProfiles", "breditorTextLanguage"]);
+const foldedFlags = new Set([
+  "breditorExperimentalBlockProfiles",
+  "breditorRichInlinePresentation",
+  "breditorTextLanguage",
+]);
 
 type Edit = Readonly<{ start: number; end: number; replacement: string }>;
 

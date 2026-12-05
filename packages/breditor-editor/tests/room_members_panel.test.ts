@@ -38,21 +38,38 @@ describe("room members panel",()=>{
  });
  it("changes a role, re-renders, and removes with null",async()=>{
   const {setRole}=mount(true);await flush();
-  const select=host.querySelector("select")!;select.value="reader";select.dispatchEvent(new Event("change"));
+  const select=host.querySelector("select")!;select.focus();select.value="reader";select.dispatchEvent(new Event("change"));
   await flush();
   expect(setRole).toHaveBeenCalledWith("bob","reader");
   expect(rows()).toEqual([["alice","Owner"],["bob","reader"]]);
-  host.querySelector("button")!.click();await flush();
+  expect(document.activeElement).toBe(host.querySelector("select"));
+  const remove=host.querySelector("button")!;remove.focus();remove.click();await flush();
   expect(setRole).toHaveBeenLastCalledWith("bob",null);
   expect(rows()).toEqual([["alice","Owner"]]);
+  expect(document.activeElement).toBe(host.querySelector("section"));
  });
  it("shows failures in the status region and restores the confirmed role",async()=>{
   const {setRole}=mount(true,vi.fn(async()=>{throw new Error("permission_denied");}));await flush();
-  const select=host.querySelector("select")!;select.value="reader";select.dispatchEvent(new Event("change"));
+  const select=host.querySelector("select")!;select.focus();select.value="reader";select.dispatchEvent(new Event("change"));
   await flush();
   expect(setRole).toHaveBeenCalledOnce();
   expect(status().textContent).toBe("Could not update members: permission_denied");
   expect(rows()).toEqual([["alice","Owner"],["bob","editor"]]);
+  expect(document.activeElement).toBe(host.querySelector("select"));
+ });
+ it("leaves focus outside the panel when the user moves there during a change",async()=>{
+  const pending=deferred<RoomMembers>();
+  mount(true,vi.fn(()=>pending.promise));await flush();
+  const outside=document.createElement("button");
+  host.after(outside);
+  try{
+   const select=host.querySelector("select")!;
+   select.focus();select.value="reader";select.dispatchEvent(new Event("change"));
+   outside.focus();
+   pending.resolve(list([{principal:"bob",role:"reader"}]));await flush();
+   expect(rows()).toEqual([["alice","Owner"],["bob","reader"]]);
+   expect(document.activeElement).toBe(outside);
+  }finally{outside.remove();}
  });
  it("sends no duplicate requests while one is pending",async()=>{
   const pending=deferred<RoomMembers>();

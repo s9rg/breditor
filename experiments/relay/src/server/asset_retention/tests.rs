@@ -1,8 +1,19 @@
 //! Real rooms, real raster files and real native histories. Nothing referenced may ever go.
+#[cfg(unix)]
+mod metadata_publication;
 use super::*;
 use crate::{
-    Admission, AtomicTransportProfile, Lease, assets as stored,
+    Admission, AtomicTransportProfile, Lease, ServerLogGenerationOptions, assets as stored,
     server::ContentAddressedServerAssets,
+};
+#[cfg(unix)]
+use crate::{
+    RelaySegmentBaseFile,
+    server::{
+        RoomDeploymentAuthority,
+        deployment_fence::{TestNetwork, TestSocket},
+        router_with_log_generation_backups_and_asset_retention,
+    },
 };
 use breditor_collab_feasibility::rich_replica::{
     Command, RichReplica, SharedRichProfile, VersionAssetReference,
@@ -52,7 +63,7 @@ impl ServerRecoveryAssetProvider for Mapped {
     }
 }
 
-fn room(directory: &Directory) -> TestResult<(SharedRichProfile, Room)> {
+fn room(directory: &Directory, generations: bool) -> TestResult<(SharedRichProfile, Room)> {
     let configuration = json!({"format":"breditor/shared-rich-profile","formatVersion":3,
         "schema":{"name":"example/asset-retention","version":1},"extensions":[]})
     .to_string();
@@ -66,13 +77,25 @@ fn room(directory: &Directory) -> TestResult<(SharedRichProfile, Room)> {
         "schema":{"name":"example/asset-retention","version":1},
         "schemaFingerprint":profile.schema().fingerprint().to_string(),"root":tree})
     .to_string();
-    let room = Room::create_atomic_transport_v2(
-        &directory.log(),
-        &configuration,
-        &document,
-        "owner",
-        AtomicTransportProfile::LayoutV3 { standard_inline_v1: true },
-    )?;
+    let transport = AtomicTransportProfile::LayoutV3 { standard_inline_v1: true };
+    let room = if generations {
+        Room::create_atomic_log_generations_v2(
+            &directory.log(),
+            &configuration,
+            &document,
+            "owner",
+            transport,
+            &ServerLogGenerationOptions { root: "root".into(), active: "first".into() },
+        )?
+    } else {
+        Room::create_atomic_transport_v2(
+            &directory.log(),
+            &configuration,
+            &document,
+            "owner",
+            transport,
+        )?
+    };
     Ok((profile, room))
 }
 
@@ -97,10 +120,14 @@ fn flush(room: &mut Room, client: &RichReplica, lease: &Lease) -> TestResult {
 }
 
 /// Distinct valid PNG bytes per size.
-fn raster(width: u32) -> TestResult<stored::PreparedAsset> {
+fn raster_bytes(width: u32) -> TestResult<Vec<u8>> {
     let mut encoded = Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(width, 1).write_to(&mut encoded, image::ImageFormat::Png)?;
-    let bytes = encoded.into_inner();
+    Ok(encoded.into_inner())
+}
+
+fn raster(width: u32) -> TestResult<stored::PreparedAsset> {
+    let bytes = raster_bytes(width)?;
     Ok(stored::prepare_asset(&stored::asset_id(&bytes), "image/png", bytes)?)
 }
 
@@ -134,8 +161,12 @@ struct Fixture {
 }
 
 fn fixture() -> TestResult<Fixture> {
+    fixture_with_generations(false)
+}
+
+fn fixture_with_generations(generations: bool) -> TestResult<Fixture> {
     let directory = Directory::new()?;
-    let (profile, mut room) = room(&directory)?;
+    let (profile, mut room) = room(&directory, generations)?;
     let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
     let base = put(&mut store, 1)?;
     let first = put(&mut store, 2)?;
@@ -161,6 +192,113 @@ fn fixture() -> TestResult<Fixture> {
 
 fn policy(delete: bool) -> AssetRetentionPolicy {
     AssetRetentionPolicy { delete, grace: DAY, ..AssetRetentionPolicy::default() }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn generation_host_sweep_guards_sealed_history_and_reuploads_under_the_serving_lease()
+-> TestResult {
+    let Fixture { directory, mut room, mut store, provider, referenced } =
+        fixture_with_generations(true)?;
+    room.rotate_log_generation("owner", "second")?;
+    let orphan = put(&mut store, 10)?;
+    let reupload = put(&mut store, 11)?;
+    for asset in referenced.iter().chain([&orphan, &reupload]) {
+        backdate(&directory.assets(), asset, 2 * DAY)?;
+    }
+    let authority = RoomDeploymentAuthority::create(
+        &directory.0.join("authority"),
+        &room.deployment_binding()?,
+    )?;
+    let lease = authority.claim(&authority.current_selection()?)?;
+    let (token, hash) = Authentication::issue_token()?;
+    let authentication = Authentication::from_json(
+        &json!({"format":"breditor/relay-auth","formatVersion":1,
+            "origins":["http://127.0.0.1:1"],"accounts":[{"principal":"owner","tokenHash":hash}]})
+        .to_string(),
+    )?;
+    let (_router, backup, handle) = router_with_log_generation_backups_and_asset_retention(
+        room,
+        authentication,
+        store,
+        lease,
+        "owner",
+        &token,
+    )
+    .await?;
+    let prepared = raster(11)?;
+    let assets = handle.host.assets.clone().ok_or("live assets")?;
+    let receipt = handle
+        .host
+        .transaction(move |room| {
+            let mut store = assets.lock().map_err(|_| Error::NeedsRecovery)?;
+            room.put_asset("owner", &mut store, prepared)
+        })
+        .await?;
+    assert!(receipt.duplicate);
+    let old_cut = backup.capture("owner", &token).await?.info()?.identity;
+    let provider = Arc::new(provider);
+    let report = handle.sweep(provider.clone(), policy(true), SystemTime::now()).await?;
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.referenced, referenced.len());
+    assert_eq!(report.within_grace, 1);
+    assert_eq!(report.deleted.as_slice(), std::slice::from_ref(&orphan));
+    for asset in referenced.iter().chain([&reupload]) {
+        assert!(present(&directory.assets(), asset));
+    }
+    assert!(!present(&directory.assets(), &orphan));
+    assert!(matches!(
+        backup.seal_for_handover("owner", &token, old_cut).await,
+        Err(Error::Contract("generation handover source cut changed"))
+    ));
+
+    let cut = backup.capture("owner", &token).await?.info()?.identity;
+    let _sealed = backup.seal_for_handover("owner", &token, cut).await?;
+    assert!(matches!(
+        handle.sweep(provider, policy(true), SystemTime::now()).await,
+        Err(Error::Lease)
+    ));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_sweep_keeps_predecessor_references_after_cold_reopen() -> TestResult {
+    let Fixture { directory, mut room, store, provider, referenced } =
+        fixture_with_generations(true)?;
+    let archive = directory.0.join("base.archive");
+    let checkpoint = directory.0.join("base.checkpoint");
+    let mut archive_file = fs::File::create_new(&archive)?;
+    let mut checkpoint_file = fs::File::create_new(&checkpoint)?;
+    let identity =
+        room.write_relay_segment_base("owner", &mut archive_file, &mut checkpoint_file)?;
+    archive_file.sync_all()?;
+    checkpoint_file.sync_all()?;
+    let base = Arc::new(RelaySegmentBaseFile::open(
+        fs::File::open(archive)?,
+        fs::File::open(checkpoint)?,
+        &identity,
+    )?);
+    let successor = directory.0.join("successor");
+    drop(room.continue_into_relay_segment("owner", &successor, base.clone(), "next")?);
+    drop(room);
+    drop(store);
+    let (mut room, _) = Room::open_relay_segment_successor(&directory.log(), &successor, base)?;
+    let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
+    let orphan = put(&mut store, 10)?;
+    for asset in referenced.iter().chain([&orphan]) {
+        backdate(&directory.assets(), asset, 2 * DAY)?;
+    }
+    let now = SystemTime::now();
+    let report =
+        sweep_unreferenced_room_assets(&mut room, &mut store, &provider, &policy(true), now)?;
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.referenced, referenced.len());
+    assert_eq!(report.deleted, [orphan]);
+    for asset in &referenced {
+        assert!(store.get(asset)?.is_some());
+    }
+    Ok(())
 }
 
 #[test]
@@ -252,10 +390,11 @@ fn crash_mid_sweep_keeps_every_reference_and_a_rerun_finishes_deterministically(
     }
     let now = SystemTime::now();
     let mut removals = 0;
-    let interrupted = sweep_room(&mut room, &mut store, &provider, &policy(true), now, &mut |_| {
-        removals += 1;
-        if removals == 3 { Err(Error::Contract("injected crash")) } else { Ok(()) }
-    });
+    let interrupted =
+        sweep_room(&mut room, &mut store, &provider, &policy(true), now, &|_| false, &mut |_| {
+            removals += 1;
+            if removals == 3 { Err(Error::Contract("injected crash")) } else { Ok(()) }
+        });
     assert!(interrupted.is_err());
     assert!(matches!(store.get(&referenced[0]), Err(Error::NeedsRecovery)), "owner is fenced");
     // Process death: drop both owners without any cleanup, then cold reopen.
@@ -372,5 +511,84 @@ async fn live_sweeps_never_remove_concurrently_uploaded_or_reuploaded_rasters() 
     assert_eq!(expected_removed.len(), 4);
     assert!(expected_removed.iter().all(|asset| !present(&directory.assets(), asset)));
     assert_eq!(store.count(), referenced.len() + uploaded.len());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn expired_offline_raster_prevents_publication_until_exact_reupload() -> TestResult {
+    let directory = Directory::new()?;
+    let (profile, mut room) = room(&directory, false)?;
+    let mut store = AssetStore::open(&directory.assets(), room.asset_binding())?;
+    let base = put(&mut store, 1)?;
+    let provider = Arc::new(Mapped(BTreeMap::from([("asset".into(), base)])));
+    let registration = room.register("owner")?;
+    let mut offline = profile.join_frame(
+        "room".into(),
+        registration.lease.writer.clone(),
+        &room.catchup("owner")?,
+    )?;
+    let (token, hash) = Authentication::issue_token()?;
+    let authentication = Authentication::from_json(
+        &json!({"format":"breditor/relay-auth","formatVersion":1,
+            "origins":["http://127.0.0.1:4187"],"accounts":[{"principal":"owner","tokenHash":hash}]})
+        .to_string(),
+    )?;
+    let (router, handle, _) = router_with_asset_retention(room, authentication, store, None)?;
+    let network = TestNetwork::start(router).await?;
+
+    let bytes = raster_bytes(8)?;
+    let asset = stored::asset_id(&bytes);
+    let path = format!("/assets/{asset}");
+    assert_eq!(network.http("PUT", &path, &token, &bytes).await?.0, 200);
+    offline.apply(vec![image(&asset, "offline-replacement")])?;
+    let authored: Value =
+        serde_json::from_str(&offline.writer_groups_v2_guarded(&offline.observe()?, "0")?)?;
+    let group = authored["groups"][0].as_str().ok_or("offline group")?;
+    let exact: Value = serde_json::from_str(group)?;
+
+    let deleted = handle.sweep(provider.clone(), policy(true), SystemTime::now() + 2 * DAY).await?;
+    assert_eq!(deleted.deleted.as_slice(), std::slice::from_ref(&asset));
+    assert_eq!(network.http("GET", &path, &token, &[]).await?.0, 404);
+    let mut writer = TestSocket::connect(network.address).await?;
+    let authenticated = writer
+        .request(json!({
+            "kind":"authenticate","principal":"owner","token":token,
+            "capabilities":["assets","writerTransportV2"]
+        }))
+        .await?;
+    assert_eq!(authenticated["assetPublicationV1"], true);
+    assert_eq!(writer.request(json!({
+        "kind":"resume","writer":registration.lease.writer,"credential":registration.credential
+    })).await?["kind"], "resumed");
+    let before = fs::read(directory.log())?;
+    let initial = writer.request(json!({"kind":"sync"})).await?;
+    assert_eq!(
+        writer.request(json!({"kind":"submit","group":group})).await?["code"],
+        "invalid_request"
+    );
+    let submit = json!({"kind":"submit","group":group,"assetPublicationV1":true});
+    assert_eq!(
+        writer.request(submit.clone()).await?,
+        json!({
+            "kind":"assetsRequired","assets":[asset],"writer":exact["writer"],
+            "from":exact["from"],"through":exact["through"],"groupDigest":exact["groupDigest"]
+        })
+    );
+    assert_eq!(fs::read(directory.log())?, before);
+    assert_eq!(writer.request(json!({"kind":"sync"})).await?, initial);
+    assert_eq!(network.http("PUT", &path, &token, &bytes).await?.0, 200);
+    let accepted = writer.request(submit.clone()).await?;
+    assert_eq!(accepted["kind"], "durable");
+    assert_eq!(accepted["receipt"]["groupDigest"], exact["groupDigest"]);
+    let retry = writer.request(submit).await?;
+    assert_eq!(retry["sequence"], accepted["sequence"]);
+    assert_eq!(retry["duplicate"], true);
+    let recovered = handle.sweep(provider, policy(true), SystemTime::now() + 2 * DAY).await?;
+    assert!(recovered.deleted.is_empty());
+    let stored = network.http("GET", &path, &token, &[]).await?;
+    assert_eq!(stored, (200, bytes));
+    drop(writer);
+    network.stop().await?;
     Ok(())
 }

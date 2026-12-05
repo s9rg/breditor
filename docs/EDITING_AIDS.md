@@ -149,7 +149,7 @@ editor viewports is therefore fitted whole.
 | Minimap option | Default | Meaning |
 | --- | --- | --- |
 | `container` | required | Host element outside the surface; malformed or inside the surface throws. |
-| `scroller` | auto | Scroll container to follow and drive: the surface or its nearest scrollable ancestor, else the document's scrolling element. Must contain the surface. |
+| `scroller` | auto | Scroll container to follow and drive. It must contain the surface. By default, the minimap uses the surface, its nearest scrollable ancestor, or the page. Passing `document.body` or `document.documentElement` selects the browser's page scrolling element. |
 | `maxBlocks` | 4096 (max 65536) | Block boxes painted per rebuild. |
 | `visible` | `true` | Initial visibility; `setMinimap` / `toggleMinimap` change it. |
 

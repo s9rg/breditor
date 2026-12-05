@@ -103,12 +103,14 @@ export function createRichMinimap(surface:HTMLElement,options:ReturnType<typeof 
  let offset=0;
 
  const scrollerFor=():Element=>{
-  if(options.scroller)return options.scroller;
+  const pageScroller=document.scrollingElement??document.documentElement;
+  const explicit=options.scroller;
+  if(explicit)return explicit===document.body||explicit===document.documentElement?pageScroller:explicit;
   for(let element:Element|null=surface;element&&element!==document.body&&element!==document.documentElement;element=element.parentElement){
    const overflow=window.getComputedStyle(element).overflowY;
    if(/^(auto|scroll|overlay)$/.test(overflow)&&element.scrollHeight>element.clientHeight)return element;
   }
-  return document.scrollingElement??document.documentElement;
+  return pageScroller;
  };
  const measure=():Geometry=>{
   const scroller=scrollerFor(),own=scroller===surface,bounds=surface.getBoundingClientRect();

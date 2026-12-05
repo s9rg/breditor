@@ -1,7 +1,7 @@
 /** New atomic head with exact native string payloads; no JS reconstruction of native effects. */
 import {SharedEditorError} from "../core.js";
-import {object,checkSegmentedIdentity,checkSegmentedCheckpoint,familyFor,splitSegmentedCheckpoint} from "./segmented_checkpoint.js";
-import {MAX_SEGMENTED_HEAD_BYTES,type SegmentedSessionIdentity,type SegmentedReview,type SegmentedCut,type SegmentedHead,type ContinuedHead,type GenerationHead} from "./segmented_contract.js";
+import {object,checkSegmentedIdentity,createSegmentedCheckpointReader,familyFor,splitSegmentedCheckpoint} from "./segmented_checkpoint.js";
+import {MAX_SEGMENTED_HEAD_BYTES,type SegmentedSessionIdentity,type SegmentedReview,type SegmentedCut,type SegmentedHead,type ContinuedHead,type GenerationHead,type SegmentedReference} from "./segmented_contract.js";
 const bytes=(s:string)=>new TextEncoder().encode(s).byteLength;
 const fail=()=>new SharedEditorError("segmented_head","Invalid generation head or paired recovery identity");
 export function canonicalSegmentedIdentity(i:SegmentedSessionIdentity):SegmentedSessionIdentity{
@@ -43,6 +43,34 @@ export function checkSegmentedCapture(checkpoint:string,identity:SegmentedSessio
 }
 /** Native strings remain opaque; only bounded metadata and equal-width hash placeholders are built. */
 export function previewSegmentedHead(checkpoint:string,identity:SegmentedSessionIdentity,review:SegmentedReview|null,versions:readonly string[],version:1|2=1):string{
- const a=checkSegmentedCheckpoint(checkpoint,identity,version),sha256="0".repeat(64),root={generation:a.rootGeneration,sha256},sealed=a.sealed.map(json=>({generation:(JSON.parse(json) as {generation:string}).generation,sha256}));
- return JSON.stringify({format:"breditor/shared-generation-head",formatVersion:version,identity:canonicalSegmentedIdentity(identity),family:a.family,root,sealed,active:a.active,review,versions,...(version===2?{continuedAfter:a.continuedAfter}:{})});
+ const canonical=canonicalSegmentedIdentity(identity),prepared=createSegmentedCheckpointReader(canonical,version).prepare(checkpoint);
+ return previewHead(canonical,review,versions,version,prepared);
+}
+
+type PreparedCheckpoint=ReturnType<ReturnType<typeof createSegmentedCheckpointReader>["prepare"]>;
+const SHA256_PLACEHOLDER="0".repeat(64);
+function previewHead(identity:SegmentedSessionIdentity,review:SegmentedReview|null,versions:readonly string[],version:1|2,prepared:PreparedCheckpoint):string{
+ const {archive,sealedGenerations}=prepared;
+ const reference=(generation:string):SegmentedReference=>({generation,sha256:SHA256_PLACEHOLDER});
+ return JSON.stringify({format:"breditor/shared-generation-head",formatVersion:version,identity,family:archive.family,root:reference(archive.rootGeneration),sealed:sealedGenerations.map(reference),active:archive.active,review,versions,...(version===2?{continuedAfter:archive.continuedAfter}:{})});
+}
+
+/** Prepare a live capture once and reuse verified immutable file bytes across commits by this writer. */
+export function createGenerationCutBuilder(input:SegmentedSessionIdentity,version:1|2){
+ const identity=canonicalSegmentedIdentity(input),reader=createSegmentedCheckpointReader(identity,version);
+ return {
+  prepare(checkpoint:string,review:SegmentedReview|null,versions:readonly string[]){
+   const prepared=reader.prepare(checkpoint);
+   const preview=previewHead(identity,review,versions,version,prepared),head=readGenerationHead(preview,version);
+   const files=prepared.files;
+   return {preview,active:prepared.active,sealedCount:prepared.sealedGenerations.length,async complete():Promise<SegmentedCut>{
+    const immutable=await files();
+    const [root,...sealed]=immutable.map(({generation,sha256})=>({generation,sha256}));
+    const exact=JSON.stringify({...head,root,sealed});
+    readGenerationHead(exact,version);
+    return {head:exact,files:immutable};
+   }};
+  },
+  clear:reader.clear,
+ };
 }

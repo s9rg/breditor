@@ -1,0 +1,159 @@
+{
+  "format": "breditor/installed-immutable-journal-comparison",
+  "formatVersion": 1,
+  "nativeChange": "91294a4c5e8a5f81a1986c517c8bd5b3bb3cbf96",
+  "scope": "Same installed two-writer Chrome workload and host. Each build ran once. The newer source also includes intervening changes from main. The measurements describe the integrated builds.",
+  "fixture": {
+    "specification": "experiments/editor-browser-rollover/shared-generation-memory.spec.mjs",
+    "workload": "scripts/fixtures/editor-consumer/shared-generation-memory.mjs",
+    "cycles": 160,
+    "writerSeals": 10,
+    "exactIndexedDbReopens": 10,
+    "samples": 17,
+    "finalCheck": "One offline edit delivered exactly once after the final cold reopen, followed by author-local Undo and Redo."
+  },
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+  },
+  "browserVersion": "158.0.8127.37",
+  "baseline": {
+    "source": "b89cc6d3f440860fcef52252625c8a72938c24c3",
+    "sourceSha256": "d46c6140d3237081b16d3c335f766b4c13922b4ddc004415c9cc0c93289fac60",
+    "installedReceiptSha256": "d5e05f1b027eb39ec6c0c1df87f20cd8299551bacd679f7271ed1751c9adaec7",
+    "sharedWasmSha256": "1c1f734f81afdb523c76573ce6b24861eeef48e16f34b9164e5e724be15fd6ae",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1199d14fe5b3d5b2e0318642a9bbf9f5b84773e97265597f72e190be43869ae0"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "82d8b1693a7649afc048a272dd7f83bbe1f4e41d45686c9864fac1e0b6d9ff9c"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "b84ff9e6a6901d448606350c63347b3a82f393e337da494ae4a5bbf8748de2b7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "ebbac8802fc1b696991be8e52221a600bc0f67c013555bc6951dab68f30cd893"
+      }
+    ],
+    "sampleCount": 17,
+    "outcome": {
+      "passed": true,
+      "rounds": 160,
+      "seals": 10,
+      "exactReopens": 10,
+      "waveTimes": [
+        16775,
+        60267,
+        109705,
+        162282
+      ],
+      "offlineEditPreserved": true
+    },
+    "measurement": {
+      "elapsedMs": 401561,
+      "sampledPeakRendererRssBytes": 879656960,
+      "finalClosedRendererRssBytes": 672677888,
+      "peakWasmLinearBytes": 228655104,
+      "finalClosedWasmLinearBytes": 228655104,
+      "finalClosedV8UsedHeapBytes": 4298816
+    },
+    "extractedBenchmarkSha256": "6eba95a34d500eb92a812a8d09e5b8d64393dcfe71a75660170fa83eb29a3736"
+  },
+  "immutableJournal": {
+    "source": "f67fc8022d7a1a0d381a237c159397985ab8e85d",
+    "sourceSha256": "214ecec73917fe4819323f951d0ba54625da9a192884646987068c5d4dd85fd5",
+    "installedReceiptSha256": "da90066585d0d87c59ab858248fe81552f87cb39e3957b7c98c40f3fcd54d6f3",
+    "sharedWasmSha256": "19e04522618a060233a1ede9b7a1b7459610b49ccad102713a6a0fbdcf7e337b",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1199d14fe5b3d5b2e0318642a9bbf9f5b84773e97265597f72e190be43869ae0"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "f2b75c9242eebf458213c52ee001ed56d3f645ea374b1c003da3be9f59b3d1fc"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "88d44cb0dd286567d23d4949bfa55799ba3650451a4d37e32a72c63826a6e384"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "326de3ae18171e144fc23b0a12b5767af23223ef17d1a0bd5601f440d24865b1"
+      }
+    ],
+    "sampleCount": 17,
+    "outcome": {
+      "passed": true,
+      "rounds": 160,
+      "seals": 10,
+      "exactReopens": 10,
+      "waveTimes": [
+        16355,
+        29060,
+        42860,
+        59260
+      ],
+      "offlineEditPreserved": true
+    },
+    "measurement": {
+      "elapsedMs": 175944,
+      "sampledPeakRendererRssBytes": 854409216,
+      "finalClosedRendererRssBytes": 647413760,
+      "peakWasmLinearBytes": 233046016,
+      "finalClosedWasmLinearBytes": 233046016,
+      "finalClosedV8UsedHeapBytes": 4514208
+    },
+    "extractedBenchmarkSha256": "df5135ab336eb5a5eb6abc603a3788a5a15fd7c5e4b5c9013704939f4003783e"
+  },
+  "nativeUnitTests": {
+    "source": "91294a4c5e8a5f81a1986c517c8bd5b3bb3cbf96",
+    "passed": 152,
+    "failed": 0,
+    "ignoredLocalTimingCase": 1
+  },
+  "installedBrowserCases": {
+    "source": "f67fc8022d7a1a0d381a237c159397985ab8e85d",
+    "engines": [
+      "Chromium",
+      "Firefox",
+      "WebKit"
+    ],
+    "groups": {
+      "accessibilityAndReadOnly": {
+        "passed": 45,
+        "skipped": 0,
+        "failed": 0,
+        "reportSha256": "bb084b9784dfbd8579d7bcfdb4bbbeb4e894fe1f093c5965511b2be853edc4f8"
+      },
+      "composition": {
+        "passed": 12,
+        "skipped": 0,
+        "failed": 0,
+        "reportSha256": "901b381215c039f018e3c3b7be1365a7234c369b21c6c590dc208859701a1246"
+      },
+      "storageIntegrity": {
+        "passed": 30,
+        "skipped": 0,
+        "failed": 0,
+        "reportSha256": "d07beb3f603d0dbfe7120aa3dcfb76f290b97d458e5493eebb5c4dc9fc1f3031"
+      }
+    }
+  }
+}

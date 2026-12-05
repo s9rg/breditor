@@ -1,14 +1,14 @@
-//! Host-only unreferenced-raster retention for an original single-file room and its raster store.
+//! Host-only unreferenced-raster retention for a native room and its raster store.
 //!
 //! The retained set is the room's complete conservative server inventory: native causal history
 //! (deleted, losing, undone and Redo bindings), server effects, and every complete retained packet
-//! (versions, proposals, revisions and abandoned preparations). A Pending inventory, an opaque
-//! reference without a current canonical mapping, or a log-generation room refuses before any
-//! file is touched. The inventory read and every removal run under one room-then-assets
+//! (versions, proposals, revisions and abandoned preparations). A Pending inventory or an opaque
+//! reference without a current canonical mapping refuses before any file is touched.
+//! The inventory read and every removal run under one room-then-assets
 //! transaction, so no upload, edit or capture can interleave with a sweep.
 use super::{
-    Authentication, Host, RasterWorkerMonitor, ServerRecoveryAssetProvider, assets, create_host,
-    raster_worker, routes,
+    Authentication, Host, RasterWorkerMonitor, ServerRecoveryAssetProvider, assets,
+    continued_assets::HttpRasterStore, create_host, raster_worker, routes,
 };
 use crate::{
     Error, Result, Room, ServerAssetReferenceOutcome,
@@ -21,12 +21,15 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc, time::SystemTime};
 #[cfg(test)]
 mod tests;
 
-/// Sweep `store` against everything `room` can still recover. Host-only: no account capability.
+/// Sweep `store` against everything `room` can still recover, including physical generations
+/// and retained predecessors. Host-only: no account capability.
 /// With `policy.delete` false this is a dry run that reports candidates and changes nothing.
 /// Opaque native asset IDs need `provider` to map them to canonical keys; any unmapped one
 /// refuses the whole sweep. [`super::ContentAddressedServerAssets`] maps none.
+/// A caller deleting from a directly held store must account for uploads before this open.
+/// The live retention routers refresh modification times for duplicate uploads they serve.
 /// # Errors
-/// Rejects mismatched bindings, generation-backed or uncertain logs, invalid policies, provider
+/// Rejects mismatched bindings, uncertain logs, invalid policies, provider
 /// failures and storage errors. An error after the first removal fences the store until reopen.
 pub fn sweep_unreferenced_room_assets(
     room: &mut Room,
@@ -35,7 +38,16 @@ pub fn sweep_unreferenced_room_assets(
     policy: &AssetRetentionPolicy,
     now: SystemTime,
 ) -> Result<AssetRetentionReport> {
-    sweep_room(room, store, provider, policy, now, &mut |_| Ok(()))
+    check_retention_binding(room, store.binding())?;
+    sweep_room(room, store, provider, policy, now, &|_| false, &mut |_| Ok(()))
+}
+
+pub(super) fn check_retention_binding(room: &Room, binding: &str) -> Result<()> {
+    if room.asset_binding() == binding {
+        Ok(())
+    } else {
+        Err(Error::Contract("asset store room binding"))
+    }
 }
 
 pub(super) fn sweep_room(
@@ -44,16 +56,14 @@ pub(super) fn sweep_room(
     provider: &dyn ServerRecoveryAssetProvider,
     policy: &AssetRetentionPolicy,
     now: SystemTime,
+    archived: &dyn Fn(&str) -> bool,
     before_removal: &mut dyn FnMut(&str) -> Result<()>,
 ) -> Result<AssetRetentionReport> {
     policy.validate()?;
-    if room.asset_binding() != store.binding() {
-        return Err(Error::Contract("asset store room binding"));
-    }
     let owner = room.owner_principal().to_owned();
-    // Original single-file logs only: a generation room refuses this read.
-    let read = room.retained_asset_references(&owner)?;
-    let ServerAssetReferenceOutcome::Ready { references } = read.outcome else {
+    let ServerAssetReferenceOutcome::Ready { references } =
+        room.retained_asset_reference_outcome(&owner)?
+    else {
         return Ok(AssetRetentionReport::refused(
             policy,
             now,
@@ -82,17 +92,18 @@ pub(super) fn sweep_room(
                 AssetRetentionRefusal::UnresolvedReference,
             ));
         };
-        asset_key(&target)?;
-        retained.insert(target);
+        if !archived(asset_key(&target)?) {
+            retained.insert(target);
+        }
     }
     guard()?;
     store.sweep_unreferenced_with(&retained, policy, now, before_removal)
 }
 
-/// Private host capability for retention sweeps on a live original room. Not a network route.
+/// Private host capability for retention sweeps on a live room. Not a network route.
 #[derive(Clone)]
 pub struct AssetRetentionHandle {
-    host: Host,
+    pub(super) host: Host,
 }
 
 /// Build the ordinary authenticated raster router with a private retention handle. Duplicate
@@ -107,17 +118,18 @@ pub fn router_with_asset_retention(
     mut store: AssetStore,
     isolated_raster: Option<PathBuf>,
 ) -> Result<(Router, AssetRetentionHandle, Option<RasterWorkerMonitor>)> {
-    if room.asset_binding() != store.binding() {
-        return Err(Error::Contract("asset store room binding"));
-    }
+    check_retention_binding(&room, store.binding())?;
     store.record_admissions();
     let mut host = create_host(room, authentication, Some(store));
     let monitor = match isolated_raster {
         Some(executable) => {
-            let worker = raster_worker::Worker::new(executable)?;
+            let worker = Arc::new(raster_worker::Worker::new(executable)?);
             let monitor = worker.monitor();
-            host.asset_operations = Arc::new(assets::Operations::new(Some(worker)));
-            Some(monitor.with_transfer_slots(host.asset_operations.transfer_slots()))
+            host.asset_operations = Arc::new(assets::Operations::new(Some(worker), None));
+            Some(monitor.with_transfer_slots(
+                host.asset_operations.transfer_slots(),
+                assets::TRANSFER_SLOTS,
+            ))
         }
         None => None,
     };
@@ -129,20 +141,32 @@ impl AssetRetentionHandle {
     /// the raster lock, like backup capture. Uploads and edits wait until it finishes.
     /// Dropping the future does not cancel an already running blocking sweep.
     /// # Errors
-    /// As [`sweep_unreferenced_room_assets`].
+    /// As [`sweep_unreferenced_room_assets`]. Refuses hosts that lack admission recording.
+    /// For a continued store the report measures the active generation. A reference backed
+    /// by an immutable older generation counts as available.
     pub async fn sweep(
         &self,
         provider: Arc<dyn ServerRecoveryAssetProvider>,
         policy: AssetRetentionPolicy,
         now: SystemTime,
     ) -> Result<AssetRetentionReport> {
-        let store =
-            self.host.assets.clone().ok_or(Error::Contract("asset retention store absent"))?;
+        self.sweep_with_permit(provider, policy, now, None).await
+    }
+
+    pub(super) async fn sweep_with_permit(
+        &self,
+        provider: Arc<dyn ServerRecoveryAssetProvider>,
+        policy: AssetRetentionPolicy,
+        now: SystemTime,
+        permit: Option<tokio::sync::OwnedSemaphorePermit>,
+    ) -> Result<AssetRetentionReport> {
+        let store = HttpRasterStore::of(&self.host)
+            .ok_or(Error::Contract("asset retention store absent"))?;
         let report = self
             .host
             .transaction(move |room| {
-                let mut store = store.lock().map_err(|_| Error::NeedsRecovery)?;
-                sweep_unreferenced_room_assets(room, &mut store, provider.as_ref(), &policy, now)
+                let _permit = permit;
+                store.sweep(room, provider.as_ref(), &policy, now)
             })
             .await?;
         if !report.deleted.is_empty() {
@@ -150,4 +174,18 @@ impl AssetRetentionHandle {
         }
         Ok(report)
     }
+}
+
+pub(super) fn sweep_recorded(
+    room: &mut Room,
+    store: &mut AssetStore,
+    provider: &dyn ServerRecoveryAssetProvider,
+    policy: &AssetRetentionPolicy,
+    now: SystemTime,
+    archived: &dyn Fn(&str) -> bool,
+) -> Result<AssetRetentionReport> {
+    if !store.records_admissions() {
+        return Err(Error::Contract("asset retention admission recording disabled"));
+    }
+    sweep_room(room, store, provider, policy, now, archived, &mut |_| Ok(()))
 }

@@ -557,6 +557,39 @@ peer renders the uploaded image. Relay restart starts when the stopped relay
 is relaunched and ends when both peers are ready and agree. Each sample names
 the browser version and host architecture. Both include test-runner polling.
 
+The four-peer case uses separate browser contexts and IndexedDB databases.
+Initial convergence starts before navigation. Offline reopen covers navigation
+through exact IndexedDB checkpoint and writer-identity verification, with the
+saved checkpoint size recorded separately from the image size. Offline replay starts when the
+reopened writer connects and ends when all four native documents agree and
+render the offline raster. The restart measurement includes bringing the
+local relay back online and waiting for all four peers to reconnect and agree.
+The test verifies exact offline recovery and selective Undo and Redo after
+restart, with the other three writers’ edits preserved.
+The installed editor qualification verifies the timing attachments for both
+same-engine and mixed-engine recovery in all three browser projects.
+
+On an Apple M1 Pro, a focused run and the complete network matrix each
+exercised four peers in Chromium 151.0.7922.34, Firefox 153.0 and WebKit 26.5.
+Across the six samples, initial convergence took 0.67–2.54 seconds, offline
+replay took 0.21–1.22 seconds, and relay restart took 0.18–0.62 seconds. The
+figures include browser and test-runner waits and describe this one room and
+workload.
+
+The four-peer workload now uses a deterministic 2,048 × 1,536 PNG encoded in
+9,441,668 bytes. The offline writer inserts the image and flushes IndexedDB,
+then reopens the exact checkpoint and verifies the rendered image hash. All
+four peers verify dimensions and encoded bytes after replay and selective Redo.
+After the relay process restarts, an authenticated read checks the same hash
+directly against the persisted relay copy.
+
+A focused Apple M1 Pro run in Chromium 151.0.7922.34, Firefox 153.0 and WebKit
+26.5 measured 62–170 ms from local image admission through the IndexedDB flush.
+Offline replay with four peers took 0.74–1.69 seconds, including native document
+convergence, browser rendering and the image hash checks. Relay restart through
+document convergence took 0.19–0.48 seconds. These are observed times for one
+four-peer room and one encoded PNG.
+
 ## Installed local input latency
 
 Build the independent installed consumer with
@@ -577,6 +610,34 @@ initial installed fixture reached ready in 383 ms. This is one workstation
 sample under its ordinary workload. It supplies an installed fixture baseline
 for the supported size and latency review.
 [Source, archive hashes and measured results](qualification/2026-11-24-installed-chrome-local-input-latency.json)
+
+Run `node scripts/record-installed-input-latency.mjs --tables` to measure
+typing, paste, and Undo in 64-, 256-, 1,024- and 2,401-cell tables. The command needs
+desktop Chrome and Playwright Firefox and WebKit. Each engine records 12
+samples per action at each size and verifies exact native Undo and matching
+document bytes across engines. It saves the browser and host details, canonical
+document hashes, and installed bundle provenance to
+`target/installed-table-input-latency.json`. The measured sizes are workload
+points for comparison across candidates and machines. In the seeded fixture,
+49 × 49 cells used 9,886 of the default document budget of 10,000 property
+values. After timing, the workload checks that the editor rejects a column that
+would exceed the budget and keeps the original table and checkpoint. It also
+checks that opening a 50 × 50 table leaves the host intact and that the last
+valid checkpoint reopens there with its Redo and Undo history.
+
+Run `node scripts/verify-candidate.mjs --installed-input-performance` to
+measure both paragraph and table workloads with the locked Playwright Chromium,
+Firefox and WebKit from fresh installed SDK archives. The qualification run
+retains the combined measurements in `target/installed-input-performance.json`
+and the two Playwright reports.
+
+At `538869cf`, an installed Chromium edit and Undo in the 1,024-cell table
+skipped 8,252 calls to update selection and editing markers and restored the
+same canonical document. On the Apple M1 Pro, the paired typing p95 went from
+45.4 to 42.4 ms in Chromium and from 77 to 70 ms in WebKit. A Firefox repeat
+in reverse build order measured 122 to 121 ms for typing and 187 to 147 ms for
+paste Undo. Firefox timings at smaller table sizes were mixed. Both builds
+used the same browser versions, Wasm and canonical input documents.
 
 ## Long-session local editor memory
 

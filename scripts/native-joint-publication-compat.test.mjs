@@ -1,12 +1,18 @@
 /** The original publication fixture keeps its existing authenticated workflow. */
-import test from 'node:test';import assert from 'node:assert/strict';import {resolve,join} from 'node:path';import {createHash} from 'node:crypto';
+import test from 'node:test';import assert from 'node:assert/strict';import {resolve,join} from 'node:path';import {existsSync} from 'node:fs';import {createHash} from 'node:crypto';
 import {selectedDeliveryNativeHost} from './fixtures/selected-delivery/native-host.mjs';
 import {nativePublicationRoot} from './fixtures/native-publication/native-root.mjs';
+import {nativePublicationPredecessorRoot} from './fixtures/native-publication/predecessor-root.mjs';
+import {nativePublicationBuildReport} from './sdk-native-publication-plan.mjs';
 import {SharedDurableNativeActivationHost as Activation} from '../packages/breditor-collaboration/dist/index.js';
 import {SharedNativeRoomPublicationHost as Publication} from '../packages/breditor-collaboration/dist/native_publication_control/host.js';
 
 test('legacy publication fixture still requires authenticated commit then authenticated publication',{timeout:180000},async()=>{
- const root=nativePublicationRoot(resolve(new URL('../',import.meta.url).pathname)),fetch=globalThis.fetch;let host,activation,publication;
+ const checkout=resolve(new URL('../',import.meta.url).pathname);
+ const root=existsSync(join(checkout,nativePublicationBuildReport))
+  ?nativePublicationPredecessorRoot(checkout)
+  :nativePublicationRoot(checkout);
+ const fetch=globalThis.fetch;let host,activation,publication;
  globalThis.fetch=(url,options={})=>{const headers=new Headers(options.headers);headers.set('Origin','http://127.0.0.1:4187');return fetch(url,{...options,headers});};
  try{
   host=await selectedDeliveryNativeHost(root,{nativeActivation:true,nativePublication:true});const offer=await host.prepareJointActivation(host.initial.selection.source);

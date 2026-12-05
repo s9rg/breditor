@@ -77,6 +77,32 @@ impl ContinuedRasterRoomBackupFiles {
         token: &str,
         selection: &ContinuedRasterRestart<'_>,
     ) -> Result<(Router, ContinuedAssetServerHandle, RoomDeploymentSelection)> {
+        self.restart_room(destination, authentication, principal, token, selection, false)
+    }
+
+    /// Restart the approved room and record active raster admissions from the first request.
+    /// # Errors
+    /// As [`Self::restart_activated_room`].
+    pub fn restart_activated_room_with_asset_retention(
+        &self,
+        destination: &Path,
+        authentication: Authentication,
+        principal: &str,
+        token: &str,
+        selection: &ContinuedRasterRestart<'_>,
+    ) -> Result<(Router, ContinuedAssetServerHandle, RoomDeploymentSelection)> {
+        self.restart_room(destination, authentication, principal, token, selection, true)
+    }
+
+    fn restart_room(
+        &self,
+        destination: &Path,
+        authentication: Authentication,
+        principal: &str,
+        token: &str,
+        selection: &ContinuedRasterRestart<'_>,
+        asset_retention: bool,
+    ) -> Result<(Router, ContinuedAssetServerHandle, RoomDeploymentSelection)> {
         authentication.authenticate(principal, token)?;
         let approval = selection.approval;
         let (lease, target) = deployment_fence::resume_retained_handover(
@@ -91,6 +117,7 @@ impl ContinuedRasterRoomBackupFiles {
                 Ok(target)
             },
         )?;
+        let target = if asset_retention { target.with_asset_retention() } else { target };
         serve(target, authentication, &lease)
     }
 }

@@ -33,7 +33,7 @@ try{
  const discovery=readReport(discoveryPath);
  saveEvidence(retainedDiscovery,discovery);
  invoke(reportPath,["--reporter=line,json"],"inherit");
- const evidence=richBrowserCaseReport(discovery,readReport(reportPath),engine,richBrowserFiles(root));
+ const evidence=richBrowserCaseReport(discovery,readReport(reportPath),engine,richBrowserFiles(root,engine));
  saveEvidence(reportPath,evidence);
 }finally{
  rmSync(directory,{recursive:true,force:true});

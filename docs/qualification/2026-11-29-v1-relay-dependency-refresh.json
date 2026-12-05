@@ -1,0 +1,101 @@
+{
+  "format": "breditor/v1-relay-dependency-refresh",
+  "formatVersion": 1,
+  "reviewedOn": "2026-11-29",
+  "scope": "Native Linux x86-64 relay inventory and notice refresh for the added rlimit crate. The relay and browser release archives require review on the final candidate.",
+  "previousReview": "docs/qualification/2026-11-23-v1-archive-dependency-review.json",
+  "source": {
+    "commit": "037703f8676532fe461d7020c506ce22373532c9",
+    "dirty": false,
+    "sha256": "4db891a9d1f4eaa83b61c5dc7f3745060b01890ba0211be55c552d6849de6637",
+    "files": 9902,
+    "bytes": 85182008
+  },
+  "hostedBuilds": [
+    {
+      "url": "https://github.com/s9rg/breditor/actions/runs/46346150340",
+      "stage": "relay-native-dependency-notices",
+      "workflowConclusion": "success",
+      "artifactId": 15345605771,
+      "artifactDigest": "sha256:ed4e14c0835ef46afd49fe4faa23d89e670ae54204d868558de057c1e8273196"
+    },
+    {
+      "url": "https://github.com/s9rg/breditor/actions/runs/46346150135",
+      "stage": "relay-native-dependency-notices",
+      "workflowConclusion": "failure",
+      "artifactId": 15344989415,
+      "artifactDigest": "sha256:0eed2b8b85fcb86d84bdd13d75bc898046bcde4ed29c0a55bda66090c41c5e44"
+    }
+  ],
+  "nativeRelay": {
+    "cargoLockSha256": "6572cd47233335492c1de4b52be557af5f2e1a4039d26093803a7ce6cb1928f5",
+    "packages": 197,
+    "build": {
+      "target": "x86_64-unknown-linux-gnu",
+      "profile": "release",
+      "features": [
+        "server"
+      ],
+      "executableSha256": "4d049a4e1e978f237e078ef70854c8c898be83f6a36bd24f01e28586d88b07ce"
+    },
+    "linkage": {
+      "format": "elf",
+      "interpreter": "/lib64/ld-linux-x86-64.so.2",
+      "libraries": [
+        "ld-linux-x86-64.so.2",
+        "libc.so.6",
+        "libgcc_s.so.1",
+        "libm.so.6"
+      ],
+      "searchPaths": []
+    },
+    "normalizedInventorySha256": "a94f166624888ea0a755117eac7e8940d3fc0f046ff9c3cff64733c5318869a2",
+    "retainedFiles": [
+      {
+        "name": "breditor_dependency_inventory.json",
+        "bytes": 178588,
+        "sha256": "4ee3bc813706c2889d28065537558e6d338d22f15ae99f98c663968d139d93e7"
+      },
+      {
+        "name": "THIRD_PARTY_NOTICES.txt",
+        "bytes": 1827447,
+        "sha256": "28c92ec04c8c7cf8f439d39a3cc510f9d6200fce4e5bee29d0e275fc22650a7c"
+      },
+      {
+        "name": "RUST_COPYRIGHT-library.html",
+        "bytes": 1512520,
+        "sha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6"
+      }
+    ]
+  },
+  "addedDependency": {
+    "key": "rlimit@0.11.0",
+    "name": "rlimit",
+    "version": "0.11.0",
+    "source": "crates.io",
+    "license": "MIT",
+    "sourceManifestSha256": "c62e6e8a0aae63097c291ef7aaebbc4fe06a50e0a5b39db06719bd462c9eaa2a",
+    "notices": [
+      {
+        "path": "LICENSE",
+        "bytes": 1063,
+        "sha256": "c7dc98fff98de123271401eb544857a6910f06b00ef77a4024319189911e0e96"
+      }
+    ],
+    "verifiedRegistryArchiveSha256": "f35ee2729c56bb610f6dba436bf78135f728b7373bdffae2ec815b2d3eb98cc3",
+    "edges": [
+      {
+        "from": "breditor-collab-relay@0.1.0",
+        "to": "rlimit@0.11.0",
+        "kind": "normal",
+        "target": "cfg(unix)"
+      },
+      {
+        "from": "rlimit@0.11.0",
+        "to": "libc@0.2.190",
+        "kind": "normal",
+        "target": null
+      }
+    ]
+  }
+}

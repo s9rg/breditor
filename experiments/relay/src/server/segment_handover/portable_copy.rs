@@ -8,7 +8,7 @@ use super::{
     retained_backup::ClientLayout,
 };
 use crate::{
-    MAX_SERVER_LOG_GENERATION_BACKUP_BYTES, Result,
+    MAX_SERVER_LOG_GENERATION_BACKUP_BYTES, RelaySegmentRoomBackupIdentity, Result,
     archive_input::TERMINAL_CHECKPOINT_FILE_BYTES,
     assets::MAX_SERVER_ASSET_BACKUP_BYTES,
     log::generations::GenerationDirectory,
@@ -17,9 +17,46 @@ use crate::{
         RelaySegmentRetiredHistorySelection,
     },
 };
-use std::{collections::BTreeSet, path::Path};
+use std::{collections::BTreeSet, fs::File, path::Path};
 
 impl RelaySegmentRetainedBackup {
+    /// Copy the exact native and client inputs into an independent bundle with a smaller raster archive.
+    /// Retain the original bundle for the sealed reduction check and save the returned replacement
+    /// identity independently. The new bundle supplies all original data for its own cold reopen.
+    ///
+    /// # Errors
+    /// Refuses a wrong cut, changed files, invalid or occupied destinations, and non-reducing archives.
+    /// A failed attempt may leave a partial unpublished destination.
+    pub fn copy_portable_with_retired_rasters(
+        source: &Path,
+        destination: &Path,
+        expected: &RelaySegmentPortableBackupIdentity,
+        rasters: File,
+        selected: &RelaySegmentRoomBackupIdentity,
+    ) -> Result<RelaySegmentPortableBackupIdentity> {
+        let original = NamedPortableBackup::open(source, expected)?;
+        let reduced = original.backup().open_retired_rasters(rasters, selected)?;
+        let destination = original.create_with_native_lineage(destination)?;
+        // Keep the root exclusive while the client copier takes the child locks.
+        let source = original.into_directory();
+        for (name, limit) in [
+            (NATIVE, MAX_SERVER_LOG_GENERATION_BACKUP_BYTES),
+            (CHECKPOINT, TERMINAL_CHECKPOINT_FILE_BYTES),
+        ] {
+            copy_file(&source, &destination, name, limit)?;
+        }
+        packed_clients::copy(&source, &destination, &expected.retained)?;
+        let mut raster_output = destination.create_file(RASTERS, &[])?;
+        reduced.copy_raster_archive(&mut raster_output)?;
+        raster_output.sync_all()?;
+        let _original = NamedPortableBackup::open_at(source, expected)?;
+        destination.sync()?;
+        let mut identity = expected.clone();
+        identity.retained.backup = selected.clone();
+        NamedPortableBackup::open_at(destination, &identity)?;
+        Ok(identity)
+    }
+
     /// Copy a split or packed backup into a new portable directory with packed predecessors.
     /// Supply the independently saved identity. The original files and serving authority are
     /// left intact. Copying keeps at most one predecessor pair open at a time, then verifies

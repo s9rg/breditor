@@ -13,6 +13,8 @@ import {candidateReleasePlan,repository as candidateRoot} from "./candidate-rele
 import {candidateShardPlan} from "./candidate-release/shards.mjs";
 import {usesRichBrowserDiscovery} from "./candidate-release/rich-browser-report.mjs";
 import {usesDefaultReleaseBrowserEvidence} from "./candidate-release/default-release-browser-evidence.mjs";
+import {usesInstalledEditorBrowserEvidence} from "./candidate-release/installed-editor-browser-report.mjs";
+import {usesInstalledEditorArchiveEvidence} from "./candidate-release/installed-editor-archives.mjs";
 
 const workflowPath=".github/workflows/candidate-qualification.yml";
 // Manual dispatches and the weekly schedule both run the pinned candidate workflow.
@@ -65,7 +67,8 @@ export async function verifyHostedCandidateArtifact(root,{repository,artifactMet
  verifyEntry("runner-context.tsv",evidence.hosted.contextSha256,8192);
  const receipt=JSON.parse(verifyEntry(`${runDirectory}/result.json`,evidence.sha256,32*1024*1024));
  const profilePlan=candidateReleasePlan({profile:evidence.profile,environment:{},richBrowserDiscovery:usesRichBrowserDiscovery(root),
-  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root)});
+  defaultBrowserEvidence:usesDefaultReleaseBrowserEvidence(root),installedEditorBrowserEvidence:usesInstalledEditorBrowserEvidence(root),
+  installedEditorArchiveEvidence:usesInstalledEditorArchiveEvidence(root)});
  const plan=evidence.shard?candidateShardPlan(profilePlan,evidence.shard):profilePlan;
  // candidateCoverage already checked these records against the same plan and the extracted bytes.
  for(const [index,check] of plan.checks.entries()){

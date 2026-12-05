@@ -6,7 +6,10 @@ use super::{
     ui_state::UiState,
 };
 use crate::{Error, register::Stamp};
-use breditor_core::{codec::DocumentJsonCodecV2, rich_content::RichDocument};
+use breditor_core::{
+    codec::DocumentJsonCodecV2,
+    rich_content::{RICH_MAX_DOCUMENT_IMAGES, RichDocument},
+};
 use loro::{ContainerID, ContainerType, ExportMode, LoroDoc, ToJson, VersionVector, sync::Mutex};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -111,6 +114,12 @@ const fn original_lowering(revision: &u32) -> bool {
     *revision == 0
 }
 impl Entry {
+    pub(super) fn same_record(left: &Arc<Self>, right: &Arc<Self>) -> Result<bool, Error> {
+        // Sealed entries and staged owners share immutable allocations. A
+        // separately decoded record still needs the full exact-byte check.
+        Ok(Arc::ptr_eq(left, right) || serde_json::to_vec(left)? == serde_json::to_vec(right)?)
+    }
+
     pub(super) const fn reviewed_only(&self) -> bool {
         matches!(self, Self::ReviewedHistoryV1 { .. } | Self::AdoptSuggestionV1 { .. })
     }
@@ -120,7 +129,7 @@ impl Entry {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Journal<Entries = Vec<Entry>> {
+pub(super) struct Journal<Entries = Vec<Arc<Entry>>> {
     pub(super) format: String,
     pub(super) version: u32,
     pub(super) document: String,
@@ -132,7 +141,7 @@ pub(super) struct Journal<Entries = Vec<Entry>> {
 }
 
 impl<Entries> Journal<Entries> {
-    pub(super) fn map_entries(self, convert: impl FnOnce(Entries) -> Vec<Entry>) -> Journal {
+    pub(super) fn map_entries(self, convert: impl FnOnce(Entries) -> Vec<Arc<Entry>>) -> Journal {
         Journal {
             format: self.format,
             version: self.version,
@@ -147,6 +156,10 @@ impl<Entries> Journal<Entries> {
 }
 
 impl Journal {
+    pub(super) fn record(&mut self, entry: Entry) {
+        self.entries.push(Arc::new(entry));
+    }
+
     pub(super) fn writer(&self) -> &str {
         &self.writer
     }
@@ -165,7 +178,7 @@ impl Journal {
             Origin::Join { updates } => Some(updates.as_slice()),
         };
         origin.into_iter().chain(self.entries[..admitted_entries].iter().filter_map(|entry| {
-            match entry {
+            match entry.as_ref() {
                 Entry::Remote { bytes } => Some(bytes.as_slice()),
                 // A new journal kind must explicitly account for retained causal inputs.
                 Entry::SearchV1 { .. }
@@ -519,17 +532,20 @@ impl RichReplica {
         } else if journal.entries.len() > MAX_ENTRIES {
             return Err(Error::Limit("rich journal entries"));
         }
-        if !reviewed && journal.entries.iter().any(Entry::reviewed_only) {
+        if !reviewed && journal.entries.iter().any(|entry| entry.reviewed_only()) {
             return Err(Error::Contract("reviewed records require explicit history family"));
         }
         if !capabilities.search
-            && journal.entries.iter().any(|entry| matches!(entry, Entry::SearchV1 { .. }))
+            && journal.entries.iter().any(|entry| matches!(entry.as_ref(), Entry::SearchV1 { .. }))
         {
             return Err(Error::Contract("search records require explicit history family"));
         }
         super::document_checkpoint::validate_journal_scope(&journal, contract)?;
         if contract == super::general_history::ReplayContract::Original
-            && journal.entries.iter().any(|entry| matches!(entry, Entry::GeneralRangeV1 { .. }))
+            && journal
+                .entries
+                .iter()
+                .any(|entry| matches!(entry.as_ref(), Entry::GeneralRangeV1 { .. }))
         {
             return Err(Error::Contract("general records require explicit history family"));
         }
@@ -598,7 +614,7 @@ impl RichReplica {
 
     fn replay_entries(
         &mut self,
-        entries: &[Entry],
+        entries: &[Arc<Entry>],
         leave_open: bool,
         staged_redo_from: Option<usize>,
         redo_mismatch: &mut Option<usize>,
@@ -624,7 +640,7 @@ impl RichReplica {
             }
             #[cfg(test)]
             live_staging_tests::note_replay();
-            let redo = matches!(entry, Entry::Redo { .. }) && !self.reviewed_contract;
+            let redo = matches!(entry.as_ref(), Entry::Redo { .. }) && !self.reviewed_contract;
             if redo && staged_redo_from.is_some_and(|start| index >= start) {
                 self.replay_redo_with_staging(entry, index, join, keep_open)?;
             } else if let Err(error) = self.replay(entry, join, keep_open) {
@@ -671,7 +687,35 @@ impl RichReplica {
         selection_update: SelectionUpdate,
         pending_update: PendingFormatsUpdate,
         typing: Option<super::typing_history::Request>,
-        expected: Option<&breditor_core::rich_content::RichDocument>,
+        expected: Option<&RichDocument>,
+    ) -> Result<bool, Error> {
+        self.apply_content(commands, selection_update, pending_update, typing, expected, true)
+    }
+
+    /// Restore previously admitted content even when it predates the authoring budget.
+    pub(super) fn apply_version_restore_group(
+        &mut self,
+        commands: Vec<Command>,
+        expected: Option<&RichDocument>,
+    ) -> Result<bool, Error> {
+        self.apply_content(
+            commands,
+            SelectionUpdate::Set(None),
+            PendingFormatsUpdate::Set(None),
+            None,
+            expected,
+            false,
+        )
+    }
+
+    fn apply_content(
+        &mut self,
+        commands: Vec<Command>,
+        selection_update: SelectionUpdate,
+        pending_update: PendingFormatsUpdate,
+        typing: Option<super::typing_history::Request>,
+        expected: Option<&RichDocument>,
+        limit_image_growth: bool,
     ) -> Result<bool, Error> {
         self.require_writable()?;
         let join = typing.as_ref().is_some_and(|request| request.join);
@@ -696,6 +740,13 @@ impl RichReplica {
         if expected.is_some_and(|expected| candidate.document.document() != expected.document()) {
             return Err(Error::Contract("selection formatting lowering differs from core"));
         }
+        let images = candidate.document.image_ids().len();
+        if limit_image_growth
+            && images > RICH_MAX_DOCUMENT_IMAGES
+            && images > self.document.image_ids().len()
+        {
+            return Err(Error::Limit("rich document image count"));
+        }
         if self.canonical == candidate.canonical
             && before_ui == candidate.journal.ui
             && history == (candidate.undo_count(), candidate.redo_count())
@@ -704,7 +755,7 @@ impl RichReplica {
         }
         let expected = effects(&candidate.doc, &before)?;
         let after_ui = candidate.journal.ui.clone();
-        candidate.journal.entries.push(Entry::Local {
+        candidate.journal.record(Entry::Local {
             commands,
             selection_update,
             pending_update,
@@ -1331,12 +1382,9 @@ impl RichReplica {
     /// # Errors
     /// Rejects malformed, foreign-binding or over-budget state without partial adoption.
     pub fn receive(&mut self, bytes: Vec<u8>) -> Result<(), Error> {
-        if self
-            .journal
-            .entries
-            .iter()
-            .any(|entry| matches!(entry,Entry::Remote{bytes:prior}if *prior==bytes))
-        {
+        if self.journal.entries.iter().any(
+            |entry| matches!(entry.as_ref(), Entry::Remote { bytes: prior } if *prior == bytes),
+        ) {
             return Ok(());
         }
         let mut candidate = self.staged()?;
@@ -1355,7 +1403,7 @@ impl RichReplica {
         };
         candidate.refresh_document()?;
         candidate.journal.ui.normalize(&candidate.doc, &candidate.document, previous.as_ref())?;
-        candidate.journal.entries.push(Entry::Remote { bytes });
+        candidate.journal.record(Entry::Remote { bytes });
         self.adopt_incoming(candidate)?;
         Ok(())
     }
@@ -1371,7 +1419,7 @@ impl RichReplica {
         }
         let expected = effects(&candidate.doc, &before)?;
         let after_ui = candidate.journal.ui.clone();
-        candidate.journal.entries.push(if redo {
+        candidate.journal.record(if redo {
             Entry::Redo { changed, before_ui, after_ui, popped, expected }
         } else {
             Entry::Undo { changed, before_ui, after_ui, popped, expected }

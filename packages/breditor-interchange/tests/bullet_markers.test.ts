@@ -3,7 +3,7 @@ import {createRichInterchange,type InterchangeOwner} from "../src/index.js";
 import {exportDocx} from "../src/docx.js";
 import {importDocx} from "../src/docx_import.js";
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,explicitBulletMarker} from "../src/bullet_markers.js";
-import {bulletListMarker,explicitBulletListMarker} from "@breditor/experimental-rich-content/rendering";
+import {bulletListMarker,explicitBulletListMarker} from "../../breditor-experimental-rich-content/src/list_numbering_presentation.js";
 import {all,kids,parseXml,unzip} from "./docx_support.js";
 import {docx,para,rootOf,run,semantic,stagingOwner} from "./docx_import_support.js";
 

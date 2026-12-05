@@ -143,6 +143,12 @@ data, replays the original native sources and verifies the complete upload file
 before marking ready. Concurrent `finish()` calls share one operation. No room
 connection or upload starts automatically.
 
+The original archive is stored as a bounded ArrayBuffer in the same transaction
+as the initial attempt record. The current reader accepts earlier Blob rows and
+checks the selected archive digest with either representation. An earlier SDK
+that requires Blob rows needs the original portable backup and fresh recovery
+databases to import an attempt created with the byte representation.
+
 ```ts
 const attempt = await SharedGenerationParticipantRecovery.begin({
   database: recoveryDatabase,

@@ -170,6 +170,23 @@ impl AssetStore {
         self.record_admissions = true;
     }
 
+    pub(crate) const fn records_admissions(&self) -> bool {
+        self.record_admissions
+    }
+
+    /// Preserve the selected restore cut, including rasters outside native references.
+    pub(crate) fn retain_for_reopen(
+        &mut self,
+        assets: impl IntoIterator<Item = String>,
+    ) -> Result<()> {
+        let retained = assets.into_iter().collect::<BTreeSet<_>>();
+        if retained.iter().any(|asset| !self.entries.contains_key(asset)) {
+            return Err(Error::Contract("restored raster retention set differs"));
+        }
+        self.retained_for_reopen = retained;
+        Ok(())
+    }
+
     /// A duplicate upload is a new admission: sync a fresh modification time before the receipt.
     pub(super) fn touch_admission(&self, asset: &str) -> Result<()> {
         if !self.record_admissions {
@@ -209,7 +226,7 @@ impl AssetStore {
                 report.referenced += 1;
                 continue;
             }
-            if policy.pinned.contains(asset) {
+            if self.retained_for_reopen.contains(asset) || policy.pinned.contains(asset) {
                 report.pinned += 1;
                 continue;
             }

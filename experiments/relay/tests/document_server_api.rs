@@ -25,16 +25,18 @@ use breditor_collab_feasibility::{
         actions::{CreateReviewThread, ReviewAction, SetReviewThreadState},
     },
     rich_replica::{
-        Command, ReviewAnchorTarget, RichReplica, SharedRichProfile,
+        Command, ReviewAnchorTarget, RichReplica, SharedRichProfile, VersionAssetReference,
         actions::{InsertBlocks, InsertText, RangeTextRun, ReplaceTextRange, SetHeading},
         selection::TextPoint,
     },
 };
 use breditor_collab_relay::{
-    DocumentVersionAdmission, ReviewAdmission, Role,
+    DocumentVersionAdmission, Error, Lease, ReviewAdmission, Role, Room,
+    assets::{AssetRetentionPolicy, asset_id},
     server::{
-        Authentication, DocumentServer, DocumentServerClock, DocumentServerConfiguration,
-        WEBHOOK_SIGNATURE_HEADER, verify_webhook_signature,
+        Authentication, ContentAddressedServerAssets, DocumentServer, DocumentServerClock,
+        DocumentServerConfiguration, ServerRecoveryAssetProvider, WEBHOOK_SIGNATURE_HEADER,
+        verify_webhook_signature,
     },
 };
 use futures_util::{SinkExt, StreamExt, stream};
@@ -51,10 +53,10 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
     task::Poll,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
 };
 use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
@@ -169,36 +171,16 @@ impl Client<'_> {
             "{method} {path} HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n{auth}{extra}content-type: application/json\r\ncontent-length: {}\r\n\r\n",
             body.len()
         );
-        // One write, so a small request reaches the server whole and an early refusal leaves no
-        // unread bytes behind (which would make the server's close a TCP reset).
-        let mut request = head.into_bytes();
-        request.extend_from_slice(body);
-        // No write half-close: hyper treats it as the client going away and drops the response.
+        let request = [head.as_bytes(), body].concat();
+        // An early refusal can close the socket during the request write. Read its framed reply.
         let written = stream.write_all(&request).await;
-        let mut response = Vec::new();
-        let mut chunk = [0_u8; 8192];
-        loop {
-            match stream.read(&mut chunk).await {
-                Ok(0) => break,
-                Ok(n) => response.extend_from_slice(&chunk[..n]),
-                // A server that refuses before reading a large body closes with unread bytes,
-                // which resets the connection. The response it already sent is still valid.
-                Err(error)
-                    if error.kind() == std::io::ErrorKind::ConnectionReset
-                        && response.windows(4).any(|w| w == b"\r\n\r\n") =>
-                {
-                    break;
-                }
-                Err(error) => return Err(error.into()),
+        match read_http_response(stream).await {
+            Ok(response) => Ok(response),
+            Err(error) => {
+                written.map_err(|error| format!("{method} {path} request: {error}"))?;
+                Err(format!("{method} {path} response: {error}").into())
             }
         }
-        if response.is_empty() {
-            written?;
-        }
-        let text = String::from_utf8_lossy(&response);
-        let status = text.split_whitespace().nth(1).ok_or("status")?.parse()?;
-        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-        Ok((status, head.to_ascii_lowercase(), serde_json::from_str(body).unwrap_or(Value::Null)))
     }
     async fn call(
         &self,
@@ -210,6 +192,34 @@ impl Client<'_> {
         let bytes = if body.is_null() { Vec::new() } else { serde_json::to_vec(body)? };
         self.raw(method, path, Some(principal), "", &bytes).await
     }
+}
+
+async fn read_http_response(stream: TcpStream) -> Result<(u16, String, Value)> {
+    let mut stream = BufReader::new(stream);
+    let mut head = String::new();
+    while !head.ends_with("\r\n\r\n") {
+        if stream.read_line(&mut head).await? == 0 {
+            return Err("response ended before complete headers".into());
+        }
+    }
+    let status = head.split_whitespace().nth(1).ok_or("status")?.parse()?;
+    let length = head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .map(|(_, length)| length.trim().parse::<usize>())
+        .transpose()?;
+    let body = if let Some(length) = length {
+        // A complete length-delimited response needs no subsequent EOF from the peer.
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).await?;
+        body
+    } else {
+        let mut body = Vec::new();
+        stream.read_to_end(&mut body).await?;
+        body
+    };
+    Ok((status, head.to_ascii_lowercase(), serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
 fn configuration() -> String {
@@ -323,6 +333,610 @@ async fn router_call(
 ) -> Response {
     poll_fn(|context| router.poll_ready(context)).await.expect("router ready");
     router.call(request).await.expect("router response")
+}
+
+fn retention_raster(width: u32) -> Result<(String, Vec<u8>)> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(width, 1).write_to(&mut png, image::ImageFormat::Png)?;
+    let bytes = png.into_inner();
+    Ok((asset_id(&bytes), bytes))
+}
+
+fn raster_request(accounts: &Accounts, path: &str, body: Body) -> Result<Request> {
+    let mut request = rest_request(accounts, "PUT", path, Some("alice"), body)?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    request.headers_mut().insert("content-type", "image/png".parse()?);
+    Ok(request)
+}
+
+fn seed_traffic_room(directory: &Directory) -> Result {
+    drop(Room::create_language_v4(
+        &directory.0.join("first.log"),
+        &configuration(),
+        &document(&profile()?).to_string(),
+        "alice",
+    )?);
+    Ok(())
+}
+
+async fn create_second_room(server: &DocumentServer, accounts: &Accounts) -> Result {
+    let request = rest_request(
+        accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("second", false)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut server.router(), request).await.status(), StatusCode::CREATED);
+    assert_eq!(server.rooms(), ["first", "second"]);
+    Ok(())
+}
+
+fn socket_busy(error: &(dyn std::error::Error + 'static)) -> bool {
+    use tokio_tungstenite::tungstenite::Error as SocketError;
+    matches!(error.downcast_ref::<SocketError>(), Some(SocketError::Http(response)) if response.status() == StatusCode::SERVICE_UNAVAILABLE)
+}
+
+#[tokio::test]
+async fn document_socket_budget_is_shared_between_loaded_and_new_rooms() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentSockets"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let (server, address) = serve(&directory, &accounts, &config).await?;
+    create_second_room(&server, &accounts).await?;
+
+    let (mut first, accepted) = connect(address, "first", &accounts).await?;
+    assert!(payload(&accepted)["frame"].is_string());
+    let registered = request(&mut first, "register", json!({"kind":"register"})).await?;
+    let lease = &payload(&registered)["registration"]["lease"];
+    let lease = Lease {
+        writer: lease["writer"].as_str().ok_or("registered writer")?.into(),
+        token: lease["token"].as_str().ok_or("registered lease token")?.into(),
+    };
+    let refused = connect(address, "second", &accounts).await.expect_err("host socket budget");
+    assert!(socket_busy(refused.as_ref()), "{refused:?}");
+    first.close(None).await?;
+    drop(first);
+    let (mut second, accepted) = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match connect(address, "second", &accounts).await {
+                Err(error) if socket_busy(error.as_ref()) => {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                result => break result,
+            }
+        }
+    })
+    .await??;
+    assert!(payload(&accepted)["frame"].is_string());
+    assert!(matches!(
+        server.with_room("first", move |room| room.validate_lease("alice", &lease)).await,
+        Err(Error::Lease)
+    ));
+    second.close(None).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_budget_spans_rooms_until_upload_and_download_bytes_release() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentAssetTransfers"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    create_second_room(&server, &accounts).await?;
+    let mut router = server.router();
+    let (asset, png) = retention_raster(2)?;
+    let first = format!("/rooms/first/assets/{asset}");
+    let second = format!("/rooms/second/assets/{asset}");
+    let (entered, reading) = tokio::sync::oneshot::channel();
+    let (send_png, pending_png) = tokio::sync::oneshot::channel();
+    let body = Body::from_stream(stream::once(async move {
+        let _ = entered.send(());
+        pending_png.await.map_err(std::io::Error::other)
+    }));
+    let upload = raster_request(&accounts, &first, body)?;
+    let mut first_router = server.router();
+    let upload = tokio::spawn(async move { router_call(&mut first_router, upload).await });
+    tokio::time::timeout(Duration::from_secs(5), reading).await??;
+    let unpolled_body = || {
+        Body::from_stream(stream::poll_fn::<std::result::Result<Bytes, Infallible>, _>(|_| {
+            panic!("a saturated host must refuse before polling the body")
+        }))
+    };
+    let refused =
+        router_call(&mut router, raster_request(&accounts, &second, unpolled_body())?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    send_png.send(Bytes::copy_from_slice(&png)).map_err(|_| "upload dropped")?;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), upload).await??.status(),
+        StatusCode::OK
+    );
+
+    let download = |path: &str| -> Result<Request> {
+        let mut request = rest_request(&accounts, "GET", path, Some("alice"), Body::empty())?;
+        request.headers_mut().insert("origin", ORIGIN.parse()?);
+        Ok(request)
+    };
+    let response = router_call(&mut router, download(&first)?).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload = axum::body::to_bytes(response.into_body(), png.len()).await?;
+    assert_eq!(payload.as_ref(), png);
+    let retained = payload.clone();
+    drop(payload);
+    let refused = router_call(&mut router, download(&second)?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let refused =
+        router_call(&mut router, raster_request(&accounts, &second, unpolled_body())?).await;
+    assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    drop(retained);
+    let missing = router_call(&mut router, download(&second)?).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let stored =
+        router_call(&mut router, raster_request(&accounts, &second, Body::from(png))?).await;
+    assert_eq!(stored.status(), StatusCode::OK);
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_workers_cover_loaded_and_created_rooms_and_drain_the_host() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentAssetTransfers"] = json!(1);
+    seed_traffic_room(&directory)?;
+    let executable = PathBuf::from(env!("CARGO_BIN_EXE_breditor-collab-relay"));
+    let (server, monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+        executable,
+        true,
+    )?;
+    create_second_room(&server, &accounts).await?;
+    let mut router = server.router();
+    let (asset, png) = retention_raster(2)?;
+    let download = |path: &str| -> Result<Request> {
+        let mut request = rest_request(&accounts, "GET", path, Some("alice"), Body::empty())?;
+        request.headers_mut().insert("origin", ORIGIN.parse()?);
+        Ok(request)
+    };
+    for room in ["first", "second"] {
+        let path = format!("/rooms/{room}/assets/{asset}");
+        let upload = raster_request(&accounts, &path, Body::from(png.clone()))?;
+        assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::OK);
+        let response = router_call(&mut router, download(&path)?).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let retained = axum::body::to_bytes(response.into_body(), png.len()).await?;
+        assert_eq!(retained.as_ref(), png);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), monitor.wait_for_idle()).await.is_err()
+        );
+        drop(retained);
+        tokio::time::timeout(Duration::from_secs(5), monitor.wait_for_idle()).await?;
+    }
+
+    let invalid = b"malformed raster fixture";
+    let refused = format!("/rooms/second/assets/{}", asset_id(invalid));
+    let upload = raster_request(&accounts, &refused, Body::from(&invalid[..]))?;
+    assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(router_call(&mut router, download(&refused)?).await.status(), StatusCode::NOT_FOUND);
+    let stats = monitor.snapshot();
+    assert_eq!((stats.admitted, stats.rejected, stats.timed_out, stats.failed), (2, 1, 0, 0));
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_raster_worker_start_failure_refuses_publication() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    seed_traffic_room(&directory)?;
+    let (server, monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        directory.0.join("missing-worker"),
+        false,
+    )?;
+    let (asset, png) = retention_raster(2)?;
+    let path = format!("/rooms/first/assets/{asset}");
+    let mut router = server.router();
+    let upload = raster_request(&accounts, &path, Body::from(png))?;
+    assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let mut read = rest_request(&accounts, "GET", &path, Some("alice"), Body::empty())?;
+    read.headers_mut().insert("origin", ORIGIN.parse()?);
+    assert_eq!(router_call(&mut router, read).await.status(), StatusCode::NOT_FOUND);
+    let stats = monitor.snapshot();
+    assert_eq!((stats.admitted, stats.rejected, stats.timed_out, stats.failed), (0, 0, 0, 1));
+    Ok(())
+}
+
+#[tokio::test]
+async fn document_retention_requires_raster_bytes_before_injection() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let open = || {
+        DocumentServer::open_with_asset_retention(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string())?,
+        )
+    };
+    let server = open()?;
+    let mut router = server.router();
+    let create = rest_request(
+        &accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("notes", true)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut router, create).await.status(), StatusCode::CREATED);
+
+    let injection_path = "/documents/v1/rooms/notes/injections";
+    let revision =
+        server.with_room("notes", |room| room.document_snapshot("alice")).await?.revision;
+    let initial = rest_request(
+        &accounts,
+        "POST",
+        injection_path,
+        Some("alice"),
+        Body::from(injection(&json!(revision))?.to_string()),
+    )?;
+    let initial = router_call(&mut router, initial).await;
+    assert_eq!(initial.status(), StatusCode::OK);
+    let initial: Value =
+        serde_json::from_slice(&axum::body::to_bytes(initial.into_body(), 4096).await?)?;
+    let revision = &initial["revision"];
+
+    let (asset, bytes) = retention_raster(2)?;
+    let asset_path = format!("/rooms/notes/assets/{asset}");
+    let upload = || raster_request(&accounts, &asset_path, Body::from(bytes.clone()));
+    assert_eq!(router_call(&mut router, upload()?).await.status(), StatusCode::OK);
+    let provider = Arc::new(ContentAddressedServerAssets);
+    let grace = Duration::from_hours(24);
+    let cutoff = SystemTime::now() + 2 * grace;
+    let policy = AssetRetentionPolicy { delete: true, grace, ..AssetRetentionPolicy::default() };
+    let report =
+        server.sweep_room_assets("notes", provider.clone(), policy.clone(), cutoff).await?;
+    assert_eq!(report.deleted.as_slice(), std::slice::from_ref(&asset));
+
+    let commands = vec![
+        Command::InsertBlocks(InsertBlocks {
+            parent: None,
+            before: None,
+            nodes: vec![portrait(&asset)],
+        }),
+        Command::InsertText(InsertText {
+            block: "title".into(),
+            offset: 0,
+            text: "Image: ".into(),
+        }),
+    ];
+    let body = json!({"baseRevision":revision,"commands":commands});
+    let inject = || {
+        rest_request(&accounts, "POST", injection_path, Some("alice"), Body::from(body.to_string()))
+    };
+    let log = directory.0.join("notes.log");
+    let exact = fs::read(&log)?;
+    let service_file = directory.0.join("notes.service.json");
+    let saved_writer = fs::read(&service_file)?;
+    let before = server.with_room("notes", |room| room.backup_identity()).await?;
+    let blocked = router_call(&mut router, inject()?).await;
+    let status = blocked.status();
+    let rejected: Value =
+        serde_json::from_slice(&axum::body::to_bytes(blocked.into_body(), 4096).await?)?;
+    assert_eq!(status, StatusCode::CONFLICT, "{rejected}");
+    assert_eq!(
+        rejected,
+        json!({"kind":"error","code":"asset_bytes_required","revision":revision,"assets":[asset]})
+    );
+    assert_eq!(fs::read(&log)?, exact);
+    assert_eq!(fs::read(&service_file)?, saved_writer);
+
+    assert_eq!(router_call(&mut router, upload()?).await.status(), StatusCode::OK);
+    let accepted = router_call(&mut router, inject()?).await;
+    let status = accepted.status();
+    let accepted: Value =
+        serde_json::from_slice(&axum::body::to_bytes(accepted.into_body(), 4096).await?)?;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["kind"], "injected");
+    assert_ne!(&accepted["revision"], revision);
+    assert_eq!(accepted["receipt"]["receipt"]["writer"], initial["receipt"]["receipt"]["writer"]);
+    assert_eq!(router_call(&mut router, inject()?).await.status(), StatusCode::CONFLICT);
+    let after = server.with_room("notes", |room| room.backup_identity()).await?;
+    assert_eq!(after.records, before.records + 1);
+    let snapshot = server.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    drop(router);
+    drop(server);
+
+    let cold = open()?;
+    let snapshot_after = cold.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    assert_eq!(snapshot_after.revision, snapshot.revision);
+    assert_eq!(snapshot_after.document, snapshot.document);
+    let report = cold.sweep_room_assets("notes", provider, policy, cutoff).await?;
+    assert_eq!(report.referenced, 1);
+    assert!(report.deleted.is_empty());
+    let mut request = rest_request(&accounts, "GET", &asset_path, Some("alice"), Body::empty())?;
+    request.headers_mut().insert("origin", ORIGIN.parse()?);
+    let retained = router_call(&mut cold.router(), request).await;
+    assert_eq!(retained.status(), StatusCode::OK);
+    assert_eq!(axum::body::to_bytes(retained.into_body(), 4096).await?, bytes);
+    Ok(())
+}
+
+fn portrait(asset: &str) -> Value {
+    json!({
+        "kind":"element","type":"breditor/image","entityId":null,
+        "properties":{"breditor/block-id":"portrait","breditor/image-id":"image",
+            "breditor/asset-id":asset,"breditor/asset-generation":"original",
+            "breditor/decorative":false,"breditor/alt-text":"Portrait"},
+        "children":[]
+    })
+}
+
+#[tokio::test]
+async fn document_retention_requires_raster_bytes_before_restoring_a_legacy_version() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let configuration =
+        || DocumentServerConfiguration::from_json(&api_config(&json!({})).to_string());
+    let authentication = || Authentication::from_json(&accounts.json);
+    let (asset, bytes) = retention_raster(2)?;
+    let mut create = create_body("notes", true)?;
+    create["document"]["root"]["children"]
+        .as_array_mut()
+        .ok_or("root blocks")?
+        .push(portrait(&asset));
+    // A version captured before retention was enabled can reference an unadmitted raster.
+    let server = DocumentServer::open(&directory.0, authentication()?, configuration()?)?;
+    let mut router = server.router();
+    let create = rest_request(
+        &accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create.to_string()),
+    )?;
+    assert_eq!(router_call(&mut router, create).await.status(), StatusCode::CREATED);
+    let version = publish_version(&server, "notes", "Portrait").await?;
+    let restore_path = format!("/documents/v1/rooms/notes/versions/{version}/restore");
+    let snapshot = server.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    let delete = json!({"baseRevision":snapshot.revision,"commands":[
+        {"kind":"delete_block","data":{"block":"portrait"}}
+    ]});
+    let deleted = router_call(
+        &mut router,
+        rest_request(
+            &accounts,
+            "POST",
+            "/documents/v1/rooms/notes/injections",
+            Some("alice"),
+            Body::from(delete.to_string()),
+        )?,
+    )
+    .await;
+    assert_eq!(deleted.status(), StatusCode::OK);
+    drop(router);
+    drop(server);
+    let cold = DocumentServer::open_with_asset_retention(
+        &directory.0,
+        authentication()?,
+        configuration()?,
+    )?;
+    let mut router = cold.router();
+    let removed = cold.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    assert!(!removed.document.contains(&asset));
+    let restore = || {
+        rest_request(
+            &accounts,
+            "POST",
+            &restore_path,
+            Some("alice"),
+            Body::from(json!({"baseRevision":removed.revision}).to_string()),
+        )
+    };
+    let log = directory.0.join("notes.log");
+    let before_restore = fs::read(&log)?;
+    let blocked = router_call(&mut router, restore()?).await;
+    let status = blocked.status();
+    let blocked: Value =
+        serde_json::from_slice(&axum::body::to_bytes(blocked.into_body(), 4096).await?)?;
+    assert_eq!(status, StatusCode::CONFLICT, "{blocked}");
+    assert_eq!(
+        blocked,
+        json!({"kind":"error","code":"asset_bytes_required","revision":removed.revision,"assets":[asset]})
+    );
+    assert_eq!(fs::read(&log)?, before_restore);
+    assert_eq!(
+        audit_records(&directory)?.last().ok_or("restore audit")?["code"],
+        "asset_bytes_required"
+    );
+
+    let upload =
+        raster_request(&accounts, &format!("/rooms/notes/assets/{asset}"), Body::from(bytes))?;
+    assert_eq!(router_call(&mut router, upload).await.status(), StatusCode::OK);
+    let restored = router_call(&mut router, restore()?).await;
+    assert_eq!(restored.status(), StatusCode::OK);
+    let restored = cold.with_room("notes", |room| room.document_snapshot("alice")).await?;
+    assert!(restored.document.contains(&asset));
+    assert_eq!(audit_records(&directory)?.last().ok_or("restore audit")?["outcome"], "restored");
+    Ok(())
+}
+
+struct PausedSweep {
+    entered: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    resume: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl ServerRecoveryAssetProvider for PausedSweep {
+    fn check(&self) -> std::result::Result<(), Error> {
+        if let Some(entered) = self.entered.lock().map_err(|_| Error::NeedsRecovery)?.take() {
+            entered.send(()).map_err(|()| Error::Contract("test receiver dropped"))?;
+            self.resume
+                .lock()
+                .map_err(|_| Error::NeedsRecovery)?
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|_| Error::Contract("test sweep release timed out"))?;
+        }
+        Ok(())
+    }
+
+    fn resolve(&self, _: &VersionAssetReference) -> std::result::Result<Option<String>, Error> {
+        Ok(None)
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn document_retention_drains_before_archive_and_rejects_a_delayed_upload() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(2);
+    let (referenced, referenced_bytes) = retention_raster(1)?;
+    let mut initial = document(&profile()?);
+    initial["root"]["children"].as_array_mut().ok_or("root children")?.push(json!({
+        "kind":"element", "type":"breditor/image", "entityId":null,
+        "properties":{"breditor/block-id":"portrait","breditor/image-id":"image",
+            "breditor/asset-id":referenced,"breditor/asset-generation":"original",
+            "breditor/decorative":false,"breditor/alt-text":"Portrait"},
+        "children":[]
+    }));
+    drop(Room::create_language_v4(
+        &directory.0.join("loaded.log"),
+        &configuration(),
+        &initial.to_string(),
+        "alice",
+    )?);
+    let server = DocumentServer::open_with_asset_retention(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    let mut router = server.router();
+    let create = rest_request(
+        &accounts,
+        "POST",
+        "/documents/v1/rooms",
+        Some("alice"),
+        Body::from(create_body("notes", false)?.to_string()),
+    )?;
+    assert_eq!(router_call(&mut router, create).await.status(), StatusCode::CREATED);
+    let (old, old_bytes) = retention_raster(2)?;
+    let (refreshed, refreshed_bytes) = retention_raster(3)?;
+    let route = |room: &str, asset: &str| format!("/rooms/{room}/assets/{asset}");
+    let grace = Duration::from_hours(24);
+    let policy = AssetRetentionPolicy { delete: true, grace, ..AssetRetentionPolicy::default() };
+    let asset_file =
+        |directory: PathBuf, asset: &str| directory.join(format!("{}.asset", &asset[7..]));
+    for (room, asset, bytes) in [
+        ("loaded", &referenced, referenced_bytes),
+        ("notes", &old, old_bytes),
+        ("notes", &refreshed, refreshed_bytes.clone()),
+    ] {
+        let response = router_call(
+            &mut router,
+            raster_request(&accounts, &route(room, asset), Body::from(bytes))?,
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(asset_file(directory.0.join(format!("{room}.log.assets")), asset))?
+            .set_modified(SystemTime::now() - 2 * grace)?;
+    }
+    let provider = Arc::new(ContentAddressedServerAssets);
+    let retained = server
+        .sweep_room_assets("loaded", provider.clone(), policy.clone(), SystemTime::now())
+        .await?;
+    assert_eq!((retained.referenced, retained.deleted.len()), (1, 0));
+    let duplicate = router_call(
+        &mut router,
+        raster_request(&accounts, &route("notes", &refreshed), Body::from(refreshed_bytes))?,
+    )
+    .await;
+    assert_eq!(duplicate.status(), StatusCode::OK);
+    let receipt = axum::body::to_bytes(duplicate.into_body(), 4096).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&receipt)?["duplicate"], true);
+
+    // Admit an upload, then hold its request body across archival.
+    let (late, late_bytes) = retention_raster(4)?;
+    let (started, started_rx) = tokio::sync::oneshot::channel();
+    let (body_ready, body_rx) = tokio::sync::oneshot::channel();
+    let body = Body::from_stream(stream::once(async move {
+        let _ = started.send(());
+        body_rx.await.map_err(std::io::Error::other)
+    }));
+    let upload = raster_request(&accounts, &route("notes", &late), body)?;
+    let mut upload_router = server.router();
+    let upload =
+        tokio::spawn(async move { router_call(&mut upload_router, upload).await.status() });
+    tokio::time::timeout(Duration::from_secs(5), started_rx).await??;
+
+    let (entered, entered_rx) = tokio::sync::oneshot::channel();
+    let (resume, resume_rx) = std::sync::mpsc::channel();
+    let paused =
+        Arc::new(PausedSweep { entered: Mutex::new(Some(entered)), resume: Mutex::new(resume_rx) });
+    let sweep_server = server.clone();
+    let sweep_policy = policy.clone();
+    let sweep = tokio::spawn(async move {
+        sweep_server.sweep_room_assets("notes", paused, sweep_policy, SystemTime::now()).await
+    });
+    tokio::time::timeout(Duration::from_secs(5), entered_rx).await??;
+
+    let mut archive_router = server.router();
+    let request = rest_request(
+        &accounts,
+        "DELETE",
+        "/documents/v1/rooms/notes",
+        Some("alice"),
+        Body::empty(),
+    )?;
+    let mut archive = pin!(router_call(&mut archive_router, request));
+    assert!(tokio::time::timeout(Duration::from_millis(100), &mut archive).await.is_err());
+    assert_eq!(server.rooms(), ["loaded", "notes"]);
+    assert!(matches!(
+        server
+            .sweep_room_assets("loaded", provider.clone(), policy.clone(), SystemTime::now())
+            .await,
+        Err(Error::Contract("document server operation budget"))
+    ));
+    resume.send(())?;
+    let swept = tokio::time::timeout(Duration::from_secs(10), sweep).await???;
+    assert_eq!(swept.deleted.as_slice(), std::slice::from_ref(&old));
+    assert_eq!(swept.within_grace, 1);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), archive).await?.status(),
+        StatusCode::OK
+    );
+    body_ready.send(Bytes::from(late_bytes)).map_err(|_| "late upload body dropped")?;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), upload).await??,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(server.rooms(), ["loaded"]);
+    assert!(matches!(
+        server.sweep_room_assets("notes", provider, policy, SystemTime::now()).await,
+        Err(Error::Contract("unknown room"))
+    ));
+    let archived = fs::read_dir(directory.0.join("archive"))?
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
+        .map(|entry| entry.path())
+        .find(|path| path.extension().is_some_and(|extension| extension == "assets"))
+        .ok_or("archived assets")?;
+    assert!(asset_file(archived.clone(), &refreshed).is_file());
+    assert!(!asset_file(archived.clone(), &old).exists());
+    assert!(!asset_file(archived, &late).exists());
+    Ok(())
 }
 
 #[tokio::test]
@@ -450,6 +1064,174 @@ async fn document_body_deadline_releases_the_operation_slot() -> Result {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn document_native_work_keeps_its_slot_after_timeout_or_cancellation() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    config["limits"]["deadlineMillis"] = json!(100);
+    drop(Room::create_language_v4(
+        &directory.0.join("notes.log"),
+        &configuration(),
+        &document(&profile()?).to_string(),
+        "alice",
+    )?);
+    let server = DocumentServer::open(
+        &directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&config.to_string())?,
+    )?;
+    let snapshot = || {
+        rest_request(&accounts, "GET", "/documents/v1/rooms/notes", Some("alice"), Body::empty())
+    };
+    let mut router = server.router();
+    let mut waiting_router = server.router();
+    for cancel in [false, true] {
+        let (entered, entered_rx) = tokio::sync::oneshot::channel();
+        let (release, release_rx) = std::sync::mpsc::channel();
+        let background = server.clone();
+        let occupied = tokio::spawn(async move {
+            background
+                .with_room("notes", move |_| {
+                    entered.send(()).map_err(|()| Error::NeedsRecovery)?;
+                    release_rx
+                        .recv_timeout(Duration::from_secs(10))
+                        .map_err(|_| Error::NeedsRecovery)
+                })
+                .await
+        });
+        tokio::time::timeout(Duration::from_secs(5), entered_rx).await??;
+        if cancel {
+            let mut waiting = pin!(router_call(&mut waiting_router, snapshot()?));
+            poll_fn(|context| {
+                assert!(waiting.as_mut().poll(context).is_pending());
+                Poll::Ready(())
+            })
+            .await;
+        } else {
+            let response = router_call(&mut waiting_router, snapshot()?).await;
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+            assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "deadline_exceeded");
+        }
+        let response = router_call(&mut router, snapshot()?).await;
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+        release.send(())?;
+        tokio::time::timeout(Duration::from_secs(5), occupied).await???;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "busy");
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let response = router_call(&mut router, snapshot()?).await;
+                if response.status() == StatusCode::OK {
+                    break Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await??;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_room_creation_reserves_capacity_before_writing() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["maxRooms"] = json!(1);
+    let open = || {
+        DocumentServer::open(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&config.to_string())?,
+        )
+    };
+    let server = open()?;
+    let (mut first_router, mut second_router) = (server.router(), server.router());
+    let create = |name| {
+        rest_request(
+            &accounts,
+            "POST",
+            "/documents/v1/rooms",
+            Some("alice"),
+            Body::from(create_body(name, false)?.to_string()),
+        )
+    };
+    let (first, second) = tokio::join!(
+        router_call(&mut first_router, create("first")?),
+        router_call(&mut second_router, create("second")?),
+    );
+    let (winner, refused) = match (first.status(), second.status()) {
+        (StatusCode::CREATED, StatusCode::INSUFFICIENT_STORAGE) => ("first", second),
+        (StatusCode::INSUFFICIENT_STORAGE, StatusCode::CREATED) => ("second", first),
+        statuses => panic!("expected one durable room and one budget refusal, got {statuses:?}"),
+    };
+    let body = axum::body::to_bytes(refused.into_body(), 1024).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "room_budget");
+    assert_eq!(server.rooms(), [winner]);
+    drop((first_router, second_router, server));
+    assert_eq!(open()?.rooms(), [winner]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn admitted_room_creation_registers_the_room_after_the_request_is_dropped() -> Result {
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let mut config = api_config(&json!({}));
+    config["limits"]["concurrentOperations"] = json!(1);
+    let open = || {
+        DocumentServer::open(
+            &directory.0,
+            Authentication::from_json(&accounts.json)?,
+            DocumentServerConfiguration::from_json(&config.to_string())?,
+        )
+    };
+    let server = open()?;
+    let mut router = server.router();
+    let path = "/documents/v1/rooms";
+    let create = rest_request(
+        &accounts,
+        "POST",
+        path,
+        Some("alice"),
+        Body::from(create_body("notes", false)?.to_string()),
+    )?;
+    {
+        // On the current-thread runtime a detached task cannot start during this first poll.
+        let mut waiting = pin!(router_call(&mut router, create));
+        poll_fn(|context| {
+            assert!(waiting.as_mut().poll(context).is_pending());
+            Poll::Ready(())
+        })
+        .await;
+    }
+    let list = || rest_request(&accounts, "GET", path, Some("alice"), Body::empty());
+    let busy = router_call(&mut router, list()?).await;
+    assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let body = axum::body::to_bytes(busy.into_body(), 1024).await?;
+    assert_eq!(serde_json::from_slice::<Value>(&body)?["code"], "busy");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let response = router_call(&mut router, list()?).await;
+            if response.status() == StatusCode::OK {
+                let body = axum::body::to_bytes(response.into_body(), 1024).await?;
+                let value = serde_json::from_slice::<Value>(&body)?;
+                assert_eq!(value["rooms"], json!([{"room":"notes","role":"owner"}]));
+                break Ok::<_, Box<dyn std::error::Error + Send + Sync>>(());
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await??;
+    drop((router, server));
+    assert_eq!(open()?.rooms(), ["notes"]);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Result {
     let directory = Directory::new()?;
     let accounts = Accounts::new()?;
@@ -479,6 +1261,15 @@ async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Re
         client.call("POST", "/documents/v1/rooms", "alice", &create_body("notes", false)?).await?.0,
         409
     );
+    fs::create_dir(directory.0.join("interrupted.log.assets"))?;
+    assert_eq!(
+        client
+            .call("POST", "/documents/v1/rooms", "alice", &create_body("interrupted", false)?)
+            .await?
+            .0,
+        409
+    );
+    assert!(!directory.0.join("interrupted.log").exists());
     // Authentication grants no room role.
     assert_eq!(client.call("GET", "/documents/v1/rooms/notes", "bob", &Value::Null).await?.0, 403);
     assert_eq!(
@@ -1769,7 +2560,9 @@ async fn version_restore_after_the_handler_deadline_is_still_audited_and_deliver
     let directory = Directory::new()?;
     let accounts = Accounts::new()?;
     let mut config = api_config(&json!({}));
+    config["tenants"] = json!({"defaults":{"maxStoredBytes":1_048_576}});
     config["limits"]["deadlineMillis"] = json!(1000);
+    config["limits"]["concurrentOperations"] = json!(1);
     let (server, address) =
         serve_clocked(&directory, &accounts, &config, Arc::new(|| 1_800_000_000_000)).await?;
     let client = Client { address, accounts: &accounts };
@@ -1797,15 +2590,22 @@ async fn version_restore_after_the_handler_deadline_is_still_audited_and_deliver
             .await?;
     assert_eq!(payload(&submitted)["kind"], "durable");
     let base = current_revision(&server).await?;
+    let log = directory.0.join("notes.log");
+    let log_before = std::fs::metadata(&log)?.len();
+    let usage_before =
+        usage(&client, "alice").await?["usage"]["storedBytes"].as_u64().ok_or("usage bytes")?;
 
     // Another transaction holds the room well past the handler deadline.
     let holder = server.clone();
     let (held, holding) = tokio::sync::oneshot::channel();
+    let (release, resume) = std::sync::mpsc::channel();
     let hold = tokio::spawn(async move {
         holder
             .with_room("notes", move |_| {
                 let _ = held.send(());
-                std::thread::sleep(Duration::from_millis(4000));
+                resume
+                    .recv_timeout(Duration::from_secs(15))
+                    .map_err(|_| Error::Contract("test restore hold expired"))?;
                 Ok(())
             })
             .await
@@ -1820,6 +2620,10 @@ async fn version_restore_after_the_handler_deadline_is_still_audited_and_deliver
         )
         .await?;
     assert_eq!((status, timed_out["code"].as_str()), (503, Some("deadline_exceeded")));
+    let (status, busy) =
+        client.call("GET", "/documents/v1/rooms/notes/versions", "alice", &Value::Null).await?;
+    assert_eq!((status, busy["code"].as_str()), (503, Some("busy")));
+    release.send(())?;
     hold.await??;
 
     // The restore is admitted once the room is free: clients are notified and converge, and the
@@ -1860,6 +2664,20 @@ async fn version_restore_after_the_handler_deadline_is_still_audited_and_deliver
     }
     assert_eq!(outcomes, ["started", "restored"]);
     assert_eq!(audit_records(&directory)?[1]["toRevision"], audited(&target));
+    let log_after = std::fs::metadata(&log)?.len();
+    assert!(log_after > log_before, "the restore must append to the durable room log");
+    let mut usage_after = None;
+    for _ in 0..50 {
+        let (status, response) =
+            client.call("GET", "/documents/v1/usage", "alice", &Value::Null).await?;
+        if status == 200 {
+            usage_after = response["usage"]["storedBytes"].as_u64();
+            break;
+        }
+        assert_eq!((status, &response["code"]), (503, &json!("busy")));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(usage_after, Some(usage_before + log_after - log_before));
     Ok(())
 }
 
@@ -2350,11 +3168,14 @@ async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outco
     );
 
     let isolated_directory = Directory::new()?;
-    let isolated = serve_isolated_with(
-        &isolated_directory,
-        &accounts,
-        &isolated_config(10_000),
-        relay_executable(),
+    let executable = relay_executable();
+    let (isolated, raster_monitor) = DocumentServer::open_with_observed_isolated_assets(
+        &isolated_directory.0,
+        Authentication::from_json(&accounts.json)?,
+        DocumentServerConfiguration::from_json(&isolated_config(10_000).to_string())?
+            .with_decode_worker(executable.clone())?,
+        executable,
+        false,
     )?;
     let address = listen(&isolated).await?;
     let client = Client { address, accounts: &accounts };
@@ -2385,6 +3206,8 @@ async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outco
     assert_eq!(workers["create"], counters(1, 6));
     assert_eq!(workers["inject"], counters(1, 4));
     assert_eq!(workers["raster"], counters(1, 1));
+    let raster_stats = raster_monitor.snapshot();
+    assert_eq!((raster_stats.admitted, raster_stats.rejected), (1, 1));
     Ok(())
 }
 
@@ -2506,12 +3329,15 @@ async fn crashing_garbage_and_oversized_workers_are_unavailable_and_the_parent_k
     let mut servers = Vec::new();
     for (name, body) in [
         ("crash", "kill -SEGV $$"),
-        ("exit", "cat > /dev/null\nexit 70"),
-        ("garbage", "cat > /dev/null\nprintf 'not a receipt'"),
-        ("oversized", "cat > /dev/null\nhead -c 100000 /dev/zero"),
-        ("unknown", "cat > /dev/null\nprintf '{\"status\":\"refused\",\"code\":\"other\"}'"),
+        ("exit", "exit 70"),
+        ("garbage", "printf 'not a receipt'"),
+        ("oversized", "exec /usr/bin/head -c 100000 /dev/zero"),
+        ("unknown", "printf '{\"status\":\"refused\",\"code\":\"other\"}'"),
     ] {
-        servers.push((name, stub_worker(&stubs, name, body)?));
+        // Drain the request before returning the bad response. The supervisor clears the worker
+        // environment, so use shell builtins or absolute executable paths.
+        let script = format!("while IFS= read -r line; do :; done\n{body}");
+        servers.push((name, stub_worker(&stubs, name, &script)?));
     }
     for (name, worker) in servers {
         // One server at a time owns the room lock.
@@ -2566,11 +3392,23 @@ async fn crashing_garbage_and_oversized_workers_are_unavailable_and_the_parent_k
 async fn raster_and_decode_workers_share_one_server_wide_child_budget() -> Result {
     let accounts = Accounts::new()?;
     let stubs = Directory::new()?;
-    let worker =
-        stub_worker(&stubs, "hang", "printf '%s\\n' \"$$\" >> \"$0.pids\"\nexec /bin/sleep 30")?;
+    let worker = stub_worker(
+        &stubs,
+        "hang",
+        r#"
+if [ -s "$0.pids" ]; then
+    read -r mode previous < "$0.pids"
+    if kill -0 "$previous" 2>/dev/null; then
+        : > "$0.overlap"
+    fi
+fi
+printf '%s %s\n' "$1" "$$" >> "$0.pids"
+exec /bin/sleep 30
+"#,
+    )?;
     let directory = Directory::new()?;
     seeded_room(&directory)?;
-    let mut config = isolated_config(1_000);
+    let mut config = isolated_config(2_000);
     config["limits"]["concurrentOperations"] = json!(1);
     let server = serve_isolated_with(&directory, &accounts, &config, worker.clone())?;
     let address = listen(&server).await?;
@@ -2578,27 +3416,39 @@ async fn raster_and_decode_workers_share_one_server_wide_child_budget() -> Resul
     let bytes = png()?;
     let asset = format!("/rooms/notes/assets/{}", breditor_collab_relay::assets::asset_id(&bytes));
     let pids = worker.with_extension("pids");
-    let started = std::time::Instant::now();
-    let (first, second, live) = tokio::join!(
-        upload(&client, &asset, "image/png", &bytes),
-        upload(&client, &asset, "image/png", &bytes),
-        async {
-            // Both uploads are past their transfer slots by now; only one child may exist.
-            tokio::time::sleep(Duration::from_millis(700)).await;
-            fs::read_to_string(&pids).map(|text| text.lines().count())
-        }
-    );
-    assert_eq!(live?, 1, "a second raster child was spawned beyond concurrentOperations=1");
-    assert_eq!((first?.0, second?.0), (503, 503));
-    assert!(started.elapsed() >= Duration::from_secs(2), "the second child waited for the first");
+    let create = create_body("fresh", false)?;
+    let (created, uploaded) =
+        tokio::join!(client.call("POST", "/documents/v1/rooms", "alice", &create), async {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                loop {
+                    match fs::metadata(&pids) {
+                        Ok(marker) if marker.len() > 0 => return Ok(()),
+                        Ok(_) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                        Err(error) => return Err(error),
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await??;
+            upload(&client, &asset, "image/png", &bytes).await
+        });
+    assert_eq!((created?.0, uploaded?.0), (503, 503));
+    assert!(!worker.with_extension("overlap").exists(), "the worker children overlapped");
     let recorded = fs::read_to_string(&pids)?;
-    assert_eq!(recorded.lines().count(), 2);
-    for pid in recorded.lines() {
+    let children: Vec<_> = recorded.lines().filter_map(|line| line.split_once(' ')).collect();
+    assert_eq!(
+        children.iter().map(|(mode, _)| *mode).collect::<Vec<_>>(),
+        ["document-worker-v1", "raster-worker-v1",]
+    );
+    for (_, pid) in children {
         let probe = std::process::Command::new("/bin/kill").args(["-0", pid]).output()?;
         assert!(!probe.status.success(), "worker {pid} still exists");
     }
     let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
-    assert_eq!(workers["raster"], json!({"admitted":0,"refused":0,"timedOut":2,"failed":0}));
+    let timeout = json!({"admitted":0,"refused":0,"timedOut":1,"failed":0});
+    assert_eq!(workers["create"], timeout);
+    assert_eq!(workers["raster"], timeout);
     Ok(())
 }
 

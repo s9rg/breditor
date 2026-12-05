@@ -222,6 +222,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   inlineFormatState(kind:string):RichInlineFormatStateRead;
   clipboard(): {format:"breditor/rich-clipboard-transfer";formatVersion:1;kind:"text"|"flow"|"grid";structuredJson:string;plainText:string} | null;
   checkpointJson(): string;
+  /** Capture the current exact checkpoint before asynchronous encoding. */
+  checkpointJsonAsync?(signal?:AbortSignal):Promise<string>;
   dispose(): void;
 }
 /** Named explicit facade; no old command or checkpoint getter is reinterpreted. */
@@ -249,10 +251,14 @@ export interface RichCoreProfile {
   restoreEditor(checkpointJson: string): RichCoreEditor;
   supportsTypingHistory?():boolean;
   restoreTypingEditor?(checkpointJson:string):RichCoreEditor;
+  /** Replay retained typing history with optional cancellation before owner transfer. */
+  restoreTypingEditorAsync?(checkpointJson:string,signal?:AbortSignal):Promise<RichCoreEditor>;
   supportsDocumentSelection?():boolean;
   createDocumentEditor?(documentJson:string,historyCapacity?:string):RichDocumentCoreEditor;
   restoreDocumentEditor?(checkpointJson:string):RichDocumentCoreEditor;
   restoreDocumentTypingEditor?(checkpointJson:string):RichDocumentCoreEditor;
+  /** Replay the document-selection typing family with optional cancellation. */
+  restoreDocumentTypingEditorAsync?(checkpointJson:string,signal?:AbortSignal):Promise<RichDocumentCoreEditor>;
   /** Explicit old-family replay followed by new-family observation/save routing; not an AST import. */
   restoreOriginalAsDocumentEditor?(checkpointJson:string,history?:RichHistoryPolicy):RichDocumentCoreEditor;
   dispose(): void;

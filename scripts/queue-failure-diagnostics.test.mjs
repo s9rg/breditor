@@ -97,8 +97,8 @@ test("real nested layout rejection traces preserve results, scalar reads and cle
         if (fault === "wrapper") methods.text = () => "unexpected";
         const names = new Map(Object.entries(methods).map(([name, fn]) => [fn, name]));
         const calls = [], logs = [];
-        const run = new Function("invokeGenerated", "headingLevelIsAbsent", "formatPropertyProbeIsAbsent", "listMetadataIsAbsent", "isIndex", "console", code + "; return readNestedListLayout;")(
-          (fn, receiver, ...args) => {calls.push([names.get(fn), ...args]); return Reflect.apply(fn, receiver, args);},
+        const run = new Function("EXPERIMENTAL_BLOCK_PROFILES", "invokeGenerated", "headingLevelIsAbsent", "formatPropertyProbeIsAbsent", "listMetadataIsAbsent", "isIndex", "console", code + "; return readNestedListLayout;")(
+          true, (fn, receiver, ...args) => {calls.push([names.get(fn), ...args]); return Reflect.apply(fn, receiver, args);},
           () => true, () => true, () => true, value => Number.isInteger(value) && value >= 0,
           {error(...args) {if (hostile) throw Error("logger"); logs.push(args);}});
         const result = run({}, methods, 1, fault === "coverage" ? 6 : 5);

@@ -40,7 +40,7 @@ mod state;
 #[cfg(all(test, unix))]
 mod tests;
 #[cfg(all(test, unix))]
-pub(in crate::server) use tests::network::Network as TestNetwork;
+pub(in crate::server) use tests::network::{Network as TestNetwork, Socket as TestSocket};
 mod transaction;
 pub use authority::RoomDeploymentAuthority;
 pub(super) use handover_epoch::{

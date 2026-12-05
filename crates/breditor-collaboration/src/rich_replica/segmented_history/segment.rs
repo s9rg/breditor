@@ -12,7 +12,7 @@ use std::sync::Arc;
 pub(super) const FORMAT: &str = "breditor/shared-history-segment";
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Segment<Entries = Vec<Entry>> {
+pub(super) struct Segment<Entries = Vec<Arc<Entry>>> {
     pub format: String,
     pub format_version: u32,
     pub generation: String,

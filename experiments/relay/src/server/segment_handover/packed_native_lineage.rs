@@ -405,6 +405,18 @@ impl PackedNativeLineage {
         Ok(Self { source, newest })
     }
 
+    pub(super) fn copy_exact(
+        &self,
+        source: &GenerationDirectory,
+        destination: &GenerationDirectory,
+    ) -> Result<()> {
+        self.check(source)?;
+        let mut output = destination.create_file(FILE, &[])?;
+        copy_input(&self.source.input, &mut output)?;
+        output.sync_all()?;
+        self.check(source)
+    }
+
     pub(super) fn check(&self, directory: &GenerationDirectory) -> Result<()> {
         self.source.check(directory)
     }

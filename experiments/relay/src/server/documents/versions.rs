@@ -6,17 +6,18 @@
 //! learns nothing about which versions exist. Only request-syntax checks that read no room state
 //! (query bounds, ID length, body shape) run earlier. Restore never rewrites history: the service writer authors one
 //! ordinary native group (a guarded restore plan: fresh-identity paste of the version's content plus
-//! deletion of the observed current root blocks) and the room admits it through `Room::admit`, the
-//! same path as a browser submission. Connected clients converge through the ordinary catch-up
+//! deletion of the observed current root blocks) and the room checks publication assets through
+//! the ordinary browser admission path. Connected clients converge through the ordinary catch-up
 //! notification. Every authenticated restore attempt is recorded in the append-only audit log.
 use super::{
-    DocumentServer, Entry, Response, StatusCode, audit::Record, code, failure, injection, query,
-    reply, valid_name,
+    DocumentServer, Entry, HttpRasterStore, Response, StatusCode, audit::Record, code, failure,
+    injection, query, reply, valid_name,
 };
 use crate::{DocumentVersionCatalogEntry, DocumentVersionsCursor, Error, Result, credentials};
 use axum::{
     extract::{Path, Request, State},
     http::{HeaderMap, Uri},
+    response::IntoResponse,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -59,7 +60,7 @@ pub(super) async fn list(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let limit = match query(&uri, "limit").map(|l| l.parse::<usize>()) {
         None => MAX_LIMIT,
         Some(Ok(limit)) if (1..=MAX_LIMIT).contains(&limit) => limit,
@@ -73,7 +74,7 @@ pub(super) async fn list(
     let entry = room!(server, name);
     let page = ran!(
         server
-            .run(&entry.host, move |room| {
+            .run(&entry.host, &permit, move |room| {
                 if !room.document_versions_enabled(&principal)? {
                     return Ok(None);
                 }
@@ -107,11 +108,11 @@ pub(super) async fn get(
     Path((name, id)): Path<(String, String)>,
     headers: HeaderMap,
 ) -> Response {
-    let (principal, _permit) = admitted!(server, headers);
+    let (principal, permit) = admitted!(server, headers);
     let entry = room!(server, name);
     let found = ran!(
         server
-            .run(&entry.host, move |room| {
+            .run(&entry.host, &permit, move |room| {
                 if !room.document_versions_enabled(&principal)? {
                     return Ok(None);
                 }
@@ -147,6 +148,7 @@ enum Step {
     Denied,
     NotFound,
     Stale(String),
+    AssetsRequired(Vec<String>, String),
     Restored(crate::DurableReceipt, String),
     Unchanged(String),
     Failed(Error),
@@ -165,6 +167,9 @@ impl Step {
             Self::Stale(current) => {
                 record.result_revision(current).outcome("stale", Some("stale_revision"))
             }
+            Self::AssetsRequired(_, revision) => {
+                record.result_revision(revision).outcome("failed", Some("asset_bytes_required"))
+            }
             Self::Unchanged(revision) => {
                 record.result_revision(revision).outcome("unchanged", None)
             }
@@ -178,6 +183,7 @@ impl Step {
 }
 fn restore_step(
     room: &mut crate::Room,
+    assets: Option<&HttpRasterStore>,
     principal: &str,
     service: &std::sync::Mutex<injection::ServiceWriter>,
     id: &str,
@@ -219,12 +225,17 @@ fn restore_step(
     // A fresh identity namespace, consumed even if this restore fails.
     let prefix = format!("restore-{}", &credentials::issue()?[..32]);
     let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-    Ok(match writer.restore(room, base, &packet, &prefix) {
+    Ok(match writer.restore(room, assets, base, &packet, &prefix) {
         Ok(injection::Outcome::Durable(receipt)) => {
             Step::Restored(receipt, room.document_revision()?)
         }
         Ok(injection::Outcome::Unchanged) => Step::Unchanged(current),
-        Err(injection::Failure::Stale) => Step::Stale(room.document_revision()?),
+        Err(injection::Failure::Refused(injection::Refusal::Stale)) => {
+            Step::Stale(room.document_revision()?)
+        }
+        Err(injection::Failure::Refused(injection::Refusal::AssetsRequired(assets))) => {
+            Step::AssetsRequired(assets, room.document_revision()?)
+        }
         Err(injection::Failure::Relay(error)) => Step::Failed(error),
     })
 }
@@ -338,12 +349,27 @@ pub(super) async fn restore(
             Ok(Err(_)) => return failure(&Error::NeedsRecovery),
             Err(_) => return code(StatusCode::SERVICE_UNAVAILABLE, "deadline_exceeded"),
         };
+    restore_response(&server, &name, &id, &base, step, recorded)
+}
+
+fn restore_response(
+    server: &DocumentServer,
+    name: &str,
+    id: &str,
+    base: &str,
+    step: Step,
+    recorded: bool,
+) -> Response {
     let response = match step {
         Step::Denied => failure(&Error::Permission),
         Step::NotFound => code(StatusCode::NOT_FOUND, "not_found"),
         Step::Stale(current) => reply(
             StatusCode::CONFLICT,
             &json!({"kind":"error","code":"stale_revision","revision":current}),
+        ),
+        Step::AssetsRequired(assets, revision) => reply(
+            StatusCode::CONFLICT,
+            &json!({"kind":"error","code":"asset_bytes_required","revision":revision,"assets":assets}),
         ),
         Step::Unchanged(revision) => {
             reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision}))
@@ -353,7 +379,6 @@ pub(super) async fn restore(
         // Already durable, with its `started` record. A failed terminal record does not turn a
         // durable edit into an error; the room revision is the truth.
         Step::Restored(receipt, revision) => {
-            server.inner.quotas.refresh_log(&name);
             return reply(
                 StatusCode::OK,
                 &json!({"kind":"restored","room":name,"version":id,
@@ -377,11 +402,12 @@ async fn run_restore(
     id: String,
     base: String,
     record: Record,
-    _permit: tokio::sync::OwnedSemaphorePermit,
+    _permit: std::sync::Arc<tokio::sync::OwnedSemaphorePermit>,
 ) -> (Step, bool) {
     use std::sync::atomic::Ordering::SeqCst;
     let audit = server.clone();
     let terminal = record.clone();
+    let assets = HttpRasterStore::of(&entry.host);
     // How far the closure got. Only a transaction error after `started` was durably written can
     // follow a mutation (and so is `uncertain`); one after the terminal record must not append a
     // second.
@@ -401,8 +427,12 @@ async fn run_restore(
                 reached.fetch_or(STARTED, SeqCst);
                 Ok(())
             };
-            let step = restore_step(room, &principal, &service, &id, &base, &started)
-                .unwrap_or_else(Step::Failed);
+            let step =
+                restore_step(room, assets.as_ref(), &principal, &service, &id, &base, &started)
+                    .unwrap_or_else(Step::Failed);
+            if reached.load(SeqCst) & STARTED != 0 {
+                audit.inner.quotas.refresh_log(&record.room);
+            }
             #[cfg(test)]
             faults::inject(&room_name, faults::Fault::BeforeTerminal)?;
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();

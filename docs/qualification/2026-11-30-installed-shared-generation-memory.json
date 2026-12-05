@@ -1,0 +1,299 @@
+{
+  "format": "breditor/installed-generation-memory-summary",
+  "formatVersion": 1,
+  "sourceCommit": "d53b213fa7d35e26785db39c6f793c2a7d7accba",
+  "browserVersion": "158.0.8127.37",
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "platform": "darwin",
+    "arch": "arm64",
+    "osRelease": "25.6.0"
+  },
+  "installedReceiptSha256": "53e038afaa17e97ca9bae3bd100beda6bc27f6dc5d057686bfcb23d8dda04d07",
+  "sharedWasmSha256": "1c1f734f81afdb523c76573ce6b24861eeef48e16f34b9164e5e724be15fd6ae",
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1199d14fe5b3d5b2e0318642a9bbf9f5b84773e97265597f72e190be43869ae0"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "82d8b1693a7649afc048a272dd7f83bbe1f4e41d45686c9864fac1e0b6d9ff9c"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "sha256": "05151b6d5fd87ec4c3c577e717e2dfeff71287c2f29618f48489f9538159741f"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "ebbac8802fc1b696991be8e52221a600bc0f67c013555bc6951dab68f30cd893"
+    }
+  ],
+  "fullReportSha256": "e7b923fabf630caec2bd49846f6d672d113a957adadfe772d7e677c2101e5bf3",
+  "workload": {
+    "passed": true,
+    "rounds": 160,
+    "exactReopens": 10,
+    "waveTimes": [
+      17499,
+      68791,
+      125132,
+      188359
+    ],
+    "offlineEditPreserved": true,
+    "sealsPerWriter": 5
+  },
+  "elapsedMs": 465737,
+  "peakSampledRendererRssBytes": 701857792,
+  "finalCheckpoints": [
+    {
+      "used": 26689329,
+      "limit": 67108864
+    },
+    {
+      "used": 26664983,
+      "limit": 67108864
+    }
+  ],
+  "samples": [
+    {
+      "stage": "start",
+      "wave": 0,
+      "rounds": 0,
+      "elapsedMs": 415,
+      "rendererRssBytes": 388808704,
+      "browserRssBytes": 195575808,
+      "wasmLinearBytes": 3473408,
+      "jsHeapUsedBytes": 3833796,
+      "checkpointBytes": [
+        74129,
+        130685
+      ]
+    },
+    {
+      "stage": "active",
+      "wave": 1,
+      "rounds": 40,
+      "elapsedMs": 17968,
+      "rendererRssBytes": 529907712,
+      "browserRssBytes": 196296704,
+      "wasmLinearBytes": 38469632,
+      "jsHeapUsedBytes": 21198564,
+      "checkpointBytes": [
+        5803353,
+        5619426
+      ]
+    },
+    {
+      "stage": "sealed",
+      "wave": 1,
+      "rounds": 40,
+      "elapsedMs": 18551,
+      "rendererRssBytes": 514719744,
+      "browserRssBytes": 197197824,
+      "wasmLinearBytes": 49545216,
+      "jsHeapUsedBytes": 4082352,
+      "checkpointBytes": [
+        5804766,
+        5619807
+      ]
+    },
+    {
+      "stage": "reopened",
+      "wave": 1,
+      "rounds": 40,
+      "elapsedMs": 20375,
+      "rendererRssBytes": 527745024,
+      "browserRssBytes": 197378048,
+      "wasmLinearBytes": 49545216,
+      "jsHeapUsedBytes": 4258972,
+      "checkpointBytes": [
+        5804766,
+        5619807
+      ]
+    },
+    {
+      "stage": "active",
+      "wave": 2,
+      "rounds": 80,
+      "elapsedMs": 90617,
+      "rendererRssBytes": 609632256,
+      "browserRssBytes": 203898880,
+      "wasmLinearBytes": 85000192,
+      "jsHeapUsedBytes": 29459412,
+      "checkpointBytes": [
+        12017464,
+        11995802
+      ]
+    },
+    {
+      "stage": "sealed",
+      "wave": 2,
+      "rounds": 80,
+      "elapsedMs": 91904,
+      "rendererRssBytes": 596361216,
+      "browserRssBytes": 204816384,
+      "wasmLinearBytes": 85000192,
+      "jsHeapUsedBytes": 4286352,
+      "checkpointBytes": [
+        12018878,
+        11997216
+      ]
+    },
+    {
+      "stage": "reopened",
+      "wave": 2,
+      "rounds": 80,
+      "elapsedMs": 95797,
+      "rendererRssBytes": 620871680,
+      "browserRssBytes": 204816384,
+      "wasmLinearBytes": 120455168,
+      "jsHeapUsedBytes": 4332732,
+      "checkpointBytes": [
+        12018878,
+        11997216
+      ]
+    },
+    {
+      "stage": "active",
+      "wave": 3,
+      "rounds": 120,
+      "elapsedMs": 223891,
+      "rendererRssBytes": 701857792,
+      "browserRssBytes": 208076800,
+      "wasmLinearBytes": 157876224,
+      "jsHeapUsedBytes": 31780724,
+      "checkpointBytes": [
+        18955960,
+        18778718
+      ]
+    },
+    {
+      "stage": "sealed",
+      "wave": 3,
+      "rounds": 120,
+      "elapsedMs": 225954,
+      "rendererRssBytes": 674512896,
+      "browserRssBytes": 209141760,
+      "wasmLinearBytes": 157876224,
+      "jsHeapUsedBytes": 4343392,
+      "checkpointBytes": [
+        18957374,
+        18780132
+      ]
+    },
+    {
+      "stage": "reopened",
+      "wave": 3,
+      "rounds": 120,
+      "elapsedMs": 232382,
+      "rendererRssBytes": 694779904,
+      "browserRssBytes": 209223680,
+      "wasmLinearBytes": 195297280,
+      "jsHeapUsedBytes": 4358088,
+      "checkpointBytes": [
+        18957374,
+        18780132
+      ]
+    },
+    {
+      "stage": "active",
+      "wave": 4,
+      "rounds": 160,
+      "elapsedMs": 425435,
+      "rendererRssBytes": 641449984,
+      "browserRssBytes": 184090624,
+      "wasmLinearBytes": 195297280,
+      "jsHeapUsedBytes": 33851888,
+      "checkpointBytes": [
+        26308242,
+        26279790
+      ]
+    },
+    {
+      "stage": "sealed",
+      "wave": 4,
+      "rounds": 160,
+      "elapsedMs": 428238,
+      "rendererRssBytes": 612188160,
+      "browserRssBytes": 185729024,
+      "wasmLinearBytes": 195297280,
+      "jsHeapUsedBytes": 4147280,
+      "checkpointBytes": [
+        26309656,
+        26281204
+      ]
+    },
+    {
+      "stage": "reopened",
+      "wave": 4,
+      "rounds": 160,
+      "elapsedMs": 436777,
+      "rendererRssBytes": 658079744,
+      "browserRssBytes": 185876480,
+      "wasmLinearBytes": 228655104,
+      "jsHeapUsedBytes": 4241452,
+      "checkpointBytes": [
+        26309656,
+        26281204
+      ]
+    },
+    {
+      "stage": "before-offline-reopen",
+      "wave": 0,
+      "rounds": 160,
+      "elapsedMs": 448699,
+      "rendererRssBytes": 661127168,
+      "browserRssBytes": 186679296,
+      "wasmLinearBytes": 228655104,
+      "jsHeapUsedBytes": 4252472,
+      "checkpointBytes": [
+        26497080,
+        26478128
+      ]
+    },
+    {
+      "stage": "closed",
+      "wave": 0,
+      "rounds": 160,
+      "elapsedMs": 449904,
+      "rendererRssBytes": 555286528,
+      "browserRssBytes": 186679296,
+      "wasmLinearBytes": 228655104,
+      "jsHeapUsedBytes": 4256672,
+      "checkpointBytes": []
+    },
+    {
+      "stage": "offline-recovered",
+      "wave": 0,
+      "rounds": 160,
+      "elapsedMs": 464930,
+      "rendererRssBytes": 666304512,
+      "browserRssBytes": 187187200,
+      "wasmLinearBytes": 228655104,
+      "jsHeapUsedBytes": 4860924,
+      "checkpointBytes": [
+        26689329,
+        26664983
+      ]
+    },
+    {
+      "stage": "final-closed",
+      "wave": 0,
+      "rounds": 160,
+      "elapsedMs": 465737,
+      "rendererRssBytes": 558923776,
+      "browserRssBytes": 187187200,
+      "wasmLinearBytes": 228655104,
+      "jsHeapUsedBytes": 4279708,
+      "checkpointBytes": []
+    }
+  ],
+  "scope": "Two installed shared SDK writers exchange native frames in one Chrome page and persist to IndexedDB. CPU and memory were measured on one host. Renderer RSS sums the Chrome renderer processes and can count shared pages in more than one process."
+}

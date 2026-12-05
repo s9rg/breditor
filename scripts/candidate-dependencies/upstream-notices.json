@@ -36,15 +36,6 @@
       "sha256": "732d8393fd664a8126a46f0b7a4c23c577fdfc9658e9ad1620d5354050fb9f51"
     },
     {
-      "key": "serde_columnar@0.3.14",
-      "license": "MIT OR Apache-2.0",
-      "revision": "06663cfc569c6c770b28688f015f8a87fc04e156",
-      "pathInVcs": "columnar",
-      "url": "https://raw.githubusercontent.com/loro-dev/columnar/06663cfc569c6c770b28688f015f8a87fc04e156/LICENSE",
-      "text": "MIT License\r\n\r\nCopyright (c) 2022 Leonzhao\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\nof this software and associated documentation files (the \"Software\"), to deal\r\nin the Software without restriction, including without limitation the rights\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\ncopies of the Software, and to permit persons to whom the Software is\r\nfurnished to do so, subject to the following conditions:\r\n\r\nThe above copyright notice and this permission notice shall be included in all\r\ncopies or substantial portions of the Software.\r\n\r\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\nSOFTWARE.\r\n",
-      "sha256": "a9af0e3a3ded007f9914a1125b736ec526d469105c6577e367e2a9ca4de39d6b"
-    },
-    {
       "key": "serde_columnar_derive@0.3.7",
       "license": "MIT OR Apache-2.0",
       "revision": "82588626dfa4332971c1e98f2839eb6d1c3dae1d",

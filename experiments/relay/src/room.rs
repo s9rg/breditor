@@ -7,9 +7,12 @@ use crate::{
     protocol::Receipt,
 };
 use breditor_collab_feasibility::rich_replica::{
-    RichReplica, SharedRichProfile, WriterGroupPreparation,
+    PreparedWriterGroup, RichReplica, SharedRichProfile, WriterGroupPreparation,
 };
 use std::{collections::BTreeMap, path::Path};
+pub(crate) type CheckPacketAssets<'a> =
+    &'a dyn Fn(Vec<breditor_collab_feasibility::rich_replica::VersionAssetReference>) -> Result<()>;
+
 mod asset_references;
 mod atomic_transport_v2;
 mod backup;
@@ -941,6 +944,16 @@ impl Room {
     /// Rejects revoked/stale/foreign authority, malformed/forked/invalid groups, bounded history,
     /// uncertain storage or I/O failure. No acknowledgement is issued on an uncertain append.
     pub fn admit(&mut self, principal: &str, lease: &Lease, frame: &str) -> Result<Admission> {
+        self.admit_checked(principal, lease, frame, |_| Ok(()))
+    }
+
+    pub(crate) fn admit_checked<E: From<Error>>(
+        &mut self,
+        principal: &str,
+        lease: &Lease,
+        frame: &str,
+        check: impl FnOnce(&PreparedWriterGroup) -> std::result::Result<(), E>,
+    ) -> std::result::Result<Admission, E> {
         self.validate_lease(principal, lease)?;
         match self.prepare_writer_group(&lease.writer, frame)? {
             WriterGroupPreparation::Pending { writer, missing } => {
@@ -954,17 +967,18 @@ impl Room {
                     .ok_or(Error::Contract("duplicate has no durable receipt"))?
                     .clone();
                 if ack.receipt != receipt {
-                    return Err(Error::Contract("duplicate durable receipt differs"));
+                    return Err(Error::Contract("duplicate durable receipt differs").into());
                 }
                 ack.duplicate = true;
                 Ok(Admission::Durable(ack))
             }
             WriterGroupPreparation::Prepared(prepared) => {
+                check(&prepared)?;
                 // Prove that exact recovery remains inside the native journal budget before I/O.
                 self.check_prepared_document_history(&prepared)?;
                 // Every reader joins through one full-state catch-up frame. Refuse a group whose
                 // committed state could no longer be exported, or no client could ever join again.
-                prepared.update_frame()?;
+                prepared.update_frame().map_err(Error::from)?;
                 let receipt = Receipt::from(prepared.receipt().clone());
                 let sequence = self.log.append(Event::Commit {
                     principal: principal.into(),
@@ -974,7 +988,7 @@ impl Room {
                 })?;
                 if let Err(error) = self.replica.commit_writer_group(*prepared) {
                     self.log.invalidate();
-                    return Err(error.into());
+                    return Err(Error::from(error).into());
                 }
                 Ok(Admission::Durable(self.remember(sequence, receipt)))
             }

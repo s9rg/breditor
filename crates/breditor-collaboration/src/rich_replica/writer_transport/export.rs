@@ -1,11 +1,15 @@
 //! Bounded read-only export of complete authored windows, excluding remote authors and local UI.
 use super::{
-    super::{RichReplica, SharedObservation, session::writer_id},
+    super::{
+        RichReplica, SharedObservation, retained_asset_references::read_causal_asset_span,
+        session::writer_id,
+    },
     frame,
     version::Version,
 };
 use crate::Error;
 use serde::Serialize;
+use std::collections::BTreeSet;
 /// Applied single-writer head and canonical operation lineage; not an authorization credential.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,6 +103,43 @@ impl RichReplica {
         after: &str,
     ) -> Result<String, Error> {
         self.writer_groups_version(observation, after, Version::Atomic)
+    }
+    /// Read the distinct image asset IDs written in one complete local action.
+    ///
+    /// A client uses this scope to validate an upload request before sending local bytes.
+    /// # Errors
+    /// Stale observations, invalid action boundaries or unsupported causal metadata reject.
+    pub fn authored_group_asset_ids_guarded(
+        &self,
+        observation: &SharedObservation,
+        from: &str,
+        through: &str,
+    ) -> Result<Vec<String>, Error> {
+        self.check(observation)?;
+        let from = frame::counter(from)?;
+        let through = frame::counter(through)?;
+        let index = self
+            .writer_windows
+            .binary_search_by_key(&from, |window| window.from)
+            .map_err(|_| Error::Contract("shared writer group boundary"))?;
+        let window = &self.writer_windows[index];
+        if window.kind != frame::GroupKind::Action || window.through != through {
+            return Err(Error::Contract("shared writer group boundary"));
+        }
+        let mut references = BTreeSet::new();
+        read_causal_asset_span(
+            &self.doc,
+            writer_id(self.writer())?,
+            from,
+            through,
+            &mut references,
+        )?;
+        Ok(references
+            .into_iter()
+            .map(|reference| reference.asset().as_str().to_owned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect())
     }
     fn writer_groups_version(
         &self,

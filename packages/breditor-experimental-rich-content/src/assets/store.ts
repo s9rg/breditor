@@ -1,6 +1,6 @@
 import {openDatabase, readAsset, transact, updateAsset} from "./database.js";
 import {ingestFile} from "./ingest_file.js";
-import {uploadAsset} from "./upload_queue.js";
+import {uploadAsset, uploadAssetBytes} from "./upload_queue.js";
 import {assetInfo, type AssetInfo, type AssetLimits, type AssetRecord, type AssetUploader} from "./types.js";
 import {checkedAssetLimits} from "./limits.js";
 import {exportAssetBackup,encodeAssetArchiveSnapshot,validateRetainedAssetArchive} from "./archive/export_backup.js";
@@ -34,6 +34,7 @@ export class RichAssetStore {
   #urls = new Map<string, string>();
   #active = new Map<string, AbortController>();
   #draining: Promise<void> | undefined;
+  #serialUploads = Promise.resolve();
   #closed = false;
   readonly #factory:IDBFactory;
   #tasks = 0;
@@ -222,25 +223,71 @@ export class RichAssetStore {
     });
   }
 
+  #withUploadLock<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.#write(() => {
+      const checked = () => {
+        this.#writable();
+        signal?.throwIfAborted();
+        return work();
+      };
+      if (this.#custodyLocks) {
+        return this.#custodyLocks.request(`breditor/assets/${this.#name}`, signal ? {signal} : {}, checked);
+      }
+      const selected = this.#serialUploads.then(checked);
+      this.#serialUploads = selected.then(() => {}, () => {});
+      return selected;
+    });
+  }
+
+  async #runAssetUpload<T>(
+    asset: string,
+    work: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, {once: true});
+    if (signal?.aborted) abort();
+    this.#active.set(asset, controller);
+    try { return await work(controller.signal); }
+    finally {
+      signal?.removeEventListener("abort", abort);
+      this.#active.delete(asset);
+    }
+  }
+
+  /** Upload one required local raster. A prior receipt stays intact during an exact re-upload. */
+  async uploadForPublication(asset: string, uploader: AssetUploader, signal: AbortSignal): Promise<boolean> {
+    return this.#withUploadLock(() => this.#runAssetUpload(asset, async active => {
+      const record = await readAsset(this.#db, asset);
+      active.throwIfAborted();
+      if (record?.status === "uploaded") {
+        await uploadAssetBytes(uploader, record, active);
+        return true;
+      }
+      if (record?.status !== "pending") return false;
+      const updated = await uploadAsset(this.#db, asset, uploader, active);
+      active.throwIfAborted();
+      if (updated) this.#notify(updated);
+      return updated?.status === "uploaded";
+    }, signal), signal);
+  }
+
   /** Explicit opt-in network work. No provider means no upload or timer. */
   flush(uploader: AssetUploader): Promise<void> {
     this.#writable();
     if (this.#draining) return this.#draining;
-    const drain = async (): Promise<void> => {
-      if (this.#closed) return;
+    const work = this.#withUploadLock(async () => {
       const records = await this.list();
       for (const record of records) {
         if (this.#closed) return;
         if (record.status !== "pending") continue;
-        const controller = new AbortController(); this.#active.set(record.asset, controller);
-        try {
-          const updated = await uploadAsset(this.#db, record.asset, uploader, controller.signal);
+        await this.#runAssetUpload(record.asset, async signal => {
+          const updated = await uploadAsset(this.#db, record.asset, uploader, signal);
           if (updated) this.#notify(updated);
-        } finally { this.#active.delete(record.asset); }
+        });
       }
-    };
-    // Web Locks coordinate live tabs. Receipts still require host idempotence after crashes.
-    const work = (async()=>{if(this.#custodyReleasing)await this.#custodyReleasing;return withAssetMutationLock(this.#custodyLocks,this.#name,async()=>{this.#writable();return this.#custodyLocks ? this.#custodyLocks.request(`breditor/assets/${this.#name}`, drain) : drain();});})();
+    });
     this.#draining = work.finally(() => { this.#draining = undefined; });
     return this.#draining;
   }

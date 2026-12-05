@@ -18,6 +18,46 @@ test('512 graph reconstructions retain a fixed byte representation without a gro
  }
 });
 test('a multi-chunk payload keeps its exact bytes and MIME',async()=>{const input=Buffer.alloc(3*1024*1024+19);for(let i=0;i<input.length;i++)input[i]=(i*17+3)%251;const file=new Blob([input],{type:'application/x-breditor-payload-test'}),owned=await ownedLineagePayload(file,sha(input),()=>{},()=>Error('integrity'));assert.equal(owned.type,file.type);assert.equal(owned.size,file.size);assert.deepEqual(Buffer.from(await owned.arrayBuffer()),input);});
+test('a bounded lineage payload copies its complete bytes without a full-range slice',()=>{
+ const module=new URL('../packages/breditor-collaboration/dist/independent_operation/payload_blob.js',import.meta.url).href;
+ const code=`
+  import assert from 'node:assert/strict';
+  import {createHash} from 'node:crypto';
+  const bytes=Buffer.alloc(408,19),type='application/x-breditor-payload-test';
+  const originalSlice=Blob.prototype.slice,originalRead=Blob.prototype.arrayBuffer;
+  const input=new Blob([new Uint8Array(31),bytes,new Uint8Array(7)]).slice(31,31+bytes.length,type);
+  let readShort=false,shortReads=0;
+  Blob.prototype.slice=function(start,end,...args){
+   if(this.size===bytes.length&&start===0&&end===this.size)return new Blob();
+   return originalSlice.call(this,start,end,...args);
+  };
+  Blob.prototype.arrayBuffer=async function(){
+   if(readShort&&this.type===type){shortReads++;return new ArrayBuffer(0);}
+   return originalRead.call(this);
+  };
+  try{
+   const {ownedLineagePayload}=await import(${JSON.stringify(module)});
+   const sha256=createHash('sha256').update(bytes).digest('hex');
+   const copied=await ownedLineagePayload(input,sha256,()=>{},()=>Error('payload copy refused'));
+   assert.notEqual(copied,input);
+   assert.equal(copied.type,type);
+   assert.deepEqual(Buffer.from(await copied.arrayBuffer()),bytes);
+   assert.deepEqual(Buffer.from(await input.arrayBuffer()),bytes);
+   readShort=true;
+   const refusal=Error('short direct read refused');
+   await assert.rejects(ownedLineagePayload(input,sha256,()=>{},()=>refusal),error=>{
+    assert.equal(error,refusal);
+    assert.deepEqual(error.payloadReadFailure,{
+     kind:'lineage-payload-read-length',fileBytes:bytes.length,offset:0,expectedBytes:bytes.length,
+     observedBeforeAuthorityBytes:0,actualBytes:0,
+    });
+    return true;
+   });
+   assert.equal(shortReads,1);
+  }finally{Blob.prototype.slice=originalSlice;Blob.prototype.arrayBuffer=originalRead;}
+ `;
+ execFileSync(process.execPath,['--input-type=module','-e',code],{timeout:20000,maxBuffer:1024*1024});
+});
 test('a changed digest refuses the copied payload without changing the input',async()=>{const input=new Blob(['original immutable input']),before=Buffer.from(await input.arrayBuffer());await assert.rejects(ownedLineagePayload(input,'0'.repeat(64),()=>{},()=>Error('test-integrity')),/test-integrity/);assert.deepEqual(Buffer.from(await input.arrayBuffer()),before);});
 test('closure while an asynchronous copy is pending refuses before returning a payload',async()=>{const data=Buffer.alloc(2*1024*1024+7,31),input=new Blob([data]);let current=true;const result=ownedLineagePayload(input,sha(data),()=>{if(!current)throw Error('test-closed');},()=>Error('integrity'));current=false;await assert.rejects(result,/test-closed/);assert.equal(sha(Buffer.from(await input.arrayBuffer())),sha(data));});
 function isolatedCopy(mode){

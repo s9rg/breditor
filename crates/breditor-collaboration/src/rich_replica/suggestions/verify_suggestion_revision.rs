@@ -7,7 +7,10 @@ use super::{
 };
 use crate::{
     Error,
-    rich_replica::{RichReplica, WriterDependency},
+    rich_replica::{
+        RichReplica, VersionAssetReference, WriterDependency, packet_asset_references,
+        retained_asset_references::collect_causal_asset_references,
+    },
 };
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -101,13 +104,41 @@ impl RichReplica {
         previous: &str,
         input: &str,
     ) -> Result<DocumentSuggestionRevisionSource, Error> {
-        Ok(match evaluate_revision(self, previous, input)? {
+        Ok(self.document_suggestion_revision_proof(previous, input, false)?.0)
+    }
+
+    /// Prove the revision and collect both proposals' retained bindings from the same evaluation.
+    /// Pending revisions have no complete asset proof.
+    /// # Errors
+    /// The same lineage and source validation, plus bounded causal asset admission.
+    pub fn verify_document_suggestion_revision_with_assets(
+        &self,
+        previous: &str,
+        input: &str,
+    ) -> Result<(DocumentSuggestionRevisionSource, Vec<VersionAssetReference>), Error> {
+        self.document_suggestion_revision_proof(previous, input, true)
+    }
+
+    fn document_suggestion_revision_proof(
+        &self,
+        previous: &str,
+        input: &str,
+        assets: bool,
+    ) -> Result<(DocumentSuggestionRevisionSource, Vec<VersionAssetReference>), Error> {
+        match evaluate_revision(self, previous, input)? {
             RevisionEvaluation::Pending { missing, .. } => {
-                DocumentSuggestionRevisionSource::Pending { missing }
+                Ok((DocumentSuggestionRevisionSource::Pending { missing }, Vec::new()))
             }
-            RevisionEvaluation::Verified { revision, clocks, .. } => {
-                DocumentSuggestionRevisionSource::Verified { revision, clocks }
+            RevisionEvaluation::Verified { revision, clocks, parent, child } => {
+                let references = if assets {
+                    let parent = collect_causal_asset_references(&parent.doc, &parent.document)?;
+                    let child = collect_causal_asset_references(&child.doc, &child.document)?;
+                    packet_asset_references::collect(parent.into_iter().chain(child))?
+                } else {
+                    Vec::new()
+                };
+                Ok((DocumentSuggestionRevisionSource::Verified { revision, clocks }, references))
             }
-        })
+        }
     }
 }

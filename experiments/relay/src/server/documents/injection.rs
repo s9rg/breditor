@@ -4,6 +4,7 @@
 //! becomes one native history group and one durable `Commit` record. Connected clients receive it
 //! through the ordinary catchup notification as a remote change. Version restore uses the same
 //! writer and admission path with a native guarded restore plan instead of a command batch.
+use super::super::continued_assets::HttpRasterStore;
 use crate::{Admission, DurableReceipt, Error, Lease, Result, Room};
 use breditor_collab_feasibility::rich_replica::{Command, RichReplica};
 use serde::{Deserialize, Serialize};
@@ -41,8 +42,12 @@ pub(super) enum Outcome {
     Unchanged,
     Durable(DurableReceipt),
 }
-pub(super) enum Failure {
+pub(super) enum Refusal {
     Stale,
+    AssetsRequired(Vec<String>),
+}
+pub(super) enum Failure {
+    Refused(Refusal),
     Relay(Error),
 }
 impl From<Error> for Failure {
@@ -187,11 +192,12 @@ impl ServiceWriter {
     pub(super) fn inject(
         &mut self,
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         base: &str,
         commands: Vec<Command>,
     ) -> std::result::Result<Outcome, Failure> {
         // Native stale-coordinate refusal: `apply_at` repeats the revision check on the replica.
-        self.write(room, base, |replica| Ok(replica.apply_at(base, commands)?))
+        self.write(room, assets, base, |replica| Ok(replica.apply_at(base, commands)?))
     }
     /// Restore an immutable catalog version as one NEW forward edit at exactly `base`: the native
     /// guarded restore plan pastes the version's content under fresh identities and deletes the
@@ -200,11 +206,12 @@ impl ServiceWriter {
     pub(super) fn restore(
         &mut self,
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         base: &str,
         packet: &str,
         prefix: &str,
     ) -> std::result::Result<Outcome, Failure> {
-        self.write(room, base, |replica| {
+        self.write(room, assets, base, |replica| {
             let observed = replica.observe()?;
             let plan =
                 replica.prepare_document_version_restore_guarded(&observed, packet, prefix)?;
@@ -215,15 +222,16 @@ impl ServiceWriter {
     fn write(
         &mut self,
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         base: &str,
         edit: impl FnOnce(&mut RichReplica) -> std::result::Result<bool, Failure>,
     ) -> std::result::Result<Outcome, Failure> {
         if base != room.document_revision()? {
-            return Err(Failure::Stale);
+            return Err(Failure::Refused(Refusal::Stale));
         }
         room.require_editor(&self.principal)?;
         let mut session = self.ready(room)?;
-        let result = Self::author(room, &self.principal, &mut session, base, edit);
+        let result = Self::author(room, assets, &self.principal, &mut session, base, edit);
         match result {
             Ok(Outcome::Durable(receipt)) => {
                 session.injections += 1;
@@ -248,6 +256,7 @@ impl ServiceWriter {
     }
     fn author(
         room: &mut Room,
+        assets: Option<&HttpRasterStore>,
         principal: &str,
         session: &mut Session,
         base: &str,
@@ -277,7 +286,16 @@ impl ServiceWriter {
             return Err(Failure::Relay(Error::Contract("service injection must be one group")));
         }
         let group = group.as_str().ok_or(Error::Contract("service writer group"))?;
-        match room.admit(principal, &session.lease, group)? {
+        let admission = room.admit_checked(principal, &session.lease, group, |prepared| {
+            if let Some(store) = assets {
+                let missing = store.missing_publication_assets(prepared)?;
+                if !missing.is_empty() {
+                    return Err(Failure::Refused(Refusal::AssetsRequired(missing)));
+                }
+            }
+            Ok(())
+        })?;
+        match admission {
             Admission::Durable(receipt) => Ok(Outcome::Durable(receipt)),
             Admission::Pending { .. } => {
                 Err(Failure::Relay(Error::Contract("service injection dependencies")))

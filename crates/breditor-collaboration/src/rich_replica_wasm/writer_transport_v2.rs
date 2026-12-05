@@ -17,6 +17,19 @@ impl RichReplicaProbe {
     ) -> Result<String, JsValue> {
         self.inner.writer_groups_v2_guarded(&observation.inner, after).map_err(error)
     }
+    /// Read image asset IDs authored in one exact local action, in either transport.
+    pub fn authored_group_asset_ids(
+        &self,
+        observation: &RichSharedObservation,
+        from: &str,
+        through: &str,
+    ) -> Result<String, JsValue> {
+        let assets = self
+            .inner
+            .authored_group_asset_ids_guarded(&observation.inner, from, through)
+            .map_err(error)?;
+        serde_json::to_string(&assets).map_err(error)
+    }
     /// Read an applied author's packing-independent transport V2 prefix; never an authorization token.
     pub fn writer_clock_v2(&self, writer: &str) -> Result<String, JsValue> {
         serde_json::to_string(&self.inner.writer_clock_v2(writer).map_err(error)?).map_err(error)

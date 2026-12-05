@@ -1,14 +1,18 @@
 /** Source and artifact evidence for a working-tree qualification, never a hermetic RC claim. */
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {lstatSync,mkdirSync,readFileSync,realpathSync,writeFileSync,renameSync,openSync,fsyncSync,closeSync} from "node:fs";
+import {lstatSync,mkdirSync,readFileSync,realpathSync,writeFileSync,renameSync,openSync,fsyncSync,closeSync,fstatSync,readSync} from "node:fs";
 import {resolve,relative,isAbsolute,dirname} from "node:path";
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 function within(root,path){const actual=relative(realpathSync(root),realpathSync(path));if(isAbsolute(actual)||actual.split(/[\\/]/)[0]==="..")throw Error("Evidence input escapes its repository");}
-function inspectFile(root,path){
+function evidenceFile(root,path,limit){
  if(isAbsolute(path)||path.split(/[\\/]/).includes(".."))throw Error("Evidence needs a repository-relative path");
  const full=resolve(root,path),stat=lstatSync(full);within(root,full);
- if(!stat.isFile()||stat.size>32*1024*1024)throw Error(`Unsupported or oversized evidence file: ${path}`);
+ if(!stat.isFile()||stat.size>limit)throw Error(`Unsupported or oversized evidence file: ${path}`);
+ return {full,stat};
+}
+function inspectFile(root,path){
+ const {full,stat}=evidenceFile(root,path,32*1024*1024);
  // Git tracks the owner's execute bit on POSIX. Windows does not expose a comparable bit.
  const executable=process.platform!=="win32"&&(stat.mode&0o100)!==0;
  return {path,bytes:stat.size,sha256:hash(readFileSync(full)),modifiedAtMs:stat.mtimeMs,executable};
@@ -16,6 +20,25 @@ function inspectFile(root,path){
 export function fileEvidence(root,path){
  const {executable,...evidence}=inspectFile(root,path);
  return evidence;
+}
+/** Hash a built native fixture while retaining the separate source and report limits. */
+export function nativeExecutableEvidence(root,path){
+ const {full,stat}=evidenceFile(root,path,64*1024*1024);
+ if(!stat.size||(process.platform!=="win32"&&(stat.mode&0o111)===0))throw Error(`Evidence file is not an executable: ${path}`);
+ const file=openSync(full,"r"),digest=createHash("sha256");
+ const unchanged=()=>{const current=fstatSync(file);return ["dev","ino","mode","size","mtimeMs","ctimeMs"].every(key=>current[key]===stat[key]);};
+ try{
+  if(!unchanged())throw Error(`Native executable changed before hashing: ${path}`);
+  const buffer=Buffer.allocUnsafe(Math.min(stat.size,1024*1024));
+  for(let remaining=stat.size;remaining>0;){
+   const bytes=readSync(file,buffer,0,Math.min(remaining,buffer.length),null);
+   if(!bytes)throw Error(`Native executable ended while hashing: ${path}`);
+   digest.update(buffer.subarray(0,bytes));
+   remaining-=bytes;
+  }
+  if(!unchanged())throw Error(`Native executable changed while hashing: ${path}`);
+  return {path,bytes:stat.size,sha256:digest.digest("hex"),modifiedAtMs:stat.mtimeMs};
+ }finally{closeSync(file);}
 }
 /** Copy explicitly selected release evidence into the uploaded run directory. */
 export function retainStageArtifact(root,directory,stage,evidence){

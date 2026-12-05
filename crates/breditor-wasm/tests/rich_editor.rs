@@ -998,7 +998,9 @@ fn view_preserves_authoritative_document_and_derived_geometry() -> TestResult {
     let profile = profile()?;
     let editor = editor(&profile)?;
     let observation = editor.observe();
-    let view: Value = serde_json::from_str(&read(observation.view_json())?)?;
+    let bytes = read(observation.view_json())?;
+    let view: Value = serde_json::from_str(&bytes)?;
+    assert_eq!(bytes, view.to_string(), "preserve the canonical view key order");
     let document = read(observation.document_json())?;
     assert_eq!(view["documentJson"], document);
     assert_eq!(view["revision"], "0");

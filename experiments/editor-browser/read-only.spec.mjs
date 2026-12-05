@@ -68,6 +68,39 @@ for(const mode of modes){
  });
 }
 
+for(const mode of modes){
+ test(`installed ${mode.key} keyboard activates native table and image selection in read-only mode`,async({page})=>{
+  await ready(page,mode.path);
+  const root=page.locator(mode.local?"#editor":"#a");
+  const cellButton=root.getByRole("button",{name:"Select cell",exact:true}).first();
+  const imageButton=root.getByRole("button",{name:"Select image",exact:true}).first();
+  const cell=JSON.parse(await cellButton.getAttribute("data-select-cell"));
+  const block=await imageButton.getAttribute("data-select-node");
+  const read=()=>page.evaluate(({name,local})=>{
+   const t=window[name],editor=local?t.editor:t.a;
+   const {documentJson,selection,undoDepth,redoDepth,readOnly}=editor.view();
+   return {documentJson,selection,undoDepth,redoDepth,readOnly};
+  },mode);
+  const reset=()=>page.evaluate(({name,local})=>{
+   const t=window[name],editor=local?t.editor:t.a,selection=t.range("p",0);
+   editor.setReadOnly(true);
+   if(local)editor.execute({kind:"setSelection",selection});else editor.select(selection);
+  },mode);
+  await reset();
+  const initial=await read();
+  for(const key of ["Enter","Space"]){
+   await cellButton.press(key);
+   expect(await read()).toEqual({...initial,selection:{kind:"grid",anchor:cell,focus:cell}});
+   await imageButton.press(key);
+   expect(await read()).toEqual({...initial,selection:{kind:"node",block}});
+   await reset();
+  }
+  const target=await cellButton.boundingBox();
+  expect(target.width).toBeGreaterThanOrEqual(24);
+  expect(target.height).toBeGreaterThanOrEqual(24);
+ });
+}
+
 for(const mode of modes.filter(m=>m.v2)){
  test(`installed ${mode.key} lock cancels provisional composition queued edits and remote holds`,async({page})=>{
   await ready(page,mode.path);

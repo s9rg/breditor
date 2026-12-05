@@ -100,6 +100,6 @@ test("read-only editors get a view-only source and the size bound refuses before
  const before=await state(page);
  await page.evaluate(()=>window.sourceTest.view.setSource(`<p>${"x".repeat(window.sourceTest.max+1)}</p>`));
  await panel.getByRole("button",{name:"Review changes"}).click();
- await expect(panel.locator("[data-source-status]")).toContainText("Nothing can be applied: the source exceeds the interchange limits");
+ await expect(panel.locator("[data-source-status]")).toHaveText("Nothing can be applied: the source is larger than 1,048,576 UTF-8 bytes.");
  await expect(panel.getByRole("button",{name:"Apply"})).toBeDisabled();expect(await state(page)).toEqual(before);
 });

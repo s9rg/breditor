@@ -100,8 +100,9 @@ Cold restore uses complete semantic replay rather than the live-fork path.
 
 Each original root and individual segment keeps the existing maximum of 1,000
 entries and 16 MiB of JSON. The new archive has its own maximum of 64 generations
-including root and active, and 64 MiB including JSON escaping. An application
-must seal before appending beyond the active entry budget; rollover is explicit.
+including root and active, and 64 MiB including JSON escaping. Native callers
+choose when to seal. [Generation-aware sessions](SEGMENTED_SESSION_RECOVERY.md#automatic-rollover)
+can opt into sealing once new inputs reach a configured threshold.
 
 The existing native maximum of 1,000 Undo items is not raised. A new independent
 edit that would evict an older item refuses atomically in segmented mode.
@@ -112,6 +113,23 @@ decision; this API does not prune history or silently start a fresh writer.
 Segmentation is bounded retention, not unlimited document lifetime, operation-log
 compaction or garbage collection. It retains the original root and every sealed
 input. It does not promise faster replay or smaller total storage.
+
+## Measure a long browser session
+
+Build the installed archives with the rollover fixture, then run the opt-in
+Chrome workload from the repository root.
+
+```sh
+BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs
+BREDITOR_EDITOR_ROLLOVER_MEMORY=1 node node_modules/@playwright/test/cli.js test -c experiments/editor-browser-rollover/playwright.config.mjs
+```
+
+Two IndexedDB writers exchange frames through 160 edit and Undo cycles, seal
+their journals five times each, and recover the exact checkpoints after each
+cut. The final cut carries an offline edit through recovery, duplicate delivery
+and selective Undo and Redo. The report attaches Chrome process RSS, V8 heap,
+Wasm linear memory and retained journal sizes before and after each cut. See
+the [November 30 installed result](qualification/2026-11-30-installed-shared-generation-memory.json).
 
 ## Verify continuity without granting authority
 

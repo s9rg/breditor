@@ -1,6 +1,7 @@
 /** Production bundles and Node consumers use only installed candidate archives, never workspace links. */
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {cpSync,mkdirSync,mkdtempSync,readFileSync} from "node:fs";
 import {resolve,dirname,join} from "node:path";
 import {tmpdir} from "node:os";
@@ -56,5 +57,6 @@ run(process.execPath,["layout-runtime.mjs"],consumer);
 run(resolve(root,"node_modules/.bin/tsc"),[...types,"--lib","ES2022,DOM,ESNext.Disposable","types-wasm.ts"],consumer);
 run(resolve(root,"node_modules/.bin/vite"),["build","--config","vite.config.mjs"],consumer);
 assert.deepEqual(installedArchiveDigests(archives,packs,names),archiveEvidence,"Installed archives changed during qualification");
-saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,staticBundle,sourceBoundary,historicalSharedLayout,collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
+const localWasmSha256=createHash("sha256").update(readFileSync(resolve(consumer,"node_modules/@breditor/experimental-rich-content/dist/breditor_wasm_bg.wasm"))).digest("hex");
+saveEvidence(resolve(root,"target/editor-installed-consumer.json"),{consumer,minimal,sharedOnly,localReact,archives:paths,archiveEvidence,localWasmSha256,staticBundle,sourceBoundary,historicalSharedLayout,collaborationBoundary:{...collaborationBoundary,strictProfileTypes:true,...localReactBoundary}});
 console.log(`Retained installed SDK proof: ${temporary}`);

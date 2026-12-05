@@ -22,3 +22,11 @@ export function awaitInitialization<T>(promise:Promise<T>,signal?:AbortSignal):P
   if(signal.aborted)abort();else signal.addEventListener("abort",abort,{once:true});
  });
 }
+/** Dispose an exclusive owner if abort wins the race to receive it. */
+export async function awaitOpeningOwner<T extends {dispose():void}>(promise:Promise<T>,signal?:AbortSignal):Promise<T>{
+ try{return await awaitInitialization(promise,signal);}
+ catch(error){
+  if(signal?.aborted)void promise.then(owner=>owner.dispose()).catch(()=>{});
+  throw error;
+ }
+}

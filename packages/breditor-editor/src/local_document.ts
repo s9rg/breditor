@@ -4,7 +4,7 @@ import {createStandardRichInlinePresentationV1,mountDocumentRichEditor,type Rich
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import {initializeLocalRuntime} from "./runtime.js";
-import {claimHost,awaitInitialization} from "./host.js";
+import {claimHost,awaitInitialization,awaitOpeningOwner} from "./host.js";
 import {emptyDocumentJson} from "./empty_document.js";
 import {clipboardInterchangeOptions,type ClipboardInterchangeFactory} from "./clipboard_interchange.js";
 import {checkLocalRichLanguage,compileLocalLanguageProfile,localLanguageToolbar,type LocalEditor,type LocalEditorOptions,type LocalInitial} from "./local.js";
@@ -42,6 +42,7 @@ class DocumentOwner implements LocalDocumentEditor {
  supportsTriggerComposite():boolean{return this.#dom.supportsTriggerComposite();}
  supportsCommandGroup():boolean{return this.#dom.supportsCommandGroup();}
  view():RichDocumentView{return this.#dom.view();}checkpointJson():string{return this.#dom.checkpointJson();}
+ checkpointJsonAsync(signal?:AbortSignal):Promise<string>{return this.#dom.checkpointJsonAsync(signal);}
  focus():void{this.#dom.focus();}refreshAssets():void{this.#dom.view();refreshAssets(this.surface,this.#render);}
  setReadOnly(...args:Parameters<LocalDocumentEditor["setReadOnly"]>):boolean{return this.#dom.setReadOnly(...args);}
  setRestrictedEditing(...args:Parameters<LocalDocumentEditor["setRestrictedEditing"]>):boolean{return this.#dom.setRestrictedEditing(...args);}
@@ -83,7 +84,12 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
   if(profile.supportsDocumentSelection?.()!==true||!profile.createDocumentEditor||!profile.restoreDocumentEditor||!profile.restoreDocumentTypingEditor)throw Error("Use matching native document-family creation and recovery");
   const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
-  core=initial.kind==="documentCheckpoint"?profile.restoreDocumentEditor(initial.checkpointJson):initial.kind==="documentTypingCheckpoint"?profile.restoreDocumentTypingEditor(initial.checkpointJson):profile.createDocumentEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??crypto.randomUUID(),block!));
+  if(initial.kind==="documentTypingCheckpoint"){
+   core=profile.restoreDocumentTypingEditorAsync
+    ?await awaitOpeningOwner(profile.restoreDocumentTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)
+    :profile.restoreDocumentTypingEditor(initial.checkpointJson);
+   claim.assert();
+  }else core=initial.kind==="documentCheckpoint"?profile.restoreDocumentEditor(initial.checkpointJson):profile.createDocumentEditor(initial.kind==="document"?initial.documentJson:emptyDocumentJson(profile.descriptor(),initial.documentId??crypto.randomUUID(),block!));
   if(block){const point={block,offset:"0",affinity:"after" as const};core.execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});}
   const history=options.history??(initial.kind==="documentTypingCheckpoint"?"typing-v1":"explicit");
   if(history==="typing-v1"){if(core.supportsTypingHistory?.()!==true||!core.enableTypingHistory)throw Error("Use matching native document typing history");core.enableTypingHistory();}
@@ -105,7 +111,7 @@ async function verifyDocumentCheckpoint(options:LocalDocumentEditorOptions,typin
  try{
   const restore=typing?profile.restoreDocumentTypingEditor:profile.restoreDocumentEditor;
   if(profile.supportsDocumentSelection?.()!==true||!restore)return false;
-  core=restore.call(profile,checkpointJson);
+  core=typing&&profile.restoreDocumentTypingEditorAsync?await profile.restoreDocumentTypingEditorAsync(checkpointJson):restore.call(profile,checkpointJson);
   return core.checkpointJson()===checkpointJson;
  }finally{try{core?.dispose();}finally{profile.dispose();}}
 }
@@ -115,7 +121,10 @@ async function openRecoverableDocumentEditor(options:LocalDocumentEditorOptions,
  const supervisor=await CrashSupervisor.open<LocalDocumentEditor>({
   host:options.host,options:recovery,onChange:onChange as never,onError,
   verify:checkpointJson=>verifyDocumentCheckpoint(options,typing,checkpointJson),
-  reapply:owner=>{if(policy.restricted)owner.setRestrictedEditing(policy.restricted.policy);},
+  reapply:owner=>{
+   if(policy.readOnly!==undefined)owner.setReadOnly(policy.readOnly);
+   if(policy.restricted)owner.setRestrictedEditing(policy.restricted.policy);
+  },
   open:(callbacks,restart)=>{
    if(!restart)return openLocalDocumentEditor({...rest,...callbacks,...(signal?{signal}:{})});
    const {readOnly:_readOnly,...stable}=rest;

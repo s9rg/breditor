@@ -1,4 +1,7 @@
 import {test,expect} from "@playwright/test";
+import {retainRichStartupFailures} from "./rich-startup-diagnostics.mjs";
+retainRichStartupFailures(test);
+
 const modes=[{name:"durableSdk",path:"/shared-session.html?history=typing",language:1},{name:"sharedV2",path:"/shared-structural.html?history=typing",language:2}];
 const paragraph=page=>page.locator('#a [data-rich-text="p"]');
 async function ready(page,path){await page.goto(path);await expect(page.locator("#ready")).toHaveText("Ready");await page.evaluate(()=>{window.typingDiagnostic=[];const t=window.sharedV2??window.durableSdk;if(!t)return;const core=t.a.core;for(const name of ["typeUser","deleteUserRange","closeTypingGroup","select"]){const method=core[name].bind(core);core[name]=(...args)=>{const entry={method:name,args,start:performance.now(),before:core.view().revision};window.typingDiagnostic.push(entry);try{return method(...args);}finally{entry.end=performance.now();entry.after=core.view().revision;entry.depth=core.view().undoDepth;}};}});}
@@ -70,6 +73,90 @@ for(const mode of modes){
    e=await t.openSharedEditor({...t.options,host,database:"legacy-upgrade",history:"explicit"});e.select(t.range("p",1));e.core.type("Old");e.core.undo();const legacy=e.checkpointJson();await e.close();
    e=await t.openSharedEditor({...t.options,host,database:"legacy-upgrade",history:"typing-v1"});const redo=e.view().redoDepth;e.core.redo();const restored=e.view().documentJson.includes("Old");await e.close();return {rejected,kept,exact,legacy:JSON.parse(legacy).format,redo,restored,errors:t.errors};
   },mode.name);expect(result).toEqual({rejected:"session_history",kept:true,exact:true,legacy:"breditor/rich-replica-journal",redo:1,restored:true,errors:[]});
+ });
+}
+
+for(const language of [1,2,3,4]){
+ test(`shared V${language} aborting the grouped upgrade keeps the legacy journal and selective Redo`,async({page})=>{
+  await ready(page,"/shared-session.html");
+  const result=await page.evaluate(async richLanguage=>{
+   const t=window.durableSdk,host=document.querySelector("#a"),peerHost=document.querySelector("#b");
+   const database="aborted-history-upgrade";
+   const options={host,database,room:"upgrade-room",writer:"101",richLanguage,history:"explicit",
+    initial:{kind:"empty",blockId:"p"},onError:error=>t.errors.push(String(error))};
+   const resume={...options,initial:{kind:"resume"}},grouped={...resume,history:"typing-v1"};
+   const read=()=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open(database,1);
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+     const db=request.result,tx=db.transaction("journals","readonly");
+     const stored=tx.objectStore("journals").get([options.room,options.writer]);
+     tx.oncomplete=()=>{db.close();resolve(stored.result);};
+     tx.onabort=()=>{db.close();reject(tx.error);};
+    };
+   });
+   await Promise.all([t.a.close(),t.b.close()]);
+   const source=await t.openSharedEditor(options);
+   const peer=await t.openSharedEditor({...options,host:peerHost,database:`${database}-peer`,writer:"202",
+    initial:{kind:"frame",frame:source.core.updateFrame()}});
+   source.select(t.range("p",0));
+   source.core.type("Legacy edit ");
+   peer.select(t.range("p",0));
+   peer.core.type("Peer edit ");
+   await source.core.receiveFrame(peer.core.updateFrame());
+   const edited=source.view().documentJson;
+   source.core.undo();
+   const legacy=source.checkpointJson(),undone=source.view().documentJson;
+   await Promise.all([source.close(),peer.close()]);
+   const storedLegacy=await read();
+
+   const sentinel=document.createElement("button"),put=IDBObjectStore.prototype.put;
+   host.replaceChildren(sentinel);
+   let aborted=0,failure;
+   IDBObjectStore.prototype.put=function(value,key){
+    const request=put.call(this,value,key),tx=this.transaction;
+    if(tx.db.name===database&&this.name==="journals"&&value?.format==="breditor/shared-typing-checkpoint-record"){
+     request.addEventListener("success",()=>{tx.abort();aborted++;},{once:true});
+    }
+    return request;
+   };
+   try{
+    const unexpected=await t.openSharedEditor({...grouped,onError:()=>{}});
+    await unexpected.close();
+   }catch(error){failure=error.code;}
+   finally{IDBObjectStore.prototype.put=put;}
+   const keptHost=host.firstChild===sentinel,keptRecord=await read()===legacy;
+
+   const original=await t.openSharedEditor(resume);
+   const reopenedLegacy=original.checkpointJson()===legacy&&original.view().redoDepth===1;
+   await original.close();
+   const promoted=await t.openSharedEditor(grouped);
+   const retainedRedo=promoted.view().redoDepth===1&&promoted.view().documentJson===undone;
+   promoted.core.redo();
+   const exactRedo=promoted.view().documentJson===edited;
+   promoted.core.undo();
+   const exactUndo=promoted.view().documentJson===undone;
+   const upgraded=promoted.checkpointJson();
+   await promoted.close();
+   let refused;
+   try{const unexpected=await t.openSharedEditor(resume);await unexpected.close();}catch(error){refused=error.code;}
+   const storedGrouped=await read(),reopened=await t.openSharedEditor(grouped);
+   const exactUpgrade=reopened.checkpointJson()===upgraded&&storedGrouped.checkpointJson===upgraded;
+   await reopened.close();
+   const rollback=await t.openSharedEditor({...options,database:`${database}-legacy-restore`,
+    initial:{kind:"checkpoint",checkpointJson:legacy}});
+   const exactRollback=rollback.checkpointJson()===legacy&&rollback.view().redoDepth===1;
+   rollback.core.redo();
+   const rollbackRedo=rollback.view().documentJson===edited;
+   await rollback.close();
+   const upgradedKept=(await read()).checkpointJson===upgraded;
+   return {aborted,failure,keptHost,keptRecord,reopenedLegacy,retainedRedo,exactRedo,exactUndo,refused,exactUpgrade,
+    exactRollback,rollbackRedo,upgradedKept,storedLegacy:storedLegacy===legacy,
+    peer:undone.includes("Peer edit ")&&!undone.includes("Legacy edit "),errors:t.errors};
+  },language);
+  expect(result).toEqual({aborted:1,failure:"session_write",keptHost:true,keptRecord:true,reopenedLegacy:true,
+   retainedRedo:true,exactRedo:true,exactUndo:true,refused:"session_history",exactUpgrade:true,
+   exactRollback:true,rollbackRedo:true,upgradedKept:true,storedLegacy:true,peer:true,errors:[]});
  });
 }
 

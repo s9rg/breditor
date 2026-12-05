@@ -1,15 +1,12 @@
 import {test,expect} from "@playwright/test";
-import {readFileSync} from "node:fs";
-import {fileURLToPath} from "node:url";
+import {emojiDataModule} from "../rich-browser/emoji-data-fixture.mjs";
 import {cases,comparable,coverage,allTypography,emojiMenuCases,fixtures,NEUTRAL} from "../rich-browser/input-rule-matrix.mjs";
 // The input-rule matrix over two real shared Rust/Wasm writers with REAL IME composition (Chromium CDP
 // Input.imeSetComposition + Input.insertText). Only writer A's own plain typing runs A's rules: a peer's literal
 // marker never converts at A (not on arrival, not on A's next key), a peer's IME composition stays literal for both,
 // and A's conversion is one writer-local Undo step back to the literal for both. docs/RICH_INPUT_RULES.md, "Rule matrix".
-const data=readFileSync(fileURLToPath(new URL("../../packages/breditor-editor/dist/emoji_data.js",import.meta.url)),"utf8");
-test.skip(({browserName})=>browserName!=="chromium","Real IME composition is driven through Chromium CDP");
 test.beforeEach(async({page})=>{
- await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:data}));
+ await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:emojiDataModule}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async({fixtures,allTypography})=>{
   const fixture=await import("/structural-fixture.mjs"),rich=await import("/rich.js"),rendering=await import("/rendering.js"),{emojiDatasetEn}=await import("/emoji-data.js");

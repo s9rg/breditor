@@ -84,7 +84,7 @@ column ceilings are reachable on their own.
 
 | Limit | Value | Where | Refusal |
 | --- | --- | --- | --- |
-| Image nodes in one document | 1,024 (`RICH_MAX_DOCUMENT_IMAGES`) | paste, insert (growth only) | `breditor_rich.image_limit` |
+| Image nodes in one document | 1,024 (`RICH_MAX_DOCUMENT_IMAGES`) | paste, insert (growth only) | local: `breditor_rich.image_limit`, shared: `feasibility budget exceeded: rich document image count` |
 | Encoded raster file | 10 MiB | client ingest (`admitRaster`) | untyped `Error` |
 | Decoded pixels | 32,000,000 | client ingest | untyped `Error` |
 | Width or height | 16,384 | client ingest | untyped `Error` |
@@ -109,8 +109,13 @@ The local check runs when every new content edit is committed
 In a command group it runs on each step. On a document already above 1,024
 images, a group that removes one image and then inserts one is therefore
 refused at the insert step, even though the net count would not change.
-The shared owner does not enforce the image count yet; the relay's `MAX_ASSETS`
-bounds a shared room's distinct assets.
+The shared owner checks the final image count of each atomic authoring group.
+An edit that keeps or reduces an existing above-limit count remains possible.
+Owners can still open checkpoints, apply saved version restores, exchange peer
+updates and replay Undo/Redo. Concurrent offline edits can each fit their
+writer's observed document and still bring the merged document above 1,024.
+Later authoring cannot increase that count. The relay's `MAX_ASSETS` bounds
+the number of distinct assets in a shared room.
 
 ## History
 
@@ -122,9 +127,12 @@ bounds a shared room's distinct assets.
 | Shared journal entries | 1,000 | shared | `feasibility budget exceeded: rich journal entries` |
 | Shared journal bytes | 16 MiB | shared | `feasibility budget exceeded: rich journal bytes` |
 
-The checkpoint byte budget bounds history, not the document, so it keeps the
-generic restore code. A document inside the checkpoint that exceeds a document
-or table limit still gets the typed code.
+When full branch records would exceed the checkpoint byte budget, the local
+writer can encode the exact history as compact V2 branch changes. The V2
+reader checks a separate 128 MiB default replay budget for the base document
+and reconstructed replacement branches. Checkpoint budget refusals use the
+checkpoint error codes. A document inside a checkpoint still has its own
+document and table limits.
 
 ## Peers
 
@@ -161,7 +169,7 @@ the `feasibility budget exceeded: …` messages above. These are plain messages,
 not `code` fields. Typed shared limit refusals (for example
 `breditor_shared.document_limit` and `breditor_shared.journal_limit`) are
 remaining work. They need a coded shared error class and locale entries
-first. The shared owner's growth-only image count is also remaining work.
+first.
 
 ## Behaviors that are intentionally not refusals
 

@@ -109,6 +109,8 @@ mod rich_selection_record;
 #[cfg(feature = "experimental-rich-content")]
 mod rich_session_decode;
 #[cfg(feature = "experimental-rich-content")]
+mod rich_session_delta;
+#[cfg(feature = "experimental-rich-content")]
 mod rich_session_encoding;
 #[cfg(feature = "experimental-rich-content")]
 mod rich_session_error;

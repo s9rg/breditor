@@ -32,7 +32,7 @@ pub use inputs::{
     RelaySegmentHandoverInputCoverage, RelaySegmentHandoverInputReport,
     VerifiedRelaySegmentHandoverInputs,
 };
-pub use portable_activation::SealedRelaySegmentActivation;
+pub use portable_activation::{SealedRelayRasterRetirement, SealedRelaySegmentActivation};
 pub(in crate::server) use portable_backup::NamedPortableBackup;
 pub use portable_backup::{
     RelaySegmentPortableBackupIdentity, RelaySegmentRetiredHistorySelection,

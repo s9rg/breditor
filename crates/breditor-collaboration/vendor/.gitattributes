@@ -1,0 +1,2 @@
+serde_columnar-0.3.14/** -text whitespace=cr-at-eol
+serde_columnar-0.3.14/tests/integration/snapshots/*.snap whitespace=cr-at-eol,-blank-at-eof

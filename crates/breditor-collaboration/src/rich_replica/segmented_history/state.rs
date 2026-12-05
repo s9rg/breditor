@@ -177,7 +177,7 @@ impl SegmentedHistory {
         let prefix =
             root.entries.iter().chain(self.sealed.iter().flat_map(|s| s.record.entries.iter()));
         for (before, actual) in prefix.zip(&journal.entries) {
-            if serde_json::to_vec(before)? != serde_json::to_vec(actual)? {
+            if !Entry::same_record(before, actual)? {
                 return Err(Error::Contract("segmented retained native entry changed"));
             }
         }
@@ -196,7 +196,7 @@ impl SegmentedHistory {
     pub(super) fn active_ref<'a>(
         &self,
         owner: &'a RichReplica,
-    ) -> Result<Segment<&'a [Entry]>, Error> {
+    ) -> Result<Segment<&'a [Arc<Entry>]>, Error> {
         self.validate_journal(
             &owner.journal,
             owner.typing.as_ref().map(|h| h.joins.as_slice()),
@@ -210,7 +210,7 @@ impl SegmentedHistory {
     pub(super) fn active_record<'a>(
         &self,
         owner: &'a RichReplica,
-    ) -> Result<Segment<&'a [Entry]>, Error> {
+    ) -> Result<Segment<&'a [Arc<Entry>]>, Error> {
         let start = self.start();
         let (parent, hash) = self.parent();
         Ok(Segment {

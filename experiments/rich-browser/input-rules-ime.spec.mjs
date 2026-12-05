@@ -1,15 +1,12 @@
 import {test,expect} from "@playwright/test";
-import {readFileSync} from "node:fs";
-import {fileURLToPath} from "node:url";
+import {emojiDataModule} from "./emoji-data-fixture.mjs";
 import {cases,comparable,coverage,allTypography,emojiMenuCases,fixtures,NEUTRAL} from "./input-rule-matrix.mjs";
 // The input-rule matrix over the actual local Rust/Wasm owner with REAL IME composition (Chromium CDP
 // Input.imeSetComposition + Input.insertText): every rule (markdown-v1, autolink-v1, every typography-v1 rule and
 // emoji-shortcode-v1) stays literal while composing, a composed trigger never converts later, and the typed rule is
 // one Undo step back to the literal text. See docs/RICH_INPUT_RULES.md, "Rule matrix".
-const data=readFileSync(fileURLToPath(new URL("../../packages/breditor-editor/dist/emoji_data.js",import.meta.url)),"utf8");
-test.skip(({browserName})=>browserName!=="chromium","Real IME composition is driven through Chromium CDP");
 test.beforeEach(async({page})=>{
- await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:data}));
+ await page.route("**/emoji-data.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:emojiDataModule}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async({fixtures,allTypography})=>{
   const api=await import("/rich.js"),{emojiDatasetEn}=await import("/emoji-data.js"),intent=await import("/dist/browser/input_rule_intent.js");

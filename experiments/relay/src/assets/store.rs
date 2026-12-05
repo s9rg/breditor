@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 mod backup;
+#[cfg(feature = "server")]
+pub(crate) use backup::write_raster_archive_without;
 pub(crate) use backup::{AssetBackupStream, admit_asset_file};
 #[cfg(feature = "server")]
 mod pending_upload;
@@ -56,6 +58,8 @@ pub struct AssetStore {
     poisoned: bool,
     #[cfg(feature = "server")]
     record_admissions: bool,
+    #[cfg(feature = "server")]
+    retained_for_reopen: std::collections::BTreeSet<String>,
 }
 fn private_options() -> OpenOptions {
     let mut o = OpenOptions::new();
@@ -226,6 +230,8 @@ impl AssetStore {
             poisoned: false,
             #[cfg(feature = "server")]
             record_admissions: false,
+            #[cfg(feature = "server")]
+            retained_for_reopen: std::collections::BTreeSet::new(),
         })
     }
 

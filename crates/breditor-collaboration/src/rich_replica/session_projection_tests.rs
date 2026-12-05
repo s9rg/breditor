@@ -185,7 +185,7 @@ fn cached_prefix_still_reexecutes_and_rejects_altered_expected_effects() -> Resu
         assert!(live.apply(vec![insert(1, "A")])?);
         let before = live.checkpoint()?;
         let mut altered = live.journal.clone();
-        let Entry::Local { expected, .. } = &mut altered.entries[0] else {
+        let Entry::Local { expected, .. } = Arc::make_mut(&mut altered.entries[0]) else {
             return Err("expected local entry".into());
         };
         *expected = json!({"altered":true});

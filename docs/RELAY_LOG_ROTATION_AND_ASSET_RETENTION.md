@@ -8,9 +8,7 @@ controls:
   references.
 
 Both are off unless a `breditor/relay-operations` configuration names them.
-Retention also stays in report-only mode unless the configuration selects
-`delete`. Nothing here changes a durability journal, a backup format or a wire
-contract.
+The sweep stays in report-only mode unless the configuration selects `delete`.
 
 ## What the relay writes today
 
@@ -41,12 +39,15 @@ files:
   generation migration. That captures a verified archive, and the host
   persists it before it retires the old files.
 
-Pruning sealed generations would need a verified checkpoint that replaces
-replay from the root. That is a new recovery format and is not part of this
-change. The rotation below therefore applies only to the new operational event
-stream. That stream is the only unbounded append-only output the relay now
-produces, because periodic sweep reports would otherwise grow standard-output
-captures without limit.
+A copied portable recovery chain can omit verified predecessor WALs.
+Its independently pinned ancestry proofs retain the original cut and packet
+history, and the terminal checkpoint restores the room state. The portable
+cut still carries the terminal WAL. An ordinary generation directory requires
+its selected sealed WALs for cold reopen. Keep those files available, including
+any packed or offloaded copies. [Portable predecessor compaction](SERVER_LOG_GENERATIONS.md#retire-redundant-predecessor-checkpoints)
+
+The operational event log bounds diagnostic output, including periodic sweep
+reports that would otherwise accumulate in standard-output captures.
 
 ## Operations configuration
 
@@ -67,6 +68,7 @@ captures without limit.
 
 ```text
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--operations OPERATIONS_JSON]
 breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
 ```
 
@@ -112,15 +114,18 @@ standard error and falls back to standard output.
 The CLI refuses an event log path that equals the room log or lies inside
 `LOG.assets`. The `listening` line always goes to standard output as well,
 because launchers parse it.
+The document server requires its operational log outside `ROOMS_DIR`, where
+rotation cannot collide with existing or future rooms, archives or delivery
+state.
 
 ## Asset retention
 
 ### What counts as referenced
 
-`server::sweep_unreferenced_room_assets` builds the retained set from the
-room's existing `Room::retained_asset_references` inventory (see
-[RETAINED_ASSET_REFERENCES.md](RETAINED_ASSET_REFERENCES.md)). The inventory
-covers:
+`server::sweep_unreferenced_room_assets` uses the complete native inventory for
+the held storage family. It reads the original log, the physical generation
+archive, or a linked segment's verified predecessors and current suffix. See
+[RETAINED_ASSET_REFERENCES.md](RETAINED_ASSET_REFERENCES.md). The inventory covers:
 
 - native causal history, including deleted images, losing contributions,
   undone births and Redo branches;
@@ -128,10 +133,9 @@ covers:
 - every complete retained packet in the log: versions, proposals, committed
   revisions and abandoned revision preparations.
 
-Because the original log is never pruned, any asset that an accepted record
-ever bound stays retained for the room's lifetime. Only rasters that no
-accepted state ever referenced can become candidates, for example an image
-that was uploaded and then never inserted.
+An asset stays retained while any causal history, effect, or complete packet
+holds a reference to it. A candidate might be a raster that was uploaded and
+never inserted.
 
 The sweep refuses (`refusal` is set, nothing is removed) when:
 
@@ -142,14 +146,13 @@ The sweep refuses (`refusal` is set, nothing is removed) when:
   `ContentAddressedServerAssets`, so any opaque reference refuses. Canonical
   `sha256:` IDs are never remapped, as in the recovery readers.
 
-An error is returned for a generation-backed room, whose inventory needs the
-separate physical-archive reader, and for a mismatched store binding, an
-uncertain log or an invalid policy.
+An error is returned for a mismatched store binding, an uncertain log, an
+incomplete or changed physical archive, or an invalid policy.
 
 A stored asset is a candidate only when all of these hold:
 
 - it is not in the retained set;
-- it is not pinned;
+- it is neither pinned by policy nor required to reopen an approved restore;
 - it is a complete `<hex>.asset` file, never a `.pending-*` stage;
 - its last admission is at least `graceSeconds` before the sweep's `now`.
 
@@ -159,15 +162,51 @@ plan.
 
 ### In-flight uploads and duplicate re-uploads
 
-A fresh upload's file time is the time its bytes were written. A duplicate
-upload of existing bytes normally changes nothing on disk. A retention-enabled
-host (`server::router_with_asset_retention`) instead refreshes the file's
-modification time and syncs it before it returns the duplicate receipt. A
-client that has just re-uploaded an old orphan, and is about to reference it,
-is therefore inside the grace window too.
+A fresh upload's file time is the time its bytes were written. A
+retention-enabled host refreshes and syncs that time before returning a
+duplicate upload receipt. An old orphan re-uploaded through that host receives
+a full grace period. Use `server::router_with_asset_retention` for the
+ordinary router or `server::router_with_log_generation_backups_and_asset_retention`
+for a generation room served under a deployment lease. The latter returns a
+backup handle and a retention handle for the same room and raster owners.
 
-Only retention-enabled stores do this. Other owners, such as the generation and
-continued-raster custody paths, keep file metadata unchanged.
+For a linked room, call `RecoveredRelaySegmentRoom::with_asset_retention`
+before activation or `resume_handover`. Get the sweep capability from
+`ServerBackupHandle::asset_retention` after activation. A configuration that
+already has a serving lease can obtain the same handle through
+`RecoveredRelaySegmentRoom::into_serving_router_with_backups`, subject to the
+ordinary authorization and handover requirements for that path.
+
+The linked room protects every raster from its approved backup and every
+client raster selected during restore. These files are required for exact
+cold reopen. They count as pinned when they are outside the native reference
+set. A sweep can reclaim later uploads that remain unreferenced and whose
+admission grace has elapsed. Cold reopen restores the protection from the
+same backup and client selection. Enable admission recording before serving
+each reopened instance.
+
+For a continued raster store, call `ContinuedAssetStore::with_asset_retention`
+before building the fenced router, or use
+`RecoveredContinuedRasterRoom::with_asset_retention` before activation.
+`ContinuedRasterRoomBackupFiles::restart_activated_room_with_asset_retention`
+enables recording when bringing an approved room back online. Obtain the
+sweep capability from `ContinuedAssetServerHandle::asset_retention`.
+
+For this storage family the report counts the active raster generation.
+Immutable generations satisfy their references and remain available.
+The active records and staged client rasters needed to reopen the approved
+restore are pinned. If the restore rolled the previously active generation
+into an immutable archive, its records are already protected there.
+
+The document-server CLI uses the same policy for each live room and includes
+`room` in its operational reports. The first pass starts after one interval.
+Each pass visits live rooms in name order, and new rooms participate from the
+next pass. Room archival drains admitted sweeps before retiring that room.
+
+An upload received by a previous host without admission recording may have an
+older file time. Before enabling deletion on such a store, serve and record
+admissions for a full grace period or otherwise verify the last admission
+time of each candidate.
 
 Restoring a store from a backup writes every asset file anew, so a restore
 resets the grace period for all restored rasters. This is deliberately
@@ -226,20 +265,55 @@ retention-enabled host is the only remover. As with `serve`, opening the room
 recovers an incomplete log tail, and opening the store removes recognized
 uncommitted stages.
 
-### Not covered
+### Publishing offline image edits after the grace period
 
-- **Client offline stores.** A client that keeps an uploaded but unpublished
-  image reference for longer than the grace period can find its bytes removed.
-  This is why retention is off by default and the default grace is 30 days.
-  Whether clients re-upload from their local asset store before they publish is
-  not yet qualified.
-- **Handover after capture.** A backup taken before a sweep stays complete,
-  because it holds its own bytes. A later `seal_for_handover` that expects the
-  pre-sweep cut refuses as a changed cut and must be re-captured. The
-  retention router has no backup or deployment handle, so the two cannot share
-  a host.
-- **Other layouts.** Generation-backed rooms, continued-raster stores and
-  `serve-documents` rooms are out of scope.
+A retention-enabled host checks the content-addressed image bindings written
+in each new WebSocket author group before appending it. Unpublished bytes can
+expire while a client is offline. The host checks under the same room lock as
+the sweep and leaves the group's history and receipt unchanged if bytes are
+missing. Earlier history and dependencies are outside this per-group read.
+
+Pass `assetRecovery: assets` to `SharedRelaySync`, using the same
+`SharedRelayAssets` instance that borrows your `RichAssetStore`, and supply
+`persistLocal`. The host advertises `assetPublicationV1` after authenticating
+with the existing `assets` capability. The client verifies that each requested
+hash belongs to the exact local group, uploads from its durable cache, and
+retries the same group once. The prior local upload receipt remains intact.
+When local bytes are missing, cancelled, or failed, the pending edit stays in
+the local journal for a later connection. A client using the original submit
+request can upload the required bytes before retrying.
+
+Document API injection checks the same native author group before committing
+the batch. It returns the missing content IDs and current revision so the
+caller can re-upload those bytes and retry.
+[Document API injection](DOCUMENT_SERVER_API.md#server-side-content-injection)
+
+### Publishing versions and suggestions
+
+A retention-enabled relay verifies the content-addressed dependencies of a
+new version, suggestion or suggestion revision before appending the packet.
+The revision check includes both original and replacement proposals. An
+Accept also checks its staged document edit, including proposals stored
+before retention was enabled. Missing rasters leave the packet, revision
+pair or decision uncommitted. Exact retries of already accepted work return
+the original receipt.
+
+The metadata endpoints report `group_rejected` with reason
+`asset_bytes_required` and the required `assets` IDs. Version HTTP publication
+returns status `409`. The SDK surfaces `SharedRelayError` with code
+`asset_bytes_required` and `requiredAssets`. Match those IDs to the packet
+or edit the caller intends to publish, then use its room asset provider to
+upload the retained bytes and retry the original request.
+`RichAssetStore.uploadForPublication(asset, assets.uploader, signal)`
+can re-upload a locally retained asset that already has an upload receipt.
+Opaque host asset IDs use the surrounding host's mapping policy.
+
+### Handover after capture
+
+A backup taken before a sweep stays complete because it holds its own bytes.
+A later `seal_for_handover` that expects the pre-sweep cut refuses as a changed
+cut and must be captured again. The generation retention router and backup
+handle use the same serving lease.
 
 ## Evidence
 
@@ -258,7 +332,15 @@ uncommitted stages.
   - a duplicate re-upload refreshes the admission time only when retention
     records it;
   - live sweeps racing concurrent uploads and duplicate re-uploads never
-    remove an acknowledged or referenced raster.
+    remove an acknowledged or referenced raster;
+  - after an actual sweep expires an upload, the live HTTP and WebSocket
+    test verifies that only an exact re-upload lets the blocked group commit.
+- `experiments/relay/src/server/asset_retention/tests/metadata_publication.rs`
+  checks version, proposal, revision and Accept admission. It verifies
+  unchanged WAL bytes on refusal and the original receipts on retry.
+- `experiments/editor-browser/shared-structural-network.spec.mjs` reopens an
+  installed SDK browser's saved edit against the corresponding on-disk
+  expiry condition and checks one re-upload and rendering on a second peer.
 - `experiments/relay/src/server/operations_configuration.rs`: defaults and
   bounds.
 - `experiments/relay/tests/serve_cli.rs`: the built binary. It checks:

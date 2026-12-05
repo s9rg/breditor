@@ -1,9 +1,10 @@
 import {openLocalEditor,openLocalDocumentEditor,createLocalProfile,RichAssetStore,RichDocumentSessionStore,RichLocalSessionStore,standardSchemaFingerprintV4} from "@breditor/editor";
+import {mountLocalAutosave} from "@breditor/editor/autosave";
 import {seed,range} from "./seed.mjs";
 const errors=[],profile=await createLocalProfile(),documentJson=seed(profile.descriptor());profile.dispose();const assets=await RichAssetStore.open("installed-sdk-assets");
 const natural=new URL(location.href).searchParams.get("history")==="typing",storageKey=natural?"installed-sdk-typing":"installed-sdk-checkpoint",saved=sessionStorage.getItem(storageKey);
 const editor=await openLocalEditor({host:document.querySelector("#editor"),...(natural?{history:"typing-v1"}:{}),initial:saved?{kind:natural?"typingCheckpoint":"checkpoint",checkpointJson:saved}:{kind:"document",documentJson},resolveAsset:binding=>assets.resolve(binding.asset),onError:error=>errors.push(String(error)),onFiles:(files,position)=>editor.insertImageFiles(assets,files,position)});
-window.sdk={editor,openLocalEditor,createLocalProfile,errors,assets,range,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
+window.sdk={editor,openLocalEditor,createLocalProfile,errors,assets,range,RichLocalSessionStore,save:()=>sessionStorage.setItem(storageKey,editor.checkpointJson()),dispose:()=>{editor.dispose();assets.close();}};
 window.sdk.verifyLocalCheckpointAdmission=async()=>{
  const check=(condition,message)=>{if(!condition)throw Error(message);};
  const refuses=async operation=>{try{await operation();return false;}catch{return true;}};
@@ -60,6 +61,111 @@ window.sdk.verifyLocalCheckpointAdmission=async()=>{
   }
   return receipt;
  }finally{host.remove();}
+};
+window.sdk.verifyCompactTypingRestore=async()=>{
+ const host=document.createElement("main"),original=document.createElement("button");
+ host.append(original);document.body.append(host);
+ const profile=await createLocalProfile(),subtle=crypto.subtle,digest=subtle.digest;
+ const draft=JSON.parse(editor.view().documentJson),blockId="compact-typing";
+ const sample="A retained local history must reopen exactly. ";
+ const steps=10,seedBytes=1024*1024-steps;
+ const text=sample.repeat(Math.ceil(seedBytes/sample.length)).slice(0,seedBytes);
+ draft.root.children=[{kind:"element",type:"breditor/paragraph",entityId:null,
+  properties:{"breditor/block-id":blockId},children:[{kind:"text",text,formats:[]}]}];
+ const initialDocument=JSON.stringify(draft);
+ const result=[];
+ try{
+  for(const documentScope of [false,true]){
+   const open=documentScope?openLocalDocumentEditor:openLocalEditor;
+   const options={host,...(documentScope?{selectionEditing:"document-v1"}:{})};
+   const kind=documentScope?"documentTypingCheckpoint":"typingCheckpoint";
+   const headless=documentScope?profile.createDocumentEditor(initialDocument):profile.createEditor(initialDocument);
+   const expectedInitial=headless.documentJson();
+   let checkpoint,expectedDocument;
+   try{
+    headless.enableTypingHistory();
+    for(let step=0;step<steps;step++){
+     headless.execute({kind:"setSelection",selection:range(blockId,0)});
+     headless.execute({kind:"insertPlainText",text:"x"});
+     headless.closeTypingGroup();
+    }
+    expectedDocument=headless.documentJson();
+    if(documentScope)headless.selectDocument();
+    checkpoint=headless.checkpointJson();
+   }finally{headless.dispose();}
+   const envelope=JSON.parse(checkpoint),entries=envelope.checkpoint.entries;
+   if(envelope.formatVersion!==2||entries.length!==steps)throw Error("Expected compact typing history");
+
+   const initial={kind,checkpointJson:checkpoint},abort=new AbortController();
+   let reachedDigest,releaseDigest;
+   const started=new Promise(resolve=>{reachedDigest=resolve;});
+   const delay=new Promise(resolve=>{releaseDigest=resolve;});
+   const hashes=[];
+   subtle.digest=async function(...args){
+    const current=delay.then(()=>digest.apply(this,args));
+    hashes.push(current);reachedDigest();
+    return current;
+   };
+   try{
+    const cancelled=open({...options,initial,signal:abort.signal}).then(
+     owner=>{owner.dispose();return null;},error=>error.name);
+    await started;
+    abort.abort();
+    if(await cancelled!=="AbortError"||host.firstChild!==original)throw Error("Cancelled restore changed the host");
+   }finally{
+    releaseDigest();
+    await Promise.allSettled(hashes);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    subtle.digest=digest;
+   }
+   if(hashes.length!==1)throw Error("Cancelled restore continued hashing");
+
+   const last=entries.at(-1).expectedSha256;
+   const broken=checkpoint.replace(last,(last[0]==="0"?"1":"0")+last.slice(1));
+   let refused=false;
+   try{const owner=await open({...options,initial:{kind,checkpointJson:broken}});owner.dispose();}
+   catch(error){refused=error.code===(documentScope?"breditor_rich.document_typing_checkpoint_restore":"breditor_rich.checkpoint_rejected");}
+   if(!refused||host.firstChild!==original)throw Error("Damaged checkpoint changed the host");
+
+   let verifiedBranches=0;
+   subtle.digest=function(...args){verifiedBranches++;return digest.apply(this,args);};
+   let restored;
+   try{
+    restored=await open({...options,initial});
+    const exact=restored.checkpointJson()===checkpoint
+     &&(!documentScope||restored.view().selection?.kind==="document");
+    for(let step=0;step<steps;step++)restored.execute({kind:"undo"});
+    const undone=restored.view().documentJson===expectedInitial;
+    for(let step=0;step<steps;step++)restored.execute({kind:"redo"});
+    const redone=restored.view().documentJson===expectedDocument;
+    const restoredHashes=verifiedBranches;
+    const writes=[];
+    let reachedEncoding,releaseEncoding;
+    const encodingStarted=new Promise(resolve=>{reachedEncoding=resolve;});
+    const holdEncoding=new Promise(resolve=>{releaseEncoding=resolve;});
+    subtle.digest=async function(...args){
+     reachedEncoding();
+     await holdEncoding;
+     return digest.apply(this,args);
+    };
+    const before=restored.checkpointJson();
+    const autosave=mountLocalAutosave(restored,{async save(bytes){writes.push(bytes);}});
+    try{
+     const first=autosave.flush();
+     await encodingStarted;
+     restored.execute({kind:"undo"});
+     const after=restored.checkpointJson(),second=autosave.flush();
+     releaseEncoding();
+     const settled=await Promise.all([first,second]);
+     const orderedAutosave=settled.every(value=>value.status==="committed")
+      &&before!==after&&writes.length===2&&writes[0]===before&&writes[1]===after;
+     result.push({documentScope,verifiedBranches:restoredHashes,exact,undone,redone,orderedAutosave});
+    }finally{releaseEncoding();autosave.dispose();}
+   }finally{restored?.dispose();subtle.digest=digest;}
+   host.replaceChildren(original);
+  }
+  return result;
+ }finally{profile.dispose();subtle.digest=digest;host.remove();}
 };
 window.sdk.measureLocalCheckpointWrites=async()=>{
  const check=(condition,message)=>{if(!condition)throw Error(message);};

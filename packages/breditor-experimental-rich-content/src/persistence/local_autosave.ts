@@ -1,5 +1,6 @@
 import {
  BreditorSessionCheckpointAutosave,
+ type SessionCheckpointAutosaveCaptureResult,
  type SessionCheckpointAutosaveFlushResult,
  type SessionCheckpointAutosaveOptions,
  type SessionCheckpointAutosaveStatus,
@@ -10,7 +11,11 @@ import type {RichDocumentView,RichView} from "../core.js";
 import type {RichLocalSessionStore} from "./local_session_store.js";
 
 type Publication = Pick<RichWritingToolsHost, "surface" | "writingState" | "subscribeWriting">;
-export type RichLocalAutosaveHost = {checkpointJson(): string; view(): Pick<RichView | RichDocumentView,"format">} &
+export type RichLocalAutosaveHost = {
+ checkpointJson(): string;
+ checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
+ view(): Pick<RichView | RichDocumentView,"format">;
+} &
  (Publication | {writing(): Publication});
 
 export interface RichLocalAutosave {
@@ -42,15 +47,27 @@ export function mountRichLocalAutosave(
   throw new Error("Local autosave is already mounted on this editor or store");
  }
 
+ const abort = new AbortController();
+ const encodeAsync = editor.checkpointJsonAsync?.bind(editor);
+ const captured = (checkpointJson: string): SessionCheckpointAutosaveCaptureResult => ({
+  ok: true, checkpoint: {checkpointJson, checkpointUtf8Bytes: encoder.encode(checkpointJson).byteLength},
+ });
  const autosave = new BreditorSessionCheckpointAutosave(
   {
    read() {
     const current = publication.writingState();
     if (current.closed) return {ok: false};
     if (current.busy || current.composing) return undefined;
-    const checkpointJson = editor.checkpointJson();
-    return {ok: true, checkpoint: {checkpointJson, checkpointUtf8Bytes: encoder.encode(checkpointJson).byteLength}};
+    return captured(editor.checkpointJson());
    },
+   ...(encodeAsync === undefined ? {} : {
+    async readAsync() {
+     const current = publication.writingState();
+     if (current.closed) return {ok: false} as const;
+     if (current.busy || current.composing) return undefined;
+     return captured(await encodeAsync(abort.signal));
+    },
+   }),
   },
   {
    async save(_token: undefined, checkpointJson: string) {
@@ -79,6 +96,7 @@ export function mountRichLocalAutosave(
   disposed = true;
   unsubscribe();
   autosave.dispose();
+  abort.abort();
   editors.delete(publication.surface);
   stores.delete(store);
  }

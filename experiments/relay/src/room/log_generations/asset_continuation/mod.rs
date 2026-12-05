@@ -10,6 +10,8 @@ mod operations;
 mod pending_upload;
 mod retained;
 #[cfg(feature = "server")]
+mod retention;
+#[cfg(feature = "server")]
 mod staged_cut;
 #[cfg(test)]
 mod tests;

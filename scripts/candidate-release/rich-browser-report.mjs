@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {existsSync,readFileSync,readdirSync} from "node:fs";
 import {resolve} from "node:path";
+import {chromiumImeSpec} from "../browser-spec-scope.mjs";
 import {validatePlaywrightCaseInventory} from "./playwright-case-inventory.mjs";
 
 export const richBrowserEngines=Object.freeze(["chromium","firefox","webkit"]);
@@ -16,8 +17,9 @@ export function richBrowserCommand(engine){
   "--project="+(engine==="webkit"?"webkit*":engine),"--output=target/rich-browser-results/"+engine];
 }
 
-export function richBrowserFiles(root){
- return readdirSync(resolve(root,"experiments/rich-browser")).filter(file=>file.endsWith(".spec.mjs"));
+export function richBrowserFiles(root,engine){
+ return readdirSync(resolve(root,"experiments/rich-browser")).filter(file=>file.endsWith(".spec.mjs")&&
+  (engine==="chromium"||file!==chromiumImeSpec));
 }
 
 export function validateRichBrowserReport(report,engine,expectedFiles,expectedProjects){
@@ -78,7 +80,7 @@ export function verifyRichBrowserStage(root,directory,stage){
  assert.ok(artifact?.retainedPath===retained,`Missing retained rich browser ${engine} report`);
  const bytes=readFileSync(resolve(directory,retained));
  assert.equal(createHash("sha256").update(bytes).digest("hex"),artifact.sha256,`Retained rich browser ${engine} report changed`);
- const files=richBrowserFiles(root),evidence=JSON.parse(bytes);
+ const files=richBrowserFiles(root,engine),evidence=JSON.parse(bytes);
  if(!usesRichBrowserDiscovery(root)){
   validateRichBrowserReport(evidence,engine,files);
   return;

@@ -204,7 +204,7 @@ fn receive(stream: &mut TcpStream) -> io::Result<Value> {
         }
     }
 }
-pub(super) struct Socket {
+pub(in crate::server) struct Socket {
     stream: Option<TcpStream>,
     sequence: u64,
 }

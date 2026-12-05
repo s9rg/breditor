@@ -11,6 +11,10 @@ mod restore;
 mod restore_files;
 mod restore_scan;
 mod retained;
+#[cfg(feature = "server")]
+mod retirement;
+#[cfg(feature = "server")]
+pub(crate) use retirement::write_raster_archive_without;
 mod selected_files;
 mod stream;
 pub(crate) use stream::AssetBackupStream;

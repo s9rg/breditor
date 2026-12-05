@@ -214,6 +214,8 @@ impl AssetRestore {
             poisoned: false,
             #[cfg(feature = "server")]
             record_admissions: false,
+            #[cfg(feature = "server")]
+            retained_for_reopen: std::collections::BTreeSet::new(),
         })
     }
 }

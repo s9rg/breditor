@@ -1,5 +1,7 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState,type ReactElement} from "react";
 import {openLocalEditor,type LocalEditor,type LocalEditorOptions} from "./local.js";
+import {applyReactReadOnly} from "./crash_recovery_owner.js";
+import {reactCrashRecovery,type ReactLocalEditorPhase} from "./react_crash_recovery.js";
 import type {RichCommand,RichView,RichCommandOutcome,RichClipboardTextProjection} from "@breditor/experimental-rich-content";
 import type {RichClipboardInterchangeReport} from "@breditor/experimental-rich-content";
 export {BreditorDocumentEditor,type BreditorDocumentEditorProps,type BreditorDocumentEditorHandle} from "./document_react.js";
@@ -15,7 +17,7 @@ export {BreditorSourceView,type BreditorSourceViewProps,type BreditorSourceViewH
 export {BreditorAiTools,BreditorLanguageCheck,type BreditorAiToolsProps,type BreditorAiToolsHandle,type BreditorLanguageCheckProps,type BreditorLanguageCheckHandle} from "./ai_tools_react.js";
 /** Initial configuration is applied once per sessionKey, like an uncontrolled input's defaultValue. */
 export interface BreditorEditorProps {
- initialOptions?:Omit<LocalEditorOptions,"host"|"signal"|"onChange"|"onError"|"crashRecovery">;
+ initialOptions?:Omit<LocalEditorOptions,"host"|"signal"|"onChange"|"onError">;
  sessionKey?:string;className?:string;
  /** Live policy updates do not recreate the native owner or reset its history. */
  readOnly?:boolean;
@@ -36,12 +38,12 @@ export interface BreditorEditorHandle {
 }
 /** Owns the original Rust/DOM coordinator. React never reconciles editable document children. */
 export const BreditorEditor=forwardRef<BreditorEditorHandle,BreditorEditorProps>(function BreditorEditor(props,ref):ReactElement{
- const [host,setHost]=useState<HTMLDivElement|null>(null),[attempt,setAttempt]=useState(0),[phase,setPhase]=useState<"starting"|"ready"|"failed">("starting");
+ const [host,setHost]=useState<HTMLDivElement|null>(null),[attempt,setAttempt]=useState(0),[phase,setPhase]=useState<ReactLocalEditorPhase>("starting");
  const current=useRef<LocalEditor|null>(null),callbacks=useRef(props),configuration=useRef(props.initialOptions),lane=useRef<Promise<void>>(Promise.resolve());
  // Only the latest callbacks are read by subscriptions; a parent render must not reset Rust history.
  useEffect(()=>{callbacks.current=props;configuration.current=props.initialOptions;});
  useImperativeHandle(ref,()=>({getEditor:()=>current.current,focus:()=>current.current?.focus(),checkpointJson:()=>current.current?.checkpointJson()??null,execute:(command,focus,revision)=>current.current?.execute(command,focus,revision)??null,setReadOnly:(value,revision)=>current.current?.setReadOnly(value,revision)??null,closeTypingGroup:revision=>current.current?.closeTypingGroup(revision)??null,retry:()=>{if(current.current===null)setAttempt(value=>value+1);}}),[]);
- useEffect(()=>{if(props.readOnly===undefined||!current.current)return;try{current.current.setReadOnly(props.readOnly);}catch(error){try{callbacks.current.onError?.(error);}catch{/* Reporting cannot rewind policy. */}}},[props.readOnly]);
+ useEffect(()=>{if(props.readOnly===undefined||!current.current)return;try{applyReactReadOnly(current.current,props.readOnly);}catch(error){try{callbacks.current.onError?.(error);}catch{/* Reporting cannot rewind policy. */}}},[props.readOnly]);
  useEffect(()=>{
   if(!host)return;
   const abort=new AbortController(),initial=configuration.current;let owned:LocalEditor|undefined;setPhase("starting");
@@ -49,9 +51,9 @@ export const BreditorEditor=forwardRef<BreditorEditorHandle,BreditorEditorProps>
   const opening=lane.current.then(async()=>{
    if(abort.signal.aborted)return;
    try{
-    if(initial!==undefined&&Object.hasOwn(initial,"crashRecovery"))throw new TypeError("crashRecovery is not supported by the React component; use the imperative opening");
+    const crashRecovery=reactCrashRecovery(initial?.crashRecovery,abort.signal,setPhase);
     const policy=callbacks.current.readOnly;
-    const editor=await openLocalEditor({...initial,...(policy!==undefined?{readOnly:policy}:{}),host,signal:abort.signal,onChange:(view,outcome)=>callbacks.current.onChange?.(view,outcome),onPasteLoss:loss=>(callbacks.current.onPasteLoss??initial?.onPasteLoss)?.(loss),onInterchange:value=>(callbacks.current.onInterchange??initial?.onInterchange)?.(value),onError:report});
+    const editor=await openLocalEditor({...initial,...(policy!==undefined?{readOnly:policy}:{}),...(crashRecovery?{crashRecovery}:{}),host,signal:abort.signal,onChange:(view,outcome)=>callbacks.current.onChange?.(view,outcome),onPasteLoss:loss=>(callbacks.current.onPasteLoss??initial?.onPasteLoss)?.(loss),onInterchange:value=>(callbacks.current.onInterchange??initial?.onInterchange)?.(value),onError:report});
     if(abort.signal.aborted){editor.dispose();return;}
     try{if(callbacks.current.readOnly!==undefined)editor.setReadOnly(callbacks.current.readOnly);}catch(error){editor.dispose();throw error;}
     owned=editor;current.current=editor;setPhase("ready");
@@ -61,8 +63,9 @@ export const BreditorEditor=forwardRef<BreditorEditorHandle,BreditorEditorProps>
   lane.current=opening.catch(report);
   return ()=>{abort.abort();if(current.current===owned)current.current=null;owned?.dispose();owned=undefined;};
  },[host,props.sessionKey,attempt]);
- return <section className={props.className} data-breditor-phase={phase} aria-busy={phase==="starting"}>
+ return <section className={props.className} data-breditor-phase={phase} aria-busy={phase==="starting"||phase==="restarting"}>
   <div ref={setHost}/>
   {phase==="failed"?<p role="alert">The editor could not start. <button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button></p>:null}
+  {phase==="recovery-failed"?<p role="alert">The editor stopped after a crash.</p>:null}
  </section>;
 });

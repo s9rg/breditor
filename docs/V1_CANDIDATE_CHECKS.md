@@ -85,10 +85,15 @@ stage log, which the workflow retains with the final evidence.
 The run artifact retains completed runtime size reports and the dependency
 inventories and notice files from the paired Wasm packages and native relay.
 Reviewers can compare the exact files and their recorded hashes across builds.
-When the installed browser matrix passes, the run also retains that stage's
-archive digests alongside its browser test log.
-The matrix uses the release relay from the native dependency stage and verifies
-its executable hash before starting the browser checks.
+The installed editor matrix retains Playwright discovery and execution for every
+batch, the installed archive receipt, the four exact npm archives, and the hash
+of the release relay from the native dependency stage. The candidate checks that
+every discovered case passes exactly once in each engine. Coverage review repeats
+the comparison and checks the archive bytes and relay against their producer
+receipts. The retained tarballs allow native-browser qualification to install
+the same package files.
+On a failed matrix the workflow keeps the latest batch's bounded discovery and
+available execution report.
 
 ## Independent release matrices
 
@@ -99,6 +104,13 @@ is still running or fails. The editor browser profile builds the default
 browser distributions and the native relay before testing fresh installed
 SDK archives. It uses the same three desktop browser engines, relay hash
 check and archive evidence as the full plan.
+The installed shared network spec runs in a separate Playwright process per
+engine, with the same per-test and per-process deadlines and zero retries.
+
+The authenticated hosted editor matrix for `761e31c1` passed all 735 cases,
+including the read-only footnote keyboard scenarios in Chromium, Firefox,
+and WebKit. Its artifact covers the three stages selected by this profile.
+[Hosted editor qualification for 761e31c1](https://github.com/s9rg/breditor/actions/runs/46368322027)
 
 Locally, use `node scripts/verify-candidate.mjs --default-matrix` or
 `node scripts/verify-candidate.mjs --editor-browser-matrix`. The results carry
@@ -192,6 +204,66 @@ browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
 
+## Installed input performance
+
+Select `installed-input-performance` to measure startup, document open, typing,
+plain-text paste and Undo in Playwright's locked Chromium, Firefox and WebKit.
+The profile installs fresh SDK archives and tests two paragraph workloads and
+64-, 256-, 1,024- and 2,401-cell tables. The 49 × 49 table approaches the
+document property-value limit in this fixture. It verifies the edit in the
+native document and compares the restored document bytes after each Undo. The
+paste event uses fixture clipboard data.
+
+The run retains the combined measurements, both Playwright reports, and the
+exact production HTML, JavaScript, CSS and Wasm resources loaded by the
+benchmark. The reports record the browser and host, p50 and p95 timings, the
+fixture document hashes, and the SDK archive and browser-loaded Wasm hashes.
+Run the same profile locally with all three pinned browsers installed. See
+the [installed input latency notes](SIZE_BUDGETS.md#installed-local-input-latency)
+for the measurement boundaries.
+
+```sh
+node scripts/verify-candidate.mjs --installed-input-performance
+```
+
+For a cross-host comparison, replay the retained resources from a successful
+qualification in a clean checkout of the same commit with the pinned browsers
+installed. Authenticate hosted artifacts using the workflow artifact verifier
+described under [Candidate shards](#candidate-shards)
+before replay.
+
+```sh
+node scripts/record-installed-input-latency.mjs --replay extracted/run-NAME/result.json
+```
+
+Replay runs both workloads across the three locked browsers and verifies that
+each browser loads the original resource hashes and opens the same fixture
+document bytes. It writes `target/installed-input-performance-replay.json`
+and the two `target/installed-input-*-replay-playwright.json` reports.
+
+## Installed generation performance
+
+Select `installed-generation-performance` to run the 160-cycle shared-history
+soak on the Linux x64 qualification runner with Playwright's locked Chromium.
+The profile builds and packs the SDK, installs the archives into a separate
+consumer, and serves its opt-in rollover fixture. Both writers finish five
+seals and five exact IndexedDB reopens each. The final offline edit is delivered
+once and stays in selective Undo and Redo after recovery.
+
+The candidate retains the original Playwright report, the extracted
+measurement and the installed SDK receipt. Coverage verification compares the
+summary to the successful Chromium attachment, checks its archive and
+browser-loaded Wasm hashes against the installed SDK, and verifies all 17
+lifecycle samples. The samples include elapsed time, renderer RSS, V8 heap,
+Wasm memory and retained journal bytes. The report names the processor, OS and
+browser version so measurements can be compared on the same workload.
+To repeat with the same locked browser locally after installing Playwright
+Chromium, run
+
+```sh
+node scripts/verify-candidate.mjs --installed-generation-performance
+```
+
 ## SDK type checks
 
 Select `sdk-types` to run the full plan's workspace and promoted rich,
@@ -247,8 +319,18 @@ bounded summary of failing TAP test numbers and known source locations.
 List shard names with `node scripts/verify-candidate.mjs --help`. For a GitHub
 Actions dispatch, select `full` and enter the name in the `shard` field.
 Run it locally with `node scripts/verify-candidate.mjs --shard <name>` and
-add `--dry-run` to inspect its checks. The `typescript-contracts` shard runs
-the workspace and diagnostics tests. The `script-contracts-*` shards cover
+add `--dry-run` to inspect its checks. To run adjacent shards with one setup,
+enter `first..last` in the same field using the order shown by `--help`. For
+example, `joint-handover-source..cold-joint-handover-installed` runs all four
+source and installed shards in that range. Shared prerequisites run once, and
+the manifest names the range and every executed stage. The hosted time limit
+applies to the whole range.
+
+Select the `typescript-workspace` profile to run the TypeScript workspace
+suite independently with its six build prerequisites. For a local plan
+preview, use `node scripts/verify-candidate.mjs --typescript-workspace --dry-run`.
+The `typescript-contracts` shard runs the workspace and diagnostics tests.
+The `script-contracts-*` shards cover
 every script test file in groups of up to 24, with separate jobs for the
 long-running joint recovery checks. The record-cut snapshot shard captures a
 seven-family record cut before running its script tests. Use `none` to run
@@ -314,6 +396,15 @@ node scripts/check-hosted-candidate-coverage.mjs --require-complete OWNER/REPO a
 
 Omit `--require-complete` to inspect partial coverage. The report records each
 authenticated archive and the stages still missing for the candidate.
+
+## Relay tenant staging
+
+Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on
+its own. The job builds the native document host and raster worker, uses a
+disposable test CA, and checks tenant routing and cold recovery with separate
+room directories, identity settings, and transfer budgets. It retains
+`target/relay-tenant-staging.json` with the source and executable hashes.
+See [Document server staging](DOCUMENT_SERVER_API.md).
 
 ## Whole-room activation jobs
 

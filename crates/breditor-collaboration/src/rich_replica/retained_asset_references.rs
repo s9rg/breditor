@@ -159,6 +159,44 @@ fn read_operation(
     Ok(())
 }
 
+pub(super) fn read_causal_asset_span(
+    doc: &LoroDoc,
+    peer: u64,
+    mut from: i32,
+    end: i32,
+    output: &mut BTreeSet<RichAssetReference>,
+) -> Result<(), Error> {
+    let atoms = end.checked_sub(from).ok_or(Error::Offset)?;
+    if usize::try_from(atoms).map_err(|_| Error::Offset)? > SHARED_ASSET_REFERENCE_MAX_CAUSAL_ATOMS
+    {
+        return Err(Error::Limit("retained asset causal read work"));
+    }
+    while from < end {
+        let through = from.saturating_add(CHUNK).min(end);
+        let mut next = from;
+        for change in doc.export_json_in_id_span(IdSpan::new(peer, from, through)) {
+            if change.id.peer != peer || change.id.counter != next {
+                return Err(Error::Contract("retained asset causal change continuity"));
+            }
+            for op in change.ops {
+                if op.counter != next || op.content.op_len() == 0 {
+                    return Err(Error::Contract("retained asset causal operation continuity"));
+                }
+                next = next
+                    .checked_add(i32::try_from(op.content.op_len()).map_err(|_| Error::Offset)?)
+                    .filter(|next| *next <= through)
+                    .ok_or(Error::Contract("retained asset causal operation span"))?;
+                read_operation(doc, &op.container, &op.content, output)?;
+            }
+        }
+        if next != through {
+            return Err(Error::Contract("retained asset causal history gap"));
+        }
+        from = through;
+    }
+    Ok(())
+}
+
 pub(super) fn collect_causal_asset_references(
     doc: &LoroDoc,
     document: &breditor_core::rich_content::RichDocument,
@@ -179,30 +217,7 @@ pub(super) fn collect_causal_asset_references(
         .into_iter()
         .collect::<BTreeSet<_>>();
     for (peer, end) in applied.iter() {
-        let mut from = 0;
-        while from < *end {
-            let through = from.saturating_add(CHUNK).min(*end);
-            let mut next = from;
-            for change in doc.export_json_in_id_span(IdSpan::new(*peer, from, through)) {
-                if change.id.peer != *peer || change.id.counter != next {
-                    return Err(Error::Contract("retained asset causal change continuity"));
-                }
-                for op in change.ops {
-                    if op.counter != next || op.content.op_len() == 0 {
-                        return Err(Error::Contract("retained asset causal operation continuity"));
-                    }
-                    next = next
-                        .checked_add(i32::try_from(op.content.op_len()).map_err(|_| Error::Offset)?)
-                        .filter(|next| *next <= through)
-                        .ok_or(Error::Contract("retained asset causal operation span"))?;
-                    read_operation(doc, &op.container, &op.content, &mut output)?;
-                }
-            }
-            if next != through {
-                return Err(Error::Contract("retained asset causal history gap"));
-            }
-            from = through;
-        }
+        read_causal_asset_span(doc, *peer, 0, *end, &mut output)?;
     }
     Ok(output.into_iter().collect())
 }

@@ -6,6 +6,21 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add optional asynchronous checkpoint capture and typing-history restore hooks
+  for the browser autosave and editor SDK APIs. Local editors expose
+  `checkpointJsonAsync(signal)` for cancellable checkpoint capture.
+- Enable opt-in crash recovery in the local React editors through
+  `initialOptions.crashRecovery`. The editor handle and `onReady` keep their
+  existing types. [Crash recovery](docs/CRASH_RECOVERY.md#react-editors)
+- Expose shared document history usage through `documentHistoryCapacity()`
+  and support optional `automaticRollover` thresholds on persistent sessions.
+- Let a shared relay recover the image bytes required by an offline edit
+  before publication. Hosts can supply an asset recovery adapter and read the
+  required asset IDs from a relay error.
+  [Asset recovery](docs/RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md)
+- Let the accessible shared presence roster accept an installed SDK session
+  that supplies its surface, view and UI locale.
+
 - Fix a lost Up/Down key in the shared (collaborative) editor next to an atom
   or table when a remote update arrived between the keydown and the check
   after the native move. The remote re-render restored the old caret and the

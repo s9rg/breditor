@@ -72,6 +72,7 @@ export interface InlineFormatRenderManifest {
   readonly recipes: readonly InlineFormatRenderRecipe[];
 }
 
+const RICH_INLINE_PRESENTATION = import.meta.breditorRichInlinePresentation !== false;
 const OWNED_MANIFESTS = new WeakSet<object>();
 const ARRAY_IS_ARRAY = Array.isArray;
 const GET_OWN_PROPERTY_DESCRIPTOR = Reflect.getOwnPropertyDescriptor;
@@ -182,7 +183,18 @@ export function createInlineFormatRenderManifest(
           );
         }
       } else if (attributes !== undefined) {
-        const scalarClass=attributes.kind==="safeRgb24V1"?(attributes.channel==="text"?"breditor-inline-text-color":"breditor-inline-background-color"):attributes.kind==="safeTextSizeV1"?"breditor-inline-text-size":attributes.kind==="safeLanguageTagV1"?"breditor-text-language":null;
+        let scalarClass: string | null = null;
+        if (RICH_INLINE_PRESENTATION) {
+          if (attributes.kind === "safeRgb24V1") {
+            scalarClass = attributes.channel === "text"
+              ? "breditor-inline-text-color"
+              : "breditor-inline-background-color";
+          } else if (attributes.kind === "safeTextSizeV1") {
+            scalarClass = "breditor-inline-text-size";
+          } else if (attributes.kind === "safeLanguageTagV1") {
+            scalarClass = "breditor-text-language";
+          }
+        }
         if (
           (attributes.kind !== "safeIntegerTokenV1" && scalarClass===null) ||
           element !== "span" ||

@@ -1,0 +1,60 @@
+{
+  "format": "breditor/cold-room-recovery-qualification-summary",
+  "formatVersion": 1,
+  "source": {
+    "commit": "0265f84e33b56226ab2cd9f3719f38d183a0a943",
+    "dirty": false,
+    "sha256": "8a7af79a31cc2affe85b8a151178a2132433e002823610b9f446a443e17a8d83",
+    "files": 10137,
+    "bytes": 88860899
+  },
+  "scope": "Local source-bound qualification of the cold-room-recovery-installed shard on PR #401.",
+  "host": {
+    "hardware": "Apple M1 Pro",
+    "os": "macOS 26.6.2"
+  },
+  "reproductionCommand": "node scripts/verify-candidate.mjs --shard cold-room-recovery-installed",
+  "selectedStages": [
+    "default-typescript-build",
+    "paired-local-runtime",
+    "paired-shared-runtime",
+    "rich-browser-build",
+    "collaboration-build",
+    "native-complete-cohort",
+    "native-complete-image-cohort",
+    "installed-cold-room-recovery"
+  ],
+  "startedAt": "2026-12-01T19:41:59.111Z",
+  "finishedAt": "2026-12-01T20:13:11.061Z",
+  "qualificationManifestSha256": "10a7223a0462d27ce3313bf051f8e446b65b59115d332a871008f59fb154be85",
+  "stageLogSha256": "5a411854ffaf7f660ba83e75c12665d867eccc03fe73f8cd42d06f31e36a63ee",
+  "consumerReportSha256": "c41fa04061da4db2cb325f1aa47b72c704dd54a9a89f134a07977a1eef13e7cf",
+  "archiveReceipts": [
+    {
+      "name": "@breditor/browser",
+      "sha256": "ffddbbb9e67e0993c907088336d6c5aab2e386a18b10fa81775e3dfc76bb1c13"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "sha256": "be69849369518f2dee45a0187632f624e0520628fdff0a968c0c6a3ef4010e3d"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "sha256": "df668a1ede45944c92115ecbc7961f0f1ac8562dde4ddb5c164ddfcea7f63828"
+    }
+  ],
+  "productionBundleSha256": "28d0ec22cd4d5bc1daa182895e1b4eade8fc5704b925b3f172788a9badd16605",
+  "nativeProducerBinarySha256": "db12c280cd83e87b6f08febee8e26c261351384ae2751bdb671db802f2869c49",
+  "nativeFilesVerified": 100,
+  "workspaceLinks": false,
+  "installedContracts": {
+    "passed": 321,
+    "failed": 0,
+    "skipped": 0
+  },
+  "productionBundleContracts": {
+    "passed": 321,
+    "failed": 0,
+    "skipped": 0
+  }
+}

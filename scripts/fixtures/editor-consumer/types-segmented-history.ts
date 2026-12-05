@@ -1,9 +1,12 @@
 /** Public generation policies never manufacture native owners, writer leases or durable acknowledgements. */
-import {SharedSegmentedPersistentSession,SharedRichEditor,restoreSharedSegmentedEditor,supportsSharedSegmentedHistory,type SharedSegmentedSessionOptions,type SharedSegmentedPersistentSession as Session,type SharedSegmentedRecoveryOptions,type SharedRustOwner,type SharedRustProfile} from "@breditor/collaboration";
+import {SharedSegmentedPersistentSession,SharedRichEditor,restoreSharedSegmentedEditor,supportsSharedSegmentedHistory,type SharedDocumentHistoryCapacity,type SharedSegmentedSessionOptions,type SharedSegmentedPersistentSession as Session,type SharedSegmentedRecoveryOptions,type SharedRustOwner,type SharedRustProfile} from "@breditor/collaboration";
 declare const options:SharedSegmentedSessionOptions<"document-v1">,recovery:SharedSegmentedRecoveryOptions<"document-v1">,core:SharedRichEditor,raw:SharedRustOwner,profile:SharedRustProfile;
 const session:Promise<Session<"document-v1">>=SharedSegmentedPersistentSession.open(options);
 const restored:Promise<Session<"document-v1">>=SharedSegmentedPersistentSession.restoreRecovery(recovery);
 const supported:boolean=supportsSharedSegmentedHistory(profile),owner:SharedRustOwner=restoreSharedSegmentedEditor(profile,"room","native checkpoint");
+const capacity:SharedDocumentHistoryCapacity|null=core.documentHistoryCapacity();
+// @ts-expect-error Usage is a detached, read-only native measurement.
+if(capacity)capacity.checkpointBytes.used=0;
 core.enableSegmentedHistory("root","active");core.sealHistoryGeneration("next");core.verifySegmentedRecoveryOrigin(core);
 // @ts-expect-error Native raw owners are not adopted SDK continuity witnesses.
 core.verifySegmentedRecoveryOrigin(raw);
@@ -19,7 +22,7 @@ SharedSegmentedPersistentSession.restoreRecovery({...recovery,recovery:"checkpoi
 new SharedRichEditor(raw,{segmentedHistory:"automatic"});
 // @ts-expect-error Document sessions retain the original discriminated document selection API.
 const original:Promise<Session<"original">>=SharedSegmentedPersistentSession.open(options);
-void [session,restored,supported,owner,committed,original];
+void [session,restored,supported,owner,committed,original,capacity];
 
 import type {SharedContinueHistoryOptions,SharedContinuedHistoryBackup,SharedContinuedHistoryRecovery,SharedRestoreContinuedHistoryOptions} from "@breditor/collaboration";
 declare const continuation:SharedContinueHistoryOptions<"document-v1">, continued:SharedContinuedHistoryRecovery;

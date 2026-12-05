@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import {chromiumImeSpec} from "../browser-spec-scope.mjs";
 import {validatePlaywrightCaseInventory} from "./playwright-case-inventory.mjs";
 
 export function sharedBrowserBatchProjects(run,files,configuredProjects){
- if(!run.projects.includes("webkit*"))return new Map(files.map(file=>[file,run.projects]));
+ if(!run.projects.includes("webkit*"))return new Map(files.map(file=>[file,file===chromiumImeSpec?["chromium"]:run.projects]));
  return new Map(run.specs.map(file=>{
   const names=configuredProjects.filter(project=>/^webkit-[1-9][0-9]*$/u.test(project.name)&&
    project.testMatch?.includes(`**/${file}`)).map(project=>project.name);
@@ -15,12 +16,11 @@ export function validateSharedBrowserReport(report,expected){
  const {expected:count,skipped,unexpected,flaky}=report.stats??{};
  assert.ok(Number.isSafeInteger(count)&&count>0&&skipped===0&&unexpected===0&&flaky===0&&
   Array.isArray(report.errors)&&report.errors.length===0,"Shared browser batch must pass without skips or failures");
- const files=new Set(),specs=new Set();
+ const files=new Map(),specs=new Set();
  let executed=0;
  for(const fileSuite of report.suites??[]){
   const file=fileSuite.file,projects=expected.get(file);
   assert.ok(projects&&!files.has(file),"Shared browser batch contains an unexpected or repeated file suite");
-  files.add(file);
   const cases=new Map(),suites=[[fileSuite,[]]];
   for(const [suite,parents] of suites){
    const titles=[...parents,suite.title];
@@ -51,9 +51,11 @@ export function validateSharedBrowserReport(report,expected){
   }
   assert.ok(cases.size,`Missing executed shared browser specs in ${file}`);
   for(const observed of cases.values())assert.equal(observed.size,projects.length,`Shared browser spec ran under the wrong project set in ${file}`);
+  files.set(file,[...cases.keys()].sort());
  }
  assert.equal(files.size,expected.size,"Shared browser batch omitted a planned spec file");
  assert.equal(executed,count,"Shared browser result count differs from the report summary");
+ return files;
 }
 
 export function validateSharedBrowserDiscovery(discovered,report,expected){

@@ -1,0 +1,159 @@
+{
+  "format": "breditor/v1-native-dependency-refresh",
+  "formatVersion": 1,
+  "scope": "Review the native relay's updated locked dependency graph on authenticated Linux and local macOS builds.",
+  "cargoLockSha256": "a92d3f5b8be4bd4748f29bd08ae5c82f6cf2e99312984c53e5c2ba8e13caa7ff",
+  "newDependencies": [
+    {
+      "key": "ring@0.17.14",
+      "name": "ring",
+      "version": "0.17.14",
+      "source": "crates.io",
+      "license": "Apache-2.0 AND ISC",
+      "sourceManifestSha256": "b81a19b27cc744410b056eb1d1195ecd41e25a163acadfca3c6457e96b797d3f",
+      "notices": [
+        {
+          "path": "LICENSE",
+          "bytes": 499,
+          "sha256": "b3d734001a94efff3579978d953391aa7115f877657d25eb54037a43875d078a"
+        },
+        {
+          "path": "LICENSE-BoringSSL",
+          "bytes": 14870,
+          "sha256": "005fc765ddc5115da796cca915baa9557abae13ff35e0a47c47affc56f6c414d"
+        },
+        {
+          "path": "LICENSE-other-bits",
+          "bytes": 731,
+          "sha256": "f025ccfb7dfb6bdfedc75ca0f67acc69e6fb4998143d834f7c2f38a29989680f"
+        },
+        {
+          "path": "src/polyfill/once_cell/LICENSE-APACHE",
+          "bytes": 10847,
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "path": "src/polyfill/once_cell/LICENSE-MIT",
+          "bytes": 1022,
+          "sha256": "6ee2ed6c77710de911761acd5fc1ad1da00f476beb1a7ef27e78c2d1858deafc"
+        },
+        {
+          "path": "third_party/fiat/LICENSE",
+          "bytes": 638,
+          "sha256": "9eacbcb81be660840c714a560a9d65ba07913db98dd4baf969f78dd499fdd60f"
+        }
+      ],
+      "registryArchiveSha256": "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+    },
+    {
+      "key": "untrusted@0.9.0",
+      "name": "untrusted",
+      "version": "0.9.0",
+      "source": "crates.io",
+      "license": "ISC",
+      "sourceManifestSha256": "25efda62e6e0a7e3cf463ff88bd9d9321befb22de7660cd63b2a0a195d70aed6",
+      "notices": [
+        {
+          "path": "LICENSE.txt",
+          "bytes": 769,
+          "sha256": "7abd9b6960dcf7d4d0a48606a5b71bfe37d472db68d70637f3a58a56785f1621"
+        }
+      ],
+      "registryArchiveSha256": "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+    }
+  ],
+  "rustsec": {
+    "checkedOn": "2026-12-01",
+    "findings": [
+      {
+        "source": "https://rustsec.org/advisories/RUSTSEC-2025-0009.html",
+        "package": "ring@0.17.14",
+        "resolvedBy": ">=0.17.12"
+      },
+      {
+        "source": "https://rustsec.org/advisories/RUSTSEC-2025-0010.html",
+        "package": "ring@0.17.14",
+        "unaffected": ">=0.17"
+      },
+      {
+        "source": "https://rustsec.org/advisories/RUSTSEC-2025-0007.html",
+        "package": "ring@0.17.14",
+        "withdrawn": true
+      },
+      {
+        "source": "https://rustsec.org/advisories/RUSTSEC-2018-0001.html",
+        "package": "untrusted@0.9.0",
+        "resolvedBy": ">=0.6.2"
+      }
+    ]
+  },
+  "platforms": [
+    {
+      "source": {
+        "commit": "c0778c5fd5c2fda681a13b4022c017786bee55f6",
+        "dirty": false,
+        "sha256": "13f24198adf4f113a93e4bb7298ed390cd6dbcd809cb3409b1f3862b0e66c586",
+        "files": 10130,
+        "bytes": 88707780
+      },
+      "nativeBuild": {
+        "target": "x86_64-unknown-linux-gnu",
+        "profile": "release",
+        "features": [
+          "server"
+        ],
+        "executableSha256": "daf83487016a2ecd3343c81db03bb85bb0eed31bf33159d3cfa6b35db3a98de5"
+      },
+      "linkage": {
+        "format": "elf",
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "libraries": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "libgcc_s.so.1",
+          "libm.so.6"
+        ],
+        "searchPaths": []
+      },
+      "packages": 201,
+      "inventorySha256": "a001cf170a1d432d6f211317c95b276f73a6ee17bad4a39b28dbe70a476c6400",
+      "normalizedInventorySha256": "2a8b8c3a66978794eb1931380c5dc198e01f322dea18aeb07c27e3630dcd3475",
+      "noticeBundleSha256": "620c32ce603f22874392f45cb423d37dc96aa2f64680bef2db12d57532350ce4",
+      "missingNotices": []
+    },
+    {
+      "source": {
+        "commit": "0265f84e33b56226ab2cd9f3719f38d183a0a943",
+        "dirty": false,
+        "sha256": "8a7af79a31cc2affe85b8a151178a2132433e002823610b9f446a443e17a8d83",
+        "files": 10137,
+        "bytes": 88860899
+      },
+      "nativeBuild": {
+        "target": "aarch64-apple-darwin",
+        "profile": "release",
+        "features": [
+          "server"
+        ],
+        "executableSha256": "f403b6404d16105c78ab8b6649967a33792a476c89162ea4c61c0174b98f1910"
+      },
+      "linkage": null,
+      "packages": 200,
+      "inventorySha256": "fbb7a5fad0dfbbd17eb1b860e1d741c6e71765ccfc1e80b7078a5f3b06b689aa",
+      "normalizedInventorySha256": "d37696d37be84ba5f273f78e54bc5a54cea73d3bd66c4c4e25ce106b544cfcbd",
+      "noticeBundleSha256": "ed840337ef046c33fabb05ddb608c898804cd094c3b17c4692bdba31dccfbe0b",
+      "missingNotices": []
+    }
+  ],
+  "linuxArtifact": {
+    "runId": 46714243956,
+    "artifactId": 15531007045,
+    "archiveSha256": "9ecd73b97f690b11d81e332a7713b17415d3600501497b28e1d77b5c8e8d3b63"
+  },
+  "sharedPackageRecordsIdentical": true,
+  "linuxOnlyPackages": [
+    "spin@0.9.9"
+  ],
+  "macOSOnlyPackages": [],
+  "gfmFixtureAbsentFromLocalSdkArchives": true
+}

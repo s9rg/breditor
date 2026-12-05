@@ -34,7 +34,7 @@ impl LocalRewrite {
             replacement: self.expected.clone(),
         }
     }
-    pub(super) fn apply(
+    pub(crate) fn apply(
         &self,
         context: &EditorContext,
         document: &RichDocument,

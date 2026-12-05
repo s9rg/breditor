@@ -1,6 +1,6 @@
 //! Image dependencies must include losing, undone and deleted causal metadata, not only the AST.
 use breditor_collaboration::rich_replica::{
-    Command, RichReplica, SharedRichProfile,
+    Command, RichReplica, SharedRichProfile, WriterGroupPreparation,
     actions::{DeleteBlock, InsertBlocks, InsertText, ReplaceImage},
 };
 use serde_json::{Value, json};
@@ -207,6 +207,67 @@ fn losing_remote_replacement_is_retained_before_it_can_become_visible_after_undo
     assert_eq!(references(&a)?, references_before);
     Ok(())
 }
+#[test]
+fn prepared_groups_find_hidden_bindings_in_the_exact_author_span() -> Result {
+    for atomic in [false, true] {
+        let (_, mut a, mut b) = peers()?;
+        replace(&mut a, "winner", "winner-generation")?;
+        replace(&mut b, "loser", "loser-generation")?;
+        let groups = |owner: &RichReplica, from: &str| -> Result<Value> {
+            let observed = owner.observe()?;
+            let packet = if atomic {
+                owner.writer_groups_v2_guarded(&observed, from)?
+            } else {
+                owner.writer_groups_guarded(&observed, from)?
+            };
+            Ok(serde_json::from_str(&packet)?)
+        };
+        let prepare = |owner: &RichReplica, group: &str| {
+            if atomic {
+                owner.prepare_writer_group_v2("101", group)
+            } else {
+                owner.prepare_writer_group("101", group)
+            }
+        };
+        let replacement = groups(&b, "0")?;
+        let group = replacement["groups"][0].as_str().ok_or("missing replacement group")?;
+        let original = a.checkpoint()?;
+        let WriterGroupPreparation::Prepared(prepared) = prepare(&a, group)? else {
+            return Err("replacement did not prepare".into());
+        };
+        assert!(prepared.document_json().contains("winner-generation"));
+        assert!(!prepared.document_json().contains("loser-generation"));
+        let references = prepared.introduced_asset_references()?;
+        assert_eq!(references.len(), 1);
+        assert_eq!(references[0].asset().as_str(), "loser");
+        assert_eq!(references[0].generation().as_str(), "loser-generation");
+        let range = prepared.receipt();
+        assert_eq!(
+            b.authored_group_asset_ids_guarded(&b.observe()?, &range.from, &range.through)?,
+            ["loser"]
+        );
+        assert!(
+            b.authored_group_asset_ids_guarded(&b.observe()?, &range.from, &range.from).is_err()
+        );
+        assert_eq!(a.checkpoint()?, original);
+        let receipt = a.commit_writer_group(*prepared)?;
+        assert!(matches!(prepare(&a, group)?, WriterGroupPreparation::Duplicate(_)));
+
+        b.apply(vec![Command::InsertText(InsertText {
+            block: "p".into(),
+            offset: 0,
+            text: "later text".into(),
+        })])?;
+        let text = groups(&b, &receipt.through)?;
+        let group = text["groups"][0].as_str().ok_or("missing text group")?;
+        let WriterGroupPreparation::Prepared(prepared) = prepare(&a, group)? else {
+            return Err("text update did not prepare".into());
+        };
+        assert!(prepared.introduced_asset_references()?.is_empty());
+    }
+    Ok(())
+}
+
 #[test]
 fn causal_chunks_do_not_scan_text_literals_as_bindings_and_retain_exact_generations() -> Result {
     let (_, mut a, _) = peers()?;

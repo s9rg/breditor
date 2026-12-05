@@ -120,12 +120,6 @@ cargo_home_physical_directory="$(cd -P -- "${cargo_home_candidate}" 2>/dev/null 
   fail "Cargo home physical path could not be resolved for deterministic path remapping."
 readonly cargo_home_logical_directory
 readonly cargo_home_physical_directory
-readonly rustflags_separator=$'\x1f'
-canonical_rustflags="--remap-path-prefix=${cargo_target_physical_directory}=target"
-canonical_rustflags+="${rustflags_separator}--remap-path-prefix=${cargo_home_physical_directory}=cargo"
-canonical_rustflags+="${rustflags_separator}--remap-path-prefix=${repository_root_physical}=breditor"
-readonly canonical_rustflags
-
 readonly wasm_bindgen_candidate="${WASM_BINDGEN_BIN:-wasm-bindgen}"
 wasm_bindgen_executable="$(resolve_executable "${wasm_bindgen_candidate}")" ||
   fail "wasm-bindgen ${required_wasm_bindgen_version} was not found; put it on PATH or set WASM_BINDGEN_BIN to its executable."
@@ -135,6 +129,12 @@ readonly node_candidate="${NODE_BIN:-node}"
 node_executable="$(resolve_executable "${node_candidate}")" ||
   fail "Node.js was not found; put it on PATH or set NODE_BIN to its executable."
 readonly node_executable
+canonical_rustflags="$(
+  CARGO_HOME="${cargo_home_logical_directory}" RUSTFLAGS= CARGO_ENCODED_RUSTFLAGS= \
+    "${node_executable}" "${repository_root}/scripts/candidate-runtime-paths.mjs" \
+    "${repository_root}" "${cargo_target_logical_directory}"
+)" || fail "could not compute deterministic Rust path remapping."
+readonly canonical_rustflags
 
 readonly rolldown_candidate="${ROLLDOWN_BIN:-${repository_root}/node_modules/.bin/rolldown}"
 rolldown_executable="$(resolve_executable "${rolldown_candidate}")" ||

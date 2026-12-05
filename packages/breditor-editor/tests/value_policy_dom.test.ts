@@ -197,4 +197,3 @@ describe("RichDomEditor document-v1 valuePolicy",()=>{
   dom.dispose();
  });
 });
-

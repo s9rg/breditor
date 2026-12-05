@@ -119,6 +119,8 @@ export interface InlineFormatRenderAttribute {
   readonly value: string;
 }
 
+const RICH_INLINE_PRESENTATION = import.meta.breditorRichInlinePresentation !== false;
+
 const EMPTY_ATTRIBUTES: readonly InlineFormatRenderAttribute[] = Object.freeze([]);
 const QUALIFIED_NAME = /^[a-z][a-z0-9._-]*\/[a-z][a-z0-9._-]*$/u;
 const INTEGER_TOKEN = /^[a-z][a-z0-9_-]*$/u;
@@ -161,13 +163,13 @@ export function createInlineFormatRenderAttributePolicy(
     }
     return Object.freeze({ kind: policyKind });
   }
-  if(policyKind==="safeLanguageTagV1"){
+  if (TEXT_LANGUAGE && policyKind === "safeLanguageTagV1") {
     const record=readExactDataRecord(value,["kind","propertyName"],"inline-format language policy");
     const propertyName=record["propertyName"];
     if(!isQualifiedName(propertyName))throw new TypeError("inline-format language property name is invalid");
     return Object.freeze({kind:policyKind,propertyName});
   }
-  if(policyKind==="safeRgb24V1"||policyKind==="safeTextSizeV1"){
+  if (RICH_INLINE_PRESENTATION && (policyKind === "safeRgb24V1" || policyKind === "safeTextSizeV1")) {
     const record=readExactDataRecord(value,policyKind==="safeRgb24V1"?["kind","propertyName","channel"]:["kind","propertyName"],"inline-format scalar style policy");
     const propertyName=record["propertyName"];
     if(!isQualifiedName(propertyName))throw new TypeError("inline-format scalar style property name is invalid");
@@ -240,9 +242,9 @@ export function inlineFormatRenderAttributePolicyMatchesFormatDescriptor(
     if (isExactSafeTextColorV1Policy(policy)) {
       return formatMatchesSafeTextColorV1(format);
     }
-    const style=scalarStyleFields(policy);
+    const style = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(style!==null)return formatMatchesRequiredInteger(format,style.propertyName,style.minimum,style.maximum);
-    const languageProperty=TEXT_LANGUAGE?safeLanguageTagPropertyName(policy):null;
+    const languageProperty = TEXT_LANGUAGE ? safeLanguageTagPropertyName(policy) : null;
     if(languageProperty!==null)return formatMatchesLanguageTag(format,languageProperty);
     const integerToken = safeIntegerTokenPolicyFields(policy);
     if (integerToken !== null) {
@@ -297,7 +299,7 @@ export function resolveInlineFormatRenderAttributes(
   properties: readonly InlineFormatPropertyProjection[],
 ): readonly InlineFormatRenderAttribute[] {
   try {
-    const languageProperty=TEXT_LANGUAGE?safeLanguageTagPropertyName(policy):null;
+    const languageProperty = TEXT_LANGUAGE ? safeLanguageTagPropertyName(policy) : null;
     if(languageProperty!==null){
       if(exactDenseArrayLength(properties,1)!==1)return EMPTY_ATTRIBUTES;
       const property=ownArrayValue(properties,0);
@@ -307,7 +309,7 @@ export function resolveInlineFormatRenderAttributes(
       // `lang` then the derived inline `dir` (docs/RICH_LANGUAGE_V4.md, "Inline direction").
       return direction===null?EMPTY_ATTRIBUTES:Object.freeze([Object.freeze({name:"lang" as const,value:value as string}),Object.freeze({name:"dir" as const,value:direction})]);
     }
-    const scalarStyle=scalarStyleFields(policy);
+    const scalarStyle = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(scalarStyle!==null){
       if(exactDenseArrayLength(properties,1)!==1)return EMPTY_ATTRIBUTES;
       const property=ownArrayValue(properties,0);
@@ -481,12 +483,12 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
   value: unknown,
 ): value is readonly InlineFormatRenderAttribute[] {
   try {
-    if(TEXT_LANGUAGE&&safeLanguageTagPropertyName(policy)!==null){
+    if (TEXT_LANGUAGE && safeLanguageTagPropertyName(policy) !== null) {
       if(exactDenseArrayLength(value,2)!==2)return false;
       const lang=readExactRenderAttribute(ownArrayValue(value,0)),dir=readExactRenderAttribute(ownArrayValue(value,1));
       return lang?.name==="lang"&&dir?.name==="dir"&&languageTagDirectionV1(lang.value)===dir.value;
     }
-    const style=scalarStyleFields(policy);
+    const style = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(style!==null){
       if(exactDenseArrayLength(value,1)!==1)return false;
       const attribute=readExactRenderAttribute(ownArrayValue(value,0));
@@ -762,7 +764,8 @@ function readExactRenderAttribute(
   const name = ownDataValue(value, "name");
   const attributeValue = ownDataValue(value, "value");
   return (name === INLINE_FORMAT_SAFE_INTEGER_TOKEN_V1_ATTRIBUTE ||
-      name === "dir" || name === "href" || name === "lang" || name === "rel" || name === "style" ||
+      (TEXT_LANGUAGE && (name === "dir" || name === "lang")) ||
+      name === "href" || name === "rel" || name === "style" ||
       name === "target") &&
       typeof attributeValue === "string"
     ? { name, value: attributeValue }

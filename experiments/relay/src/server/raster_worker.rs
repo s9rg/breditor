@@ -34,7 +34,7 @@ pub fn run_worker(asset: &str, mime: &str) -> Result<()> {
     Ok(())
 }
 
-/// Completed raster admission checks in one isolated room worker pool.
+/// Completed raster admission checks for one isolated relay or document server.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct RasterWorkerStats {
     /// Validated inputs eligible for the subsequent room publication check.
@@ -51,7 +51,7 @@ pub struct RasterWorkerStats {
 #[derive(Clone, Default)]
 pub struct RasterWorkerMonitor {
     stats: Arc<Mutex<RasterWorkerStats>>,
-    transfers: Option<Arc<Semaphore>>,
+    transfers: Option<(Arc<Semaphore>, u32)>,
 }
 
 impl RasterWorkerMonitor {
@@ -60,17 +60,17 @@ impl RasterWorkerMonitor {
         *self.stats.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn with_transfer_slots(mut self, transfers: Arc<Semaphore>) -> Self {
-        self.transfers = Some(transfers);
+    pub(super) fn with_transfer_slots(mut self, transfers: Arc<Semaphore>, capacity: u32) -> Self {
+        self.transfers = Some((transfers, capacity));
         self
     }
 
     /// After stopping HTTP ingress, wait for transfers and their detached workers to finish.
     /// The existing upload-body and worker deadlines continue to apply.
     pub async fn wait_for_idle(&self) {
-        if let Some(transfers) = &self.transfers {
+        if let Some((transfers, capacity)) = &self.transfers {
             // A cancelled upload keeps its owned slot until the supervised worker is reaped.
-            let _slots = transfers.acquire_many(super::assets::TRANSFER_SLOTS).await;
+            let _slots = transfers.acquire_many(*capacity).await;
         }
     }
 

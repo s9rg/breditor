@@ -8,6 +8,8 @@ import {basename,dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
+import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
+import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
 import {candidateStageReceipts} from "./candidate-release/runtime-stage-policy.mjs";
 import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evidence.mjs";
@@ -375,7 +377,7 @@ test("generation room inventory and internal custody remain native, source-bound
   for(const [id,script,path]of [["generation-room-inventory","check-generation-room-inventory-sdk.mjs","target/generation-room-inventory-sdk.json"],["generation-room-custody","check-generation-room-custody-sdk.mjs","target/generation-room-custody-sdk.json"],["installed-generation-room","check-generation-room-installed.mjs","target/generation-room-installed-consumer.json"]]){const row=find(id);assert.deepEqual(row.args,[`scripts/${script}`]);assert.deepEqual(row.artifacts,[{path,fresh:true}]);assert.ok(p.checks.indexOf(find("native-room-participant-inventory"))<p.checks.indexOf(row));}
  }
  const installed=readFileSync(join(repository,"scripts/check-generation-room-installed.mjs"),"utf8");for(const text of ["buildRoomParticipantInventoryFixtures({saveReport:false})","sourceUnchanged:true","types-room-participant-inventory.ts","cohorts:240","participants:480","coldParticipants:480","releaseRetries:30","lastGuardRetirementRefusals:30","generation_source/native_read.js","room_participant_inventory/generation_coverage.js"])assert.ok(installed.includes(text),text);
- const managed=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");for(const text of ["tests:362","coreRetirementCases:15","sourceCallbackGuardCases:6","uploadHandoffCases:12"])assert.ok(managed.includes(text),text);
+ const managed=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");for(const text of ["tests:363","coreRetirementCases:15","sourceCallbackGuardCases:6","uploadHandoffCases:12"])assert.ok(managed.includes(text),text);
  for(const name of ["inventory","custody"]){const sdk=readFileSync(join(repository,`scripts/check-generation-room-${name}-sdk.mjs`),"utf8");assert.ok(sdk.includes("assert.deepEqual(native.source,source"));assert.ok(sdk.includes("fileEvidence(root,file.path)"));assert.ok(sdk.includes("assert.deepEqual(sourceEvidence(root),source)"));}
 });
 
@@ -397,7 +399,7 @@ test("both profiles require complete generation assets, restartable participants
   assert.ok(find("generation-assets-type-fence").args.includes("scripts/fixtures/editor-consumer/types-generation-assets.ts"));
   assert.deepEqual(find("installed-generation-assets").artifacts,[{path:"target/generation-assets-installed-consumer.json",fresh:true},{path:"target/generation-assets-installed-consumer.tap",fresh:true},{path:"target/generation-assets-installed-child.json",fresh:true}]);
  }
- const installed=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");for(const text of ["generation-asset-source.test.mjs","types-generation-assets.ts","tests:362","documentOnlyProfileCases:18","generation_participant/recovery.js","generation_operation/origin.js","operationalPolicyMatrixCases:216","uploadHandoffCases:12","sourceUnchanged:true","executeCandidateStage","saveEvidence(childReport,childEvidence)","generation-assets-installed-child.json","if(child.status!=='passed')"])assert.ok(installed.includes(text),text);
+ const installed=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");for(const text of ["generation-asset-source.test.mjs","types-generation-assets.ts","tests:363","documentOnlyProfileCases:18","generation_participant/recovery.js","generation_operation/origin.js","operationalPolicyMatrixCases:216","uploadHandoffCases:12","sourceUnchanged:true","executeCandidateStage","saveEvidence(childReport,childEvidence)","generation-assets-installed-child.json","if(child.status!=='passed')"])assert.ok(installed.includes(text),text);
 });
 
 test("both profiles require genuine operational generation custody and full installed authenticated reconnect",()=>{
@@ -423,7 +425,7 @@ test("native managed-source retirement regressions remain mandatory in source an
 test("both profiles require genuine dependent-owner handoff, retry controls and installed room custody",()=>{
  for(const profile of ["functional","full"]){const p=candidateReleasePlan({profile}),find=id=>{const c=p.checks.find(c=>c.id===id);assert.ok(c,id);return c;};assert.ok(find("retained-owner-upgrade-handoffs").args.includes("upgrade"));assert.ok(find("retained-owner-save-retries").args.includes("retry"));assert.ok(p.checks.indexOf(find("retained-room-owner-handoffs"))>p.checks.indexOf(find("room-operational-recovery")));assert.ok(find("installed-session-backups").artifacts.some(a=>a.path==="target/retained-owner-handoffs-installed-consumer.json"&&a.fresh));}
  const installed=readFileSync(join(repository,"scripts/check-session-backups-installed.mjs"),"utf8");for(const text of ["fixtures/participant-recovery/retained-handoffs.mjs","fixtures/room-operation/retained-handoffs.mjs","cases:312","retryableSaveHandoffs:180","parentUpgradeRefusals:40","lastCallbackUploadCloseRefusals:10","sourceUnchanged:true"])assert.ok(installed.includes(text),text);
- const generation=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");assert.ok(generation.includes("tests:362"));assert.ok(generation.includes("uploadHandoffCases:12"));
+ const generation=readFileSync(join(repository,"scripts/check-generation-assets-installed.mjs"),"utf8");assert.ok(generation.includes("tests:363"));assert.ok(generation.includes("uploadHandoffCases:12"));
 });
 
 test("both profiles require permanent observer generation custody and fresh public archives",()=>{
@@ -651,21 +653,27 @@ test("bounded jobs execute every workspace script test after its required produc
   "typescript-workspace-tests","typescript-diagnostics-tests",
  ]);
  const scriptFixtures=[
+  ["sdk-native-activation-fixture","sdk-native-activation",["native-activation-coordinated.test.mjs",
+   "native-joint-source-unknown-native.test.mjs"]],
+  ["native-cold-restart-native-host","native-cold-restart",["native-cold-restart-authentication.test.mjs",
+   "native-cold-current-reconciliation.test.mjs"],"native-cold-restart-native-build.json"],
   ["native-joint-process-fixture","native-joint-process",["joint-reassociation-complete-native.test.mjs",
    "joint-reassociation-repeated-native.test.mjs","joint-reassociation-pending-repeated-native.test.mjs",
    "native-joint-process-recovery.test.mjs","native-joint-process-refusal.test.mjs"]],
   ["native-recovery-raster-fixture","recovery-raster",["generation-recovery-raster-native.test.mjs"]],
   ["native-process-recovery-fixture","native-process-recovery",["native-process-recovery-direct.test.mjs",
    "native-process-recovery-failed-boot.test.mjs","native-process-recovery-coordinated.test.mjs"]],
+  ["reconciled-packet-native-host","reconciled-packet-native",["reconciled-packet-current-compat.test.mjs",
+   "reconciled-packet-recovery-native.test.mjs"],"reconciled-packet-native-build.json"],
  ];
- for(const [stage,build,consumers] of scriptFixtures)for(const file of consumers){
+ for(const [stage,build,consumers,receipt=`${build}-native-build.json`] of scriptFixtures)for(const file of consumers){
   const group=candidateScriptContractGroups.find(({files})=>files.includes("scripts/"+file));
   assert.ok(group,file);
   const {checks}=candidateShardPlan(full,group.id);
   const producer=checks.findIndex(check=>check.id===stage);
   assert.ok(producer>=0&&producer<checks.findIndex(check=>check.id===group.id),file);
   assert.deepEqual(checks[producer].args,[`scripts/build-${build}.mjs`]);
-  assert.deepEqual(checks[producer].artifacts,[{path:`target/${build}-native-build.json`,fresh:true}]);
+  assert.deepEqual(checks[producer].artifacts,[{path:`target/${receipt}`,fresh:true}]);
  }
  for(const {id} of candidateScriptContractGroups){
   const {checks,shard}=candidateShardPlan(full,id);
@@ -728,6 +736,7 @@ test("isolated release matrices preserve the full plan's commands and report the
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
    "functional-native-fixtures","portable-relay-relocation","portable-relay-legacy-handover",
   ]],
+  ["relay-tenant-staging",["relay-tenant-staging"]],
   ["dependency-inventories",["relay-native-dependency-notices","paired-local-runtime","paired-shared-runtime"]],
   ["installed-distribution-workflows",[
    "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
@@ -744,9 +753,15 @@ test("isolated release matrices preserve the full plan's commands and report the
    "installed-search-workflows","installed-placeholder-workflows","installed-fullscreen-workflows","installed-session-backups","installed-asset-backups",
    "rich-demo-latency","installed-search-browser","installed-placeholder-browser","installed-fullscreen-browser","installed-session-backups-browser","installed-asset-backups-browser",
   ]],
+  ["installed-generation-performance",["default-typescript-build","installed-generation-memory"]],
+  ["installed-input-performance",["default-typescript-build","installed-editor-pairing","installed-input-latency"]],
   ["sdk-types",[
-   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build",
-   "workspace-types","rich-browser-types","collaboration-types","editor-types",
+   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+   "workspace-types","rich-browser-types","collaboration-types","editor-types","v1-api-snapshot",
+  ]],
+  ["typescript-workspace",[
+   "default-typescript-build","paired-local-runtime","paired-shared-runtime","rich-browser-build","collaboration-build","editor-build",
+   "typescript-workspace-tests",
   ]],
  ]){
   const run=spawnSync(process.execPath,[script,`--${profile}`,"--dry-run"],{cwd:tmpdir(),encoding:"utf8"});
@@ -808,6 +823,80 @@ test("bounded candidate jobs cover every engineering stage before reviewed readi
  }
 });
 
+test("the sealed choice contracts require the cold handover producer and verify its receipt",()=>{
+ const group=candidateScriptContractGroups.find(({files})=>files.includes(sealedRestartChoicesTest));
+ assert.ok(group);
+ const {checks,shard}=candidateShardPlan(candidateReleasePlan(),group.id);
+ const producer=checks.findIndex(check=>check.id===sealedRestartChoicesStage);
+ const consumer=checks.findIndex(check=>check.id===group.id);
+ assert.ok(producer>=0&&producer<consumer);
+ assert.ok(checks[producer].args.includes("scripts/cold-joint-handover-activation-complete-native.test.mjs"));
+ assert.ok(shard.prerequisites.includes(sealedRestartChoicesStage));
+ assert.deepEqual(checks[producer].artifacts,[{path:sealedRestartChoicesReport,fresh:true,retain:true}]);
+ assert.equal(checks[producer].env[sealedRestartChoicesVariable],join(repository,sealedRestartChoicesReport));
+ assert.equal(checks[consumer].env[sealedRestartChoicesVariable],checks[producer].env[sealedRestartChoicesVariable]);
+
+ const root=temporary(),prior=process.env[sealedRestartChoicesVariable];
+ try{
+  execFileSync("git",["init","-q"],{cwd:root});
+  writeFileSync(join(root,".gitignore"),"target/\n");
+  const directory=join(root,"target","sealed-fixture"),intent=join(directory,"actual-joint-prepared-native-intent-evidence");
+  mkdirSync(intent,{recursive:true});
+  const plan=join(directory,"actual-joint-complete-independent-plan.json");
+  const choice=join(intent,"choice.json");
+  const handover={current:{}};
+  const activation={format:"breditor/room-native-handover-activation-intent",handover};
+  writeFileSync(plan,JSON.stringify({plan:{activation}}));
+  writeFileSync(join(directory,"actual-joint-complete-continued-choice.json"),JSON.stringify({
+   format:"breditor/selected-local-metadata-continuation-across-handover",handover,
+  }));
+  writeFileSync(join(intent,"graph.json"),"{}");
+  process.env[sealedRestartChoicesVariable]=join(root,sealedRestartChoicesReport);
+  writeFileSync(choice,JSON.stringify({format:"breditor/room-native-activation-intent"}));
+  assert.throws(()=>retainSealedRestartChoices(root,directory),/Expected a sealed Native handover activation choice/);
+  writeFileSync(choice,JSON.stringify(activation));
+  retainSealedRestartChoices(root,directory);
+  assert.equal(sealedRestartChoicesDirectory(root),directory);
+  writeFileSync(plan,JSON.stringify({plan:{activation}})+"\n");
+  assert.throws(()=>sealedRestartChoicesDirectory(root),/Sealed choice fixture changed/);
+ }finally{
+  if(prior===undefined)delete process.env[sealedRestartChoicesVariable];
+  else process.env[sealedRestartChoicesVariable]=prior;
+  rmSync(root,{recursive:true,force:true});
+ }
+});
+
+test("adjacent shard ranges execute each bound stage and prerequisite once in full-plan order",()=>{
+ const script=join(repository,"scripts/verify-candidate.mjs");
+ const full=candidateReleasePlan({environment:{}});
+ const ids=["joint-handover-source","joint-handover-installed","cold-joint-handover-source","cold-joint-handover-installed"];
+ const id=`${ids[0]}..${ids.at(-1)}`;
+ const singles=ids.map(name=>candidateShardPlan(full,name));
+ const selected=candidateShardPlan(full,id);
+ const expected=new Set(singles.flatMap(plan=>plan.checks.map(check=>check.id)));
+ const stages=singles.flatMap(plan=>plan.shard.stages);
+ assert.deepEqual(selected.shard,{id,stages,prerequisites:full.checks
+  .filter(check=>expected.has(check.id)&&!stages.includes(check.id)).map(check=>check.id)});
+ assert.deepEqual(selected.checks,full.checks.filter(check=>expected.has(check.id)));
+ assert.equal(selected.checks.filter(check=>check.id==="joint-handover-cohort-host").length,1);
+ assert.ok(selected.shard.stages.includes("joint-handover-cohort-host"));
+
+ const complete=candidateShardPlan(full,`${candidateShardIds[0]}..${candidateShardIds.at(-1)}`);
+ const end=full.checks.findIndex(check=>check.id==="readiness-inventory");
+ assert.deepEqual(complete.checks,full.checks.slice(0,end+1));
+ assert.deepEqual(complete.shard.prerequisites,[]);
+ const run=spawnSync(process.execPath,[script,"--shard",id,"--dry-run"],{encoding:"utf8"});
+ assert.equal(run.status,0,run.stderr);
+ assert.deepEqual(JSON.parse(run.stdout).shard,selected.shard);
+
+ for(const bad of ["cold-joint-handover-installed..joint-handover-source","runtime-packages..unknown","..local-history"]){
+  assert.throws(()=>candidateShardPlan(full,bad),/known shard or forward shard range/);
+  const result=spawnSync(process.execPath,[script,"--shard",bad,"--dry-run"],{encoding:"utf8"});
+  assert.equal(result.status,2);
+  assert.equal(result.stdout,"");
+ }
+});
+
 test("candidate shards partition the full plan through the readiness inventory",()=>{
  const full=candidateReleasePlan(),end=full.checks.findIndex(check=>check.id==="readiness-inventory");
  const byId=new Map(full.checks.map(check=>[check.id,check]));
@@ -822,6 +911,16 @@ test("candidate shards partition the full plan through the readiness inventory",
   covered.push(...selected.shard.stages);
  }
  assert.deepEqual(covered,full.checks.slice(0,end+1).map(check=>check.id));
+ const delivery=candidateShardPlan(full,"selected-delivery");
+ const deliveryHosts=delivery.checks.find(check=>check.id==="segmented-relay-native-host");
+ const workContracts=delivery.checks.findIndex(check=>check.id==="retained-delivery-work-contracts");
+ assert.ok(deliveryHosts,"The selected-delivery shard must build its retained delivery hosts");
+ assert.ok(deliveryHosts.args.includes("review_functional"));
+ assert.ok(deliveryHosts.args.includes("segmented_relay_functional"));
+ assert.ok(delivery.checks.indexOf(deliveryHosts)<workContracts);
+ const completeControls=delivery.checks.findIndex(check=>check.id==="metadata-reconciliation-root-host");
+ const retainedOwner=delivery.checks.findIndex(check=>check.id==="retained-delivery-owner");
+ assert.ok(completeControls>=0&&completeControls<retainedOwner,"Retained delivery owners require the complete generation control host");
  const metadata=candidateShardPlan(full,"metadata-handover");
  assert.deepEqual(metadata.shard.prerequisites.slice(-4),[
   "editor-build","segmented-relay-native-host","segmented-retained-native-host","selected-delivery-native-host",
@@ -890,6 +989,17 @@ test("nested default and candidate builds receive the same selected toolchain wi
  for(const c of candidateReleasePlan({environment}).checks){assert.equal(c.env.CARGO_BIN,environment.BREDITOR_CARGO);assert.equal(c.env.BREDITOR_CARGO,environment.BREDITOR_CARGO);assert.equal(c.env.RUSTC,environment.BREDITOR_RUSTC);assert.equal(c.env.RUSTC_BIN,environment.BREDITOR_RUSTC);assert.equal(c.env.BREDITOR_RUSTC,environment.BREDITOR_RUSTC);assert.equal(c.env.WASM_BINDGEN_BIN,environment.BREDITOR_WASM_BINDGEN);assert.equal(c.env.BREDITOR_WASM_BINDGEN,environment.BREDITOR_WASM_BINDGEN);assert.equal(c.env.WASM_BINDGEN_TEST_RUNNER_BIN,environment.WASM_BINDGEN_TEST_RUNNER_BIN);assert.equal(c.env.NPM_BIN,environment.BREDITOR_NPM);assert.equal(c.env.NODE_BIN,process.execPath);}
  const old=candidateReleasePlan({environment:{CARGO_BIN:"/legacy/cargo",RUSTC_BIN:"/legacy/rustc",WASM_BINDGEN_BIN:"/legacy/bindgen",NPM_BIN:"/legacy/npm"}});assert.equal(old.checks[0].env.CARGO_BIN,"/legacy/cargo");assert.equal(old.checks[0].env.BREDITOR_RUSTC,"/legacy/rustc");assert.equal(old.checks[0].env.BREDITOR_WASM_BINDGEN,"/legacy/bindgen");assert.equal(old.checks.find(c=>c.id==="default-typescript-build").command,"/legacy/npm");
 });
+test("both candidate plans retain source-bound relay tenant staging evidence",()=>{
+ for(const profile of ["functional","full"]){
+  const {checks}=candidateReleasePlan({profile});
+  const native=checks.findIndex(check=>check.id==="relay-native");
+  const staging=checks.findIndex(check=>check.id==="relay-tenant-staging");
+  assert.ok(native>=0&&staging>native);
+  assert.deepEqual(checks[staging].args,["scripts/check-relay-tenant-staging.mjs"]);
+  assert.deepEqual(checks[staging].artifacts,[{path:"target/relay-tenant-staging.json",fresh:true,retain:true}]);
+ }
+});
+
 test("source identity includes dirty/untracked inputs but ignores generated cache bytes",()=>{
  const root=temporary();try{
   execFileSync("git",["init","--quiet"],{cwd:root});writeFileSync(join(root,".gitignore"),"cache/\n");writeFileSync(join(root,"input.rs"),"original source");execFileSync("git",["add","--",".gitignore","input.rs"],{cwd:root});execFileSync("git",["-c","user.name=Fixture","-c","user.email=fixture@example.invalid","commit","--quiet","-m","Fixture"],{cwd:root});
@@ -1077,7 +1187,16 @@ test("the candidate retains the exact installed editor, interchange and mixed wo
   assert.deepEqual(checks.find(check=>check.id==="installed-everyday-mixed-workflows")?.artifacts,
    [{path:"target/editor-mixed-workflows.json",fresh:true,retain:true}]);
  }
- assert.deepEqual(candidateReleasePlan().checks.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,editorReport);
+ for(const profile of ["full","editor-browser-matrix"]){
+  const stages=candidateReleasePlan({profile}).checks;
+  assert.deepEqual(stages.find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
+   [...editorReport,...["target/installed-editor-browser-report.json",...installedEditorArchivePaths].map(path=>({path,fresh:true,retain:true}))]);
+ }
+ assert.deepEqual(candidateReleasePlan({installedEditorArchiveEvidence:false}).checks
+  .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,
+ [...editorReport,{path:"target/installed-editor-browser-report.json",fresh:true,retain:true}]);
+ assert.deepEqual(candidateReleasePlan({installedEditorBrowserEvidence:false}).checks
+  .find(check=>check.id==="installed-editor-browser-matrix")?.artifacts,editorReport);
 });
 
 test("candidate runner prints the stage ID and a single-line evidence failure",async()=>{

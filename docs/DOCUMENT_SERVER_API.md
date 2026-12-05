@@ -16,7 +16,7 @@ checksum-based `409` conflicts) and webhooks (`X-Hocuspocus-Signature-256`,
 ## Enabling it
 
 ```text
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 ```
 
 Embedders use `server::DocumentServer::open(directory, Authentication,
@@ -26,6 +26,35 @@ DocumentServerConfiguration)` inside a Tokio runtime and serve
 `NAME.log.assets`; existing logs are opened at start-up. When webhooks are
 configured, the durable delivery outbox lives in `ROOMS_DIR/webhook-outbox/`
 (see [Durable delivery](#durable-delivery)).
+
+With `--isolated-raster`, HTTP raster uploads in all rooms use the relay's
+supervised one-shot decoder, including in rooms created after startup. Workers
+share the configured server transfer budget. A worker failure refuses the upload.
+After HTTP ingress stops, the CLI drains those transfers and emits one
+`raster-worker-stats` event for the server. Embedders can use
+`DocumentServer::open_with_observed_isolated_assets` to provide the trusted
+worker executable and receive the same monitor. Hosts using an identity
+adapter can use `DocumentServer::open_with_identity_and_isolated_assets` to
+authenticate room requests through that adapter and supervise raster decoding
+in the same server. After stopping ingress, wait on the returned monitor to
+drain transfers. [Worker limits](../experiments/relay/README.md#authenticated-raster-assets)
+
+The candidate's native shard and the focused `relay-tenant-staging` profile
+run `node scripts/check-relay-tenant-staging.mjs`.
+It uses OpenSSL to create a short-lived test CA and exercises two loopback
+document servers through a local HTTPS and WSS terminator. Each server has its
+own issuer, audience, room directory and transfer budget. The checks cover
+certificate validation, tenant routing, isolated uploads, transfer-slot
+release on disconnect, and exact document and asset recovery after restarting
+the servers. The retained `target/relay-tenant-staging.json` records the
+candidate source, executable hashes and outcomes.
+
+The operations file can enable periodic per-room raster retention. The server
+records duplicate raster admissions before opening either existing or newly
+created rooms to clients. Sweeps run sequentially over live rooms and share
+the server's operation budget. Embedders can opt in with
+`DocumentServer::open_with_asset_retention` and call `sweep_room_assets` with
+their trusted asset mapping provider. [Relay operations configuration](RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md)
 
 `DOCUMENT_API_JSON` is `breditor/relay-document-api` V1. Unknown fields reject.
 Every capability defaults to **off**:
@@ -39,7 +68,8 @@ Every capability defaults to **off**:
   "injection": { "enabled": true, "injectors": ["alice"] },
   "versions": { "restore": true },
   "limits": { "maxRooms": 64, "maxRequestBytes": 1048576, "maxCommands": 32,
-              "concurrentOperations": 4, "deadlineMillis": 10000 },
+              "concurrentOperations": 4, "deadlineMillis": 10000,
+              "concurrentSockets": 64, "concurrentAssetTransfers": 4 },
   "webhooks": {
     "debounceMillis": 2000, "maxAttempts": 300, "retryBaseMillis": 1000,
     "timeoutMillis": 5000, "queueCapacity": 256,
@@ -58,8 +88,9 @@ Every capability defaults to **off**:
 }
 ```
 
-Limits are clamped to explicit ranges (rooms ≤ 256, body ≤ 4 MiB, commands ≤ 64,
-concurrency ≤ 16, deadline 0.1–60 s; ≤ 16 endpoints, 1–1000 attempts per round (default 300),
+Configuration rejects values outside its explicit ranges (rooms ≤ 256, body ≤ 4 MiB,
+commands ≤ 64, REST concurrency 1–16, deadline 0.1–60 s, sockets 1–256, asset transfers 1–16,
+≤ 16 webhook endpoints, 1–1000 attempts per round (default 300),
 `queueCapacity` 1–4096 live deliveries per endpoint, `outboxMaxBytes`
 64 KiB–256 MiB, `maxAgeMillis` 1 s–30 days; `outbox` is `"durable"` (default)
 or `"memory"`; `isolation.deadlineMillis` 0.1–10 s, default 10 s). `isolation`
@@ -91,11 +122,23 @@ is off by default; see [Isolated decode](#isolated-decode).
   `deadlineMillis` get `408 request_timeout` before starting a room mutation. At most
   `concurrentOperations` API calls hold slots (`503 busy` otherwise).
   Room transactions use a separate `deadlineMillis` budget
-  (`503 deadline_exceeded`).
+  (`503 deadline_exceeded`). The slot stays with admitted native work through
+  completion, including after a client disconnect or an HTTP timeout. A
+  timed-out write can finish durably, so read the current room state before
+  retrying it.
+- Room creation checks the name and host room capacity before writing files.
+  After a successful native create, room registration and the configured
+  webhook enqueue continue even if the requesting client disconnects.
+- One server shares its socket and asset transfer budgets across all rooms.
+  Each room also has a 64-socket limit and four asset transfer slots. Socket
+  slots cover the handshake through native cleanup. Transfer slots cover
+  upload body collection, decoding and storage, or a download until the
+  transport releases its bytes. The server returns HTTP 503 when either
+  applicable budget is full.
 - Errors are `{ "kind": "error", "code": … }` with the relay's stable codes
   (`permission_denied`, `invalid_request`, `group_rejected`,
   `storage_unavailable`, …) plus `not_found`, `room_exists`, `room_in_use`,
-  `stale_revision`, `unsupported_format`, `command_budget`,
+  `stale_revision`, `asset_bytes_required`, `unsupported_format`, `command_budget`,
   `command_not_injectable`, `injection_disabled`, `quota_exceeded` (`403`, with
   `"quota": "rooms"|"bytes"|"connections"`) and `rate_limited` (`429`, with
   `"quota": "requests"`, `retryAfter` and a `Retry-After` header; see
@@ -143,10 +186,13 @@ exporter that could drift from it (`406 unsupported_format` otherwise).
 
 **Archive**: refused with `409 room_in_use` while any WebSocket is connected
 (owners disconnect editors first rather than having them severed silently).
-The room leaves the registry and its log, asset store and service-writer state
-move to `ROOMS_DIR/archive/NAME.<nanos>.*`. Consistent with the relay's
-retention rule, no bytes are deleted; a host may later remove archives out of
-band.
+Archival waits for admitted room transactions, including any raster sweep.
+The server retires the room before moving its log, asset store and
+service-writer state to `ROOMS_DIR/archive/NAME.<nanos>.*`. A delayed upload
+cannot publish after retirement. The server reserves the room name until the
+move is synced and retains it for recovery if the move fails after retirement.
+Creation also refuses old room files still at the serving path after an
+interrupted move. Archived files remain available to the operator.
 
 **Threads**: `{ "enabled", "threads": [ReviewThreadView] }` — the native review
 lane's materialized view (author, state `open`/`resolved`/`conflicted`,
@@ -305,8 +351,9 @@ POST /documents/v1/rooms/notes/injections
   encoding the Wasm bridge uses), restricted to a reviewed allowlist:
   `insert_blocks`, `replace_text_range`, `insert_text`, `delete_text`,
   `set_heading`, `set_block_layout`, `set_task_checked`, `set_code_language`,
-  `set_image_alt`, `delete_block`. All address retained block ids; offsets are
-  UTF-16 decimal strings.
+  `set_image_alt`, `delete_block`. They address retained block IDs. Offsets
+  count UTF-16 code units. `replace_text_range` uses decimal strings in its
+  `anchor` and `focus`, and `insert_text` takes a JSON integer.
 - **Stale refusal**: `baseRevision` must equal the room's current revision.
   Otherwise `409 { "code": "stale_revision", "revision": <current> }` and
   nothing changes. The native `apply_at` repeats the same check on the replica.
@@ -320,6 +367,13 @@ POST /documents/v1/rooms/notes/injections
   validation, budget, durable append + fsync and receipt path as a browser
   submission. Connected editors receive it through the ordinary catch-up
   notification as a remote change; it never enters their Undo history.
+- **Raster availability** for retention-enabled rooms. Upload newly
+  referenced content-addressed rasters through the room's existing asset
+  route before injecting them. If a raster is missing, the server returns
+  `409` with code `asset_bytes_required`, the current revision and the
+  missing `assets` IDs. The batch leaves the document revision unchanged.
+  Re-upload the listed bytes and retry the same revision. The relay checks
+  availability under the room lock used for retention sweeps.
 - **Attribution**: the durable `Commit` record and the receipt's writer belong
   to the configured `servicePrincipal`; the response is `{ "kind":
   "injected", "author", "revision", "receipt" }` (`"unchanged"` for a no-op).
@@ -389,7 +443,7 @@ appended).
   (`prepare_document_version_restore_guarded`): the version's content is
   pasted under fresh block identities and the observed current root blocks are
   deleted, as **one** ordinary writer group. The room admits it through
-  `Room::admit` (permission, lease, native validation, budgets, durable append
+  `Room::admit_checked` (permission, lease, native validation, asset checks, budgets, durable append
   + fsync, receipt). The log only grows; earlier revisions, versions and
   receipts are untouched, and the restore adds no catalog entry.
 - **Attribution.** The room log attributes the restored content to the
@@ -402,6 +456,9 @@ appended).
   (so at most 63 current root blocks), plus staged admission and document
   budgets. Over a limit the plan fails before anything is authored: the
   response is `400`, nothing is appended and the service writer stays usable.
+  With asset retention enabled, a restore that needs missing raster bytes
+  returns `409 asset_bytes_required` with the missing asset IDs and current
+  revision. Supply the exact bytes and retry at that revision.
 - **Convergence.** Connected clients receive the restore through the ordinary
   catch-up notification as a remote change (it never enters their Undo) and
   keep editing on top of it; `document.changed` webhooks fire as for any edit.
@@ -424,8 +481,8 @@ appended).
   audit record and notifies connected clients, so both follow what actually
   happened. It also keeps the request's `concurrentOperations` slot until it
   ends, so timed-out restores cannot pile up beyond the operation budget.
-  Re-read the snapshot (or the audit log) before retrying; a retry
-  with the old base is refused as stale if the first attempt landed.
+  Re-read the snapshot or the audit log before retrying. If the first restore
+  landed, a retry with the old base is refused as stale.
 - **Uncertain outcomes.** If the room transaction fails after the `started`
   audit record was written (the transaction thread panicked, or a custody
   check after the restore refused), the restore may or may not be durable: the
@@ -686,8 +743,9 @@ before the Tokio runtime starts.
 
 The parent still parses the outer JSON envelope (serde, recursion-limited,
 bounded by `limits.maxRequestBytes`) to route the request: the room name,
-existence, room budget, tenant reservation and service-access checks run
-before the worker, exactly in their original order. The second in-process
+existence, room budget, service-access checks and tenant reservation run
+before the worker. The room and its destination are checked again before
+durable creation and registration. The second in-process
 pass after admission runs the same deterministic code on input the worker
 already admitted under limits; isolation protects against crashes, hangs and
 memory blow-ups, not against a different answer.

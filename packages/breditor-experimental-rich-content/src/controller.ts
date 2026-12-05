@@ -6,6 +6,7 @@ import type {FlowPosition,RichCommand,RichCommandOutcome,RichCoreEditor,RichSele
 import {bold,boundaryDelete,defaultToolbarFor,deleteSelection,enter,listTab,positionAfter,type ActionContext,type ToolbarControl} from "./actions.js";
 import {id,presentationModel,sourceCell,text,type RichModel} from "./model.js";
 import {paintSelection,render,requireRenderOptions,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,type RenderOptions} from "./render.js";
+import {PlainTextRender} from "./plain_text_render.js";
 import {richPageBreakStyles} from "./page_break.js";
 import {richBookmarkStyles} from "./bookmark.js";
 import {richLegalListStyles} from "./list_structure.js";
@@ -19,7 +20,7 @@ import {richInlinePresentationHasFootnotes,richInlinePresentationHasRuby} from "
 import {footnoteDeletionGuard,footnoteRemovalMessage,richFootnoteStyles} from "./footnote.js";
 import {mountToolbarControl,toolbarControlStyles,type RichControlView} from "./toolbar_control_view.js";
 import {planRichToolbarLayout,type RichToolbarLayout} from "./toolbar_layout.js";
-import {arrangeRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
+import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView} from "./toolbar_layout_view.js";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
@@ -117,12 +118,13 @@ function sameSelection(a:RichDocumentSelection|null,b:RichDocumentSelection|null
 type Work={revision:string;focus:boolean;accepted?:((display:boolean)=>void)|undefined;completion?:RichSearchCompletion}&({command:RichCommand|DocumentIntent;search?:never;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search:RichSearchIntent;inputRule?:never;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule:MarkdownInputIntent;paragraph?:never;region?:never}|{command?:never;search?:never;inputRule?:never;paragraph:{right:string;newItem:string|null};region?:never}|{command?:never;search?:never;inputRule?:never;paragraph?:never;region:"next"|"previous"});
 /** A paragraph with no text and no inline atoms: where the empty-line block menu may appear. */
 const emptyParagraph=(node:{type:string;children:readonly {kind:string;text?:string}[]}|undefined):boolean=>node?.type==="breditor/paragraph"&&node.children.every(child=>child.kind==="text"&&!child.text);
-type Composition={block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean};
+type Composition=({block:string;original:string;revision:string;finishing:boolean;target?:Extract<RichSelection,{kind:"text"}>}|{document:true;revision:string;finishing:boolean})&{lastComposingKeyWasEscape?:boolean};
 export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  readonly surface:HTMLDivElement;
  readonly toolbar:HTMLDivElement;
  readonly status:HTMLParagraphElement;
  #root:HTMLElement;#options:RichEditorOptions<P>;#bookmarks=false;#ui:RichUiLocale;#model:RichModel<P>;#abort=new AbortController();#queue:Work[]=[];#busy=false;#disposed=false;#composition:Composition|undefined;
+ readonly #plainText:PlainTextRender;
  #namespace:string;#footnotes=false;#footnoteNotice:string|undefined;#counter=0n;#logicalSelection=false;#vertical:{plan:AtomArrowPlan;revision:string;timer:number}|undefined;#controls:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}[]=[];
  readonly #borrowed=new Set<BorrowedControl<ToolbarControl<P>,ActionContext<P>>>();
  readonly #selectionPolicy:P;readonly #document:RichDocumentCoreEditor|undefined;
@@ -135,6 +137,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  #writingMemo:RichWritingToolsRead|undefined;
  readonly #placeholder:RichPlaceholderPresentation|undefined;
  #layout:RichToolbarLayoutView|undefined;
+ #flatToolbar:ReturnType<typeof wireFlatRichToolbar>|undefined;
  #external:RichExternalToolbar|undefined;
  readonly #valuePolicy:StandardInlineValuePolicyV1|null;
  constructor(root:HTMLElement,options:RichEditorOptions<P>&(P extends "document-v1"?RichDocumentEditorOptions:unknown)){
@@ -162,6 +165,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));
+  this.#plainText=new PlainTextRender(this.surface);
   this.toolbar=document.createElement("div");this.toolbar.className="breditor-rich-toolbar";this.toolbar.setAttribute("role","toolbar");this.toolbar.setAttribute("aria-label",ui.text("richToolbarLabel"));ui.applyChrome(this.toolbar);
   // A host that supplies no controls gets no toolbar: an empty labelled toolbar is announced but has nothing to reach.
   if(admitted.length===0){this.toolbar.removeAttribute("role");this.toolbar.removeAttribute("aria-label");this.toolbar.hidden=true;}
@@ -173,12 +177,12 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    const byId=new Map(admitted.map(control=>[control.id,control] as const));
    this.#layout=arrangeRichToolbar({toolbar:this.toolbar,plan:layout,ui,signal:this.#abort.signal,focusEditor:()=>this.focus(),mount:(container,id,hook)=>{const control=byId.get(id)!,view=this.#mountControl(container,control,this.#abort.signal,hook);this.#controls.push({control,view});return view;}});
    const order=[...seen];this.#controls.sort((a,b)=>order.indexOf(a.control.id)-order.indexOf(b.control.id));
-  }else for(const control of admitted){
-   const view=this.#mountControl(this.toolbar,control,this.#abort.signal);
-   this.#controls.push({control,view});
+  }else if(admitted.length){
+   for(const control of admitted){const view=this.#mountControl(this.toolbar,control,this.#abort.signal);this.#controls.push({control,view});}
+   this.#flatToolbar=wireFlatRichToolbar(this.toolbar,this.#abort.signal);
   }
   this.#bookmarks=options.core.supportsBookmarks?.()===true;
-  render(this.surface,this.#model,this.#renderOptions());this.#refreshControls();this.#layout?.arrange();
+  this.#render();this.#refreshControls();this.#layout?.arrange();
   if(this.#placeholder){this.#placeholder.update(placeholder!.empty&&this.#model.view.readOnly!==true);this.#writingEvents.subscribe(()=>this.#refreshPlaceholder());}
   if(this.#model.view.readOnly===true)this.status.textContent=ui.text("richStatusReadOnly",{revision:this.#model.view.revision});
   this.surface.addEventListener("beforeinput",event=>{this.#input(event as InputEvent);if(!this.#composition&&!(event as InputEvent).isComposing)revealCaretAfterInput(this.surface);},{signal:this.#abort.signal});
@@ -186,6 +190,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   this.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal});
   if(this.#markdownPaste.enabled){this.surface.addEventListener("keyup",event=>this.#markdownPaste.keyup(event),{signal:this.#abort.signal});this.surface.addEventListener("blur",()=>this.#markdownPaste.blur(),{signal:this.#abort.signal});}
   this.surface.addEventListener("pointerdown",event=>this.#pick(event),{signal:this.#abort.signal});
+  this.surface.addEventListener("click",event=>{
+   if(event.detail===0&&(event.target as Element).closest("button[data-select-cell],button[data-select-node]"))this.#pick(event);
+  },{signal:this.#abort.signal});
   this.surface.addEventListener("blur",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
   this.toolbar.addEventListener("pointerdown",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
   this.toolbar.addEventListener("focusin",()=>this.#boundary(),{capture:true,signal:this.#abort.signal});
@@ -221,7 +228,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   */
  mountToolbar(container:HTMLElement):RichExternalToolbar{
   this.#live();if(this.#external)throw Error("This editor's toolbar is already mounted in an external container");
-  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},...(this.#layout?{layoutStop:()=>this.#layout?.stop()}:{})});
+  const mounted:RichExternalToolbar=attachRichExternalToolbar({root:this.#root,surface:this.surface,toolbar:this.toolbar,attribute:"breditorRich",ui:this.#ui,editor:this.#abort.signal,container,anchor:()=>this.#placeholder?.container??this.surface,focusEditor:()=>{if(!this.#disposed)this.focus();},onDispose:()=>{if(this.#external===mounted)this.#external=undefined;this.#layout?.arrange();},layoutStop:()=>this.#layout?.stop()??this.#flatToolbar?.stop()});
   const style=this.#root.querySelector<HTMLStyleElement>(":scope>style");if(style&&!style.textContent?.includes(richExternalToolbarStyles))style.textContent+=richExternalToolbarStyles;
   // A new container has a new width: re-split the overflow now rather than waiting for a ResizeObserver frame.
   this.#external=mounted;this.#layout?.arrange();return mounted;
@@ -254,12 +261,19 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   return borrowContextControl({surface:this.surface,editor:this.#abort.signal,container,signal,mount:abort=>this.#mountControl(container,entry.control,abort),boundary:()=>this.#boundary(),borrowed:this.#borrowed,control:entry.control,refresh:item=>this.#refreshControls(item)});
  }
  #refreshControls(only?:{control:ToolbarControl<P>;view:RichControlView<ActionContext<P>>}):void {
-  const context=this.#context(),stamp=JSON.stringify(this.#options.core.view());for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
-  this.#layout?.update();
+  // Bind drafts to the admitted view that populated the controls.
+  const context=this.#context(),stamp=JSON.stringify(context.model.view);for(const {control,view} of only?[only]:[...this.#controls,...this.#borrowed])view.refresh(context,control.enabled(context)&&(this.#model.view.readOnly!==true&&this.#model.view.restricted?.selectionEditable!==false||control.readOnlySafe===true),stamp);
+  this.#layout?.update();this.#flatToolbar?.update();
  }
  /** Opt-in toolbar layout presentation state (open popup, overflowed items, aggregated group state); null without `toolbarLayout`. */
  toolbarLayoutState():RichToolbarLayoutState|null{return this.#layout?.state()??null;}
- #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();render(this.surface,this.#model,this.#renderOptions());restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
+ #render(previous?:RichModel<P>):void {
+  if(previous&&this.#plainText.update(previous,this.#model))return;
+  const options=this.#renderOptions();
+  render(this.surface,this.#model,options);
+  this.#plainText.observe(this.#model,options);
+ }
+ #reconcile():void {if(this.#disposed||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#render();restoreDocumentNative(this.surface,this.#model.view.selection);this.#refreshControls();}
  #sync():void {
   if(this.#composition||this.#busy||this.#logicalSelection||this.#vertical)return;
   // Rendering while a host control owns focus can leave a collapsed browser
@@ -418,20 +432,20 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    let published=false,display=true,inputRuleOutcome:RichInputRuleOutcome|undefined;
    try {
     const active=this.surface.ownerDocument.activeElement,ownedFocus=active===this.surface||!!active&&this.surface.contains(active);
-    let outcome:RichCommandOutcome;const before=this.#model.root;
+    let outcome:RichCommandOutcome;const before=this.#model;
     if(work.inputRule){inputRuleOutcome=publishMarkdownInput(this.#options.core,work.inputRule,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.paragraph){inputRuleOutcome=this.#options.core.insertParagraphWithAutolink!(work.paragraph,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.region)outcome=this.#options.core.navigateRestrictedRegion!(work.region==="next",work.revision);
     else if(work.search)outcome=publishRichSearchIntent(this.#options.core,work.search,work.revision);
     else if(isDocumentIntent(work.command)){if(!this.#document)throw Error("Use the explicit document-selection DOM owner");outcome=publishDocumentIntent(this.#document,work.command,work.revision);}else outcome=this.#options.core.execute(work.command,work.revision);
     published=true;first??=outcome;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#markdownPaste.sync(this.#model.view.revision);
-    if(outcome==="content"||outcome==="undo"||outcome==="redo")render(this.surface,this.#model,this.#renderOptions());else paintSelection(this.surface,this.#model);
+    if(outcome==="content"||outcome==="undo"||outcome==="redo")this.#render(before);else paintSelection(this.surface,this.#model);
     // An asynchronous focus:false edit must retain an already-owned caret after
     // replacing children, but must not steal focus from an outside host control.
     if(work.focus||ownedFocus){this.surface.focus({preventScroll:true});restoreDocumentNative(this.surface,this.#model.view.selection);}
     this.#refreshControls();this.status.textContent=this.#ui.text(this.#model.view.readOnly===true?"richStatusReadOnlyOutcome":"richStatusOutcome",{outcome,revision:this.#model.view.revision});
     // Opt-in footnotes: a local edit that removed references says so (never blocks the edit).
-    if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
+    if(this.#footnotes&&outcome==="content"){const message=footnoteRemovalMessage(before.root,this.#model.root,this.#ui);this.#footnoteNotice=message;if(message)this.status.textContent=message;}
     if(outcome!=="unchanged")this.#options.onChange?.(this.#options.core.view(),outcome);
    }catch(error){display=false;if(!published)work.completion?.reject(error);if(first===undefined)throw error;this.#report(error);}
    finally{if(published){work.completion?.resolve();work.accepted?.(display);if(inputRuleOutcome==="refused")this.#inputRuleRefused();}}
@@ -469,6 +483,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Whether the native owner runs `commandGroup` (several commands as one Undo step). */
  supportsCommandGroup():boolean{this.#live();return this.#options.core.supportsCommandGroup?.()===true;}
  checkpointJson():string {this.#live();return this.#options.core.checkpointJson();}
+ async checkpointJsonAsync(signal?:AbortSignal):Promise<string>{
+  this.#live();signal?.throwIfAborted();
+  const core=this.#options.core;
+  return core.checkpointJsonAsync?core.checkpointJsonAsync(signal):core.checkpointJson();
+ }
  /** Close native continuation without rendering, moving focus, or inventing a content outcome. */
  closeTypingGroup(revision=this.#options.core.view().revision):boolean {
   this.#live();if(this.#busy||this.#composition||(this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("History boundaries cannot publish during a command, composition or read notification");
@@ -512,7 +531,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  focus():void {this.#live();this.surface.focus();restoreDocumentNative(this.surface,this.#model.view.selection);}
  /** Re-read native state and refresh controls only (no re-render), e.g. after a multi-root set changed shared history. */
  refreshControls():void {this.#live();if(this.#busy||this.#composition)return;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#refreshControls();}
- #pick(event:PointerEvent):void {
+ #pick(event:MouseEvent):void {
   this.#boundary();
   const target=event.target as Element,button=target.closest<HTMLElement>("[data-select-cell]"),figure=target.closest<HTMLElement>("[data-rich-image]"),node=target.closest<HTMLElement>("[data-select-node]");
   if(button){event.preventDefault();const cell=JSON.parse(button.dataset["selectCell"]!) as Extract<RichSelection,{kind:"grid"}>["focus"],prior=this.#model.view.selection;const anchor=event.shiftKey&&prior?.kind==="grid"&&prior.anchor.table===cell.table?prior.anchor:cell;this.#attempt(()=>this.execute({kind:"setSelection",selection:{kind:"grid",anchor,focus:cell}}));}
@@ -596,7 +615,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(!this.#composition&&!event.isComposing&&this.#footnoteKey(event))return;
   // A toolbar control that claims Shift+V keeps it; otherwise the chord arms the one-shot plain-text escape.
   if(![...this.#controls,...this.#borrowed].some(item=>item.control.shortcut==="shift+v")){const revision=this.#model.view.revision;this.#markdownPaste.keydown(event,text=>{if(!this.#disposed&&this.#model.view.revision===revision)this.pasteText(text,"literal");});}
-  if(this.#composition||event.isComposing)return;
+  if(this.#composition||event.isComposing){
+   if(this.#composition&&event.isComposing)this.#composition.lastComposingKeyWasEscape=event.key==="Escape";
+   return;
+  }
   const mod=event.metaKey||event.ctrlKey;
   if(mod&&!["Backspace","Delete"].includes(event.key)||["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Home","End","PageUp","PageDown","Tab","Enter","Escape"].includes(event.key))this.#boundary();
   // A focused native widget owns navigation/deletion even if the logical editor
@@ -609,6 +631,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(["Backspace","Delete"].includes(event.key)&&widget.matches("button,input[type=checkbox],input[type=radio]"))event.preventDefault();
    return;
   }
+  if(this.#model.view.readOnly===true&&event.key==="Enter"&&event.target instanceof Element&&event.target.matches("sup[data-rich-footnote-ref]>a[href]"))return;
   if(this.#model.view.readOnly===true&&(["Backspace","Delete","Enter"].includes(event.key)||!mod&&!event.altKey&&[...event.key].length===1||mod&&!event.altKey&&["z","y","b","i","u","k"].includes(event.key.toLowerCase()))){event.preventDefault();return;}
   if(this.#model.view.selection?.kind==="document"&&this.#document){
    const side=({ArrowLeft:"before",ArrowUp:"before",Home:"before",PageUp:"before",ArrowRight:"after",ArrowDown:"after",End:"after",PageDown:"after",Escape:"before"} as const)[event.key as "ArrowLeft"];
@@ -848,13 +871,16 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    if(oldEnd<composition.original.length&&/[\uDC00-\uDFFF]/.test(composition.original[oldEnd]??"")){oldEnd++;newEnd++;}
    this.#composition=undefined;
    const pending=this.#queue;this.#queue=[];
-   try {if(composition.original!==final){const point={block:composition.block,affinity:"after" as const};this.execute({kind:"replaceTextRange",data:{selection:{kind:"text",anchor:{...point,offset:String(prefix)},focus:{...point,offset:String(oldEnd)}},text:final.slice(prefix,newEnd)}},true,composition.revision);}}
+   // WebKit can erase the selected text when Escape ends the native composition.
+   // Empty terminal data with a remaining replacement still commits, including on blur.
+   const cancelledDeletion=committedText===""&&composition.lastComposingKeyWasEscape&&newEnd===prefix;
+   try {if(composition.original!==final&&!cancelledDeletion){const point={block:composition.block,affinity:"after" as const};this.execute({kind:"replaceTextRange",data:{selection:{kind:"text",anchor:{...point,offset:String(prefix)},focus:{...point,offset:String(oldEnd)}},text:final.slice(prefix,newEnd)}},true,composition.revision);}}
    catch(error){this.#report(error);}
    finally {for(const work of pending){try{this.#repeatWork(work);}catch(error){this.#report(error);}}this.#reconcile();this.#notifySearch();}
   });
  }
  /** Unmount the surface and release its transferred exclusive core owner. */
- dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
+ dispose():void {if(this.#disposed)return;this.#disposed=true;if(this.#vertical)this.surface.ownerDocument.defaultView?.clearTimeout(this.#vertical.timer);this.#vertical=undefined;this.#placeholder?.dispose();this.#abort.abort();this.#cancelQueue(Error("The rich DOM editor is disposed"));this.#notifySearch();this.#searchEvents.clear();this.#writingEvents.clear();this.#plainText.reset();releaseRichTableScroll(this.surface);this.#root.replaceChildren();delete this.#root.dataset["breditorRich"];this.#options.core.dispose();}
 }
 export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):RichDomEditor{return new RichDomEditor(root,options);}
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */

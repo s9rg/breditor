@@ -284,11 +284,22 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
   claim.assert();
   if(options.readOnly!==undefined)session.core.setReadOnly(options.readOnly);
   let mounted:SharedDomEditor|undefined;
-  const core=session.core,urlControl=imageUrl?sharedImageUrlControl({...imageUrl,chrome:()=>mounted,onError:error=>options.onError?.(error)}):undefined;
+  const imageUrlStatus=imageUrl?options.host.ownerDocument.createElement("span"):undefined;
+  const core=session.core,urlControl=imageUrl&&imageUrlStatus?sharedImageUrlControl({...imageUrl,chrome:()=>{
+   const editor=mounted;
+   return editor?{status:imageUrlStatus,uiLocale:()=>editor.uiLocale()}:undefined;
+  },onError:error=>options.onError?.(error)}):undefined;
   const languageToolbar=language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
   const standard=urlControl?Object.freeze([...languageToolbar,urlControl.control]):languageToolbar,toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
   claim.assert();dom=mountSharedEditor(options.host,{...domOptions,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});mounted=dom;claim.assert();
+  // A live peer publication refreshes the editor revision status during an image load.
+  if(imageUrlStatus&&urlControl&&toolbar.some(control=>control.id===urlControl.control.id)){
+   imageUrlStatus.setAttribute("role","status");
+   imageUrlStatus.dataset["sharedImageUrlStatus"]="";
+   dom.uiLocale().applyChrome(imageUrlStatus);
+   dom.status.after(imageUrlStatus);
+  }
   return new SharedEditorSessionOwner(session,dom,claim.release,options,toolbar,imageUrl&&urlControl?{...imageUrl,open:()=>urlControl.spec.open()}:undefined);
  }catch(error){
   try{dom?.dispose();if(session)await session.close();}

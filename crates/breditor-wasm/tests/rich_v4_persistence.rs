@@ -138,7 +138,10 @@ fn edit_every_slice(a: &mut BreditorRichEditor) -> Result {
 }
 fn view(a: &BreditorRichEditor, document: bool) -> Result<Value> {
     let o = a.observe();
-    Ok(serde_json::from_str(&read(if document { o.document_view_json() } else { o.view_json() })?)?)
+    let bytes = read(if document { o.document_view_json() } else { o.view_json() })?;
+    let value: Value = serde_json::from_str(&bytes)?;
+    assert_eq!(bytes, value.to_string(), "preserve the canonical view key order");
+    Ok(value)
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {

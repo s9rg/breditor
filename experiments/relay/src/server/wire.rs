@@ -20,6 +20,8 @@ pub(super) enum Request {
     },
     Submit {
         group: String,
+        #[serde(default, rename = "assetPublicationV1")]
+        asset_publication_v1: bool,
     },
     Sync,
     Presence {
@@ -174,6 +176,9 @@ pub(super) fn reply(id: Option<&str>, result: &Value) -> String {
     json!({"format":"breditor/relay","formatVersion":1,"id":id,"result":result}).to_string()
 }
 pub(super) fn error(error: &Error) -> Value {
+    if let Error::RasterBytesRequired(assets) = error {
+        return json!({"kind":"error","code":"group_rejected","reason":"asset_bytes_required","assets":assets});
+    }
     json!({"kind":"error","code":error_code(error)})
 }
 
@@ -185,7 +190,7 @@ pub(super) fn error_code(error: &Error) -> &'static str {
         Error::Lease => "lease_rejected",
         Error::NeedsRecovery | Error::Io(_) | Error::Locked => "storage_unavailable",
         Error::Entropy => "entropy_unavailable",
-        Error::Core(_) | Error::Review(_) => "group_rejected",
+        Error::RasterBytesRequired(_) | Error::Core(_) | Error::Review(_) => "group_rejected",
         Error::Contract(_) | Error::Json(_) => "invalid_request",
     }
 }

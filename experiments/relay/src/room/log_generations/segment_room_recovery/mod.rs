@@ -3,6 +3,8 @@ mod capture;
 #[cfg(feature = "server")]
 mod continued_raster_room;
 #[cfg(feature = "server")]
+mod raster_retirement;
+#[cfg(feature = "server")]
 pub use continued_raster_room::{
     ContinuedRasterRoomBackupFiles, ContinuedRasterRoomClientArchives,
     RecoveredContinuedRasterRoom, RecoveredContinuedRasterRoomIdentity,

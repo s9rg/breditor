@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {IDBFactory,IDBDatabase,IDBObjectStore} from 'fake-indexeddb';
 import {SharedSegmentedPersistentSession,SharedRichEditor} from '../packages/breditor-collaboration/dist/index.js';
 import {openSegmentedDatabase,readSegmentedCut} from '../packages/breditor-collaboration/dist/persistence/segmented_database.js';
-import {makeGenerationCut} from '../packages/breditor-collaboration/dist/persistence/segmented_head.js';
+import {createGenerationCutBuilder,makeGenerationCut} from '../packages/breditor-collaboration/dist/persistence/segmented_head.js';
 import {openSessionDatabase,writeCheckpoint,readCheckpoint} from '../packages/breditor-collaboration/dist/persistence/session_database.js';
 const key=['room','101'],host={held:new Set(),request(name,_options,work){return Promise.resolve().then(async()=>{if(host.held.has(name))return work(null);host.held.add(name);try{return await work({name});}finally{host.held.delete(name);}});}};
 const globals=new Map(['indexedDB','navigator'].map(n=>[n,Object.getOwnPropertyDescriptor(globalThis,n)]));
@@ -27,16 +27,66 @@ before(async()=>{
  };
 });
 after(()=>{IDBDatabase.prototype.transaction=originalTransaction;IDBObjectStore.prototype.put=originalPut;for(const[n,v]of globals){if(v)Object.defineProperty(globalThis,n,v);else delete globalThis[n];}assert.equal(host.held.size,0);});
-async function setup(t,{paired=true}={}){
+async function setup(t,{paired=true,automaticRollover}={}){
  const p=wasm.SharedRichProfile.from_standard_configuration_json_v3(JSON.stringify({format:'breditor/shared-rich-profile',formatVersion:3,schema:{name:'example/generation-faults',version:1},extensions:[]})),d=JSON.parse(p.descriptor_json());
  const doc=JSON.stringify({format:'breditor/document',formatVersion:2,schema:d.schema,schemaFingerprint:d.schemaFingerprint,root:{kind:'element',type:'breditor/document',entityId:null,properties:{'breditor/document-id':'room'},children:[{kind:'element',type:'breditor/paragraph',entityId:null,properties:{'breditor/block-id':'p'},children:[{kind:'text',text:'seed',formats:[]}]}]}});
- const options={database:'generation-fault-'+counter++,room:'room',writer:'101',richLanguage:3,history:'explicit',rangeEditing:'original',selectionEditing:'original',searchHistory:null,reviewedHistory:null,readOnly:false,initialGenerations:{root:'root',active:'one'},...(paired?{review:{actor:'alice-comments',principal:'alice',access:'comment'}}:{}),create:()=>p.create(doc,'101'),restoreSegmented:s=>p.restore_segmented('room',s),onError:()=>{}};
+ const options={database:'generation-fault-'+counter++,room:'room',writer:'101',richLanguage:3,history:'explicit',rangeEditing:'original',selectionEditing:'original',searchHistory:null,reviewedHistory:null,readOnly:false,initialGenerations:{root:'root',active:'one'},...(paired?{review:{actor:'alice-comments',principal:'alice',access:'comment'}}:{}),create:()=>p.create(doc,'101'),restoreSegmented:s=>p.restore_segmented('room',s),onError:()=>{},automaticRollover};
  const session=await SharedSegmentedPersistentSession.open(options),db=await openSegmentedDatabase(options.database),h={p,doc,options,session,db};
  t.after(async()=>{fault='none';await h.session.discardAndClose();db.close();p.free();});return h;
 }
 function insert(core,text){core.dispatch({commands:[{kind:'insert_text',data:{block:'p',offset:0,text}}]});}
 function get(db,store,key){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).get(key);let v;r.onsuccess=()=>{v=r.result;};tx.oncomplete=()=>resolve(v);tx.onabort=()=>reject(tx.error);});}
 function put(db,store,key,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value,key);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);});}
+
+test('SDK measures native UTF-8 history usage without changing a publication or requiring a newer reader',async t=>{
+ const h=await setup(t,{paired:false});
+ const raw=h.p.create(h.doc,'202'),core=new SharedRichEditor(raw);
+ let publications=0;
+ const off=core.subscribe(()=>{publications++;});
+ t.after(()=>{off();core.dispose();});
+ const measure=()=>{
+  const checkpoint=core.checkpointJson(),revision=core.view().revision,before=publications;
+  const capacity=core.documentHistoryCapacity();
+  assert.ok(Object.isFrozen(capacity)&&Object.isFrozen(capacity.activeBytes));
+  assert.equal(capacity.checkpointBytes.used,Buffer.byteLength(checkpoint));
+  assert.equal(core.checkpointJson(),checkpoint);
+  assert.equal(core.view().revision,revision);
+  assert.equal(publications,before);
+  return [capacity,checkpoint];
+ };
+ insert(core,'👋 "legacy" ');
+ const [original]=measure();
+ assert.equal(original.generationFiles,null);
+ assert.equal(original.reviewedEffects,null);
+ assert.deepEqual(original.activeBytes,original.checkpointBytes);
+ assert.equal(original.activeEntries.used,original.retainedEntries);
+ core.enableSegmentedHistory('root-metrics','active-metrics');
+ insert(core,'👋 "active" ');
+ core.undo();
+ const [active,checkpoint]=measure();
+ const segment=JSON.parse(checkpoint).active;
+ assert.equal(active.activeBytes.used,Buffer.byteLength(segment));
+ assert.equal(active.activeEntries.used,JSON.parse(segment).entries.length);
+ assert.equal(active.generationFiles.used,2);
+ assert.equal(active.redoItems,1);
+ core.sealHistoryGeneration('next-metrics');
+ const [sealed]=measure();
+ assert.equal(sealed.activeEntries.used,0);
+ assert.equal(sealed.retainedEntries,active.retainedEntries);
+ assert.equal(sealed.generationFiles.used,3);
+ assert.equal(sealed.redoItems,active.redoItems);
+ core.redo();
+ assert.ok(core.documentJson().includes('👋'));
+ Object.defineProperty(raw,'document_history_capacity_json',{value:()=>JSON.stringify({
+  ...sealed,activeEntries:{used:sealed.activeEntries.limit+1,limit:sealed.activeEntries.limit},
+ })});
+ assert.throws(()=>core.documentHistoryCapacity(),{code:'document_history_capacity'});
+
+ const olderRaw=h.p.create(h.doc,'303');
+ Object.defineProperty(olderRaw,'document_history_capacity_json',{value:undefined});
+ const older=new SharedRichEditor(olderRaw);
+ try{assert.equal(older.documentHistoryCapacity(),null);}finally{older.dispose();}
+});
 
 test('V1 and continued V2 hash only persisted immutable files and still check active parent links',async t=>{
  const h=await setup(t,{paired:false});
@@ -57,6 +107,10 @@ test('V1 and continued V2 hash only persisted immutable files and still check ac
   for(const version of [1,2]){
    if(version===2){observe(observed=>raw.continue_history(observed,'three'));assert.equal(add('continued edit '),true);}
    const checkpoint=version===1?raw.segmented_checkpoint():raw.continued_history_checkpoint(),archive=JSON.parse(checkpoint);
+   const capacity=JSON.parse(raw.document_history_capacity_json());
+   assert.equal(capacity.checkpointBytes.used,Buffer.byteLength(checkpoint));
+   assert.equal(capacity.activeBytes.used,Buffer.byteLength(archive.active));
+   assert.equal(capacity.generationFiles.used,archive.sealed.length+2);
    const files=[{generation:archive.rootGeneration,sha256:sha(archive.rootCheckpoint),kind:'root',json:archive.rootCheckpoint},
     ...archive.sealed.map(json=>({generation:JSON.parse(json).generation,sha256:sha(json),kind:'sealed',json}))];
    const [root,...sealed]=files.map(({generation,sha256})=>({generation,sha256}));
@@ -66,12 +120,148 @@ test('V1 and continued V2 hash only persisted immutable files and still check ac
    assert.deepEqual(await makeGenerationCut(checkpoint,identity,null,[],version),{head,files});
    assert.equal(digested.length,files.length,'Only files retained in the head should be hashed');
    assert.deepEqual(digested,files.map(file=>file.json));
+   const builder=createGenerationCutBuilder(identity,version);
+   digested.length=0;
+   assert.deepEqual(await builder.prepare(checkpoint,null,[]).complete(),{head,files});
+   assert.deepEqual(digested,files.map(file=>file.json));
+   digested.length=0;
+   assert.deepEqual(await builder.prepare(checkpoint,null,[]).complete(),{head,files});
+   assert.deepEqual(digested,[],'An unchanged live prefix should reuse its checksums');
+   const changed=[...archive.sealed];
+   changed[changed.length-1]+=' ';
+   const tampered=JSON.stringify({...archive,sealed:changed});
+   await assert.rejects(builder.prepare(tampered,null,[]).complete(),{code:'segmented_checkpoint'});
+   assert.deepEqual(digested,[changed.at(-1)],'Changed bytes at the same generation must be hashed and checked');
    for(const [field,value] of [['parentGeneration','wrong-parent'],['parentSha256','0'.repeat(64)]]){
     const active=JSON.stringify({...JSON.parse(archive.active),[field]:value});
     await assert.rejects(makeGenerationCut(JSON.stringify({...archive,active}),identity,null,[],version),error=>error.code==='segmented_checkpoint');
    }
   }
  }finally{SubtleCrypto.prototype.digest=digest;raw.free();}
+});
+
+test('live saves reuse an unchanged immutable prefix and hash a newly sealed file',async t=>{
+ const h=await setup(t,{paired:false}),digest=SubtleCrypto.prototype.digest;
+ const digested=[],decoder=new TextDecoder();
+ SubtleCrypto.prototype.digest=function(algorithm,input){
+  digested.push(decoder.decode(input));
+  return digest.call(this,algorithm,input);
+ };
+ try{
+  insert(h.session.core,'first ');
+  await h.session.flush();
+  assert.deepEqual(digested,[]);
+  await h.session.sealGeneration('two');
+  assert.deepEqual(digested,JSON.parse(h.session.core.checkpointJson()).sealed);
+  digested.length=0;
+  insert(h.session.core,'second ');
+  await h.session.flush();
+  assert.deepEqual(digested,[]);
+  const saved=await readSegmentedCut(h.db,key);
+  assert.equal(saved.checkpoint,h.session.core.checkpointJson());
+  assert.deepEqual(digested,saved.files.map(file=>file.json),'Cold reads must hash the full prefix');
+ }finally{SubtleCrypto.prototype.digest=digest;}
+});
+
+test('automatic entry rollover persists exact document and review history across a lost acknowledgement',async t=>{
+ const h=await setup(t,{automaticRollover:{activeEntries:3,activeBytes:12*1024*1024}}),core=h.session.core;
+ const anchor=core.captureReviewAnchor({kind:'selection',selection:{kind:'node',block:'p'}});
+ assert.equal(core.dispatchReview({kind:'create_thread',data:{anchorJson:anchor,body:'Keep the original discussion'}}).kind,'committed');
+ insert(core,'first ');await h.session.flush();
+ const first=core.documentJson(),review=core.reviewCheckpoint();
+ fault='lost-ack';insert(core,'second ');const second=core.documentJson();assert.equal(core.undo(),true);
+ await assert.rejects(h.session.flush(),/Generation write aborted|AbortError/);
+ const committed=await readSegmentedCut(h.db,key),archive=JSON.parse(committed.checkpoint);
+ assert.equal(archive.sealed.length,1);
+ assert.equal(JSON.parse(archive.sealed[0]).entries.length,3);
+ assert.equal(JSON.parse(archive.active).entries.length,0);
+ assert.equal(committed.record.review.checkpoint,review);
+ assert.equal(core.documentJson(),first);
+ assert.equal(core.redo(),true);assert.equal(core.documentJson(),second);
+ const newest=h.session.exportRecovery();
+ await h.session.retry();
+ const saved=await readSegmentedCut(h.db,key);
+ assert.deepEqual(saved.files,committed.files,'The exact committed seal must be acknowledged before newer work');
+ assert.equal(saved.checkpoint,newest.checkpoint);
+ await h.session.close();h.session=await SharedSegmentedPersistentSession.open(h.options);
+ assert.deepEqual(h.session.exportRecovery(),newest);
+ assert.equal(h.session.core.undo(),true);assert.equal(h.session.core.documentJson(),first);
+});
+
+test('automatic rollover starts a new native segment while an earlier IndexedDB acknowledgement is held',async t=>{
+ const h=await setup(t,{paired:false,automaticRollover:{activeEntries:3,activeBytes:12*1024*1024}}),core=h.session.core;
+ const transaction=IDBDatabase.prototype.transaction;
+ let waiting=true,release;
+ const held=new Promise(resolve=>{
+  IDBDatabase.prototype.transaction=function(...args){
+   const tx=transaction.apply(this,args);
+   if(waiting&&args[1]==='readwrite'&&Array.isArray(args[0])&&args[0].includes('generation_heads')){
+    waiting=false;
+    Object.defineProperty(tx,'oncomplete',{configurable:true,set(listener){
+     tx.addEventListener('complete',event=>resolve(()=>listener.call(tx,event)),{once:true});
+    }});
+   }
+   return tx;
+  };
+ });
+ try{
+  insert(core,'first ');release=await held;
+  const earlier=await readSegmentedCut(h.db,key);
+  insert(core,'second ');insert(core,'third ');
+  await Promise.resolve();
+  const pending=h.session.exportRecovery();
+  assert.equal(JSON.parse(pending.checkpoint).sealed.length,1);
+  assert.equal(core.segmentedHistoryInfo().activeEntries,0);
+  assert.equal((await readSegmentedCut(h.db,key)).head,earlier.head);
+  release();release=undefined;await h.session.flush();
+  assert.equal((await readSegmentedCut(h.db,key)).checkpoint,pending.checkpoint);
+ }finally{release?.();IDBDatabase.prototype.transaction=transaction;}
+});
+
+test('automatic byte rollover waits for a writable owner and preserves the cold checkpoint',async t=>{
+ const h=await setup(t,{paired:false,automaticRollover:{activeEntries:750,activeBytes:4096}}),core=h.session.core;
+ assert.ok(core.documentHistoryCapacity().activeBytes.used<4096);
+ insert(core,'👋'.repeat(700));const text=core.documentJson();
+ assert.ok(core.documentHistoryCapacity().activeBytes.used>=4096);
+ assert.equal(core.setReadOnly(true),true);
+ await h.session.flush();
+ const unsealed=h.session.exportRecovery();
+ assert.equal(JSON.parse(unsealed.checkpoint).sealed.length,0);
+ await h.session.close();h.session=await SharedSegmentedPersistentSession.open({...h.options,readOnly:true});
+ assert.deepEqual(h.session.exportRecovery(),unsealed);
+ assert.equal(h.session.core.setReadOnly(false),true);
+ insert(h.session.core,'next ');await h.session.flush();
+ const saved=await readSegmentedCut(h.db,key);
+ assert.equal(JSON.parse(saved.checkpoint).sealed.length,1);
+ assert.equal(h.session.core.undo(),true);assert.equal(h.session.core.documentJson(),text);
+});
+
+test('a continued writer can automatically seal its first new entry without replacing the V1 predecessor',async t=>{
+ const h=await setup(t,{paired:false});
+ insert(h.session.core,'before continuation ');await h.session.flush();
+ const expected=h.session.exportRecovery(),previous=h.session.core.documentJson();
+ await h.session.close();
+ const {create,restoreSegmented,initialGenerations,...options}=h.options;
+ const continued={...options,profile:h.p,automaticRollover:{activeEntries:1,activeBytes:12*1024*1024}};
+ h.session=await SharedSegmentedPersistentSession.continueHistory({...continued,nextGeneration:'continued',expected});
+ const before=await h.session.exportContinuedBackup();
+ insert(h.session.core,'first continued edit ');await h.session.flush();
+ const after=await h.session.exportContinuedBackup();
+ assert.deepEqual(after.predecessor,before.predecessor);
+ assert.equal(JSON.parse(after.current.checkpoint).sealed.length,JSON.parse(before.current.checkpoint).sealed.length+1);
+ await h.session.close();h.session=await SharedSegmentedPersistentSession.openContinued(continued);
+ assert.deepEqual(await h.session.exportContinuedBackup(),after);
+ assert.equal(h.session.core.undo(),true);assert.equal(h.session.core.documentJson(),previous);
+});
+
+test('automatic rollover keeps saving admitted entries when every generation slot is occupied',async t=>{
+ const h=await setup(t,{paired:false,automaticRollover:{activeEntries:1,activeBytes:12*1024*1024}}),core=h.session.core;
+ for(let i=0;i<63;i++){insert(core,'x');await h.session.flush();}
+ const usage=core.documentHistoryCapacity(),saved=await readSegmentedCut(h.db,key);
+ assert.deepEqual(usage.generationFiles,{used:64,limit:64});
+ assert.equal(usage.activeEntries.used,1);
+ assert.equal(usage.retainedEntries,63);
+ assert.equal(saved.checkpoint,core.checkpointJson());
 });
 
 test('aborted save and close retain exact durable pair, readable offline work and both leases',async t=>{

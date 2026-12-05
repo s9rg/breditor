@@ -82,7 +82,8 @@ test("a tagged release supplement requires every packaged source byte to match t
  }finally{rmSync(f.root,{recursive:true,force:true});}
 });
 test("checked-in upstream supplements lock their original bytes and immutable source URLs",()=>{
- const record=JSON.parse(readFileSync(new URL("./candidate-dependencies/upstream-notices.json",import.meta.url),"utf8"));assert.equal(record.format,"breditor/pinned-upstream-notices");assert.equal(record.formatVersion,1);assert.deepEqual(record.entries.map(e=>e.key),["append-only-bytes@0.1.12","arref@0.1.0","generic-btree@0.10.7","serde_columnar@0.3.14","serde_columnar_derive@0.3.7"]);
+ const record=JSON.parse(readFileSync(new URL("./candidate-dependencies/upstream-notices.json",import.meta.url),"utf8"));assert.equal(record.format,"breditor/pinned-upstream-notices");assert.equal(record.formatVersion,1);assert.deepEqual(record.entries.map(e=>e.key),["append-only-bytes@0.1.12","arref@0.1.0","generic-btree@0.10.7","serde_columnar_derive@0.3.7"]);
  for(const e of record.entries){assert.equal(createHash("sha256").update(e.text).digest("hex"),e.sha256);assert.match(e.revision,/^[a-f0-9]{40}$/);assert.ok(e.url.includes(`/${e.release?.revision??e.revision}/LICENSE`));assert.match(e.text,/Copyright /);}
- assert.ok(record.entries.find(e=>e.key.startsWith("serde_columnar@")).text.includes("\r\n"),"Original upstream line endings are data, not editor formatting");
+ const columnarNotice=readFileSync(new URL("../crates/breditor-collaboration/vendor/serde_columnar-0.3.14/LICENSE",import.meta.url));
+ assert.equal(createHash("sha256").update(columnarNotice).digest("hex"),"a9af0e3a3ded007f9914a1125b736ec526d469105c6577e367e2a9ca4de39d6b");
 });

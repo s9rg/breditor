@@ -99,17 +99,36 @@ test("clicking the reading never edits it or loses text; the base stays editable
  await page.evaluate(()=>{window.ruby.set(0,2,"かんじ");});
  // Engines differ: Chromium puts the caret in the base, Firefox/WebKit leave no editable caret there.
  // Either way the reading is not typed into and no text is lost.
- await page.locator("ruby rt").click();
+ await page.setViewportSize({width:1280,height:240});
+ const reading=page.locator("ruby rt");
+ await reading.evaluate(element=>{
+  document.body.style.minHeight="200vh";
+  const {bottom}=element.getBoundingClientRect();
+  window.scrollBy(0,Math.ceil(bottom-innerHeight)+1);
+ });
+ await reading.click();
  await page.keyboard.type("Z");
  const first=await page.evaluate(()=>{const t=window.ruby,text=t.runs().map(r=>r.text).join("");return {text,reading:t.host.querySelector("ruby rt")?.getAttribute("data-ruby-text"),rtText:t.host.querySelector("ruby rt")?.textContent,errors:t.errors};});
  expect(["漢字を読む","Z漢字を読む","漢Z字を読む","漢字Zを読む"]).toContain(first.text);
  expect(first).toMatchObject({reading:"かんじ",rtText:"",errors:[]});
- // A click on the base text itself places an ordinary caret in it.
- const box=await page.locator('[data-rich-text="p"] ruby').boundingBox();
- await page.mouse.click(box.x+box.width-2,box.y+box.height-4);
+ // Scrolling the reading into view can leave the base text below the viewport.
+ const ruby=page.locator('[data-rich-text="p"] ruby').first();
+ await ruby.scrollIntoViewIfNeeded();
+ const point=await ruby.evaluate(element=>{
+  const base=element.firstChild;
+  if(!base?.textContent)throw Error("Ruby base text is missing");
+  const range=document.createRange();
+  range.selectNodeContents(base);
+  const box=range.getBoundingClientRect();
+  return {x:box.left+box.width/2,y:box.top+box.height/2};
+ });
+ await page.mouse.click(point.x,point.y);
  await page.keyboard.type("W");
  const second=await page.evaluate(()=>{const t=window.ruby;return {text:t.runs().map(r=>r.text).join(""),reading:t.host.querySelector("ruby rt")?.getAttribute("data-ruby-text"),errors:t.errors};});
- expect(second.text.length).toBe(first.text.length+1);expect(second.text.indexOf("W")).toBeLessThanOrEqual(3);
+ const insertedAt=second.text.indexOf("W");
+ expect(insertedAt).toBeGreaterThanOrEqual(0);
+ expect(insertedAt).toBeLessThanOrEqual(3);
+ expect(second.text.replace("W","")).toBe(first.text);
  expect(second).toMatchObject({reading:"かんじ",errors:[]});
 });
 

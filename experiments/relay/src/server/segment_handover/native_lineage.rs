@@ -129,6 +129,23 @@ impl NativeLineage {
         }
     }
 
+    pub(super) fn copy_exact(&self, destination: &GenerationDirectory) -> Result<()> {
+        self.check()?;
+        let Some((source, files)) = &self.held else {
+            return Ok(());
+        };
+        let destination = GenerationDirectory::create(&destination.path.join(LINEAGE))?;
+        match files {
+            LineageFiles::Split(parts) => {
+                let chain = parts.iter().map(|part| part.base.as_ref()).collect::<Vec<_>>();
+                write_split(&destination, &chain)?;
+            }
+            LineageFiles::Packed(packed) => packed.copy_exact(source, &destination)?,
+        }
+        self.check()?;
+        destination.sync()
+    }
+
     pub(super) fn check(&self) -> Result<()> {
         let Some((directory, files)) = &self.held else {
             return Ok(());

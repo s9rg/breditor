@@ -106,10 +106,13 @@ impl Setup {
         document: bool,
         review: bool,
     ) -> TestResult<Self> {
-        let source = Source::new(profile, atomic, document, review)?;
+        let source = Source::new(profile, atomic, document, review)
+            .map_err(|error| format!("create delivery source: {error:?}"))?;
         let (auth, owner, reader) = authentication()?;
         let host = Box::pin(prepare_log_generation_recovery_host(
-            source.operation("delivery-control")?,
+            source
+                .operation("delivery-control")
+                .map_err(|error| format!("restore native and raster delivery source: {error:?}"))?,
             auth,
             source.original_copy()?,
             &source.original.info()?.identity,
@@ -123,7 +126,8 @@ impl Setup {
                 room.rotate_log_generation("owner", "delivery-middle")?;
                 Ok(())
             })
-            .await?;
+            .await
+            .map_err(|error| format!("rotate to previous delivery cut: {error:?}"))?;
         let previous = host.capture_recovery_state("owner", &owner).await?.into_parts().0;
         let before = previous.info()?.identity;
         host.host
@@ -131,7 +135,8 @@ impl Setup {
                 room.grant("owner", "delivery-current-reader", Some(Role::Reader))?;
                 room.rotate_log_generation("owner", "delivery-current").map(|_| ())
             })
-            .await?;
+            .await
+            .map_err(|error| format!("rotate to current delivery cut: {error:?}"))?;
         let capture = host.capture_recovery_state("owner", &owner).await?;
         let expected = capture.identity()?;
         let (_, inventory) = capture.into_parts();

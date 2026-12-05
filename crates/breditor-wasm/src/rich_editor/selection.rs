@@ -6,7 +6,7 @@ use breditor_core::{
     position::{Affinity, TextOffset},
     rich_content::{BlockId, CellId, ColumnId, RichSelectionKind, RichTextPoint, RowId, TableId},
 };
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 
 #[derive(Deserialize)]
@@ -36,6 +36,21 @@ pub(super) struct CellRecord {
     table: String,
     row: String,
     column: String,
+}
+#[derive(Serialize)]
+pub(super) struct CellAddress<'a> {
+    column: &'a str,
+    row: &'a str,
+    table: &'a str,
+}
+impl<'a> From<&'a CellId> for CellAddress<'a> {
+    fn from(cell: &'a CellId) -> Self {
+        Self {
+            column: cell.column().as_str(),
+            row: cell.row().as_str(),
+            table: cell.table().as_str(),
+        }
+    }
 }
 pub(super) fn decimal<'de, D: Deserializer<'de>>(decoder: D) -> Result<u64, D::Error> {
     let input = String::deserialize(decoder)?;
@@ -95,13 +110,10 @@ pub(super) fn encode(kind: &RichSelectionKind) -> Value {
         }
         RichSelectionKind::Node(block) => json!({"kind":"node","block":block.as_str()}),
         RichSelectionKind::Grid { anchor, focus } => {
-            json!({"kind":"grid","anchor":cell(anchor),"focus":cell(focus)})
+            json!({"kind":"grid","anchor":CellAddress::from(anchor),"focus":CellAddress::from(focus)})
         }
     }
 }
 fn point(point: &RichTextPoint) -> Value {
     json!({"block":point.block().as_str(),"offset":point.offset().get().to_string(),"affinity":if point.affinity()==Affinity::Before {"before"} else {"after"}})
-}
-pub(super) fn cell(cell: &CellId) -> Value {
-    json!({"table":cell.table().as_str(),"row":cell.row().as_str(),"column":cell.column().as_str()})
 }

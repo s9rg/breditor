@@ -1,10 +1,12 @@
 import {test,expect} from "@playwright/test";
+import {openStrictWatchdog} from "./watchdog-csp.mjs";
 
 test.beforeEach(async({page})=>{
- await page.goto("/crash-recovery.html");
- await expect(page.locator("#ready")).toHaveText("Ready");
+ await openStrictWatchdog(page,"/crash-recovery.html");
  await page.getByRole("textbox",{name:"Rich text editor"}).focus();
 });
+
+test.afterEach(async({page})=>{expect(await page.evaluate(()=>window.cspViolations)).toEqual([]);});
 
 test("a trusted input trap reopens the durable checkpoint and restores native history",async({page})=>{
  const paragraph=page.locator('[data-rich-text="body"]');

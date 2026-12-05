@@ -1,0 +1,62 @@
+{
+  "format": "breditor/installed-generation-save-comparison",
+  "formatVersion": 1,
+  "browserVersion": "158.0.8127.37",
+  "host": {
+    "cpu": "Apple M1 Pro",
+    "memoryBytes": 34359738368,
+    "platform": "darwin",
+    "arch": "arm64",
+    "osRelease": "25.6.0"
+  },
+  "sharedWasmSha256": "1c1f734f81afdb523c76573ce6b24861eeef48e16f34b9164e5e724be15fd6ae",
+  "baseline": {
+    "sourceCommit": "d53b213fa7d35e26785db39c6f793c2a7d7accba",
+    "reportSha256": "e7b923fabf630caec2bd49846f6d672d113a957adadfe772d7e677c2101e5bf3",
+    "installedReceiptSha256": "53e038afaa17e97ca9bae3bd100beda6bc27f6dc5d057686bfcb23d8dda04d07",
+    "collaborationArchiveSha256": "05151b6d5fd87ec4c3c577e717e2dfeff71287c2f29618f48489f9538159741f",
+    "workload": {
+      "passed": true,
+      "rounds": 160,
+      "seals": 10,
+      "exactReopens": 10,
+      "waveTimes": [
+        17499,
+        68791,
+        125132,
+        188359
+      ],
+      "offlineEditPreserved": true
+    },
+    "elapsedMs": 465737,
+    "peakSampledRendererRssBytes": 701857792,
+    "finalClosedRendererRssBytes": 558923776,
+    "finalClosedV8HeapUsedBytes": 4279708,
+    "finalClosedWasmLinearBytes": 228655104
+  },
+  "livePrefixReuse": {
+    "sourceCommit": "b89cc6d3f440860fcef52252625c8a72938c24c3",
+    "reportSha256": "6eba95a34d500eb92a812a8d09e5b8d64393dcfe71a75660170fa83eb29a3736",
+    "installedReceiptSha256": "d5e05f1b027eb39ec6c0c1df87f20cd8299551bacd679f7271ed1751c9adaec7",
+    "collaborationArchiveSha256": "b84ff9e6a6901d448606350c63347b3a82f393e337da494ae4a5bbf8748de2b7",
+    "workload": {
+      "passed": true,
+      "rounds": 160,
+      "seals": 10,
+      "exactReopens": 10,
+      "waveTimes": [
+        16775,
+        60267,
+        109705,
+        162282
+      ],
+      "offlineEditPreserved": true
+    },
+    "elapsedMs": 401561,
+    "peakSampledRendererRssBytes": 879656960,
+    "finalClosedRendererRssBytes": 672677888,
+    "finalClosedV8HeapUsedBytes": 4298816,
+    "finalClosedWasmLinearBytes": 228655104
+  },
+  "scope": "One run per clean build on the same host using the installed Chrome generation soak. Renderer RSS is sampled across Chrome renderer processes and can count shared pages more than once."
+}

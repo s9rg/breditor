@@ -33,9 +33,10 @@ export function releaseChecks(environment = process.env) {
     check("wasm-target-tests", "bash", ["scripts/check-wasm-tests.sh"]),
     // Build the default distributions before workspace tests import them.
     check("package-consumers", npm, ["run", "smoke:packages"]),
+    // The interchange workspace tests import the emitted opt-in rich browser modules.
+    check("rich-browser-build", node, ["node_modules/typescript/bin/tsc", "-p", "packages/breditor-experimental-rich-content/tsconfig.json"]),
     check("typescript-tests", npm, ["run", "test", "--workspaces", "--if-present"]),
     check("diagnostics-tests", npm, ["run", "test:diagnostics"]),
-    check("rich-browser-build", node, ["node_modules/typescript/bin/tsc", "-p", "packages/breditor-experimental-rich-content/tsconfig.json"]),
     check("typescript-types", npm, ["run", "typecheck"]),
     check("browser-test-types", npm, ["run", "typecheck:browser"]),
     check("demo-test-types", npm, ["run", "typecheck:demo"]),

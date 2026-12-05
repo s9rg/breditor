@@ -24,6 +24,23 @@ engines with the glue repair. Both variants ran the same Wasm bytes
 The historical intermittent projection rejection and original spontaneous
 editing fault still require separate qualification.
 
+## Fresh document startup
+
+The selection oracle now repeats the fresh document seed independently of its
+checkpoint-restore workload. Each of 160 starts checks the original text,
+zero revision, lineage and absence of formatting in the initial projection.
+
+On November 30, 2026, WebKit passed 20 fresh-context batches in the production
+bundle and another 20 in the diagnostic build. Installed Safari 26.6.2 passed
+20 consecutive batches in a single tab with the same production bundle. Each
+run completed 3,200 fresh starts. The production JavaScript SHA-256 was
+`8a79a2bb783cb3c900287869fed26c051bfdefa804e7fdff688d784a26945929`.
+The diagnostic JavaScript SHA-256 was
+`ea52fc573b1d2338f0b5eb0236804b2c4500eadd2d182a0da700aa9e1f70208a`.
+Both builds used Wasm SHA-256
+`fe2a85b39cf4003d5767307d668fc897b7f9f514ecb45c20c7adbc2e0199c91a`.
+The historical projection rejection remains unresolved.
+
 ## User-visible containment
 
 A runtime fault still disables editing and tears down the command queue and

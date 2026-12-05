@@ -1,6 +1,6 @@
 export {SharedRichEditor,SharedEditorError,createSharedDocumentEditor} from "./core.js";
 export {supportsSharedSegmentedHistory,restoreSharedSegmentedEditor} from "./segmented_profile.js";
-export type {SharedSegmentedHistoryInfo} from "./segmented_history.js";
+export type {SharedDocumentHistoryCapacity,SharedHistoryUsage,SharedSegmentedHistoryInfo} from "./segmented_history.js";
 export {SharedSegmentedPersistentSession,type SharedSegmentedSessionOptions,type SharedSegmentedSaveState,type SharedSegmentedRecovery,type SharedSegmentedRecoveryOptions} from "./persistence/segmented_session.js";
 export type {SharedContinuedHistoryRecovery} from "./persistence/segmented_session.js";
 export type {SharedContinuedHistoryOptions,SharedContinueHistoryOptions,SharedContinuedHistoryBackup,SharedRestoreContinuedHistoryOptions} from "./persistence/continue_document_history.js";

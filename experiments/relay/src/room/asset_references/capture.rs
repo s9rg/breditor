@@ -7,6 +7,21 @@ use super::{
 use crate::{Error, Result, Room};
 use breditor_collab_feasibility::rich_replica::{SharedObservation, VersionAssetReference};
 impl Room {
+    /// Select the complete physical source under the retention caller's exclusive room access.
+    #[cfg(feature = "server")]
+    pub(crate) fn retained_asset_reference_outcome(
+        &mut self,
+        principal: &str,
+    ) -> Result<ServerAssetReferenceOutcome> {
+        if self.log.segment_base().is_some() {
+            return Ok(self.relay_segment_retained_asset_references(principal)?.outcome);
+        }
+        if self.log.has_physical_generations() {
+            return Ok(self.log_generation_retained_asset_references(principal)?.outcome);
+        }
+        Ok(self.retained_asset_references(principal)?.outcome)
+    }
+
     /// Inventory conservative native causal history and every complete retained server packet.
     /// Includes deleted/losing image bindings, versions, proposals, committed revisions and
     /// complete orphaned revision Prepare records, even after replay abandons their active state.

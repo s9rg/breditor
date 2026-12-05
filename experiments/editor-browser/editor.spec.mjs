@@ -26,10 +26,92 @@ test("installed vanilla entry loads only local Wasm and edits headings nested li
  const requests=[];page.on("request",r=>requests.push(r.url()));await ready(page);await expect(page.getByRole("heading",{name:"SDK heading"})).toHaveCount(1);await expect(page.locator("ul ul")).toHaveText("Nested idea");await expect(page.locator("table")).toHaveCount(1);
  await page.evaluate(()=>{const t=window.sdk;t.editor.execute({kind:"setSelection",selection:t.range("caption",0,1)});t.editor.focus();});await page.keyboard.press("Control+k");await page.locator('[data-rich-field="link-href"]').fill("https://example.test/sdk");await page.locator('[data-rich-field="link-target"]').selectOption("new");await page.locator('[data-rich-field="link-href"]').press("Enter");await expect(page.locator("figcaption a")).toHaveAttribute("href","https://example.test/sdk");
  await page.evaluate(()=>{const t=window.sdk;t.editor.execute({kind:"setSelection",selection:t.range("p",0,1)});});await page.locator('[data-rich-control="text-size"] summary').click();await page.locator('[data-rich-field="text-size-value"]').fill("32");await page.locator('[data-rich-field="text-size-value"]').press("Enter");await expect(block(page,"p").locator(".breditor-inline-text-size")).toHaveCSS("font-size","32px");
- const expected=await page.evaluate(()=>{const t=window.sdk,after=t.editor.view().documentJson;t.editor.execute({kind:"undo"});t.editor.execute({kind:"redo"});if(t.editor.view().documentJson!==after)throw Error("redo differs");t.save();return {document:after,checkpoint:t.editor.checkpointJson()};});await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>({document:window.sdk.editor.view().documentJson,checkpoint:window.sdk.editor.checkpointJson()}))).toEqual(expected);expect(await page.evaluate(()=>window.sdk.errors)).toEqual([]);expect(requests.some(url=>/breditor_shared|assets\/react-/.test(url))).toBe(false);
+ const expected=await page.evaluate(()=>{const t=window.sdk,after=t.editor.view().documentJson;t.editor.execute({kind:"undo"});t.editor.execute({kind:"redo"});if(t.editor.view().documentJson!==after)throw Error("redo differs");t.save();return {document:after,checkpoint:t.editor.checkpointJson()};});await page.reload();await expect(page.locator("#ready")).toHaveText("Ready");expect(await page.evaluate(()=>({document:window.sdk.editor.view().documentJson,checkpoint:window.sdk.editor.checkpointJson()}))).toEqual(expected);expect(await page.evaluate(()=>window.sdk.errors)).toEqual([]);
+ expect(requests.filter(url=>/breditor_shared|assets\/(?:react-|shared-crash-profiles-)/.test(url)),
+  "The vanilla page must not request shared Wasm, the shared watchdog fixture or React").toEqual([]);
 });
 test("installed SDK clipboard uses event payloads and preserves one exact paste history group",async({page})=>{
  await ready(page);const result=await page.evaluate(()=>{const t=window.sdk,clipboard=(kind,source=new DataTransfer())=>{const e=new ClipboardEvent(kind,{bubbles:true,cancelable:true,clipboardData:source});if(e.clipboardData!==source)for(const flavor of source.types)e.clipboardData.setData(flavor,source.getData(flavor));t.editor.surface.dispatchEvent(e);return e.clipboardData;};t.editor.execute({kind:"setSelection",selection:t.range("p",0,1)});const data=clipboard("copy");t.editor.execute({kind:"setSelection",selection:t.range("intro",0)});const before=t.editor.view().documentJson,depth=t.editor.view().undoDepth;clipboard("paste",data);const after=t.editor.view().documentJson,delta=t.editor.view().undoDepth-depth;t.editor.execute({kind:"undo"});const undo=t.editor.view().documentJson===before;t.editor.execute({kind:"redo"});return {plain:data.getData("text/plain"),delta,undo,redo:t.editor.view().documentJson===after,errors:t.errors};});expect(result).toEqual({plain:"a",delta:1,undo:true,redo:true,errors:[]});
+});
+
+test("plain table typing and Undo keep surrounding DOM without keeping outside mutations",async({page})=>{
+ await ready(page);
+ const baseline=await page.evaluate(async()=>{
+  const {sdk}=window,doc=JSON.parse(sdk.editor.view().documentJson);
+  const paragraph=doc.root.children.find(node=>node.type==="breditor/table").children[0].children[0].children[0];
+  paragraph.children[0].formats=[];
+  sdk.dispose();
+  const editor=await sdk.openLocalEditor({host:document.querySelector("#editor"),history:"typing-v1",
+   initial:{kind:"document",documentJson:JSON.stringify(doc)}});
+  editor.execute({kind:"setSelection",selection:sdk.range("p",0)});
+  editor.focus();
+  window.tableTyping={editor,heading:editor.surface.querySelector('[data-rich-text="intro"]'),
+   cell:editor.surface.querySelector("td"),text:editor.surface.querySelector('[data-rich-text="p"]').firstChild};
+  return editor.view().documentJson;
+ });
+ const keepsDom=()=>page.evaluate(()=>{
+  const {editor,heading,cell,text}=window.tableTyping;
+  return heading.isConnected&&cell.isConnected&&editor.surface.querySelector('[data-rich-text="p"]').firstChild===text;
+ });
+ await page.keyboard.type("XY");
+ await expect(block(page,"p")).toHaveText("XYa🙂b");
+ expect(await keepsDom()).toBe(true);
+ const edited=await page.evaluate(()=>window.tableTyping.editor.view().documentJson);
+ await page.keyboard.press(process.platform==="darwin"?"Meta+z":"Control+z");
+ await expect(block(page,"p")).toHaveText("a🙂b");
+ expect(await keepsDom()).toBe(true);
+ expect(await page.evaluate(()=>window.tableTyping.editor.view().documentJson)).toBe(baseline);
+ await page.evaluate(()=>window.tableTyping.editor.execute({kind:"redo"}));
+ expect(await page.evaluate(()=>window.tableTyping.editor.view().documentJson)).toBe(edited);
+ expect(await keepsDom()).toBe(true);
+ expect(await page.evaluate(()=>{
+  const {editor,heading}=window.tableTyping;
+  heading.append("Unpublished host change");
+  editor.execute({kind:"insertPlainText",text:"Z"});
+  return heading.isConnected;
+ })).toBe(false);
+ await expect(block(page,"intro")).toHaveText("SDK heading");
+ await expect(block(page,"p")).toHaveText("XYZa🙂b");
+});
+test("plain typing in a large document preserves untouched paragraphs and discards outside mutations",async({page})=>{
+ await ready(page);
+ const baseline=await page.evaluate(async()=>{
+  const {sdk}=window,doc=JSON.parse(sdk.editor.view().documentJson);
+  const paragraph=(id,text)=>({kind:"element",type:"breditor/paragraph",entityId:null,
+   properties:{"breditor/block-id":id},children:[{kind:"text",text,formats:[]}]});
+  doc.root.children=[paragraph("edited","Edit me"),paragraph("retained","A separate paragraph. ".repeat(6000))];
+  sdk.dispose();
+  const editor=await sdk.openLocalEditor({host:document.querySelector("#editor"),history:"typing-v1",
+   initial:{kind:"document",documentJson:JSON.stringify(doc)}});
+  editor.execute({kind:"setSelection",selection:sdk.range("edited",0)});
+  editor.focus();
+  window.plainTyping={editor,retained:editor.surface.querySelector('[data-rich-text="retained"]'),
+   text:editor.surface.querySelector('[data-rich-text="edited"]').firstChild};
+  return editor.view().documentJson;
+ });
+ const current=()=>page.evaluate(()=>window.plainTyping.editor.view().documentJson);
+ const keepsDom=()=>page.evaluate(()=>{
+  const {editor,retained,text}=window.plainTyping;
+  return retained.isConnected&&editor.surface.querySelector('[data-rich-text="edited"]').firstChild===text;
+ });
+ await page.keyboard.type("XY");
+ await expect(block(page,"edited")).toHaveText("XYEdit me");
+ expect(await keepsDom()).toBe(true);
+ const edited=await current();
+ await page.keyboard.press(process.platform==="darwin"?"Meta+z":"Control+z");
+ expect(await current()).toBe(baseline);
+ expect(await keepsDom()).toBe(true);
+ await page.evaluate(()=>window.plainTyping.editor.execute({kind:"redo"}));
+ expect(await current()).toBe(edited);
+ expect(await keepsDom()).toBe(true);
+ expect(await page.evaluate(()=>{
+  const {editor,retained}=window.plainTyping;
+  retained.append("Unpublished host change");
+  editor.execute({kind:"insertPlainText",text:"Z"});
+  return retained.isConnected;
+ })).toBe(false);
+ await expect(block(page,"edited")).toHaveText("XYZEdit me");
+ expect(await block(page,"retained").evaluate(node=>node.textContent.endsWith("Unpublished host change"))).toBe(false);
 });
 test("installed SDK asset bytes and exact image history survive a real reload",async({page})=>{
  await ready(page);const file=await page.evaluate(async()=>{const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;canvas.getContext("2d").fillRect(0,0,3,2);const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));return [...new Uint8Array(await blob.arrayBuffer())];});

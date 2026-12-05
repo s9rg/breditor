@@ -474,6 +474,8 @@ async function verifyRetirement(scenario){
   session.core.select(range("deep-head",0));
   check(session.core.type("Durable "),"The seed edit must commit");
   await session.sealGeneration("two");
+  check(session.core.type("Retained "),"The next segment must contain a durable edit");
+  await session.flush();
   db=await generationDatabase(database,1);
   const before=JSON.stringify(await generationRows(db));db.close();db=undefined;
   IDBDatabase.prototype.transaction=function(...args){
@@ -485,8 +487,10 @@ async function verifyRetirement(scenario){
    started();
    return held.then(()=>digest.apply(this,args));
   };
-  check(session.core.type("Offline "),"The newer edit must commit in memory");
+  // Only a newly sealed immutable file needs hashing on this live writer.
+  const sealing=settle(()=>session.sealGeneration("three"));
   await reached;
+  check(session.core.type("Offline "),"The newer edit must commit in memory");
   const edited=session.core.documentJson();
   check(session.core.undo(),"The uncommitted Redo must be retained");
   const anchorJson=session.core.captureReviewAnchor({kind:"document"});
@@ -503,12 +507,14 @@ async function verifyRetirement(scenario){
   else release();
   if(upgrade){
    check(await pending==="segmented_versionchange","Late hashing must preserve the database upgrade diagnostic");
+   check(await sealing==="segmented_versionchange","The interrupted seal must also report the upgrade");
    check(await settle(()=>session.retry())==="segmented_versionchange","Retry must retain the version-change code");
    check(JSON.stringify(session.exportRecovery())===JSON.stringify(unsaved),"Both complete unsaved histories must remain readable");
    check(await ownsBoth()===2,"Retired history must keep both leases until discard");
    await session.discardAndClose();
   }else{
    await pending;
+   await sealing;
    check(session.state().status==="closed"&&session.state().error===null,"Discard must keep the terminal state free of late save errors");
    db=await generationDatabase(database,1);
   }
@@ -534,7 +540,11 @@ async function verifyRetirement(scenario){
  }
 }
 const query=new URLSearchParams(location.search),scenario=query.get("retirement");
-const result=await (query.has("occupiedFile")?verifyOccupiedGenerationFile(query.get("occupiedFile")==="independent"):
+const memorySoak=async()=>{
+ const {verifySharedGenerationMemory}=await import("./shared-generation-memory.mjs");
+ return verifySharedGenerationMemory(window.sampleSharedGenerationMemory);
+};
+const result=await (query.has("memorySoak")?memorySoak():query.has("occupiedFile")?verifyOccupiedGenerationFile(query.get("occupiedFile")==="independent"):
  query.has("independentHead")?verifyIndependentHeadAdmission():query.has("independentUpgrade")?verifyIndependentUpgrade(query.get("independentUpgrade")==="rejected"):
  query.has("headAdmission")?verifyHeadAdmission():scenario===null?verify():verifyRetirement(scenario))
  .catch(error=>({passed:false,reason:String(error).slice(0,250)}));

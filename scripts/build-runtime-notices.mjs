@@ -9,6 +9,18 @@ import {fileURLToPath} from "node:url";
 import {candidateDependencyInventory} from "./candidate-dependencies/inventory.mjs";
 
 export const repository=resolve(dirname(fileURLToPath(import.meta.url)),"..");
+export const vendoredCollaborationVersions=Object.freeze({
+ loro:"1.16.2",
+ "loro-common":"1.16.0",
+ "loro-delta":"1.13.0",
+ "loro-internal":"1.16.2",
+ "loro-kv-store":"1.16.0",
+ serde_columnar:"0.3.14",
+});
+export const vendoredCollaborationPaths=Object.freeze(Object.fromEntries(
+ Object.entries(vendoredCollaborationVersions).map(([name,version])=>
+  [name,resolve(repository,"crates/breditor-collaboration/vendor",`${name}-${version}`)]),
+));
 export const runtimeNoticeFiles=Object.freeze(["breditor_dependency_inventory.json","THIRD_PARTY_NOTICES.txt","RUST_COPYRIGHT-library.html"]);
 const sha256=bytes=>createHash("sha256").update(bytes).digest("hex");
 const rustRelease="1.98.0",rustNoticeSha256="68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6";
@@ -43,7 +55,10 @@ export function buildRuntimeNotices(kind,environment=process.env){
  const metadata=JSON.parse(run(plan.cargo,plan.args)),firstPartyPaths={"breditor-core":resolve(repository,"crates/breditor-core"),[plan.rootName]:resolve(repository,kind==="shared"?"crates/breditor-collaboration":"crates/breditor-wasm")};
  const upstream=JSON.parse(readFileSync(resolve(repository,"scripts/candidate-dependencies/upstream-notices.json"),"utf8"));assert.equal(upstream.format,"breditor/pinned-upstream-notices");assert.equal(upstream.formatVersion,1);
  const cargoLock=readFileSync(resolve(repository,plan.lock),"utf8");
- const result=candidateDependencyInventory(metadata,plan.rootName,{firstPartyPaths,cargoLock,upstreamNotices:upstream.entries,vendoredPaths:{loro:resolve(repository,"crates/breditor-collaboration/vendor/loro-1.16.2"),"loro-internal":resolve(repository,"crates/breditor-collaboration/vendor/loro-internal-1.16.2")}});
+ const result=candidateDependencyInventory(metadata,plan.rootName,{
+  firstPartyPaths,cargoLock,upstreamNotices:upstream.entries,
+  vendoredPaths:vendoredCollaborationPaths,
+ });
  const {copyright,rust}=pinnedRustNotices(plan.rustc,run);
  const text=renderRuntimeNotices(result),binary=readFileSync(join(plan.output,kind==="shared"?"breditor_shared_bg.wasm":"breditor_wasm_bg.wasm"));
  const manifest={...result.inventory,runtime:plan.kind,runtimeWasmSha256:sha256(binary),noticeBundleSha256:sha256(text),cargoLockSha256:sha256(cargoLock),rust};

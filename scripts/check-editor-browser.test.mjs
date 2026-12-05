@@ -4,9 +4,126 @@ import {createHash} from "node:crypto";
 import {mkdirSync,mkdtempSync,readdirSync,readFileSync,realpathSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
+import {fileURLToPath} from "node:url";
 import config from "../experiments/editor-browser/playwright.config.mjs";
 import {editorBrowserPort} from "../experiments/editor-browser/port.mjs";
+import {fourPeerRelayAccounts,fourPeerRelayCases,fourPeerRelayMeasurement} from "../experiments/editor-browser/relay-raster-workload.mjs";
 import {candidateBrowserRelay,editorBrowserRuns,editorBrowserPlan,installedBrowserEnvironment} from "./check-editor-browser.mjs";
+import {copyInstalledEditorArchives,installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
+import {
+ installedEditorBrowserBatches,installedEditorBrowserFormat,installedEditorBrowserFormatVersion,installedEditorBrowserPath,installedEditorBrowserStage,
+ installedEditorReceiptPath,validateInstalledEditorBrowserBatch,verifyInstalledEditorBrowserStage,
+} from "./candidate-release/installed-editor-browser-report.mjs";
+import {relayNoticePaths} from "./build-relay-notices.mjs";
+
+const browserProjects=["chromium","firefox","webkit"];
+const browserReport=(file,projects,titles)=>({
+ errors:[],stats:{expected:projects.length*titles.length,skipped:0,unexpected:0,flaky:0},
+ suites:[{file,title:file,specs:titles.flatMap((title,index)=>projects.map(project=>({file,title,
+  id:`${project}-${index}`,line:index+1,column:1,tests:[{projectName:project,projectId:project,status:"expected",
+   expectedStatus:"passed",results:[{status:"passed"}]}],
+ })))}],
+});
+
+function networkReport(file,project){
+ const report=browserReport(file,[project],Object.values(fourPeerRelayCases));
+ for(const spec of report.suites[0].specs){
+  const sample={
+   format:fourPeerRelayMeasurement.format,formatVersion:fourPeerRelayMeasurement.formatVersion,
+   browser:project,browserVersion:"123.0",peers:4,round:1,platform:"linux",arch:"x64",
+   host:{cpu:"Example CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0"},
+   raster:{width:2048,height:1536,encodedBytes:9_441_668,sha256:"a".repeat(64)},checkpointBytes:9201,
+   initialConvergenceMs:120,offlineRasterCommitMs:24,offlineReopenMs:37,offlineReplayMs:82,relayRestartMs:45,
+   exactOfflineReopen:true,exactRenderedRaster:true,exactRelayRasterAfterRestart:true,selectiveUndoRedo:true,
+  };
+  if(spec.title===fourPeerRelayCases.mixed){
+   const engines=[project,...browserProjects.filter(browser=>browser!==project),project];
+   sample.peerEngines=fourPeerRelayAccounts.map((principal,index)=>({principal,engine:engines[index],browserVersion:"123.0"}));
+  }
+  spec.tests[0].results[0].attachments=[{
+   name:fourPeerRelayMeasurement.attachment,contentType:"application/json",body:Buffer.from(JSON.stringify(sample)).toString("base64"),
+  }];
+ }
+ return report;
+}
+
+test("installed results must match discovery and pass once in every browser",()=>{
+ const file="example.spec.mjs";
+ const batch={files:[file],projects:browserProjects};
+ const discovery=browserReport(file,browserProjects,["edited","reopened"]);
+ assert.equal(validateInstalledEditorBrowserBatch(batch,discovery,discovery),6);
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,discovery,browserReport(file,browserProjects,["edited"])),/discovered case inventory/);
+ const incomplete=browserReport(file,["chromium","webkit"],["edited","reopened"]);
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,incomplete,incomplete),/wrong project set/);
+ assert.throws(()=>validateInstalledEditorBrowserBatch({...batch,files:[file,"omitted.spec.mjs"]},discovery,discovery),/omitted a planned spec file/);
+ const retried=structuredClone(discovery);
+ retried.suites[0].specs[0].tests[0].results.unshift({status:"failed"});
+ assert.throws(()=>validateInstalledEditorBrowserBatch(batch,discovery,retried),/Missing passing shared browser result/);
+});
+
+test("retained installed browser coverage requires the planned batches and exact relay and install receipts",()=>{
+ const fixture=mkdtempSync(join(tmpdir(),"breditor-editor-browser-coverage-"));
+ try{
+  const root=join(fixture,"source"),results=join(fixture,"run");
+  const write=(path,bytes)=>{mkdirSync(dirname(path),{recursive:true});writeFileSync(path,bytes);};
+  write(join(root,"scripts/candidate-release/installed-editor-browser-report.mjs"),"");
+  for(const file of ["example.spec.mjs","shared-structural-network.spec.mjs"])write(join(root,"experiments/editor-browser",file),"");
+  const retain=(stage,path,value)=>{
+   const retainedPath=`artifacts/${stage}/${path}`,bytes=Buffer.isBuffer(value)?value:Buffer.from(JSON.stringify(value));
+   write(join(results,retainedPath),bytes);
+   return {path,retainedPath,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const relayId="relay-native-dependency-notices",relaySha256="d".repeat(64);
+  const relay=retain(relayId,relayNoticePaths[0],{nativeBuild:{executableSha256:relaySha256}});
+  const install=retain(installedEditorBrowserStage,installedEditorReceiptPath,{consumer:"fresh"});
+  const batches=installedEditorBrowserBatches(root).map(batch=>{
+   const [file]=batch.files;
+   const report=file==="shared-structural-network.spec.mjs"
+    ?networkReport(file,batch.projects[0]):browserReport(file,batch.projects,["reopened"]);
+   return {...batch,discovery:report,report};
+  });
+  const evidence={format:installedEditorBrowserFormat,formatVersion:installedEditorBrowserFormatVersion,relaySha256,installationSha256:install.sha256,batches};
+  const review=(value,installation=install,archives=[])=>verifyInstalledEditorBrowserStage(root,results,{id:installedEditorBrowserStage,
+   artifacts:[installation,retain(installedEditorBrowserStage,installedEditorBrowserPath,value),...archives]},[{id:relayId,status:"passed",artifacts:[relay]}]);
+  review(evidence);
+  assert.throws(()=>review({...evidence,installationSha256:"0".repeat(64)}),/another editor installation/);
+  assert.throws(()=>review({...evidence,relaySha256:"0".repeat(64)}),/differs from the inventoried build/);
+  assert.throws(()=>review({...evidence,batches:batches.slice(0,1)}),/batches differ from the candidate/);
+  assert.throws(()=>review({...evidence,batches:[...batches.slice(0,-1),batches.at(-2)]}),/batches differ from the candidate/);
+  const webkit=batches.at(-1),different=browserReport(webkit.files[0],webkit.projects,["another network case"]);
+  assert.throws(()=>review({...evidence,batches:[...batches.slice(0,-1),{...webkit,discovery:different,report:different}]}),
+   /network cases differ between browser projects/);
+  const missing=structuredClone(evidence);
+  missing.batches.at(-1).report.suites[0].specs[0].tests[0].results[0].attachments=[];
+  assert.throws(()=>review(missing),/Missing unique four-peer recovery measurement/);
+  const incomplete=structuredClone(evidence);
+  const [attachment]=incomplete.batches.at(-1).report.suites[0].specs[1].tests[0].results[0].attachments;
+  const sample=JSON.parse(Buffer.from(attachment.body,"base64"));
+  attachment.body=Buffer.from(JSON.stringify({...sample,offlineReopenMs:null})).toString("base64");
+  assert.throws(()=>review(incomplete),/Invalid four-peer recovery timings/);
+  attachment.body=Buffer.from(JSON.stringify({...sample,peerEngines:sample.peerEngines.slice(0,3)})).toString("base64");
+  assert.throws(()=>review(incomplete),/Expected values to be strictly deep-equal/);
+
+  write(join(root,"scripts/candidate-release/installed-editor-archives.mjs"),"");
+  const consumer=join(fixture,"fresh","consumer"),archives=join(fixture,"fresh","archives");
+  mkdirSync(consumer,{recursive:true});
+  const archiveEvidence=["browser","experimental-rich-content","collaboration","editor"].map(name=>{
+   const version="1.0.0-rc.1",filename=`breditor-${name}-${version}.tgz`,bytes=Buffer.from(name);
+   write(join(archives,filename),bytes);
+   return {name:`@breditor/${name}`,version,filename,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),
+    integrity:`sha512-${createHash("sha512").update(bytes).digest("base64")}`};
+  });
+  const installation={consumer,archiveEvidence,archives:archiveEvidence.map(({filename})=>join(archives,filename))};
+  copyInstalledEditorArchives(root,installation);
+  const retainedInstall=retain(installedEditorBrowserStage,installedEditorReceiptPath,installation);
+  const retainedArchives=installedEditorArchivePaths.map(path=>retain(installedEditorBrowserStage,path,readFileSync(join(root,path))));
+  const archiveEvidenceReport={...evidence,installationSha256:retainedInstall.sha256};
+  review(archiveEvidenceReport,retainedInstall,retainedArchives);
+  assert.throws(()=>review(archiveEvidenceReport,retainedInstall,retainedArchives.slice(1)),/Missing retained installed editor browser evidence/);
+  const differentArchive=retain(installedEditorBrowserStage,installedEditorArchivePaths[0],Buffer.from("browsEr"));
+  assert.throws(()=>review(archiveEvidenceReport,retainedInstall,[differentArchive,...retainedArchives.slice(1)]),/Installed editor archive hash differs/);
+ }finally{rmSync(fixture,{recursive:true,force:true});}
+});
 test("the installed consumer and Playwright use the same configurable loopback port",async()=>{
  const previous=process.env.BREDITOR_EDITOR_PORT;
  try{
@@ -23,12 +140,12 @@ test("the installed consumer and Playwright use the same configurable loopback p
   else process.env.BREDITOR_EDITOR_PORT=previous;
  }
 });
-test("installed SDK matrices include every discovered spec once without project deadline or retry overrides",()=>{
+test("installed SDK matrices preserve the configured deadlines and retries",()=>{
  const names=readdirSync(new URL("../experiments/editor-browser",import.meta.url)).filter(n=>n.endsWith(".spec.mjs")),runs=editorBrowserRuns(names);
  assert.deepEqual(runs.flat().sort(),names.sort());assert.deepEqual(runs.at(-1),["shared-structural-network.spec.mjs"]);
  assert.ok(runs.slice(0,-1).every(run=>run.length<=4));
  assert.deepEqual(config.projects.map(project=>project.name),["chromium","firefox","webkit"]);assert.equal(config.retries,0);assert.equal(config.timeout,60_000);assert.equal(config.globalTimeout,300_000);
- for(const [_command,args]of editorBrowserPlan().runs){assert.equal(args.includes("--project"),false);assert.equal(args.includes("--timeout"),false);assert.equal(args.includes("--retries"),false);}
+ for(const [_command,args]of editorBrowserPlan().runs)for(const flag of ["--timeout","--global-timeout","--retries"])assert.equal(args.includes(flag),false);
  const source=readFileSync(new URL("./check-editor-browser.mjs",import.meta.url),"utf8");assert.ok(source.includes("execFileSync(...plan.build,options)"));assert.ok(source.includes("shell:false"));
 });
 test("editing partition is deterministic and complete beyond one bounded batch",()=>{
@@ -42,6 +159,11 @@ test("an ambiguous or incomplete SDK matrix inventory rejects instead of hiding 
 test("shared typing matrices keep their own process budget without dropping other editing coverage",()=>{
  const names=["shared-typing-history.spec.mjs","shared-typing-boundaries.spec.mjs","a.spec.mjs","b.spec.mjs","shared-structural-network.spec.mjs"];
  assert.deepEqual(editorBrowserRuns(names),[["a.spec.mjs","b.spec.mjs"],["shared-typing-boundaries.spec.mjs"],["shared-typing-history.spec.mjs"],["shared-structural-network.spec.mjs"]]);
+});
+test("shared recovery and structural editing each receive the full three-engine process budget",()=>{
+ const files=["shared-crash-profiles.spec.mjs","shared-lifecycle.spec.mjs","shared-structural-v2.spec.mjs"];
+ const batches=installedEditorBrowserBatches(fileURLToPath(new URL("../",import.meta.url)));
+ for(const file of files)assert.deepEqual(batches.find(batch=>batch.files.includes(file)),{files:[file],projects:browserProjects});
 });
 test("code-exit exact-replay checks use a dedicated complete three-engine process",()=>{
  const names=["code-exit.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"];
@@ -72,16 +194,23 @@ test("durable general range editing retains a dedicated complete three-engine pr
  assert.deepEqual(editorBrowserRuns(["general-range.spec.mjs","a.spec.mjs","shared-structural-network.spec.mjs"]),[["a.spec.mjs"],["general-range.spec.mjs"],["shared-structural-network.spec.mjs"]]);
 });
 
-test("installed browser filters match each spec once, including shared structural suffixes",()=>{
+test("installed browser filters schedule each spec once per engine with bounded network runs",()=>{
  const names=readdirSync(new URL("../experiments/editor-browser",import.meta.url)).filter(name=>name.endsWith(".spec.mjs"));
- const filters=editorBrowserPlan().runs.flatMap(([,args])=>args.slice(3).map(filter=>new RegExp(filter)));
- assert.equal(filters.length,names.length);
+ const {runs,batches}=editorBrowserPlan();
+ const network="shared-structural-network.spec.mjs";
+ assert.deepEqual(batches.slice(-3),browserProjects.map(project=>({files:[network],projects:[project]})));
+ const filters=runs.flatMap(([,args],index)=>{
+  const {files,projects}=batches[index];
+  const end=3+files.length;
+  assert.deepEqual(args.slice(end),files[0]===network?["--project",projects[0]]:[]);
+  return args.slice(3,end).map(filter=>({pattern:new RegExp(filter),projects}));
+ });
  for(const name of names){
   for(const path of [`/checkout/specs/${name}`,`C:\\checkout\\specs\\${name}`]){
-   assert.equal(filters.filter(filter=>filter.test(path)).length,1,path);
+   assert.deepEqual(filters.filter(({pattern})=>pattern.test(path)).flatMap(({projects})=>projects),browserProjects,path);
   }
  }
- const structural=filters.find(filter=>filter.test("/checkout/structural-v2.spec.mjs"));
+ const structural=filters.find(({pattern})=>pattern.test("/checkout/structural-v2.spec.mjs"))?.pattern;
  assert.ok(structural);
  assert.equal(structural.test("/checkout/shared-structural-v2.spec.mjs"),false);
  assert.equal(structural.test("/checkout/structural-v2_spec.mjs"),false);

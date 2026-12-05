@@ -2,35 +2,41 @@
 use super::{TestResult, image, router_with_continued_assets_and_deployment_lease};
 use crate::{
     ContinuedAssetStore, Error, RecoveryRegistrationCredentials,
-    assets::{AssetStore, asset_id, prepare_asset},
+    assets::{AssetRetentionPolicy, AssetStore, asset_id, prepare_asset},
     room::segment_handover_test_source,
     server::{
-        Authentication, ContinuedRasterActivation, ContinuedRasterActivationApproval,
-        ContinuedRasterRestart, ContinuedRasterRoomBackupFiles, ContinuedRasterRoomClientArchives,
-        ContinuedRasterSeal, ContinuedRasterSealing, LogGenerationHandoverStatus,
-        RoomDeploymentAuthority, SealedContinuedRasterActivation, ServerRecoveryAssetProvider,
-        deployment_fence,
+        Authentication, ContinuedAssetServerHandle, ContinuedRasterActivation,
+        ContinuedRasterActivationApproval, ContinuedRasterRestart, ContinuedRasterRoomBackupFiles,
+        ContinuedRasterRoomClientArchives, ContinuedRasterSeal, ContinuedRasterSealing,
+        LogGenerationHandoverStatus, RoomDeploymentAuthority, SealedContinuedRasterActivation,
+        ServerRecoveryAssetProvider,
+        deployment_fence::{self, TestNetwork},
         generation_backup::durable::{Interruption, Point},
     },
 };
 use breditor_collab_feasibility::rich_replica::VersionAssetReference;
 use serde_json::json;
-use std::fs::File;
+use std::{
+    fs::{File, OpenOptions},
+    path::Path,
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 #[path = "rotation_tests.rs"]
 mod rotation_tests;
 #[path = "tail_tests.rs"]
 mod tail_tests;
 
-struct Mapping<'a>(&'a str);
+struct Mapping(String);
 
-impl ServerRecoveryAssetProvider for Mapping<'_> {
+impl ServerRecoveryAssetProvider for Mapping {
     fn check(&self) -> crate::Result<()> {
         Ok(())
     }
     fn resolve(&self, pair: &VersionAssetReference) -> crate::Result<Option<String>> {
         assert_eq!((pair.asset.as_str(), pair.generation.as_str()), ("asset", "generation"));
-        Ok(Some(self.0.to_owned()))
+        Ok(Some(self.0.clone()))
     }
 }
 
@@ -72,7 +78,7 @@ async fn activation_refuses_advanced_source_and_changed_mapping_then_resumes_syn
     let (_, handle) =
         router_with_continued_assets_and_deployment_lease(room, auth()?, assets, lease)?;
     let credentials = RecoveryRegistrationCredentials::default();
-    let provider = Mapping(&id);
+    let provider = Mapping(id.clone());
     let restore = |name: &str| {
         let capture = directory.join(format!("{name}-capture"));
         let selection = handle.capture("owner", &token, &capture)?;
@@ -116,7 +122,7 @@ async fn activation_refuses_advanced_source_and_changed_mapping_then_resumes_syn
     let (backup, target, path, approval) = restore("ready")?;
     let planned = approval.planned_selection()?;
     assert!(RoomDeploymentAuthority::open_at_least(&authority_root, &planned).is_err());
-    let changed = Mapping(&later_id);
+    let changed = Mapping(later_id.clone());
     assert!(matches!(
         handle.activate_recovered_room(
             auth()?,
@@ -158,7 +164,7 @@ async fn activation_refuses_advanced_source_and_changed_mapping_then_resumes_syn
     assert!(authority.claim(&planned).is_err());
 
     let authority = RoomDeploymentAuthority::open_at_least(&authority_root, &planned)?;
-    let (_, handle, next) = backup.restart_activated_room(
+    let (router, handle, next) = backup.restart_activated_room_with_asset_retention(
         &path,
         auth()?,
         "owner",
@@ -168,7 +174,82 @@ async fn activation_refuses_advanced_source_and_changed_mapping_then_resumes_syn
     assert_eq!(authority.current_selection()?, next);
     assert_eq!(next.generation.parse::<u64>()?, planned.generation.parse::<u64>()? + 1);
     assert!(handle.capture("owner", &token, &directory.join("restarted")).is_ok());
+    let provider = Arc::new(provider);
+    let refreshed =
+        exercise_restarted_retention(router, &handle, &path, &token, &later_id, provider.clone())
+            .await?;
+    drop(handle);
+    let (router, reopened, last) = backup.restart_activated_room_with_asset_retention(
+        &path,
+        auth()?,
+        "owner",
+        &token,
+        &ContinuedRasterRestart { authority: &authority, approval: &approval, expected: &next },
+    )?;
+    assert_ne!(last, next);
+    age_active_raster(&path, &refreshed)?;
+    let report =
+        reopened.asset_retention().sweep(provider, retention_policy(), SystemTime::now()).await?;
+    assert_eq!((report.pinned, report.referenced_missing), (1, 0));
+    assert_eq!(report.deleted, [refreshed]);
+    let network = TestNetwork::start(router).await?;
+    for asset in [&id, &later_id] {
+        assert_eq!(network.http("GET", &format!("/assets/{asset}"), &token, &[]).await?.0, 200);
+    }
+    network.stop().await?;
     Ok(())
+}
+
+fn retention_policy() -> AssetRetentionPolicy {
+    AssetRetentionPolicy {
+        delete: true,
+        grace: Duration::from_hours(24),
+        ..AssetRetentionPolicy::default()
+    }
+}
+
+fn age_active_raster(path: &Path, asset: &str) -> TestResult {
+    let path = path.join("rasters/active").join(format!("{}.asset", &asset[7..]));
+    OpenOptions::new()
+        .write(true)
+        .open(path)?
+        .set_modified(SystemTime::now() - Duration::from_hours(48))?;
+    Ok(())
+}
+
+async fn exercise_restarted_retention(
+    router: axum::Router,
+    handle: &ContinuedAssetServerHandle,
+    path: &Path,
+    token: &str,
+    captured_active: &str,
+    provider: Arc<Mapping>,
+) -> TestResult<String> {
+    let network = TestNetwork::start(router).await?;
+    let old = image(102)?;
+    let fresh = image(103)?;
+    let old_id = asset_id(&old);
+    let fresh_id = asset_id(&fresh);
+    let old_route = format!("/assets/{old_id}");
+    let fresh_route = format!("/assets/{fresh_id}");
+    for (route, bytes) in [(&old_route, &old), (&fresh_route, &fresh)] {
+        assert_eq!(network.http("PUT", route, token, bytes).await?.0, 200);
+    }
+    for asset in [captured_active, &old_id, &fresh_id] {
+        age_active_raster(path, asset)?;
+    }
+    let (status, receipt) = network.http("PUT", &fresh_route, token, &fresh).await?;
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&receipt)?["duplicate"], true);
+    let report =
+        handle.asset_retention().sweep(provider, retention_policy(), SystemTime::now()).await?;
+    assert_eq!((report.stored_assets, report.pinned, report.within_grace), (3, 1, 1));
+    assert_eq!(report.referenced_missing, 0);
+    assert_eq!(report.deleted, [old_id]);
+    assert_eq!(network.http("GET", &old_route, token, &[]).await?.0, 404);
+    assert_eq!(network.http("GET", &fresh_route, token, &[]).await?, (200, fresh));
+    network.stop().await?;
+    Ok(fresh_id)
 }
 
 #[test]
@@ -213,7 +294,7 @@ fn portable_seal_survives_lost_reply_and_refuses_changed_inputs_after_relocation
     let selection = source.capture("owner", &token, &capture)?;
     let backup = ContinuedRasterRoomBackupFiles::open(&capture, &selection, None)?;
     let credentials = RecoveryRegistrationCredentials::default();
-    let provider = Mapping(&first_id);
+    let provider = Mapping(first_id.clone());
     let mut preflight = backup.restore(
         &directory.join("preflight"),
         "preflight",
@@ -264,7 +345,7 @@ fn portable_seal_survives_lost_reply_and_refuses_changed_inputs_after_relocation
                 target: ContinuedRasterActivation {
                     approval: &approval,
                     credentials: &credentials,
-                    provider: &Mapping(&other_id)
+                    provider: &Mapping(other_id.clone())
                 },
             }
         ),

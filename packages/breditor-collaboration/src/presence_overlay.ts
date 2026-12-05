@@ -4,25 +4,61 @@ import type {RichPoint,RichSelection,SharedView,SharedDocumentSelection,SharedSe
 
 export interface SharedPresenceOverlayOptions<P extends SharedSelectionPolicy="original"> {editor:SharedDomEditor<P>;presence:SharedPresence<P>;selectionEditing?:P}
 interface Rect {left:number;top:number;width:number;height:number}
+interface Bounds {left:number;top:number;right:number;bottom:number}
+interface PresenceRect {rect:Rect;clipFrom:Element|null}
 const palette=["#b83250","#1768b2","#15734b","#9358a6","#b45c16","#2c7584","#716427","#8f486a"];
 const key=(cell:{table:string;row:string;column:string}):string=>JSON.stringify([cell.table,cell.row,cell.column]);
-function endpoint(surface:HTMLElement,point:RichPoint):[Node,number]|undefined{
- const block=[...surface.querySelectorAll<HTMLElement>("[data-rich-text]")].find(n=>n.dataset["richText"]===point.block);if(!block)return undefined;
- let left=Number(point.offset);const walker=surface.ownerDocument.createTreeWalker(block,4);let node=walker.nextNode();
+function endpoint(block:HTMLElement,point:RichPoint):[Node,number]|undefined{
+ let left=Number(point.offset);const walker=block.ownerDocument.createTreeWalker(block,4);let node=walker.nextNode();
  while(node){const size=node.textContent?.length??0;if(left<=size)return[node,left];left-=size;node=walker.nextNode();}
  return left===0?[block,0]:undefined;
 }
-function textRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"text"}>):Rect[]{
- const a=endpoint(surface,selection.anchor),f=endpoint(surface,selection.focus);if(!a||!f)return[];
- const range=surface.ownerDocument.createRange();range.setStart(a[0],a[1]);range.setEnd(f[0],f[1]);
- const collapsed=selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset;
- if(range.collapsed&&!collapsed){range.setStart(f[0],f[1]);range.setEnd(a[0],a[1]);}
- if(!collapsed)return[...range.getClientRects()].slice(0,256).map(r=>({left:r.left,top:r.top,width:r.width,height:r.height}));
- let rect=range.getClientRects()[0]??range.getBoundingClientRect();
- if(rect.height===0){const block=(a[0].nodeType===1?a[0] as Element:a[0].parentElement)?.closest<HTMLElement>("[data-rich-text]");if(!block)return[];rect=block.getBoundingClientRect();}
- return[{left:rect.left,top:rect.top,width:2,height:rect.height}];
+function clippingParent(element:Element):Element|null{
+ if(element.assignedSlot)return element.assignedSlot;
+ if(element.parentElement)return element.parentElement;
+ const root=element.getRootNode();
+ return "host" in root?(root as ShadowRoot).host:null;
 }
-function gridRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"grid"}>,view:Pick<SharedView,"tables">):Rect[]{
+function clippingBounds(window:Window,element:Element|null,viewport:Bounds,cache:Map<Element,Bounds>,observed:Set<Element>):Bounds{
+ if(!element||element===window.document.documentElement)return viewport;
+ const cached=cache.get(element);
+ if(cached)return cached;
+ let bounds=clippingBounds(window,clippingParent(element),viewport,cache,observed);
+ const style=window.getComputedStyle(element),clipsX=style.overflowX!==""&&style.overflowX!=="visible",clipsY=style.overflowY!==""&&style.overflowY!=="visible";
+ if(clipsX||clipsY){
+  observed.add(element);
+  const box=element.getBoundingClientRect(),left=box.left+element.clientLeft,top=box.top+element.clientTop;
+  bounds={left:clipsX?Math.max(bounds.left,left):bounds.left,right:clipsX?Math.min(bounds.right,left+element.clientWidth):bounds.right,
+   top:clipsY?Math.max(bounds.top,top):bounds.top,bottom:clipsY?Math.min(bounds.bottom,top+element.clientHeight):bounds.bottom};
+ }
+ cache.set(element,bounds);
+ return bounds;
+}
+function textRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"text"}>):PresenceRect[]{
+ const blocks=[...surface.querySelectorAll<HTMLElement>("[data-rich-text]")];
+ let start=selection.anchor,end=selection.focus;
+ let from=blocks.findIndex(block=>block.dataset["richText"]===start.block),to=blocks.findIndex(block=>block.dataset["richText"]===end.block);
+ if(from<0||to<0)return[];
+ if(from>to||(from===to&&Number(start.offset)>Number(end.offset))){[from,to]=[to,from];[start,end]=[end,start];}
+ const first=blocks[from]!,last=blocks[to]!,a=endpoint(first,start),f=endpoint(last,end);if(!a||!f)return[];
+ const range=surface.ownerDocument.createRange();
+ if(from===to&&start.offset===end.offset){
+  range.setStart(...a);range.collapse(true);
+  let rect=range.getClientRects()[0]??range.getBoundingClientRect();
+  if(rect.height===0)rect=first.getBoundingClientRect();
+  return [{rect:{left:rect.left,top:rect.top,width:2,height:rect.height},clipFrom:first}];
+ }
+ const rects:PresenceRect[]=[];
+ // Each block can have a different scroll container, including a cell inside a scrolling table.
+ for(let index=from;index<=to&&rects.length<256;index++){
+  const block=blocks[index]!;range.selectNodeContents(block);
+  if(index===from)range.setStart(...a);
+  if(index===to)range.setEnd(...f);
+  for(const rect of [...range.getClientRects()].slice(0,256-rects.length))rects.push({rect,clipFrom:block});
+ }
+ return rects;
+}
+function gridRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"grid"}>,view:Pick<SharedView,"tables">):PresenceRect[]{
  const table=view.tables.find(t=>t.id===selection.anchor.table);if(!table||table.hidden||selection.focus.table!==table.id)return[];
  const row=(id:string)=>table.rows.indexOf(id),column=(id:string)=>table.columns.findIndex(c=>c.id===id);
  let r0=Math.min(row(selection.anchor.row),row(selection.focus.row)),r1=Math.max(row(selection.anchor.row),row(selection.focus.row)),c0=Math.min(column(selection.anchor.column),column(selection.focus.column)),c1=Math.max(column(selection.anchor.column),column(selection.focus.column));
@@ -37,34 +73,14 @@ function gridRects(surface:HTMLElement,selection:Extract<RichSelection,{kind:"gr
   }if(!changed)break;
  }
  const wanted=new Set(masters.filter(cell=>{const r=row(cell.base.row),c=column(cell.base.column);return r>=r0&&r<=r1&&c>=c0&&c<=c1;}).map(cell=>key(cell.master)));
- return[...surface.querySelectorAll<HTMLElement>("[data-rich-cell]")].filter(n=>wanted.has(n.dataset["richCell"]??"")).slice(0,256).map(n=>n.getBoundingClientRect());
+ return[...surface.querySelectorAll<HTMLElement>("[data-rich-cell]")].filter(n=>wanted.has(n.dataset["richCell"]??"")).slice(0,256).map(n=>({rect:n.getBoundingClientRect(),clipFrom:clippingParent(n)}));
 }
-/** The element whose clipping ancestors bound a selection's paint (its first block, cell or node). */
-function origin(surface:HTMLElement,selection:SharedDocumentSelection):Element{
- const find=(attribute:string,value:string|undefined)=>value===undefined?undefined:[...surface.querySelectorAll<HTMLElement>(`[${attribute}]`)].find(n=>n.getAttribute(attribute)===value);
- if(selection.kind==="text")return find("data-rich-text",selection.anchor.block)??surface;
- if(selection.kind==="node")return find("data-rich-block",selection.block)??surface;
- if(selection.kind==="grid")return [...surface.querySelectorAll<HTMLElement>("[data-rich-cell]")].find(n=>{try{return JSON.parse(n.dataset["richCell"]??"")?.[0]===selection.anchor.table;}catch{return false;}})??surface;
- return surface;
-}
-/** Visible area left after every overflow-clipping ancestor (host scroll panels, scrollable table
- * viewports) and the window: content scrolled out of a container is not painted over other UI. */
-function clipBox(start:Element,window:Window):{left:number;top:number;right:number;bottom:number}{
- const box={left:0,top:0,right:window.innerWidth,bottom:window.innerHeight},root=start.ownerDocument.documentElement;
- for(let element:Element|null=start;element&&element!==root&&element!==start.ownerDocument.body;element=element.parentElement){
-  const style=window.getComputedStyle(element);
-  if(style.overflowX==="visible"&&style.overflowY==="visible")continue;
-  const rect=element.getBoundingClientRect(),left=rect.left+element.clientLeft,top=rect.top+element.clientTop;
-  box.left=Math.max(box.left,left);box.top=Math.max(box.top,top);
-  box.right=Math.min(box.right,left+element.clientWidth);box.bottom=Math.min(box.bottom,top+element.clientHeight);
- }
- return box;
-}
-function rectangles(surface:HTMLElement,selection:SharedDocumentSelection,view:Pick<SharedView,"tables">):Rect[]{
- if(selection.kind==="document")return[surface.getBoundingClientRect()];
+function rectangles(surface:HTMLElement,selection:SharedDocumentSelection,view:Pick<SharedView,"tables">):PresenceRect[]{
+ if(selection.kind==="document")return[{rect:surface.getBoundingClientRect(),clipFrom:clippingParent(surface)}];
  if(selection.kind==="text")return textRects(surface,selection);
  if(selection.kind==="grid")return gridRects(surface,selection,view);
- const node=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(n=>n.dataset["richBlock"]===selection.block);return node?[node.getBoundingClientRect()]:[];
+ const node=[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(n=>n.dataset["richBlock"]===selection.block);
+ return node?[{rect:node.getBoundingClientRect(),clipFrom:clippingParent(node)}]:[];
 }
 /** Separate fixed-position paint layer. Never installs native selections, wraps text, changes
  * editor content or owns/disposes its independent editor and presence registry. */
@@ -72,6 +88,8 @@ export class SharedPresenceOverlay<P extends SharedSelectionPolicy="original"> {
  readonly element:HTMLDivElement;
  #options:SharedPresenceOverlayOptions<P>;#window:Window;#unsubscribe:()=>void;#resize:ResizeObserver;#mutation:MutationObserver;
  #abort=new AbortController();#frame:number|undefined;#closed=false;
+ #clips=new Set<Element>();
+ #refreshOnScroll=()=>this.refresh();
  constructor(options:SharedPresenceOverlayOptions<P>&(P extends "document-v1"?{selectionEditing:"document-v1"}:unknown)){
   const policy=options.selectionEditing??"original";
   if(options.presence.selectionPolicy()!==policy||options.editor.view().format!==(policy==="document-v1"?"breditor/shared-document-view":"breditor/shared-rich-view"))throw Error("Presence overlay requires matching explicit selection families");
@@ -84,21 +102,54 @@ export class SharedPresenceOverlay<P extends SharedSelectionPolicy="original"> {
  }
  /** Coalesced read-only paint; useful after host-only layout changes. */
  refresh():void{if(this.#closed||this.#frame!==undefined)return;this.#frame=this.#window.requestAnimationFrame(()=>{this.#frame=undefined;this.#paint();});}
+ #observeClips(clips:Set<Element>):void{
+  const surface=this.#options.editor.surface;
+  for(const element of this.#clips){
+   if(!clips.has(element)){
+    if(element!==surface)this.#resize.unobserve(element);
+    element.removeEventListener("scroll",this.#refreshOnScroll);
+   }
+  }
+  for(const element of clips){
+   if(!this.#clips.has(element)){
+    if(element!==surface)this.#resize.observe(element);
+    // Scroll events inside a shadow root do not reach the outer window.
+    element.addEventListener("scroll",this.#refreshOnScroll,{signal:this.#abort.signal});
+   }
+  }
+  this.#clips=clips;
+ }
  #paint():void{
   if(this.#closed)return;const {editor,presence}=this.#options,surface=editor.surface,fragment=surface.ownerDocument.createDocumentFragment();let count=0;
+  const viewport={left:0,top:0,right:this.#window.innerWidth,bottom:this.#window.innerHeight};
+  const cache=new Map<Element,Bounds>(),clips=new Set<Element>();
   try{if(surface.isConnected){const bounds=surface.getBoundingClientRect(),view=editor.view();
    for(const peer of presence.view()){const resolution=peer.resolution;if(resolution?.kind!=="resolved"||!resolution.selection)continue;
-    const clip=clipBox(origin(surface,resolution.selection),this.#window);
-    let labelled=false;for(const rect of rectangles(surface,resolution.selection,view)){
-     if(count>=2048)break;const left=Math.max(clip.left,bounds.left,rect.left),top=Math.max(clip.top,bounds.top,rect.top),right=Math.min(clip.right,bounds.right,rect.left+rect.width),bottom=Math.min(clip.bottom,bounds.bottom,rect.top+rect.height);if(right<=left||bottom<=top)continue;
+    let labelled=false;for(const {rect,clipFrom} of rectangles(surface,resolution.selection,view)){
+     if(count>=2048)break;
+     const clip=clippingBounds(this.#window,clipFrom,viewport,cache,clips);
+     const left=Math.max(clip.left,bounds.left,rect.left),top=Math.max(clip.top,bounds.top,rect.top);
+     const right=Math.min(clip.right,bounds.right,rect.left+rect.width),bottom=Math.min(clip.bottom,bounds.bottom,rect.top+rect.height);
+     if(right<=left||bottom<=top)continue;
      const marker=surface.ownerDocument.createElement("div"),color=palette[peer.palette]??palette[0];marker.dataset["peerWriter"]=peer.writer;marker.dataset["peerKind"]=resolution.selection.kind;
      marker.style.cssText=`position:absolute;box-sizing:border-box;left:${left}px;top:${top}px;width:${right-left}px;height:${bottom-top}px;border:1px solid ${color};background:${color}22`;
-     if(!labelled){const label=surface.ownerDocument.createElement("span");label.dataset["peerLabel"]="";label.textContent=peer.label;label.style.cssText=`position:absolute;left:0;bottom:100%;white-space:nowrap;background:${color};color:white;font:11px system-ui;padding:1px 4px;border-radius:3px`;marker.append(label);labelled=true;}
-     fragment.append(marker);count++;
+     let painted=marker;
+     if(!labelled){
+      const label=surface.ownerDocument.createElement("span");label.dataset["peerLabel"]="";label.dir="auto";label.textContent=peer.label;
+      label.style.cssText=`position:absolute;left:0;bottom:100%;white-space:nowrap;background:${color};color:white;font:11px system-ui;padding:1px 4px;border-radius:3px`;
+      marker.append(label);labelled=true;
+      if(clip!==viewport){
+       const layer=surface.ownerDocument.createElement("div");
+       layer.style.cssText=`position:absolute;inset:0;clip-path:inset(${clip.top}px ${viewport.right-clip.right}px ${viewport.bottom-clip.bottom}px ${clip.left}px)`;
+       layer.append(marker);painted=layer;
+      }
+     }
+     fragment.append(painted);count++;
     }
    }
   }}catch{/* Disposal or temporarily missing layout clears the paint, never document state. */}
+  this.#observeClips(clips);
   this.element.replaceChildren(fragment);
  }
- dispose():void{if(this.#closed)return;this.#closed=true;this.#unsubscribe();this.#resize.disconnect();this.#mutation.disconnect();this.#abort.abort();if(this.#frame!==undefined)this.#window.cancelAnimationFrame(this.#frame);this.element.remove();}
+ dispose():void{if(this.#closed)return;this.#closed=true;this.#unsubscribe();this.#resize.disconnect();this.#mutation.disconnect();this.#abort.abort();this.#clips.clear();if(this.#frame!==undefined)this.#window.cancelAnimationFrame(this.#frame);this.element.remove();}
 }

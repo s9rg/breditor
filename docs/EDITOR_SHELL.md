@@ -112,7 +112,7 @@ Keyboard (APG menubar pattern; Left/Right swap under right-to-left chrome):
 | Menu item | Left / Right | Open the adjacent menu on its first item |
 | Menu item | letter(s) | Typeahead (500 ms buffer) |
 | Menu item | Escape | Close onto its menu bar item |
-| Menu bar item or closed menu control | Tab | Close the menu and let focus move on |
+| Menu bar item or closed menu control | Tab / Shift+Tab | Close the menu and move to the next / previous control outside the menu bar |
 | Open field form | Tab / Shift+Tab | Move focus using the form's native tab order |
 
 Running an item closes the menu after the control returned focus to the editor;
@@ -127,11 +127,13 @@ one is open switches menus, pointer-down outside closes.
 
 - **Alt+0** anywhere in the editor root opens it (`shortcut` option, same
   closed grammar as the menu bar, `null` disables). `open()` / `close()` too.
-- `role="dialog"`, `aria-modal="true"`, labelled by its heading and described by
-  the intro line; focus moves to the dialog. Tab / Shift+Tab cycle inside it
-  (scrollable list, Close); focus that escapes is pulled back. Escape, Close or
-  a backdrop click closes and returns focus to where it was (the editor
-  surface's Rust selection is restored through `host.focus()`).
+- The native modal dialog sits above the host layout, including editors inside
+  clipped or transformed containers. While it is open, the browser makes the
+  rest of the page inert. The heading labels the dialog and receives initial
+  focus. The intro describes the dialog. Tab and Shift+Tab cycle between the
+  scrollable list and Close. Escape, Close or a backdrop click closes the
+  dialog and returns focus to the opener. `host.focus()` restores the editor
+  surface's Rust selection when the dialog was opened from the editor.
 - Content is built at each open from the registry (`entries()`), grouped
   History, Text formatting, Blocks, Navigation and selection, Commands, Editor
   interface; empty groups are omitted.

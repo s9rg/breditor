@@ -761,6 +761,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedDocumentEditorRecovery
 - SharedDocumentEditorSession
 - SharedDocumentEditorSessionOptions
+- SharedDocumentHistoryCapacity
 - SharedDocumentInitial
 - SharedDocumentRelayFactory
 - SharedDocumentRelayOptions
@@ -833,6 +834,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedGenerationSourceRecordKind
 - SharedGenerationSourceSelection
 - SharedHistoryPolicy
+- SharedHistoryUsage
 - SharedImageLinkIntent
 - SharedImageResizeRequest
 - SharedImageUrlHost
@@ -1904,7 +1906,7 @@ interface BreditorDocumentEditorHandle {
 
 ```ts
 interface BreditorDocumentEditorProps {
-    initialOptions: Omit<LocalDocumentEditorOptions, "host" | "signal" | "onChange" | "onError" | "crashRecovery">;
+    initialOptions: Omit<LocalDocumentEditorOptions, "host" | "signal" | "onChange" | "onError">;
     sessionKey?: string;
     className?: string;
     readOnly?: boolean;
@@ -1940,7 +1942,7 @@ interface BreditorEditorHandle {
 
 ```ts
 interface BreditorEditorProps {
-    initialOptions?: Omit<LocalEditorOptions, "host" | "signal" | "onChange" | "onError" | "crashRecovery">;
+    initialOptions?: Omit<LocalEditorOptions, "host" | "signal" | "onChange" | "onError">;
     sessionKey?: string;
     className?: string;
     readOnly?: boolean;
@@ -3401,6 +3403,7 @@ interface LocalEditor {
     checkpointJson(): string;
     focus(): void;
     refreshAssets(): void;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     setReadOnly(value: boolean, revision?: string): boolean;
     setRestrictedEditing(policy: import("@breditor/experimental-rich-content").RichRestrictedPolicy | null, revision?: string): boolean;
     navigateRestrictedRegion(direction: "next" | "previous", revision?: string): RichCommandOutcome | "queued";
@@ -5003,6 +5006,7 @@ class RichAssetStore {
     resolve(asset: string): Promise<string | undefined>;
     cancel(asset: string): Promise<AssetInfo>;
     retry(asset: string): Promise<AssetInfo>;
+    uploadForPublication(asset: string, uploader: AssetUploader, signal: AbortSignal): Promise<boolean>;
     flush(uploader: AssetUploader): Promise<void>;
     close(): void;
 }
@@ -5995,6 +5999,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
         plainText: string;
     } | null;
     checkpointJson(): string;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     dispose(): void;
 }
 ```
@@ -6010,10 +6015,12 @@ interface RichCoreProfile {
     restoreEditor(checkpointJson: string): RichCoreEditor;
     supportsTypingHistory?(): boolean;
     restoreTypingEditor?(checkpointJson: string): RichCoreEditor;
+    restoreTypingEditorAsync?(checkpointJson: string, signal?: AbortSignal): Promise<RichCoreEditor>;
     supportsDocumentSelection?(): boolean;
     createDocumentEditor?(documentJson: string, historyCapacity?: string): RichDocumentCoreEditor;
     restoreDocumentEditor?(checkpointJson: string): RichDocumentCoreEditor;
     restoreDocumentTypingEditor?(checkpointJson: string): RichDocumentCoreEditor;
+    restoreDocumentTypingEditorAsync?(checkpointJson: string, signal?: AbortSignal): Promise<RichDocumentCoreEditor>;
     restoreOriginalAsDocumentEditor?(checkpointJson: string, history?: RichHistoryPolicy): RichDocumentCoreEditor;
     dispose(): void;
 }
@@ -10047,6 +10054,22 @@ interface SharedDocumentEditorSessionOptions extends Omit<SharedDocumentDomOptio
 }
 ```
 
+### SharedDocumentHistoryCapacity
+
+```ts
+interface SharedDocumentHistoryCapacity {
+    readonly activeEntries: SharedHistoryUsage;
+    readonly retainedEntries: number;
+    readonly activeBytes: SharedHistoryUsage;
+    readonly checkpointBytes: SharedHistoryUsage;
+    readonly generationFiles: SharedHistoryUsage | null;
+    readonly undoItems: number;
+    readonly redoItems: number;
+    readonly undoItemLimit: number;
+    readonly reviewedEffects: SharedHistoryUsage | null;
+}
+```
+
 ### SharedDocumentInitial
 
 ```ts
@@ -11058,6 +11081,15 @@ type SharedGenerationSourceSelection<P extends SharedSelectionPolicy = SharedSel
 
 ```ts
 type SharedHistoryPolicy = "explicit" | "typing-v1";
+```
+
+### SharedHistoryUsage
+
+```ts
+interface SharedHistoryUsage {
+    readonly used: number;
+    readonly limit: number;
+}
 ```
 
 ### SharedImageLinkIntent
@@ -13270,7 +13302,7 @@ interface SharedPresenceRosterEntry {
 
 ```ts
 interface SharedPresenceRosterOptions<P extends SharedSelectionPolicy = "original"> {
-    editor: SharedDomEditor<P>;
+    editor: Pick<SharedDomEditor<P>, "surface" | "view" | "uiLocale">;
     presence: SharedPresence<P>;
     selectionEditing?: P;
     host: HTMLElement;
@@ -13685,7 +13717,8 @@ interface SharedRelayAssetBytes {
 interface SharedRelayAssetCache {
     resolve: (asset: string) => Promise<string | undefined>;
     cacheRemote: (asset: string, blob: Blob, storageRef: string) => Promise<SharedRelayAssetInfo>;
-    flush: (uploader: (info: Readonly<SharedRelayAssetInfo>, blob: Blob, signal: AbortSignal) => Promise<string>) => Promise<void>;
+    flush: (uploader: RelayAssetUploader) => Promise<void>;
+    uploadForPublication?: (asset: string, uploader: RelayAssetUploader, signal: AbortSignal) => Promise<boolean>;
 }
 ```
 
@@ -13744,7 +13777,8 @@ interface SharedRelayAuthentication {
 
 ```ts
 class SharedRelayError extends SharedEditorError {
-    constructor(code: string);
+    readonly requiredAssets?: readonly string[];
+    constructor(code: string, requiredAssets?: readonly string[]);
 }
 ```
 
@@ -13784,6 +13818,7 @@ interface SharedRelayOptions<P extends SharedSelectionPolicy = "original"> {
         readonly code: string;
     }) => void;
     onAssetsChanged?: () => void;
+    assetRecovery?: SharedRelayAssets;
     presence?: SharedPresence<P>;
     suggestions?: SharedSuggestionRelayBinding;
     suggestionRevisions?: SharedSuggestionRevisionsBinding;
@@ -14644,6 +14679,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsSegmentedHistory(): boolean;
     segmentedHistoryPolicy(): "segmented-v1" | "continued-v2" | null;
     segmentedHistoryInfo(): Readonly<SharedSegmentedHistoryInfo> | null;
+    documentHistoryCapacity(): Readonly<SharedDocumentHistoryCapacity> | null;
     enableSegmentedHistory(root: string, active: string, revision?: string): void;
     supportsReadOnlyHistoryLifecycle(): boolean;
     enableReadOnlySegmentedHistory(root: string, active: string, revision?: string): void;
@@ -14898,6 +14934,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     presenceFrame(): string;
     resolvePresence(frame: string): SharedPresenceResolution<P>;
     supportsWriterTransport(): boolean;
+    authoredGroupAssetIds(from: string, through: string): readonly string[];
     supportsWriterTransportV2(): boolean;
     writerGroupsV2(after: string, revision?: string): SharedWriterGroupsV2;
     writerClockV2(writer: string): SharedWriterClock;
@@ -15767,6 +15804,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     resolve_presence?(frame: string): string;
     writer_groups?(observation: unknown, after: string): string;
     writer_clock?(writer: string): string;
+    authored_group_asset_ids?(observation: unknown, from: string, through: string): string;
     writer_transport_v2_version?(): string;
     writer_groups_v2?(observation: unknown, after: string): string;
     writer_clock_v2?(writer: string): string;
@@ -16265,6 +16303,7 @@ interface SharedSegmentedSessionOptions<P extends SharedSelectionPolicy = Shared
         root: string;
         active: string;
     };
+    automaticRollover?: boolean | AutomaticRolloverThresholds;
     create: () => SharedRustOwner | Promise<SharedRustOwner>;
     restoreSegmented: (checkpoint: string) => SharedRustOwner | Promise<SharedRustOwner>;
     review?: SharedReviewPolicy;
@@ -20256,6 +20295,15 @@ type AssetStatus = "pending" | "failed" | "cancelled" | "uploaded";
 type AstNode = TextNode | ElementNode;
 ```
 
+### AutomaticRolloverThresholds
+
+```ts
+interface AutomaticRolloverThresholds {
+    readonly activeEntries: number;
+    readonly activeBytes: number;
+}
+```
+
 ### BreditorAiToolsPropsOf
 
 ```ts
@@ -22837,6 +22885,12 @@ class RecoveryLease {
 type RecoverySession<P extends SharedSelectionPolicy> = SharedPersistentSession<P> | SharedReviewPersistentSession<P>;
 ```
 
+### RelayAssetUploader
+
+```ts
+type RelayAssetUploader = (info: Readonly<SharedRelayAssetInfo>, blob: Blob, signal: AbortSignal) => Promise<string>;
+```
+
 ### Resolved
 
 ```ts
@@ -23860,6 +23914,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     supportsTriggerComposite(): boolean;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
+    checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
     closeTypingGroup(revision?: string): boolean;
     navigateRestrictedRegion(direction: "next" | "previous", expectedRevision?: string): RichCommandOutcome | "queued";
     setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
@@ -24141,6 +24196,7 @@ interface RichListNumberingPatch {
 ```ts
 type RichLocalAutosaveHost = {
     checkpointJson(): string;
+    checkpointJsonAsync?(signal?: AbortSignal): Promise<string>;
     view(): Pick<RichView | RichDocumentView, "format">;
 } & (Publication | {
     writing(): Publication;
@@ -25279,6 +25335,7 @@ interface SharedSegmentedRustCapability {
     segmented_history_enabled?(): boolean;
     segmented_history_info_json?(): string;
     segmented_checkpoint?(): string;
+    document_history_capacity_json?(): string;
     continued_history_enabled?(): boolean;
     continued_history_checkpoint?(): string;
     continue_history?(observation: unknown, next: string): void;

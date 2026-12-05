@@ -17,6 +17,12 @@ let readPort:(owner:SharedRelayAssets)=>Readonly<{read(asset:string,signal?:Abor
 /** Private actual-instance access for a held recovery. No incoming method,
  * copied transport options or serialized record can manufacture this port. */
 export function sharedRelayAssetReadPort(owner:SharedRelayAssets){return readPort(owner);}
+type RelayAssetPublication = (asset:string,signal:AbortSignal)=>Promise<void>;
+let publicationPort:(owner:SharedRelayAssets,roomEndpoint:string,principal:string)=>RelayAssetPublication;
+/** Only an actual provider for the same endpoint and principal may upload publication bytes. */
+export function sharedRelayAssetPublication(owner:SharedRelayAssets,roomEndpoint:string,principal:string):RelayAssetPublication{
+ return publicationPort(owner,roomEndpoint,principal);
+}
 /** Opt-in cross-host raster transport. Local bytes are durable before document insertion;
  * server bytes have a separate receipt. Downloads are re-decoded/rehashed by the host cache,
  * never treated as local uploads. This class does not mutate an editor or own its cache. */
@@ -25,6 +31,26 @@ export class SharedRelayAssets {
  #active=new Set<AbortController>();#downloads=new Map<string,Promise<string|undefined>>();
  #running=0;#waiting:{signal:AbortSignal;start:()=>void;cancel:()=>void}[]=[];
  static{readPort=owner=>{if(!owner||typeof owner!=='object'||!(#options in owner))throw new SharedRelayError('asset_provider_invalid');return Object.freeze({read:(asset:string,signal?:AbortSignal)=>owner.#readBytes(asset,signal)});};}
+ static{
+  publicationPort=(owner,roomEndpoint,principal)=>{
+   if(!owner||typeof owner!=="object"||!(#options in owner)||
+      endpoint(owner.#options.endpoint)!==roomEndpoint||owner.#options.principal!==principal){
+    throw new SharedRelayError("asset_provider_mismatch");
+   }
+   const store=owner.#options.store,upload=store.uploadForPublication;
+   if(typeof upload!=="function")throw new SharedRelayError("asset_publication_unavailable");
+   return async(asset,signal)=>{
+    owner.#live();
+    let uploaded:boolean;
+    try{uploaded=await upload.call(store,asset,owner.#upload,signal);}
+    catch(error){
+     if(error instanceof SharedRelayError)throw error;
+     throw new SharedRelayError(signal.aborted?"asset_cancelled":"asset_transfer_failed");
+    }
+    if(!uploaded)throw new SharedRelayError("asset_bytes_unavailable");
+   };
+  };
+ }
  constructor(options:SharedRelayAssetsOptions){
   const url=new URL(endpoint(options.endpoint));url.protocol=url.protocol==="wss:"?"https:":"http:";url.pathname=url.pathname.replace(/\/[^/]*$/,"/assets/");
   if(!options.principal||options.principal.length>128||new TextEncoder().encode(options.principal).length>128||/[\x00-\x1f\x7f]/.test(options.principal))throw new SharedRelayError("identity_invalid");
@@ -54,8 +80,7 @@ export class SharedRelayAssets {
   finally{clearTimeout(timer);signal?.removeEventListener("abort",abort);controller.abort();this.#active.delete(controller);release?.();}
  }
  #url(asset:string):string{return new URL(encodeURIComponent(digest(asset)),this.#base).href;}
- /** Compatible with RichAssetStore.flush; exact retries return the same stable storage reference. */
- readonly uploader=async(info:Readonly<SharedRelayAssetInfo>,blob:Blob,signal:AbortSignal):Promise<string>=>{
+ #upload=async(info:Readonly<SharedRelayAssetInfo>,blob:Blob,signal:AbortSignal):Promise<string>=>{
   const url=this.#url(info.asset);if(!mimes.has(info.mime)||blob.type!==info.mime||blob.size!==info.bytes||blob.size<1||blob.size>MAX_BYTES)throw new SharedRelayError("asset_metadata_mismatch");
   return this.#request(signal,async(headers,abort)=>{
    headers.set("Content-Type",info.mime);const response=await fetch(url,{method:"PUT",headers,body:blob,signal:abort,credentials:"omit",redirect:"error",cache:"no-store"});
@@ -65,6 +90,8 @@ export class SharedRelayAssets {
    return storageRef(info.asset);
   });
  };
+ /** Compatible with RichAssetStore.flush; exact retries return the same stable storage reference. */
+ readonly uploader=this.#upload;
  /** Download immutable content bytes without resolving URLs, mutating a cache,
   * or acknowledging uploads. Exact SHA-256 bytes are checked before return. */
  async #readBytes(asset:string,signal?:AbortSignal):Promise<SharedRelayAssetBytes|undefined>{

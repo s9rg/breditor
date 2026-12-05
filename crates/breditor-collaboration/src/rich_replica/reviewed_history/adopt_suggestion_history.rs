@@ -124,7 +124,7 @@ impl RichReplica {
         if !candidate.record_owned_suggestion(proof, acceptance.clone())? {
             return Ok(false);
         }
-        candidate.journal.entries.push(Entry::AdoptSuggestionV1 {
+        candidate.journal.record(Entry::AdoptSuggestionV1 {
             packet: packet.into(),
             acceptance,
             before_ui,

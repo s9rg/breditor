@@ -127,6 +127,14 @@ function transfer(result, expected, take) {
     return value;
   } finally { result.free(); }
 }
+async function transferRestoredEditor(pending, signal) {
+  const result = await pending;
+  if (signal?.aborted) {
+    result.free();
+    signal.throwIfAborted();
+  }
+  return transfer(result, "editor", "takeEditor");
+}
 
 /** Compile explicit rich bootstrap V6 without changing a default editor/module graph. */
 export function compileRichProfile(wasm, bootstrapJson) {
@@ -212,6 +220,13 @@ class RichCoreProfile {
     const profile=this.#live();if(!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use a matching native owner with typing-history recovery");
     return this.#own(new RichCoreEditor(transfer(profile.restoreTypingEditor(checkpointJson),"editor","takeEditor"),this.#descriptor));
   }
+  async restoreTypingEditorAsync(checkpointJson, signal) {
+    signal?.throwIfAborted();
+    const profile = this.#live();
+    if (typeof profile.restoreTypingEditorAsync !== "function") return this.restoreTypingEditor(checkpointJson);
+    const raw = await transferRestoredEditor(profile.restoreTypingEditorAsync(checkpointJson, signal), signal);
+    return this.#own(new RichCoreEditor(raw, this.#descriptor));
+  }
   supportsDocumentSelection(){const p=this.#live();return p.documentSelectionVersion?.()==="1"&&typeof p.restoreDocumentEditor==="function"&&typeof p.restoreDocumentTypingEditor==="function";}
   #documentProfile(){if(!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use matching native document-selection recovery");return this.#live();}
   createDocumentEditor(documentJson,historyCapacity="100"){
@@ -219,6 +234,13 @@ class RichCoreProfile {
   }
   restoreDocumentEditor(checkpointJson){return this.#own(new RichCoreEditor(transfer(this.#documentProfile().restoreDocumentEditor(checkpointJson),"editor","takeEditor"),this.#descriptor,"document-v1"));}
   restoreDocumentTypingEditor(checkpointJson){return this.#own(new RichCoreEditor(transfer(this.#documentProfile().restoreDocumentTypingEditor(checkpointJson),"editor","takeEditor"),this.#descriptor,"document-v1"));}
+  async restoreDocumentTypingEditorAsync(checkpointJson, signal) {
+    signal?.throwIfAborted();
+    const profile = this.#documentProfile();
+    if (typeof profile.restoreDocumentTypingEditorAsync !== "function") return this.restoreDocumentTypingEditor(checkpointJson);
+    const raw = await transferRestoredEditor(profile.restoreDocumentTypingEditorAsync(checkpointJson, signal), signal);
+    return this.#own(new RichCoreEditor(raw, this.#descriptor, "document-v1"));
+  }
   restoreOriginalAsDocumentEditor(checkpointJson,history="explicit"){
     const p=this.#documentProfile();if(history!=="explicit"&&history!=="typing-v1")throw new TypeError("Expected history explicit or typing-v1");
     if(history==="typing-v1"&&!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use matching native original typing-history recovery");
@@ -262,7 +284,7 @@ class RichRootSet {
 }
 
 class RichCoreEditor {
-  #raw; #observation; #language; #selectionPolicy;
+  #raw; #observation; #language; #selectionPolicy; #viewJson;
   #assetReferences=new RichRetainedAssetReferenceRegistry();
   #searches=new Set();
   constructor(raw,descriptor,selectionPolicy="original") { this.#raw = raw;rootOwners.set(this,()=>this.#live());this.#selectionPolicy=selectionPolicy;try{this.#language=JSON.parse(descriptor).richLanguageVersion??1;this.#observation = raw.observe();if((this.#language===3||this.#language===4)&&!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_runtime","Use matching native layout V3 commands and reads");if(this.#language===4&&!this.supportsListNumbering())throw new RichCommandError("breditor_rich.list_numbering_runtime","Use matching native rich V4 list numbering commands");if(this.#language===4&&!this.supportsTextLanguage())throw new RichCommandError("breditor_rich.text_language_runtime","Use matching native rich V4 text language commands");if(this.#language===4&&!this.supportsImageLinks())throw new RichCommandError("breditor_rich.image_link_runtime","Use matching native rich V4 image link commands");if(this.#language===4&&!this.supportsDetails())throw new RichCommandError("breditor_rich.details_runtime","Use matching native rich V4 collapsible section commands");if(this.#language===4&&!this.supportsMentions())throw new RichCommandError("breditor_rich.mention_runtime","Use matching native rich V4 mention commands");if(this.#language===4&&!this.supportsTableCaptions())throw new RichCommandError("breditor_rich.table_caption_runtime","Use matching native rich V4 table caption commands");if(this.#language===4&&!this.supportsPageBreaks())throw new RichCommandError("breditor_rich.page_break_runtime","Use matching native rich V4 page break commands");if(this.#language===4&&!this.supportsBookmarks())throw new RichCommandError("breditor_rich.bookmark_runtime","Use matching native rich V4 bookmark commands");if(selectionPolicy==="document-v1"&&!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use complete matching native document-selection capabilities");}catch(error){this.#observation?.free();raw.free();this.#raw=undefined;throw error;} }
@@ -281,7 +303,7 @@ class RichCoreEditor {
     if(revision!==undefined&&revision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The input was prepared from an older rich view");
     if(!this.supportsMarkdownInputRules())throw new RichCommandError("breditor_rich.input_rules_unavailable","Use complete matching native Markdown input rules");
     const outcome=read(raw[method](this.#observation,input));
-    const next=raw.observe();this.#observation.free();this.#observation=next;
+    this.#replaceObservation(raw.observe());
     if(!["unchanged","inserted","applied","refused"].includes(outcome))throw new RichCommandError("breditor_rich.boundary","Invalid native input-rule outcome");
     return outcome;
   }
@@ -326,11 +348,24 @@ class RichCoreEditor {
       if (status === "error") throw failure(result);
       const next = result.takeObservation();
       if (!next) throw new RichCommandError("breditor_rich.boundary", "The next observation was absent");
-      this.#observation.free(); this.#observation = next;
+      this.#replaceObservation(next);
       return status;
     } finally { result.free(); }
   }
-  view() { this.#live();return JSON.parse(read(this.#selectionPolicy==="document-v1"?this.#observation.documentViewJson():this.#observation.viewJson())); }
+  #replaceObservation(next) {
+    this.#observation?.free();
+    this.#observation=next;
+    this.#viewJson=undefined;
+  }
+  view() {
+    this.#live();
+    // A native observation is immutable. Parse on every read so callers receive detached objects.
+    if(this.#viewJson!==undefined)return JSON.parse(this.#viewJson);
+    const encoded=read(this.#selectionPolicy==="document-v1"?this.#observation.documentViewJson():this.#observation.viewJson());
+    const view=JSON.parse(encoded);
+    this.#viewJson=encoded;
+    return view;
+  }
   selectionPolicy(){this.#live();return this.#selectionPolicy;}
   supportsDocumentSelection(){const r=this.#live();return r.documentSelectionVersion?.()==="1"&&r.documentTypingVersion?.()==="1"&&r.generalCopyVersion?.()==="1"&&[r.selectDocument,r.replaceDocumentPlainText,r.replaceDocumentTypingText,r.documentCheckpointJson,this.#observation.documentViewJson,this.#observation.generalClipboardJson].every(method=>typeof method==="function");}
   #documentCommand(method,input,revision){
@@ -391,7 +426,8 @@ class RichCoreEditor {
     const raw=this.#live();if(revision!==undefined&&revision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The history intent was prepared from an older rich view");
     if(!this.supportsTypingHistory())throw new RichCommandError("breditor_rich.typing_history_unavailable","Use a matching native owner with natural typing history");
     const value=read(raw[method](this.#observation));if(value!=="true"&&value!=="false")throw new RichCommandError("breditor_rich.boundary","Invalid history policy result");
-    const next=raw.observe();this.#observation.free();this.#observation=next;return value==="true";
+    if(value==="false")return false;
+    this.#replaceObservation(raw.observe());return true;
   }
   enableTypingHistory(revision){return this.#typingPolicy("enableTypingHistory",revision);}
   closeTypingGroup(revision){return this.#typingPolicy("closeTypingGroup",revision);}
@@ -401,7 +437,7 @@ class RichCoreEditor {
     if(expectedRevision!==undefined&&expectedRevision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The policy was prepared from an older rich view");
     if(!this.supportsReadOnly())throw new RichCommandError("breditor_rich.read_only_unavailable","Use a matching native owner with read-only enforcement");
     const changed=read(raw.setReadOnly(this.#observation,value));if(changed!=="true"&&changed!=="false")throw new RichCommandError("breditor_rich.boundary","Invalid policy result");
-    const next=raw.observe();this.#observation.free();this.#observation=next;return changed==="true";
+    this.#replaceObservation(raw.observe());return changed==="true";
   }
   supportsRestrictedEditing(){const raw=this.#live();return raw.restrictedEditingVersion?.()==="1"&&typeof raw.setRestrictedEditing==="function"&&typeof raw.navigateRestrictedRegion==="function";}
   /** Install, replace or clear (`null`) the live block-region policy; returns whether it changed. */
@@ -412,7 +448,7 @@ class RichCoreEditor {
     if(!this.supportsRestrictedEditing())throw new RichCommandError("breditor_rich.restricted_editing_unavailable","Use a matching native owner with restricted editing");
     const input=JSON.stringify(policy===null?null:{format:"breditor/rich-restricted-policy",formatVersion:1,editable:[...policy.editable]});
     const changed=read(raw.setRestrictedEditing(this.#observation,input));if(changed!=="true"&&changed!=="false")throw new RichCommandError("breditor_rich.boundary","Invalid policy result");
-    const next=raw.observe();this.#observation.free();this.#observation=next;return changed==="true";
+    this.#replaceObservation(raw.observe());return changed==="true";
   }
   /** Select the next/previous editable region; `unchanged` at either end. */
   navigateRestrictedRegion(forward,expectedRevision){
@@ -429,7 +465,18 @@ class RichCoreEditor {
   }
   clipboard() { this.#live(); const value = read(this.#observation.clipboardJson(), true); return value === null ? null : JSON.parse(value); }
   checkpointJson() { const raw=this.#live();return read(this.#selectionPolicy==="document-v1"?raw.documentCheckpointJson():raw.checkpointJson()); }
-  dispose() { for(const results of [...this.#searches])results.dispose();this.#observation?.free(); this.#observation = undefined; this.#raw?.free(); this.#raw = undefined; }
+  async checkpointJsonAsync(signal) {
+    signal?.throwIfAborted();
+    const raw = this.#live();
+    if (typeof raw.checkpointJsonAsync !== "function") return this.checkpointJson();
+    const result = await raw.checkpointJsonAsync(this.#selectionPolicy === "document-v1", signal);
+    if (signal?.aborted) {
+      result.free();
+      signal.throwIfAborted();
+    }
+    return read(result);
+  }
+  dispose() { for(const results of [...this.#searches])results.dispose();this.#replaceObservation(undefined); this.#raw?.free(); this.#raw = undefined; }
 }
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";
 export {richUiPanelStringsEn,richUiNoticeCodes} from "./dist/browser/ui_locale.js";

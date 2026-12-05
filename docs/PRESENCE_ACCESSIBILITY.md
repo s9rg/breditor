@@ -10,6 +10,12 @@ that do not mount it get exactly the same DOM as before.
 what they are doing and where, plus a polite live region that announces joins
 and leaves.
 
+The overlay follows the browser's visual text fragments, including selections
+that run across left-to-right and right-to-left text. It clips each marker to
+the visible scroll containers around that part of the document and updates
+when those containers scroll or resize. A live peer remains in the roster when
+their caret or selection scrolls out of view.
+
 ```ts
 import {SharedPresenceOverlay, SharedPresenceRoster} from "@breditor/editor/collaboration";
 
@@ -130,23 +136,21 @@ metadata, shown as given. An empty label shows `presencePeerUnnamed`.
 - No manual screen-reader pass (VoiceOver, NVDA, JAWS, TalkBack) has been done.
   The jsdom contract checks markup, ARIA attributes, focus and timing, not what
   a screen reader says.
-- No shared-browser Playwright spec covers it yet. The overlay's placement
-  qualification gaps (mixed direction, scroll containers, touch) are separate.
+
+The installed-browser suite checks the Arabic roster at a phone-width viewport
+in Chromium, Firefox and WebKit. It verifies peer and heading labels, polite
+join and leave announcements, silent selection updates, and preservation of
+editor focus and native selection. The same suite compares mixed-direction
+selection fragments and a peer caret with the browser's text geometry while
+scrolling, resizing, and clipping the read-only editor.
+[Installed accessibility spec](../experiments/editor-browser/task-accessibility.spec.mjs)
 
 ## Placement in right-to-left text, scroll containers and touch
 
-`experiments/shared-browser/presence-placement.spec.mjs` runs in Chromium,
-Firefox and WebKit. It checks that peer range and caret markers sit on the
-browser's own rectangles for the selected text in right-to-left (Hebrew) and
-left-to-right paragraphs, and that the peer label stays on screen. It also
-checks that markers align on an emulated touch viewport and follow a page
-scroll.
-
-The overlay clips every marker to each overflow-clipping ancestor of the
-selected content, such as a host scroll panel or a scrollable table viewport,
-as well as to the editor surface and the window. A peer's selection in text
-scrolled out of a container is not painted over the UI around it. It appears,
-aligned, once the container scrolls it into view. Before this change, markers
-were clipped only to the surface and the window, so they could paint outside a
-scrolling host panel; the spec fails on that behaviour.
-
+The shared-browser suite checks right-to-left (Hebrew) and left-to-right
+text in Chromium, Firefox and WebKit. It compares range and caret markers
+with the browser's rectangles, checks the peer label stays on screen, and
+verifies that markers follow page scrolling on an emulated touch viewport.
+The scroll-container case verifies that markers appear when selected text
+scrolls into view and stay within the visible editor viewport.
+[Shared-browser placement spec](../experiments/shared-browser/presence-placement.spec.mjs)

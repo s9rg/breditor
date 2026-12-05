@@ -32,7 +32,10 @@ mod tests;
 pub use backup::ContinuedRasterRoomBackupIdentity;
 pub(super) use store::HttpRasterStore;
 
-use super::{Authentication, Host, RoomDeploymentLease, create_host, deployment_fence, routes};
+use super::{
+    AssetRetentionHandle, Authentication, Host, RoomDeploymentLease, create_host, deployment_fence,
+    routes,
+};
 use crate::{ContinuedAssetStore, Error, Result, Room};
 use axum::Router;
 use std::sync::{Arc, Mutex};
@@ -40,6 +43,14 @@ use std::sync::{Arc, Mutex};
 /// Host-local current owner for capturing a fenced room with continued assets.
 pub struct ContinuedAssetServerHandle {
     host: Host,
+}
+
+impl ContinuedAssetServerHandle {
+    /// Sweep the writable raster generation after enabling admission recording before serving.
+    #[must_use]
+    pub fn asset_retention(&self) -> AssetRetentionHandle {
+        AssetRetentionHandle { host: self.host.clone() }
+    }
 }
 
 /// Serve a native room and its continued raster store behind the actual current deployment epoch.

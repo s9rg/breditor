@@ -69,8 +69,12 @@ pub fn apply_batch(
     {
         return Err(RichActionError::TooManyActions);
     }
-    let mut candidate =
-        RichDocument::try_admit(context.schema(), document.document().clone(), context.limits())?;
+    // The immutable AST and its directory already share the active validation proof.
+    let mut candidate = if document.document().is_proven_for(context.schema(), context.limits()) {
+        document.clone()
+    } else {
+        RichDocument::try_admit(context.schema(), document.document().clone(), context.limits())?
+    };
     let mut inverse = Vec::new();
     for action in actions {
         if let Some(edit) = action.apply(context, &candidate)? {

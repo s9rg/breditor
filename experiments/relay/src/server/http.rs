@@ -6,20 +6,18 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
-use tokio::sync::OwnedSemaphorePermit;
-
-struct ResponsePayload {
+struct ResponsePayload<Permit> {
     bytes: Vec<u8>,
-    _permit: OwnedSemaphorePermit,
+    _permit: Permit,
 }
 
-impl AsRef<[u8]> for ResponsePayload {
+impl<Permit> AsRef<[u8]> for ResponsePayload<Permit> {
     fn as_ref(&self) -> &[u8] {
         &self.bytes
     }
 }
 
-pub(super) fn retained_body(bytes: Vec<u8>, permit: OwnedSemaphorePermit) -> Body {
+pub(super) fn retained_body(bytes: Vec<u8>, permit: impl Send + 'static) -> Body {
     // The slot follows the payload while the transport retains or shares its bytes.
     Body::from(Bytes::from_owner(ResponsePayload { bytes, _permit: permit }))
 }
@@ -108,9 +106,17 @@ pub(super) fn cors(mut response: Response, allowed: &str) -> Response {
     response
 }
 pub(super) fn failure(error: &Error) -> Response {
+    if let Error::RasterBytesRequired(_) = error {
+        return (
+            StatusCode::CONFLICT,
+            [("content-type", "application/json")],
+            super::wire::error(error).to_string(),
+        )
+            .into_response();
+    }
     failure_code(super::wire::error_code(error))
 }
-/// Render a closed error-class code exactly as [`failure`] renders the error it names.
+/// Render a closed error class returned by a decode worker.
 pub(super) fn failure_code(code: &str) -> Response {
     let status = match code {
         "permission_denied" | "lease_rejected" => StatusCode::FORBIDDEN,

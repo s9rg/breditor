@@ -664,6 +664,47 @@ replaying the last segment. While serving, all earlier markers and artifacts
 remain under custody checks. Asset reference reads walk every archived
 record and the writable suffix in order.
 
+A local successor can reclaim its immediate predecessor's sealed WALs after
+opening from the complete compacted checkpoint. Capture the compactable
+history, keep an independent recovery copy, and retain the exact base identity
+separately. Use `RelaySegmentBaseFile::open_compacted_checkpoint` and release
+the predecessor's lock. Then call `Room::prune_relay_predecessor_wals` as the
+room owner with the same predecessor directory and named checkpoint. It
+verifies the handoff and all remaining sealed WAL representations before
+unlinking those files, including packed or archived copies. A retry skips
+files already removed. Keep the predecessor directory, its control files and
+last active WAL, the successor directory, the checkpoint and any selected
+earlier inputs. Cold recovery reads the selected checkpoint and the writable
+suffix. This maintenance applies to local directory handoffs.
+
+### Compact WALs in the active directory
+
+An authenticated owner can use `ServerBackupHandle::compact_relay_wals` on the
+current serving epoch. Capture a portable backup with compactable history and
+retain its exact selection independently. Keep an independent recovery copy.
+Open the standalone native checkpoint through
+`RelaySegmentRoomBackupFiles::open_compacted_native_checkpoint` and provide the
+named checkpoint and a fresh WAL ID to the maintenance call. The checkpoint
+must match the current room cut, including the entire previously active WAL.
+
+Maintenance holds the room lock while it verifies and compacts the cut.
+The relay verifies that the checkpoint can restore native state before it
+commits the new WAL root in the same directory. It syncs the new selection
+before deleting the old WAL files. The absolute log position, authenticated
+serving epoch and live writer leases carry through the operation. Compaction
+can run when every physical WAL slot is occupied. The new root starts with a
+fresh physical WAL budget.
+
+After a process exit, use `RelaySegmentRoomBackupFiles::reopen_compacted_wals`
+on the original completed restore with the retained checkpoint and the WAL ID
+selected during compaction. Resume the approved target through the
+coordinated restart, which advances the serving epoch. The reopen completes
+an interrupted compaction and verifies the original raster and client
+ownership. A native-only owner can use
+`Room::open_compacted_relay_wals`. Use compactable history for later portable
+captures so the backup carries the verified checkpoint instead of requiring
+the deleted WALs.
+
 A fresh-host restore can use those portable pieces with the exact raster
 archive and an independently retained whole-room identity. Legacy archive
 readers refuse a linked suffix as a complete backup.
@@ -915,6 +956,37 @@ handoffs, then deliver offline text and comments to the portable restore
 under a fresh epoch after all original live directories are moved away.
 Both runs verify document and comment Undo/Redo across a cold restart and
 read the original raster bytes. Client storage in this test is controlled.
+
+## Remove unreferenced rasters from a new recovery selection
+
+`RelaySegmentRoomBackupFiles::write_raster_retirement` derives a smaller
+raster archive from an independently selected backup. Hold the original
+native cut or open an unchanged restore of that cut. Supply the complete
+client upload and external pin set and the exact originals selected for
+removal. The current provider must resolve any opaque native references.
+The check includes retained causal history and packets, so an image absent
+from the visible document can still be required. A referenced original
+or protected client raster causes the whole request to refuse.
+
+The returned selection changes the raster identity while preserving the
+native cut and its ancestry. Retain and approve that selection, then use
+the ordinary whole-room restore to materialize a smaller store. Earlier
+selections can still open their original archives. Keep the distinct
+deployment fence and client recovery approval used for any serving
+handoff.
+
+For a portable handoff, seal the complete original bundle first. Copy the
+reduced raster archive into an independent bundle with
+`RelaySegmentRetainedBackup::copy_portable_with_retired_rasters`, which
+preserves the exact native ancestry and client inputs. Restore this
+selection, verify its protected inputs, and approve the target against the
+source seal. Call
+`activate_sealed_portable_relay_with_raster_retirement` with the original
+backup and explicit omissions. The activation checks the source seal,
+rejects removal of any verified native or staged client raster, and
+reproduces the exact reduced identity before committing the new serving
+epoch. Reopen the approved reduced archive and call `resume_handover`
+using the retained target approval and the committed epoch.
 
 ## Transfer a serving linked room
 

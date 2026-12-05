@@ -4,7 +4,7 @@ use super::super::{
     prepare_publication::PublicationPreparation,
 };
 use super::{Room, StoredSuggestionRevision, SuggestionRevisionRequest};
-use crate::{Error, Result};
+use crate::{Error, Result, room::CheckPacketAssets};
 use breditor_collab_feasibility::rich_replica::{
     DocumentSuggestionRevisionInfo, DocumentSuggestionRevisionSource, WriterDependency,
 };
@@ -29,6 +29,15 @@ impl Room {
         &self,
         principal: &str,
         request: &SuggestionRevisionRequest,
+    ) -> Result<RevisionPreparation> {
+        self.prepare_suggestion_revision_checked(principal, request, None)
+    }
+
+    pub(super) fn prepare_suggestion_revision_checked(
+        &self,
+        principal: &str,
+        request: &SuggestionRevisionRequest,
+        check_assets: Option<CheckPacketAssets<'_>>,
     ) -> Result<RevisionPreparation> {
         let descriptor = self.document_suggestion_revisions_descriptor(principal)?;
         if descriptor.binding != request.binding {
@@ -78,10 +87,21 @@ impl Room {
         {
             return Err(Error::Contract("suggestion revision retention budget"));
         }
-        match self
-            .replica
-            .verify_document_suggestion_revision(&previous.packet, &request.revision_packet)?
-        {
+        let (proof, references) = if check_assets.is_some() {
+            self.replica.verify_document_suggestion_revision_with_assets(
+                &previous.packet,
+                &request.revision_packet,
+            )?
+        } else {
+            (
+                self.replica.verify_document_suggestion_revision(
+                    &previous.packet,
+                    &request.revision_packet,
+                )?,
+                Vec::new(),
+            )
+        };
+        match proof {
             DocumentSuggestionRevisionSource::Pending { missing } => {
                 for clock in &missing {
                     self.check_document_source_writer(&clock.writer)?;
@@ -101,6 +121,9 @@ impl Room {
                 return Ok(RevisionPreparation::Pending(missing));
             }
             _ => return Err(Error::Contract("revision replacement already published or differs")),
+        }
+        if let Some(check_assets) = check_assets {
+            check_assets(references)?;
         }
         Ok(RevisionPreparation::New(Box::new(PreparedRevision {
             principal: principal.into(),

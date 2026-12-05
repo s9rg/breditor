@@ -9,10 +9,12 @@ export interface SharedRelayAssetBytes {
  readonly asset:string;readonly mime:'image/png'|'image/jpeg'|'image/webp';
  readonly bytes:number;readonly blob:Blob;
 }
+type RelayAssetUploader=(info:Readonly<SharedRelayAssetInfo>,blob:Blob,signal:AbortSignal)=>Promise<string>;
 export interface SharedRelayAssetCache {
  resolve:(asset:string)=>Promise<string|undefined>;
  cacheRemote:(asset:string,blob:Blob,storageRef:string)=>Promise<SharedRelayAssetInfo>;
- flush:(uploader:(info:Readonly<SharedRelayAssetInfo>,blob:Blob,signal:AbortSignal)=>Promise<string>)=>Promise<void>;
+ flush:(uploader:RelayAssetUploader)=>Promise<void>;
+ uploadForPublication?:(asset:string,uploader:RelayAssetUploader,signal:AbortSignal)=>Promise<boolean>;
 }
 export interface SharedRelayAssetsOptions {
  /** Same pinned room endpoint and account as sync; no credential/query is stored in the AST. */

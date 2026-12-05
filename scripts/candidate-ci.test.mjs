@@ -1,14 +1,24 @@
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,symlinkSync,truncateSync,utimesSync,writeFileSync} from "node:fs";
 import test from "node:test";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
-import {candidateReleasePlan} from "./candidate-release/plan.mjs";
+import {candidateCheckProfiles,candidateReleasePlan} from "./candidate-release/plan.mjs";
+import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
+import {installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath,installedEditorReceiptPath} from "./candidate-release/installed-editor-browser-report.mjs";
+import {
+ installedGenerationMemoryReport,installedGenerationPlaywrightReport,installedGenerationStage,
+ readInstalledGenerationMeasurement,verifyInstalledGenerationStage,
+} from "./candidate-release/installed-generation-report.mjs";
+import {inputPlaywrightReport,installedInputReport,installedInputStage,installedInputWorkloads,verifyInstalledInputStage} from "./candidate-release/installed-input-report.mjs";
+import {installedInputBundle} from "./candidate-release/installed-input-bundle.mjs";
+import {candidateInputEngines,pasteText,workloads} from "../experiments/editor-browser-latency/workloads.mjs";
 
 const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-qualification.yml",import.meta.url),"utf8"));
 const job=workflow.jobs.qualify,steps=job.steps;
@@ -26,7 +36,7 @@ test("candidate qualification is manual or weekly, read-only and does not supers
  assert.deepEqual(job.defaults,{run:{shell:"bash"}});
  const profile=workflow.on.workflow_dispatch.inputs.profile;
  assert.equal(profile.required,true);assert.equal(profile.default,"full");
- assert.equal(profile.type,"choice");assert.deepEqual(profile.options,["full","functional","default-matrix","editor-browser-matrix","rich-browser-matrix","shared-browser-matrix","installed-application-network","portable-relay-recovery","dependency-inventories","installed-distribution-workflows","input-writing-workflows","installed-feature-browser","sdk-types"]);
+ assert.equal(profile.type,"choice");assert.deepEqual(profile.options,candidateCheckProfiles);
  const shard=workflow.on.workflow_dispatch.inputs.shard;
  assert.equal(shard.default,"none");assert.equal(shard.type,"string");
  assert.equal(shard.required,false);assert.equal(shard.options,undefined);
@@ -58,16 +68,50 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
  const bindgen=/name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];assert.equal(bindgen,"0.2.127");
  assert.equal(named("Install the paired Rust/Wasm toolchain").run,
   `rustup toolchain install ${release} --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown\ncargo install wasm-bindgen-cli --version ${bindgen} --locked`);
- assert.equal(named("Install workspace dependencies and prepare the offline fixture cache").run,
-  "npm ci --ignore-scripts --no-audit --no-fund\nnode scripts/prepare-candidate-npm-cache.mjs");
+ assert.deepEqual(named("Install workspace dependencies and prepare the offline fixture cache").run.split("\n").slice(-2),
+  ["npm ci --ignore-scripts --no-audit --no-fund","node scripts/prepare-candidate-npm-cache.mjs"]);
  assert.equal(named("Fetch locked Cargo graphs before offline qualification").run,
   "cargo fetch --locked --manifest-path Cargo.toml\ncargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/collaboration/Cargo.toml\ncargo fetch --locked --manifest-path experiments/relay/Cargo.toml");
 });
 
-test("full qualification installs all three engines and the explicit functional profile does not imply readiness",()=>{
- const browsers=named("Install all three test engines for browser qualification");
- assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' }}");
- assert.equal(browsers.run,"node node_modules/@playwright/test/cli.js install --with-deps chromium firefox webkit");
+const xmlInstallCommands=[
+ "sudo apt-get update",
+ "sudo apt-get install -y --no-install-recommends libxml2-utils",
+];
+
+test("every hosted selection that runs the XML schema tests installs xmllint first",()=>{
+ const setup=named("Install workspace dependencies and prepare the offline fixture cache");
+ assert.deepEqual(setup.env,{CANDIDATE_INSTALL_XMLLINT:"${{ steps.selection.outputs.xmllint }}"});
+ const includesXml=plan=>plan.checks.some(({id})=>id==="typescript-workspace-tests"||id==="default-package-release-matrix");
+ assert.deepEqual(candidateCheckProfiles.filter(profile=>includesXml(candidateReleasePlan({profile}))),
+  ["full","functional","default-matrix","typescript-workspace"]);
+ const full=candidateReleasePlan({profile:"full"});
+ assert.deepEqual(candidateShardIds.filter(id=>includesXml(candidateShardPlan(full,id))),["typescript-contracts"]);
+ for(const required of [true,false]){
+  const result=spawnSync("bash",["-ec",[
+   'sudo() { printf "sudo %s\\n" "$*"; }',
+   'xmllint() { echo "xmllint $*"; }',
+   'npm() { echo "npm $*"; }',
+   'node() { echo "node $*"; }',
+   setup.run,
+  ].join("\n")],{encoding:"utf8",env:{...process.env,CANDIDATE_INSTALL_XMLLINT:String(required)}});
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(result.stdout.trimEnd().split("\n"),[
+   ...(required?[...xmlInstallCommands,"xmllint --version"]:[]),
+   "npm ci --ignore-scripts --no-audit --no-fund","node scripts/prepare-candidate-npm-cache.mjs",
+  ]);
+ }
+});
+
+test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
+ const browsers=named("Install selected browser engines for qualification");
+ assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' }}");
+ assert.deepEqual(browsers.env,{CANDIDATE_PROFILE:"${{ matrix.profile }}"});
+ for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"]]){
+  const installation=spawnSync("bash",["-ec",'node() { echo "$@"; }\n'+browsers.run],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile}});
+  assert.equal(installation.status,0,installation.stderr);
+  assert.equal(installation.stdout.trim(),`node_modules/@playwright/test/cli.js install --with-deps ${engines}`);
+ }
  const candidate=named("Qualify the selected candidate profile");
  assert.deepEqual(candidate.env,{CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ steps.selection.outputs.shard }}",CARGO_NET_OFFLINE:"true"});
  assert.ok(steps.filter(step=>step.run).every(step=>!step.run.includes("${{")));
@@ -90,14 +134,20 @@ test("hosted shard selection resolves names before setup and rejects malformed i
    }});
    return {status:result.status,stderr:result.stderr,output:readFileSync(output,"utf8")};
   };
-  for(const [profile,shard,expected] of [
-   ["functional","","none"],["full","none","none"],["full","restored-history","restored-history"],
-   ["full","typescript-contracts","typescript-contracts"],
-  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:"shard="+expected+"\n"});
+  for(const [profile,shard,expected,xml] of [
+   ["functional","","none",true],["default-matrix","none","none",true],["full","none","none",true],
+   ["editor-browser-matrix","none","none",false],["typescript-workspace","none","none",true],["full","native","native",false],
+   ["full","restored-history","restored-history",false],["full","typescript-contracts","typescript-contracts",true],
+   ["full","installed-distribution..script-contract-native-fixtures","installed-distribution..script-contract-native-fixtures",true],
+   ["full","local-history..record-readers","local-history..record-readers",false],
+  ])assert.deepEqual(run(profile,shard),{status:0,stderr:"",output:`shard=${expected}\nxmllint=${xml}\n`});
   for(const [profile,shard] of [
    ["functional","typescript-contracts"],["full","unknown"],["full","typescript-contracts\nshard=none"],
+   ["full","record-readers..local-history"],["full","local-history..local-history"],
+   ["full","local-history..missing"],["full","local-history..record-readers..owner-lifecycle"],
+   ["sdk-types","local-history..record-readers"],["full","local-history..record-readers\nxmllint=false"],
   ])assert.deepEqual(run(profile,shard),{
-   status:2,stderr:"Choose a known shard of the full candidate profile\n",output:"",
+   status:2,stderr:"Choose a known shard or forward shard range of the full candidate profile\n",output:"",
   });
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
@@ -167,6 +217,173 @@ test("failure evidence preserves only exact bounded reports from the selected br
   for(const report of proof.reports)assert.deepEqual(
    readFileSync(join(root,"target/v1-candidate-runs",report.retainedPath)),readFileSync(join(root,report.path)));
   assert.deepEqual(JSON.parse(readFileSync(join(root,"target/v1-candidate-runs/browser-failure-reports.json"),"utf8")),proof);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("failed installed editor qualification retains discovery and available execution only for its batch",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-editor-browser-reports-"));
+ try{
+  seedBrowserFailure(root,"editor-browser-matrix","installed-editor-browser-matrix");
+  const marker=join(root,"scripts/candidate-release/installed-editor-browser-report.mjs");
+  mkdirSync(dirname(marker),{recursive:true});
+  writeFileSync(marker,"");
+  const diagnostics=[installedEditorBrowserDiscoveryPath,installedEditorBrowserResultPath];
+  for(const path of diagnostics){
+   mkdirSync(dirname(join(root,path)),{recursive:true});
+   writeFileSync(join(root,path),"{}\n");
+   browserStageTime(join(root,path));
+  }
+  const proof=retainCandidateBrowserReports(root);
+  assert.equal(proof.stage,"installed-editor-browser-matrix");
+  assert.deepEqual(proof.reports.map(report=>report.path),diagnostics);
+  browserStageTime(join(root,installedEditorBrowserResultPath),browserStageStarted-1000);
+  rmSync(join(root,"target/v1-candidate-runs/artifacts"),{recursive:true});
+  const discoveryOnly=retainCandidateBrowserReports(root);
+  assert.deepEqual(discoveryOnly.reports.map(report=>report.path),[installedEditorBrowserDiscoveryPath]);
+  assert.deepEqual(discoveryOnly.omitted,[{path:installedEditorBrowserResultPath,reason:"outside-browser-stage-window"}]);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("generation qualification verifies the retained browser run, package inputs and lifecycle measurements",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-reports-"));
+ try{
+  const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
+  const archives=[{name:"@breditor/collaboration",filename:"breditor-collaboration.tgz",sha256:"3".repeat(64)}];
+  const sharedWasmSha256="4".repeat(64),browserVersion="151.0.7922.34";
+  const receipt={archiveEvidence:archives,collaborationBoundary:{sharedWasmSha256}};
+  const retain=(path,value)=>{
+   const retainedPath=`artifacts/${installedGenerationStage}/${path}`,file=join(root,retainedPath),bytes=JSON.stringify(value);
+   mkdirSync(dirname(file),{recursive:true});writeFileSync(file,bytes);
+   return {path,retainedPath,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const installArtifact=retain(installedEditorReceiptPath,receipt);
+  const receiptSha256=installArtifact.sha256;
+  const measurement={format:"breditor/installed-generation-memory",formatVersion:1,source,archives,
+   installedReceiptSha256:receiptSha256,browser:browserVersion,platform:"linux",arch:"x64",
+   host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Qualification Linux"},
+   sharedWasmSha256,
+   result:{passed:true,rounds:160,seals:10,exactReopens:10,offlineEditPreserved:true,waveTimes:[1,2,3,4]},
+   samples:[
+    ["start",0,0],
+    ...Array.from({length:4},(_,index)=>["active","sealed","reopened"].map(stage=>[stage,index+1,(index+1)*40])).flat(),
+    ...["before-offline-reopen","closed","offline-recovered","final-closed"].map(stage=>[stage,0,160]),
+   ].map(([stage,wave,completed],index)=>({stage,wave,completed,elapsedMs:index+1,wasmLinearBytes:65_536,
+    peers:Array.from({length:stage.endsWith("closed")?0:2},()=>({capacity:{checkpointBytes:{used:10,limit:20}}})),
+    heap:{usedSize:200,totalSize:400,embedderHeapUsedSize:100,backingStorageSize:200},
+    dom:{documents:1,nodes:26,jsEventListeners:5},
+    rss:{browserRssBytes:1000,rendererRssBytes:1000,summedRssBytes:2500,sampledProcesses:3},
+   })),
+  };
+  const browserReport=value=>({stats:{expected:1,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests:[{projectName:"chromium",
+   results:[{status:"passed",retry:0,attachments:[{name:"shared-generation-memory",contentType:"application/json",
+    body:Buffer.from(JSON.stringify(value)).toString("base64")}]}],
+  }]}]}]});
+  const report=browserReport(measurement);
+  const expected={source,receipt,receiptSha256,browserVersion};
+  assert.deepEqual(readInstalledGenerationMeasurement(report,expected),measurement);
+  assert.throws(()=>readInstalledGenerationMeasurement({...report,stats:{...report.stats,skipped:1}},expected),/one successful/);
+  assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,receiptSha256:"5".repeat(64)}),/different installed SDK receipt/);
+  assert.throws(()=>readInstalledGenerationMeasurement(report,{...expected,browserVersion:"1.2.3"}),/different Chromium build/);
+
+  const verify=(value,summary=value)=>verifyInstalledGenerationStage(root,{id:installedGenerationStage,artifacts:[
+   installArtifact,retain(installedGenerationPlaywrightReport,browserReport(value)),retain(installedGenerationMemoryReport,summary),
+  ]},source);
+  assert.doesNotThrow(()=>verify(measurement));
+  assert.throws(()=>verify(measurement,{...measurement,browser:"1.2.3"}),/summary differs/);
+  assert.throws(()=>verify({...measurement,archives:[]}),/different SDK archives/);
+  assert.throws(()=>verify({...measurement,sharedWasmSha256:"6".repeat(64)}),/different shared Wasm/);
+  const samples=structuredClone(measurement.samples);
+  samples[1].completed=80;
+  assert.throws(()=>verify({...measurement,samples}),/missing measured lifecycle boundaries/);
+  samples[1].completed=40;
+  samples[1].rss.summedRssBytes=0;
+  assert.throws(()=>verify({...measurement,samples}),/Invalid browser process measurements/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("generation soak retains its Playwright report from the failed candidate stage",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-generation-browser-failure-"));
+ try{
+  seedBrowserFailure(root,"installed-generation-performance",installedGenerationStage);
+  const path=join(root,installedGenerationPlaywrightReport);
+  writeFileSync(path,JSON.stringify({stats:{unexpected:1}}));
+  browserStageTime(path);
+  assert.deepEqual(retainCandidateBrowserReports(root).reports.map(evidence=>evidence.path),[installedGenerationPlaywrightReport]);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("input performance evidence binds all six measurements to the installed SDK producer",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-input-evidence-"));
+ try{
+  const source={commit:"1".repeat(40),dirty:false,sha256:"2".repeat(64)};
+  const assets=[
+   ["/","<!doctype html>"],
+   ["/assets/editor.js","export {};"],
+   ["/assets/editor.wasm","fixture Wasm bytes"],
+  ].map(([path,contents])=>({path,sha256:createHash("sha256").update(contents).digest("hex"),payload:Buffer.from(contents).toString("base64")}));
+  const wasm=assets.find(({path})=>path.endsWith(".wasm"));
+  const wasmSha256=wasm.sha256;
+  const replayBundle={format:"breditor/installed-input-browser-bundle",formatVersion:1,assets};
+  const archives=[{name:"@breditor/editor",filename:"breditor-editor.tgz",sha256:"4".repeat(64)}];
+  const versions=Object.fromEntries(candidateInputEngines.map(engine=>[engine,"1.2"]));
+  const retain=(stage,path,value)=>{
+   const retainedPath=`artifacts/${stage}/${path}`,file=join(root,retainedPath),bytes=JSON.stringify(value);
+   mkdirSync(dirname(file),{recursive:true});writeFileSync(file,bytes);
+   return {path,retainedPath,sha256:createHash("sha256").update(bytes).digest("hex")};
+  };
+  const receipt=retain("installed-editor-pairing","target/editor-installed-consumer.json",{archiveEvidence:archives,localWasmSha256:wasmSha256});
+  const preceding=[{id:"installed-editor-pairing",status:"passed",artifacts:[receipt]}];
+  const measurements=Object.fromEntries(installedInputWorkloads.map(workload=>{
+   const {format,sizes,samples}=workloads[workload];
+   const stats={samples,p50:1,p95:2};
+   const rows=sizes.map(size=>({...workload==="tables"?{rows:size,columns:size,cells:size*size}:{paragraphs:size,topLevelBlocks:size+1},
+    documentBytes:321,documentSha256:"5".repeat(64),openMs:3,
+    metrics:{typing:stats,undoTyping:stats,paste:stats,undoPaste:stats}}));
+   return [workload,candidateInputEngines.map(engine=>({format,formatVersion:1,engine,browser:versions[engine],
+    pasteBytes:Buffer.byteLength(pasteText),platform:"linux",arch:"x64",pageReadyMs:10,wasmSha256,
+    host:{cpu:"Qualification CPU",logicalCpus:4,memoryBytes:16_000_000_000,osRelease:"6.0",osVersion:"Linux"},
+    served:assets.map(({path,sha256})=>({path,sha256})),rows}))];
+  }));
+  const stage={id:installedInputStage,artifacts:[]};
+  const writeReports=(tables=measurements.tables,bundle=replayBundle)=>{
+   stage.artifacts=installedInputWorkloads.map(workload=>{
+    const tests=(workload==="tables"?tables:measurements.paragraphs).map(record=>({projectName:record.engine,
+     results:[{status:"passed",retry:0,attachments:[{name:"installed-input-latency",contentType:"application/json",body:Buffer.from(JSON.stringify(record)).toString("base64")}]}],
+    }));
+    return retain(stage.id,inputPlaywrightReport(workload),{stats:{expected:3,skipped:0,unexpected:0,flaky:0},suites:[{specs:[{tests}]}]});
+   });
+   const replay=retain(stage.id,installedInputBundle,bundle);
+   stage.artifacts.push(retain(stage.id,installedInputReport,{format:"breditor/installed-input-performance",formatVersion:1,
+    source,installed:{receiptSha256:receipt.sha256,archives,bundleSha256:"8".repeat(64),wasmSha256},
+    versions,workloads:measurements,replayBundleSha256:replay.sha256}),replay);
+  };
+  writeReports();
+  const verified=verifyInstalledInputStage(root,stage,preceding,source);
+  assert.deepEqual(verified.assets.map(({file,bytes})=>[file,bytes.toString()]),
+   [["index.html","<!doctype html>"],["assets/editor.js","export {};"],["assets/editor.wasm","fixture Wasm bytes"]]);
+  assert.throws(()=>verifyInstalledInputStage(root,stage,[],source),/Missing installed SDK producer/u);
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,{...source,commit:"9".repeat(40)}));
+  writeReports(measurements.tables.slice(0,2));
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source));
+  writeReports(measurements.tables.map(record=>({...record,pageReadyMs:12})));
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differ from the Playwright run/u);
+  const changedWasm={...wasm,payload:Buffer.from("changed Wasm bytes").toString("base64")};
+  writeReports(measurements.tables,{...replayBundle,assets:assets.map(asset=>asset===wasm?changedWasm:asset)});
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/Retained input resource bytes differ/u);
+  writeReports(measurements.tables,{...replayBundle,assets:assets.filter(asset=>asset!==wasm)});
+  assert.throws(()=>verifyInstalledInputStage(root,stage,preceding,source),/differs from the browser resource inventory/u);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("installed input failures retain both Playwright workload reports",()=>{
+ const root=mkdtempSync(join(tmpdir(),"breditor-input-failure-"));
+ try{
+  seedBrowserFailure(root,"installed-input-performance",installedInputStage);
+  const paths=installedInputWorkloads.map(inputPlaywrightReport);
+  for(const path of paths){
+   const file=join(root,path);writeFileSync(file,"{}");browserStageTime(file);
+  }
+  assert.deepEqual(retainCandidateBrowserReports(root).reports.map(report=>report.path),paths);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
 
@@ -268,7 +485,7 @@ test("failed browser and demo traces have their own bounded artifact",()=>{
  const traces=named("Retain failed browser and demo traces");
  assert.equal(traces.if,"${{ failure() && steps.candidate.outcome == 'failure' }}");
  assert.deepEqual(traces.with,{
-  name:"candidate-browser-failures-${{ github.sha }}-${{ github.run_attempt }}",
+  name:"candidate-browser-failures-${{ github.sha }}-${{ matrix.profile }}-${{ github.run_attempt }}",
   path:"target/playwright-results/**/trace.zip\ntarget/playwright-demo-results/**/trace.zip\ntarget/rich-browser-results/**/trace.zip\ntarget/editor-browser-results/**/trace.zip\ntarget/shared-browser-results/**/trace.zip\ntarget/shared-application-browser-results/**/trace.zip",
   "if-no-files-found":"ignore",
   "retention-days":14,
@@ -283,7 +500,8 @@ test("every CI command block passes Bash syntax without executing setup, publish
   const result=spawnSync("bash",["-n"],{input:step.run,encoding:"utf8",timeout:5000});
   assert.equal(result.status,0,step.name+": "+result.stderr);
   assert.equal(result.error,undefined);
-  assert.doesNotMatch(step.run,/\b(?:publish|deploy|gh|sudo)\b|git\s+(?:push|tag)|continue-on-error/);
+  const command=step.id==="npm"?step.run.split("\n").filter(line=>!xmlInstallCommands.includes(line.trim())).join("\n"):step.run;
+  assert.doesNotMatch(command,/\b(?:publish|deploy|gh|sudo)\b|git\s+(?:push|tag)|continue-on-error/);
  }
 });
 
@@ -311,10 +529,13 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
  for(const [profile,args] of [["full",[]],["functional",["--functional"]],
   ["default-matrix",["--default-matrix"]],["editor-browser-matrix",["--editor-browser-matrix"]],
   ["shared-browser-matrix",["--shared-browser-matrix"]],["portable-relay-recovery",["--portable-relay-recovery"]],
+  ["relay-tenant-staging",["--relay-tenant-staging"]],
   ["dependency-inventories",["--dependency-inventories"]],
   ["installed-application-network",["--installed-application-network"]],
   ["installed-distribution-workflows",["--installed-distribution-workflows"]],
-  ["input-writing-workflows",["--input-writing-workflows"]],["sdk-types",["--sdk-types"]]]){
+  ["input-writing-workflows",["--input-writing-workflows"]],["installed-generation-performance",["--installed-generation-performance"]],
+  ["installed-input-performance",["--installed-input-performance"]],["sdk-types",["--sdk-types"]],
+  ["typescript-workspace",["--typescript-workspace"]]]){
   const result=run(profile,"2080");
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(result.stdout.trimEnd().split("\n"),

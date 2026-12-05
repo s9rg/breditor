@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFile
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { minifySync } from "rolldown/utils";
+import { minifySync, parseSync } from "rolldown/utils";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const browser = join(root, "packages", "breditor-browser");
@@ -53,10 +53,18 @@ function minifyJavaScript(directory) {
       minifyJavaScript(path);
     } else if (entry.isFile() && extname(entry.name) === ".js") {
       if (directory === output && diagnosticModules.has(entry.name)) continue;
-      const { code, errors } = minifySync(path, readFileSync(path, "utf8"), {
+      const source = readFileSync(path, "utf8");
+      const parsed = parseSync(path, source);
+      if (parsed.errors.length) throw Error(parsed.errors.map(error => error.message).join("\n"));
+      // Preserve the names of exported bindings and classes while shortening
+      // internal function names. The differential probe modules stay as emitted.
+      const reserved = parsed.module.staticExports.flatMap(({ entries }) =>
+        entries.flatMap(({ localName }) => localName.name === null ? [] : [localName.name]));
+      const keepNames = { function: false, class: true };
+      const { code, errors } = minifySync(path, source, {
         module: true,
-        compress: { keepNames: { function: true, class: true } },
-        mangle: { keepNames: true },
+        compress: { keepNames },
+        mangle: { keepNames, reserved },
       });
       if (errors.length) throw Error(errors.map(error => error.message).join("\n"));
       writeFileSync(path, code);

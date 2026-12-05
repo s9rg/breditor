@@ -9,14 +9,24 @@ test("logical and physical build roots use stable labels without shell quoting",
  const result=candidateRuntimePaths("/logical/project with spaces","/logical/project with spaces/target/cache",{CARGO_HOME:"/logical/cargo home"},path=>path.replace("/logical/","/physical/"));
  assert.ok(Object.isFrozen(result)&&Object.isFrozen(result.environment)&&Object.isFrozen(result.forbiddenPrefixes));
  assert.deepEqual(result.environment.CARGO_ENCODED_RUSTFLAGS.split("\u001f"),[
-  "--remap-path-prefix=/logical/project with spaces/target/cache=target","--remap-path-prefix=/physical/project with spaces/target/cache=target",
   "--remap-path-prefix=/logical/cargo home=cargo","--remap-path-prefix=/physical/cargo home=cargo",
   "--remap-path-prefix=/logical/project with spaces=breditor","--remap-path-prefix=/physical/project with spaces=breditor",
+  "--remap-path-prefix=/logical/project with spaces/target/cache=target","--remap-path-prefix=/physical/project with spaces/target/cache=target",
  ]);assert.equal(result.forbiddenPrefixes.length,6);
 });
 test("relative Cargo homes resolve at the repository and duplicate physical paths collapse",()=>{
  const p=candidateRuntimePaths("/build/project","/build/project/target",{CARGO_HOME:"cache"},path=>path);assert.equal(p.forbiddenPrefixes.length,3);assert.ok(p.forbiddenPrefixes.includes("/build/project/cache"));
  const relative=candidateRuntimePaths("/build/project","target/cache",{CARGO_HOME:""},path=>path);assert.ok(relative.forbiddenPrefixes.includes("/build/project/target/cache"));assert.ok(relative.forbiddenPrefixes.includes(resolve(homedir(),".cargo")),"Empty CARGO_HOME retains the original default builder's home policy");
+});
+test("nested Cargo roots take precedence over their enclosing remaps",()=>{
+ const identity=path=>path;
+ for(const [target,cargo,ordered] of [
+  ["target","target/cargo",["/repo=breditor","/repo/target=target","/repo/target/cargo=cargo"]],
+  ["cargo/target","cargo",["/repo=breditor","/repo/cargo=cargo","/repo/cargo/target=target"]],
+ ]){
+  const {environment}=candidateRuntimePaths("/repo",target,{CARGO_HOME:cargo},identity);
+  assert.deepEqual(environment.CARGO_ENCODED_RUSTFLAGS.split("\u001f"),ordered.map(rule=>`--remap-path-prefix=${rule}`));
+ }
 });
 test("physical target resolution follows symlinked ancestors without creating directories",()=>{
  const base=mkdtempSync(join(tmpdir(),"breditor-remap-contract-"));try{const physical=join(base,"physical project"),logical=join(base,"logical project");mkdirSync(physical);symlinkSync(physical,logical,"dir");const target=join(logical,"not-created/deeper"),wanted=join(realpathSync(physical),"not-created/deeper");assert.equal(physicalBuildPath(target),wanted);assert.equal(existsSync(target),false);const p=candidateRuntimePaths(logical,target,{CARGO_HOME:join(logical,"cargo")});assert.ok(p.forbiddenPrefixes.includes(wanted));assert.equal(existsSync(target),false);}finally{rmSync(base,{recursive:true,force:true});}

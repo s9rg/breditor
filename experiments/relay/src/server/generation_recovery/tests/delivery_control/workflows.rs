@@ -50,7 +50,11 @@ async fn forty_modes_keep_both_native_links_literal_current_selection_and_old_ro
         for atomic in [false, true] {
             for document in [false, true] {
                 for review in [false, true] {
-                    Box::pin(workflow(profile, atomic, document, review)).await?;
+                    Box::pin(workflow(profile, atomic, document, review)).await.map_err(
+                        |error| format!(
+                            "native delivery profile {profile:?}, atomic {atomic}, document {document}, review {review}: {error:?}"
+                        ),
+                    )?;
                     count += 1;
                 }
             }

@@ -66,6 +66,12 @@ pub(super) fn admission<T>(value: Result<T, Error>) -> Result<T, Error> {
 pub(super) fn ready(
     pairs: impl IntoIterator<Item = RichAssetReference>,
 ) -> Result<PacketAssetOutcome, Error> {
+    Ok(PacketAssetOutcome::Ready { references: collect(pairs)? })
+}
+
+pub(super) fn collect(
+    pairs: impl IntoIterator<Item = RichAssetReference>,
+) -> Result<Vec<VersionAssetReference>, Error> {
     let mut references = BTreeSet::new();
     for pair in pairs {
         references.insert(VersionAssetReference {
@@ -76,7 +82,7 @@ pub(super) fn ready(
             return Err(Error::Limit("packet asset reference count"));
         }
     }
-    Ok(PacketAssetOutcome::Ready { references: references.into_iter().collect() })
+    Ok(references.into_iter().collect())
 }
 struct Counter {
     bytes: usize,

@@ -36,7 +36,13 @@ export class RichDocumentSessionStore {
  #checkFamily(checkpointJson:string):void{
   const value:unknown=JSON.parse(checkpointJson);if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Expected a local document checkpoint object");
   const header=value as {format?:unknown;formatVersion?:unknown;baseDocument?:{schemaFingerprint?:unknown};checkpoint?:{format?:unknown;formatVersion?:unknown;baseDocument?:{schemaFingerprint?:unknown}}};
-  if(header.format!==(this.#history==="typing-v1"?"breditor/rich-document-typing-session":"breditor/rich-document-session")||header.formatVersion!==1||this.#history==="typing-v1"&&(!header.checkpoint||header.checkpoint.format!=="breditor/rich-document-session"||header.checkpoint.formatVersion!==1))throw Error("Local document checkpoint does not match its declared selection/history family");
+  const typing=this.#history==="typing-v1";
+  const format=typing?"breditor/rich-document-typing-session":"breditor/rich-document-session";
+  const version=header.formatVersion;
+  if(header.format!==format||(version!==1&&version!==2)||
+   typing&&(header.checkpoint?.format!=="breditor/rich-document-session"||header.checkpoint.formatVersion!==version)){
+   throw Error("Local document checkpoint does not match its declared selection/history family");
+  }
   // A V4 checkpoint must name the bound fingerprint in its embedded base document; native
   // restore still proves the complete schema and exact history replay.
   if(this.#fingerprint!==null){const base=this.#history==="typing-v1"?header.checkpoint?.baseDocument:header.baseDocument;if(!base||typeof base!=="object"||base.schemaFingerprint!==this.#fingerprint)throw Error("Local document checkpoint does not match the bound rich language 4 schema fingerprint");}

@@ -1,6 +1,7 @@
 /** Metadata planning uses explicit native stubs here; real native owners run in the SDK probe. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import {registerManagedCore} from "../packages/breditor-collaboration/dist/managed_custody.js";
 import {reconcileRetainedVersionRecord as merge} from "../packages/breditor-collaboration/dist/versions/reconcile_retained.js";
 import {VersionCatalogSync} from "../packages/breditor-collaboration/dist/versions/sync.js";
 const identity={endpoint:"ws://127.0.0.1:1/ws",principal:"alice",room:"room",binding:"a".repeat(64),documentWriter:"101",writerTransport:"atomic-v2"};
@@ -18,6 +19,37 @@ test("different immutable bytes under one native ID refuse instead of deduplicat
 test("foreign cache identities and duplicate packets refuse before output",()=>{assert.throws(()=>merge(core,record(),{...record([row(1)]),identity:{...identity,binding:"b".repeat(64)}}),e=>e.code==="version_cache_identity");assert.throws(()=>merge(core,record(),record([row(1),row(1)])),e=>e.code==="version_cache_duplicate");});
 test("union exceeding the original 32-packet limit refuses without eviction or a cap increase",()=>{const a=freeze(record(Array.from({length:16},(_,n)=>row(n+1)))),b=freeze(record(Array.from({length:17},(_,n)=>row(n+17))));assert.throws(()=>merge(core,a,b),e=>e.code==="version_cache_budget");assert.equal(a.packets.length,16);assert.equal(b.packets.length,17);});
 test("native local-author and source admission are mandatory before a merge",()=>{const missing={...core,verifyVersionSource:()=>({kind:"missing"})};assert.throws(()=>merge(missing,record(),record([row(1)])),e=>e.code==="version_local_source_missing");const foreign={...core,readVersion:()=>({...info(1),author:"bob"})};assert.throws(()=>merge(foreign,record(),record([row(1)])),e=>e.code==="version_local_source_missing");});
-function sync(getToken=()=>{throw Error("UNEXPECTED_TOKEN");}){const empty=()=>()=>{},native={subscribe:empty,supportsWriterTransportV2:()=>true},store={options:{identity,storage:{core:native},getToken,autoConnect:false},queued:()=>[],subscribe:empty,flush:async()=>{},state:()=>({pending:false,failed:false,closed:false,queued:0,catalogEntries:0,cachedPackets:0})};return new VersionCatalogSync(store);}
+function sync(getToken=()=>{throw Error("UNEXPECTED_TOKEN");}){
+ const subscribe=()=>()=>{};
+ const native={subscribe,supportsWriterTransportV2:()=>true};
+ // The sync adapter checks managed custody before entering the token callback.
+ registerManagedCore(native,()=>{},()=>({documentRevision:"0",reviewRevision:"0"}));
+ const store={
+  options:{identity,storage:{core:native},getToken,autoConnect:false},
+  queued:()=>[],subscribe,flush:async()=>{},
+  state:()=>({pending:false,failed:false,closed:false,queued:0,catalogEntries:0,cachedPackets:0}),
+ };
+ return new VersionCatalogSync(store);
+}
 test("local recovery reserves all network entry points and releases idempotently",async()=>{const s=sync(),release=s.reserveLocalRecovery();try{assert.throws(()=>s.reserveLocalRecovery(),e=>e.code==="version_recovery_in_use");for(const work of[()=>s.connect(),()=>s.refresh(),()=>s.loadVersion("unknown"),()=>s.flushShared()])await assert.rejects(work,e=>e.code==="version_recovery_in_use");s.disconnect();assert.throws(()=>s.reserveLocalRecovery());}finally{release();release();const end=s.reserveLocalRecovery();end();s.dispose();}});
-test("disconnect does not make queued native/token work quiescent synchronously",async()=>{let started,resolveToken;const reached=new Promise(r=>{started=r;}),token=new Promise(r=>{resolveToken=r;}),s=sync(()=>{started();return token;});const connecting=s.connect(),refused=assert.rejects(connecting);await reached;s.disconnect();assert.throws(()=>s.reserveLocalRecovery(),e=>e.code==="version_recovery_in_use");const waiting=s.waitForDisconnected();resolveToken("e".repeat(64));await refused;await waiting;const release=s.reserveLocalRecovery();release();s.dispose();});
+test("disconnect does not make queued native/token work quiescent synchronously",async()=>{
+ let started,resolveToken;
+ const reached=new Promise(resolve=>{started=resolve;});
+ const token=new Promise(resolve=>{resolveToken=resolve;});
+ const s=sync(()=>{started();return token;});
+ const connecting=s.connect();
+ try{
+  await Promise.race([reached,connecting.then(()=>assert.fail("Connection settled before token acquisition"))]);
+  s.disconnect();
+  assert.throws(()=>s.reserveLocalRecovery(),{code:"version_recovery_in_use"});
+  const waiting=s.waitForDisconnected();
+  resolveToken("e".repeat(64));
+  await assert.rejects(connecting,{code:"disconnected"});
+  await waiting;
+  const release=s.reserveLocalRecovery();
+  release();
+ }finally{
+  resolveToken("e".repeat(64));
+  s.dispose();
+ }
+});

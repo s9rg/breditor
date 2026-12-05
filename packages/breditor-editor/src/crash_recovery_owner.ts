@@ -32,6 +32,12 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  focus():void{this.supervisor.call(owner=>owner.focus());}
  refreshAssets():void{this.supervisor.call(owner=>owner.refreshAssets());}
  setReadOnly(value:boolean,revision?:string):boolean{const changed=this.supervisor.call(owner=>owner.setReadOnly(value,revision));this.policy.readOnly=value;return changed;}
+ /** During recovery there is no writable owner to update. The replacement reapplies this value before thaw. */
+ applyPendingReadOnly(value:boolean):boolean {
+  const phase=this.supervisor.state().phase;
+  if(phase==="restarting"){this.policy.readOnly=value;return true;}
+  return phase==="failed";
+ }
  setRestrictedEditing(policy:RichRestrictedPolicy|null,revision?:string):boolean{
   const changed=this.supervisor.call(owner=>owner.setRestrictedEditing(policy,revision));
   this.policy.restricted=policy===null?undefined:{policy:{editable:[...policy.editable]}};return changed;
@@ -40,6 +46,10 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  closeTypingGroup(revision?:string):boolean{return this.supervisor.call(owner=>owner.closeTypingGroup(revision));}
  /** Idempotent. Cancels a pending restart; a crashed owner's native free failure is not rethrown. */
  dispose():void{this.supervisor.dispose();}
+}
+/** Apply a live React prop, including one received while input is already frozen. */
+export function applyReactReadOnly(editor:LocalEditor|LocalDocumentEditor,value:boolean):void {
+ if(!(editor instanceof RecoverableOwner&&editor.applyPendingReadOnly(value)))editor.setReadOnly(value);
 }
 export class RecoverableLocalOwner extends RecoverableOwner<LocalEditor> implements RecoverableLocalEditor {
  view():RichView{return this.supervisor.view(owner=>owner.view());}

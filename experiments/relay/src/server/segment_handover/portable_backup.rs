@@ -9,9 +9,9 @@ use super::{
     },
 };
 use crate::{
-    Error, RelaySegmentBaseFile, RelaySegmentBaseIdentity, RelaySegmentRoomBackupIdentity, Result,
-    log::generations::GenerationDirectory, room::SegmentCheckpointEncoding,
-    server::ServerBackupHandle,
+    Error, RelaySegmentBaseFile, RelaySegmentBaseIdentity, RelaySegmentRoomBackupFiles,
+    RelaySegmentRoomBackupIdentity, Result, log::generations::GenerationDirectory,
+    room::SegmentCheckpointEncoding, server::ServerBackupHandle,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -123,8 +123,22 @@ impl NamedPortableBackup {
         Ok(backup)
     }
 
+    pub(super) fn create_with_native_lineage(&self, path: &Path) -> Result<GenerationDirectory> {
+        let destination = self.directory.create_outside(path)?;
+        self.lineage.copy_exact(&destination)?;
+        Ok(destination)
+    }
+
+    pub(super) fn into_directory(self) -> GenerationDirectory {
+        self.directory
+    }
+
+    pub(super) fn backup(&self) -> &RelaySegmentRoomBackupFiles {
+        &self.copies.room.backup
+    }
+
     pub(in crate::server) fn identity(&self) -> &RelaySegmentRoomBackupIdentity {
-        self.copies.room.backup.identity()
+        self.backup().identity()
     }
 
     pub(in crate::server) fn check_files(&self) -> Result<()> {

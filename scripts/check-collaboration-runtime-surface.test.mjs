@@ -8,7 +8,7 @@ import {readOnlyHistoryLifecycleMethods} from "./check-collaboration-runtime-sur
 import {writerPrefixReadMethods} from "./check-collaboration-runtime-surface.mjs";
 import assert from "node:assert/strict";
 import {admitApplicationSurface,applicationExports,documentOwnerMethods,documentProfileMethods,documentClipboardMethods,documentNavigationMethods,documentToolsMethods,documentPresenceMethods,clipboardInterchangeMethods,reviewMethods,reviewTransportMethods,historicalReviewMethods,versionMethods,suggestionMethods,suggestionGeneralTextMethods,suggestionRevisionMethods,suggestionFormatRebaseMethods,suggestionTextRebaseMethods,reviewedHistoryMethods} from "./check-collaboration-runtime-surface.mjs";
-import {searchOwnerMethods,writingOwnerMethods,placeholderOwnerMethods,placeholderProfileMethods} from "./check-collaboration-runtime-surface.mjs";
+import {searchOwnerMethods,writingOwnerMethods,placeholderOwnerMethods,placeholderProfileMethods,selectionFormattingOwnerMethods} from "./check-collaboration-runtime-surface.mjs";
 const emptyWasm=Uint8Array.from([0,97,115,109,1,0,0,0]);
 test("clipboard interchange requires the complete separate pure capability",()=>{
  for(const name of clipboardInterchangeMethods){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native clipboard interchange capability/);}
@@ -60,7 +60,7 @@ function fixture(){
  for(const name of ["general_copy_version","copy_general_clipboard"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_flow_paste_version","paste_general_flow_clipboard"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_paragraph_version","insert_general_paragraph"])module.SharedEditorOwner.prototype[name]=()=>{};
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"])module.SharedEditorOwner.prototype[name]=()=>{};
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["clipboard_text_policy_version","project_clipboard_text"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["observe","dispatch","set_selection","set_pending_formats","insert_plain_text","insert_hard_break","replace_plain_text","undo_observed","redo_observed","checkpoint","receive_frame","update_frame","inline_format_state_json","caret_formats_json","patch_inline_format_properties","read_only_version","set_read_only","writer_groups","writer_clock","presence_frame","resolve_presence"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["from_configuration_json","from_standard_configuration_json_v1","from_configuration_json_v2","from_standard_configuration_json_v2","from_configuration_json_v3","from_standard_configuration_json_v3","from_configuration_json_v4","from_standard_configuration_json_v4"])module.SharedRichProfile[name]=()=>{};
@@ -71,7 +71,7 @@ function fixture(){
  for(const name of ["code_exit_version","exit_code_block"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"])module.SharedEditorOwner.prototype[name]=()=>{};
- for(const name of ["selection_formatting_version","selection_coverage_json","selection_format_state_json","change_selection_formats"])module.SharedEditorOwner.prototype[name]=()=>{};
+ for(const name of selectionFormattingOwnerMethods)module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["block_layout_version","block_layout_state_json","change_selection_layout"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_range_version","enable_general_ranges","replace_general_range_text","replace_general_range_plain_text","replace_general_range_typing_text","general_checkpoint","general_typing_checkpoint","general_inline_paste_version","paste_general_inline_clipboard"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["general_range_version","restore_general","restore_general_typing"])module.SharedRichProfile.prototype[name]=()=>{};
@@ -156,7 +156,7 @@ test("document scope requires complete guarded authoring, separate observations 
  for(const name of documentProfileMethods){const f=fixture();delete f.module.SharedRichProfile.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing document-selection recovery capability/);}
 });
 test("writer transport V2 needs its exact paired native reads",()=>{
- for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native writer transport V2/);}
+ for(const name of ["writer_transport_v2_version","writer_groups_v2","writer_clock_v2","authored_group_asset_ids"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native writer transport V2/);}
 });
 test("arbitrary-author prefix reads require the complete separate pure native capability",()=>{
  for(const name of writerPrefixReadMethods){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native arbitrary-author prefix capability/);}
@@ -185,7 +185,7 @@ test("atom edits require all guarded native methods and their separate capabilit
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing guarded atom-edit capability/);}
 });
 test("selection formatting requires its separate read and guarded mutation capability",()=>{
- for(const name of ["selection_formatting_version","selection_coverage_json","selection_format_state_json","change_selection_formats"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native selection-formatting capability/);}
+ for(const name of selectionFormattingOwnerMethods){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing native selection-formatting capability/);}
 });
 test("missing real application capabilities and invalid Wasm bytes reject",()=>{
  const f=fixture();delete f.module.SharedEditorOwner.prototype.dispatch;assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing application owner capability/);

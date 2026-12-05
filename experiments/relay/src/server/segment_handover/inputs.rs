@@ -156,6 +156,10 @@ impl VerifiedRelaySegmentHandoverInputs {
         Ok(())
     }
 
+    pub(super) fn hold_provider(&self) -> Result<Arc<dyn ServerRecoveryAssetProvider>> {
+        self.provider.upgrade().ok_or(Error::Contract("relay segment handover provider released"))
+    }
+
     pub(in crate::server) fn recheck<'a>(
         &'a self,
         principal: &str,
@@ -165,10 +169,7 @@ impl VerifiedRelaySegmentHandoverInputs {
             return Err(Error::Permission);
         }
         self.check_target(target)?;
-        let provider = self
-            .provider
-            .upgrade()
-            .ok_or(Error::Contract("relay segment handover provider released"))?;
+        let provider = self.hold_provider()?;
         let references = self.report.required_assets()?.ok_or(Error::NeedsRecovery)?;
         let current = resolve_server_assets(target.components().1, &references, provider.as_ref())?;
         self.report.check_participant_bindings(&current.resolutions)?;

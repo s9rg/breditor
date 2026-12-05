@@ -684,3 +684,15 @@ programmatic rule capability. The programmatic-only reader exposes that
 capability. Neither advertises browser routing. The default combined proof
 continues to require both original shared runtime closures and its browser
 routing cases.
+
+### Archived shared journal in the installed editor
+
+The current installed SDK opens the original model-13/journal-14 checkpoint
+from the first shared layout SDK. Chromium, Firefox and WebKit exercise
+trusted keyboard input with the explicit `markdown-v1` option and match the
+saved checkpoint before editing. A peer's literal marker and the historical
+peer layout survive the rule conversion and selective Undo. After reloading
+both writers from IndexedDB with the option omitted, Redo restores the
+conversion. Opening the untouched archived cut in a fresh database restores
+the old history and leaves the same keyboard input literal.
+[Installed browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).

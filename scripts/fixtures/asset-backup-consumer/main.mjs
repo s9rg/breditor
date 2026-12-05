@@ -4,7 +4,12 @@ import {RichAssetStore as DirectStore} from "@breditor/experimental-rich-content
 import {restoreHistoricalArchive} from "./historical/restore.mjs";
 const host=document.querySelector("#editor"),errors=[],check=(condition,message)=>{if(!condition)throw Error(message);},same=(a,b,message)=>check(JSON.stringify(a)===JSON.stringify(b),message);let editor,store,expected;
 const sha=async blob=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer()))].map(x=>x.toString(16).padStart(2,"0")).join("");
-async function imageFile(mime,color){const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;const paint=canvas.getContext("2d");paint.fillStyle=color;paint.fillRect(0,0,3,2);const blob=await new Promise(done=>canvas.toBlob(done,mime));check(blob?.type===mime,"Browser must encode the requested PNG/JPEG/WebP fixture");return new File([blob],`owned.${mime.split("/")[1]}`,{type:mime});}
+async function imageFile(mime,color){const canvas=document.createElement("canvas");canvas.width=3;canvas.height=2;const paint=canvas.getContext("2d");paint.fillStyle=color;paint.fillRect(0,0,3,2);const blob=await new Promise(done=>canvas.toBlob(done,mime));check(blob?.type===mime,"Browser must encode the requested PNG/JPEG fixture");return new File([blob],`owned.${mime.split("/")[1]}`,{type:mime});}
+function webpFixtureFile(){
+ // A lossless 3×2 raster. WebP canvas encoding is independent of WebP decoding.
+ const bytes=Uint8Array.from(atob("UklGRh4AAABXRUJQVlA4TBEAAAAvAkAAAAfQz5K0pv+BiOh/AAA="),character=>character.charCodeAt(0));
+ return new File([bytes],"owned.webp",{type:"image/webp"});
+}
 async function refuses(operation,code){let failure;try{const owner=await operation();owner?.close();}catch(error){failure=error;}check(failure?.code===code,`Expected ${code}; received ${failure?.code??"acceptance"}`);}
 async function exactAssetSnapshot(archive,expectedSha256,checkpoint,prefix){
  const database=prefix+"-snapshot-metadata",sentinel={kind:"foreign",values:[2,7,4]};
@@ -108,10 +113,24 @@ async function assetRestoreBootstrapBoundary(archive,expectedSha256,prefix){
   await refuses(()=>RichAssetStore.restoreBackup(database,archive,{uploadState:"preserve",signal:controller.signal}),"asset_backup_aborted");
  }finally{IDBFactory.prototype.open=open;}
  check(upgrades===1&&controller.signal.aborted,"The first native schema upgrade must trigger cancellation");
- check(!(await indexedDB.databases()).some(entry=>entry.name===database),"Cancelling before schema bootstrap must preserve the absent destination");
- const owner=await RichAssetStore.restoreBackup(database,archive,{uploadState:"preserve"});
+ const listed=(await indexedDB.databases()).find(entry=>entry.name===database);
+ // Older WebKit exposes the aborted version-zero catalog entry. A retry must still start with no schema.
+ check(listed===undefined||listed.version===0,"Cancelling before schema bootstrap must leave no committed destination");
+ const retryUpgrades=[];
+ let owner;
+ try{
+  IDBFactory.prototype.open=function(name,...args){
+   const request=open.call(this,name,...args);
+   if(name===database)request.addEventListener("upgradeneeded",event=>{
+    retryUpgrades.push({version:event.oldVersion,stores:[...request.result.objectStoreNames]});
+   },{once:true});
+   return request;
+  };
+  owner=await RichAssetStore.restoreBackup(database,archive,{uploadState:"preserve"});
+ }finally{IDBFactory.prototype.open=open;}
  try{check(await sha(await owner.exportBackup())===expectedSha256,"Retry must commit exact raster bytes and queue");}
  finally{owner.close();}
+ same(retryUpgrades,[{version:0,stores:[]}],"Retry must create the original schema from an empty version zero");
  const reopened=await RichAssetStore.openRetained(database);
  try{check(await sha(await reopened.exportBackup())===expectedSha256,"Cold read must preserve the exact imported archive");}
  finally{reopened.close();}
@@ -256,7 +275,7 @@ async function run(){
  check(RichAssetStore===DirectStore,"Public entry points must share the same asset class");const prefix=`asset-backup-browser-${crypto.randomUUID()}`,source=await RichAssetStore.open(`${prefix}-source`);let target,extra,winner;try{
   const providerCloseFence=await closeBeforeUploadProvider(await imageFile("image/png","#245912"),prefix+"-provider-close");
   await duplicateRasterAdmission(await imageFile("image/png","#412656"),prefix+"-duplicate-admission");
-  editor=await openLocalEditor(options(null,source));const png=await imageFile("image/png","#346799"),jpeg=await imageFile("image/jpeg","#a64080"),webp=await imageFile("image/webp","#249f35"),fourth=await imageFile("image/png","#7930ba"),images=await editor.insertImageFiles(source,[png,jpeg],{parent:{kind:"document"},before:null}),webpInfo=await source.ingest(webp);await source.ingest(fourth);const opaqueReceipt="host-receipt:"+String.fromCharCode(0xd800,0,0xdc00)+":🙂";let uploadCalls=0;await source.flush(async info=>{uploadCalls++;if(info.asset===images[0].asset)return opaqueReceipt;throw Error("fixture offline upload");});await source.cancel(images[1].asset);await source.retry(webpInfo.asset);
+  editor=await openLocalEditor(options(null,source));const png=await imageFile("image/png","#346799"),jpeg=await imageFile("image/jpeg","#a64080"),webp=webpFixtureFile(),fourth=await imageFile("image/png","#7930ba"),images=await editor.insertImageFiles(source,[png,jpeg],{parent:{kind:"document"},before:null}),webpInfo=await source.ingest(webp);await source.ingest(fourth);const opaqueReceipt="host-receipt:"+String.fromCharCode(0xd800,0,0xdc00)+":🙂";let uploadCalls=0;await source.flush(async info=>{uploadCalls++;if(info.asset===images[0].asset)return opaqueReceipt;throw Error("fixture offline upload");});await source.cancel(images[1].asset);await source.retry(webpInfo.asset);
   const metadata=await listMetadata(source,`${prefix}-source`);same(metadata.map(r=>r.status).sort(),["cancelled","failed","pending","uploaded"],"Retain all four queue states");editor.execute({kind:"undo"});const checkpoint=editor.checkpointJson();check(!editor.view().documentJson.includes(images[0].asset),"Undo removes references, not retained bytes");
   check(editor.supportsRetainedAssetReferences(),"Managed installed owner must expose native retained-image reads");const inventory=editor.retainedAssetReferences();editor.checkRetainedAssetReferences(inventory);same(inventory.references.map(r=>r.asset).sort(),images.map(r=>r.asset).sort(),"Inventory includes invisible Redo images, not unrelated store files");check([inventory,inventory.schema,inventory.references,...inventory.references].every(Object.isFrozen),"Inventory is immutable");refusesInventory(()=>editor.checkRetainedAssetReferences(structuredClone(inventory)));check(editor.checkpointJson()===checkpoint,"Native inventory must not publish a history action");
   const archive=await source.exportBackup(),archiveSha256=await sha(archive);editor.checkRetainedAssetReferences(inventory);check(archive.type===ASSET_BACKUP_MIME,"Binary asset MIME");check(editor.checkpointJson()===checkpoint,"Asset capture must not publish a document action");same(await source.list(),metadata,"Capture preserves queue metadata");check(uploadCalls===4,"Capture must not upload");

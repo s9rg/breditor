@@ -34,6 +34,61 @@ export interface RichToolbarLayoutView {
 /** Scoped to laid-out coordinator toolbars. */
 export const richToolbarLayoutStyles=`:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-layout]{display:block}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-measure]{display:block;height:0;overflow:hidden}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-row{display:flex;flex-wrap:wrap;align-items:end;gap:6px;min-width:0}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-row+.breditor-toolbar-row{margin-top:6px}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-layout=group-when-full]>.breditor-toolbar-row{flex-wrap:nowrap}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-layout=group-when-full]>.breditor-toolbar-row>*{flex:none}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-separator{align-self:stretch;width:1px;min-height:1.5em;background:#a5b9af;margin:0 2px}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup>.breditor-toolbar-separator{width:auto;min-height:0;height:1px;margin:2px 0}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup>.breditor-toolbar-separator:first-child{display:none}:is([data-breditor-rich],[data-breditor-shared]) :is(.breditor-toolbar-group,.breditor-toolbar-overflow){position:relative}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-overflow[hidden]{display:none}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup{position:absolute;top:100%;inset-inline-start:0;z-index:20;display:flex;flex-direction:column;align-items:stretch;gap:4px;margin-top:4px;padding:6px;min-width:max-content;background:#fff;color:#173d37;border:1px solid #a5b9af;border-radius:6px;box-shadow:0 4px 14px rgba(23,61,55,.18)}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-overflow>.breditor-toolbar-popup{inset-inline-start:auto;inset-inline-end:0}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup .breditor-toolbar-popup{position:static;margin:4px 0 0;box-shadow:none}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup[hidden]{display:none}:is([data-breditor-rich],[data-breditor-shared]) .breditor-toolbar-popup .breditor-inline-control>button{flex:1;text-align:start}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-group-state=active]{background:#cde9dd}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-group-state=mixed]{border-style:dashed}:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-group-button]::after,:is([data-breditor-rich],[data-breditor-shared]) [data-breditor-toolbar-more]::after{content:" \\25BE"}`;
 
+function controlStop(element:HTMLElement):HTMLElement|undefined{
+ if(element.tagName==="DETAILS")return element.querySelector<HTMLElement>(":scope>summary")??undefined;
+ const field=element.querySelector<HTMLElement>(":scope>label>input,:scope>label>select");if(field)return field;
+ const button=element.querySelector<HTMLButtonElement>(":scope>button");return button&&!button.hidden?button:undefined;
+}
+function toolbarStopEnabled(stop:HTMLElement):boolean{
+ return !(stop as HTMLButtonElement).disabled&&stop.getAttribute("aria-disabled")!=="true";
+}
+
+/** @internal Rove across direct widgets without changing a toolbar's default arrangement. */
+export function wireFlatRichToolbar(toolbar:HTMLElement,signal:AbortSignal):{update():void;stop():HTMLElement|undefined}{
+ const entries=[...toolbar.children].flatMap(element=>{
+  const widget=element as HTMLElement,stop=controlStop(widget);
+  if(!stop)return [];
+  // Enter already applies an inline field. Its separate Apply button remains pointer-accessible.
+  if(stop.tagName==="INPUT"||stop.tagName==="SELECT"){
+   const apply=widget.querySelector<HTMLButtonElement>(":scope>button");if(apply)apply.tabIndex=-1;
+  }
+  return [{widget,stop}];
+ });
+ const enabledStops=()=>entries.filter(({widget,stop})=>!widget.hidden&&!stop.hidden&&toolbarStopEnabled(stop)).map(({stop})=>stop);
+ let current:HTMLElement|undefined;
+ const stop=(enabled=enabledStops())=>current&&enabled.includes(current)?current:enabled[0];
+ const update=()=>{
+  const selected=stop();
+  for(const entry of entries){const tabIndex=entry.stop===selected?0:-1;if(entry.stop.tabIndex!==tabIndex)entry.stop.tabIndex=tabIndex;}
+ };
+ toolbar.addEventListener("focusin",event=>{
+  const target=event.target as Node;
+  const entry=entries.find(({widget})=>widget.contains(target));
+  if(entry&&toolbarStopEnabled(entry.stop)){current=entry.stop;update();}
+ },{signal});
+ toolbar.addEventListener("keydown",event=>{
+  if(event.defaultPrevented||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+  const enabled=enabledStops(),target=event.target as HTMLElement,index=enabled.indexOf(target);
+  if(index<0)return;
+  const rtl=richChromeIsRtl(toolbar),forward=rtl?"ArrowLeft":"ArrowRight",backward=rtl?"ArrowRight":"ArrowLeft";
+  let next:HTMLElement|undefined;
+  if(target.tagName==="SELECT")return;
+  if(target.tagName==="INPUT"&&(target as HTMLInputElement).type==="text"){
+   // Preserve horizontal arrows for the field's caret. Up and Down continue through the toolbar.
+   if(event.key==="ArrowDown")next=enabled[(index+1)%enabled.length];
+   if(event.key==="ArrowUp")next=enabled[(index-1+enabled.length)%enabled.length];
+  }else{
+   // Native number inputs retain their Up/Down value controls.
+   if(event.key===forward)next=enabled[(index+1)%enabled.length];
+   if(event.key===backward)next=enabled[(index-1+enabled.length)%enabled.length];
+   if(target.tagName!=="INPUT"&&event.key==="Home")next=enabled[0];
+   if(target.tagName!=="INPUT"&&event.key==="End")next=enabled[enabled.length-1];
+  }
+  if(next){event.preventDefault();next.focus({preventScroll:true});}
+ },{signal});
+ return {update,stop};
+}
+
 interface Popup {readonly key:string;readonly wrapper:HTMLElement;readonly button:HTMLButtonElement;readonly popup:HTMLElement;readonly members:readonly RichControlView<unknown>[]}
 let instances=0;
 
@@ -79,12 +134,9 @@ export function arrangeRichToolbar<C>(o:{
  const stopOf=(element:Element):HTMLElement|undefined=>{
   if(!(element instanceof HTMLElement)||element.hidden)return undefined;
   const popup=popupOf(element);if(popup)return popup.button;
-  if(!keys.has(element))return undefined;
-  if(element.tagName==="DETAILS")return element.querySelector<HTMLElement>(":scope>summary")??undefined;
-  const field=element.querySelector<HTMLElement>(":scope>label>input,:scope>label>select");if(field)return field;
-  const button=element.querySelector<HTMLButtonElement>(":scope>button");return button&&!button.hidden?button:undefined;
+  return keys.has(element)?controlStop(element):undefined;
  };
- const enabled=(stop:HTMLElement)=>!(stop as HTMLButtonElement).disabled&&stop.getAttribute("aria-disabled")!=="true";
+ const enabled=toolbarStopEnabled;
  const stopsIn=(parent:Element)=>[...parent.children].map(stopOf).filter((stop):stop is HTMLElement=>stop!==undefined);
  const topStops=()=>rows.flatMap(stopsIn);
  let current:HTMLElement|undefined;

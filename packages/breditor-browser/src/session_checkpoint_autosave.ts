@@ -16,7 +16,7 @@ export const MAX_SESSION_CHECKPOINT_AUTOSAVE_STATUS_OBSERVERS = 64;
 /** Maximum checkpoint size accepted at this orchestration boundary. */
 export const MAX_SESSION_CHECKPOINT_AUTOSAVE_UTF8_BYTES = 16 * 1024 * 1024;
 
-/** Minimal synchronous shape produced by the validated Wasm checkpoint reader. */
+/** Minimal shape produced by the validated Wasm checkpoint reader. */
 export type SessionCheckpointAutosaveCaptureResult =
   | Readonly<{
       ok: true;
@@ -30,6 +30,8 @@ export type SessionCheckpointAutosaveCaptureResult =
 /** Structural capture port; the concrete Wasm reader may carry extra fields. */
 export interface SessionCheckpointAutosaveCapturePort {
   read(): SessionCheckpointAutosaveCaptureResult | undefined;
+  /** Capture the current snapshot before returning a promise to encode it. */
+  readAsync?(): PromiseLike<SessionCheckpointAutosaveCaptureResult | undefined>;
 }
 
 /** Minimal CAS outcome; the concrete IndexedDB store may carry extra fields. */
@@ -181,6 +183,7 @@ const DEFAULT_SCHEDULER: SessionCheckpointAutosaveScheduler = Object.freeze({
  */
 export class BreditorSessionCheckpointAutosave<TToken> {
   readonly #capture: () => unknown;
+  readonly #captureAsync: (() => unknown) | undefined;
   readonly #save: (token: TToken, checkpointJson: string) => unknown;
   readonly #now: () => unknown;
   readonly #schedule: (callback: () => void, delayMs: number) => unknown;
@@ -223,6 +226,10 @@ export class BreditorSessionCheckpointAutosave<TToken> {
     options: SessionCheckpointAutosaveOptions = {},
   ) {
     const capture = readCallable(capturePort, "read");
+    const captureAsync = capturePort.readAsync;
+    if (captureAsync !== undefined && typeof captureAsync !== "function") {
+      throw new TypeError("session checkpoint autosave readAsync port must be callable");
+    }
     const save = readCallable(savePort, "save");
     const scheduler = options.scheduler ?? DEFAULT_SCHEDULER;
     const now = readCallable(scheduler, "now");
@@ -239,6 +246,9 @@ export class BreditorSessionCheckpointAutosave<TToken> {
     }
 
     this.#capture = () => Reflect.apply(capture, capturePort, []) as unknown;
+    this.#captureAsync = captureAsync === undefined
+      ? undefined
+      : () => Reflect.apply(captureAsync, capturePort, []) as unknown;
     this.#save = (token, checkpointJson) =>
       Reflect.apply(save, savePort, [token, checkpointJson]) as unknown;
     this.#now = () => Reflect.apply(now, scheduler, []) as unknown;
@@ -423,7 +433,7 @@ export class BreditorSessionCheckpointAutosave<TToken> {
 
     let rawCapture: unknown;
     try {
-      rawCapture = this.#capture();
+      rawCapture = (this.#captureAsync ?? this.#capture)();
     } catch {
       this.#failAttempt(attempt, CAPTURE_FAILED);
       return;
@@ -432,6 +442,25 @@ export class BreditorSessionCheckpointAutosave<TToken> {
       containAsyncRejection(rawCapture);
       return;
     }
+    if (this.#captureAsync !== undefined) {
+      const contained = new Promise<unknown>(resolve => resolve(rawCapture));
+      void contained.then(
+        value => {
+          try {
+            this.#settleCapture(attempt, value);
+          } catch {
+            this.#failAttempt(attempt, CAPTURE_INVALID);
+          }
+        },
+        () => this.#failAttempt(attempt, CAPTURE_FAILED),
+      );
+      return;
+    }
+    this.#settleCapture(attempt, rawCapture);
+  }
+
+  #settleCapture(attempt: ActiveAttempt, rawCapture: unknown): void {
+    if (!this.#attemptIsCurrent(attempt)) return;
     // The Wasm adapter deliberately reports `undefined` while composition or
     // another exclusive engine lease owns capture. That is expected backpressure,
     // not data loss: retain every flush target and try again after one quiet delay.

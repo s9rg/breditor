@@ -17,4 +17,9 @@ impl RichReplicaProbe {
     pub fn segmented_history_info_json(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.inner.segmented_history_info()).map_err(error)
     }
+    /// Measure canonical storage bytes and retained history usage without publishing an edit.
+    pub fn document_history_capacity_json(&self) -> Result<String, JsValue> {
+        let capacity = self.inner.document_history_capacity().map_err(error)?;
+        serde_json::to_string(&capacity).map_err(error)
+    }
 }

@@ -16,6 +16,11 @@ use breditor_core::{
 };
 use proptest::prelude::*;
 use serde_json::{Value, json};
+use std::{
+    future::{Future, ready},
+    pin::pin,
+    task::{Context, Poll, Waker},
+};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn point(offset: u64) -> Result<RichTextPoint> {
     Ok(RichTextPoint::new(BlockId::try_new("p")?, TextOffset::try_new(offset)?, Affinity::After))
@@ -113,6 +118,66 @@ fn contiguous_unicode_keys_are_one_atomic_undo_and_keep_original_step_revisions(
     b.redo(&b.snapshot())?;
     assert_eq!(codec.encode(&a)?, codec.encode(&b)?);
     assert_eq!(offset(&a)?, 6);
+    Ok(())
+}
+
+#[test]
+fn full_default_history_can_checkpoint_a_paragraph_at_the_text_leaf_limit() -> Result {
+    let (context, seed) = setup(100)?;
+    let document_codec = DocumentJsonCodecV2::new(context.schema().clone());
+    let mut input: Value =
+        serde_json::from_str(&document_codec.encode(seed.state().document().document())?)?;
+    let max_text_bytes = context.limits().max_text_bytes();
+    input["root"]["children"] = json!([{
+        "kind": "element",
+        "type": "breditor/paragraph",
+        "entityId": null,
+        "properties": {"breditor/block-id": "p"},
+        "children": [{"kind": "text", "text": "a".repeat(max_text_bytes - 100), "formats": []}]
+    }]);
+    let document = RichDocument::try_admit(
+        context.schema(),
+        document_codec.decode(&input.to_string())?,
+        context.limits(),
+    )?;
+    let mut owner = RichLocalSession::try_new(
+        context.clone(),
+        document,
+        Some(range(0, 0)?),
+        HistoryCapacity::try_new(100)?,
+    )?;
+    owner.enable_typing_history(&owner.snapshot())?;
+    for clock in 1..=100 {
+        type_text(&mut owner, "x", clock)?;
+        assert!(owner.close_typing_group(&owner.snapshot())?);
+    }
+    assert_eq!(text(&owner)?.len(), max_text_bytes);
+    assert_eq!(owner.undo_depth(), 100);
+    let edited = owner.state().document().document().clone();
+    owner.undo(&owner.snapshot())?;
+    let undone = owner.state().document().document().clone();
+
+    let codec = RichTypingSessionJsonCodec::new(context);
+    let checkpoint = codec.encode(&owner)?;
+    assert!(checkpoint.len() <= 16 * 1024 * 1024);
+    let mut record: Value = serde_json::from_str(&checkpoint)?;
+    assert_eq!(record["formatVersion"], 2);
+    assert_eq!(record["checkpoint"]["formatVersion"], 2);
+    let first = &mut record["checkpoint"]["entries"][0];
+    let digest = first["expectedSha256"].take();
+    first["expectedSha256"] = json!("0".repeat(64));
+    assert!(codec.decode(&record.to_string()).is_err());
+    record["checkpoint"]["entries"][0]["expectedSha256"] = digest;
+    record["formatVersion"] = json!(1);
+    assert!(codec.decode(&record.to_string()).is_err());
+    let mut restored = codec.decode(&checkpoint)?;
+    assert_eq!(codec.encode(&restored)?, checkpoint);
+    assert_eq!(restored.state().document().document(), &undone);
+    assert_eq!((restored.undo_depth(), restored.redo_depth()), (99, 1));
+    restored.redo(&restored.snapshot())?;
+    assert_eq!(restored.state().document().document(), &edited);
+    restored.undo(&restored.snapshot())?;
+    assert_eq!(restored.state().document().document(), &undone);
     Ok(())
 }
 
@@ -305,8 +370,16 @@ fn strict_group_envelope_rejects_malformed_partitions_and_tight_limits() -> Resu
     assert!(codec.decode(&duplicate).is_err());
     let tight =
         RichTypingSessionJsonCodec::new(context.clone()).with_max_json_bytes(saved.len() - 1);
-    assert!(tight.encode(&a).is_err());
     assert!(tight.decode(&saved).is_err());
+    let compact = tight.encode(&a)?;
+    let compact_record: Value = serde_json::from_str(&compact)?;
+    assert_eq!(compact_record["formatVersion"], 2);
+    let restored = tight.decode(&compact)?;
+    assert_eq!(tight.encode(&restored)?, compact);
+    let smaller =
+        RichTypingSessionJsonCodec::new(context.clone()).with_max_json_bytes(compact.len() - 1);
+    assert!(smaller.encode(&a).is_err());
+    assert!(smaller.decode(&compact).is_err());
     let tight = RichTypingSessionJsonCodec::new(context)
         .with_max_history_entries(HistoryCapacity::try_new(2)?);
     assert!(tight.encode(&a).is_err());
@@ -315,6 +388,35 @@ fn strict_group_envelope_rejects_malformed_partitions_and_tight_limits() -> Resu
     assert_eq!(codec.encode(&restored)?, saved);
     type_text(&mut restored, "next", 3)?;
     assert_eq!(restored.undo_depth(), 2);
+    Ok(())
+}
+
+#[test]
+fn compact_async_encoding_keeps_the_history_captured_at_invocation() -> Result {
+    let (context, mut owner) = setup(100)?;
+    owner.enable_typing_history(&owner.snapshot())?;
+    for index in 0..3 {
+        type_text(&mut owner, "x", index)?;
+    }
+    let explicit = RichTypingSessionJsonCodec::new(context.clone()).encode(&owner)?;
+    let codec = RichTypingSessionJsonCodec::new(context).with_max_json_bytes(explicit.len() - 1);
+    let expected = codec.encode(&owner)?;
+    assert_eq!(serde_json::from_str::<Value>(&expected)?["formatVersion"], 2);
+    let mut branches = 0;
+    let checkpoint = {
+        let encoding = codec.encode_with_branch_digests(&owner, |_| {
+            branches += 1;
+            ready(Ok(None))
+        });
+        type_text(&mut owner, "later", 3)?;
+        let mut context = Context::from_waker(Waker::noop());
+        let Poll::Ready(checkpoint) = pin!(encoding).poll(&mut context) else {
+            return Err("the native digest fallback unexpectedly suspended".into());
+        };
+        checkpoint?
+    };
+    assert_eq!(checkpoint, expected);
+    assert_eq!(branches, 3);
     Ok(())
 }
 

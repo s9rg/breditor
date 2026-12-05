@@ -242,13 +242,13 @@ impl Isolation {
         self.parent.clone().acquire_owned().await.map_err(|_| super::failure(&Error::NeedsRecovery))
     }
     /// Admit a creation body for `owner` in the worker. The operation permit is held until the
-    /// worker is reaped, even if the HTTP caller goes away, and handed back on admission.
+    /// worker is reaped, even if the HTTP caller goes away.
     pub(super) async fn create(
         self: &Arc<Self>,
         owner: &str,
         body: Bytes,
-        permit: OwnedSemaphorePermit,
-    ) -> std::result::Result<OwnedSemaphorePermit, Response> {
+        permit: Arc<OwnedSemaphorePermit>,
+    ) -> std::result::Result<(), Response> {
         let header = serde_json::to_vec(&CreateHeader { owner: owner.into() })
             .map_err(|error| super::failure(&error.into()))?;
         self.decode("create", header, body, permit).await
@@ -258,8 +258,8 @@ impl Isolation {
         self: &Arc<Self>,
         max_commands: usize,
         body: Bytes,
-        permit: OwnedSemaphorePermit,
-    ) -> std::result::Result<OwnedSemaphorePermit, Response> {
+        permit: Arc<OwnedSemaphorePermit>,
+    ) -> std::result::Result<(), Response> {
         let header = serde_json::to_vec(&InjectHeader { max_commands })
             .map_err(|error| super::failure(&error.into()))?;
         self.decode("inject", header, body, permit).await
@@ -269,18 +269,19 @@ impl Isolation {
         kind: &'static str,
         mut input: Vec<u8>,
         body: Bytes,
-        permit: OwnedSemaphorePermit,
-    ) -> std::result::Result<OwnedSemaphorePermit, Response> {
+        permit: Arc<OwnedSemaphorePermit>,
+    ) -> std::result::Result<(), Response> {
         let this = self.clone();
         // Detached: a disconnecting caller never cancels the supervised child before it is
         // reaped and counted.
         let task = tokio::spawn(async move {
+            let _operation = permit;
             input.push(b'\n');
             input.extend_from_slice(&body);
             drop(body);
             let Ok(child) = this.children.clone().acquire_owned().await else {
                 this.record(kind, &Outcome::Failed);
-                return (Outcome::Failed, permit);
+                return Outcome::Failed;
             };
             let outcome = match super::super::supervised_worker::exchange(
                 &this.executable,
@@ -304,12 +305,12 @@ impl Isolation {
             // The exchange has reaped the child (or it never started): free its slot.
             drop(child);
             this.record(kind, &outcome);
-            (outcome, permit)
+            outcome
         });
         match task.await {
-            Ok((Outcome::Admitted, permit)) => Ok(permit),
-            Ok((Outcome::Refused(refusal), _)) => Err(refusal.response()),
-            Ok((Outcome::TimedOut | Outcome::Failed, _)) | Err(_) => {
+            Ok(Outcome::Admitted) => Ok(()),
+            Ok(Outcome::Refused(refusal)) => Err(refusal.response()),
+            Ok(Outcome::TimedOut | Outcome::Failed) | Err(_) => {
                 Err(code(StatusCode::SERVICE_UNAVAILABLE, "decode_unavailable"))
             }
         }

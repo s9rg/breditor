@@ -3,7 +3,7 @@
 /experiments/relay/target/
 /crates/breditor-collaboration/target/
 *.profraw
-node_modules/
+node_modules
 /packages/*/dist/
 /examples/*/dist/
 /coverage/

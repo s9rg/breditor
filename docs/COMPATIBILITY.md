@@ -86,10 +86,21 @@ refusal. Full compatibility approval also requires a reviewed V1 API
 boundary and the pinned earlier input-rule readers listed in the candidate plan.
 The [pinned local checkpoint probe](RICH_INPUT_RULES.md#pinned-local-checkpoint-recovery)
 exercises the original local pre-feature and programmatic-only readers against
-current native checkpoints. Shared reader and browser routing evidence still
-requires the combined qualification.
+current native checkpoints. The installed browser matrix also opens the frozen
+first shared layout journal, applies an opt-in rule through trusted keyboard
+input, and keeps selective Undo/Redo through IndexedDB reopen and explicit
+rollback. The original shared reader pairs still require their pinned
+combined qualification.
+[Archived journal browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).
 
 ### Opt-in rich and shared recovery
+
+Local checkpoints use V1 whenever the exact history fits the
+checkpoint byte budget. When it would exceed that budget, the writer can use
+V2, which records bounded changes to the existing branches. The reader checks
+each branch hash and replays the same native history, including the saved
+cursor, selection, and typing groups. Use a V2-capable reader for a V2 checkpoint
+and keep any existing V1 backup when upgrading.
 
 The [historical shared structural V2 journal](../crates/breditor-collaboration/tests/fixtures/shared-v2-first-sdk/README.md)
 comes from a build of the first shared structural V2 SDK source. Native and
@@ -148,6 +159,19 @@ writing the selected new storage record. They do not approximate a migration by
 loading only the visible AST. A failed durable write retains the prior record;
 keep the same language/profile and history options when reopening.
 
+For the shared `explicit` to `typing-v1` upgrade, save the exact legacy
+checkpoint before changing the opening options. If the first grouped write
+aborts, reopen the original store with `history: "explicit"`. Once the grouped
+record commits, an explicit open refuses it with `session_history`. To rehearse
+rollback, close the grouped editor and restore the saved checkpoint into a
+fresh offline database with `history: "explicit"` and the original room,
+writer and profile. That recovery starts at the saved cut.
+
+The [installed browser regression](../experiments/editor-browser/shared-typing-history.spec.mjs)
+aborts the IndexedDB transaction after its write request succeeds. It checks
+the exact legacy record, a peer's retained edit, selective Redo, successful
+retry and recovery into a fresh database across all four rich languages.
+
 Comments/review transport, suggestion queues and revisions, shared version
 catalogs, and asset caches retain their own identities and storage contracts.
 Enabling one does not silently enable the others. Pending suggestions leave the
@@ -165,50 +189,94 @@ rooms/logs are not upgraded in place. See the
 [review contract](RICH_REVIEW.md), [shared history archives](SHARED_SESSION_BACKUPS.md)
 and [default-package backup contract](SESSION_BACKUPS.md).
 
-These are current opt-in source contracts, not a frozen V1 API or an unlimited
-history/asset-retention promise. The [candidate checks](V1_CANDIDATE_CHECKS.md)
-exercise current recovery and installed consumers. Historical fixtures, complete
-migration/support promises and immutable RC qualification remain release gates.
+The [V1 API change policy](API_CHANGE_POLICY.md) governs the frozen JavaScript
+source API. Each opt-in storage family has its own capacity and recovery limits.
+The [candidate checks](V1_CANDIDATE_CHECKS.md) exercise current recovery and
+installed consumers. Migration and support policy and qualification of the
+exact release candidate remain release gates.
 
 ### Current bounded lifetime
 
-The original shared-session family admits at most 1,000 replay-journal entries and a
-16 MiB journal. Local changes, new remote records, Undo/Redo and reviewed-history
-records share that entry budget. It is not a rolling window of 1,000 Undo actions,
-and natural typing groups do not remove the journal-entry ceiling. See the
-[shared session source](../crates/breditor-collaboration/src/rich_replica/session.rs).
+The writable lifetime of a collaborative document is the capacity of its
+selected native histories, client store, relay log and raster store. The first
+applicable bound can refuse a write. An edit can spend capacity in more than
+one store. Local edits, peer input, Undo/Redo and reviewed effects all consume
+native journal entries. Size depends on the encoded content and the selected
+formats, so these limits cannot be converted to a fixed number of editing hours
+or keystrokes. V1 rollover must preserve Undo/Redo and queued offline edits.
 
-The reference relay has separate bounds: 4,096 durable records, a 256 MiB log and
-a 20 MiB individual record. Its immutable asset store admits at most 1,024 assets
-and 256 MiB of encoded bytes, with 10 MiB per asset. These are current admission
-ceilings, not automatic rotation, archival or garbage collection. The
-[log](../experiments/relay/src/log.rs) and
-[asset bounds](../experiments/relay/src/assets/mod.rs) are authoritative; this list
-is not a complete or approved V1 operating envelope.
+- **Document history.** Original journals allow 1,000 entries and 16 MiB.
+  Segmented history keeps that per-file limit and retains up to 64 files,
+  64 MiB of encoded archive and 1,000 Undo items. Explicit continued document
+  history keeps the per-file limit and raises the retained limits to 256 files,
+  256 MiB and 16,000 Undo items. Root and active files count in both cases.
+  A new edit that would evict retained Undo refuses in segmented or continued
+  mode. The relay's private suggestion-effect author has its own document lane.
+  [Native document history](SEGMENTED_NATIVE_HISTORY.md),
+  [continued relay history](SERVER_NATIVE_HISTORY_GENERATIONS.md#continue-the-rooms-document-receiver-and-suggestion-writer).
+- **Comment history.** The original checkpoint and each generation allow
+  8,192 events and 16 MiB. Frames allow 128 events and 1 MiB. Segmented
+  history allows 65,536 retained events, 64 files and 64 MiB of archive.
+  Continued history allows 262,144 retained events, 256 files and 256 MiB
+  of archive. Root and active count toward those file limits. The host can
+  select the document and comment families independently.
+  [Native comment history](SEGMENTED_REVIEW_HISTORY.md),
+  [review limits](../crates/breditor-core/src/rich_content/review/generation/record.rs).
+- **Installed client storage.** The independent history store has a separate
+  128 MiB encoded head limit. The version catalog inside that head allows 32
+  packets of up to 4 MiB each, within the combined head limit. Delivery and
+  recovery stores have their own limits, and an IndexedDB transaction still
+  needs enough quota on its browser profile. The stored head, queued writes
+  and upload data are part of recovery.
+  [Independent history storage](INDEPENDENT_HISTORY_STORAGE.md#retain-bounded-history-without-claiming-unlimited-lifetime).
+- **Relay WAL.** The single-file log allows 4,096 durable records and 256 MiB.
+  The generation layout keeps those limits per WAL and adds a 512 MiB
+  aggregate and a 64-file limit, including the root and active files on the
+  initial layout. The 20 MiB per-record limit applies before framing. Every
+  write still needs capacity for its complete durable operation, including
+  both records in a two-record operation. Automatic file rotation spends a
+  remaining continuation slot. A verified successor gets a fresh physical
+  budget from the checkpoint's absolute cut.
+  [Relay log generations](SERVER_LOG_GENERATIONS.md#explicit-selection-and-bounds).
+- **Relay writer registrations.** The room allows 1,024 writer identities
+  overall and 32 per non-owner principal over its lifetime. Reconnecting with
+  the existing writer identity keeps its original registration and history.
+  [Room writer registration](../experiments/relay/src/room.rs).
+- **Relay rasters.** The bound store admits 1,024 unique assets, 256 MiB in
+  encoded payloads and 10 MiB for a single raster. Reference-aware retention
+  reclaims capacity only after the asset is safe to remove. Include explicit
+  pins and pending client uploads when selecting a portable recovery cut.
+  [Raster limits](../experiments/relay/src/assets/mod.rs),
+  [retention operations](RELAY_LOG_ROTATION_AND_ASSET_RETENTION.md).
 
-The approved V1 requirement preserves Undo/Redo and outstanding offline edits
-across generations. A rollover that resets history, even with an archived old
-session, does not satisfy that requirement. The explicit
-[native history-generation family](SEGMENTED_NATIVE_HISTORY.md) retains the
-original and sealed inputs, Undo/Redo and pending causal work within its own
-64 MiB archive bound. It does not widen the original journal, select itself
-automatically or promise an unlimited operational lifetime.
+Read the installed writer's `documentHistoryCapacity()` and the relay owner's
+`native_history_capacity` and `storage_capacity` reports before choosing a
+boundary. Use the remaining active and retained counts and bytes, the available
+rotation slots and staging status, and the bound raster headroom. Allow room
+for queued deliveries, the records needed to complete them and any boundary
+record. Capacity reports are snapshots. Current usage can change before the
+next operation, and reported headroom excludes filesystem free space and
+IndexedDB quota. [Native capacity and reserve planning](SERVER_NATIVE_HISTORY_GENERATIONS.md#observe-native-history-capacity-on-a-serving-relay).
 
-Original comment owners separately retain at most 8,192 events and a 16 MiB
-checkpoint, with 128 events and 1 MiB per frame. The explicit
-[native comment generation family](SEGMENTED_REVIEW_HISTORY.md) retains original
-events and author-local history across independent immutable cuts, within
-65,536 events, 64 generations and 64 MiB including nested JSON escaping. Root
-and active count toward that generation ceiling. It does not widen the original
-family or select comment generations when document generations are selected.
-Normal Wasm and fresh installed native consumers are qualified. The separate
-[atomic SDK history store](INDEPENDENT_HISTORY_STORAGE.md) now selects either
-family independently for both lanes, preserving native strings and lane-specific
-file hashes. Old stores refuse it. The reference host now has explicit
-[native retention boundaries](SERVER_NATIVE_HISTORY_GENERATIONS.md) for both
-lanes and its private effect author, with exact replay and original durable
-receipts. Physical server-log rotation, matching complete asset/participant
-readers and negotiated client/server retention still require explicit integration.
+Seal an active native file while the selected history family has retained
+headroom. Plan an explicit continued history boundary before the selected
+native family runs out of room. For a nearly exhausted relay WAL lineage,
+retain and verify the exact recovery inputs before selecting its successor.
+When the selected stores cannot admit the next operation, preserve the last
+durable cut and any queued inputs for recovery. A tested successor preserves
+history and continues from an absolute sequence. A fresh document created
+from a visible export starts a separate history.
+[Server-log checkpoints and successors](SERVER_LOG_GENERATIONS.md),
+[portable shared backups](SHARED_SESSION_BACKUPS.md).
+
+The installed long-session evidence covers two writers, 160 edit/Undo cycles,
+five seals per writer, ten exact IndexedDB reopens and an offline edit through
+the last seal. The separate native drill reaches the physical WAL file limit
+with real relay processes, exact reconnect and retained Undo/Redo. These
+workloads provide measured recovery coverage at the stated cuts. Production
+performance and coordinated restore still require evidence on the final
+candidate. [Installed long-session evidence](qualification/2026-11-30-installed-shared-generation-memory.json),
+[full WAL handoff drill](qualification/2026-11-16-full-wal-handoff.json).
 
 The separately named [read-only archival lifecycle](READ_ONLY_HISTORY_ARCHIVAL.md)
 allows former authors to retain further peer input without resetting their
@@ -333,6 +401,13 @@ One editor retains at most 1,024 concurrent `flushPersistence()` and
 `retryPersistence()` waiters. The package-root
 `MAX_SESSION_CHECKPOINT_AUTOSAVE_FLUSH_WAITERS` constant exposes that ceiling;
 an additional call returns the stable rejected/capacity result.
+
+Cross-tab local checkpoint handoff requires the participating tabs to share
+an IndexedDB store and Web Lock namespace. Use a standard Safari window for
+this workflow. In Safari 26.6.2 Private Browsing, the installed autosave
+fixture opened independent drafts in two tabs on the same loopback origin.
+Reloading one private tab preserved its own draft and Undo/Redo.
+[Native Safari storage qualification](qualification/2026-11-30-installed-native-safari-repeated.md)
 
 The editor's accessible `label` is retained verbatim and must be well-formed
 UTF-16 containing at least one non-whitespace character and 1 through 256

@@ -15,12 +15,35 @@ async function openEditor(page,{path,host,label,toolbar}){
  return surface;
 }
 
+async function nativeAccessibilityTree(page,editor){
+ const session=await page.context().newCDPSession(page);
+ const {root}=await session.send("DOM.getDocument");
+ const {nodeId}=await session.send("DOM.querySelector",{nodeId:root.nodeId,selector:editor.host});
+ const {node:{backendNodeId}}=await session.send("DOM.describeNode",{nodeId});
+ return async()=>{
+  const {nodes}=await session.send("Accessibility.queryAXTree",{backendNodeId});
+  const find=(role,name)=>nodes.find(node=>!node.ignored&&node.role?.value===role&&node.name?.value===name);
+  const property=(node,name)=>node?.properties?.find(property=>property.name===name)?.value.value;
+  const task=find("checkbox","Write 🙂 draft");
+  return {
+   multiline:property(find("textbox",editor.label),"multiline"),
+   namedToolbar:!!find("toolbar",editor.toolbar),
+   checked:String(property(task,"checked")),
+   focused:property(task,"focused"),
+  };
+ };
+}
+
 for(const editor of editors){
  test(`installed ${editor.name} task labels and completion are usable from the keyboard`,async({page,browserName})=>{
   const surface=await openEditor(page,editor);
   const task=surface.getByRole("checkbox",{name:"Write 🙂 draft",exact:true});
   const nested=surface.getByRole("checkbox",{name:"Nested check",exact:true});
+  const readNativeTree=browserName==="chromium"?await nativeAccessibilityTree(page,editor):undefined;
   await expect(task).toMatchAriaSnapshot('- checkbox "Write 🙂 draft" [checked]');
+  if(readNativeTree)await test.step("The browser accessibility tree exposes the named editor, toolbar and checked task",async()=>{
+   await expect.poll(readNativeTree).toMatchObject({multiline:true,namedToolbar:true,checked:"true"});
+  });
   await expect(nested).not.toBeChecked();
   await expect(surface.getByRole("checkbox",{name:"Review",exact:true})).not.toBeChecked();
   await surface.focus();
@@ -33,11 +56,58 @@ for(const editor of editors){
   await page.keyboard.press("Space");
   await expect(task).not.toBeChecked();
   await expect(task).toBeFocused();
+  if(readNativeTree)await test.step("The browser accessibility tree retains task focus and exposes the unchecked state",async()=>{
+   await expect.poll(readNativeTree).toEqual({multiline:true,namedToolbar:true,checked:"false",focused:true});
+  });
   await page.keyboard.press(tab);
   await expect(nested).toBeFocused();
   await expect(nested).not.toBeChecked();
  });
 }
+
+test("installed Arabic shared editor shell keeps RTL keyboard navigation and restores editing focus",async({page})=>{
+ const surface=await openEditor(page,{
+  path:"/shared-structural.html?shell=ar",
+  host:"#a",
+  label:"محرر النص المنسق المشترك",
+  toolbar:"أدوات النص المنسق المشترك",
+ });
+ const menubar=page.locator("#a").getByRole("menubar");
+ await expect(menubar).toHaveCSS("direction","rtl");
+ await expect(menubar).toHaveAttribute("lang","ar");
+ const edit=menubar.getByRole("menuitem",{name:"تحرير",exact:true});
+ const insert=menubar.getByRole("menuitem",{name:"إدراج",exact:true});
+ const editorState=()=>page.evaluate(()=>{
+  const {documentJson,selection,undoDepth,redoDepth}=window.sharedV2.a.view();
+  return {documentJson,selection,undoDepth,redoDepth};
+ });
+
+ await surface.focus();
+ const before=await editorState();
+ await page.keyboard.press("Alt+F9");
+ await expect(edit).toBeFocused();
+ await page.keyboard.press("ArrowLeft");
+ await expect(insert).toBeFocused();
+ await page.keyboard.press("ArrowRight");
+ await expect(edit).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(surface).toBeFocused();
+
+ await page.keyboard.press("Alt+Digit0");
+ const help=page.getByRole("dialog",{name:"اختصارات لوحة المفاتيح",exact:true});
+ await expect(help).toBeVisible();
+ await expect(help).toHaveAttribute("aria-modal","true");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Tab");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Shift+Tab");
+ await expect(help.locator(":focus")).toHaveCount(1);
+ await page.keyboard.press("Escape");
+ await expect(help).toBeHidden();
+ await expect(surface).toBeFocused();
+ expect(await editorState()).toEqual(before);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
 
 test.describe("phone-width touch targets",()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844}});
@@ -55,4 +125,157 @@ test.describe("phone-width touch targets",()=>{
    await expect(surface.getByRole("checkbox",{name:"Write 🙂 draft",exact:true})).toBeChecked();
   });
  }
+});
+
+test.describe("phone-width peer presence",()=>{
+ test.use({hasTouch:true,viewport:{width:390,height:844}});
+ test("the Arabic roster exposes peers without moving native editor focus or selection",async({page})=>{
+  await page.goto("/shared-structural.html?presence=ar");
+  await expect(page.locator("#ready")).toHaveText("Ready");
+  expect(await page.evaluate(()=>matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+  const editor=page.locator("#a").getByRole("textbox",{name:"محرر النص المنسق المشترك",exact:true});
+  const roster=page.getByRole("region",{name:"الأشخاص في هذا المستند",exact:true});
+  const status=roster.getByRole("status");
+  const item=roster.getByRole("listitem");
+  const nativeState=()=>page.evaluate(()=>{
+   const view=window.sharedV2.a.view();
+   return {document:view.documentJson,selection:view.selection};
+  });
+
+  await expect(roster).toHaveAttribute("dir","rtl");
+  await expect(roster).toHaveAttribute("lang","ar");
+  await expect(status).toHaveAttribute("aria-live","polite");
+  await expect(status).toHaveAttribute("aria-atomic","true");
+  await expect(roster).toContainText("لا يوجد أحد آخر هنا.");
+  await page.evaluate(()=>{
+   const {a,range}=window.sharedV2;
+   a.focus();
+   a.select(range("p",1));
+  });
+  const original=await nativeState();
+  await expect(editor).toBeFocused();
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.join())).toBe(true);
+  await expect(item).toHaveAttribute("data-peer-activity","editing");
+  await expect(item.locator("bdi")).toHaveText(["Ada","SDK heading"]);
+  await expect(status).toHaveText("انضمّ: Ada.");
+  await expect(status).toHaveText("");
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.select())).toBe(true);
+  await expect(item).toHaveAttribute("data-peer-activity","selecting");
+  await expect(status).toHaveText("");
+
+  expect(await page.evaluate(()=>window.sharedV2.presence.leave())).toBe(true);
+  await expect(item).toHaveCount(0);
+  await expect(status).toHaveText("غادر: Ada.");
+  await expect(editor).toBeFocused();
+  expect(await nativeState()).toEqual(original);
+  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+ });
+});
+
+test("peer highlights follow visible bidirectional text inside a scroll container",async({page})=>{
+ await page.goto("/shared-structural.html?presence=ar");
+ await expect(page.locator("#ready")).toHaveText("Ready");
+ const setup=await page.evaluate(async()=>{
+  const fixture=window.sharedV2,{a,range}=fixture;
+  const value="Start שלום 1234 עולם End";
+  a.core.dispatch({commands:[{kind:"insert_text",data:{block:"tail",offset:0,text:value}}]});
+  await fixture.sync();
+  const pane=document.querySelector("#a");
+  const scroll=document.createElement("div");
+  scroll.id="presence-scroll";
+  scroll.style.cssText="height:100px;width:440px;overflow:auto;border:4px solid transparent;direction:ltr";
+  pane.before(scroll);scroll.append(pane);
+  pane.style.cssText="width:600px;padding-bottom:160px";
+  const styles=document.createElement("style");
+  styles.textContent='#presence-scroll [data-rich-text="tail"] { direction:rtl; text-align:left; font:24px/32px sans-serif; white-space:nowrap }';
+  document.head.append(styles);
+  a.setReadOnly(true);
+  a.focus();a.select(range("p",1));
+  const block=a.surface.querySelector('[data-rich-text="tail"]');
+  const selection=window.getSelection();
+  const nativeState=()=>[a.checkpointJson(),document.activeElement,selection.anchorNode,selection.anchorOffset,selection.focusNode,selection.focusOffset];
+  const original=nativeState();
+  const probe=document.createRange();
+  probe.setStart(block.firstChild,0);probe.setEnd(block.firstChild,value.length);
+  const top=()=>scroll.getBoundingClientRect().top+scroll.clientTop;
+  let clipBlock=false;
+  const paint=()=>{
+   const bounds=scroll.getBoundingClientRect(),leftEdge=bounds.left+scroll.clientLeft;
+   const clip={left:leftEdge,top:top(),right:leftEdge+scroll.clientWidth,bottom:top()+scroll.clientHeight};
+   if(clipBlock){
+    const inside=block.getBoundingClientRect();
+    clip.left=Math.max(clip.left,inside.left);
+    clip.right=Math.min(clip.right,inside.left+block.clientWidth);
+   }
+   const rects=[...probe.getClientRects()];
+   const expected=rects.flatMap(rect=>{
+    const left=Math.max(clip.left,rect.left),right=Math.min(clip.right,probe.collapsed?rect.left+2:rect.right);
+    const y=Math.max(clip.top,rect.top),bottom=Math.min(clip.bottom,rect.bottom);
+    return right>left&&bottom>y?[[left,y,right-left,bottom-y].map(Math.round)]:[];
+   });
+   const actual=[...document.querySelectorAll('[data-shared-presence-overlay] [data-peer-writer="202"]')].map(marker=>{
+    const {left,top,width,height}=marker.getBoundingClientRect();return [left,top,width,height].map(Math.round);
+   });
+   return {expected,actual};
+  };
+  fixture.presenceProbe={paint,scrollTo(offset){scroll.scrollTop+=probe.getBoundingClientRect().top-top()-offset;},
+   selectCaret(){probe.setStart(block.firstChild,8);probe.collapse(true);return fixture.presence.select(range("tail",8));},
+   clipText(){
+    clipBlock=true;
+    styles.textContent+='#presence-scroll [data-rich-text="tail"] { width:180px; overflow:hidden }';
+    probe.setStart(block.firstChild,0);probe.setEnd(block.firstChild,value.length);
+    return fixture.presence.select(range("tail",0,value.length));
+   },
+   selectionStable:()=>nativeState().every((field,index)=>field===original[index])};
+  fixture.presenceProbe.scrollTo(32);
+  return {fragments:[...probe.getClientRects()].length,received:fixture.presence.join(range("tail",value.length,0))};
+ });
+ expect(setup.received).toBe(true);
+ expect(setup.fragments).toBeGreaterThan(1);
+ const root=page.locator("[data-shared-presence-overlay]");
+ await expect(root).toHaveAttribute("aria-hidden","true");
+ const paint=()=>page.evaluate(()=>window.sharedV2.presenceProbe.paint());
+ const visible=await paint();
+ expect(visible.expected.length).toBeGreaterThan(1);
+ await expect.poll(async()=>(await paint()).actual).toEqual(visible.expected);
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(-12));
+ const clipped=await paint();
+ expect(clipped.expected.length).toBeGreaterThan(0);
+ expect(clipped.expected[0][3]).toBeLessThan(visible.expected[0][3]);
+ await expect.poll(async()=>(await paint()).actual).toEqual(clipped.expected);
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(-90));
+ await expect.poll(paint).toEqual({expected:[],actual:[]});
+ await expect(page.locator("[data-shared-presence-roster]").getByRole("listitem")).toContainText("Ada");
+
+ await page.evaluate(()=>window.sharedV2.presenceProbe.scrollTo(32));
+ await expect.poll(paint).toEqual({expected:visible.expected,actual:visible.expected});
+ await page.locator("#presence-scroll").evaluate(scroll=>{scroll.style.height="52px";});
+ let resized=[];
+ // Compare the range and overlay in the same sample once the resize has painted.
+ await expect(async()=>{
+  const {expected,actual}=await paint();
+  expect(expected.flat().every(Number.isFinite)).toBe(true);
+  expect(expected[0]?.[3]).toBeLessThan(visible.expected[0][3]);
+  expect(actual).toEqual(expected);
+  resized=expected;
+ }).toPass({timeout:5000});
+
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectCaret())).toBe(true);
+ const caret=await paint();
+ expect(caret.expected).toHaveLength(1);
+ await expect.poll(async()=>(await paint()).actual).toEqual(caret.expected);
+
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.clipText())).toBe(true);
+ const narrow=await paint();
+ expect(narrow.expected.length).toBeGreaterThan(0);
+ expect(narrow.expected.length).toBeLessThanOrEqual(resized.length);
+ expect(narrow.expected.reduce((sum,rect)=>sum+rect[2],0)).toBeLessThan(resized.reduce((sum,rect)=>sum+rect[2],0));
+ await expect.poll(async()=>(await paint()).actual).toEqual(narrow.expected);
+ expect(await page.evaluate(()=>window.sharedV2.presenceProbe.selectionStable())).toBe(true);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
