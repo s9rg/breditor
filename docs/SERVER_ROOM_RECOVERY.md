@@ -232,6 +232,12 @@ source, locked build, test executable digest, exact native receipt and bounded
 native test output. This standalone check earns zero aggregate candidate stages
 and covers only the runner's mounted scratch filesystems.
 
+Hosted run `47500991376` attempt 1 passed on `b5e54bf9`. It restored a 14,962-byte
+joined archive from `/dev/shm` (device `30`) to runner temp storage (device
+`64512`). The checked-in receipt records the verified ZIP and member hashes,
+including the exact native receipt and fixture log.
+[Hosted two-device restore evidence](qualification/2026-12-05-hosted-storage-filesystems.json)
+
 The fixture covers reservation resumption and native data recovery with seeded
 accounts. For the coordinated release rehearsal, exercise interruption during
 component copy and verify the target service fence, routing and current provider
