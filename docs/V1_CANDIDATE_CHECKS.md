@@ -480,6 +480,17 @@ staging.
 The cumulative verifier credits 19 of 856 required engineering stages to
 this candidate. [Focused hosted qualification evidence](qualification/2026-12-05-hosted-908c-focused-qualification.json)
 
+The initial nine hosted candidate runs on `9439d340` passed and were
+authenticated against the same source. The editor matrix passed all 1,014
+cases on the first attempt, and the installed application network passed 132.
+The four archived SDK packages match the bytes used for the native Chrome
+autosave trials. The generation soak completed 160 cycles and ten exact
+reopens with the offline edit preserved. The separate Linux V3 storage
+rehearsal authenticated its interrupted raster copy and recovery evidence.
+The cumulative verifier credits 23 of 856 required engineering stages for this
+snapshot. Target deployment and final release checks remain open.
+[Hosted qualification evidence for 9439d340](qualification/2026-12-05-hosted-9439d340-focused-qualification.json)
+
 ## Default editor and demo smoke
 
 Select `default-editor-smoke` to check the default browser, Wasm and reference
