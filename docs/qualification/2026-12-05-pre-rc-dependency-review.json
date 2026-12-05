@@ -1,0 +1,211 @@
+{
+  "format": "breditor/pre-rc-dependency-review",
+  "formatVersion": 1,
+  "gate": "dependency-and-license-review",
+  "reviewedMainCommit": "c6f8a4b1cd7f1833e97dc7a7a059b08665627256",
+  "testedDistributionSource": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Pre-RC review of the installed SDK preview and the Linux x86-64 native relay. ARM64 tenant staging is separate evidence for that environment.",
+  "decision": {
+    "status": "passed",
+    "phase": "pre-RC",
+    "finalRcArtifactRecheck": "required",
+    "publicationAndDeploymentApprovals": "separate"
+  },
+  "releaseSequence": "docs/V1_RELEASE_PLAN.md#verify-the-release-candidate",
+  "matchedDependencyAndPackagingObjects": {
+    "Cargo.toml": "b0d575add9429bc41d0b42f0eec60d811b31e683",
+    "Cargo.lock": "a7fee89984a9c9734b3e1e0032353a71530f2974",
+    "rust-toolchain.toml": "d0566622a1c2e982d2848bf46933fdcfbe695e4b",
+    "crates/breditor-collaboration/Cargo.toml": "c425bcaf84f8909075ae38b25d34952a81ce0661",
+    "crates/breditor-collaboration/Cargo.lock": "291ec553fc382082f13fc46042de24267ac774cc",
+    "crates/breditor-collaboration/vendor": "be92ad534c3b28e4e0a676cc9b8806eac84efa3d",
+    "experiments/relay/Cargo.toml": "70690e39864075944bf151bd5d31c1d7266185a8",
+    "experiments/relay/Cargo.lock": "c5f946f31c8dd9939cff14d4060bc39d2ffa2b4f",
+    "packages": "12e2a5d631482837b9d336a4bae490ff88f591e4",
+    "LICENSE": "5c02558a2cdeb9f195e019fd8dea53eb90a84235",
+    "LICENSE-APACHE": "edc24fd6e14090696ed6e30031e2ab346733e898",
+    "LICENSE-MIT": "9be1ebdca36226eb5453fd1bfbfc7b00db370bfe",
+    "SECURITY.md": "ff4404a7124b0acce87e64c02f079cdd0d0a0e50",
+    "scripts/check-wasm-package.sh": "019b6c135cc4c17bd1a4c254310f07783a4e8133",
+    "scripts/build-wasm-package.sh": "125ce5bb3356b45918980ee666d6347e3be060f9",
+    "scripts/hash-wasm-package.mjs": "df324b647bf59185670a212f08eb57fe3d01cd0d",
+    "scripts/check-built-wasm-package.mjs": "59f1e81e96a833f2904bc119e0fbc25415376109",
+    "scripts/build-runtime-notices.mjs": "9a83b5caca087070e059726bbb1b49554140412e",
+    "scripts/build-relay-notices.mjs": "0e01a0e9d9e0cb4efe7811feaa484b6af6f4851c",
+    "scripts/check-package-licenses.mjs": "b84ca40dbc387b1585d3a341f38af40b48621b61",
+    "scripts/candidate-dependencies": "96a213216b314d108b6f083324d341f2dcd28da4",
+    "scripts/installed-archive-digests.mjs": "ac860097747ac76f49d8fbc2fa1b09a98d5029fa"
+  },
+  "sourceDifferences": {
+    "rootNpmLock": {
+      "candidateSha256": "87b76cd9f25837d1f23db9e370acd655cf88a78e164a9df110d1c2ca26215492",
+      "reviewedMainSha256": "7fb59214803080939680586c6744a91a46f1f82df3e3cecd731aec683793b417",
+      "addedEntries": [
+        "examples/react-sdk",
+        "node_modules/@breditor/example-react-sdk"
+      ],
+      "distributionEffect": "Private example workspace using versions already locked for the SDK and its existing examples."
+    },
+    "rustTestOnlyPaths": [
+      "crates/breditor-core/src/rich_content/local_session/mod.rs",
+      "crates/breditor-core/src/rich_content/local_session/retained_text_measurement.rs",
+      "crates/breditor-wasm/tests/rich_supported_limits.rs",
+      "experiments/relay/src/server/segment_handover/tests.rs",
+      "experiments/relay/src/server/segment_handover/tests/continued_restore_boundary.rs"
+    ],
+    "qualificationChanges": "Main adds separate browser qualification profiles, framework example checks, and ARM64 tenant staging. The reviewed dependency producers and installed package files match."
+  },
+  "dependencyReview": {
+    "path": "docs/qualification/2026-12-04-integrated-distribution-dependency-review.json",
+    "sha256": "591655b5c8d62bea1d64b527f4ead1e5771c6b74a1519e054aae03a169a7c3a6",
+    "registryCrateArchives": 208,
+    "registryNoticeFiles": 400,
+    "vendoredTrees": 6,
+    "checkedSourceReceiptSha256": "7934d8b7302cf3a28e0ce30f690a6cad85d216087c8a48df52282b4af916df92",
+    "installedNpmArchives": 7,
+    "reviewedSbom": {
+      "path": "docs/qualification/2026-12-04-integrated-distribution-dependencies.cdx.json.gz",
+      "archiveSha256": "1471700b877dc68468b30d2979bbc839602273659791bd8740c8c87f474834d4",
+      "payloadSha256": "5de399e1fb5189ae23ce1957d565b5e5783a64c63c6c0eb3876984963b40dc69",
+      "components": 448
+    },
+    "reviewedGraphIncludes": [
+      "Pinned Loro replication trees",
+      "Raster decoders"
+    ]
+  },
+  "defaultWasmReproducibility": {
+    "check": "Equality of generated package snapshots from two isolated target directories, with the second using path aliases.",
+    "checkedDistributionDigests": {
+      "wasmSha256": "72ace80e0cf685ef478c7d262dcba1fe786287240d74539ac336edea138dc012",
+      "archiveSha256": "1621c93783c8a21cad1b9ea6dd7715aae1fb40f61d3e13dcc7d6874caab978d5",
+      "noticeSha256": "9244960a49b7306ed7d84848e74c0e6a4e94c40c6f19110ff26ba4f130f37cfd"
+    },
+    "hostedProof": {
+      "source": {
+        "commit": "5fd6f7e8887d28ad806e0c65ff6912d689c87660",
+        "dirty": false,
+        "sha256": "24083f81b05c91734a6f90bb61f3d14a436330e0da8964915279788075f521dd",
+        "files": 10305,
+        "bytes": 91382058
+      },
+      "runId": "47490125129",
+      "artifactId": 15919839786,
+      "artifactSha256": "c2104eb875f1da42a104959bb522e0f72aa4f72b74bda423a4a5f3c82e9fa91b",
+      "manifestSha256": "9f8e89a8327e2343cb85c79c295280ffb5e6ef47702d98a7db3b49a06cda518e",
+      "logPath": "01-default-editor-smoke.log",
+      "logSha256": "fb5ef90059c52903f5afd077e966744e4a6c78a5c04828f2dbee1ca21614e485",
+      "successLine": 125,
+      "qualificationReceipt": "docs/qualification/2026-12-05-hosted-default-editor-acceptance.json"
+    },
+    "localCandidateCorroboration": {
+      "sourceCommit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "logFilename": "default-isolated-package-smoke.log",
+      "logSha256": "2ce6d9b138a4fb345f79c4fff3cf9cb1015e4652201403c02cd67b04b472a082",
+      "successLine": 124
+    }
+  },
+  "rustRuntimeReproducibility": {
+    "rich": {
+      "packages": 43,
+      "artifactSha256": "60f4944da68c243772fc348aeb6930e2649bb6fc66eaa7ed7c6023aa8c0944ab",
+      "inventorySha256": "7ca768aa14f50cc5fed378424bddca3ddafef97cec5e6cded859ceda33e147c0",
+      "noticeSha256": "9cf06be2397a1221a26c5e60eb241834118529ae1b2461735f50cd149fbc645b",
+      "binarySha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "lock": "Cargo.lock",
+      "cargoLockSha256": "128f831ade63ce5a369051b374a1756bed9a6cc22781cfa7db82a851dbb0ea0c",
+      "independentHostedWitnesses": [
+        {
+          "runId": "47455059089",
+          "artifactId": 15903114884,
+          "artifactSha256": "98accfc79c394f76059648989fda0a87f8f7cd541c614fd8f94ffc3e5229cce9",
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455071463",
+          "artifactId": 15903979309,
+          "artifactSha256": "5e5c7483e332b3811c0a0bac0e440152b042e054f429a726d20afb944d9d6e55",
+          "manifestSha256": "15a825447330d0c3a2029adf0e80da02c89bc6c6a3b43c096dbcf1c39ddb45f6"
+        }
+      ]
+    },
+    "shared": {
+      "packages": 143,
+      "artifactSha256": "d5a66a9c90789ca3a0e6bc67770ae47f5dc4be074ffaafd6c2648d3b7f27afec",
+      "inventorySha256": "10648e2d9a9f04c1a9be73b30a968dfbab9fb2ee38a62fd36f9d638dcdfcc950",
+      "noticeSha256": "b34573e317948500ba1956075552e39e526c8b6230514af615321af7ac786df8",
+      "binarySha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "lock": "crates/breditor-collaboration/Cargo.lock",
+      "cargoLockSha256": "4e3da5393e5856d6030e81dbe90fbf452cf4dd9ba0fd38367ece5ab21058fdff",
+      "independentHostedWitnesses": [
+        {
+          "runId": "47455059089",
+          "artifactId": 15903114884,
+          "artifactSha256": "98accfc79c394f76059648989fda0a87f8f7cd541c614fd8f94ffc3e5229cce9",
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455071463",
+          "artifactId": 15903979309,
+          "artifactSha256": "5e5c7483e332b3811c0a0bac0e440152b042e054f429a726d20afb944d9d6e55",
+          "manifestSha256": "15a825447330d0c3a2029adf0e80da02c89bc6c6a3b43c096dbcf1c39ddb45f6"
+        }
+      ]
+    },
+    "relay": {
+      "packages": 204,
+      "artifactSha256": "c02571de9d4aa75a253d72b815f82bccbe2160f85e5723752c854ff809e637f7",
+      "inventorySha256": "418021d180b22ab3ef35cd4edf124a634ff275e57c71f05209454dfa6f65b584",
+      "noticeSha256": "9a979d21c01bc20adff4f2d201d11fd671c7a455b935924709b8d7dc425ad4f4",
+      "binarySha256": "d939bf1a5ba29a30b3d79ab86ef1966ebfae2bea4775c7f0f7d6222d6fb09b2e",
+      "lock": "experiments/relay/Cargo.lock",
+      "cargoLockSha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013",
+      "independentHostedWitnesses": [
+        {
+          "runId": "47455059089",
+          "artifactId": 15903114884,
+          "artifactSha256": "98accfc79c394f76059648989fda0a87f8f7cd541c614fd8f94ffc3e5229cce9",
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455043427",
+          "artifactId": 15906807072,
+          "artifactSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+          "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b"
+        }
+      ]
+    }
+  },
+  "responseOwnership": {
+    "owner": "Repository maintainers",
+    "channel": "Private GitHub Security Advisories",
+    "policyPath": "SECURITY.md",
+    "policySha256": "7fad3e7820604b35d9627d41e9de25a0c04a5a0add26d62f354e2b398cec550a",
+    "privateReportingVerifiedIn": "docs/qualification/2026-11-22-v1-archive-and-support.json",
+    "responsibilities": [
+      "Triage reports",
+      "Identify affected package and runtime versions",
+      "Coordinate dependency updates",
+      "Communicate fixes and upgrades"
+    ]
+  },
+  "browserArchiveReproducibility": {
+    "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+    "archiveSha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+    "hostedEditorRunId": "47455043427",
+    "hostedArtifactId": 15906807072,
+    "hostedArtifactSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+    "matchingLocalArchive": "default-clean-package-archives/breditor-browser-0.3.0-alpha.22.tgz",
+    "noticeFileDigests": {
+      "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+      "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+      "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+    }
+  }
+}
