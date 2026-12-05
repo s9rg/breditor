@@ -17,9 +17,8 @@ function pngChunk(name,data) {
  return Buffer.concat([length,type,data,checksum]);
 }
 
-/** One deterministic RGB image near the 10 MiB encoded limit, identical across browsers. */
-export function relayRasterWorkload() {
- const width=2048,height=1536,stride=width*3+1;
+function rasterWorkload(height) {
+ const width=2048,stride=width*3+1;
  const rows=Buffer.alloc(stride*height),header=Buffer.alloc(13);
  header.writeUInt32BE(width,0);
  header.writeUInt32BE(height,4);
@@ -42,4 +41,25 @@ export function relayRasterWorkload() {
   pngChunk("IEND",Buffer.alloc(0)),
  ]);
  return {bytes,metadata:{width,height,encodedBytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")}};
+}
+
+/** One deterministic RGB image near the 10 MiB encoded limit, identical across browsers. */
+export function relayRasterWorkload() {
+ return rasterWorkload(1536);
+}
+
+/** Valid PNG variants at adjacent encoded sizes, with the same RGB image data. */
+export function rasterFileBudgetWorkload() {
+ const raster=rasterWorkload(1705);
+ const limit=10*1024*1024;
+ const keyword=Buffer.from("Comment\0","ascii");
+ const makeImage=encodedBytes=>{
+  // A standard PNG text chunk before IEND accounts for the last few KiB.
+  const text=Buffer.alloc(encodedBytes-raster.bytes.length-keyword.length-12,"Installed SDK raster fixture. ");
+  const comment=pngChunk("tEXt",Buffer.concat([keyword,text]));
+  const bytes=Buffer.concat([raster.bytes.subarray(0,-12),comment,raster.bytes.subarray(-12)]);
+  return {bytes,metadata:{...raster.metadata,encodedBytes:bytes.length,
+   sha256:createHash("sha256").update(bytes).digest("hex")}};
+ };
+ return {atLimit:makeImage(limit),oneOver:makeImage(limit+1)};
 }

@@ -201,6 +201,17 @@ first.
   more than 1,024 ordinary validation issues, whose synthetic issue-count
   marker is not a limit.
 
+The focused installed raster test sends two valid PNGs through the file input.
+It checks that the owner stores and reopens the image at 10 MiB with identical
+bytes. An image one byte larger receives the file-budget error while the live
+checkpoint and stored asset records stay unchanged. Run this case against the
+same installed consumer used by the editor browser suite.
+
+```sh
+node node_modules/@playwright/test/cli.js test \
+  -c experiments/editor-browser-raster-boundary/playwright.config.mjs
+```
+
 Limit tests still need cases for depth, node count, children, formats,
 properties and merge records, plus the `insertTable`, `insertTableColumn`,
 `insertBlocks`, `replaceBlocks`, `mergeTableCells`, grid, inline and general
