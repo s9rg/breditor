@@ -1,0 +1,181 @@
+{
+  "format": "breditor/hosted-strict-csp-acceptance",
+  "formatVersion": 1,
+  "source": {
+    "commit": "2ff81113ddae37ea7e686b4d8e5530a99121a093",
+    "dirty": false,
+    "sha256": "266cb10575eea16a7098b61b3c0c4ffac6bc996c60ca7ceb5a18b9ff317d895e",
+    "files": 10293,
+    "bytes": 91232639
+  },
+  "run": {
+    "profile": "strict-csp",
+    "event": "workflow_dispatch",
+    "runId": "47481433128",
+    "runAttempt": "1",
+    "artifact": {
+      "id": 15918546996,
+      "name": "candidate-2ff81113ddae37ea7e686b4d8e5530a99121a093-strict-csp-1",
+      "digest": "sha256:ef9fa13deaf475770da465d39d09fbd6ca6e64bd298203aea85ef5a9a95da168"
+    },
+    "conclusion": "success",
+    "manifestSha256": "7d54274f1a155704b17a5307511f1fbb0aaadaf03ca1bb7316a703cbe094f166",
+    "verifierReceiptSha256": "61aaedda270e6889063b3e4600d0da42e6926dadd87be3b0a622feee3a41706f"
+  },
+  "proof": {
+    "stage": "strict-csp",
+    "logSha256": "5852fb0238cb731b31ac66dd257f47cc8aeb72d8d3929484f23efd59212f9be4",
+    "browserReportSha256": "118d2eb170fd0ffb4c6ecf0ab3515501f5468ce25bf205a00a681e157c65d908",
+    "checks": [
+      "csp-test-types",
+      "csp-runtimes",
+      "csp-build",
+      "csp-matrix"
+    ],
+    "passed": 27,
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "countsTowardFullEngineeringCoverage": false
+  },
+  "browserCases": [
+    {
+      "project": "chromium",
+      "title": "the fixture enforces the policy it serves",
+      "id": "240d553a4c5c3cda9478-5220c8643432518b3120"
+    },
+    {
+      "project": "chromium",
+      "title": "local editing, paste, undo, images and static render raise no violation",
+      "id": "240d553a4c5c3cda9478-cbf4031b8003bed90f46"
+    },
+    {
+      "project": "chromium",
+      "title": "two shared replicas over the in-page relay raise no violation",
+      "id": "240d553a4c5c3cda9478-266510cc4a0f06474586"
+    },
+    {
+      "project": "chromium",
+      "title": "text color is the documented style-src-attr requirement",
+      "id": "240d553a4c5c3cda9478-d236777c14dd2075f3ed"
+    },
+    {
+      "project": "chromium",
+      "title": "text color applies under the style-attribute relaxation",
+      "id": "240d553a4c5c3cda9478-88ac9b72c4a5de744c48"
+    },
+    {
+      "project": "chromium",
+      "title": "the editing policy refuses and reports an inline script, a nonce-less style and HTML strings",
+      "id": "240d553a4c5c3cda9478-b7f12af1ef1f0efa8ebb"
+    },
+    {
+      "project": "chromium",
+      "title": "typing, formatting, a malicious paste and export raise no violation under trusted-types 'none'",
+      "id": "240d553a4c5c3cda9478-6c93db9bd042638b1649"
+    },
+    {
+      "project": "chromium",
+      "title": "a paste whose content is all hidden says it had nothing to insert and changes nothing",
+      "id": "240d553a4c5c3cda9478-c08c3f59ab58d84849b6"
+    },
+    {
+      "project": "chromium",
+      "title": "the literal target without a style nonce refuses only the editor's runtime stylesheets",
+      "id": "240d553a4c5c3cda9478-4e720b2d6a1a9174cf2d"
+    },
+    {
+      "project": "firefox",
+      "title": "the fixture enforces the policy it serves",
+      "id": "240d553a4c5c3cda9478-82d02b85d06370174de3"
+    },
+    {
+      "project": "firefox",
+      "title": "local editing, paste, undo, images and static render raise no violation",
+      "id": "240d553a4c5c3cda9478-9c6fbfcbd34f6e272c2d"
+    },
+    {
+      "project": "firefox",
+      "title": "two shared replicas over the in-page relay raise no violation",
+      "id": "240d553a4c5c3cda9478-bfd2dce1fb7d68bedd81"
+    },
+    {
+      "project": "firefox",
+      "title": "text color is the documented style-src-attr requirement",
+      "id": "240d553a4c5c3cda9478-3330cf29f0dea4154ad4"
+    },
+    {
+      "project": "firefox",
+      "title": "text color applies under the style-attribute relaxation",
+      "id": "240d553a4c5c3cda9478-c627dec28fe33285f1a2"
+    },
+    {
+      "project": "firefox",
+      "title": "the editing policy refuses and reports an inline script, a nonce-less style and HTML strings",
+      "id": "240d553a4c5c3cda9478-3ead6c7ccf52cd36ab58"
+    },
+    {
+      "project": "firefox",
+      "title": "typing, formatting, a malicious paste and export raise no violation under trusted-types 'none'",
+      "id": "240d553a4c5c3cda9478-4d9fb765a5f586c58e66"
+    },
+    {
+      "project": "firefox",
+      "title": "a paste whose content is all hidden says it had nothing to insert and changes nothing",
+      "id": "240d553a4c5c3cda9478-436dec2aef510457dafa"
+    },
+    {
+      "project": "firefox",
+      "title": "the literal target without a style nonce refuses only the editor's runtime stylesheets",
+      "id": "240d553a4c5c3cda9478-231a834de8ee4393abf9"
+    },
+    {
+      "project": "webkit",
+      "title": "the fixture enforces the policy it serves",
+      "id": "240d553a4c5c3cda9478-ac9dd7440f8570142ddf"
+    },
+    {
+      "project": "webkit",
+      "title": "local editing, paste, undo, images and static render raise no violation",
+      "id": "240d553a4c5c3cda9478-9bb3652b95b6ff4468e4"
+    },
+    {
+      "project": "webkit",
+      "title": "two shared replicas over the in-page relay raise no violation",
+      "id": "240d553a4c5c3cda9478-d46dd3ed633fd4abd3fe"
+    },
+    {
+      "project": "webkit",
+      "title": "text color is the documented style-src-attr requirement",
+      "id": "240d553a4c5c3cda9478-6918423848db0751de60"
+    },
+    {
+      "project": "webkit",
+      "title": "text color applies under the style-attribute relaxation",
+      "id": "240d553a4c5c3cda9478-7eee3a974dea933db7bd"
+    },
+    {
+      "project": "webkit",
+      "title": "the editing policy refuses and reports an inline script, a nonce-less style and HTML strings",
+      "id": "240d553a4c5c3cda9478-8fb9cc1aca843c1229c6"
+    },
+    {
+      "project": "webkit",
+      "title": "typing, formatting, a malicious paste and export raise no violation under trusted-types 'none'",
+      "id": "240d553a4c5c3cda9478-c2b0ce7f43a5c6a5bbb1"
+    },
+    {
+      "project": "webkit",
+      "title": "a paste whose content is all hidden says it had nothing to insert and changes nothing",
+      "id": "240d553a4c5c3cda9478-8c02cf951972f74e9ad6"
+    },
+    {
+      "project": "webkit",
+      "title": "the literal target without a style nonce refuses only the editor's runtime stylesheets",
+      "id": "240d553a4c5c3cda9478-1c1b1ac2a556fed092cb"
+    }
+  ],
+  "scope": "Bounded strict Content Security Policy qualification on the pinned workflow revision. Aggregate default-matrix coverage remains separate."
+}
