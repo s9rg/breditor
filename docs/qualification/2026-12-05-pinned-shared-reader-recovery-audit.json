@@ -1,0 +1,157 @@
+{
+  "format": "breditor/pinned-shared-input-rule-reader-recovery-audit",
+  "formatVersion": 1,
+  "date": "2026-12-05",
+  "reviewedRevision": "5b4138068956466983c162ab355a4650f5cfea0e",
+  "scope": "Read-only recovery search for the two original shared input-rule reader closures. The historical combined probe binds all four files in each shared closure by length and SHA-256.",
+  "pinFile": {
+    "path": "scripts/input-rule-historical-pins.json",
+    "sha256": "30f4906a27f14afa28face22c3649ec3949d01949262ae4c4e7cb24811be0911"
+  },
+  "closures": [
+    {
+      "generation": "earlier",
+      "originalBuildDirectory": "target/search-shared-web-20261018-bXDAaM",
+      "originalBuildSource": {
+        "commit": "3212f37e589a96a8dfd12e947c778b28e0063b03",
+        "dirty": true,
+        "sha256": "6e63fcdc0cadd0f5478e6dcdc1028822d8bcafe26a684fe2cf2187319e6756c9",
+        "files": 4175,
+        "bytes": 36817295
+      },
+      "retainedDirectory": "target/input-rule-old-readers-40e4983/shared",
+      "localReaderManifest": {
+        "path": "target/input-rule-old-readers-40e4983/manifest.json",
+        "bytes": 2590,
+        "sha256": "3f8a5178293b67b8e7a4ec5b37b0aca13bec7d6446ce723dafeb8b8881dbaf39"
+      },
+      "provenance": [
+        "docs/qualification/2026-10-18-search-wasm-sdk-recovery.json",
+        "docs/qualification/2026-10-18-native-input-rules.json"
+      ],
+      "files": [
+        {
+          "path": "breditor_shared.js",
+          "bytes": 161244,
+          "sha256": "ad28624ece0ce1cf6ca80d9c04b7151b29677e40babd9a71fc6c470e78fc1c01",
+          "exactBytesFound": true
+        },
+        {
+          "path": "breditor_shared.d.ts",
+          "bytes": 61111,
+          "sha256": "7da2084f61ee7fc94b4826e3489fb65fb3ca8cfe4698ccf4ae546c94e9a4a6e0",
+          "exactBytesFound": false
+        },
+        {
+          "path": "breditor_shared_bg.wasm",
+          "bytes": 12805807,
+          "sha256": "ec92c59007ac71822025747547a5324d8b6c42602b0e838e8c5512a261059921",
+          "exactBytesFound": false
+        },
+        {
+          "path": "breditor_shared_bg.wasm.d.ts",
+          "bytes": 24034,
+          "sha256": "6f6ac1c66cebedf38a6e98875197d417ae198c82b22c0e03cad804ddcd52c499",
+          "exactBytesFound": false
+        }
+      ]
+    },
+    {
+      "generation": "programmatic",
+      "originalBuildDirectory": "target/input-rules-runtime-yrJqQX/shared",
+      "originalBuildSource": {
+        "commit": "1c944c1eca39a1e03260245536bd28f208756c00",
+        "dirty": true,
+        "sha256": "5795d3cf4e137dab1a2fef5cac5f6122f5c2161e1b79a73c1464d90e457e531e",
+        "files": 4220,
+        "bytes": 37202172
+      },
+      "localRunManifest": {
+        "path": "target/v1-candidate-runs/run-M4IFEP/result.json",
+        "bytes": 24900,
+        "sha256": "90557b6dd80ee736d84002d42f6b546a15babaeffcbf94b4cbd2658230cf684d"
+      },
+      "provenance": [
+        "docs/qualification/2026-10-18-exclusive-input-rules-sdk.json"
+      ],
+      "files": [
+        {
+          "path": "breditor_shared.d.ts",
+          "bytes": 62051,
+          "sha256": "8eb10f66d61e2c436a01de334a2e56aa4f9c40803d2f396e7769af5c6562db16",
+          "exactBytesFound": false
+        },
+        {
+          "path": "breditor_shared.js",
+          "bytes": 163913,
+          "sha256": "665477e26f9531714927d248a15b9749249db983fb91b42c9b7b65096cc1be11",
+          "exactBytesFound": true
+        },
+        {
+          "path": "breditor_shared_bg.wasm",
+          "bytes": 12887224,
+          "sha256": "c6aeff4eccdc77321e6517d9740849c25f967de7bdcdb0d4755a3f99aeff3e8a",
+          "exactBytesFound": false
+        },
+        {
+          "path": "breditor_shared_bg.wasm.d.ts",
+          "bytes": 24433,
+          "sha256": "0205337703cbd5972778d888d07dbaaf13d2d55fff5d83cf67730f4be0cd48b9",
+          "exactBytesFound": false
+        }
+      ]
+    }
+  ],
+  "localChecks": {
+    "projectRootsCheckedForOriginalPaths": 534,
+    "registeredWorktreeTargetsCheckedForOriginalPaths": 42,
+    "originalDirectoriesFound": 0,
+    "namedSharedClosureMembersChecked": 98,
+    "collaborationPackageCopiesChecked": 4,
+    "sources": [
+      "Project target directories and retained historical Wasm build outputs",
+      "Breditor npm content-cache entries and retained local and hosted collaboration tarballs"
+    ]
+  },
+  "officialArchiveChecks": {
+    "repository": "s9rg/breditor",
+    "workflowRunsFrom": "2026-10-17",
+    "workflowRunsThrough": "2026-10-21",
+    "workflowRunsFound": 0,
+    "pushSearchCommitShas": [
+      "40e498339b18082ba7b5058e5408a22f47ed8656",
+      "1c944c1eca39a1e03260245536bd28f208756c00",
+      "3d2498e8179e6f792c15e99cf8777dad3121b60c",
+      "04e01671e25e57746a652bd6e66a6efba2e5070b"
+    ],
+    "dispatchAndPullRequestSearchCommitShas": [
+      "3212f37e589a96a8dfd12e947c778b28e0063b03",
+      "40e498339b18082ba7b5058e5408a22f47ed8656",
+      "1c944c1eca39a1e03260245536bd28f208756c00",
+      "04e01671e25e57746a652bd6e66a6efba2e5070b"
+    ],
+    "runsMatchingCommitSearches": 0,
+    "githubReleasesFound": 0,
+    "publicNpm": {
+      "package": "@breditor/collaboration",
+      "version": "0.3.0-alpha.22",
+      "historicalManifestsMarkedPrivate": true,
+      "versionLookupHttpStatus": 404
+    },
+    "historicalCandidateArtifactRetentionDays": 14,
+    "originalHostedUploadEstablished": false,
+    "originalArchiveExpirationObserved": false
+  },
+  "retainedV3Archive": {
+    "evidence": "docs/qualification/2026-12-05-pinned-shared-sdk-compatibility.json",
+    "commit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+    "runId": "46675965853",
+    "artifactId": "15510759870",
+    "zipSha256": "283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
+    "wasmSha256": "7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3",
+    "githubArtifactExpiresAt": "2026-12-15T16:33:41Z",
+    "matchesEitherOriginalSharedWasm": false
+  },
+  "result": "The JavaScript glue matched each original pin. For both readers, the inspected artifacts lacked the pinned Wasm and both declarations. The historical records identify local builds. GitHub returned no matching run or release, and the search established no upload or expiration of either original closure.",
+  "recoveryRequirement": "Recover the original local output or its backup, validate all four members of each closure with scripts/input-rule-historical-references.mjs, then run the existing installed probe with those shared readers and the already qualified local readers."
+}

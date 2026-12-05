@@ -103,6 +103,12 @@ Undo and Redo. Original shared closure qualification and rollback into an
 older packaged SDK remain open.
 [Input-rule reader evidence](qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
 
+The original shared readers came from two October 18 local builds. The
+recovery search found exact JavaScript glue for both readers. The pinned Wasm
+binaries and declarations are still missing, and no original upload was
+identified. The combined qualification needs all four files for each reader.
+[Pinned shared reader recovery audit](qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
+
 ### Opt-in rich and shared recovery
 
 Local checkpoints use V1 whenever the exact history fits the
