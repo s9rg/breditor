@@ -107,7 +107,7 @@ impl Room {
     }
 
     fn verify_compaction_checkpoint(
-        &self,
+        &mut self,
         principal: &str,
         base: &RelaySegmentBaseFile,
         checkpoint: &Path,
