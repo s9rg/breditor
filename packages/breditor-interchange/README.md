@@ -368,9 +368,12 @@ lists each count as a level; quotes, sections and cells do not), repeating.
   `•`/`●`/`·`, `◦`/`○`, `▪`/`■`, Word's Symbol `U+F0B7`, Courier New `o`,
   Wingdings `U+F0A7`) silently. For a cell list, the depth comes from the table's
   recovered placement. Any other bullet glyph reports `list-numbering`.
-  An unnumbered quote can continue a list item when each paragraph's indent,
-  after removing the quote inset, resolves to that same item. A following table
-  can then continue the item at its own indent.
+  Breditor exports a list item's paragraph-only quotes with a Word style based on
+  Quote that identifies the item's list level. On import, the marked quote
+  continues the item when each paragraph's indent after removing the quote inset
+  resolves to that item. A following table can then continue the item at its own
+  indent. An unresolved continuation reports `block-structure`. Ordinary Quote
+  paragraphs keep their usual Word import behavior.
   `w:numFmt decimalZero` (like every unknown format) imports as decimal with
   `list-numbering`.
 

@@ -4,6 +4,7 @@ import {exportDocx} from "../src/docx.js";
 import {importDocx,docxImportLimits,type DocxImportImage} from "../src/docx_import.js";
 import {buildZip,docx,para,rootOf,run,semantic,stagingOwner,utf8} from "./docx_import_support.js";
 import {PNG} from "./docx_import_png.js";
+import {all,parseXml,unzip} from "./docx_support.js";
 
 // ---- native fixture builders (as in docx.test.ts) --------------------------------------------
 type Json=Record<string,unknown>;
@@ -116,23 +117,49 @@ const lossMap=(result:{losses:readonly {code:string;count:number}[]})=>Object.fr
 const texts=(node:any):string[]=>node.kind==="text"?[node.text]:node.children.flatMap(texts);
 
 describe("DOCX quote continuations in lists",()=>{
-  function quoteAndTable({quoteLeft,tableLeft,glyph}:{quoteLeft:number;tableLeft:number;glyph:string}) {
+  it.each([false,true])("preserves a standalone indented quote with preceding list quote %s",async withListQuote=>{
+    const item=el("list-item",{},[p(t("List item")),...(withListQuote?[el("blockquote",{},[p(t("List quote"))])]:[])]);
+    const list=el("ordered-list",{start:1},[item]);
+    const quote=el("blockquote",{},[el("paragraph",{"block-indent":1},[t("Independent quote")])]);
+    const source=doc(list,quote,p(t("After the quote")));
+    const bytes=exportBytes(source);
+    const result=await importDocx(stagingOwner().owner,bytes);
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(source)).children);
+    expect(result.losses).toEqual([]);
+    const file=unzip(bytes).find(part=>part.name==="word/styles.xml")!;
+    const styles=all(parseXml(new TextDecoder().decode(file.data)),"w:style");
+    expect(styles.some(style=>style.attributes["w:styleId"]==="BreditorListQuote0")).toBe(withListQuote);
+  });
+
+  it("recovers the outer quote when its authored indent also fits a deeper list item",async()=>{
+    const innerQuote=el("blockquote",{},[p(t("Quote belongs to the inner item"))]);
+    const inner=el("ordered-list",{start:1},[el("list-item",{},[p(t("Inner item")),innerQuote])]);
+    const quote=el("blockquote",{},[el("paragraph",{"block-indent":1},[t("Quote belongs to the outer item")])]);
+    const source=doc(el("ordered-list",{start:2},[el("list-item",{},[p(t("Outer item")),inner,quote])]));
+    const result=await importDocx(stagingOwner().owner,exportBytes(source));
+    expect(semantic(rootOf(result)).children).toEqual(semantic(nativeRoot(source)).children);
+    expect(result.losses).toEqual([]);
+  });
+
+  function quoteAndTable({quoteLeft,tableLeft,glyph,marked=false}:{quoteLeft:number;tableLeft:number;glyph:string;marked?:boolean}) {
     const numbering=[{id:1,format:"decimal",marker:"%1."},{id:2,format:"bullet",marker:glyph}]
       .map(({id,format,marker})=>`<w:abstractNum w:abstractNumId="${id}">
         <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${marker}"/>
           <w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>
         </w:lvl></w:abstractNum><w:num w:numId="${id}"><w:abstractNumId w:val="${id}"/></w:num>`).join("");
     const numbered=(text:string,id:number)=>para(run(text),`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`);
-    const quoted=(text:string,left:number)=>para(run(text),`<w:pStyle w:val="Quote"/><w:ind w:left="${left}"/>`);
+    const quoted=(text:string,left:number)=>para(run(text),`<w:pStyle w:val="${marked?"BreditorListQuote0":"Quote"}"/><w:ind w:left="${left}"/>`);
     const table=`<w:tbl><w:tblPr><w:tblInd w:w="${tableLeft}" w:type="dxa"/></w:tblPr>
       <w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid><w:tr><w:tc>${numbered("Cell bullet",2)}</w:tc></w:tr></w:tbl>`;
     const body=numbered("First item",1)+quoted("Quoted detail",quoteLeft)
       +quoted("Indented detail",quoteLeft+720)+table+numbered("Second item",1)+para(run("After the list"));
-    return importDocx(stagingOwner().owner,docx({body,numbering}));
+    const styles='<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/></w:style>'
+      +'<w:style w:type="paragraph" w:styleId="BreditorListQuote0"><w:name w:val="Breditor List Quote 1"/><w:basedOn w:val="Quote"/></w:style>';
+    return importDocx(stagingOwner().owner,docx({body,numbering,...(marked?{styles}:{})}));
   }
 
   it.each(["◦","•"])("keeps the quote and table in the list item with cell glyph %s",async glyph=>{
-    const result=await quoteAndTable({quoteLeft:1440,tableLeft:720,glyph}),root=rootOf(result);
+    const result=await quoteAndTable({quoteLeft:1440,tableLeft:720,glyph,marked:true}),root=rootOf(result);
     const first=root.children[0].children[0],quote=first.children[1],table=first.children[2];
     expect({root:root.children.map((n:any)=>n.type),first:first.children.map((n:any)=>n.type),losses:result.losses}).toEqual({
       root:["breditor/ordered-list","breditor/paragraph"],
@@ -156,6 +183,21 @@ describe("DOCX quote continuations in lists",()=>{
     expect(root.children[3].properties["breditor/start"]).toBe(2);
     expect(root.children[1].children.map((n:any)=>n.properties["breditor/block-indent"])).toEqual([undefined,1]);
     expect(result.losses).toEqual([]);
+  });
+
+  it("keeps an older unmarked Word quote at root even when its indent matches a list continuation",async()=>{
+    const result=await quoteAndTable({quoteLeft:1440,tableLeft:720,glyph:"◦"}),root=rootOf(result);
+    expect(root.children.map((n:any)=>n.type)).toEqual([
+      "breditor/ordered-list","breditor/blockquote","breditor/table","breditor/ordered-list","breditor/paragraph",
+    ]);
+    expect(root.children[1].children.map((n:any)=>n.properties["breditor/block-indent"])).toEqual([1,2]);
+    expect(result.losses).toEqual([{code:"list-numbering",count:1,effect:"loss"}]);
+  });
+
+  it("reports a marked quote whose indent identifies no open list item",async()=>{
+    const result=await quoteAndTable({quoteLeft:720,tableLeft:0,glyph:"•",marked:true}),root=rootOf(result);
+    expect(root.children[1].type).toBe("breditor/blockquote");
+    expect(result.losses).toEqual([{code:"block-structure",count:1,effect:"loss"}]);
   });
 
   it("round trips the writer's quote, table and next numbered item in order",async()=>{
@@ -363,7 +405,7 @@ describe("DOCX import entry isolation",()=>{
     visit(entry);return[...seen].sort();
   };
   it("imports neither the HTML/Markdown parser graph nor the DOCX writer",()=>{
-    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx/image.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_link_href.ts","safe_url.ts","types.ts","value_policy.ts","wire.ts"]);
+    expect(graph("docx_import.ts")).toEqual(["bookmark.ts","budget.ts","bullet_markers.ts","docx/image.ts","docx/quote_style.ts","docx/zip.ts","docx_import.ts","docx_import/convert.ts","docx_import/package.ts","docx_import/styles.ts","docx_import/xml.ts","docx_import/zip.ts","image_link_href.ts","language_tag.ts","ruby.ts","safe_link_href.ts","safe_url.ts","types.ts","value_policy.ts","wire.ts"]);
     // And no other entry reaches the importer.
     for(const entry of ["index.ts","docx.ts","epub.ts","xml.ts"])expect(graph(entry).some(path=>path.startsWith("docx_import")),entry).toBe(false);
     const manifest=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));

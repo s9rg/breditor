@@ -5,6 +5,7 @@
  */
 import {NS} from "./package.js";
 import {attr,child,children,type XmlElement} from "./xml.js";
+import {listQuoteLevelOf,listQuoteStyle} from "../docx/quote_style.js";
 
 const W=NS.w;
 const maxChain=32;
@@ -49,6 +50,13 @@ export class Styles {
     const chain=this.chain(id,"paragraph");
     if(!chain.length&&id!==undefined)return semanticName(id.toLowerCase().replace(/(\D)(\d)$/,"$1 $2"),id);
     for(let i=chain.length-1;i>=0;i--){const found=semanticName(chain[i]!.name,chain[i]!.id);if(found)return found;}
+    return undefined;
+  }
+  listQuoteLevel(id:string|undefined):number|undefined {
+    const level=listQuoteLevelOf(id);
+    if(id===undefined||level===undefined)return undefined;
+    const style=this.byId.get(id),expected=listQuoteStyle(level);
+    if(style?.type==="paragraph"&&style.name===expected.name.toLowerCase()&&style.basedOn===expected.base)return level;
     return undefined;
   }
   /** Outline level (0–9) declared by a paragraph style chain. */

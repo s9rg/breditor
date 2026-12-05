@@ -15,6 +15,7 @@ import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
+import {listQuoteStyle} from "./quote_style.js";
 import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
@@ -101,6 +102,7 @@ export const escAttr=(s:string)=>esc(s).replace(/"/g,"&quot;").replace(/'/g,"&ap
 interface Media {readonly relId:string;readonly name:string;readonly image:SniffedImage}
 interface Ctx {
   readonly quote:number;
+  readonly listQuoteLevel?:number|undefined;
   /** List level in the current Word flow, before applying Word's nine-level limit. */
   readonly listLevel:number;
   /** Ancestor lists outside the current Word flow, modulo the bullet cycle. */
@@ -132,6 +134,8 @@ export class DocxWriter {
   readonly footnotes:string[]=[];
   #links=new Map<string,string>();#images=new Map<string,Media|null>();#imageBytes=0;
   #visited=0;#drawings=0;#chars=0;
+  #listQuoteLevels=new Set<number>();
+  get listQuoteLevels():ReadonlySet<number>{return this.#listQuoteLevels;}
   /** V4 bookmark names present in the document, and the next `w:bookmarkStart` id. */
   #bookmarks=new Set<string>();#bookmarkId=0;#headings=0;
   constructor(readonly options:ConvertOptions){}
@@ -285,7 +289,12 @@ export class DocxWriter {
       if(level!==undefined){if(!intIn(level,0,12))this.losses.add("unsupported-attribute");else indent=level;}
       if(height!==undefined){if(!intIn(height,100,300))this.losses.add("unsupported-attribute");else spacing=`<w:spacing w:line="${Math.round(240*height/100)}" w:lineRule="auto"/>`;}
     }
-    const effectiveStyle=style??(ctx.quote>0?"Quote":undefined);
+    let effectiveStyle=style;
+    if(effectiveStyle===undefined&&ctx.quote>0){
+      const level=ctx.listQuoteLevel;
+      effectiveStyle=level===undefined?"Quote":listQuoteStyle(level).id;
+      if(level!==undefined)this.#listQuoteLevels.add(level);
+    }
     const listLeft=720*(Math.min(ctx.listLevel,maxWordListLevel)+1),left=listLeft+720*ctx.quote+720*indent;
     const explicitInd=ctx.quote>0||indent>0||(ctx.listLevel>=0&&!num);
     let p="";
@@ -327,7 +336,11 @@ export class DocxWriter {
         const ordinal=this.#headings++,bookmark=this.options.contents?.admit(node,level,ordinal,()=>this.losses.add("contents-entry"));
         return this.#paragraph(node,`Heading${level}`,this.inline(node.children),ctx,bookmark);
       }
-      case "breditor/blockquote":return body({...ctx,quote:ctx.quote+1});
+      case "breditor/blockquote":{
+        const listQuote=ctx.quote===0&&ctx.item?.num===null&&ctx.listLevel>=0&&ctx.listLevel<=maxWordListLevel&&node.children.every(child=>
+          isRecord(child)&&child["kind"]==="element"&&child["type"]==="breditor/paragraph");
+        return body({...ctx,quote:ctx.quote+1,listQuoteLevel:listQuote?ctx.listLevel:undefined});
+      }
       case "breditor/details":{
         // Collapsible sections flatten: summary as a bold paragraph, body as ordinary flow.
         this.losses.add("block-structure");return body();
