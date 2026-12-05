@@ -1,0 +1,227 @@
+{
+  "format": "breditor/installed-canonical-search-browser",
+  "formatVersion": 1,
+  "recordedAt": "2026-12-05T20:13:21.641Z",
+  "scope": {
+    "hostedStageCredit": 0,
+    "oneInstalledBrowserProfile": true,
+    "localV4FootnoteOwner": true,
+    "fixture": "Existing installed search browser page with one additional local V4 footnote-enabled browser case.",
+    "history": "One actual keyboard Undo restored exact original document, marks, source text and selected protected match."
+  },
+  "fixtureSource": {
+    "commit": "74a9f855bd0f9ce2d36ab98fdd0a6924a4f85b61",
+    "dirty": false,
+    "sha256": "44c297257eb97e768189833a09bd65bf3f2ab746698bf5e568954a1f3e40b060",
+    "files": 10379,
+    "bytes": 92044712
+  },
+  "productSource": {
+    "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+    "dirty": false,
+    "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+    "files": 10359,
+    "bytes": 91826156
+  },
+  "integrationBase": "d6b0f2a39abed1fc634509631f847f6976ef6abe",
+  "matchingProductSourcePaths": [
+    ".cargo",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    "packages",
+    "crates/breditor-core",
+    "crates/breditor-wasm",
+    "crates/breditor-collaboration"
+  ],
+  "rawObservationSha256": "24124aba522af858c9232f07a3b32343e985090ed9020437d759c83ecd039f79",
+  "pinnedPackageReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+  "authenticatedPackageSources": [
+    {
+      "runId": "47551164692",
+      "attempt": 1,
+      "profile": "installed-generation-performance",
+      "artifactId": "15946606932",
+      "artifactDigest": "sha256:2d875af9da0943c917dc6c7c604202faa0970a9b169c5d7bb05bcd97bb4b5af5",
+      "manifestSha256": "e70155fe2a3a366cb78c69f361e65df6a42a5ff82d3815b3bf2923e7da9e507a",
+      "installedConsumerReceiptSha256": "f7fdf4cc13c69cd435a50608d121eaf08c34fef86ab94f3f8a14d22f16016c85"
+    },
+    {
+      "runId": "47551160828",
+      "attempt": 1,
+      "profile": "editor-browser-matrix",
+      "artifactId": "15948256184",
+      "artifactDigest": "sha256:1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
+      "manifestSha256": "16d9adb924da80ad131af0fc4d160a66b82df31a797bd2dbe6406eb073e3c872",
+      "installedConsumerReceiptSha256": "38590989d1331df365fee61a20f7b3c4ef5ea8f56afc451a37c16fb2dcdd9fd9"
+    }
+  ],
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "version": "0.3.0-alpha.22",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "bytes": 268115,
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+      "integrity": "sha512-KtMAReJb8YrEYGksg1Tp0TnIOAlaT2EZFf87ElIXg0cCkxCvAwbjhaLSFEwAEI6UHaw1tDI5K9pkVBBnW/GVBA==",
+      "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "version": "0.3.0-alpha.22",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "bytes": 2662219,
+      "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4",
+      "integrity": "sha512-60+JG4XTFT4wijGm9OqZXquc6Ilphe6o+hRytDjr2I5jtJOygOU8xcXH+EFWW9x8a92+brP7MmnO6RVzaFLz4g==",
+      "provenance": "Repacked current tracked SDK sources and TypeScript output with archived native runtime bytes and current hosted dependency inventory."
+    },
+    {
+      "name": "@breditor/collaboration",
+      "version": "0.3.0-alpha.22",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "bytes": 5746986,
+      "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+      "integrity": "sha512-av7s1JYGtqRix/zlIA9lrtzSTNhCKiey3de6vhw0Q2kdK8l/kPfEei7+eJpELHlhsni/yd4aqMNY6qOT56lSMQ==",
+      "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+    },
+    {
+      "name": "@breditor/editor",
+      "version": "0.3.0-alpha.22",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "bytes": 229665,
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a",
+      "integrity": "sha512-i/lwJYB6yLAbbeJgIrAIxYD3uDkfldobMqzMGiKV2l0eSymxpXjSApYx7vLHnyFRtR3Kj4N479k0na6CveGbmg==",
+      "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+    }
+  ],
+  "fixtureSha256": {
+    "scripts/fixtures/editor-consumer/search.html": "ef355f321639f7022934190b14d6ccba62963e743c075190e0b5584d3ea0ef53",
+    "scripts/fixtures/editor-consumer/search-visual.mjs": "cf58fe9f87fb216a39f602604dcc94c82e7bf02e7aa8515e3a24828e1b7259f0",
+    "scripts/fixtures/editor-consumer/search-canonical.mjs": "478ad5e5bb495819434c2ea1f7b3df2f9c270d12b52d65a450bc1d55a9bb18e6",
+    "scripts/fixtures/editor-consumer/search-diagram.svg": "4a2f597935802b77ac8a9cc626f9c9a3c9ab9ac3854105b396b4d088b7004e5c",
+    "scripts/fixtures/editor-consumer/coverage-seed.mjs": "08c88631e83e1d2ee285cea413bd518d5cdb5b8d9670ae7cc52af4094c7fa2d5",
+    "scripts/check-search-canonical-browser.mjs": "a184a7c8ec6c061154ecfd5030e70a8c950b47ef6944d957c05c487d39db2e74",
+    "scripts/check-search-browser.mjs": "2a0703779e7b5f0e80af9fa8eb8c397af04de04db7a111aeeb697584b6c3ce75"
+  },
+  "browser": {
+    "name": "Playwright Chromium",
+    "version": "151.0.7922.34",
+    "headless": true,
+    "viewport": {
+      "width": 1600,
+      "height": 1150
+    },
+    "deviceScaleFactor": 1
+  },
+  "host": {
+    "os": "darwin",
+    "osRelease": "25.6.0",
+    "arch": "arm64",
+    "cpu": "Apple M1 Pro",
+    "node": "22.14.0",
+    "vite": "8.2.2"
+  },
+  "observed": {
+    "/search.html": "cda3c7370ad717b4bc0c068c92511a8834f6c8d77e390d19ccc71e6283b7f7c8",
+    "/assets/rolldown-runtime-Bi-D_2cA.js": "7d48d4b615c3c358e8f680a9f3c18dbde02e565848e8986462f8259b8f7c7daa",
+    "/assets/search-Cawhp1u9.js": "a1feb726553f4440108de606059385e7fc4be438fc22c2f328ac02684865fcad",
+    "/assets/breditor_wasm-D5RTYCnE.js": "4939e1c9764db4b8c32c9d0acad462c5fb9adf563ec4a677a15fc4d66d5b3573",
+    "/assets/breditor_wasm_bg-BHYv-4fI.wasm": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "/assets/breditor_shared-CiNZTKSg.js": "f84d5e8d6ca6c44df87ec87b0a48e446ee195e088892cd9c756508bb645798c1",
+    "/assets/breditor_shared_bg-D3WZc7sl.wasm": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+  },
+  "browserProof": {
+    "matches": {
+      "exact": [
+        {
+          "block": "canonical-plain",
+          "start": "2",
+          "end": "6"
+        },
+        {
+          "block": "canonical-anchor",
+          "start": "9",
+          "end": "13"
+        }
+      ],
+      "canonical": [
+        {
+          "block": "canonical-marks",
+          "start": "3",
+          "end": "8"
+        },
+        {
+          "block": "canonical-plain",
+          "start": "2",
+          "end": "6"
+        },
+        {
+          "block": "canonical-anchor",
+          "start": "9",
+          "end": "13"
+        }
+      ],
+      "exactFolding": [],
+      "canonicalFolding": [
+        {
+          "block": "canonical-folding",
+          "start": "0",
+          "end": "6"
+        }
+      ]
+    },
+    "selections": [
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-marks",
+          "offset": "3"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-marks",
+          "offset": "8"
+        },
+        "kind": "text"
+      },
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-plain",
+          "offset": "2"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-plain",
+          "offset": "6"
+        },
+        "kind": "text"
+      },
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-anchor",
+          "offset": "9"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-anchor",
+          "offset": "13"
+        },
+        "kind": "text"
+      }
+    ],
+    "geometry": "nonzero active highlight on styled decomposed text",
+    "protectedReplaceOne": "breditor_rich.search_protected",
+    "protectedRefusalPreservedExactCheckpoint": true,
+    "replacedEditableHits": 2,
+    "remainingProtectedHits": 1,
+    "undoDepthAfterReplaceAll": 1,
+    "undoDepthAfterUndo": 0,
+    "redoDepthAfterUndo": 1,
+    "sourceDocumentSha256": "dbd386c4d48d07786d28030a3ea1641ccf6438c6e48195f9dec00f2411a04fa5",
+    "replacedDocumentSha256": "1f4a67a5732f9a60aa93f98c86c63f1540301c25d5f5bc022c2899ae9a948c0d",
+    "restoredDocumentSha256": "dbd386c4d48d07786d28030a3ea1641ccf6438c6e48195f9dec00f2411a04fa5"
+  }
+}

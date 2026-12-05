@@ -126,6 +126,16 @@ rich-content and shared-editing Wasm runtimes, whose third-party notices are
 generated from the build. The rich runtimes have no size budget. The produced keys
 are charged against the 64 MiB engine budget.
 
+An installed Chromium case on the exact `9439d340` SDK exercised the borrowed
+search panel with canonical matching enabled. It found the decomposed
+`café` across bold and italic runs at original UTF-16 offsets `3..8`,
+after a two-unit emoji and a space. It also verified full folding for
+`Straße`. Replace One refused the matching footnote anchor and preserved
+the exact checkpoint. Replace All skipped the anchor and changed both
+editable matches in one history step. One keyboard Undo restored the
+original document, marks and selection.
+[Installed canonical search evidence](qualification/2026-12-05-installed-canonical-search-browser.json)
+
 The case flag supplies the default regex syntax policy. Explicit regex inline
 flags, such as `(?i:...)`, can override that policy within a pattern. Literal mode
 has no inline syntax and always follows the supplied case flag.
