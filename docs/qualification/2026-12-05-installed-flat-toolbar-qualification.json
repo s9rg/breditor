@@ -1,0 +1,144 @@
+{
+  "format": "breditor/installed-flat-toolbar-qualification",
+  "formatVersion": 1,
+  "scope": "Installed default toolbar keyboard navigation and native inline field behavior for the selected fixtures.",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "hostedMatrix": {
+    "runId": "47455043427",
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47455043427",
+    "runAttempt": 1,
+    "artifactId": "15906807072",
+    "artifactName": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-editor-browser-matrix-1",
+    "artifactSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+    "resultManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "browserReportSha256": "8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169",
+    "installedReceiptSha256": "3a9d7eebe058c5ae2b302bd9b3c74211fe501611a765bc101129928895391db5"
+  },
+  "sourceMatch": {
+    "reviewedMainCommit": "f8db634d1fd8ff1c779c94a5f9ba77ab01f9063f",
+    "sharedBlobs": {
+      "packages/breditor-collaboration/src/controller.ts": "4188558ad689e18344458c5a06fc041fd9185b1d",
+      "packages/breditor-experimental-rich-content/src/controller.ts": "044e2c4d90e989062d43e383cccd7059d5eac458",
+      "packages/breditor-experimental-rich-content/src/external_toolbar.ts": "84899a542de26cab771a913b0ccbc03d2173d79e",
+      "packages/breditor-experimental-rich-content/src/toolbar_control_view.ts": "c9d5b85d1d74ca3830d12c781cb9e0e7f0691e8a",
+      "packages/breditor-experimental-rich-content/src/toolbar_layout_view.ts": "64f05c7cc2151d08b78031098e0b5c5d6fca381e"
+    },
+    "testSpec": {
+      "path": "experiments/editor-browser/accessibility.spec.mjs",
+      "candidateBlob": "8ead1f4631ad8345874b7c390499ae98ad7f4b1a",
+      "reviewedMainBlob": "7697bc972f55a54ea7122323b078d2a2bf1c812c",
+      "sharedKeyboardSourceSha256": "dd87440c9a7f514b222a144d55a997409eb9418d606a4a34856542b2be0566c3",
+      "sharedKeyboardSourceStartLineInCandidate": 87
+    }
+  },
+  "selection": {
+    "batchIndex": 0,
+    "discovered": 12,
+    "passedFirstAttempt": 12,
+    "cases": [
+      {
+        "id": "a334d9d3eb462d454b6a-ff33d06e3af3c68d47e0",
+        "project": "chromium",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed local vanilla SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-fb1c0f99a342a4dbc32c",
+        "project": "chromium",
+        "fixture": "shared React",
+        "route": "/shared-react.html",
+        "title": "installed shared React SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-441369c875ecace800a8",
+        "project": "chromium",
+        "fixture": "Arabic shared structural",
+        "route": "/shared-structural.html?shell=ar",
+        "title": "installed Arabic shared structural SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-ac56ac153ea3c004a46c",
+        "project": "chromium",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed default toolbar keeps native inline field editing and keyboard submission",
+        "candidateLine": 120
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-f908c2f0a235474b98f6",
+        "project": "firefox",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed local vanilla SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-201892a969bd174383d4",
+        "project": "firefox",
+        "fixture": "shared React",
+        "route": "/shared-react.html",
+        "title": "installed shared React SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-0b2ee5e118634e678bea",
+        "project": "firefox",
+        "fixture": "Arabic shared structural",
+        "route": "/shared-structural.html?shell=ar",
+        "title": "installed Arabic shared structural SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-8dcd7e231eca1dab4223",
+        "project": "firefox",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed default toolbar keeps native inline field editing and keyboard submission",
+        "candidateLine": 120
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-808b997f04979e7ffbbb",
+        "project": "webkit",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed local vanilla SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-cfe8e4dab819b2742c15",
+        "project": "webkit",
+        "fixture": "shared React",
+        "route": "/shared-react.html",
+        "title": "installed shared React SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-e2c62658bfde0e931e74",
+        "project": "webkit",
+        "fixture": "Arabic shared structural",
+        "route": "/shared-structural.html?shell=ar",
+        "title": "installed Arabic shared structural SDK toolbar uses one Tab stop and directional keyboard navigation",
+        "candidateLine": 92
+      },
+      {
+        "id": "a334d9d3eb462d454b6a-8fff8365a6678ccb88a3",
+        "project": "webkit",
+        "fixture": "local vanilla",
+        "route": "/",
+        "title": "installed default toolbar keeps native inline field editing and keyboard submission",
+        "candidateLine": 120
+      }
+    ]
+  },
+  "parentEvidence": "docs/qualification/2026-12-04-integrated-automated-accessibility-evidence.json"
+}

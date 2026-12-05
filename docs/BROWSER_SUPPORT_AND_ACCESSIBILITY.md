@@ -599,7 +599,7 @@ and Shift+Tab returns to its active stop. A fourth case on the vanilla
 fixture checks native number-field and text-caret keys, Enter submission
 and focus return to the editor. All four cases passed in each of Chromium,
 Firefox and WebKit on candidate `f715175`.
-[Automated candidate evidence](qualification/2026-12-04-integrated-automated-accessibility-evidence.json)
+[Installed default-toolbar evidence](qualification/2026-12-05-installed-flat-toolbar-qualification.json)
 
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
