@@ -1,0 +1,996 @@
+{
+  "format": "breditor/integrated-distribution-dependency-review",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "npm": {
+    "packageLockSha256": "87b76cd9f25837d1f23db9e370acd655cf88a78e164a9df110d1c2ca26215492",
+    "groups": {
+      "sdk": [
+        "packages/breditor-browser",
+        "packages/breditor-reference-highlight",
+        "packages/breditor-wasm",
+        "packages/breditor-experimental-rich-content",
+        "packages/breditor-collaboration",
+        "packages/breditor-editor",
+        "packages/breditor-interchange"
+      ],
+      "showcase": [
+        "examples/react"
+      ]
+    },
+    "edges": [
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-browser",
+        "to": "node_modules/parse5",
+        "kind": "required",
+        "range": "8.0.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/parse5",
+        "to": "node_modules/entities",
+        "kind": "required",
+        "range": "^8.0.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-browser",
+        "to": "packages/breditor-wasm",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": true
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-reference-highlight",
+        "to": "packages/breditor-browser",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": false
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-experimental-rich-content",
+        "to": "packages/breditor-browser",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-collaboration",
+        "to": "packages/breditor-experimental-rich-content",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-editor",
+        "to": "packages/breditor-experimental-rich-content",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-editor",
+        "to": "packages/breditor-collaboration",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": true
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-editor",
+        "to": "node_modules/react",
+        "kind": "peer",
+        "range": "^19.2.8",
+        "optional": true
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-interchange",
+        "to": "node_modules/css-tree",
+        "kind": "required",
+        "range": "3.2.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/css-tree",
+        "to": "node_modules/mdn-data",
+        "kind": "required",
+        "range": "2.27.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/css-tree",
+        "to": "node_modules/source-map-js",
+        "kind": "required",
+        "range": "^1.2.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-interchange",
+        "to": "node_modules/markdown-it",
+        "kind": "required",
+        "range": "15.0.3"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/argparse",
+        "kind": "required",
+        "range": "^3.0.3"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/markdown-it/node_modules/entities",
+        "kind": "required",
+        "range": "^8.1.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/linkify-it",
+        "kind": "required",
+        "range": "^6.1.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/linkify-it",
+        "to": "node_modules/uc.micro",
+        "kind": "required",
+        "range": "^3.0.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/mdurl",
+        "kind": "required",
+        "range": "^2.1.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/punycode.js",
+        "kind": "required",
+        "range": "^2.3.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "node_modules/markdown-it",
+        "to": "node_modules/uc.micro",
+        "kind": "required",
+        "range": "^3.0.0"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-interchange",
+        "to": "node_modules/parse5",
+        "kind": "required",
+        "range": "8.0.1"
+      },
+      {
+        "scope": "sdk",
+        "from": "packages/breditor-interchange",
+        "to": "packages/breditor-experimental-rich-content",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": true
+      },
+      {
+        "scope": "showcase",
+        "from": "examples/react",
+        "to": "packages/breditor-browser",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "showcase",
+        "from": "packages/breditor-browser",
+        "to": "node_modules/parse5",
+        "kind": "required",
+        "range": "8.0.1"
+      },
+      {
+        "scope": "showcase",
+        "from": "node_modules/parse5",
+        "to": "node_modules/entities",
+        "kind": "required",
+        "range": "^8.0.0"
+      },
+      {
+        "scope": "showcase",
+        "from": "packages/breditor-browser",
+        "to": "packages/breditor-wasm",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": true
+      },
+      {
+        "scope": "showcase",
+        "from": "examples/react",
+        "to": "packages/breditor-reference-highlight",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "showcase",
+        "from": "packages/breditor-reference-highlight",
+        "to": "packages/breditor-browser",
+        "kind": "peer",
+        "range": "0.3.0-alpha.22",
+        "optional": false
+      },
+      {
+        "scope": "showcase",
+        "from": "examples/react",
+        "to": "packages/breditor-wasm",
+        "kind": "required",
+        "range": "0.3.0-alpha.22"
+      },
+      {
+        "scope": "showcase",
+        "from": "examples/react",
+        "to": "node_modules/react",
+        "kind": "required",
+        "range": "19.2.8"
+      },
+      {
+        "scope": "showcase",
+        "from": "examples/react",
+        "to": "node_modules/react-dom",
+        "kind": "required",
+        "range": "19.2.8"
+      },
+      {
+        "scope": "showcase",
+        "from": "node_modules/react-dom",
+        "to": "node_modules/scheduler",
+        "kind": "required",
+        "range": "^0.27.0"
+      },
+      {
+        "scope": "showcase",
+        "from": "node_modules/react-dom",
+        "to": "node_modules/react",
+        "kind": "peer",
+        "range": "^19.2.8",
+        "optional": false
+      }
+    ],
+    "components": [
+      {
+        "path": "node_modules/argparse",
+        "name": "argparse",
+        "version": "3.0.3",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "PSF-2.0",
+        "registryIntegrity": "sha512-Sn98ftV3KfsO8xfLPHG6oT8y+b0yvbrLgZjgPDXsharNY15tTAjqIsIju4S32nl6/iEUNNE4v+yL2Zhm8ooP3w==",
+        "archiveSha256": "7c398a6be5639c834c63e9f33e310ec592adbe9dc0d88dce4df3fca50a117051",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "ab745c5061d1dea43a3885e5b4b6befc7e983954954775c5736debeefcdfd89b"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/css-tree",
+        "name": "css-tree",
+        "version": "3.2.1",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA==",
+        "archiveSha256": "4c06bfe733d006103a4c070dcf8e0a3b2eb6b6a83e20e21c32d2d3b9c3ffae0a",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "719a251ceca49c057ea90a1152af6546b767ec88e6d573bb6324454267b32c22"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/entities",
+        "name": "entities",
+        "version": "8.0.0",
+        "scopes": [
+          "sdk",
+          "showcase"
+        ],
+        "license": "BSD-2-Clause",
+        "registryIntegrity": "sha512-zwfzJecQ/Uej6tusMqwAqU/6KL2XaB2VZ2Jg54Je6ahNBGNH6Ek6g3jjNCF0fG9EWQKGZNddNjU5F1ZQn/sBnA==",
+        "archiveSha256": "8e8b16388e19c12fc80f9f75f518a0f83d99428be6765a38f04c264a078cc25b",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/linkify-it",
+        "name": "linkify-it",
+        "version": "6.1.0",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-wJ/TwpSDTLepCrQoYWYIExIKg5Zchex2Nn5yk2mFnB+6PtdkHtyLx742md9csRjjOnGkKIS/RrbY7l8D6gT9Vw==",
+        "archiveSha256": "780a9e8232ea7e4c9f04348e2e2a567485c34abed805a15cfff8fff2029076b8",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "95e3f7f0e81e9b4940cdfaa1956aaff5e4dfd2fb1565041e7c78eb9a606f23e3"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/markdown-it",
+        "name": "markdown-it",
+        "version": "15.0.3",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-+Az7Ojz3iRGu8KYMvJ6xVhvrxP3eE+vEtJX75Ow88XBpcQNV/0lGX5ZynIIBftREo4DC2jsveAMDaeltmm8QvQ==",
+        "archiveSha256": "98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "792c48c5a849a15fdf9e37e8bcf9e6d1dd13b32b46c642a748a0a46a9919d473"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/markdown-it/node_modules/entities",
+        "name": "entities",
+        "version": "8.1.0",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "BSD-2-Clause",
+        "registryIntegrity": "sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==",
+        "archiveSha256": "e9a27d66db0d0a6f2d76454219d94f5729ae2a29f08ab06c92e5f6eaa37cbe68",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "cb992345949ccd6e8394b2cd6c465f7b897c864f845937dbf64e8997f389e164"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/mdn-data",
+        "name": "mdn-data",
+        "version": "2.27.1",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "CC0-1.0",
+        "registryIntegrity": "sha512-9Yubnt3e8A0OKwxYSXyhLymGW4sCufcLG6VdiDdUGVkPhpqLxlvP5vl1983gQjJl3tqbrM731mjaZaP68AgosQ==",
+        "archiveSha256": "63985bd4ce64e9a0142d70465c3a7f54c488f3ef6da3f9512d54a728cde46870",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/mdurl",
+        "name": "mdurl",
+        "version": "2.1.0",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==",
+        "archiveSha256": "23fc27c3d70e776c3aa40ec019c2be21ef43ed33b73f8476ada8715c5aabd11d",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "6b6a356c4337e2446841f30f3cdf7e7023af8c5260b5e347c0f987b9f6aa2644"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/parse5",
+        "name": "parse5",
+        "version": "8.0.1",
+        "scopes": [
+          "sdk",
+          "showcase"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw==",
+        "archiveSha256": "d94ec8606e3cef24b8ec001ac121df5d7938f015be69615da27b53a082f86832",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "8c535800331e1e4439835555b3f9edc7fe9dee2fab0d8bbbd5a982e8b8343d4d"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/punycode.js",
+        "name": "punycode.js",
+        "version": "2.3.1",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==",
+        "archiveSha256": "8768d89aa6359164220014ba575e1464e3ddff11bedff1cc268e39a21f7324a8",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE-MIT.txt",
+            "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/react",
+        "name": "react",
+        "version": "19.2.8",
+        "scopes": [
+          "sdk",
+          "showcase"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-PWaYA1L/q9u2u7xYQi+Y3L3Yfnie7XyLeaJICV1MGD6LprsBxcAqGjYyr0eY3p+QdsA+x/Irkt4Qif8D63+Sbw==",
+        "archiveSha256": "94c6b9e0785854d2e5d9628cec05c33ed017b6a9002af5e8778d4134e9ada611",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/react-dom",
+        "name": "react-dom",
+        "version": "19.2.8",
+        "scopes": [
+          "showcase"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-rVprimfGBG3DR+Tq0IQG2DT5PxKth1WIGDmj5yPmlzr4YBe7uyE+Du4oVqTDXZSHGGGXRtTJEGSSePyQCMBglQ==",
+        "archiveSha256": "1ffc99af594271b41835004a9b6789a832eacc5d153169f3bfbd1f76f9547dbb",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/scheduler",
+        "name": "scheduler",
+        "version": "0.27.0",
+        "scopes": [
+          "showcase"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-eNv+WrVbKu1f3vbYJT/xtiF5syA5HPIMtf9IgY/nKg0sWqzAUEvqY/xm7OcZc/qafLx/iO9FgOmeSAp4v5ti/Q==",
+        "archiveSha256": "ab26ce35ce4032f04b78cfc5bbb4cfe13358e9fe7a5433a8aa6315c3debc5095",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/source-map-js",
+        "name": "source-map-js",
+        "version": "1.2.4",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "BSD-3-Clause",
+        "registryIntegrity": "sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==",
+        "archiveSha256": "fcf3dbdffc360eb9194d7003bef68e557b8380fc7de6c24418873f64d66d9241",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE",
+            "sha256": "6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd"
+          }
+        ]
+      },
+      {
+        "path": "node_modules/uc.micro",
+        "name": "uc.micro",
+        "version": "3.0.0",
+        "scopes": [
+          "sdk"
+        ],
+        "license": "MIT",
+        "registryIntegrity": "sha512-U3PppEkleoTnIfi8BozMx3yju3qc/L6SwqWo2Sw+54PX+PX0q9I+r1Um5HCmqD7n9VDX5/v3vQH/AjA6deDdtw==",
+        "archiveSha256": "23a2704905d2f7a773f89c97be1102a4a2eb3a69b58c0e8c326a649c75552981",
+        "noticeFiles": [
+          {
+            "path": "package/LICENSE.txt",
+            "sha256": "483acb265f182907d1caf6cff9c16c96f31325ed23792832cc5d8b12d5f88c8a"
+          }
+        ]
+      }
+    ],
+    "firstParty": {
+      "packages/breditor-browser": {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "144d842c3d011c38fdf6ca93b1728096d2d314c990418d3b7db72f2380c9e085",
+        "archive": {
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+          "bytes": 268115,
+          "evidence": "hosted-editor",
+          "runId": "47455043427",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+            "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+          }
+        }
+      },
+      "packages/breditor-wasm": {
+        "name": "@breditor/wasm",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "f5a50f7e949a1fedee143786964562aa1821cbf76a5b3c37421fd961b9a11a96",
+        "archive": {
+          "filename": "breditor-wasm-0.3.0-alpha.22.tgz",
+          "sha256": "1621c93783c8a21cad1b9ea6dd7715aae1fb40f61d3e13dcc7d6874caab978d5",
+          "bytes": 465345,
+          "evidence": "reproduced-clean-consumer-archive",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+            "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+          }
+        }
+      },
+      "packages/breditor-reference-highlight": {
+        "name": "@breditor/reference-highlight",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "b7d6ded5f4d7a617f0f417bee5351608922a0ab9a1626231ec3e2ff2e096b0dc",
+        "archive": {
+          "filename": "breditor-reference-highlight-0.3.0-alpha.22.tgz",
+          "sha256": "9bdac2d08e55975693d8ad8efe9b94f63e818c3dba3fdb88e9c8a6e4fb62f61f",
+          "bytes": 32084,
+          "evidence": "reproduced-clean-consumer-archive",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+            "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+          }
+        }
+      },
+      "packages/breditor-experimental-rich-content": {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "e3ad66f87470033ddd8ffd955b68d2b93bdd592a1c68d999eb86212693b3c04e",
+        "archive": {
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f",
+          "bytes": 2661012,
+          "evidence": "hosted-editor",
+          "runId": "47455043427",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+            "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+          }
+        }
+      },
+      "packages/breditor-collaboration": {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "bc695a1baa4e457835206e0dfee894ea272bfbf68ddf7fe0cf430e02c086c846",
+        "archive": {
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+          "bytes": 5746986,
+          "evidence": "hosted-editor",
+          "runId": "47455043427",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818"
+          }
+        }
+      },
+      "packages/breditor-editor": {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "877189350f8860829c722270369a1ab103f4d058670b06ad1dd9a43b6a9ae26e",
+        "archive": {
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a",
+          "bytes": 229665,
+          "evidence": "hosted-editor",
+          "runId": "47455043427",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818"
+          }
+        }
+      },
+      "packages/breditor-interchange": {
+        "name": "@breditor/interchange",
+        "version": "0.3.0-alpha.22",
+        "license": "MIT OR Apache-2.0",
+        "manifestSha256": "33370617ffea888a7e32741388fa13e3ccc39d807f086501de34d5316917b039",
+        "archive": {
+          "filename": "breditor-interchange-0.3.0-alpha.22.tgz",
+          "sha256": "7261a470eab329ab0764599bf76939c2a2e966f9e98ef1bccf62f63196b94ef3",
+          "bytes": 202508,
+          "evidence": "reproduced-hosted-interchange",
+          "runId": "47455068902",
+          "noticeFiles": {
+            "LICENSE-APACHE": "a5e9f9b1575301c7a7a03508fdaa2e05a918cc17fd21c6e898096a96d6a34f61",
+            "LICENSE-MIT": "1abb7e9092651294887a701fbb27bfc1ac624b60c2262f33a38f67989ad83818",
+            "LICENSE": "21c4759f735c93db7ea1ca7feea96be2a363bd4e2cdb33cfb185d5722ae2eea1"
+          }
+        }
+      },
+      "examples/react": {
+        "name": "@breditor/example-react",
+        "version": "0.3.0-alpha.22",
+        "license": null,
+        "manifestSha256": "3fcf992fe027141ce90896b21d3d62a88a6a1dc7f1154958435b7c9821545a53"
+      }
+    }
+  },
+  "rust": {
+    "rich": {
+      "artifactSha256": "60f4944da68c243772fc348aeb6930e2649bb6fc66eaa7ed7c6023aa8c0944ab",
+      "inventorySha256": "7ca768aa14f50cc5fed378424bddca3ddafef97cec5e6cded859ceda33e147c0",
+      "noticeSha256": "9cf06be2397a1221a26c5e60eb241834118529ae1b2461735f50cd149fbc645b",
+      "rustCopyrightSha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
+      "binarySha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "packages": 43,
+      "edges": 68,
+      "lock": "Cargo.lock",
+      "cargoLockSha256": "128f831ade63ce5a369051b374a1756bed9a6cc22781cfa7db82a851dbb0ea0c",
+      "independentBuilds": [
+        {
+          "runId": "47456418640",
+          "profile": "full",
+          "shard": "record-readers",
+          "workflowArtifactId": 15907090723,
+          "manifestSha256": "84942f8b3c5db8b699eb1444507df51e009de9dd9410263be7b9bd05d95c24fe"
+        },
+        {
+          "runId": "47455762675",
+          "profile": "full",
+          "shard": "physical-room-catalog-and-staging..room-catalog-v2",
+          "workflowArtifactId": 15906392239,
+          "manifestSha256": "9c192f8aa3c91072c45a836fca4fecb277483a7cbe08b0c4d7823f3bf7d30a93"
+        },
+        {
+          "runId": "47455760389",
+          "profile": "full",
+          "shard": "owner-lifecycle..participant-recovery",
+          "workflowArtifactId": 15907363276,
+          "manifestSha256": "5ae40648ab26a6b39d10eb4ee4329ff6ffbfbcb8d8c5914892cd5d37a7e5b005"
+        },
+        {
+          "runId": "47455276906",
+          "profile": "full",
+          "shard": "installed-generation-room-storage..installed-recovery-control",
+          "workflowArtifactId": 15904889887,
+          "manifestSha256": "f4e313c7d59d42f40b00559c032d64af5fc3fd88f722b13e262c42952b221af7"
+        },
+        {
+          "runId": "47455077393",
+          "profile": "shared-browser-matrix",
+          "workflowArtifactId": 15906872508,
+          "manifestSha256": "3966b2fd2658c1ce812be9124a8cba510b74897f6051e87c6cb697a7e112de6d"
+        },
+        {
+          "runId": "47455074315",
+          "profile": "rich-browser-matrix",
+          "workflowArtifactId": 15906671287,
+          "manifestSha256": "8a14b5e08c902644f40e59c1f5c4a9950b43a35f2a2978923a540d5ffd1d010b"
+        },
+        {
+          "runId": "47455071463",
+          "profile": "input-writing-workflows",
+          "workflowArtifactId": 15903979309,
+          "manifestSha256": "15a825447330d0c3a2029adf0e80da02c89bc6c6a3b43c096dbcf1c39ddb45f6"
+        },
+        {
+          "runId": "47455068902",
+          "profile": "installed-distribution-workflows",
+          "workflowArtifactId": 15905507189,
+          "manifestSha256": "afbdaaea7ac9f23bc0521c436dbe42845591cfe38342f48158ef55d51db9f21f"
+        },
+        {
+          "runId": "47455066717",
+          "profile": "installed-feature-browser",
+          "workflowArtifactId": 15907135065,
+          "manifestSha256": "ec56991bfff6054e00f964960b208399c4ce32e195af1d3da5fcd70bfa69569b"
+        },
+        {
+          "runId": "47455064264",
+          "profile": "typescript-workspace",
+          "workflowArtifactId": 15905020940,
+          "manifestSha256": "f2dcd946fd3e7d4e0118e2f35439376b81ba73c7869e1803e8bb7f7b63cad508"
+        },
+        {
+          "runId": "47455061706",
+          "profile": "sdk-types",
+          "workflowArtifactId": 15904023466,
+          "manifestSha256": "a8cd23ba03366d16edcf201430223a03a77465b7566345f3b49607d20d93c8cf"
+        },
+        {
+          "runId": "47455059089",
+          "profile": "dependency-inventories",
+          "workflowArtifactId": 15903114884,
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455047161",
+          "profile": "portable-relay-recovery",
+          "workflowArtifactId": 15903974143,
+          "manifestSha256": "438aa8ede9b9fc2b2437a83afde9699bfe958011943003575a6dd49ac875693c"
+        }
+      ],
+      "mplSourceArchives": []
+    },
+    "shared": {
+      "artifactSha256": "d5a66a9c90789ca3a0e6bc67770ae47f5dc4be074ffaafd6c2648d3b7f27afec",
+      "inventorySha256": "10648e2d9a9f04c1a9be73b30a968dfbab9fb2ee38a62fd36f9d638dcdfcc950",
+      "noticeSha256": "b34573e317948500ba1956075552e39e526c8b6230514af615321af7ac786df8",
+      "rustCopyrightSha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
+      "binarySha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "packages": 143,
+      "edges": 287,
+      "lock": "crates/breditor-collaboration/Cargo.lock",
+      "cargoLockSha256": "4e3da5393e5856d6030e81dbe90fbf452cf4dd9ba0fd38367ece5ab21058fdff",
+      "independentBuilds": [
+        {
+          "runId": "47456418640",
+          "profile": "full",
+          "shard": "record-readers",
+          "workflowArtifactId": 15907090723,
+          "manifestSha256": "84942f8b3c5db8b699eb1444507df51e009de9dd9410263be7b9bd05d95c24fe"
+        },
+        {
+          "runId": "47455762675",
+          "profile": "full",
+          "shard": "physical-room-catalog-and-staging..room-catalog-v2",
+          "workflowArtifactId": 15906392239,
+          "manifestSha256": "9c192f8aa3c91072c45a836fca4fecb277483a7cbe08b0c4d7823f3bf7d30a93"
+        },
+        {
+          "runId": "47455760389",
+          "profile": "full",
+          "shard": "owner-lifecycle..participant-recovery",
+          "workflowArtifactId": 15907363276,
+          "manifestSha256": "5ae40648ab26a6b39d10eb4ee4329ff6ffbfbcb8d8c5914892cd5d37a7e5b005"
+        },
+        {
+          "runId": "47455276906",
+          "profile": "full",
+          "shard": "installed-generation-room-storage..installed-recovery-control",
+          "workflowArtifactId": 15904889887,
+          "manifestSha256": "f4e313c7d59d42f40b00559c032d64af5fc3fd88f722b13e262c42952b221af7"
+        },
+        {
+          "runId": "47455071463",
+          "profile": "input-writing-workflows",
+          "workflowArtifactId": 15903979309,
+          "manifestSha256": "15a825447330d0c3a2029adf0e80da02c89bc6c6a3b43c096dbcf1c39ddb45f6"
+        },
+        {
+          "runId": "47455068902",
+          "profile": "installed-distribution-workflows",
+          "workflowArtifactId": 15905507189,
+          "manifestSha256": "afbdaaea7ac9f23bc0521c436dbe42845591cfe38342f48158ef55d51db9f21f"
+        },
+        {
+          "runId": "47455066717",
+          "profile": "installed-feature-browser",
+          "workflowArtifactId": 15907135065,
+          "manifestSha256": "ec56991bfff6054e00f964960b208399c4ce32e195af1d3da5fcd70bfa69569b"
+        },
+        {
+          "runId": "47455064264",
+          "profile": "typescript-workspace",
+          "workflowArtifactId": 15905020940,
+          "manifestSha256": "f2dcd946fd3e7d4e0118e2f35439376b81ba73c7869e1803e8bb7f7b63cad508"
+        },
+        {
+          "runId": "47455061706",
+          "profile": "sdk-types",
+          "workflowArtifactId": 15904023466,
+          "manifestSha256": "a8cd23ba03366d16edcf201430223a03a77465b7566345f3b49607d20d93c8cf"
+        },
+        {
+          "runId": "47455059089",
+          "profile": "dependency-inventories",
+          "workflowArtifactId": 15903114884,
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455047161",
+          "profile": "portable-relay-recovery",
+          "workflowArtifactId": 15903974143,
+          "manifestSha256": "438aa8ede9b9fc2b2437a83afde9699bfe958011943003575a6dd49ac875693c"
+        }
+      ],
+      "mplSourceArchives": [
+        {
+          "package": "imbl-sized-chunks@0.2.0",
+          "url": "https://static.crates.io/crates/imbl-sized-chunks/imbl-sized-chunks-0.2.0.crate",
+          "sha256": "2a0813be332553f857953298749fa19549e8b61b80589757c29b4e2a804fa9c6"
+        },
+        {
+          "package": "imbl@7.0.2",
+          "url": "https://static.crates.io/crates/imbl/imbl-7.0.2.crate",
+          "sha256": "46bad832b9b463ed9398b8506488cc2e3b897a9d44f13af115f382aac71f4fec"
+        }
+      ]
+    },
+    "relay": {
+      "artifactSha256": "c02571de9d4aa75a253d72b815f82bccbe2160f85e5723752c854ff809e637f7",
+      "inventorySha256": "418021d180b22ab3ef35cd4edf124a634ff275e57c71f05209454dfa6f65b584",
+      "noticeSha256": "9a979d21c01bc20adff4f2d201d11fd671c7a455b935924709b8d7dc425ad4f4",
+      "rustCopyrightSha256": "68129500b616d5838629e68f55ff3aed5e096dacf60ce9eb41bbe599a563afa6",
+      "binarySha256": "d939bf1a5ba29a30b3d79ab86ef1966ebfae2bea4775c7f0f7d6222d6fb09b2e",
+      "packages": 204,
+      "edges": 465,
+      "lock": "experiments/relay/Cargo.lock",
+      "cargoLockSha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013",
+      "nativeTarget": "x86_64-unknown-linux-gnu",
+      "stagedWorkspaceManifests": [
+        {
+          "path": "Cargo.toml",
+          "sha256": "f89c3a2bbc4f3ffc3ae4e6913436219be58ed01074b54863dd735b45ec4acf16"
+        },
+        {
+          "path": "experiments/relay/Cargo.toml",
+          "sha256": "1b6aa3fe648ea5ba0139a1df9aecee951327c82e23193a82cf3ddd1aad39e5ee"
+        },
+        {
+          "path": "crates/breditor-core/Cargo.toml",
+          "sha256": "f31b1fa8e829754b6c57381807056a5ff43182c9cb20ca559fa767144acb7a5e"
+        }
+      ],
+      "independentBuilds": [
+        {
+          "runId": "47455755068",
+          "profile": "full",
+          "shard": "native",
+          "workflowArtifactId": 15908553348,
+          "manifestSha256": "ecbe5992d76469dff78581423b1d33cd62de171174ddaa171334222e3ef15861"
+        },
+        {
+          "runId": "47455077393",
+          "profile": "shared-browser-matrix",
+          "workflowArtifactId": 15906872508,
+          "manifestSha256": "3966b2fd2658c1ce812be9124a8cba510b74897f6051e87c6cb697a7e112de6d"
+        },
+        {
+          "runId": "47455059089",
+          "profile": "dependency-inventories",
+          "workflowArtifactId": 15903114884,
+          "manifestSha256": "137ee6df5b503f26ae1db1e8e0f84ece93ca25698258cf82e271232c63b4317d"
+        },
+        {
+          "runId": "47455045331",
+          "profile": "installed-application-network",
+          "workflowArtifactId": 15905747326,
+          "manifestSha256": "af80d2b7f978fed17704515044c6399293f371f869b3ed09852b341f1275adea"
+        },
+        {
+          "runId": "47455043427",
+          "profile": "editor-browser-matrix",
+          "workflowArtifactId": 15906807072,
+          "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b"
+        }
+      ],
+      "mplSourceArchives": [
+        {
+          "package": "imbl-sized-chunks@0.2.0",
+          "url": "https://static.crates.io/crates/imbl-sized-chunks/imbl-sized-chunks-0.2.0.crate",
+          "sha256": "2a0813be332553f857953298749fa19549e8b61b80589757c29b4e2a804fa9c6"
+        },
+        {
+          "package": "imbl@7.0.2",
+          "url": "https://static.crates.io/crates/imbl/imbl-7.0.2.crate",
+          "sha256": "46bad832b9b463ed9398b8506488cc2e3b897a9d44f13af115f382aac71f4fec"
+        }
+      ]
+    },
+    "sourceVerification": {
+      "registrySourcesVerified": 208,
+      "registryNoticeFilesVerified": 400,
+      "pinnedUpstreamNoticesVerified": 4,
+      "vendoredSourcesVerified": 6,
+      "defaultRegistrySourcesVerified": 29,
+      "defaultSeparateNoticeFiles": {
+        "unicode-segmentation-1.13.3/COPYRIGHT": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d",
+        "unicode-ident-1.0.24/LICENSE-APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+        "zmij-1.0.23/LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+        "unicode-ident-1.0.24/LICENSE-UNICODE": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1",
+        "memchr-2.8.3/UNLICENSE": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+      },
+      "checkedSourceReceiptSha256": "7934d8b7302cf3a28e0ce30f690a6cad85d216087c8a48df52282b4af916df92"
+    },
+    "runtimeSummary": {
+      "rich": {
+        "packages": 43,
+        "dependencyEdges": 68,
+        "binarySha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+      },
+      "shared": {
+        "packages": 143,
+        "dependencyEdges": 287,
+        "binarySha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+      },
+      "relay": {
+        "packages": 204,
+        "dependencyEdges": 465,
+        "binarySha256": "d939bf1a5ba29a30b3d79ab86ef1966ebfae2bea4775c7f0f7d6222d6fb09b2e"
+      },
+      "default": {
+        "packages": 31,
+        "dependencyEdges": 50,
+        "binarySha256": "72ace80e0cf685ef478c7d262dcba1fe786287240d74539ac336edea138dc012"
+      }
+    }
+  },
+  "artifacts": {
+    "editorRunId": "47455043427",
+    "editorReportSha256": "8c93d83ce1e1b396638be945971059ed3f0ac21ac91638389286773e19679169",
+    "interchangeRunId": "47455068902",
+    "interchangeReportSha256": "ba05019c32c82578fcc6575f3f697b027ddcb201884bf911d2f3bd4ff1086d24",
+    "defaultWasm": {
+      "wasmSha256": "72ace80e0cf685ef478c7d262dcba1fe786287240d74539ac336edea138dc012",
+      "archiveSha256": "1621c93783c8a21cad1b9ea6dd7715aae1fb40f61d3e13dcc7d6874caab978d5",
+      "noticeSha256": "9244960a49b7306ed7d84848e74c0e6a4e94c40c6f19110ff26ba4f130f37cfd"
+    },
+    "artifactBindingSha256": "c48a32ca3641dea2271c5e662f3d9823932571e743c9d2742e46d2d902eb6e25"
+  },
+  "advisoryReview": {
+    "queriedAt": "2026-12-05T02:02:16.609Z",
+    "endpoint": "https://api.osv.dev/v1/querybatch",
+    "queriedRegistryAndVendoredVersions": 229,
+    "checkedByEcosystem": {"crates.io":214,"npm":15},
+    "querySha256": "3c1c8d08981e074aba072a3b015f7f474d865cfec39b9e0f499c8d9ed7f9743d",
+    "responseSha256": "5277cedc1160a6eda32c417e71cc8abe3dc5bbaf487bd8beaa30d1ba94f2854b",
+    "advisoryMatches": 0,
+    "advisories": []
+  },
+  "policy": {
+    "path": "SECURITY.md",
+    "sha256": "7fad3e7820604b35d9627d41e9de25a0c04a5a0add26d62f354e2b398cec550a"
+  },
+  "sbom": {
+    "format": "CycloneDX 1.5",
+    "filename": "2026-12-04-integrated-distribution-dependencies.cdx.json",
+    "sha256": "5de399e1fb5189ae23ce1957d565b5e5783a64c63c6c0eb3876984963b40dc69",
+    "components": 448,
+    "schemaValidated": true,
+    "schemaSha256": "a00fcba23a44b72179ac1f288be4c3529b59f6e1b3719709a40685f177516b46",
+    "archive": {"encoding":"gzip","filename":"2026-12-04-integrated-distribution-dependencies.cdx.json.gz","sha256":"1471700b877dc68468b30d2979bbc839602273659791bd8740c8c87f474834d4"}
+  },
+  "scope": "Candidate-specific license notices, locked source digests, exact installed npm archives and repeated Linux builds. The gzip archive preserves the exact CycloneDX file. Decompress it and compare the resulting bytes with sbom.sha256."
+}
