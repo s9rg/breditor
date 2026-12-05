@@ -245,18 +245,42 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
   }
  };
  const focusables=():HTMLElement[]=>[body,close];
+ const readFocus=()=>{
+  // Follow the dialog and editor roots, including closed roots, past retargeted shadow hosts.
+  const roots=new Map<Element,ShadowRoot>();
+  for(const owner of [element,surface]){
+   let root=owner.getRootNode();
+   while(root instanceof realm.ShadowRoot){
+    roots.set(root.host,root);
+    root=root.host.getRootNode();
+   }
+  }
+  let active=d.activeElement;
+  while(active){
+   const child=roots.get(active)?.activeElement;
+   if(!child)break;
+   active=child;
+  }
+  return active;
+ };
+ const hasHostFocus=()=>{
+  const active=readFocus();
+  return !!active&&active!==d.body&&active!==d.documentElement&&!element.contains(active)&&!surface.contains(active);
+ };
  const closeDialog=()=>{
   if(!isOpen)return;
   isOpen=false;
   const target=previous;previous=null;
   element.hidden=true;
   if(dialog.open)dialog.close();
-  if(isOpen||host.contextUiState().closed)return;
-  if(target&&target.isConnected&&target!==d.body&&target!==surface&&!surface.contains(target))target.focus({preventScroll:true});else host.focus();
+  if(isOpen||host.contextUiState().closed||hasHostFocus())return;
+  if(target&&target.isConnected&&target!==d.body&&!surface.contains(target))target.focus({preventScroll:true});
+  // A connected opener may be disabled or hidden. Preserve any focus the host set during dismissal.
+  if(!isOpen&&!host.contextUiState().closed&&!hasHostFocus())host.focus();
  };
  const openDialog=():boolean=>{
   if(disposed||host.contextUiState().closed||!element.isConnected)return false;if(isOpen)return true;
-  const active=d.activeElement;previous=active instanceof realm.HTMLElement&&!element.contains(active)?active:null;
+  const active=readFocus();previous=active instanceof realm.HTMLElement&&!element.contains(active)?active:null;
   render();isOpen=true;element.hidden=false;
   try{
    dialog.showModal();

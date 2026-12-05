@@ -160,6 +160,57 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    menu.dispose();bar.dispose();expect(help.entries().map(e=>e.id)).not.toContain("ui:menubar");expect(help.entries().map(e=>e.id)).not.toContain("ui:context-menu");
    expect(f.errors).toEqual([]);help.dispose();
   });
+  it(`${mode}: shortcut help preserves host focus established while dismissing`,()=>{
+   const {dom}=fixture(mode),help=mountRichShortcutHelp(dom),dialog=stubModal(help.element);
+   const opener=document.createElement("button"),next=document.createElement("button");
+   document.body.append(opener,next);
+   try{
+    opener.focus();help.open();
+    opener.addEventListener("focus",()=>next.focus(),{once:true});
+    help.close();
+    expect(document.activeElement).toBe(next);
+
+    opener.focus();help.open();opener.disabled=true;
+    const nativeClose=dialog.close;
+    dialog.close=()=>{nativeClose();next.focus();};
+    help.close();
+    expect(document.activeElement).toBe(next);
+   }finally{
+    help.dispose();dom.dispose();opener.remove();next.remove();
+   }
+  });
+  it(`${mode}: shortcut help restores actual focus inside nested closed shadow roots`,()=>{
+   const {dom,host}=fixture(mode),shadowHost=document.createElement("div");
+   shadowHost.tabIndex=0;
+   const outer=shadowHost.attachShadow({mode:"closed"}),innerHost=document.createElement("div");
+   const root=innerHost.attachShadow({mode:"closed"});
+   const opener=document.createElement("button"),next=document.createElement("button");
+   document.body.append(shadowHost);outer.append(innerHost);root.append(host,opener,next);
+   const help=mountRichShortcutHelp(dom),dialog=stubModal(help.element),focus=vi.spyOn(dom,"focus");
+   try{
+    opener.focus();help.open();
+    expect(document.activeElement).toBe(shadowHost);
+    expect(outer.activeElement).toBe(innerHost);
+    expect(root.activeElement).toBe(dialog.querySelector("h2"));
+    opener.disabled=true;key(dialog,{key:"Escape"});
+    expect(help.state().open).toBe(false);
+    expect(root.activeElement).toBe(dom.surface);
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    opener.disabled=false;opener.focus();help.open();help.close();
+    expect(root.activeElement).toBe(opener);
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    opener.focus();help.open();opener.disabled=true;
+    const nativeClose=dialog.close;
+    dialog.close=()=>{nativeClose();next.focus();};
+    help.close();
+    expect(root.activeElement).toBe(next);
+    expect(focus).toHaveBeenCalledTimes(1);
+   }finally{
+    help.dispose();dom.dispose();shadowHost.remove();
+   }
+  });
   it(`${mode}: help uses Apple symbols and the chrome catalog`,()=>{
    const f=fixture(mode,{lang:"fr",strings:{shortcutHelpTitle:"Raccourcis clavier",shortcutUndo:"Annuler",shortcutGroupHistory:"Historique",keyCommand:"Commande",keyShift:"Maj"},controls:{bold:{label:"Gras"}}}),help=mountRichShortcutHelp(f.dom,{platform:"apple",shortcut:"Alt+F1"});
    expect(()=>mountRichShortcutHelp(f.dom)).toThrow("already has a shortcut help dialog");

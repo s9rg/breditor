@@ -168,6 +168,83 @@ test("installed Arabic shared editor shell keeps RTL keyboard navigation and res
  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
 
+test("installed shortcut help returns editing focus when its host opener becomes unavailable",async({page})=>{
+ const surface=await openEditor(page,{
+  path:"/shared-structural.html?shell=ar",host:"#a",
+  label:"محرر النص المنسق المشترك",toolbar:"أدوات النص المنسق المشترك",
+ });
+ await page.evaluate(()=>{
+  const {a,range}=window.sharedV2;
+  const opener=document.createElement("button");
+  opener.id="host-help-opener";
+  opener.type="button";
+  opener.textContent="Host help opener";
+  a.contextUi().surface.closest("[data-breditor-shared]").prepend(opener);
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:1,text:"X"}}]});
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:2,text:"Y"}}]});
+  a.core.undo();
+  a.select(range("p",1,2));
+ });
+ const state=()=>page.evaluate(()=>{
+  const {a}=window.sharedV2,{documentJson,selection,undoDepth,redoDepth}=a.view();
+  return {documentJson,selection,undoDepth,redoDepth,checkpoint:a.checkpointJson()};
+ });
+ const before=await state();
+ expect(before).toMatchObject({undoDepth:1,redoDepth:1});
+ const opener=page.locator("#host-help-opener");
+ const name="اختصارات لوحة المفاتيح";
+ const help=page.getByRole("dialog",{name,exact:true});
+ const heading=help.getByRole("heading",{name,level:2,exact:true});
+ const openHelp=async()=>{
+  await opener.focus();
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Alt+Digit0");
+  await expect(heading).toBeFocused();
+ };
+
+ await test.step("Escape restores a still available opener",async()=>{
+  await openHelp();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(await state()).toEqual(before);
+ });
+ await test.step("Escape falls back to the editor when the host disables the opener",async()=>{
+  await openHelp();
+  await opener.evaluate(button=>{button.disabled=true;});
+  await expect(opener).toBeDisabled();
+  await expect(heading).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(surface).toBeFocused();
+  expect(await state()).toEqual(before);
+  await opener.evaluate(button=>{button.disabled=false;});
+ });
+ await test.step("The keyboard Close control falls back when the host hides the opener",async()=>{
+  await openHelp();
+  await opener.evaluate(button=>{button.hidden=true;});
+  await expect(opener).toBeHidden();
+  await page.keyboard.press("Shift+Tab");
+  await expect(help.getByRole("button",{name:"إغلاق",exact:true})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(help).toBeHidden();
+  await expect(surface).toBeFocused();
+  expect(await state()).toEqual(before);
+ });
+ await page.keyboard.type("Q");
+ const after=await state();
+ expect(after.documentJson).not.toBe(before.documentJson);
+ expect(after).toMatchObject({undoDepth:2,redoDepth:0});
+ await test.step("Closing the editor removes an open dialog",async()=>{
+  await opener.evaluate(button=>{button.hidden=false;});
+  await openHelp();
+  await page.evaluate(()=>window.sharedV2.a.close());
+  await expect(help).toBeHidden();
+  await expect(surface).toHaveCount(0);
+ });
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
+
 test.describe("phone-width touch targets",()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844}});
  for(const editor of editors){
