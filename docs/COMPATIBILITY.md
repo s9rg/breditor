@@ -182,6 +182,21 @@ require separate qualification.
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip
 ```
 
+The same original archives also qualify explicit host re-seeding of compatible
+visible content into a new room. The newer V4 profile refuses the original
+V3-bound document. With an explicitly selected destination profile and new room
+and writer identifiers, it preserves every visible node and layout field and
+reopens the new journal with empty history. The older SDK can seed that common
+content into a fresh V3 room as well. Once the V4 writer adds a V4-only page
+break, the older V3 SDK refuses the entire document at schema admission. The
+original V3 journal remains byte-exact with both history branches. The V4 writer
+can still Undo and Redo the page break and reopen the resulting journal.
+[Packaged new-room evidence](qualification/2026-12-05-pinned-shared-profile-reseed.json)
+
+```sh
+node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --profile-reseed
+```
+
 Grammar, schema/profile configuration, selection scope, history policy and writer
 transport are separate choices. Choosing layout language 3 does not enable general
 ranges, whole-document selection, natural typing history or review metadata.
