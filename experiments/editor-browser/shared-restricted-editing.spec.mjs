@@ -115,3 +115,43 @@ for(const family of ["original","document"]){
   }finally{await page.evaluate(()=>sharedRestrictedFixture.close());}
  });
 }
+
+for(const family of ["original","document"]){
+ test(`shared ${family} restricted Tab reveals distant regions in the editing scroll container`,async({page})=>{
+  await page.setViewportSize({width:580,height:320});
+  await page.goto("/shared-restricted-editing.html");
+  await page.waitForFunction(()=>!!globalThis.sharedRestrictedFixture);
+  const embedded=family==="document";
+  await page.evaluate(async({family,embedded})=>{
+   await sharedRestrictedFixture.start(family,["field","second"],true);
+   if(embedded)Object.assign(document.querySelector("#host").style,{maxHeight:"180px",overflow:"auto"});
+   document.querySelector('[data-rich-text="second"]').style.marginTop="1000px";
+   sharedRestrictedFixture.select("field",2);
+  },{family,embedded});
+  try{
+   const position=block=>page.evaluate(({block,embedded})=>{
+    const host=document.querySelector("#host"),element=[...host.querySelectorAll("[data-rich-text]")].find(node=>node.dataset.richText===block);
+    const rect=element.getBoundingClientRect(),scrollport=host.getBoundingClientRect();
+    const top=embedded?scrollport.top+host.clientTop:0,bottom=embedded?top+host.clientHeight:innerHeight;
+    return {visible:rect.top>=top-1&&rect.bottom<=bottom+1,pageY:scrollY,hostY:host.scrollTop};
+   },{block,embedded});
+   expect((await position("field")).visible).toBe(true);
+   expect((await position("second")).visible).toBe(false);
+   const before=await position("field");
+   await page.keyboard.press("Tab");
+   await expect.poll(()=>position("second"),{timeout:2500}).toMatchObject({visible:true});
+   const forward=await position("second");
+   if(embedded){
+    expect(forward.hostY).toBeGreaterThan(before.hostY);
+    expect(forward.pageY).toBe(before.pageY);
+   }else expect(forward.pageY).toBeGreaterThan(before.pageY);
+   await expect(page.locator("[data-rich-restricted]")).toBeFocused();
+   expect(await page.evaluate(()=>window.getSelection().toString())).toBe("Another");
+
+   await page.keyboard.press("Shift+Tab");
+   await expect.poll(()=>position("field"),{timeout:2500}).toMatchObject({visible:true});
+   await expect(page.locator("[data-rich-restricted]")).toBeFocused();
+   expect(await page.evaluate(()=>window.getSelection().toString())).toBe("Writable");
+  }finally{await page.evaluate(()=>sharedRestrictedFixture.close());}
+ });
+}
