@@ -1,0 +1,391 @@
+{
+  "format": "breditor/integrated-macos-portable-restore",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "release": "25.6.0",
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "node": "v22.14.0"
+  },
+  "relay": {
+    "sha256": "8129b570a0323cd705b9e706f135698df36f1a11645f9e900bf3ab65f28b7e6f",
+    "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)\nbinary: rustc\ncommit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea\ncommit-date: 2026-08-18\nhost: aarch64-apple-darwin\nrelease: 1.98.0\nLLVM version: 22.1.8",
+    "releaseProfile": true,
+    "target": "aarch64-apple-darwin",
+    "features": [
+      "server"
+    ],
+    "example": "relay_segment_functional",
+    "buildLogSha256": "938d8a27574c2f7dd3b76bd2bc1de94c9d1d90de3cd7bea9d9a85b2649859e11",
+    "lockfileSha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013"
+  },
+  "scope": "Saturated retained-WAL rehearsal in disposable loopback stores, with one cold-start sample per runtime mode. The retained files are hashed before timing and may be warm in the filesystem cache. Capture time for the exact hosted SDK includes the selected portable handover through authenticated writer reattachment and acknowledgement. The storage setup and retention settings belong to the fixture.",
+  "sdk": {
+    "originalTestSha256": "4259ffb6c8eac8fa0846f081445bce1bd6748c7f3936409bdc0ab42659ff9f00",
+    "derivedTestSha256": "b257a2cc11a7fc8374cd4c5df9eb22aa525aeac4b3347f7fa28a4b6676bde727",
+    "hostedSharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+    "hostedRun": "47453252657",
+    "sdkReceiptSha256": "68f365d11dd186a22bc98b924310ddb2a37350731719ebb452cb575fc0eeb1cc",
+    "archiveRunSource": {
+      "commit": "4c4ff5744ab78eb47f3b3da385cf656d85beea7c",
+      "dirty": false,
+      "sha256": "5ae9fd04642a3283645f7630c6f151dda10a3afb4dbb5c2e9a988d0bf0c56cc5",
+      "files": 10271,
+      "bytes": 90960731
+    },
+    "integratedEditorRunId": "47455043427",
+    "integratedEditorManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ]
+  },
+  "runs": {
+    "initialOfflineInstall": {
+      "logSha256": "ad8b79e618dc0e76508d4818eaf8756e9dbeaa8926343a6268d2c47be1f9f145",
+      "result": "Offline npm cache lacked the locked xmlchars archive."
+    },
+    "lockedCachePreflight": {
+      "logSha256": "0989f15f9655d56f8b16d92e167090845be5f2eaa6d89ee780af4e28b6383106",
+      "verifiedRegistryEntries": 45,
+      "archiveCount": 45
+    },
+    "workspace": {
+      "reportSha256": "55838399c12445a6f74b3917a927b1803dcf6b46bd62f27e562cb90b03c9f299",
+      "logSha256": "e4afce0d4a006f2562d0dc7196bc90401b8dc5baae9d7770a54a575b6d8bea59",
+      "totalSeconds": 138.97
+    },
+    "hostedSdk": {
+      "reportSha256": "a3078e172877ad926000bbcd40ed3e31bead943a2507c3747d884b9f7c84fb84",
+      "logSha256": "f4db182f28acba18dfb68bcde85b42d255a0097ee8c86c2d4dcf0ba4b141749f",
+      "totalSeconds": 68.89
+    }
+  },
+  "results": {
+    "workingTreeRuntime": {
+      "runtimeSha256": "98bd98bbd7b44cab51b2d025fe9d3785cbd6d6118edb48e7e48ef43901b429b3",
+      "restoredOfflineLanes": 6,
+      "undoRedoLanes": 2,
+      "recordExhaustion": {
+        "nextSequence": "4245",
+        "activeRecordsRemaining": 0,
+        "continuationFilesRemaining": 0,
+        "verifiedColdReopen": true,
+        "refusedAppend": true,
+        "offlineEditAndCommentAccepted": true
+      },
+      "coldStartMemory": {
+        "walFiles": 129,
+        "walBytes": 1513563,
+        "walInventorySha256": "df66e26296360912c9f3a72ab80f02611940f3cb8e760f2d6c0cbda55605458d",
+        "listeningMs": 59.357749999995576,
+        "residentAtListeningBytes": 15990784,
+        "maximumResidentBytes": 16138240,
+        "exactWalReplay": true,
+        "exactHistoriesAndReceipts": true,
+        "replayedWithoutSubmissions": true
+      },
+      "processExits": 10,
+      "oldServingRefusals": 2,
+      "rolledBackAuthorityRefusals": 1,
+      "coldResumes": 7,
+      "authenticatedTakeovers": 3,
+      "rasterContinuation": {
+        "duplicateAfterReopen": true,
+        "newAssets": 1,
+        "preservedOriginalBytes": true,
+        "retainedAssets": 4
+      },
+      "continuedRasterServing": {
+        "httpRastersRecovered": 2,
+        "stagedUploadReceipts": 1,
+        "offlineUndoAndRedo": true,
+        "combinedCapture": true,
+        "portableRestore": {
+          "coldReopens": 3,
+          "exactImages": 2,
+          "retainedOfflineRedo": true,
+          "pendingQueueAndReceipt": true,
+          "verifiedInputsFromBothGenerations": true,
+          "queuedBytesNeededForRedoReportedMissing": true,
+          "selectedRasterStagedAfterReopen": true,
+          "unrelatedUploadDeferred": true
+        },
+        "authenticatedTakeover": {
+          "staleRelayReadsAndWritesRefused": true,
+          "coldStarts": 3,
+          "offlineRedoDelivered": true,
+          "postActivationRasterAndEditSurvived": true,
+          "exactRastersRead": 4,
+          "portableSealAndRelocation": true,
+          "changedClientOriginalRefused": true
+        },
+        "explicitTailRepair": {
+          "preservedIncompleteBytes": 9,
+          "acceptedFloorGuarded": true,
+          "changedSuffixRefused": true,
+          "coldRepairRetrySucceeded": true,
+          "pendingRasterEvidencePreserved": true
+        },
+        "interruptedRasterRepair": {
+          "unpublishedBytesPreserved": true,
+          "publishedInodePreserved": true,
+          "nativeTailAndRasterRepairedTogether": true,
+          "changedEvidenceRefused": true,
+          "retryResynced": true
+        },
+        "interruptedNativeRotation": {
+          "ownerRotationAndDuplicateVerified": true,
+          "headAndWalBytesPreserved": true,
+          "stagingNamesRetired": true,
+          "modifiedEvidenceRefused": true,
+          "stalePhaseRefused": true,
+          "replacedSuccessorRefused": true,
+          "exactRetrySynced": true,
+          "offlineUndoAndRedoDelivered": true
+        },
+        "repeatedRasterGenerationRollover": {
+          "requiredNativeParent": true,
+          "protectedOriginalClients": 4,
+          "coldActivationAfterPriorRoomRetired": true,
+          "exactRecaptureAndColdRestart": true,
+          "offlineEditAndUndoRedo": true,
+          "exactHttpImages": 6
+        },
+        "rasterGenerationRollover": {
+          "explicitRolloverBoundToPortableSeal": true,
+          "retainedArchiveBytesUnchanged": true,
+          "stagedQueueAndNewUploadInFreshGeneration": true,
+          "allImagesServedAfterColdRestart": true
+        }
+      }
+    },
+    "cleanInstallFromLocalBuild": {
+      "runtimeSha256": "98bd98bbd7b44cab51b2d025fe9d3785cbd6d6118edb48e7e48ef43901b429b3",
+      "restoredOfflineLanes": 6,
+      "undoRedoLanes": 2,
+      "recordExhaustion": {
+        "nextSequence": "4245",
+        "activeRecordsRemaining": 0,
+        "continuationFilesRemaining": 0,
+        "verifiedColdReopen": true,
+        "refusedAppend": true,
+        "offlineEditAndCommentAccepted": true
+      },
+      "coldStartMemory": {
+        "walFiles": 129,
+        "walBytes": 1513904,
+        "walInventorySha256": "996f433fda7e1186d0e1c11aa01294ee50df05e777de617729437560754cd204",
+        "listeningMs": 62.40266600000905,
+        "residentAtListeningBytes": 16138240,
+        "maximumResidentBytes": 16285696,
+        "exactWalReplay": true,
+        "exactHistoriesAndReceipts": true,
+        "replayedWithoutSubmissions": true
+      },
+      "processExits": 10,
+      "oldServingRefusals": 2,
+      "rolledBackAuthorityRefusals": 1,
+      "coldResumes": 7,
+      "authenticatedTakeovers": 3,
+      "rasterContinuation": {
+        "duplicateAfterReopen": true,
+        "newAssets": 1,
+        "preservedOriginalBytes": true,
+        "retainedAssets": 4
+      },
+      "continuedRasterServing": {
+        "httpRastersRecovered": 2,
+        "stagedUploadReceipts": 1,
+        "offlineUndoAndRedo": true,
+        "combinedCapture": true,
+        "portableRestore": {
+          "coldReopens": 3,
+          "exactImages": 2,
+          "retainedOfflineRedo": true,
+          "pendingQueueAndReceipt": true,
+          "verifiedInputsFromBothGenerations": true,
+          "queuedBytesNeededForRedoReportedMissing": true,
+          "selectedRasterStagedAfterReopen": true,
+          "unrelatedUploadDeferred": true
+        },
+        "authenticatedTakeover": {
+          "staleRelayReadsAndWritesRefused": true,
+          "coldStarts": 3,
+          "offlineRedoDelivered": true,
+          "postActivationRasterAndEditSurvived": true,
+          "exactRastersRead": 4,
+          "portableSealAndRelocation": true,
+          "changedClientOriginalRefused": true
+        },
+        "explicitTailRepair": {
+          "preservedIncompleteBytes": 9,
+          "acceptedFloorGuarded": true,
+          "changedSuffixRefused": true,
+          "coldRepairRetrySucceeded": true,
+          "pendingRasterEvidencePreserved": true
+        },
+        "interruptedRasterRepair": {
+          "unpublishedBytesPreserved": true,
+          "publishedInodePreserved": true,
+          "nativeTailAndRasterRepairedTogether": true,
+          "changedEvidenceRefused": true,
+          "retryResynced": true
+        },
+        "interruptedNativeRotation": {
+          "ownerRotationAndDuplicateVerified": true,
+          "headAndWalBytesPreserved": true,
+          "stagingNamesRetired": true,
+          "modifiedEvidenceRefused": true,
+          "stalePhaseRefused": true,
+          "replacedSuccessorRefused": true,
+          "exactRetrySynced": true,
+          "offlineUndoAndRedoDelivered": true
+        },
+        "repeatedRasterGenerationRollover": {
+          "requiredNativeParent": true,
+          "protectedOriginalClients": 4,
+          "coldActivationAfterPriorRoomRetired": true,
+          "exactRecaptureAndColdRestart": true,
+          "offlineEditAndUndoRedo": true,
+          "exactHttpImages": 6
+        },
+        "rasterGenerationRollover": {
+          "explicitRolloverBoundToPortableSeal": true,
+          "retainedArchiveBytesUnchanged": true,
+          "stagedQueueAndNewUploadInFreshGeneration": true,
+          "allImagesServedAfterColdRestart": true
+        }
+      }
+    },
+    "exactHostedSdk": {
+      "runtimeSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "restoredOfflineLanes": 6,
+      "undoRedoLanes": 2,
+      "recordExhaustion": {
+        "nextSequence": "4245",
+        "activeRecordsRemaining": 0,
+        "continuationFilesRemaining": 0,
+        "verifiedColdReopen": true,
+        "refusedAppend": true,
+        "offlineEditAndCommentAccepted": true
+      },
+      "coldStartMemory": {
+        "walFiles": 129,
+        "walBytes": 1513771,
+        "walInventorySha256": "6b22835fd61de5e449c29f8a04020dda58659e8407502279221d31de59876712",
+        "listeningMs": 60.70933299999888,
+        "residentAtListeningBytes": 15613952,
+        "maximumResidentBytes": 15761408,
+        "exactWalReplay": true,
+        "exactHistoriesAndReceipts": true,
+        "replayedWithoutSubmissions": true
+      },
+      "processExits": 10,
+      "oldServingRefusals": 2,
+      "rolledBackAuthorityRefusals": 1,
+      "coldResumes": 7,
+      "authenticatedTakeovers": 3,
+      "captureToWriterReattachedMs": 5586.5921670000025,
+      "captureCommandMs": 3262.4007920000004,
+      "captureAbsoluteRecords": "4255",
+      "rasterContinuation": {
+        "duplicateAfterReopen": true,
+        "newAssets": 1,
+        "preservedOriginalBytes": true,
+        "retainedAssets": 4
+      },
+      "continuedRasterServing": {
+        "httpRastersRecovered": 2,
+        "stagedUploadReceipts": 1,
+        "offlineUndoAndRedo": true,
+        "combinedCapture": true,
+        "portableRestore": {
+          "coldReopens": 3,
+          "exactImages": 2,
+          "retainedOfflineRedo": true,
+          "pendingQueueAndReceipt": true,
+          "verifiedInputsFromBothGenerations": true,
+          "queuedBytesNeededForRedoReportedMissing": true,
+          "selectedRasterStagedAfterReopen": true,
+          "unrelatedUploadDeferred": true
+        },
+        "authenticatedTakeover": {
+          "staleRelayReadsAndWritesRefused": true,
+          "coldStarts": 3,
+          "offlineRedoDelivered": true,
+          "postActivationRasterAndEditSurvived": true,
+          "exactRastersRead": 4,
+          "portableSealAndRelocation": true,
+          "changedClientOriginalRefused": true
+        },
+        "explicitTailRepair": {
+          "preservedIncompleteBytes": 9,
+          "acceptedFloorGuarded": true,
+          "changedSuffixRefused": true,
+          "coldRepairRetrySucceeded": true,
+          "pendingRasterEvidencePreserved": true
+        },
+        "interruptedRasterRepair": {
+          "unpublishedBytesPreserved": true,
+          "publishedInodePreserved": true,
+          "nativeTailAndRasterRepairedTogether": true,
+          "changedEvidenceRefused": true,
+          "retryResynced": true
+        },
+        "interruptedNativeRotation": {
+          "ownerRotationAndDuplicateVerified": true,
+          "headAndWalBytesPreserved": true,
+          "stagingNamesRetired": true,
+          "modifiedEvidenceRefused": true,
+          "stalePhaseRefused": true,
+          "replacedSuccessorRefused": true,
+          "exactRetrySynced": true,
+          "offlineUndoAndRedoDelivered": true
+        },
+        "repeatedRasterGenerationRollover": {
+          "requiredNativeParent": true,
+          "protectedOriginalClients": 4,
+          "coldActivationAfterPriorRoomRetired": true,
+          "exactRecaptureAndColdRestart": true,
+          "offlineEditAndUndoRedo": true,
+          "exactHttpImages": 6
+        },
+        "rasterGenerationRollover": {
+          "explicitRolloverBoundToPortableSeal": true,
+          "retainedArchiveBytesUnchanged": true,
+          "stagedQueueAndNewUploadInFreshGeneration": true,
+          "allImagesServedAfterColdRestart": true
+        }
+      }
+    }
+  }
+}
