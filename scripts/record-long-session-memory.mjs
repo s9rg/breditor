@@ -2,7 +2,7 @@
  * Long-session memory qualification for the installed local editor in Google Chrome.
  *
  *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60]
- *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--out path.json] [installed-sdk-receipt.json]
+ *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--renderer-rss] [--out path.json] [installed-sdk-receipt.json]
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
@@ -18,6 +18,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {closeSync,fsyncSync,linkSync,lstatSync,mkdirSync,mkdtempSync,openSync,readFileSync,readdirSync,realpathSync,rmSync} from "node:fs";
 import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {verifyRendererRss} from "../experiments/editor-browser-long-session/renderer-rss.mjs";
 import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
 import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 
@@ -26,7 +27,7 @@ const sha=bytes=>createHash("sha256").update(bytes).digest("hex");
 const digest=path=>sha(readFileSync(path));
 
 export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
- const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined};
+ const options={minutes:30,sampleSeconds:60,out:undefined,receipt:undefined,rendererRss:false};
  for(let index=0;index<args.length;index++){
   const arg=args[index];
   if(arg==="--minutes"||arg==="--sample-seconds"){
@@ -36,6 +37,9 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
   }else if(arg==="--out"){
    options.out=args[++index];
    assert.ok(options.out&&!options.out.startsWith("--"),"--out needs a path");
+  }else if(arg==="--renderer-rss"){
+   assert.ok(!options.rendererRss,"Only one --renderer-rss may be supplied");
+   options.rendererRss=true;
   }else if(arg==="--workload"||arg==="--paragraph-bytes"){
    const key=arg==="--workload"?"workload":"paragraphBytes";
    assert.equal(options[key],undefined,`Only one ${arg} may be supplied`);
@@ -50,7 +54,7 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
  const {name,largeParagraph}=selectLongSessionWorkload(options.workload,options.paragraphBytes);
  options.workload=name;
  options.paragraphBytes=largeParagraph?.initialTextBytes;
- const suffix=largeParagraph?"-large-paragraph":"";
+ const suffix=(largeParagraph?"-large-paragraph":"")+(options.rendererRss?"-renderer-rss":"");
  options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
@@ -294,6 +298,7 @@ function main(){
   "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line","--output",runDirectory],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
    BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds),
+   BREDITOR_LONG_SESSION_RENDERER_RSS:options.rendererRss?"1":undefined,
    BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
  if(stderr)process.stderr.write(stderr);
  if(error)throw error;
@@ -319,6 +324,7 @@ function main(){
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
  const history=verifyBehavior(measured);
  const largeParagraph=verifyWorkload(measured,selectedWorkload);
+ const rendererRss=verifyRendererRss(measured,options.rendererRss);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
@@ -326,6 +332,7 @@ function main(){
   recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
   summary:summarize(measured.samples,measured.afterClose,warmup),
+  ...(rendererRss?{rendererRss:{...measured.rendererRss,summary:rendererRss}}:{}),
   scope:largeParagraph?
    "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
    "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};

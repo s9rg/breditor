@@ -736,6 +736,20 @@ node scripts/check-editor-package.mjs
 node scripts/record-long-session-memory.mjs
 ```
 
+On macOS, add `--renderer-rss` to record resident bytes for the editor's main
+frame renderer. Two short Chrome traces outside the timed workload bind the
+frame and OS process at the start and end. Samples use macOS `ps` for that
+PID alongside the existing browser counters. The renderer process can include
+other activity in that process. The sample after editor disposal measures the
+renderer while its page is still open.
+
+Each reading carries a byte count or an explicit unavailable reason. If the
+frame, process identity or final trace fails verification, the report leaves
+all renderer readings unavailable. The report counts available readings and
+uses a separate `-renderer-rss.json` suffix. The flag adds process observations
+to the existing workload and sets no memory budget. [Chrome tracing protocol](https://chromedevtools.github.io/devtools-protocol/tot/Tracing/)
+[Chrome process inventory](https://chromedevtools.github.io/devtools-protocol/tot/SystemInfo/#method-getProcessInfo)
+
 On December 2, 2026 the run used Google Chrome 158.0.8127.91 on an Apple M1 Pro
 running macOS 26.6. It completed 4,044 cycles in 30 minutes (173,892 typed
 characters, 4,044 pastes, 5,055 Undos) with no editor errors. Each cycle types
