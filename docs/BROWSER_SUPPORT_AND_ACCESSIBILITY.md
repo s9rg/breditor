@@ -572,6 +572,14 @@ For each page and engine it checks:
   control has an accessible name. A toolbar the host left empty is neither
   announced nor drawn.
 
+The [rendered merged-header review](qualification/2026-12-04-installed-default-merged-header-contrast.json)
+covers the default cells flagged by axe in the layout, React layout,
+selection-formatting and general-range fixtures on `f715175`. All 756 native
+hit tests reached the reported text across Chromium, Firefox and WebKit.
+Screenshot samples measured 10.41:1 for the letters, using `#173D37` on
+`#EAF1EE`. The scanner had ranked a transparent table row above each
+paragraph in its virtual stack.
+
 Not covered: transient surfaces that need opening (floating selection and
 context toolbars, the menu bar and block menu, link and form panels, dialogs,
 overflow popups), the read-only page, and the fixtures' own test controls.
