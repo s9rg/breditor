@@ -1,0 +1,519 @@
+{
+  "format": "breditor/hosted-default-editor-acceptance",
+  "formatVersion": 1,
+  "source": {
+    "commit": "5fd6f7e8887d28ad806e0c65ff6912d689c87660",
+    "dirty": false,
+    "sha256": "24083f81b05c91734a6f90bb61f3d14a436330e0da8964915279788075f521dd",
+    "files": 10305,
+    "bytes": 91382058
+  },
+  "run": {
+    "profile": "default-editor-smoke",
+    "event": "workflow_dispatch",
+    "runId": "47490125129",
+    "runAttempt": "1",
+    "artifact": {
+      "id": 15919839786,
+      "name": "candidate-5fd6f7e8887d28ad806e0c65ff6912d689c87660-default-editor-smoke-1",
+      "digest": "sha256:c2104eb875f1da42a104959bb522e0f72aa4f72b74bda423a4a5f3c82e9fa91b"
+    },
+    "conclusion": "success",
+    "startedAt": "2026-12-05T06:42:56.410Z",
+    "finishedAt": "2026-12-05T06:47:54.975Z",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    },
+    "manifestSha256": "9f8e89a8327e2343cb85c79c295280ffb5e6ef47702d98a7db3b49a06cda518e",
+    "verifierReceiptSha256": "fdd06063116452bce6a9967913f0c63544555a26c044d6ce0252f35d65d1d92c"
+  },
+  "proof": {
+    "checks": [
+      "package-consumers",
+      "demo-production",
+      "browser-matrix",
+      "demo-matrix"
+    ],
+    "logSha256": "fb5ef90059c52903f5afd077e966744e4a6c78a5c04828f2dbee1ca21614e485",
+    "logBytes": 57618,
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "firstAttemptPasses": 135,
+    "countsTowardFullEngineeringCoverage": false
+  },
+  "browserReports": [
+    {
+      "check": "browser-matrix",
+      "path": "target/default-release-browser-evidence/browser-matrix.json",
+      "reportSha256": "8b1411abd3e73ebf010f7a5d26d9ce42e6126235c773cc8b64a1a755d9d5cd7a",
+      "reportBytes": 184241,
+      "firstAttemptPasses": 96,
+      "cases": [
+        {
+          "file": "clipboard-lifecycle.spec.ts",
+          "title": "clipboard none echoes preserve exactly-once history and caret liveness",
+          "caseIds": {
+            "chromium": "ab9cc3b585522abdd5d9-879800f3a0dc5c6da5db",
+            "firefox": "ab9cc3b585522abdd5d9-69b8c855303d14a85d90",
+            "webkit": "ab9cc3b585522abdd5d9-4a7fd5882d6510b448e1"
+          }
+        },
+        {
+          "file": "clipboard-lifecycle.spec.ts",
+          "title": "clipboard paired echoes preserve exactly-once history and caret liveness",
+          "caseIds": {
+            "chromium": "ab9cc3b585522abdd5d9-06e9225b32cc365bf9c0",
+            "firefox": "ab9cc3b585522abdd5d9-fe9b80bc6f2855579596",
+            "webkit": "ab9cc3b585522abdd5d9-2e5e7b8474aeada520d6"
+          }
+        },
+        {
+          "file": "clipboard-lifecycle.spec.ts",
+          "title": "clipboard delayed echoes preserve exactly-once history and caret liveness",
+          "caseIds": {
+            "chromium": "ab9cc3b585522abdd5d9-51ef8766a5796a51664d",
+            "firefox": "ab9cc3b585522abdd5d9-2666bb8ad8c131b7b713",
+            "webkit": "ab9cc3b585522abdd5d9-19de5e145b43ea3af086"
+          }
+        },
+        {
+          "file": "clipboard-lifecycle.spec.ts",
+          "title": "clipboard inputOnly echoes preserve exactly-once history and caret liveness",
+          "caseIds": {
+            "chromium": "ab9cc3b585522abdd5d9-f08b7d17410276c921e8",
+            "firefox": "ab9cc3b585522abdd5d9-5f752a6170b10bf51f6f",
+            "webkit": "ab9cc3b585522abdd5d9-71c0524520dc4b62786e"
+          }
+        },
+        {
+          "file": "clipboard-lifecycle.spec.ts",
+          "title": "clipboard staleAfterCaret echoes preserve exactly-once history and caret liveness",
+          "caseIds": {
+            "chromium": "ab9cc3b585522abdd5d9-6387d8e933096a8ca16e",
+            "firefox": "ab9cc3b585522abdd5d9-fab64f1fe9e203a09274",
+            "webkit": "ab9cc3b585522abdd5d9-b8c10bbcd0f1ef8f9134"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "exact repeated selection writes preserve native ranges and one-use receipts",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-ccb99fd0527c22bfc6a8",
+            "firefox": "d2f56d7d370f0ba02e91-b3b5005d56fd7a0e0404",
+            "webkit": "d2f56d7d370f0ba02e91-5895c95574b1f1f8f255"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "Unicode insertion and scalar-safe backward deletion",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-8607451cd947fce73cf5",
+            "firefox": "d2f56d7d370f0ba02e91-0eb9ffec3bd54e1f18f7",
+            "webkit": "d2f56d7d370f0ba02e91-017892f660226f6922b4"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "backward selection remains directional and replaces the selected range",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-8f69fb700ec9398f828f",
+            "firefox": "d2f56d7d370f0ba02e91-e8073bd701b6353946bf",
+            "webkit": "d2f56d7d370f0ba02e91-334834d8640de573c8d1"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "native host identity defeats a shadowed tagName on unsafe elements",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-a48eb79068b311d1c19d",
+            "firefox": "d2f56d7d370f0ba02e91-dd126673fbca25aaef03",
+            "webkit": "d2f56d7d370f0ba02e91-4d727fba36269bd4ca19"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "an adopted iframe-realm host routes input and tears down cleanly",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-167a96391197dad697e8",
+            "firefox": "d2f56d7d370f0ba02e91-6cc88a70c82a05c6caf0",
+            "webkit": "d2f56d7d370f0ba02e91-b5f6ebf386f45be5aed2"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "native host mutations defeat own setAttribute and append shadows",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-583061dce3d1e8bd26b2",
+            "firefox": "d2f56d7d370f0ba02e91-460863d6dbe776da16b7",
+            "webkit": "d2f56d7d370f0ba02e91-0e0e8f748534c9a52ee1"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "toolbar disposal defeats own remove shadows and permits host reuse",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-3dbfa2138c3e8c5a4cac",
+            "firefox": "d2f56d7d370f0ba02e91-fb6a6db33ea7ab704d87",
+            "webkit": "d2f56d7d370f0ba02e91-6d62fe4e7c9c9ab33db5"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "detached toolbar buttons cannot dispatch through noOp focus shadows",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-e6660e7745b08ed6989a",
+            "firefox": "d2f56d7d370f0ba02e91-6d293d89163124e42df9",
+            "webkit": "d2f56d7d370f0ba02e91-2278f9d8545ee2daf336"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "detached toolbar buttons cannot dispatch through throw focus shadows",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-03f67e5de2bd035559d8",
+            "firefox": "d2f56d7d370f0ba02e91-49feea03dfaff6ef1167",
+            "webkit": "d2f56d7d370f0ba02e91-fe282e8a3d785456b713"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "native typing, Backspace, and Delete stay on the semantic command path",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-faab1d49254dda029e6d",
+            "firefox": "d2f56d7d370f0ba02e91-b93ca58ac1a4f75af4fc",
+            "webkit": "d2f56d7d370f0ba02e91-fa4ff6aad0ba1eb09b80"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "composition settles native DOM into one canonical Unicode commit",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-79438080525a7a6c4e95",
+            "firefox": "d2f56d7d370f0ba02e91-0fb3d242925b06647471",
+            "webkit": "d2f56d7d370f0ba02e91-e54c5cd66413ea0716b7"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "Bold, Undo, and Redo share the toolbar command history",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-a7d1b5fcab7b70efe051",
+            "firefox": "d2f56d7d370f0ba02e91-4fdbc0678014bdc2afa4",
+            "webkit": "d2f56d7d370f0ba02e91-4e6fbbc80f87a260e265"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "selection timeout diagnostics retain structural state without document text",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-0f19a198803722a2d508",
+            "firefox": "d2f56d7d370f0ba02e91-5932f3301e239dae9df9",
+            "webkit": "d2f56d7d370f0ba02e91-d47a1f90eda782ddca22"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "copy, cut, and paste use guarded synchronous clipboard semantics",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-51d2e26f64f020cb9e0b",
+            "firefox": "d2f56d7d370f0ba02e91-efdb8d43b07be797dae5",
+            "webkit": "d2f56d7d370f0ba02e91-fb63a83b9e86ac8ebf91"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "repeated cuts and immediate caret moves retain a live editable session",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-e2c031bfd620b5afc4e8",
+            "firefox": "d2f56d7d370f0ba02e91-fa560b52ad46bd9d0222",
+            "webkit": "d2f56d7d370f0ba02e91-4f500840221223965d30"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "an explicit checkpoint survives a real page reload",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-7d4249cc11b8ecfb8098",
+            "firefox": "d2f56d7d370f0ba02e91-723eec2dde02f9eb4065",
+            "webkit": "d2f56d7d370f0ba02e91-5680019f31d999e40049"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "toolbar keyboard navigation, names, focus, and pressed state are accessible",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-fe61b369eb4d25fa61e2",
+            "firefox": "d2f56d7d370f0ba02e91-d261623ff181c8979f66",
+            "webkit": "d2f56d7d370f0ba02e91-450c0763f669650c5b01"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the native Link form preserves selection, formatting, focus, and responsive accessibility",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-ac346ce9c76e9fb6b17e",
+            "firefox": "d2f56d7d370f0ba02e91-5c9d157f2fb7cc1b0c02",
+            "webkit": "d2f56d7d370f0ba02e91-67a815d80525a4c998f1"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the Link form round-trips surrounding whitespace without native URL normalization",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-1ed678fac83940e39d12",
+            "firefox": "d2f56d7d370f0ba02e91-6efc05d73af7d0569cb6",
+            "webkit": "d2f56d7d370f0ba02e91-e858b5fe3283dd2dbcf8"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "a line-break-bearing Link can be removed and exactly restored without input normalization",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-19a9773be47963a16d84",
+            "firefox": "d2f56d7d370f0ba02e91-faeaa45a57407c211898",
+            "webkit": "d2f56d7d370f0ba02e91-b6b1dc69031ba76da1e7"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "an explicit session backup restores typed values and the redo frontier through Rust",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-8f513f5975ffe598b101",
+            "firefox": "d2f56d7d370f0ba02e91-101c277e60526748ae1e",
+            "webkit": "d2f56d7d370f0ba02e91-78e90d3809c44d55d26c"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the native Link toolbar works from an open ShadowRoot without browser URL admission",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-c0f29ef99b4b6dae7e20",
+            "firefox": "d2f56d7d370f0ba02e91-139b961659f1192e07e1",
+            "webkit": "d2f56d7d370f0ba02e91-072c81215933635d9a04"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the packaged Showcase routes declared shortcuts through semantic intents and history",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-ba454c1f8f1e568562ec",
+            "firefox": "d2f56d7d370f0ba02e91-92cfff0ab573e491aa33",
+            "webkit": "d2f56d7d370f0ba02e91-c849292669ce0d61679f"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the packaged Showcase composes extensions and Rust-owned clear formatting through generic state and history",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-8b05a7c8b7a29f1c77d4",
+            "firefox": "d2f56d7d370f0ba02e91-0f4e1028409774b31df5",
+            "webkit": "d2f56d7d370f0ba02e91-87c93258a0533c7135d7"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "the packaged reference Highlight profile survives the complete browser path",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-ac499ef9e4f5203075a5",
+            "firefox": "d2f56d7d370f0ba02e91-5d7268f39cb8d6ad6f7e",
+            "webkit": "d2f56d7d370f0ba02e91-56adcb682ce0d3375004"
+          }
+        },
+        {
+          "file": "editor.spec.ts",
+          "title": "axe finds no automatically detectable accessibility violations",
+          "caseIds": {
+            "chromium": "d2f56d7d370f0ba02e91-afce62f97938ee0582d3",
+            "firefox": "d2f56d7d370f0ba02e91-3a0c8499113ae64950dd",
+            "webkit": "d2f56d7d370f0ba02e91-9f8f2f8a54e027227cd9"
+          }
+        },
+        {
+          "file": "long-document.spec.ts",
+          "title": "250 Unicode paragraphs retain backward selection and redo history across reload",
+          "caseIds": {
+            "chromium": "3bdfe0ed10a31c3c3d2d-1c681df23feed7bed97d",
+            "firefox": "3bdfe0ed10a31c3c3d2d-e82f193d1c31ab76d9bd",
+            "webkit": "3bdfe0ed10a31c3c3d2d-f182d77d4a3cfe09740e"
+          }
+        }
+      ]
+    },
+    {
+      "check": "demo-matrix",
+      "path": "target/default-release-browser-evidence/demo-matrix.json",
+      "reportSha256": "3e1412d1de44e9d059d69c411cc4c83d9fc8dedd789b0762f8f0691d9ab287de",
+      "reportBytes": 82013,
+      "firstAttemptPasses": 39,
+      "cases": [
+        {
+          "file": "autosave-observation.spec.ts",
+          "title": "autosave observation retains a complete transition before the action returns",
+          "caseIds": {
+            "chromium": "26d677e64a8fc628afda-ad4f0f531acc5ddd6407",
+            "firefox": "26d677e64a8fc628afda-c08213245b7e876fcc05",
+            "webkit": "26d677e64a8fc628afda-c437c44eb209897fce26"
+          }
+        },
+        {
+          "file": "autosave-observation.spec.ts",
+          "title": "autosave observation never accepts the unchanged initial idle status",
+          "caseIds": {
+            "chromium": "26d677e64a8fc628afda-69bd0e5f473f2fdc9307",
+            "firefox": "26d677e64a8fc628afda-0d8a164cc928033a715e",
+            "webkit": "26d677e64a8fc628afda-a0794e6cbae7240f2096"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "a conflicted tab exports its typed redo history without overwriting the winning save",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-f25afe4637c928bcbbe6",
+            "firefox": "502c052c9327c778c2f2-bbe55c11304cbb9fc66a",
+            "webkit": "502c052c9327c778c2f2-a1b19b903b830cf9bb9b"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "a runtime fault exposes a Rust-owned backup with intact typed undo and redo history",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-b799b3025e561918e976",
+            "firefox": "502c052c9327c778c2f2-58922e0344a887722a9d",
+            "webkit": "502c052c9327c778c2f2-9a4155a62068fb213d09"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "backup file decoding rejects invalid UTF-8 without disturbing the live editor",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-875594b5673b7d1d58bc",
+            "firefox": "502c052c9327c778c2f2-5651548a91a245331b08",
+            "webkit": "502c052c9327c778c2f2-ac15a59733fd074978ac"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "the React demo edits, formats, replays, persists, and remains accessible",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-ddd899a762acabe31bfa",
+            "firefox": "502c052c9327c778c2f2-9fbab3c5bf51a9a138a0",
+            "webkit": "502c052c9327c778c2f2-3dd619b9aa6e906095c9"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "the React Showcase advertises and routes profile-declared shortcuts",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-01820de633ee0c46ce40",
+            "firefox": "502c052c9327c778c2f2-1b1353ac7c0468789f1b",
+            "webkit": "502c052c9327c778c2f2-d932778a8791fc92fa39"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "the eleven-control Text Size Showcase composes and clears deterministic formats across paragraphs and persistence",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-00d2eeaf5b12bb700c8c",
+            "firefox": "502c052c9327c778c2f2-a932f6b8abfd8b9ef84c",
+            "webkit": "502c052c9327c778c2f2-bc734ef6885ca0765742"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "Text size maps a native preset select through Rust-owned history and persistence",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-e04546699d408e814458",
+            "firefox": "502c052c9327c778c2f2-157753a602c5a62a708f",
+            "webkit": "502c052c9327c778c2f2-89d2a1e4d1c6fded3aae"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "Text color applies an exact RGB24 value through Rust-owned history and persistence",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-030c619560d19387d337",
+            "firefox": "502c052c9327c778c2f2-da6ec463cfe687868d58",
+            "webkit": "502c052c9327c778c2f2-348f83a03a944db5867b"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "safe Link survives structural editing and persisted undo/redo history",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-e8f4d92159f757738bc3",
+            "firefox": "502c052c9327c778c2f2-2a6b0f5d45c4c6e96436",
+            "webkit": "502c052c9327c778c2f2-1cbfae711ea88ffef8ed"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "cross-paragraph Link changes preserve Highlight and a persisted redo branch",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-376f94f9c7dd11fd7a24",
+            "firefox": "502c052c9327c778c2f2-937a1c70885f60dbe11f",
+            "webkit": "502c052c9327c778c2f2-3d95084859d66a502193"
+          }
+        },
+        {
+          "file": "react-demo.spec.ts",
+          "title": "ordinary keyboard typing continues after a trailing space at a formatted boundary",
+          "caseIds": {
+            "chromium": "502c052c9327c778c2f2-d9711f3cdd2e3bec6b80",
+            "firefox": "502c052c9327c778c2f2-2cd070d317732f12f1ad",
+            "webkit": "502c052c9327c778c2f2-cfb25998964fda542260"
+          }
+        }
+      ]
+    }
+  ],
+  "independentLocalRepeat": {
+    "sourceCommit": "5fd6f7e8887d28ad806e0c65ff6912d689c87660",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "darwin",
+      "arch": "arm64"
+    },
+    "runDirectory": "run-YXnrLU",
+    "manifestSha256": "a70d8dc7dea7409676211a38331681e48e2ba5aec5f31e589de9571b74c767a6",
+    "logSha256": "201ebafb759517ca3bfa620d3c1f55551d6cf8bfd54ef04a891d013402ad1bb2",
+    "browserReports": [
+      {
+        "check": "browser-matrix",
+        "path": "target/default-release-browser-evidence/browser-matrix.json",
+        "reportSha256": "60d899956c3007ce772e425ea66c9903299076441cc17b7e39cf73b69ad214bb",
+        "reportBytes": 180858,
+        "firstAttemptPasses": 96
+      },
+      {
+        "check": "demo-matrix",
+        "path": "target/default-release-browser-evidence/demo-matrix.json",
+        "reportSha256": "63aff8c4710c1890350cce36708d0f91fe955d330f12ed9a7cb10ae85db049e5",
+        "reportBytes": 78629,
+        "firstAttemptPasses": 39
+      }
+    ],
+    "firstAttemptPasses": 135
+  },
+  "priorLocalFailure": {
+    "source": {
+      "commit": "443a640450c1da3fee17857ea1a1ddab6f018e92",
+      "dirty": false,
+      "sha256": "59d5e93edd4fd889789e9158f87c5b374687f5c9b51d6d4d6033e71d17b65531",
+      "files": 10305,
+      "bytes": 91381743
+    },
+    "runDirectory": "run-e48zM4",
+    "manifestSha256": "31a7e494aa59ff120ceaca87f99959c3077543c4dc900c920603ccfdfdb76293",
+    "retainedLogSha256": "c15e7020e3260ff4e0a4d563449f5c3faeb08a76b3a8eb8773b282f77772a86a",
+    "retainedLogBytes": 65161,
+    "browserMatrixPasses": 96,
+    "demoMatrixPasses": 38,
+    "failure": "In Firefox, Axe report aggregation returned elmSpec is null before the audit verdict.",
+    "resolution": "The Firefox audit asserts a single frame and uses Axe direct scanning with the same rules and zero-violations assertion."
+  }
+}
