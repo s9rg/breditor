@@ -1,0 +1,321 @@
+{
+  "format": "breditor/native-chrome-installed-autosave",
+  "formatVersion": 1,
+  "verifiedAt": "2026-12-05T16:38:22Z",
+  "status": "passed",
+  "scope": [
+    "Headed Google Chrome in a temporary standard profile, with a fresh loopback origin per trial.",
+    "Trusted typing and keyboard Undo/Redo, exclusion of a competing tab, and persisted checkpoint equality across the writer handoff and a second reload.",
+    "The retained fixture is from f715175d. All four SDK archives and the loaded local Wasm match the authenticated installed editor archive for 908cabc6 byte for byte.",
+    "Final release-candidate native clipboard and Safari qualification remain open."
+  ],
+  "installedFixture": {
+    "source": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "dirty": false,
+      "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+      "files": 10272,
+      "bytes": 90965961
+    },
+    "installedEditorRunId": "47455043427",
+    "installedFixtureReceiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6"
+  },
+  "comparedCandidate": {
+    "commit": "908cabc659549add305e20ff116f84ec34c3595b",
+    "runId": "47518420481",
+    "consumerReceiptSha256": "a65eac6105f6f832ca4e28124bef58c5717c21481c1dda6f8bfa3fbbd4224f10"
+  },
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+  "browser": {
+    "product": "Chrome/158.0.8127.108",
+    "revision": "@5ff9b21a37fbc784561076fb23670ae4694bb605",
+    "channel": "chrome",
+    "headless": false,
+    "os": "darwin",
+    "osVersion": "26.6.2",
+    "osBuild": "25G83",
+    "architecture": "arm64"
+  },
+  "rawEvidence": {
+    "run.mjs": {
+      "bytes": 8817,
+      "sha256": "d961dd7a017a33f9e7e9692739a2bec7e661d011ac52a5d72ad8db87293dc93a"
+    },
+    "receipt.json": {
+      "bytes": 15979,
+      "sha256": "5190472f1c12ee0726416869099387396ce8a7bde357633624034056743f0a75"
+    },
+    "run.log": {
+      "bytes": 255,
+      "sha256": "42f0ff21b462c289b4c707cc4d8d23c8178e01b6091e5cc19b43fa0fa901ca69"
+    }
+  },
+  "servedAssets": [
+    {
+      "path": "/assets/autosave-xv3tzl25.js",
+      "sha256": "8c4bddf4d87cb9b1b71ee9f0f73b8a35dbbf66f0df8bc17585e4e523b36b9607"
+    },
+    {
+      "path": "/assets/breditor_wasm_bg-BHYv-4fI.wasm",
+      "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    {
+      "path": "/assets/breditor_wasm-DbcDC3p5.js",
+      "sha256": "58dcf8e2e3afb8fd3be6be47e6b057356a1fa597dc550eba7a2316e5df025d1c"
+    },
+    {
+      "path": "/assets/breditor_wasm-ZBzjcPbo.js",
+      "sha256": "77af5f5fd5d19898b5a0f318d28b673f9f21a6d3fab6d708dd86d1db15a3bfa4"
+    },
+    {
+      "path": "/assets/collaboration-Dx3dEhXM.js",
+      "sha256": "7234edf2127bf3818c0c7e61ed589a48c73e593d39b0da0ecded69cf92f1e1f8"
+    },
+    {
+      "path": "/assets/consumer-Cja808T7.js",
+      "sha256": "68f4d13d164892d1b742cf714eefb78121464fe89b626423e4f304a54933a93c"
+    },
+    {
+      "path": "/assets/crash_watch-n5rQpsf0.js",
+      "sha256": "6d78a1302e690617b1d40a85eff54dcdb2d93881c935ca26d92b1b0779877ba5"
+    },
+    {
+      "path": "/assets/local_autosave-Bevj9Nx0.js",
+      "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+      "path": "/assets/local_document-3jZx9qqS.js",
+      "sha256": "d598cca9439002a1aa8d7bf31352b6c954c37702245af9262828bd70066194d4"
+    },
+    {
+      "path": "/assets/local_session_store-D2gD_nrq.js",
+      "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+      "path": "/assets/local-C6F6On26.js",
+      "sha256": "3ee3c3684578bcd36c8de812f9ca5d06f7299d0a55f8cc9b09c377fdfcfbe952"
+    },
+    {
+      "path": "/assets/preload-helper-c79ulphk.js",
+      "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+      "path": "/assets/rolldown-runtime-8BhlS34s.js",
+      "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+      "path": "/assets/seed-cmF_MeMd.js",
+      "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+      "path": "/assets/shared_session-DFmcOQXC.js",
+      "sha256": "488b91c6489baf51afb2539871612e0c64b26f6ae9d1a8f033f1940ece1d970c"
+    },
+    {
+      "path": "/assets/store-BHxrKtsH.js",
+      "sha256": "58dc4c7bfa9d734e18865ca4b268ce363d58521436590853497fb1b9e179ddc7"
+    },
+    {
+      "path": "/autosave.html",
+      "sha256": "d7a913672e172279396eaf6431003c628585f5de7bd68435e0d4c2a3f8931796"
+    }
+  ],
+  "trials": [
+    {
+      "trial": 1,
+      "concurrentWriterExcluded": true,
+      "originalTabClosed": true,
+      "exactFirstReopen": true,
+      "exactUndo": true,
+      "exactRedo": true,
+      "exactSecondReload": true,
+      "historyBefore": [
+        1,
+        0
+      ],
+      "historyEdited": [
+        2,
+        0
+      ],
+      "historyUndone": [
+        1,
+        1
+      ],
+      "historyRedone": [
+        2,
+        0
+      ],
+      "beforeDocumentSha256": "251547548d92eacd39a579f1a20f933832b70671d1fa4cc09fdc56719fb74e3a",
+      "afterDocumentSha256": "4036ff28b8bee1d44e1ec97409a2853116b5edfcc0a59a3991433e06a699c729",
+      "checkpointSha256": "b8a72d97aef75e31b7a62d4bc5884cbc4e1d78bc2c84a4855a79faa00cd40953",
+      "redoneCheckpointSha256": "363552d3e4cbabfc9b00fccbe99bbf0ca808e30d9da9ad34212da512267ed5c9",
+      "typing": {
+        "type": "beforeinput",
+        "data": "x",
+        "key": null,
+        "inputType": "insertText",
+        "isTrusted": true,
+        "meta": false,
+        "shift": false
+      },
+      "historyKeyboardEvents": [
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": false
+        },
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": true
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "concurrentWriterExcluded": true,
+      "originalTabClosed": true,
+      "exactFirstReopen": true,
+      "exactUndo": true,
+      "exactRedo": true,
+      "exactSecondReload": true,
+      "historyBefore": [
+        1,
+        0
+      ],
+      "historyEdited": [
+        2,
+        0
+      ],
+      "historyUndone": [
+        1,
+        1
+      ],
+      "historyRedone": [
+        2,
+        0
+      ],
+      "beforeDocumentSha256": "a583d9641e7ae3a8ef613c3c56d433de1a6bc8c1e4058dbff5c9b2f9a890d5f8",
+      "afterDocumentSha256": "68f11b2258c452fa5760290c4b8c63c7d892d0473bb5800225b51b7c6a4b67a4",
+      "checkpointSha256": "e7de90bb20276728e51879aa2efb0747349c58a6ba89c9d41f03f68732501b0f",
+      "redoneCheckpointSha256": "0e1643b8b938249c81f63862a77d8661cf0934ad9855fc2b33af49209ab199cd",
+      "typing": {
+        "type": "beforeinput",
+        "data": "x",
+        "key": null,
+        "inputType": "insertText",
+        "isTrusted": true,
+        "meta": false,
+        "shift": false
+      },
+      "historyKeyboardEvents": [
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": false
+        },
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": true
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "concurrentWriterExcluded": true,
+      "originalTabClosed": true,
+      "exactFirstReopen": true,
+      "exactUndo": true,
+      "exactRedo": true,
+      "exactSecondReload": true,
+      "historyBefore": [
+        1,
+        0
+      ],
+      "historyEdited": [
+        2,
+        0
+      ],
+      "historyUndone": [
+        1,
+        1
+      ],
+      "historyRedone": [
+        2,
+        0
+      ],
+      "beforeDocumentSha256": "096a3911df806eee1ed50513ac4c6f01d01a5edc5bac49504fac0858185106e8",
+      "afterDocumentSha256": "3d7fd474d9dd2f1b13c831ad4bf6d2326ba7915fc02d57c2e3ca97a99670fe6b",
+      "checkpointSha256": "73e2b94f04522ff5206757581fc1a643c3afa8993327729654ec999929b3e058",
+      "redoneCheckpointSha256": "2e989e31d8465b2fe61a2e39650ed11c0050ed51296718c32bbe944a0ede6aa2",
+      "typing": {
+        "type": "beforeinput",
+        "data": "x",
+        "key": null,
+        "inputType": "insertText",
+        "isTrusted": true,
+        "meta": false,
+        "shift": false
+      },
+      "historyKeyboardEvents": [
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": false
+        },
+        {
+          "type": "keydown",
+          "data": null,
+          "key": "z",
+          "inputType": null,
+          "isTrusted": true,
+          "meta": true,
+          "shift": true
+        }
+      ]
+    }
+  ]
+}

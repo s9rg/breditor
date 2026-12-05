@@ -1,5 +1,12 @@
 # Browser support and accessibility gate
 
+On December 5, headed Google Chrome 158 passed three trusted typing and
+keyboard Undo/Redo trials in an isolated profile. Each trial excluded a
+competing tab and preserved the exact IndexedDB checkpoint through writer
+close, takeover, and a second reload. The installed SDK archive digests and
+local Wasm match the authenticated `908cabc6` installed editor run.
+[Native Chrome autosave evidence](qualification/2026-12-05-installed-native-chrome-autosave.json)
+
 The [November 30 installed Safari trials](qualification/2026-11-30-installed-native-safari-repeated.md)
 repeated native Copy, Cut, Paste, save, reload and Undo/Redo in three tabs.
 A standard Safari window preserved the draft and writer exclusion across
