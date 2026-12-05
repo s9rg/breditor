@@ -180,3 +180,21 @@ The [joined server checkpoint](qualification/2026-10-19-server-room-recovery.jso
 records the frozen native/script/SDK checks, seven interruption cuts, real private
 host capture and public recovery with fresh account authentication and future
 peer-preserving offline history.
+
+## Hosted recovery qualification
+
+Four authenticated Linux x64 runs on `f715175` cover joined room and raster
+backup, resuming interrupted restore, retained client uploads, and disk-backed
+browser storage. The portable relay fixture moved a selected backup to a
+separate process after stopping the source. Both SDK modes restored queued
+work and verified Undo/Redo. Native joined-restore checks also preserved peer
+edits during selective Undo. The installed SDK reopened the restored sessions
+and raster archives in Chromium, Firefox, and WebKit.
+[Hosted storage evidence](qualification/2026-12-05-hosted-storage-restore.json)
+
+The release storage gate still needs a coordinated rehearsal on the final RC
+with the target deployment's data and backup filesystems, ownership, quotas,
+and service routing. Retain the approved cut identity independently. Stop and
+fence the old owner, resume an interrupted restore at a clean destination, and
+verify current authority before serving. Record the exact accepted receipts,
+raster bytes, outstanding client edits, and selective Undo/Redo after restore.
