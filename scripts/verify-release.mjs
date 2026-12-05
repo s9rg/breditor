@@ -8,6 +8,8 @@ import { validateDefaultBrowserReport } from "./candidate-release/default-browse
 import {
   defaultReleaseBrowserChecks, defaultReleaseBrowserEvidence, defaultReleaseBrowserPath, strictCspChecks,
   strictCspCompletion, strictCspLogLabel, strictCspMatrixLine, strictCspProfile, validateStrictCspBrowserReport,
+  defaultEditorChecks, defaultEditorBrowserFiles, defaultEditorCompletion, defaultEditorLogLabel,
+  defaultEditorProfile, validateDefaultEditorBrowserReport,
 } from "./candidate-release/default-release-browser-evidence.mjs";
 import { saveEvidence } from "./candidate-release/evidence.mjs";
 
@@ -75,7 +77,7 @@ function browserReport(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, label }) {
+function runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, editorSmoke, label }) {
   const directory = mkdtempSync(join(tmpdir(), "breditor-default-browser-"));
   try {
     const invoke = (args, filename) => run(check.command, [...check.args, ...args], {
@@ -100,8 +102,8 @@ function runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp,
     }
     const execution = browserReport(resultsFile);
     if (retained) saveEvidence(retained, defaultReleaseBrowserEvidence(check.id, inventory, execution));
-    const { count, projects } = strictCsp
-      ? validateStrictCspBrowserReport(inventory, execution)
+    const { count, projects } = strictCsp ? validateStrictCspBrowserReport(inventory, execution)
+      : editorSmoke ? validateDefaultEditorBrowserReport(check.id, inventory, execution)
       : validateDefaultBrowserReport(inventory, execution);
     report(strictCsp ? strictCspMatrixLine(count, projects)
       : `${label}: ${check.id} verified ${count} passing results in ${projects.join(", ")}`);
@@ -115,13 +117,17 @@ function runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp,
 }
 
 /** Stop on the first unsuccessful or interrupted process; never report it green. */
-export function runReleaseChecks(checks, run = spawnSync, report = console.log, { evidenceRoot, strictCsp = false } = {}) {
-  if (strictCsp && (checks.length !== strictCspChecks.length || checks.some(({ id }, index) => id !== strictCspChecks[index]))) {
-    throw new Error("Expected the four ordered strict CSP checks");
+export function runReleaseChecks(checks, run = spawnSync, report = console.log, { evidenceRoot, strictCsp = false, editorSmoke = false } = {}) {
+  if (strictCsp && editorSmoke) throw new Error("Select one standalone browser workflow");
+  const selected = strictCsp ? strictCspChecks : editorSmoke ? defaultEditorChecks : undefined;
+  if (selected && (checks.length !== selected.length || checks.some(({ id }, index) => id !== selected[index]))) {
+    throw new Error(strictCsp ? "Expected the four ordered strict CSP checks" : "Expected the four ordered default editor checks");
   }
-  const label = strictCsp ? strictCspLogLabel : "verify-release";
+  const label = strictCsp ? strictCspLogLabel : editorSmoke ? defaultEditorLogLabel : "verify-release";
   if (evidenceRoot) {
-    for (const id of strictCsp ? ["csp-matrix"] : defaultReleaseBrowserChecks) {
+    const retained = strictCsp ? ["csp-matrix"]
+      : editorSmoke ? Object.keys(defaultEditorBrowserFiles) : defaultReleaseBrowserChecks;
+    for (const id of retained) {
       const path = join(evidenceRoot, defaultReleaseBrowserPath(id));
       mkdirSync(dirname(path), { recursive: true });
       rmSync(path, { force: true });
@@ -135,7 +141,9 @@ export function runReleaseChecks(checks, run = spawnSync, report = console.log, 
       stdio: "inherit",
       shell: false,
     };
-    const result = browserChecks.has(check.id) ? runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, label }) : run(check.command, check.args, options);
+    const result = browserChecks.has(check.id)
+      ? runBrowserCheck(check, options, run, report, { evidenceRoot, strictCsp, editorSmoke, label })
+      : run(check.command, check.args, options);
     if (!passed(result)) {
       report(`${label}: FAILED ${check.id}; later gates were not run.`);
       return result.signal === "SIGINT" ? 130
@@ -143,30 +151,37 @@ export function runReleaseChecks(checks, run = spawnSync, report = console.log, 
         : Number.isInteger(result.status) && result.status > 0 ? result.status : 1;
     }
   }
-  report(strictCsp ? strictCspCompletion
+  report(strictCsp ? strictCspCompletion : editorSmoke ? defaultEditorCompletion
     : `verify-release: all ${checks.length} gates passed for default packages; opt-in nested lists, physical input and nested budget acceptance are not qualified; nothing published.`);
   return 0;
 }
 
 function main(args) {
   if (args.length === 1 && args[0] === "--help") {
-    console.log("Usage: node scripts/verify-release.mjs [--strict-csp] [--dry-run | --candidate-evidence]\nRuns default-package release checks; never publishes packages. --strict-csp selects the four CSP checks. Opt-in nested lists, physical input and nested budget acceptance require separate qualification. --dry-run only prints the plan.");
+    console.log("Usage: node scripts/verify-release.mjs [--strict-csp | --default-editor-smoke] [--dry-run | --candidate-evidence]\nRuns default-package release checks. --strict-csp selects the four CSP checks. --default-editor-smoke builds the packages and runs the selected ordinary default editor and demo fixtures. Opt-in nested lists, physical input and nested budget acceptance require separate qualification. --dry-run only prints the plan.");
     return 0;
   }
   const strictCsp = args.includes("--strict-csp");
-  const mode = args.filter(arg => arg !== "--strict-csp");
-  if (args.length !== new Set(args).size || mode.length > 1 || mode.some(arg => !["--dry-run", "--candidate-evidence"].includes(arg))) {
+  const editorSmoke = args.includes("--default-editor-smoke");
+  const mode = args.filter(arg => !["--strict-csp", "--default-editor-smoke"].includes(arg));
+  if ((strictCsp && editorSmoke) || args.length !== new Set(args).size || mode.length > 1 || mode.some(arg => !["--dry-run", "--candidate-evidence"].includes(arg))) {
     console.error("verify-release: unknown argument; use --help.");
     return 2;
   }
-  const checks = strictCsp ? releaseChecks().filter(check => strictCspChecks.includes(check.id)) : releaseChecks();
+  const selected = strictCsp ? strictCspChecks : editorSmoke ? defaultEditorChecks : undefined;
+  const checks = releaseChecks().filter(check => !selected || selected.includes(check.id)).map(check => {
+    const files = editorSmoke && defaultEditorBrowserFiles[check.id];
+    if (!files) return check;
+    const directory = check.id === "browser-matrix" ? "browser" : "demo";
+    return { ...check, args: [...check.args, ...files.map(file => `tests/${directory}/${file.replaceAll(".", "\\.")}$`)] };
+  });
   if (mode[0] === "--dry-run") {
-    const scope = strictCsp ? strictCspProfile : releaseScope;
+    const scope = strictCsp ? strictCspProfile : editorSmoke ? defaultEditorProfile : releaseScope;
     console.log(JSON.stringify({ executed: false, scope, experimentalNestedListsQualified: false, cwd: repository, checks }, null, 2));
     return 0;
   }
   return runReleaseChecks(checks, spawnSync, console.log, {
-    evidenceRoot: mode[0] === "--candidate-evidence" ? repository : undefined, strictCsp,
+    evidenceRoot: mode[0] === "--candidate-evidence" ? repository : undefined, strictCsp, editorSmoke,
   });
 }
 
