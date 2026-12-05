@@ -138,6 +138,68 @@ function profileReseed({older,current,olderV3,currentV4,oldWriter,wrap,step,reop
   originalJournalPreserved:true,retrySameDestination:true,exactCurrentUndoRedo:true};
 }
 
+async function offlineHandoff({from,to,room,checkpoint,wrap,restore,reopens,insert,step,sync}){
+ const pendingPrefix="writer draft ",temporary="temporary ",peerPrefix="peer draft ";
+ const writer=new from.build.sdk.SharedRichEditor(from.profile.restore(room,checkpoint));
+ let saved;
+ try{
+  assert.equal(writer.checkpointJson(),checkpoint);
+  const baseDocument=writer.documentJson();
+  const peer=wrap(from.build,from.profile.join_frame(room,"303",writer.updateFrame()));
+  const peerLayout=block(peer,"peer").properties;
+  insert(writer,"summary",0,pendingPrefix);
+  insert(writer,"summary",0,temporary);
+  const redoneDocument=writer.documentJson();
+  step(writer,editor=>editor.undo());
+  const {undoDepth,redoDepth}=writer.view();
+  saved={peer,peerLayout,redoneDocument,pending:writer.checkpointJson(),
+   pendingDocument:writer.documentJson(),pendingHistory:[undoDepth,redoDepth]};
+  assert.ok(undoDepth>0&&redoDepth>0,"The handoff must retain both history branches");
+  assert.equal(blockText(writer,"summary"),pendingPrefix+"north!");
+  // The peer has received no frame containing the draft.
+  assert.equal(peer.documentJson(),baseDocument);
+  insert(peer,"peer",0,peerPrefix);
+  assert.equal(blockText(peer,"summary"),"north!");
+  assert.equal(blockText(writer,"peer"),"visible");
+ }finally{writer.dispose();}
+
+ const {peer,peerLayout,redoneDocument,pending,pendingDocument,pendingHistory}=saved;
+ const resumed=restore(to.build,to.profile,room,pending);
+ assert.equal(resumed.checkpointJson(),pending);
+ assert.equal(resumed.documentJson(),pendingDocument);
+ assert.deepEqual([resumed.view().undoDepth,resumed.view().redoDepth],pendingHistory);
+ const original=JSON.parse(checkpoint),journal=JSON.parse(pending);
+ assert.deepEqual([journal.document,journal.writer,journal.version],[room,original.writer,14]);
+ step(resumed,editor=>editor.redo());
+ assert.equal(resumed.documentJson(),redoneDocument);
+ step(resumed,editor=>editor.undo());
+ assert.equal(resumed.documentJson(),pendingDocument);
+ assert.deepEqual([resumed.view().undoDepth,resumed.view().redoDepth],pendingHistory);
+ await sync(resumed,peer);
+ assert.equal(blockText(peer,"summary"),pendingPrefix+"north!");
+ assert.equal(blockText(resumed,"peer"),peerPrefix+"visible");
+ assert.deepEqual(block(resumed,"peer").properties,peerLayout);
+ const joined=resumed.documentJson();
+ step(resumed,editor=>editor.undo());
+ await sync(resumed,peer);
+ assert.equal(blockText(peer,"summary"),"north!");
+ assert.equal(blockText(peer,"peer"),peerPrefix+"visible");
+ assert.deepEqual(block(peer,"peer").properties,peerLayout);
+ step(resumed,editor=>editor.redo());
+ await sync(resumed,peer);
+ assert.equal(peer.documentJson(),joined);
+ await sync(resumed,peer);
+ assert.equal(resumed.documentJson(),joined,"Replaying the last frames must keep the same projection");
+ const resumedJournal=resumed.checkpointJson(),peerJournal=peer.checkpointJson();
+ reopens(to.build,to.profile,room,resumedJournal);
+ reopens(from.build,from.profile,room,peerJournal);
+ return {sourceCommit:from.build.evidence.commit,destinationCommit:to.build.evidence.commit,
+  pendingJournalSha256:sha(pending),pendingDocumentSha256:sha(pendingDocument),redoneDocumentSha256:sha(redoneDocument),
+  pendingUndoDepth:pendingHistory[0],pendingRedoDepth:pendingHistory[1],
+  joinedDocumentSha256:sha(joined),resumedJournalSha256:sha(resumedJournal),peerJournalSha256:sha(peerJournal),
+  exactOfflineReopen:true,exactRedoBeforeDelivery:true,selectiveUndoRetainsPeer:true,exactDuplicateFrameProjection:true};
+}
+
 async function probe(older,current,mode){
  const v3=fixture("shared-v3-first-sdk","523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b");
  if(mode==="--profile-reseed")assert.equal(v3.configurationSha256,"dad795ea57dfb0fbc674696a0c4011b2483aa3c05c5d54fe980557a963e1e945");
@@ -180,6 +242,17 @@ async function probe(older,current,mode){
   const descriptor=JSON.parse(olderV3.descriptor_json());
   assert.equal(JSON.parse(currentV3.descriptor_json()).schemaFingerprint,descriptor.schemaFingerprint);
   assert.deepEqual([descriptor.abiVersion,descriptor.modelVersion,descriptor.journalVersion],[1,13,14]);
+  if(mode==="--offline-v3-handoff"){
+   const previous={build:older,profile:olderV3},next={build:current,profile:currentV3};
+   const context={room,checkpoint,wrap,restore,reopens,insert,step,sync};
+   const forward=await offlineHandoff({...context,from:previous,to:next});
+   const reverse=await offlineHandoff({...context,from:next,to:previous});
+   return {format:"breditor/pinned-shared-v3-offline-handoff",formatVersion:1,
+    scope:"Same-profile V3 writer restart and direct frame exchange before and after a runtime change. Both writers remain in the existing V3 room.",
+    artifacts:{older:older.evidence,current:current.evidence},
+    fixture:{journalSha256:v3.sha256,configurationSha256:v3.configurationSha256,room,schemaFingerprint:descriptor.schemaFingerprint},
+    forward,reverse};
+  }
 
   const newReader=restore(current,currentV3,room,checkpoint);
   assert.equal(newReader.checkpointJson(),checkpoint);
@@ -243,8 +316,8 @@ async function probe(older,current,mode){
 }
 
 const [olderPath,currentPath,mode,...extra]=process.argv.slice(2);
-assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed")&&extra.length===0,
- "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip> [--profile-reseed]");
+assert.ok(olderPath&&currentPath&&(mode===undefined||mode==="--profile-reseed"||mode==="--offline-v3-handoff")&&extra.length===0,
+ "Usage: node scripts/probe-pinned-shared-sdk-compatibility.mjs <older-artifact.zip> <current-artifact.zip> [--profile-reseed | --offline-v3-handoff]");
 const inputs=[olderPath,currentPath].map(path=>resolve(path));
 for(const [index,path] of inputs.entries())assert.equal(sha(readFileSync(path)),archives[index].zipSha256,`Expected exact hosted run ${archives[index].runId} artifact`);
 const directory=mkdtempSync(join(tmpdir(),"breditor-pinned-shared-sdk-"));

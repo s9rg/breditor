@@ -99,8 +99,8 @@ and declaration hashes differ from the original pins. Twelve two-writer
 trials exercised rich languages 1–3 with explicit and grouped typing history.
 The installed candidate SDK drove both Wasm modules. The writers exchanged
 frames, reopened their own saved journals byte-for-byte, and replayed selective
-Undo and Redo. Original shared closure qualification and rollback into an
-older packaged SDK remain open.
+Undo and Redo. Qualification against the exact original shared reader
+closures with input-rule history remains open.
 [Input-rule reader evidence](qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
 
 The original shared readers came from two October 18 local builds. The
@@ -180,6 +180,19 @@ require separate qualification.
 
 ```sh
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip
+```
+
+The same V3 archive pair also passed an offline writer handoff in both version
+directions. The writer closed with an unsent edit and both history branches.
+The other SDK reopened its journal byte-for-byte, redid and undid a second edit
+before delivery, and converged when exchanging frames with the peer. Selective
+Undo preserved the peer's concurrent text and layout. Both writers' saved
+journals reopened exactly. The case uses direct frame exchange in the original
+V3 room.
+[Offline V3 handoff evidence](qualification/2026-12-05-pinned-shared-v3-offline-handoff.json)
+
+```sh
+node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --offline-v3-handoff
 ```
 
 The same original archives also qualify explicit host re-seeding of compatible

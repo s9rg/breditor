@@ -1,0 +1,87 @@
+{
+  "format": "breditor/pinned-shared-v3-offline-handoff",
+  "formatVersion": 1,
+  "scope": "Same-profile V3 writer restart and direct frame exchange before and after a runtime change. Both writers remain in the existing V3 room.",
+  "artifacts": {
+    "older": {
+      "runId": "46675965853",
+      "artifactId": "15510759870",
+      "commit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+      "zipSha256": "283a58f074ed08c1cc0b2c13f2999f8b08df9203cf84b07a89c6c57a8c62676f",
+      "wasmSha256": "7b4991a6e0079b47d23ca9097608dddc6277ff36999db70692876b3a627423c3",
+      "source": {
+        "commit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+        "dirty": false,
+        "sha256": "7e17ce57f2074d751ba465adcff30beb0b9bd82f2bde61a9586fd7060fb126e9",
+        "files": 10128,
+        "bytes": 88635874
+      },
+      "manifestSha256": "9030ba79449a0451e392968f651efd29ee7e9fc87a72e4f2972bfde74c52d488",
+      "packageDigests": {
+        "breditor-browser.tgz": "d2a6708e7e2dc0cb7754242a4760313ee009d0defe3e502d982b54f38d77048f",
+        "breditor-experimental-rich-content.tgz": "b59b6e33d102a28d1fd76acc5c598c5a803efc3f8398eb565068ceec83a9272e",
+        "breditor-collaboration.tgz": "f569a1cc5250b6cd55852925a4da67b8578da178c3a254410b0f52c71d16866f",
+        "breditor-editor.tgz": "034c7bbefb842b7a13b9b3893a1df5113f2922d00946546e62aca7822cf0f05d"
+      }
+    },
+    "current": {
+      "runId": "47455043427",
+      "artifactId": "15906807072",
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "zipSha256": "6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b",
+      "wasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "source": {
+        "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+        "dirty": false,
+        "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+        "files": 10272,
+        "bytes": 90965961
+      },
+      "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+      "packageDigests": {
+        "breditor-browser.tgz": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "breditor-experimental-rich-content.tgz": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f",
+        "breditor-collaboration.tgz": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "breditor-editor.tgz": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    }
+  },
+  "fixture": {
+    "journalSha256": "523503c789139c403b819ba58ff7311cc7e39ed1dc92530468b7988a0aba167b",
+    "configurationSha256": "dad795ea57dfb0fbc674696a0c4011b2483aa3c05c5d54fe980557a963e1e945",
+    "room": "historical-shared-layout",
+    "schemaFingerprint": "sha256:60349dffeef9f197e2064dc0bf084e36b1b84019af744d0741622b43a0494cf7"
+  },
+  "forward": {
+    "sourceCommit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+    "destinationCommit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "pendingJournalSha256": "d8d9e2e1152bbd105521cf18081223eb84ba8e686e799796324e9bd1a1872043",
+    "pendingDocumentSha256": "08198e1b558bacb7f136d2669c0309c9f583497149f5ffc99eda3d9b0bd75fe5",
+    "redoneDocumentSha256": "ce0599c5d1c4c38cb6cb0544de54eeec6f0ea2e339d3e0c213158380179a70b2",
+    "pendingUndoDepth": 2,
+    "pendingRedoDepth": 1,
+    "joinedDocumentSha256": "04d745162e588b443335509c5a3789e96857debb5bedb5042d478791d78e8e52",
+    "resumedJournalSha256": "04b980cf0bad1204aead55b25b05854ce68e9e9d004be08292788a5c926e2c60",
+    "peerJournalSha256": "adaec8b4ac3bbad284f62085f7dd478b0162b73aae94a4f2072ba91a02127c2a",
+    "exactOfflineReopen": true,
+    "exactRedoBeforeDelivery": true,
+    "selectiveUndoRetainsPeer": true,
+    "exactDuplicateFrameProjection": true
+  },
+  "reverse": {
+    "sourceCommit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "destinationCommit": "e795739211f2f053043b81230e460ec5fe86f8c5",
+    "pendingJournalSha256": "d8d9e2e1152bbd105521cf18081223eb84ba8e686e799796324e9bd1a1872043",
+    "pendingDocumentSha256": "08198e1b558bacb7f136d2669c0309c9f583497149f5ffc99eda3d9b0bd75fe5",
+    "redoneDocumentSha256": "ce0599c5d1c4c38cb6cb0544de54eeec6f0ea2e339d3e0c213158380179a70b2",
+    "pendingUndoDepth": 2,
+    "pendingRedoDepth": 1,
+    "joinedDocumentSha256": "04d745162e588b443335509c5a3789e96857debb5bedb5042d478791d78e8e52",
+    "resumedJournalSha256": "04b980cf0bad1204aead55b25b05854ce68e9e9d004be08292788a5c926e2c60",
+    "peerJournalSha256": "adaec8b4ac3bbad284f62085f7dd478b0162b73aae94a4f2072ba91a02127c2a",
+    "exactOfflineReopen": true,
+    "exactRedoBeforeDelivery": true,
+    "selectiveUndoRetainsPeer": true,
+    "exactDuplicateFrameProjection": true
+  }
+}
