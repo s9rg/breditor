@@ -471,6 +471,15 @@ passed all four bounded checks on `2ff81113`, including 27 first-attempt
 results across Chromium, Firefox and WebKit.
 [Strict CSP evidence](qualification/2026-12-05-hosted-strict-csp-acceptance.json)
 
+All seven hosted dispatches for `908cabc6` passed, and each archive was
+authenticated. The installed editor matrix passed 1,005 cases, including the
+configured shared RTL toolbar in Chromium, Firefox and WebKit. The other
+profiles covered the default editor and React demo, strict CSP, SDK and API
+checks, installed input latency, portable relay recovery and Linux x64 tenant
+staging.
+The cumulative verifier credits 19 of 856 required engineering stages to
+this candidate. [Focused hosted qualification evidence](qualification/2026-12-05-hosted-908c-focused-qualification.json)
+
 ## Default editor and demo smoke
 
 Select `default-editor-smoke` to check the default browser, Wasm and reference

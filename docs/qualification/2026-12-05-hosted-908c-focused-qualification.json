@@ -1,0 +1,389 @@
+{
+  "format": "breditor/hosted-v1-focused-qualification",
+  "formatVersion": 1,
+  "verifiedAt": "2026-12-05T14:14:49Z",
+  "source": {
+    "commit": "908cabc659549add305e20ff116f84ec34c3595b",
+    "dirty": false,
+    "sha256": "5c18c26b5fe7d9a79765edc80fa4f17378e92d592f54b762934b0b5096fc4979",
+    "files": 10345,
+    "bytes": 91672458
+  },
+  "scope": "Seven authenticated workflow dispatches for this exact preview candidate. Final release-candidate qualification requires reviewed evidence on the final immutable artifact.",
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "a2ce9a465b3a67be0ada6bd8dd835996bbd7c4e49ed445bfea13b48805011c7d",
+    "event": "workflow_dispatch",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    }
+  },
+  "cumulativeVerifierSha256": "2c40046af170c9e47c6a67fefb95f90f75b9eb184a24706aac6f132439764d00",
+  "coverage": {
+    "authenticatedPassingRuns": 7,
+    "requiredEngineeringStages": 856,
+    "coveredEngineeringStages": 19,
+    "engineeringStagesWithoutPassingEvidence": 837,
+    "countedEngineeringStageIds": [
+      "collaboration-build",
+      "collaboration-types",
+      "default-typescript-build",
+      "editor-build",
+      "editor-types",
+      "functional-native-fixtures",
+      "installed-editor-browser-matrix",
+      "installed-editor-pairing",
+      "installed-input-latency",
+      "paired-local-runtime",
+      "paired-shared-runtime",
+      "portable-relay-legacy-handover",
+      "portable-relay-relocation",
+      "relay-native-dependency-notices",
+      "relay-tenant-staging",
+      "rich-browser-build",
+      "rich-browser-types",
+      "v1-api-snapshot",
+      "workspace-types"
+    ],
+    "focusedProfilesOutsideEngineeringCount": [
+      "default-editor-smoke",
+      "strict-csp"
+    ],
+    "complete": false
+  },
+  "runs": [
+    {
+      "profile": "editor-browser-matrix",
+      "runId": "47518420481",
+      "attempt": 1,
+      "artifact": {
+        "id": 15933853403,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-editor-browser-matrix-1",
+        "digest": "sha256:d39fdefb6aa2d600f1b3ae11345cf243534aeb28d346b04142f680c2c1e59533"
+      },
+      "manifestSha256": "dbdeceb3cdcdcbc6a0e7f6adc7c02e2acab7ffc0dec67fa345950dae28bf0b38",
+      "runnerContextSha256": "3fa03bda1ac776a84ee2c96abe39f1bff1a42a2e589e1b9b52d951ca38f91e3d",
+      "individualVerifierSha256": "10720289158fd4d18abc2eb2df93e4fd6fe8b55f589da5aaa58da0c617d21618",
+      "passedStageIds": [
+        "relay-native-dependency-notices",
+        "default-typescript-build",
+        "installed-editor-browser-matrix"
+      ],
+      "details": {
+        "suiteReport": {
+          "path": "target/installed-editor-browser-report.json",
+          "sha256": "88c7ed6852d081858729697ef601188c68df506725bd59b4b47bef75ae33a4ce"
+        },
+        "installReceipt": {
+          "path": "target/editor-installed-consumer.json",
+          "sha256": "a65eac6105f6f832ca4e28124bef58c5717c21481c1dda6f8bfa3fbbd4224f10"
+        },
+        "installedSdkArchives": [
+          {
+            "name": "@breditor/browser",
+            "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+            "version": "0.3.0-alpha.22",
+            "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+          },
+          {
+            "name": "@breditor/experimental-rich-content",
+            "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+            "version": "0.3.0-alpha.22",
+            "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+          },
+          {
+            "name": "@breditor/collaboration",
+            "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+            "version": "0.3.0-alpha.22",
+            "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+          },
+          {
+            "name": "@breditor/editor",
+            "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+            "version": "0.3.0-alpha.22",
+            "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+          }
+        ],
+        "packagedSharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+        "batches": 23,
+        "passedFirstAttempt": 1005,
+        "sharedRtlToolbar": {
+          "batchIndex": 11,
+          "spec": {
+            "path": "experiments/editor-browser/layout-shared-rtl-toolbar.spec.mjs",
+            "sha256": "71b4c14e995596600e4e8b5cc9722bdcd16b0c9851dd7e89a0e0fa5d0b11d8b7"
+          },
+          "title": "configured shared RTL toolbar preserves host and editor keyboard focus",
+          "observedWasmAsset": "/assets/breditor_shared_bg-D3WZc7sl.wasm",
+          "cases": [
+            {
+              "id": "db5c377f11ab70a92840-9d49930d4059ec8ab271",
+              "project": "chromium",
+              "browserVersion": "151.0.7922.34",
+              "retry": 0,
+              "outcome": "passed"
+            },
+            {
+              "id": "db5c377f11ab70a92840-4125613ce6c4a092d250",
+              "project": "firefox",
+              "browserVersion": "153.0",
+              "retry": 0,
+              "outcome": "passed"
+            },
+            {
+              "id": "db5c377f11ab70a92840-be7714514b5c876c0619",
+              "project": "webkit",
+              "browserVersion": "26.5",
+              "retry": 0,
+              "outcome": "passed"
+            }
+          ],
+          "observations": [
+            "Two toolbar rows and RTL arrows",
+            "Host Tab and Shift+Tab order",
+            "Native Link input and preserved selection/history",
+            "A shared edit and writer-local Undo with matching peer state"
+          ]
+        }
+      }
+    },
+    {
+      "profile": "default-editor-smoke",
+      "runId": "47518422552",
+      "attempt": 1,
+      "artifact": {
+        "id": 15932277058,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-default-editor-smoke-1",
+        "digest": "sha256:bf09f6c7cf53bc88879aa853bea642f027b3af463bc819607372687bc567bad1"
+      },
+      "manifestSha256": "0ca2d299909f978293cca96f096f26e488e1c95a74f817ee2f3ddd2c90225f55",
+      "runnerContextSha256": "9a5152e21158659ca67ad7a2a7e38eb32f7ef41971f528ce9f1387924e8bb582",
+      "individualVerifierSha256": "43af1a7b50fc5e027b9f5cc642346e85e1c1bc2b55c8f5c5c567fd74afec644d",
+      "passedStageIds": [
+        "default-editor-smoke"
+      ],
+      "details": {
+        "browserMatrix": {
+          "path": "target/default-release-browser-evidence/browser-matrix.json",
+          "sha256": "a80238504405a8101b016583542df1d07d073cc27d11a58360b9e87113aec496",
+          "passedFirstAttempt": 96
+        },
+        "reactDemoMatrix": {
+          "path": "target/default-release-browser-evidence/demo-matrix.json",
+          "sha256": "0c5a24b782031b0bc680a903e1b0f98c5a13051eb0d970c3be26138b87e671a5",
+          "passedFirstAttempt": 39
+        },
+        "scope": "Isolated default browser, Wasm and reference package consumers, production React demo, and selected installed editor, clipboard, long-document and demo cases."
+      }
+    },
+    {
+      "profile": "strict-csp",
+      "runId": "47518424527",
+      "attempt": 1,
+      "artifact": {
+        "id": 15932735876,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-strict-csp-1",
+        "digest": "sha256:70e732cc4e4b81cbac389b40e2a16dc90d4d7d77c5e39e66ff366564bfe332ed"
+      },
+      "manifestSha256": "e708c5c0d6409854cc413b87589478347244f40c6c39bec2ca814c2dd7007fea",
+      "runnerContextSha256": "df05c6c46ed6eff7ee1041f812ed4eca25033b4914f1c7848795952954a7416a",
+      "individualVerifierSha256": "8698051fd57994f4d6a07d2dd62d412d4bcea200d8e39065579c9f8a432735bc",
+      "passedStageIds": [
+        "strict-csp"
+      ],
+      "details": {
+        "checksInOrder": [
+          "csp-test-types",
+          "csp-runtimes",
+          "csp-build",
+          "csp-matrix"
+        ],
+        "matrix": {
+          "path": "target/default-release-browser-evidence/csp-matrix.json",
+          "sha256": "a73ba1197f40332077686d8fe3c61fad905f23771cd1124d363b53c7e1e57be2",
+          "passedFirstAttempt": 27
+        }
+      }
+    },
+    {
+      "profile": "sdk-types",
+      "runId": "47518426379",
+      "attempt": 1,
+      "artifact": {
+        "id": 15931937466,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-sdk-types-1",
+        "digest": "sha256:61b2e1da171478f043903f9953ee6f81f8f53f033f11f3168bf2b3e24b93d1a9"
+      },
+      "manifestSha256": "4845c8a3464e34c5015b915c3852c54f694caae84cfaf59aed2431b8935f6a9e",
+      "runnerContextSha256": "74a8ddaedce08cff17bf9ac09ef93b0b5b4bc9a78eb64d53423426c19c3730ba",
+      "individualVerifierSha256": "d7ac386255f5bb365f70264e49e40c41e72e5aca444c6fe00c790f4427ebd6d2",
+      "passedStageIds": [
+        "default-typescript-build",
+        "paired-local-runtime",
+        "paired-shared-runtime",
+        "rich-browser-build",
+        "collaboration-build",
+        "editor-build",
+        "workspace-types",
+        "rich-browser-types",
+        "collaboration-types",
+        "editor-types",
+        "v1-api-snapshot"
+      ],
+      "details": {
+        "pairedSdkAndWorkspaceTypesPassed": true,
+        "apiSnapshotLogSha256": "674364d936b8550ebc25b906eaff40b06e9b88c0d1310a4c1de965f8d8364a1e",
+        "matchingPublicRoutes": {
+          "@breditor/browser": 4,
+          "@breditor/editor": 12,
+          "@breditor/interchange": 7
+        }
+      }
+    },
+    {
+      "profile": "installed-input-performance",
+      "runId": "47518428475",
+      "attempt": 1,
+      "artifact": {
+        "id": 15932158281,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-installed-input-performance-1",
+        "digest": "sha256:3054062a08269af5c2f01072e386712e73f1bcd0dfa081451852220dde447745"
+      },
+      "manifestSha256": "523a980bbf78219dc266f99497e86aec0f045d4e6824189d7097c36d12405623",
+      "runnerContextSha256": "a9762f0dfc321e659fb4c42b969c642b824c5767a1c70bc42b0fd46466c354be",
+      "individualVerifierSha256": "980017adc5360f19c377071c12ffab53bfee85f64d3dfe87fd384494d318dfb4",
+      "passedStageIds": [
+        "default-typescript-build",
+        "installed-editor-pairing",
+        "installed-input-latency"
+      ],
+      "details": {
+        "measurements": {
+          "path": "target/installed-input-performance.json",
+          "sha256": "c4709cd3492c662739a7bf29275197a3d4093121bb3d2af4d7587727b3dd9e91"
+        },
+        "paragraphRuns": {
+          "path": "target/installed-input-paragraphs-playwright.json",
+          "sha256": "c6a5a3f6db0a6b09cb81039406aa54d2ee05da2935b4e3bcd7644c0d8c3d499b"
+        },
+        "tableRuns": {
+          "path": "target/installed-input-tables-playwright.json",
+          "sha256": "da5bf303dd1e0355a2902ce529a1c25d2b330ca2c4bdc690433016f36c4c3c52"
+        },
+        "replayBundle": {
+          "path": "target/installed-input-bundle.json",
+          "sha256": "2d66580162f770d6b8e0115a7d989feaaa14a8d6f4a7e8b9430297078e286ac4"
+        },
+        "browserVersions": {
+          "chromium": "151.0.7922.34",
+          "firefox": "153.0",
+          "webkit": "26.5"
+        },
+        "paragraphCounts": [
+          16,
+          128
+        ],
+        "tableCellCounts": [
+          64,
+          256,
+          1024,
+          2401
+        ],
+        "passedFirstAttempt": 6,
+        "operations": [
+          "Startup",
+          "Document open",
+          "Typing",
+          "Plain-text fixture paste",
+          "Exact Undo after typing and paste"
+        ]
+      }
+    },
+    {
+      "profile": "portable-relay-recovery",
+      "runId": "47518430586",
+      "attempt": 1,
+      "artifact": {
+        "id": 15932153127,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-portable-relay-recovery-1",
+        "digest": "sha256:7ff4c784c119f71a6a17cbcef46db801597f5ba104393b54098c628e5d538844"
+      },
+      "manifestSha256": "bf529bab95f1af03b5f44829cf57fe0bf3935fb538b53c6185c3ece3762ef861",
+      "runnerContextSha256": "0791056745212ea96ff44d4cec8ce899111d9919ad58db5e280ce6f4e97d3074",
+      "individualVerifierSha256": "eb92f19ea6edc41f3f779ff6ce3d0525301fd77a6c3443a68d65d935701901c9",
+      "passedStageIds": [
+        "default-typescript-build",
+        "paired-local-runtime",
+        "paired-shared-runtime",
+        "rich-browser-build",
+        "collaboration-build",
+        "functional-native-fixtures",
+        "portable-relay-relocation",
+        "portable-relay-legacy-handover"
+      ],
+      "details": {
+        "relocation": {
+          "path": "target/qualified-portable-relocation.json",
+          "sha256": "96f3244c6ed2c84691ae113ffd29e49749370ff9450144d0fbc987e34c9c5d8d",
+          "observed": {
+            "source": {
+              "portableRestores": 3,
+              "coldResumes": 5,
+              "undoRedoLanes": 2
+            },
+            "installed": {
+              "portableRestores": 3,
+              "coldResumes": 5,
+              "undoRedoLanes": 2
+            }
+          }
+        },
+        "legacyHandover": {
+          "path": "target/qualified-carried-participant-alternate.json",
+          "sha256": "47cb731ceea57ef5587accd681f169d88e4b6ed9b269057d3fff9f528ba5ad1f",
+          "observed": {
+            "source": {
+              "carriedAlternateArchives": 1,
+              "carriedAlternateHistoryLanes": 2,
+              "coldResumes": 3
+            },
+            "installed": {
+              "carriedAlternateArchives": 1,
+              "carriedAlternateHistoryLanes": 2,
+              "coldResumes": 3
+            }
+          }
+        }
+      }
+    },
+    {
+      "profile": "relay-tenant-staging",
+      "runId": "47518432669",
+      "attempt": 1,
+      "artifact": {
+        "id": 15932187271,
+        "name": "candidate-908cabc659549add305e20ff116f84ec34c3595b-relay-tenant-staging-1",
+        "digest": "sha256:ad932156e9884161d5e7b02ec6cf694f55f3bdacb163873b73647820219365b4"
+      },
+      "manifestSha256": "938378bd46560c7369a3f81281ced5172bc07532824de7a2d7e3dff2a579a36c",
+      "runnerContextSha256": "3d2e42a85d0001f7d441e1f9f5d87796e6fadb7aa6133da2e2b788cb86c5764a",
+      "individualVerifierSha256": "df786db215fc10732f424a6c80451222210c050d93cce972bc881002a1b5cc0a",
+      "passedStageIds": [
+        "relay-tenant-staging"
+      ],
+      "details": {
+        "stagingReport": {
+          "path": "target/relay-tenant-staging.json",
+          "sha256": "35dd4234a0a493c09d2da955afa23bf6f9463d2e1ff66a9e3f473d5fcdb9c685"
+        },
+        "recordedChecks": 33,
+        "nativeHostSha256": "5232a667dcd42453a1516b2a6f35adba3bb32eafa7e8592ad2bc170bb5ce220b",
+        "rasterWorkerSha256": "b1499de5431a724ef679feb222985cabe89af60d1a3894903788dc1d0225aef4",
+        "scope": "Disposable test CA, HTTPS and WebSocket tenant routing, credential and raster isolation, transfer contention, and cold restart on Linux x64."
+      }
+    }
+  ]
+}
