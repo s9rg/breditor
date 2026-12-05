@@ -1,4 +1,5 @@
 import {expect,test} from "@playwright/test";
+import {expectAxeAccessible} from "./axe-accessibility.mjs";
 
 const editors=[
  {name:"local",path:"/structural.html",host:"#editor",label:"Rich text editor",toolbar:"Rich text formatting"},
@@ -78,34 +79,92 @@ test("installed Arabic shared editor shell keeps RTL keyboard navigation and res
  const edit=menubar.getByRole("menuitem",{name:"تحرير",exact:true});
  const insert=menubar.getByRole("menuitem",{name:"إدراج",exact:true});
  const editorState=()=>page.evaluate(()=>{
-  const {documentJson,selection,undoDepth,redoDepth}=window.sharedV2.a.view();
-  return {documentJson,selection,undoDepth,redoDepth};
+  const {a}=window.sharedV2,{documentJson,selection,undoDepth,redoDepth}=a.view();
+  return {documentJson,selection,undoDepth,redoDepth,checkpoint:a.checkpointJson()};
  });
 
- await surface.focus();
+ // Both commands should remain available without consuming either history entry.
+ await page.evaluate(()=>{
+  const {a,range}=window.sharedV2;
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:1,text:"X"}}]});
+  a.execute({commands:[{kind:"insert_text",data:{block:"p",offset:2,text:"Y"}}]});
+  a.core.undo();
+  a.select(range("p",1,2));
+  a.focus();
+ });
  const before=await editorState();
- await page.keyboard.press("Alt+F9");
- await expect(edit).toBeFocused();
- await page.keyboard.press("ArrowLeft");
- await expect(insert).toBeFocused();
- await page.keyboard.press("ArrowRight");
- await expect(edit).toBeFocused();
- await page.keyboard.press("Escape");
- await expect(surface).toBeFocused();
+ expect(before).toMatchObject({undoDepth:1,redoDepth:1});
 
- await page.keyboard.press("Alt+Digit0");
- const help=page.getByRole("dialog",{name:"اختصارات لوحة المفاتيح",exact:true});
- await expect(help).toBeVisible();
- await expect(help).toHaveAttribute("aria-modal","true");
- await expect(help.locator(":focus")).toHaveCount(1);
- await page.keyboard.press("Tab");
- await expect(help.locator(":focus")).toHaveCount(1);
- await page.keyboard.press("Shift+Tab");
- await expect(help.locator(":focus")).toHaveCount(1);
- await page.keyboard.press("Escape");
- await expect(help).toBeHidden();
- await expect(surface).toBeFocused();
- expect(await editorState()).toEqual(before);
+ await test.step("The open Edit menu exposes its commands and returns focus to the editor",async()=>{
+  await page.keyboard.press("Alt+F9");
+  await expect(edit).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(insert).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(edit).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  const menu=menubar.getByRole("menu",{name:"تحرير",exact:true});
+  await expect(menu).toBeVisible();
+  await expect(edit).toHaveAttribute("aria-expanded","true");
+  const controls=await edit.getAttribute("aria-controls");
+  expect(controls).toBeTruthy();
+  await expect(menu).toHaveAttribute("id",controls);
+  await expect(menu).toMatchAriaSnapshot(`
+   - menu "تحرير":
+     - menuitem "تراجع"
+     - menuitem "إعادة"
+  `);
+  await expectAxeAccessible(page,['#a [role="menu"]:not([hidden])']);
+
+  const undo=menu.getByRole("menuitem",{name:"تراجع",exact:true});
+  const redo=menu.getByRole("menuitem",{name:"إعادة",exact:true});
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeEnabled();
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(redo).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(undo).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(edit).toHaveAttribute("aria-expanded","false");
+  await expect(edit).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(surface).toBeFocused();
+  expect(await editorState()).toEqual(before);
+ });
+
+ await test.step("The shortcuts dialog exposes its controls and traps focus in both directions",async()=>{
+  await page.keyboard.press("Alt+Digit0");
+  const name="اختصارات لوحة المفاتيح";
+  const help=page.getByRole("dialog",{name,exact:true});
+  const group=help.getByRole("group",{name,exact:true});
+  const close=help.getByRole("button",{name:"إغلاق",exact:true});
+  await expect(help).toBeVisible();
+  await expect(help).toHaveAttribute("aria-modal","true");
+  await expect(help.getByRole("heading",{name,level:2,exact:true})).toBeFocused();
+  await expect(help).toMatchAriaSnapshot(`
+   - dialog "${name}":
+     - heading "${name}" [level=2]
+     - group "${name}"
+     - button "إغلاق"
+  `);
+  await expectAxeAccessible(page,['[role="dialog"][aria-modal="true"][open]']);
+
+  await page.keyboard.press("Tab");
+  await expect(group).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(group).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  await expect(surface).toBeFocused();
+  expect(await editorState()).toEqual(before);
+ });
  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
 
