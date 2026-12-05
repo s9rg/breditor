@@ -6,15 +6,24 @@ import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,stat
 import {arch,cpus,platform,release,tmpdir,totalmem} from "node:os";
 import {basename,dirname,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {chromium} from "playwright";
+import {parseArgs} from "node:util";
+import {chromium,firefox,webkit} from "playwright";
 import {build,version as vite} from "vite";
 import {installedEditorArchivePaths,verifyInstalledEditorArchives} from "../../scripts/candidate-release/installed-editor-archives.mjs";
 import {sourceEvidence} from "../../scripts/candidate-release/evidence.mjs";
 import {summarizeDocumentText,workloads} from "../editor-browser-latency/workloads.mjs";
 import {createEditorBrowserServer,readEditorBrowserResources} from "../editor-browser/serve.mjs";
 
-assert.equal(process.argv.length,5,"Usage: node record.mjs <exact-package-receipt.json> <installed-parse5-directory> <new-report.json>");
-const [receiptPath,parse5Path,destination]=process.argv.slice(2);
+const {positionals,values}=parseArgs({allowPositionals:true,options:{engine:{type:"string",default:"chromium"}}});
+assert.equal(positionals.length,3,"Usage: node record.mjs <exact-package-receipt.json> <installed-parse5-directory> <new-report.json> [--engine chromium|firefox|webkit]");
+const engines={
+ chromium:{launcher:chromium,name:"Playwright Chromium"},
+ firefox:{launcher:firefox,name:"Playwright Firefox"},
+ webkit:{launcher:webkit,name:"Playwright WebKit"},
+};
+assert.ok(Object.hasOwn(engines,values.engine),"Expected --engine chromium, firefox or webkit");
+const engine=engines[values.engine];
+const [receiptPath,parse5Path,destination]=positionals;
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 const json=path=>JSON.parse(readFileSync(path,"utf8"));
 const repo=fileURLToPath(new URL("../../",import.meta.url));
@@ -75,7 +84,7 @@ try{
  server.listen(0,"127.0.0.1");
  await once(server,"listening");
  const origin=`http://127.0.0.1:${server.address().port}`;
- browser=await chromium.launch({headless:true,timeout:20_000});
+ browser=await engine.launcher.launch({headless:true,timeout:20_000});
  const results=[];
  const undoKey=platform()==="darwin"?"Meta+z":"Control+z";
  let document,probe,counts,expectedEdited,accepted,selectedStates;
@@ -144,7 +153,7 @@ try{
   inputs:Object.fromEntries(inputs.map(file=>[file,hash(readFileSync(new URL(file,import.meta.url)))])),
   packageInput:{source:pin.source,hosted:pin.hostedGenerationEvidence,materializedReceiptSha256:hash(readFileSync(receiptPath)),
    manifestSha256:pin.manifestSha256,installedConsumerReceiptSha256:pin.installedConsumerReceiptSha256,archives:pin.archives},
-  assets,browser:{name:"Playwright Chromium",version:browser.version(),headless:true,viewport:{width:1280,height:900}},
+  assets,browser:{name:engine.name,version:browser.version(),headless:true,viewport:{width:1280,height:900}},
   host:{platform:platform(),architecture:arch(),cpu:cpus()[0].model,logicalCores:cpus().length,osRelease:release(),memoryBytes:totalmem(),
    ...(platform()==="darwin"?{macos:execFileSync("sw_vers",["-productVersion"],{encoding:"utf8"}).trim()}:{}),
    node:process.versions.node,vite,parse5:parse5.version},
