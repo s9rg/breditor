@@ -81,6 +81,61 @@ test("priority overflow at several widths keeps declared rows, never scrolls hor
  expect(await bt(page,()=>window.bt.visible())).toEqual(["Undo","Redo","Bold","Italic","Underline","Strikethrough","Code","Superscript","Subscript"]);
 });
 
+test("More stays in the viewport and keeps roving focus visible in the scrolling disclosure",async({page})=>{
+ await page.setViewportSize({width:330,height:138});
+ await setup(page);
+ await resize(page,150);
+ await expect.poll(()=>bt(page,()=>window.bt.state().overflow)).toEqual(["text","extra","position"]);
+ await page.evaluate(()=>{
+  window.toolbarResizeErrors=[];
+  window.addEventListener("error",event=>{
+   if(event.message.includes("ResizeObserver"))window.toolbarResizeErrors.push(event.message);
+  });
+ });
+ const host=page.locator("#bt"),more=host.getByRole("button",{name:"More"}),popup=host.locator("[data-breditor-toolbar-overflow]");
+ await page.addStyleTag({content:"#bt [data-breditor-toolbar-overflow] {padding:6px} #bt [data-breditor-toolbar-overflow] [role=group] {flex-direction:column}"});
+ await host.evaluate(node=>Object.assign(node.style,{position:"fixed",right:"-20px",bottom:"4px"}));
+ const geometry=()=>bt(page,()=>{
+  const toolbar=window.bt.toolbar.element,button=toolbar.querySelector("[data-breditor-toolbar-more]");
+  const popup=toolbar.querySelector("[data-breditor-toolbar-overflow]");
+  const box=popup.getBoundingClientRect(),anchor=button.getBoundingClientRect();
+  const focused=document.activeElement.getBoundingClientRect(),frame=document.documentElement;
+  return {fits:box.left>=0&&box.right<=frame.clientWidth+0.5&&box.top>=0&&box.bottom<=frame.clientHeight+0.5,
+   above:box.bottom<=anchor.top,below:box.top>=anchor.bottom,scrollable:popup.scrollHeight>popup.clientHeight,
+   focusedVisible:focused.top>=box.top-0.5&&focused.bottom<=box.bottom+0.5,scrollTop:popup.scrollTop};
+ });
+ await more.focus();
+ await more.press("ArrowDown");
+ await expect(more).toHaveAttribute("aria-expanded","true");
+ await expect(popup).toHaveAttribute("id",await more.getAttribute("aria-controls"));
+ await expect.poll(geometry).toMatchObject({fits:true,above:true,scrollable:true,focusedVisible:true});
+ await page.keyboard.press("End");
+ await expect.poll(()=>bt(page,()=>window.bt.active())).toBe("Subscript");
+ await expect.poll(geometry).toMatchObject({fits:true,focusedVisible:true});
+ const atEnd=(await geometry()).scrollTop;
+ expect(atEnd).toBeGreaterThan(0);
+ await page.keyboard.press("Home");
+ await expect.poll(()=>bt(page,()=>window.bt.active())).toBe("Bold");
+ await expect.poll(geometry).toMatchObject({fits:true,focusedVisible:true});
+ expect((await geometry()).scrollTop).toBeLessThan(atEnd);
+
+ // A visual reposition keeps the same popup, controls and one roving stop.
+ await host.evaluate(node=>{
+  node.dir="rtl";
+  Object.assign(node.style,{left:"-20px",right:"auto",top:"4px",bottom:"auto"});
+ });
+ await page.setViewportSize({width:332,height:148});
+ await expect.poll(geometry).toMatchObject({fits:true,below:true,focusedVisible:true});
+ expect(await bt(page,()=>({active:window.bt.active(),stops:window.bt.tabStops(),canonical:window.bt.toolbar.validateCanonicalDom()})))
+  .toEqual({active:"Bold",stops:["More"],canonical:true});
+ await page.keyboard.press("ArrowLeft");
+ await expect.poll(()=>bt(page,()=>window.bt.active())).toBe("Italic");
+ await page.keyboard.press("Escape");
+ await expect(more).toHaveAttribute("aria-expanded","false");
+ await expect(more).toBeFocused();
+ expect(await page.evaluate(()=>window.toolbarResizeErrors)).toEqual([]);
+});
+
 test("arrow keys cross the overflow boundary with one tab stop, and an overflowed control runs one shared step",async({page})=>{
  await setup(page);
  await resize(page,200);

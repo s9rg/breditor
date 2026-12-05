@@ -489,19 +489,21 @@ opened from it). When a resize moves the focused control into the overflow list,
 moves to "More"; when it moves a focused control back into a row, focus stays
 on it and it becomes the tab stop.
 
-Limits: the popup is positioned under the toolbar's inline end and is not
-clamped to the viewport; a group already in the overflow list keeps the width it had in
-its row until it returns; the root must take its width from its container. A
-content-sized (shrink-to-fit) root shrinks with its own contents: it settles on
-a narrower arrangement than its container allows and never recovers when the
-container widens, because its own width does not change. The flat
-toolbar keeps its existing Left/Right behavior (no RTL mirroring). Verified with
+The popup follows the More button's inline end and stays within the visible
+viewport while it is open. It can open above the button when there is less
+room below. When the controls need more space, the popup scrolls internally
+and roving focus reveals the focused control without scrolling the page.
+
+A group keeps its last measured row width while it is in the overflow list.
+The toolbar root must take its width from its container. A content-sized
+(shrink-to-fit) root shrinks with its own controls and cannot recover when its
+container widens because its own width does not change. Verified with
 jsdom unit tests (`packages/breditor-browser/src/toolbar_layout.test.ts`) and
 `experiments/shared-browser/browser-toolbar-overflow.spec.mjs`, which drives a
 real Rust/Wasm shared writer and asserts the exact visible and overflowed
 controls at several widths, declared row breaks, no horizontal scroll, arrow
-keys across the overflow boundary, RTL mirroring, live Undo/Redo enablement,
-pointer use and wrap mode. The standard rich/shared coordinator toolbars have
+keys across the overflow boundary, viewport placement, scrolling keyboard focus,
+RTL mirroring, live Undo/Redo enablement, pointer use and wrap mode. The standard rich/shared coordinator toolbars have
 their own `toolbarLayout` option ([TOOLBAR_LAYOUT.md](TOOLBAR_LAYOUT.md)).
 
 ## Shortcut presentation
