@@ -603,14 +603,28 @@ WCAG conformance claim.
 
 ### December 4 candidate evidence
 
-These observations are bound to candidate `f715175d97f20d5fa1048f8303c7199215038d81`
-and four installed SDK archives matched by hash to hosted editor run
-`47455043427`. Formal final release-candidate review remains open.
+The hosted editor matrix for candidate `f715175d97f20d5fa1048f8303c7199215038d81`
+passed 1,002 installed checks across Chromium, Firefox and WebKit. The
+observations below use four SDK archives matched by hash to that run. Formal
+final release-candidate review remains open.
+[Hosted editor matrix run 47455043427](https://github.com/s9rg/breditor/actions/runs/47455043427)
 
 Three native Safari 26.6.2 trials verified trusted copy, paste and cut,
 exact checkpoint reload, and Undo and Redo. A two-tab autosave check
 confirmed writer exclusion and recovered the draft across reload, Undo
 and Redo. [Native Safari evidence](qualification/2026-12-04-integrated-native-safari.json)
+
+Installed Google Chrome 158.0.8127.108 ran headless against the same SDK on
+loopback. Three separate browser contexts used keyboard copy, paste and cut
+with clipboard access granted to the fixture origin. Each trial recorded
+trusted events and verified exact checkpoint reload and Undo and Redo.
+[Chrome clipboard evidence](qualification/2026-12-04-integrated-native-chrome-clipboard.json)
+
+In the local autosave fixture, a per-origin quota override triggered a trusted
+IndexedDB `QuotaExceededError`. Closing and restarting Chrome with the same
+temporary profile restored the last committed checkpoint and its Undo and Redo
+history. A subsequent save committed after restart.
+[Chrome quota and restart evidence](qualification/2026-12-04-integrated-native-chrome-quota.json)
 
 The Arabic shared-editor textbox, open Edit menu and shortcuts dialog passed
 axe and accessibility-tree checks in Chromium, Firefox and WebKit. The
