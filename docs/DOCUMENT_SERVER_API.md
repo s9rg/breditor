@@ -747,10 +747,12 @@ before the Tokio runtime starts.
 | `POST …/injections` | `document-worker-v1 inject` | parse of the bounded body; command budget, injectable kinds and native command decode | on admission, decode again and apply in the room transaction as before |
 | `PUT /rooms/{room}/assets/{id}` | `raster-worker-v1` | raster decode and admission, as `serve --isolated-raster` | rebinds the receipt to the original bytes and publishes |
 
-The parent parses the outer JSON envelope using serde's recursion limit and
-`limits.maxRequestBytes`. It checks the room name, existence, room budget,
-service access and tenant reservation before the worker. It rechecks the
-room and its destination before durable creation and registration.
+The parent checks the bounded JSON envelope and streams over its nested values
+using serde's JSON and recursion checks. It checks the room name, existence,
+room budget, service access and tenant reservation before a creation worker
+runs. The parent builds the nested JSON tree from the original bytes only after
+a worker admits the request and the parent has acquired its single decode slot.
+It rechecks the room and its destination before durable creation and registration.
 
 The relay writes a JSON header (`{"owner":…}` for `create` or
 `{"maxCommands":…}` for `inject`), a newline and the raw request body to the

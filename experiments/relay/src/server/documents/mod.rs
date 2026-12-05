@@ -9,6 +9,7 @@
 #![allow(clippy::result_large_err)]
 mod audit;
 mod config;
+mod envelope;
 mod injection;
 mod isolation;
 mod outbox;
@@ -37,7 +38,7 @@ use breditor_collab_feasibility::rich_replica::Command;
 pub use config::DocumentServerConfiguration;
 #[doc(hidden)]
 pub use isolation::run_decode_worker;
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -782,13 +783,13 @@ async fn snapshot(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct CreateRequest {
+pub(super) struct CreateRequest<Payload = Value> {
     room: String,
     language_version: u32,
     #[serde(default)]
     standard: bool,
-    configuration: Value,
-    document: Value,
+    configuration: Payload,
+    document: Payload,
     #[serde(default)]
     service_access: bool,
 }
@@ -810,14 +811,15 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
 
 fn check_room_creation<'a>(
     server: &'a DocumentServer,
-    request: &CreateRequest,
+    room: &str,
+    service_access: bool,
 ) -> std::result::Result<Option<&'a str>, Response> {
     let (occupied, at_capacity) = {
         let rooms = server.inner.rooms.read().map_err(|_| failure(&Error::NeedsRecovery))?;
-        (rooms.contains_key(&request.room), rooms.len() >= server.inner.config.limits.max_rooms)
+        (rooms.contains_key(room), rooms.len() >= server.inner.config.limits.max_rooms)
     };
-    let (log, assets) = (server.log(&request.room), server.assets(&request.room));
-    let service_state = server.service_state(&request.room);
+    let (log, assets) = (server.log(room), server.assets(room));
+    let service_state = server.service_state(room);
     // Require an absent destination so an incomplete archive or create cannot lend its files.
     let present = [&log, &assets, &service_state]
         .into_iter()
@@ -833,7 +835,7 @@ fn check_room_creation<'a>(
     if at_capacity {
         return Err(code(StatusCode::INSUFFICIENT_STORAGE, "room_budget"));
     }
-    if request.service_access {
+    if service_access {
         match (&server.inner.config.service_principal, server.inner.config.injection) {
             (Some(service), true) => Ok(Some(service.as_str())),
             _ => Err(code(StatusCode::BAD_REQUEST, "injection_disabled")),
@@ -863,7 +865,7 @@ fn persist_room(
 ) -> std::result::Result<(String, Option<String>), Response> {
     // Keep the namespace and room-count checks coupled to durable creation and registration.
     let _creation = server.inner.creation.lock().map_err(|_| failure(&Error::NeedsRecovery))?;
-    let service = check_room_creation(server, &request)?;
+    let service = check_room_creation(server, &request.room, request.service_access)?;
     let reservation = match reservation {
         Some(reservation) => reservation,
         None => reserve_room_creation(server, &request.room, owner)?,
@@ -881,6 +883,20 @@ fn persist_room(
     Ok((request.room, revision))
 }
 
+fn decode_request<T: DeserializeOwned>(body: &[u8]) -> std::result::Result<T, Response> {
+    serde_json::from_slice(body).map_err(|error| failure(&error.into()))
+}
+
+fn decode_create_request<T: DeserializeOwned>(
+    body: &[u8],
+) -> std::result::Result<CreateRequest<T>, Response> {
+    let request: CreateRequest<T> = decode_request(body)?;
+    if !valid_name(&request.room) {
+        return Err(code(StatusCode::BAD_REQUEST, "invalid_room_name"));
+    }
+    Ok(request)
+}
+
 async fn create(
     State(server): State<DocumentServer>,
     headers: HeaderMap,
@@ -891,21 +907,17 @@ async fn create(
         return failure(&Error::Permission);
     }
     let body = ran!(server.read_body(request).await);
-    let request: CreateRequest = match serde_json::from_slice(&body) {
-        Ok(request) => request,
-        Err(error) => return failure(&error.into()),
-    };
-    if !valid_name(&request.room) {
-        return code(StatusCode::BAD_REQUEST, "invalid_room_name");
-    }
-    let (reservation, parent_decode) = if let Some(isolation) = &server.inner.isolation {
-        ran!(check_room_creation(&server, &request));
-        let reservation = ran!(reserve_room_creation(&server, &request.room, &principal));
-        ran!(isolation.create(&principal, body, permit.clone()).await);
-        (Some(reservation), Some(ran!(isolation.parent_decode().await)))
+    let (request, reservation, parent_decode) = if let Some(isolation) = &server.inner.isolation {
+        let envelope = ran!(decode_create_request::<envelope::JsonSyntax>(&body));
+        ran!(check_room_creation(&server, &envelope.room, envelope.service_access));
+        let reservation = ran!(reserve_room_creation(&server, &envelope.room, &principal));
+        ran!(isolation.create(&principal, body.clone(), permit.clone()).await);
+        let parent_decode = ran!(isolation.parent_decode().await);
+        (ran!(decode_request(&body)), Some(reservation), Some(parent_decode))
     } else {
-        (None, None)
+        (ran!(decode_create_request(&body)), None, None)
     };
+    drop(body);
     // Once native creation starts, finish registration and event admission even if the client leaves.
     tokio::spawn(async move {
         let worker = server.clone();
@@ -1192,10 +1204,20 @@ async fn set_member_role(
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct InjectRequest {
+pub(super) struct InjectRequest<Commands = Vec<Value>> {
     base_revision: String,
-    commands: Vec<Value>,
+    commands: Commands,
 }
+fn decode_inject_request<T: DeserializeOwned>(
+    body: &[u8],
+) -> std::result::Result<InjectRequest<T>, Response> {
+    let request: InjectRequest<T> = decode_request(body)?;
+    if request.base_revision.len() > 64 * 1024 {
+        return Err(code(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
+    Ok(request)
+}
+
 fn commands(values: Vec<Value>, max: usize) -> std::result::Result<Vec<Command>, Response> {
     isolation::decode_commands(values, max).map_err(isolation::Refusal::response)
 }
@@ -1217,20 +1239,15 @@ async fn inject(
         return refusal.response();
     }
     let body = ran!(server.read_body(request).await);
-    let request: InjectRequest = match serde_json::from_slice(&body) {
-        Ok(request) => request,
-        Err(error) => return failure(&error.into()),
-    };
-    if request.base_revision.len() > 64 * 1024 {
-        return code(StatusCode::BAD_REQUEST, "invalid_request");
-    }
-    // Isolated decode: the worker decodes and checks the batch first.
-    let parent_decode = if let Some(isolation) = &server.inner.isolation {
-        ran!(isolation.inject(config.limits.max_commands, body, permit.clone()).await);
-        Some(ran!(isolation.parent_decode().await))
+    let (request, parent_decode) = if let Some(isolation) = &server.inner.isolation {
+        ran!(decode_inject_request::<envelope::JsonArraySyntax>(&body));
+        ran!(isolation.inject(config.limits.max_commands, body.clone(), permit.clone()).await);
+        let parent_decode = ran!(isolation.parent_decode().await);
+        (ran!(decode_request(&body)), Some(parent_decode))
     } else {
-        None
+        (ran!(decode_inject_request(&body)), None)
     };
+    drop(body);
     let commands = ran!(commands(request.commands, config.limits.max_commands));
     let entry = room!(server, name);
     let Some(service) = entry.service.clone() else {

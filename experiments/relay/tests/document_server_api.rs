@@ -3211,6 +3211,52 @@ async fn isolated_decode_answers_exactly_like_in_process_decode_and_counts_outco
     Ok(())
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn isolated_envelope_refusals_precede_reservations_and_worker_admission() -> Result {
+    let accounts = Accounts::new()?;
+    let directory = Directory::new()?;
+    seeded_room(&directory)?;
+    let server =
+        serve_isolated_with(&directory, &accounts, &isolated_config(10_000), relay_executable())?;
+    let client = Client { address: listen(&server).await?, accounts: &accounts };
+    let create = "/documents/v1/rooms";
+    let snapshot = "/documents/v1/rooms/notes";
+    let inject = "/documents/v1/rooms/notes/injections";
+    let before = client.call("GET", snapshot, "alice", &Value::Null).await?;
+    assert_eq!(before.0, 200);
+
+    // Invalid nested JSON keeps its pre-worker status even when the room already exists.
+    for room in ["notes", "fresh"] {
+        let json = format!(
+            r#"{{"room":"{room}","languageVersion":4,"configuration":{{}},"document":{{"x":1e999}}}}"#
+        );
+        let (status, body) = client.raw("POST", create, Some("alice"), "", json.as_bytes()).await?;
+        assert_eq!((status, body["code"].as_str()), (400, Some("invalid_request")));
+    }
+    assert_eq!(
+        client.call("POST", create, "alice", &create_body("notes", false)?).await?,
+        (409, json!({"kind":"error","code":"room_exists"}))
+    );
+    // Command payload meaning belongs to the worker. The envelope still requires an array
+    // containing JSON values the in-process decoder can read.
+    for json in [
+        br#"{"baseRevision":"preview","commands":{}}"#.as_slice(),
+        br#"{"baseRevision":"preview","commands":[{"kind":"insert_text","data":{"offset":1e999}}]}"#,
+    ] {
+        let (status, body) = client.raw("POST", inject, Some("alice"), "", json).await?;
+        assert_eq!((status, body["code"].as_str()), (400, Some("invalid_request")));
+    }
+    let (_, workers) = client.call("GET", "/documents/v1/workers", "admin", &Value::Null).await?;
+    let unused = json!({"admitted":0,"refused":0,"timedOut":0,"failed":0});
+    assert_eq!((&workers["create"], &workers["inject"]), (&unused, &unused));
+    assert_eq!(client.call("GET", snapshot, "alice", &Value::Null).await?, before);
+    assert!(!directory.0.join("fresh.log").exists());
+    let (status, response) =
+        client.call("POST", create, "alice", &create_body("fresh", false)?).await?;
+    assert_eq!((status, response["room"].as_str()), (201, Some("fresh")));
+    Ok(())
+}
+
 #[test]
 fn isolation_configuration_is_strict_and_needs_an_absolute_worker() -> Result {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
