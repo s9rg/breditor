@@ -763,6 +763,13 @@ and 73 ms in WebKit. All three recorded the same document hash and retained
 one Redo entry at the end. These are observations for one host and fixture.
 [Aggregate text boundary observation](qualification/2026-12-05-installed-document-envelope-input-latency.json)
 
+On the same Firefox host and 8 MiB fixture, the local view-cache diagnostic
+reduced full-view JSON parses from 16 to 8 across eight Undo events, including
+warmups. Median typing Undo moved from 250 to 239 ms across three timed samples.
+The comparison used authenticated `f715175` SDK bytes and a local variant with
+one changed JavaScript chunk. It carries zero hosted qualification stage credit.
+[Firefox view-cache diagnostic](qualification/2026-12-05-firefox-rich-view-cache-diagnostic.json)
+
 ## Long-session local editor memory
 
 `scripts/record-long-session-memory.mjs` drives the installed local editor in
