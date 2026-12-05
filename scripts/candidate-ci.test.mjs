@@ -110,9 +110,9 @@ test("every hosted selection that runs the XML schema tests installs xmllint fir
 
 test("full qualification installs all engines and the installed generation profile needs locked Chromium",()=>{
  const browsers=named("Install selected browser engines for qualification");
- assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' || matrix.profile == 'strict-csp' }}");
+ assert.equal(browsers.if,"${{ (matrix.profile == 'full' && steps.selection.outputs.shard == 'none') || matrix.profile == 'default-matrix' || matrix.profile == 'editor-browser-matrix' || matrix.profile == 'rich-browser-matrix' || matrix.profile == 'shared-browser-matrix' || matrix.profile == 'installed-application-network' || matrix.profile == 'installed-feature-browser' || matrix.profile == 'installed-generation-performance' || matrix.profile == 'installed-input-performance' || matrix.profile == 'strict-csp' || matrix.profile == 'default-editor-smoke' }}");
  assert.deepEqual(browsers.env,{CANDIDATE_PROFILE:"${{ matrix.profile }}"});
- for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"],["strict-csp","chromium firefox webkit"]]){
+ for(const [profile,engines] of [["full","chromium firefox webkit"],["installed-generation-performance","chromium"],["installed-input-performance","chromium firefox webkit"],["strict-csp","chromium firefox webkit"],["default-editor-smoke","chromium firefox webkit"]]){
   const installation=spawnSync("bash",["-ec",'node() { echo "$@"; }\n'+browsers.run],{encoding:"utf8",env:{...process.env,CANDIDATE_PROFILE:profile}});
   assert.equal(installation.status,0,installation.stderr);
   assert.equal(installation.stdout.trim(),`node_modules/@playwright/test/cli.js install --with-deps ${engines}`);

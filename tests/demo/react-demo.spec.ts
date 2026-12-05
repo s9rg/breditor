@@ -728,6 +728,7 @@ test("backup file decoding rejects invalid UTF-8 without disturbing the live edi
 
 test("the React demo edits, formats, replays, persists, and remains accessible", async ({
   page,
+  browserName,
 }) => {
   const { editor, status } = await openDemo(page);
   const toolbar = page.getByRole("toolbar", { name: "Editor controls" });
@@ -859,7 +860,14 @@ test("the React demo edits, formats, replays, persists, and remains accessible",
     "true",
   );
 
-  const accessibility = await new AxeBuilder({ page }).analyze();
+  const audit = new AxeBuilder({ page });
+  if (browserName === "firefox") {
+    // Axe's frame aggregation can lose the related node while serializing this fixture.
+    // A single-frame document can be scanned directly with the same rule set.
+    expect(page.frames()).toHaveLength(1);
+    audit.setLegacyMode();
+  }
+  const accessibility = await audit.analyze();
   expect(accessibility.violations).toEqual([]);
 
   await page.setViewportSize({ width: 320, height: 800 });

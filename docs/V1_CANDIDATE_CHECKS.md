@@ -451,6 +451,21 @@ passed all four bounded checks on `2ff81113`, including 27 first-attempt
 results across Chromium, Firefox and WebKit.
 [Strict CSP evidence](qualification/2026-12-05-hosted-strict-csp-acceptance.json)
 
+## Default editor and demo smoke
+
+Select `default-editor-smoke` to check the default browser, Wasm and reference
+packages in isolated npm consumers, build the React demo, then exercise the
+selected editor, clipboard, long-document and demo fixtures in Chromium,
+Firefox and WebKit. The workflow retains both browser inventories and results.
+The artifact verifier checks the exact fixture and browser sets, all discovered
+cases and the ordered build and test log. The aggregate default package matrix
+has its own coverage requirement.
+
+```sh
+node scripts/verify-candidate.mjs --default-editor-smoke --dry-run
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f profile=default-editor-smoke
+```
+
 ## Relay tenant staging
 
 Select `relay-tenant-staging` to run the HTTPS and WebSocket qualification on
