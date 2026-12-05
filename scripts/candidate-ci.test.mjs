@@ -40,7 +40,12 @@ test("candidate qualification is manual or weekly, read-only and does not supers
  const shard=workflow.on.workflow_dispatch.inputs.shard;
  assert.equal(shard.default,"none");assert.equal(shard.type,"string");
  assert.equal(shard.required,false);assert.equal(shard.options,undefined);
- assert.equal(job["runs-on"],"ubuntu-24.04");assert.equal(job["timeout-minutes"],360);
+ const {description, ...architecture}=workflow.on.workflow_dispatch.inputs.architecture;
+ assert.match(description,/unsharded relay-tenant-staging/);
+ assert.deepEqual(architecture,{required:false,default:"x64",type:"choice",options:["x64","arm64"]});
+ assert.equal(job["runs-on"],"${{ github.event_name == 'workflow_dispatch' && inputs.profile == 'relay-tenant-staging' && (!inputs.shard || inputs.shard == 'none') && inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}");
+ assert.match(workflow["run-name"],/inputs\.architecture == 'arm64' && ' \/ arm64'/u);
+ assert.equal(job["timeout-minutes"],360);
  assert.equal(job.environment,undefined);assert.equal(job.secrets,undefined);
  assert.ok(steps.every(step=>step["continue-on-error"]===undefined));
 });
@@ -117,20 +122,22 @@ test("full qualification installs all engines and the installed generation profi
  assert.ok(steps.filter(step=>step.run).every(step=>!step.run.includes("${{")));
 });
 
-test("hosted shard selection resolves names before setup and rejects malformed inputs",()=>{
+test("hosted selection validates shards and runner architecture before dependency setup",()=>{
  const selection=named("Validate the selected candidate shard");
  assert.equal(steps[steps.indexOf(selection)-1].id,"node");
  assert.equal(steps[steps.indexOf(selection)+1].id,"rust");
  assert.deepEqual(selection.env,{
   CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",
+  CANDIDATE_ARCHITECTURE:"${{ inputs.architecture }}",
  });
  const directory=mkdtempSync(join(tmpdir(),"breditor-ci-shard-"));
  try{
   const output=join(directory,"output");
-  const run=(profile,shard)=>{
+  const run=(profile,shard,extra={})=>{
    writeFileSync(output,"");
    const result=spawnSync("bash",["-c",selection.run],{encoding:"utf8",env:{
     ...process.env,CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard,GITHUB_OUTPUT:output,
+    GITHUB_EVENT_NAME:"workflow_dispatch",CANDIDATE_ARCHITECTURE:"",RUNNER_OS:"Linux",RUNNER_ARCH:"X64",...extra,
    }});
    return {status:result.status,stderr:result.stderr,output:readFileSync(output,"utf8")};
   };
@@ -149,6 +156,29 @@ test("hosted shard selection resolves names before setup and rejects malformed i
   ])assert.deepEqual(run(profile,shard),{
    status:2,stderr:"Choose a known shard or forward shard range of the full candidate profile\n",output:"",
   });
+  const arm64={CANDIDATE_ARCHITECTURE:"arm64",RUNNER_ARCH:"ARM64"};
+  for(const shard of ["","none"])assert.deepEqual(run("relay-tenant-staging",shard,arm64),{
+   status:0,stderr:"",output:"shard=none\nxmllint=false\n",
+  });
+  assert.deepEqual(run("default-matrix","",{GITHUB_EVENT_NAME:"schedule"}),{
+   status:0,stderr:"",output:"shard=none\nxmllint=true\n",
+  });
+  for(const [profile,shard,extra,message] of [
+   ["full","none",arm64,/ARM64 is available only for/],
+   ["full","native",arm64,/ARM64 is available only for/],
+   ["editor-browser-matrix","none",arm64,/ARM64 is available only for/],
+   ["relay-tenant-staging","none",{...arm64,GITHUB_EVENT_NAME:"schedule"},/ARM64 is available only for/],
+   ["relay-tenant-staging","native",arm64,/Choose a known shard/],
+   ["relay-tenant-staging","none",{...arm64,RUNNER_ARCH:"X64"},/does not match the selected Linux architecture/],
+   ["relay-tenant-staging","none",{...arm64,RUNNER_OS:"macOS"},/does not match the selected Linux architecture/],
+   ["relay-tenant-staging","none",{...arm64,CANDIDATE_ARCHITECTURE:"x64"},/does not match the selected Linux architecture/],
+   ["relay-tenant-staging","none",{...arm64,CANDIDATE_ARCHITECTURE:"armv7"},/Choose a known candidate runner architecture/],
+  ]){
+   const invalid=run(profile,shard,extra);
+   assert.equal(invalid.status,2);
+   assert.equal(invalid.output,"");
+   assert.match(invalid.stderr,message);
+  }
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
@@ -598,6 +628,7 @@ test("a setup failure still has a retained commit and runner outcome report",()=
    revision:sha,profile:"full",shard:"none",os:"Linux",arch:"X64",checkout:"success",node:"success",rust:"failure",
    npm:"skipped",cargo:"skipped",browsers:"skipped",candidate:"skipped",
   });
+  assert.match(readFileSync(summary,"utf8"),/Runner `Linux` `X64`/);
   assert.match(readFileSync(summary,"utf8"),/Runner step `rust` reported `failure`/);
   assert.match(readFileSync(summary,"utf8"),/The verifier did not record a candidate result/);
  }finally{rmSync(cwd,{recursive:true,force:true});}

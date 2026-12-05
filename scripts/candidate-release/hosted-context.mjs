@@ -50,14 +50,22 @@ export function readHostedRunnerContext(root){
  return {context:value,sha256:context.sha256};
 }
 
+export function supportsHostedArm64({event,profile,shard},plan){
+ return event==="workflow_dispatch"&&profile==="relay-tenant-staging"&&shard==="none"&&
+  plan.checks.length===1&&plan.checks[0].id==="relay-tenant-staging";
+}
+
 export function verifyHostedContext(candidateRoot,directory,receipt,plan){
  assert.match(basename(directory),/^run-[a-z0-9]+$/i,"Hosted results must remain in their downloaded run directory");
  const {context:value,sha256}=readHostedRunnerContext(dirname(directory));
  assert.equal(value.revision,receipt.source.commit,"Hosted runner revision differs from the receipt");
  assert.equal(value.profile,receipt.profile,"Hosted runner profile differs from the receipt");
  assert.equal(value.shard,receipt.shard?.id??"none","Hosted runner shard differs from the receipt");
+ const arm64=value.arch==="ARM64";
+ if(arm64)assert.ok(supportsHostedArm64(value,plan),"Hosted ARM64 evidence requires an unsharded relay-tenant-staging dispatch");
  assert.deepEqual([value.os,value.arch,receipt.environment?.platform,receipt.environment?.arch],
-  ["Linux","X64","linux","x64"],"Hosted runner and receipt must name the candidate Linux x64 host");
+  arm64?["Linux","ARM64","linux","arm64"]:["Linux","X64","linux","x64"],
+  "Hosted runner and receipt must agree on a supported Linux architecture");
  for(const step of successfulSteps)assert.equal(value[step],"success",`Hosted runner step ${step} did not succeed`);
  assert.ok(receipt.environment?.node===pinnedNodeVersion(candidateRoot),"Hosted receipt Node version differs from the candidate workflow pin");
  const expectedBrowserSetup=plan.checks.some(check=>browserStages.has(check.id))?"success":"skipped";

@@ -406,6 +406,20 @@ room directories, identity settings, and transfer budgets. It retains
 `target/relay-tenant-staging.json` with the source and executable hashes.
 See [Document server staging](DOCUMENT_SERVER_API.md).
 
+The default runner is x64 Linux. For a native AArch64 Linux replay, manually
+dispatch the same profile with `architecture=arm64` and `shard=none`. Set
+`CANDIDATE_REF` to the candidate branch or tag that contains this workflow.
+
+```sh
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" \
+  -f profile=relay-tenant-staging -f architecture=arm64
+```
+
+The job checks its runner architecture before dependency setup. Hosted
+verification also checks that the runner context and the candidate's Node
+receipt agree on Linux ARM64. Keep both authenticated run IDs when staging on
+both architectures. They cover the same candidate stage.
+
 ## Whole-room activation jobs
 
 Select `portable-relay-recovery` to run both relocation checks in a dedicated
