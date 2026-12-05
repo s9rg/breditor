@@ -813,6 +813,41 @@ the two `9439d340` runs peaked at 274 and 250 ms for typing and 291 and 248 ms
 for typing Undo. Each run restored the canonical document and retained Redo.
 [Main SDK replay and matched Firefox observations](qualification/2026-12-05-installed-main-document-envelope-input.json)
 
+### Cold Chrome process reopen from IndexedDB
+
+The installed `9439d340` SDK saved an 8 MiB text document with 2,048 paragraphs
+through `mountLocalAutosave` and `RichLocalSessionStore`. Two one-byte
+replacements and one Undo left one Undo and one Redo entry in an
+8,746,368-byte checkpoint. After the writer closed, three fresh Chrome
+processes reopened the same disposable profile. All three matched the
+checkpoint bytes, the 8,727,810-byte native document and every rendered
+paragraph. They exercised Redo and Undo and matched the expected full
+document fingerprints and history depths.
+
+On an Apple M1 Pro with macOS 26.6.2 and headless Google Chrome
+158.0.8127.108, launch through SDK mount took 689–851 ms across the three
+samples. Navigation through mount took 205–215 ms. Inside the page,
+opening and reading IndexedDB took 6.6–7.9 ms and restoring the checkpoint
+and mounting the editor took 160.7–164.5 ms. The mount boundary is when
+`openLocalEditor` resolves with the surface attached. The subsequent
+document and DOM checks occur outside the timed interval. The OS caches
+were left in their ordinary state. These are local observations for this
+host and fixture, with zero hosted stage credit and no new timing budget.
+[Cold local reopen measurements](qualification/2026-12-05-installed-local-document-cold-reopen.json)
+
+To repeat, use the exact installed package receipt beside its four archives
+and the matching installed consumer's `parse5` directory. The recorder
+verifies the archive bytes before extracting them and hashes every served
+HTML, JavaScript and Wasm resource during each browser run. It uses a
+disposable profile and requires a new report filename in an existing directory.
+
+```sh
+mkdir -p target
+node experiments/editor-browser-local-reopen/record.mjs \
+  "$EXACT_PACKAGE_RECEIPT" "$INSTALLED_CONSUMER/node_modules/parse5" \
+  target/installed-local-document-cold-reopen.json
+```
+
 ## Long-session local editor memory
 
 `scripts/record-long-session-memory.mjs` drives the installed local editor in

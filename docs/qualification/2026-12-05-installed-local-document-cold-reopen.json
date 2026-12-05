@@ -1,0 +1,307 @@
+{
+  "format": "breditor/installed-local-document-cold-reopen",
+  "formatVersion": 1,
+  "recordedAt": "2026-12-05T19:14:43.415Z",
+  "packageInput": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "hosted": {
+      "profile": "installed-generation-performance",
+      "event": "workflow_dispatch",
+      "runId": "47551164692",
+      "runAttempt": "1",
+      "artifact": {
+        "id": 15946606932,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-generation-performance-1",
+        "digest": "sha256:2d875af9da0943c917dc6c7c604202faa0970a9b169c5d7bb05bcd97bb4b5af5"
+      }
+    },
+    "materializedReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+    "manifestSha256": "e70155fe2a3a366cb78c69f361e65df6a42a5ff82d3815b3bf2923e7da9e507a",
+    "installedConsumerReceiptSha256": "f7fdf4cc13c69cd435a50608d121eaf08c34fef86ab94f3f8a14d22f16016c85",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "bytes": 268115,
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "integrity": "sha512-KtMAReJb8YrEYGksg1Tp0TnIOAlaT2EZFf87ElIXg0cCkxCvAwbjhaLSFEwAEI6UHaw1tDI5K9pkVBBnW/GVBA==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "bytes": 2662219,
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4",
+        "integrity": "sha512-60+JG4XTFT4wijGm9OqZXquc6Ilphe6o+hRytDjr2I5jtJOygOU8xcXH+EFWW9x8a92+brP7MmnO6RVzaFLz4g==",
+        "provenance": "Repacked current tracked SDK sources and TypeScript output with archived native runtime bytes and current hosted dependency inventory."
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "bytes": 5746986,
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "integrity": "sha512-av7s1JYGtqRix/zlIA9lrtzSTNhCKiey3de6vhw0Q2kdK8l/kPfEei7+eJpELHlhsni/yd4aqMNY6qOT56lSMQ==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "bytes": 229665,
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a",
+        "integrity": "sha512-i/lwJYB6yLAbbeJgIrAIxYD3uDkfldobMqzMGiKV2l0eSymxpXjSApYx7vLHnyFRtR3Kj4N479k0na6CveGbmg==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      }
+    ]
+  },
+  "source": {
+    "fixture.html": "bf1ebfedf9a37f2948424dadf637c1f1f3afba7ad893fe63fb276d03226df893",
+    "fixture.mjs": "f744bf4e933a5cabe24cf98fdb2e2ea4357760ba95232b6251098a65fa3b9efd",
+    "record.mjs": "9293271f05079b839753c803d38d3318a4132e356bbff2f499554c92c3f687f3",
+    "../editor-browser-latency/workloads.mjs": "5540865d011016aa898ecdcfaafaebfa18b5d8c6c9e466462b78d080d4ca642f",
+    "../editor-browser/serve.mjs": "a44e2dd142d88678cd69fbf5a61989f62f3dafcc3cb9cbc94f1429f155c4728b"
+  },
+  "assets": {
+    "/assets/breditor_wasm_bg-BHYv-4fI.wasm": {
+      "bytes": 6855640,
+      "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    "/assets/breditor_wasm-D5RTYCnE.js": {
+      "bytes": 70865,
+      "sha256": "4939e1c9764db4b8c32c9d0acad462c5fb9adf563ec4a677a15fc4d66d5b3573"
+    },
+    "/assets/fixture-B-bi8BZ8.js": {
+      "bytes": 392572,
+      "sha256": "076766ffb0fb7f906571ac8ab1736ddb2327d1efb0e9b257657c848411d92c08"
+    },
+    "/assets/rolldown-runtime-Bi-D_2cA.js": {
+      "bytes": 244,
+      "sha256": "7d48d4b615c3c358e8f680a9f3c18dbde02e565848e8986462f8259b8f7c7daa"
+    },
+    "/fixture.html": {
+      "bytes": 338,
+      "sha256": "480e723f3a0762bf60b08fbca0f0042e13fca9e91592877e4e25a6621133bcea"
+    }
+  },
+  "hardware": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "processor": "Apple M1 Pro",
+    "logicalCores": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "productVersion": "26.6.2",
+    "osBuild": "25G83"
+  },
+  "tools": {
+    "node": "22.14.0",
+    "vite": "8.2.2",
+    "parse5": "8.0.1",
+    "browser": {
+      "product": "Chrome/158.0.8127.108",
+      "revision": "@5ff9b21a37fbc784561076fb23670ae4694bb605"
+    }
+  },
+  "methodology": {
+    "headless": true,
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "checkpointWriter": "mountLocalAutosave with RichLocalSessionStore",
+    "checkpointsPerRun": 1,
+    "freshChromeProcessPerSample": true,
+    "reusedDisposableProfile": true,
+    "hostOsCachesCleared": false,
+    "pageResourcesCacheControl": "no-store",
+    "mountedBoundary": "openLocalEditor resolved with mounted surface; DOM and exact state verified afterward",
+    "budgetApproval": false,
+    "aggregateGateCredit": 0
+  },
+  "expected": {
+    "dimensions": {
+      "paragraphs": 2048,
+      "topLevelBlocks": 2048,
+      "aggregateTextBytes": 8388608,
+      "maxTextLeafBytes": 4096
+    },
+    "baseline": {
+      "document": {
+        "bytes": 8727810,
+        "sha256": "b800d68568692af35ee76c0cc88d074abf4258c4bce0f93d4921e908c09f6b00"
+      },
+      "undoDepth": 0,
+      "redoDepth": 0
+    },
+    "current": {
+      "document": {
+        "bytes": 8727810,
+        "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+      },
+      "undoDepth": 1,
+      "redoDepth": 1
+    },
+    "redo": {
+      "document": {
+        "bytes": 8727810,
+        "sha256": "478492fbd03a4a68e10858f41ace692dbddf1faf1fb39d945394fe29b11f896c"
+      },
+      "undoDepth": 2,
+      "redoDepth": 0
+    },
+    "checkpoint": {
+      "bytes": 8746368,
+      "sha256": "6e6c0fedd1c5ccceaf7f9c8c3ca29b925d4c8ca61895854987b704b45c07d72b",
+      "formatVersion": 1
+    }
+  },
+  "samples": [
+    {
+      "launchMs": 480.6736669999991,
+      "navigationToMountedMs": 214.70287499999904,
+      "processLaunchToMountedMs": 695.4922499999993,
+      "indexedDbOpenAndLoadMs": 7.900000095367432,
+      "openAndMountMs": 164.5,
+      "proof": {
+        "checkpoint": {
+          "bytes": 8746368,
+          "sha256": "6e6c0fedd1c5ccceaf7f9c8c3ca29b925d4c8ca61895854987b704b45c07d72b"
+        },
+        "current": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "paragraphs": 2048,
+        "redo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "478492fbd03a4a68e10858f41ace692dbddf1faf1fb39d945394fe29b11f896c"
+          },
+          "undoDepth": 2,
+          "redoDepth": 0
+        },
+        "back": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "undo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "b800d68568692af35ee76c0cc88d074abf4258c4bce0f93d4921e908c09f6b00"
+          },
+          "undoDepth": 0,
+          "redoDepth": 2
+        }
+      }
+    },
+    {
+      "launchMs": 479.69145800000115,
+      "navigationToMountedMs": 209.21904200000063,
+      "processLaunchToMountedMs": 689.002625000001,
+      "indexedDbOpenAndLoadMs": 7.200000047683716,
+      "openAndMountMs": 163.79999995231628,
+      "proof": {
+        "checkpoint": {
+          "bytes": 8746368,
+          "sha256": "6e6c0fedd1c5ccceaf7f9c8c3ca29b925d4c8ca61895854987b704b45c07d72b"
+        },
+        "current": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "paragraphs": 2048,
+        "redo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "478492fbd03a4a68e10858f41ace692dbddf1faf1fb39d945394fe29b11f896c"
+          },
+          "undoDepth": 2,
+          "redoDepth": 0
+        },
+        "back": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "undo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "b800d68568692af35ee76c0cc88d074abf4258c4bce0f93d4921e908c09f6b00"
+          },
+          "undoDepth": 0,
+          "redoDepth": 2
+        }
+      }
+    },
+    {
+      "launchMs": 645.5513339999998,
+      "navigationToMountedMs": 204.99258299999929,
+      "processLaunchToMountedMs": 850.6427920000006,
+      "indexedDbOpenAndLoadMs": 6.6000001430511475,
+      "openAndMountMs": 160.69999980926514,
+      "proof": {
+        "checkpoint": {
+          "bytes": 8746368,
+          "sha256": "6e6c0fedd1c5ccceaf7f9c8c3ca29b925d4c8ca61895854987b704b45c07d72b"
+        },
+        "current": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "paragraphs": 2048,
+        "redo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "478492fbd03a4a68e10858f41ace692dbddf1faf1fb39d945394fe29b11f896c"
+          },
+          "undoDepth": 2,
+          "redoDepth": 0
+        },
+        "back": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "51e7770232e9a91ffb41c19f26d7536a324f346278ceca384a882ac8e41fcb95"
+          },
+          "undoDepth": 1,
+          "redoDepth": 1
+        },
+        "undo": {
+          "document": {
+            "bytes": 8727810,
+            "sha256": "b800d68568692af35ee76c0cc88d074abf4258c4bce0f93d4921e908c09f6b00"
+          },
+          "undoDepth": 0,
+          "redoDepth": 2
+        }
+      }
+    }
+  ]
+}
