@@ -1,16 +1,53 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {inspectCadence,parseArguments,slopePerMinute,summarize,verifyBehavior} from "./record-long-session-memory.mjs";
+import {expectedLargeParagraphObservation,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence,textLeafLimitBytes} from "../experiments/editor-browser-long-session/workload.mjs";
+import {inspectCadence,parseArguments,slopePerMinute,summarize,verifyBehavior,verifyWorkload} from "./record-long-session-memory.mjs";
 
 test("arguments default to a dated record and reject malformed options",()=>{
  const options=parseArguments([],"2026-12-02");
  assert.equal(options.minutes,30);assert.equal(options.sampleSeconds,60);
+ assert.equal(options.workload,"standard");assert.equal(options.paragraphBytes,undefined);
  assert.ok(options.out.endsWith("docs/qualification/2026-12-02-installed-chrome-long-session-memory.json"));
  assert.ok(options.receipt.endsWith("target/editor-installed-consumer.json"));
  assert.equal(parseArguments(["--minutes","2","--sample-seconds","10"]).minutes,2);
  assert.throws(()=>parseArguments(["--minutes","0"]),/positive number/);
  assert.throws(()=>parseArguments(["--bogus"]),/Unexpected argument/);
  assert.throws(()=>parseArguments(["a.json","b.json"]),/Unexpected argument/);
+});
+
+test("large paragraph is opt-in and all allowed leaf sizes leave room for the paste",()=>{
+ const options=parseArguments(["--workload","large-paragraph"],"2026-12-02");
+ assert.equal(options.paragraphBytes,1_040_384);
+ assert.equal(options.minutes,30);assert.equal(options.sampleSeconds,60);
+ assert.ok(options.out.endsWith("docs/qualification/2026-12-02-installed-chrome-long-session-memory-large-paragraph.json"));
+ const maximum=textLeafLimitBytes-paste.length;
+ assert.equal(parseArguments(["--paragraph-bytes",String(maximum),"--workload","large-paragraph"]).paragraphBytes,maximum);
+ for(const invalid of [String(maximum+1),String(textLeafLimitBytes),"0","42.5","1e6","Infinity"]){
+  assert.throws(()=>parseArguments(["--workload","large-paragraph","--paragraph-bytes",invalid]),/fits the 1 MiB limit/);
+ }
+ assert.throws(()=>parseArguments(["--paragraph-bytes","1024"]),/requires --workload large-paragraph/);
+ assert.throws(()=>parseArguments(["--workload","other"]),/must be standard or large-paragraph/);
+ assert.throws(()=>parseArguments(["--workload"]),/needs a value/);
+ assert.throws(()=>parseArguments(["--workload","standard","--workload","large-paragraph"]),/Only one --workload/);
+});
+
+test("replacement, paste and Undo keep one bounded ASCII paragraph through repeated cycles",()=>{
+ const selected=selectLongSessionWorkload("large-paragraph",textLeafLimitBytes-paste.length);
+ assert.equal(Buffer.byteLength(selected.initialText),selected.largeParagraph.initialTextBytes);
+ let recovered=selected.initialText;
+ for(let cycle=0;cycle<100;cycle++){
+  const operations=largeParagraphCycle(selected,cycle);
+  assert.equal(operations.beforeTyping,recovered);
+  assert.notEqual(operations.typing,recovered);
+  assert.equal(operations.typing[0],"ABCD"[cycle%4]);
+  assert.equal(operations.typing.slice(sentence.length),selected.initialText.slice(sentence.length));
+  assert.equal(Buffer.byteLength(operations.typing),selected.largeParagraph.initialTextBytes);
+  assert.equal(Buffer.byteLength(operations.paste),textLeafLimitBytes);
+  assert.equal(operations.pasteUndo,operations.typing);
+  if(cycle%4===3)assert.equal(operations.typingUndo,recovered);
+  recovered=operations.typingUndo??operations.pasteUndo;
+  assert.equal(largeParagraphTextAfter(selected,cycle+1),recovered);
+ }
 });
 
 test("the slope is a least-squares fit per minute",()=>{
@@ -105,4 +142,43 @@ test("long evidence requires full native step capacity with grouped Undo and Red
   [{redoDepth:1},/Expected redo history from the last cycle/],
   [{undoDepth:100},/Inconsistent grouped Undo\/Redo depth/],
  ])assert.throws(()=>verifyBehavior({...measured,samples:[...samples.slice(0,-1),{...samples.at(-1),...changes}]}),message);
+});
+
+test("large paragraph evidence requires the selected bytes, observed text and foreground timings",()=>{
+ const selected=selectLongSessionWorkload("large-paragraph",1024),documentBytes=1400,cycles=8;
+ const workload={profile:selected.name,largeParagraph:selected.largeParagraph,initialDocumentBytes:documentBytes,
+  sentenceBytes:sentence.length,pasteBytes:paste.length};
+ const samples=[0,4,8].map(cycles=>({cycles,rootChildren:1,documentBytes,
+  largeParagraph:expectedLargeParagraphObservation(largeParagraphTextAfter(selected,cycles))}));
+ const probedCycles=[1,4,5];
+ const largeParagraphProbes=probedCycles.map(cycle=>({cycle,operations:Object.fromEntries(
+  Object.entries(largeParagraphCycle(selected,cycle-1)).map(([operation,text])=>[operation,expectedLargeParagraphObservation(text)]),
+ )}));
+ const action=count=>({count,totalMs:count,maxMs:1});
+ const measured={workload,samples,counts:{cycles},verifiedBehavior:{probedCycles,largeParagraphProbes},
+  foregroundOperations:{typing:action(cycles),paste:action(cycles),pasteUndo:action(cycles),typingUndo:action(2)}};
+ assert.deepEqual(verifyWorkload(measured,selected),{initialTextBytes:1024,peakTextLeafBytes:1024+paste.length,
+  headroomAtPeakBytes:textLeafLimitBytes-1024-paste.length});
+
+ assert.throws(()=>verifyWorkload(measured,selectLongSessionWorkload()),/ran a different workload/);
+ assert.throws(()=>verifyWorkload({...measured,workload:{...workload,profile:undefined}},selected),/ran a different workload/);
+ assert.throws(()=>verifyWorkload(measured,selectLongSessionWorkload("large-paragraph",1025)),/different large-paragraph inputs/);
+ assert.throws(()=>verifyWorkload({...measured,samples:[{...samples[0],rootChildren:2},...samples.slice(1)]},selected),/only one paragraph/);
+ assert.throws(()=>verifyWorkload({...measured,samples:[{...samples[0],documentBytes:1300},...samples.slice(1)]},selected),/changed size/);
+ assert.throws(()=>verifyWorkload({...measured,samples:[samples[0],{...samples[1],largeParagraph:samples[0].largeParagraph},samples[2]]},selected),
+  /did not match its size, single leaf and text/);
+
+ const withProbes=largeParagraphProbes=>({...measured,verifiedBehavior:{probedCycles,largeParagraphProbes}});
+ assert.throws(()=>verifyWorkload(withProbes(largeParagraphProbes.slice(1)),selected),/missed a foreground probe/);
+ const [first,...rest]=largeParagraphProbes;
+ for(const [operation,change] of [
+  ["typing",{sha256:first.operations.beforeTyping.sha256}],
+  ["paste",{textLeafBytes:null}],
+  ["pasteUndo",{sha256:first.operations.paste.sha256}],
+ ])assert.throws(()=>verifyWorkload(withProbes([{...first,operations:{...first.operations,[operation]:{...first.operations[operation],...change}}},...rest]),selected),
+  /foreground observations did not match/);
+ assert.throws(()=>verifyWorkload({...measured,foregroundOperations:{...measured.foregroundOperations,typingUndo:action(0)}},selected),
+  /Wrong count for typingUndo timing/);
+ assert.throws(()=>verifyWorkload({...measured,foregroundOperations:{...measured.foregroundOperations,typing:{count:cycles,totalMs:0,maxMs:0}}},selected),
+  /Invalid typing timing/);
 });

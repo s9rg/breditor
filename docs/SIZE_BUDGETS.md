@@ -720,6 +720,29 @@ local history capacity (default 100 entries). A very large single paragraph
 is the case to bound before any memory budget is set.
 [Samples, archives and served bytes](qualification/2026-12-02-installed-chrome-long-session-memory.json)
 
+### Near-limit single paragraph
+
+Select `--workload large-paragraph` to exercise one ASCII text leaf starting at
+1,040,384 bytes, 8 KiB below the [1 MiB per-leaf limit](SUPPORTED_LIMITS.md).
+Each cycle selects a fixed-width prefix and replaces it with one browser text
+input, then pastes a block of text and undoes the paste. Every fourth cycle
+also undoes the prefix replacement. The replacements keep the paragraph size
+fixed and still retain native history. The 928-byte paste brings the default
+leaf to 1,041,312 bytes, leaving 7,264 bytes of headroom. Use
+`--paragraph-bytes` to choose an initial size that leaves space for the paste.
+
+```sh
+node scripts/record-long-session-memory.mjs --workload large-paragraph
+```
+
+This additional workload uses the existing installed SDK receipt, Chrome
+sampling cadence, and archive and Wasm checks. The report records observed
+document and leaf sizes, native history, and exact text digests at sampled
+states and representative edit steps. Foreground timings measure browser
+automation round trips around text input, paste, and Undo. The report has its
+own `-large-paragraph.json` suffix and sets no memory, throughput, or product
+budget.
+
 ## Installed shared editor memory sample
 
 The experiment requires the installed consumer produced by

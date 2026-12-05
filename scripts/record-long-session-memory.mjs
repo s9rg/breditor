@@ -1,7 +1,8 @@
 /**
  * Long-session memory qualification for the installed local editor in Google Chrome.
  *
- *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60] [--out path.json] [installed-sdk-receipt.json]
+ *   node scripts/record-long-session-memory.mjs [--minutes 30] [--sample-seconds 60]
+ *     [--workload standard|large-paragraph] [--paragraph-bytes N] [--out path.json] [installed-sdk-receipt.json]
  *
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
@@ -15,6 +16,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {existsSync,readFileSync,readdirSync,realpathSync} from "node:fs";
 import {basename,join,resolve} from "node:path";
 import {fileURLToPath} from "node:url";
+import {expectedLargeParagraphObservation,foregroundOperations,largeParagraphCycle,largeParagraphTextAfter,paste,selectLongSessionWorkload,sentence} from "../experiments/editor-browser-long-session/workload.mjs";
 import {saveEvidence,sourceEvidence} from "./candidate-release/evidence.mjs";
 
 const root=fileURLToPath(new URL("../",import.meta.url));
@@ -32,12 +34,22 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
   }else if(arg==="--out"){
    options.out=args[++index];
    assert.ok(options.out,"--out needs a path");
+  }else if(arg==="--workload"||arg==="--paragraph-bytes"){
+   const key=arg==="--workload"?"workload":"paragraphBytes";
+   assert.equal(options[key],undefined,`Only one ${arg} may be supplied`);
+   const value=args[++index];
+   assert.ok(value&&!value.startsWith("--"),`${arg} needs a value`);
+   options[key]=value;
   }else{
    assert.ok(!arg.startsWith("--")&&options.receipt===undefined,`Unexpected argument ${arg}`);
    options.receipt=arg;
   }
  }
- options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory.json`);
+ const {name,largeParagraph}=selectLongSessionWorkload(options.workload,options.paragraphBytes);
+ options.workload=name;
+ options.paragraphBytes=largeParagraph?.initialTextBytes;
+ const suffix=largeParagraph?"-large-paragraph":"";
+ options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
 }
@@ -155,6 +167,44 @@ export function verifyBehavior({counts,samples,workload,verifiedBehavior}){
  return {capacity:historyCapacity,peakRetainedSteps,capacityReached:peakRetainedSteps===historyCapacity};
 }
 
+/** Bind the named single-leaf workload and the browser observations to the selected payload. */
+export function verifyWorkload(measured,selected){
+ const {workload,samples,counts,verifiedBehavior}=measured;
+ assert.equal(workload.profile??"standard",selected.name,"Chrome ran a different workload");
+ if(!selected.largeParagraph)return;
+ assert.deepEqual(workload.largeParagraph,selected.largeParagraph,"Chrome ran with different large-paragraph inputs");
+ assert.equal(workload.sentenceBytes,sentence.length,"Chrome typed a different payload width");
+ assert.equal(workload.pasteBytes,paste.length,"Chrome pasted a different payload width");
+ const {initialTextBytes}=selected.largeParagraph;
+ assert.ok(Number.isSafeInteger(workload.initialDocumentBytes)&&workload.initialDocumentBytes>initialTextBytes,
+  "Expected the JSON document size to include the large text leaf");
+ for(const sample of samples){
+  assert.equal(sample.rootChildren,1,"Expected the large document to contain only one paragraph");
+  assert.equal(sample.documentBytes,workload.initialDocumentBytes,"The large document changed size between cycles");
+  assert.deepEqual(sample.largeParagraph,expectedLargeParagraphObservation(largeParagraphTextAfter(selected,sample.cycles)),
+   `Large paragraph sample did not match its size, single leaf and text at cycle ${sample.cycles}`);
+ }
+ const probes=verifiedBehavior.largeParagraphProbes;
+ assert.ok(Array.isArray(probes),"Expected foreground text and leaf observations for large-paragraph probes");
+ assert.deepEqual(probes.map(({cycle})=>cycle),verifiedBehavior.probedCycles,"Large-paragraph observations missed a foreground probe");
+ let peakTextLeafBytes=initialTextBytes;
+ for(const {cycle,operations} of probes){
+  const expected=Object.fromEntries(Object.entries(largeParagraphCycle(selected,cycle-1)).map(([operation,text])=>
+   [operation,expectedLargeParagraphObservation(text)]));
+  assert.deepEqual(operations,expected,`Large-paragraph foreground observations did not match cycle ${cycle}`);
+  peakTextLeafBytes=Math.max(peakTextLeafBytes,operations.paste.textLeafBytes);
+ }
+ const timing=measured.foregroundOperations;
+ assert.deepEqual(Object.keys(timing??{}).sort(),[...foregroundOperations].sort(),"Expected all large-paragraph foreground timings");
+ for(const operation of foregroundOperations){
+  const {count,totalMs,maxMs}=timing[operation];
+  assert.equal(count,operation==="typingUndo"?Math.floor(counts.cycles/4):counts.cycles,`Wrong count for ${operation} timing`);
+  assert.ok(Number.isFinite(totalMs)&&Number.isFinite(maxMs)&&maxMs<=totalMs
+   &&(count>0?maxMs>0:totalMs===0&&maxMs===0),`Invalid ${operation} timing`);
+ }
+ return {initialTextBytes,peakTextLeafBytes,headroomAtPeakBytes:selected.largeParagraph.textLeafLimitBytes-peakTextLeafBytes};
+}
+
 function servedFiles(directory,prefix=""){
  return readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name)).flatMap(entry=>{
   const path=`${prefix}/${entry.name}`,local=join(directory,entry.name);
@@ -184,11 +234,13 @@ function main(){
  const source=sourceEvidence(root);
  assert.ok(source.commit&&!source.dirty,"Check out one clean source for the long-session measurement");
  const inputs=installedInput(options.receipt);
+ const selectedWorkload=selectLongSessionWorkload(options.workload,options.paragraphBytes);
  const timeout=(options.minutes*60+900)*1000;
  const {status,stdout,stderr,error}=spawnSync(process.execPath,["node_modules/@playwright/test/cli.js","test","-c",
   "experiments/editor-browser-long-session/playwright.config.mjs","--reporter=line"],{cwd:root,encoding:"utf8",timeout,maxBuffer:64*1024*1024,
   env:{...process.env,FORCE_COLOR:"0",BREDITOR_EDITOR_CONSUMER:inputs.consumer,
-   BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds)}});
+   BREDITOR_LONG_SESSION_MINUTES:String(options.minutes),BREDITOR_LONG_SESSION_SAMPLE_SECONDS:String(options.sampleSeconds),
+   BREDITOR_LONG_SESSION_WORKLOAD:options.workload,BREDITOR_LONG_SESSION_PARAGRAPH_BYTES:options.paragraphBytes?.toString()}});
  if(stderr)process.stderr.write(stderr);
  if(error)throw error;
  const records=stdout.split(/\r?\n/).filter(line=>line.startsWith('{"format":"breditor/installed-long-session-memory",'));
@@ -212,14 +264,17 @@ function main(){
  assert.ok(measured.samples.every(sample=>sample.wasmMemories>0&&sample.wasmMemoryBytes>0),"Expected the editor's Wasm memory in every sample");
  assert.equal(measured.afterClose.errors,0,"The editor reported errors before close");
  const history=verifyBehavior(measured);
+ const largeParagraph=verifyWorkload(measured,selectedWorkload);
  assert.deepEqual(installedInput(options.receipt),inputs,"Installed inputs changed during the measurement");
  assert.deepEqual(sourceEvidence(root),source,"Source changed during the measurement");
  const warmup=Math.min(300,Math.floor(options.minutes*60/6));
- const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history},cadence,
+ const record={...measured,verifiedBehavior:{...measured.verifiedBehavior,history,...(largeParagraph?{largeParagraph}:{})},cadence,
   recordedAt:new Date().toISOString().slice(0,10),source,
   installed:{receiptSha256:inputs.receiptSha256,archives:inputs.archives,bundleSha256:sha(JSON.stringify(inputs.bundle))},
   summary:summarize(measured.samples,measured.afterClose,warmup),
-  scope:"One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
+  scope:largeParagraph?
+   "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.":
+   "One installed local rich editor in Google Chrome under a scripted typing, paste and Undo loop. Counters are Chrome's after explicit garbage collection. This records growth for review; it sets no memory budget and changes no size budget."};
  saveEvidence(options.out,record);
  console.log(JSON.stringify({out:options.out,counts:measured.counts,verifiedBehavior:record.verifiedBehavior,summary:record.summary},null,2));
 }
