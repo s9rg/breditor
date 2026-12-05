@@ -36,16 +36,23 @@ export function verifyQualifyJob(run,jobs,profile){
  assert.ok(job.run_id===run.id&&job.run_attempt===run.run_attempt&&job.head_sha===run.head_sha,
   "GitHub qualify job belongs to a different run attempt");
  assert.ok(job.status==="completed"&&job.conclusion==="success",`GitHub qualify job for ${profile} did not succeed`);
+ return job;
 }
 
-function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hosted},failed=false,jobs){
+function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hosted,environment},failed=false,jobs){
  assert.equal(hosted.repository.toLowerCase(),repository.toLowerCase(),"Hosted receipt belongs to a different repository");
  verifyGitHubRunSource(repository,run,source);
  assert.equal(String(run.id),hosted.runId,"GitHub run ID differs from the hosted receipt");
  assert.equal(String(run.run_attempt),hosted.runAttempt,"GitHub run attempt differs from the hosted receipt");
  assert.equal(hosted.event,run.event,"Hosted runner context event differs from the GitHub run");
- // Without a jobs record the whole attempt must succeed; with one, this profile's job must.
- if(!failed&&jobs!==undefined&&run.status==="completed"&&run.conclusion!=="success")verifyQualifyJob(run,jobs,profile);
+ if(!failed&&environment?.arch==="arm64"){
+  assert.ok(jobs!==undefined,"Hosted ARM64 evidence needs the GitHub run-attempt jobs record");
+  const job=verifyQualifyJob(run,jobs,profile);
+  assert.deepEqual(job.labels,["ubuntu-24.04-arm"],"GitHub qualify job must use the ubuntu-24.04-arm runner");
+ }else if(!failed&&jobs!==undefined&&run.status==="completed"&&run.conclusion!=="success"){
+  // A passing profile can still count when a sibling job fails.
+  verifyQualifyJob(run,jobs,profile);
+ }
  const conclusion=failed?failureConclusions.has(run.conclusion):run.conclusion==="success"||(jobs!==undefined&&run.status==="completed");
  assert.ok(conclusion&&run.status==="completed"&&candidateEvents.has(run.event)&&run.path===workflowPath,
   failed?"GitHub run attempt did not record a candidate workflow failure":"GitHub run attempt did not succeed in the candidate workflow");

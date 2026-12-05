@@ -417,8 +417,9 @@ gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" \
 
 The job checks its runner architecture before dependency setup. Hosted
 verification also checks that the runner context and the candidate's Node
-receipt agree on Linux ARM64. Keep both authenticated run IDs when staging on
-both architectures. They cover the same candidate stage.
+receipt agree on Linux ARM64 and that GitHub's run-attempt jobs record shows
+a successful `ubuntu-24.04-arm` qualification job. Keep both authenticated run
+IDs when staging on both architectures. They cover the same candidate stage.
 
 ## Whole-room activation jobs
 
