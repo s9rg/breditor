@@ -154,6 +154,28 @@ installed historical layout reader:
   `invalid JSON envelope`, which is how pre-marker readers refuse `lowering`
   entries. A refusal never poisons the profile.
 
+Two original hosted SDK archive sets from `e7957392` and `f715175d` passed a
+bounded replay of ordinary text edits in the same explicit V3 room. The
+older SDK reopened a checkpoint written by the newer SDK with exact Undo
+and Redo. The two writers exchanged frames directly, converged, retained
+the peer's edit through selective Undo, and reopened their own journals
+byte-for-byte. The older V3 reader refused a current V4 journal, and the
+valid V3 checkpoints still reopened after refusal.
+[Packaged shared reader evidence](qualification/2026-12-05-pinned-shared-sdk-compatibility.json)
+
+To replay the qualification, pass the original downloaded ZIP bytes from
+the two hosted editor matrix runs to the Node probe. The probe checks
+both artifact hashes before extracting the packages into disposable
+directories. The runtime rollback and profile restrictions above govern
+the supported routes. The original input-rule shared runtime pins still
+require separate qualification.
+[Older archive run](https://github.com/s9rg/breditor/actions/runs/46675965853)
+[Current archive run](https://github.com/s9rg/breditor/actions/runs/47455043427)
+
+```sh
+node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip
+```
+
 Grammar, schema/profile configuration, selection scope, history policy and writer
 transport are separate choices. Choosing layout language 3 does not enable general
 ranges, whole-document selection, natural typing history or review metadata.
