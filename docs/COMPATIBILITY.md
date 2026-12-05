@@ -93,6 +93,16 @@ rollback. The original shared reader pairs still require their pinned
 combined qualification.
 [Archived journal browser case](../experiments/editor-browser/historical-input-rules.spec.mjs).
 
+Candidate `f715175` also passed SDK and DOM/React replay using the two original
+local reader closures and two source-rebuilt shared readers. The shared Wasm
+and declaration hashes differ from the original pins. Twelve two-writer
+trials exercised rich languages 1–3 with explicit and grouped typing history.
+The installed candidate SDK drove both Wasm modules. The writers exchanged
+frames, reopened their own saved journals byte-for-byte, and replayed selective
+Undo and Redo. Original shared closure qualification and rollback into an
+older packaged SDK remain open.
+[Input-rule reader evidence](qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
+
 ### Opt-in rich and shared recovery
 
 Local checkpoints use V1 whenever the exact history fits the
@@ -1136,16 +1146,19 @@ pretending a consumer lockfile is controlled here.
 
 ## Explicitly excluded surfaces
 
+The pre-V1 package-root compatibility promise excludes `@breditor/browser/advanced`
+and its renderer, projection, DOM-selection, command-queue, event, composition,
+clipboard, action-state adapter, and persistence assembly contracts. The
+[V1 source API policy](API_CHANGE_POLICY.md) freezes that route's exported
+names and declaration shapes, including the descriptive
+`BreditorBrowserWasmFactory` type.
+
 The following are useful implementation and research surfaces, but they carry
 no supported package-root compatibility promise:
 
-- every export from `@breditor/browser/advanced`, including renderer,
-  projection, DOM-selection, command-queue, event, composition, clipboard,
-  action-state adapter, and persistence assembly contracts;
-- the advanced `BreditorBrowserWasmFactory` descriptive type and any custom or
-  bare-factory runtime implementation; alpha.5 no longer accepts such a value
-  in the root editor options, and no structural conformance protocol is
-  promised for it;
+- custom or bare-factory runtime implementations. Alpha.5 removed bare-factory
+  values from the root editor options. The documented module pairing defines
+  the supported bootstrap boundary.
 - raw generated `@breditor/wasm` classes, methods, handles, TypeScript glue,
   synchronous initialization, binary import, and ownership details, apart from
   the no-argument default initializer and module namespace/probes needed by the

@@ -1,0 +1,430 @@
+{
+  "format": "breditor/integrated-input-rule-reader-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Same-language input-rule journal replay with the original local reader closures and source-rebuilt shared readers. The mixed-reader run used the installed candidate JavaScript facade around both current and rebuilt Wasm modules. Each writer reopened its own saved journal. The original shared closures and rollback into an older packaged SDK remain unqualified.",
+  "historicalReferenceQualification": false,
+  "currentArchives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    {
+      "name": "@breditor/collaboration",
+      "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+      "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "currentWasm": {
+    "local": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "shared": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+  },
+  "hostedReceipts": {
+    "editorMatrixRunId": "47455043427",
+    "editorMatrixManifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "sharedWasmReceiptRunId": "47455050354"
+  },
+  "readerManifestSha256": "898148aa216163c6905a58057829a8b8e953682a2b5befaf039cf9ef387b4b29",
+  "readers": [
+    {
+      "generation": "earlier",
+      "runtime": "local",
+      "files": [
+        {
+          "path": "breditor_wasm.js",
+          "bytes": 170822,
+          "sha256": "49f3bfa4abb9e0c0ee556345cb51f7054b88a2420a553236ef02cfe7b15d277d",
+          "matchesOriginal": true,
+          "originalSha256": "49f3bfa4abb9e0c0ee556345cb51f7054b88a2420a553236ef02cfe7b15d277d"
+        },
+        {
+          "path": "breditor_wasm.d.ts",
+          "bytes": 93876,
+          "sha256": "f06d110e144f0f853beceb197adcfe6af84af8990476f92c6dfebc3591afe593",
+          "matchesOriginal": true,
+          "originalSha256": "f06d110e144f0f853beceb197adcfe6af84af8990476f92c6dfebc3591afe593"
+        },
+        {
+          "path": "breditor_wasm_bg.wasm",
+          "bytes": 5849604,
+          "sha256": "223162260274b7e05bc50985bfc5f121d7b935466c6aa4bdc5423eafbe0a5572",
+          "matchesOriginal": true,
+          "originalSha256": "223162260274b7e05bc50985bfc5f121d7b935466c6aa4bdc5423eafbe0a5572"
+        },
+        {
+          "path": "breditor_wasm_bg.wasm.d.ts",
+          "bytes": 28005,
+          "sha256": "025960ad793ce59ddd84952fbd69a595321ef4b93b45314398ace962538bace5",
+          "matchesOriginal": true,
+          "originalSha256": "025960ad793ce59ddd84952fbd69a595321ef4b93b45314398ace962538bace5"
+        },
+        {
+          "path": "snippets/breditor-wasm-f24fc87645faed5a/inline0.js",
+          "bytes": 240,
+          "sha256": "c734f62ce43b5fee47e095fd5b4e94deb2a0c92c0e8a5eb621a6a510e6d17826",
+          "matchesOriginal": true,
+          "originalSha256": "c734f62ce43b5fee47e095fd5b4e94deb2a0c92c0e8a5eb621a6a510e6d17826"
+        }
+      ],
+      "reconstructedRevision": "3d2498e8179e6f792c15e99cf8777dad3121b60c",
+      "originalInputsSha256": "def729f1614a85e0e2712d18862ff26dbcac858f48f1157f84666fda45396757",
+      "verifiedOriginalInputs": 79,
+      "buildLogSha256": "8da74072bb272430657eb45fd4555d4ad4316f7a079e83144201552c00db42ab"
+    },
+    {
+      "generation": "earlier",
+      "runtime": "shared",
+      "files": [
+        {
+          "path": "breditor_shared.js",
+          "bytes": 161244,
+          "sha256": "ad28624ece0ce1cf6ca80d9c04b7151b29677e40babd9a71fc6c470e78fc1c01",
+          "matchesOriginal": true,
+          "originalSha256": "ad28624ece0ce1cf6ca80d9c04b7151b29677e40babd9a71fc6c470e78fc1c01"
+        },
+        {
+          "path": "breditor_shared.d.ts",
+          "bytes": 61111,
+          "sha256": "0d5bf07d58d13d0746155220833292919130642d22864d2c5cfbe2e345acb5fe",
+          "matchesOriginal": false,
+          "originalSha256": "7da2084f61ee7fc94b4826e3489fb65fb3ca8cfe4698ccf4ae546c94e9a4a6e0"
+        },
+        {
+          "path": "breditor_shared_bg.wasm",
+          "bytes": 12800446,
+          "sha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+          "matchesOriginal": false,
+          "originalSha256": "ec92c59007ac71822025747547a5324d8b6c42602b0e838e8c5512a261059921"
+        },
+        {
+          "path": "breditor_shared_bg.wasm.d.ts",
+          "bytes": 24034,
+          "sha256": "270bfe826f20a30b6808bfd2342cb94953f11b57de239bb8491e8e689de6070c",
+          "matchesOriginal": false,
+          "originalSha256": "6f6ac1c66cebedf38a6e98875197d417ae198c82b22c0e03cad804ddcd52c499"
+        }
+      ],
+      "reconstructedRevision": "3d2498e8179e6f792c15e99cf8777dad3121b60c",
+      "originalInputsSha256": "def729f1614a85e0e2712d18862ff26dbcac858f48f1157f84666fda45396757",
+      "verifiedOriginalInputs": 79,
+      "buildLogSha256": "06af48b4b7d0f76e9411af4a6648cd8211649776cd8322d4ac10a2155f4dbc95"
+    },
+    {
+      "generation": "programmatic",
+      "runtime": "local",
+      "files": [
+        {
+          "path": "breditor_wasm.d.ts",
+          "bytes": 94764,
+          "sha256": "f9fe4af40e7df08736da67060cb433c2c62e6032a7cf1db0c39daa6cba874d1d",
+          "matchesOriginal": true,
+          "originalSha256": "f9fe4af40e7df08736da67060cb433c2c62e6032a7cf1db0c39daa6cba874d1d"
+        },
+        {
+          "path": "breditor_wasm.js",
+          "bytes": 172639,
+          "sha256": "8d22f36e2ceaf7c06b0da9fb5de7196c26680c9e5ff4986b3e1d8ecc5167c298",
+          "matchesOriginal": true,
+          "originalSha256": "8d22f36e2ceaf7c06b0da9fb5de7196c26680c9e5ff4986b3e1d8ecc5167c298"
+        },
+        {
+          "path": "breditor_wasm_bg.wasm",
+          "bytes": 5878930,
+          "sha256": "2a71b94024f397879b8233efd7a0bc5ce20c5c2086e18682902aee2f12871eef",
+          "matchesOriginal": true,
+          "originalSha256": "2a71b94024f397879b8233efd7a0bc5ce20c5c2086e18682902aee2f12871eef"
+        },
+        {
+          "path": "breditor_wasm_bg.wasm.d.ts",
+          "bytes": 28342,
+          "sha256": "c6c06bba2db9f2d6633f063c60bc3eb233164e0a9dfe97e62cde3e702f38d477",
+          "matchesOriginal": true,
+          "originalSha256": "c6c06bba2db9f2d6633f063c60bc3eb233164e0a9dfe97e62cde3e702f38d477"
+        },
+        {
+          "path": "snippets/breditor-wasm-f24fc87645faed5a/inline0.js",
+          "bytes": 240,
+          "sha256": "c734f62ce43b5fee47e095fd5b4e94deb2a0c92c0e8a5eb621a6a510e6d17826",
+          "matchesOriginal": true,
+          "originalSha256": "c734f62ce43b5fee47e095fd5b4e94deb2a0c92c0e8a5eb621a6a510e6d17826"
+        }
+      ],
+      "reconstructedRevision": "04e01671e25e57746a652bd6e66a6efba2e5070b",
+      "originalInputsSha256": "e8f3d21ad8b370ab333bf6f08cd90063b6f12f5612b51189c5c4689f9ccd37a7",
+      "verifiedOriginalInputs": 40,
+      "buildLogSha256": "1a23afc80077537269595edd5489252053e456572c722133335ef3cc79b24392"
+    },
+    {
+      "generation": "programmatic",
+      "runtime": "shared",
+      "files": [
+        {
+          "path": "breditor_shared.d.ts",
+          "bytes": 62051,
+          "sha256": "aaf5808fcf7dada01e44345e31645c743e7ede9f15c6a2fc351b88ccf720ff01",
+          "matchesOriginal": false,
+          "originalSha256": "8eb10f66d61e2c436a01de334a2e56aa4f9c40803d2f396e7769af5c6562db16"
+        },
+        {
+          "path": "breditor_shared.js",
+          "bytes": 163913,
+          "sha256": "665477e26f9531714927d248a15b9749249db983fb91b42c9b7b65096cc1be11",
+          "matchesOriginal": true,
+          "originalSha256": "665477e26f9531714927d248a15b9749249db983fb91b42c9b7b65096cc1be11"
+        },
+        {
+          "path": "breditor_shared_bg.wasm",
+          "bytes": 12880842,
+          "sha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+          "matchesOriginal": false,
+          "originalSha256": "c6aeff4eccdc77321e6517d9740849c25f967de7bdcdb0d4755a3f99aeff3e8a"
+        },
+        {
+          "path": "breditor_shared_bg.wasm.d.ts",
+          "bytes": 24433,
+          "sha256": "3eaff3227b3bda3261696f40d0b496dcdaa92e12db2c08680db5340bc0309895",
+          "matchesOriginal": false,
+          "originalSha256": "0205337703cbd5972778d888d07dbaaf13d2d55fff5d83cf67730f4be0cd48b9"
+        }
+      ],
+      "reconstructedRevision": "04e01671e25e57746a652bd6e66a6efba2e5070b",
+      "originalInputsSha256": "e8f3d21ad8b370ab333bf6f08cd90063b6f12f5612b51189c5c4689f9ccd37a7",
+      "verifiedOriginalInputs": 40,
+      "buildLogSha256": "6d0157da9ae20522519c87b55b51457cba8688bdf87f80b3f1b2dea38437e9a4"
+    }
+  ],
+  "sdkReplay": {
+    "reportSha256": "7e0274e9c5beae25c6a2f3b84394b3904606f17df3cc55d40af7be8733fcbc7f",
+    "canonicalProbeSha256": "f07b91130e779dd4650be47ba283302af5f2b61ece82fb2aa425d401a27b7d53",
+    "derivedProbeSha256": "20c3dde69847928ad5700abf75859be117453fc8a1ca64c641f75af6dd20353b",
+    "result": {
+      "passed": true,
+      "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "earlierWasmSha256": {
+        "local": "223162260274b7e05bc50985bfc5f121d7b935466c6aa4bdc5423eafbe0a5572",
+        "shared": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c"
+      },
+      "localCases": 12,
+      "sharedCases": 72,
+      "exactEarlierRestores": 84,
+      "exactFutureCheckpoints": 336,
+      "earlierCapabilityRefusals": 84,
+      "finalOnlyPublications": 72,
+      "reentrantRefusals": 72,
+      "acceptedLiteralRefusals": 4,
+      "queuedRemotes": 1,
+      "rawBoundaryRefusals": 10
+    }
+  },
+  "domAndReactReplay": {
+    "reportSha256": "0ec99c6204a5094a5cd8b7ed5debbdf8979291eb9b717f383eb018282f136e7b",
+    "canonicalProbeSha256": "e08478ce3cf90ea20ca826008af97db34b889c4e565b40828f34d15e3a5464f5",
+    "derivedProbeSha256": "d74e76098c9801dba18d9b93a9226a4f9b998829459c54d917940d2824ed2213",
+    "result": {
+      "passed": true,
+      "localWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+      "sharedWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead",
+      "earlierWasmSha256": {
+        "local": "223162260274b7e05bc50985bfc5f121d7b935466c6aa4bdc5423eafbe0a5572",
+        "shared": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c"
+      },
+      "priorSdkWasmSha256": {
+        "local": "2a71b94024f397879b8233efd7a0bc5ce20c5c2086e18682902aee2f12871eef",
+        "shared": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e"
+      },
+      "localCases": 12,
+      "sharedCases": 18,
+      "exactRestores": 30,
+      "exactFutureCheckpoints": 120,
+      "defaultLiteralCases": 2,
+      "immutablePacks": 4,
+      "excludedPaths": 20,
+      "callbackRetargetRefusals": 2,
+      "finalOnlyCallbacks": 30,
+      "acceptedInputRefusals": 2,
+      "startupRefusals": 8,
+      "peerConvergence": 1,
+      "naturalBurstCases": 2,
+      "historicalArtifacts": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "legacyWholeReplacementRefusals": 1,
+      "validCaretSyncs": 2,
+      "staleQueuedInputs": 2,
+      "heldRemoteInputs": 1,
+      "affinityPreservingInputs": 4
+    }
+  },
+  "twoWriterReplay": {
+    "reportSha256": "b7dddb836041a4927a1305486bb182e4ce6fc77d9d1037212542e526343b0e64",
+    "probeSha256": "16225047533e49c8487897e4a163cb6c886049fc0ca04882d036ddf5f6a027ec",
+    "readerLoaderSha256": "fd5a7ca79a467ea35272ad55db9cd9546b93cba66e98726a0ab539048ec52b80",
+    "results": [
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 1,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "9b1d1979ac85f47f151feee45c77a0c86001ff567aef749ec53fc3017cb3a36c",
+        "checkpointB": "505bbb2104dbc0cf003c0762a41191b2a7917f0cb0764a9877d71200f4bc4938",
+        "mergedDocumentSha256": "f9eefa7d79d1949cd88981af4ef726b35de0da3b6599f15d5535eef94e259e75"
+      },
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 1,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "205d72434fade4b56a1f9b528827895c5ad52f5e1f21eb51e6ce386e41d59c4c",
+        "checkpointB": "b6e66974e69cc3c5f3cc1cc3abcc554a25cec4e724c0e78adb790fbd476e2687",
+        "mergedDocumentSha256": "f9eefa7d79d1949cd88981af4ef726b35de0da3b6599f15d5535eef94e259e75"
+      },
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 2,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "9130f85a62805594db63066149368207c102895f98ae195932a826bdc759011b",
+        "checkpointB": "f5db3b47abb0fb27c135f517dd9fc9e9ab9b89c21f99216b43cd898ccc1545cf",
+        "mergedDocumentSha256": "20e16b5c13b23d7e8932dc326de17e805b3fa8c9c833d929aad573f8eed5e37d"
+      },
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 2,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "dda58c4e3fe8e5bba7955a412054397662fd5558d46d17cafdf8da5c295a3835",
+        "checkpointB": "67164cac51b75fe17f42b61d36a84a600aaad92ad35612c86dfdb1d4b2eb1826",
+        "mergedDocumentSha256": "20e16b5c13b23d7e8932dc326de17e805b3fa8c9c833d929aad573f8eed5e37d"
+      },
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 3,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "80d9650aeabf637382c24ff4125dd043ee7ea7791cfba4050732daf268a665c5",
+        "checkpointB": "bd286cbd49b53c268ad6c4d26d544809843926aa357c17d560e74e203b09a354",
+        "mergedDocumentSha256": "9ec64db0e7c8604b34a85227f4fe195489c7644f3233bec54e856364f1fb5d3d"
+      },
+      {
+        "generation": "earlier",
+        "oldSharedWasmSha256": "cc2d571ee5425adc835a380f100fe4b69ef7e98bf78b0281aeab83cb68aea59c",
+        "language": 3,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "d8d123f8b813a244b6d3879910e85568eb156c4036751e2126ca003c5c210889",
+        "checkpointB": "f990c16e3c51eb7991e6535d4e304ac9d30e0b5208c1985641583716201e042c",
+        "mergedDocumentSha256": "9ec64db0e7c8604b34a85227f4fe195489c7644f3233bec54e856364f1fb5d3d"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 1,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "9b1d1979ac85f47f151feee45c77a0c86001ff567aef749ec53fc3017cb3a36c",
+        "checkpointB": "505bbb2104dbc0cf003c0762a41191b2a7917f0cb0764a9877d71200f4bc4938",
+        "mergedDocumentSha256": "f9eefa7d79d1949cd88981af4ef726b35de0da3b6599f15d5535eef94e259e75"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 1,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "205d72434fade4b56a1f9b528827895c5ad52f5e1f21eb51e6ce386e41d59c4c",
+        "checkpointB": "b6e66974e69cc3c5f3cc1cc3abcc554a25cec4e724c0e78adb790fbd476e2687",
+        "mergedDocumentSha256": "f9eefa7d79d1949cd88981af4ef726b35de0da3b6599f15d5535eef94e259e75"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 2,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "9130f85a62805594db63066149368207c102895f98ae195932a826bdc759011b",
+        "checkpointB": "f5db3b47abb0fb27c135f517dd9fc9e9ab9b89c21f99216b43cd898ccc1545cf",
+        "mergedDocumentSha256": "20e16b5c13b23d7e8932dc326de17e805b3fa8c9c833d929aad573f8eed5e37d"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 2,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "dda58c4e3fe8e5bba7955a412054397662fd5558d46d17cafdf8da5c295a3835",
+        "checkpointB": "67164cac51b75fe17f42b61d36a84a600aaad92ad35612c86dfdb1d4b2eb1826",
+        "mergedDocumentSha256": "20e16b5c13b23d7e8932dc326de17e805b3fa8c9c833d929aad573f8eed5e37d"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 3,
+        "history": "explicit",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "80d9650aeabf637382c24ff4125dd043ee7ea7791cfba4050732daf268a665c5",
+        "checkpointB": "bd286cbd49b53c268ad6c4d26d544809843926aa357c17d560e74e203b09a354",
+        "mergedDocumentSha256": "9ec64db0e7c8604b34a85227f4fe195489c7644f3233bec54e856364f1fb5d3d"
+      },
+      {
+        "generation": "programmatic",
+        "oldSharedWasmSha256": "ee5bee1b0c2b97c8b6890d199496722585b29a11b58976bd3aba667e27358c4e",
+        "language": 3,
+        "history": "typing-v1",
+        "exactReopens": 2,
+        "frameExchanges": 5,
+        "selectiveUndoRedo": true,
+        "checkpointA": "d8d123f8b813a244b6d3879910e85568eb156c4036751e2126ca003c5c210889",
+        "checkpointB": "f990c16e3c51eb7991e6535d4e304ac9d30e0b5208c1985641583716201e042c",
+        "mergedDocumentSha256": "9ec64db0e7c8604b34a85227f4fe195489c7644f3233bec54e856364f1fb5d3d"
+      }
+    ]
+  }
+}
