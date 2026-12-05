@@ -1,0 +1,57 @@
+{
+  "source": {
+    "commit": "63795ad9385529f3bc55556070ae487fea7375cf",
+    "dirty": false,
+    "sha256": "59bc390d47e4a530e03bcd50bb6442d8dbbc41c18d44c60d4d704f254168808f",
+    "files": 10288,
+    "bytes": 91099813
+  },
+  "producerLockSha256": "7fb59214803080939680586c6744a91a46f1f82df3e3cecd731aec683793b417",
+  "archives": [
+    {
+      "name": "@breditor/browser",
+      "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+      "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+    },
+    {
+      "name": "@breditor/experimental-rich-content",
+      "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+      "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+    },
+    {
+      "name": "@breditor/editor",
+      "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+      "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+    }
+  ],
+  "builds": {
+    "vanilla": {
+      "sdkModules": 102,
+      "modules": 106,
+      "registryArtifacts": 66
+    },
+    "web-component": {
+      "sdkModules": 102,
+      "modules": 107,
+      "registryArtifacts": 66
+    },
+    "vue": {
+      "sdkModules": 102,
+      "modules": 112,
+      "registryArtifacts": 86
+    },
+    "react-sdk": {
+      "sdkModules": 103,
+      "modules": 117,
+      "registryArtifacts": 71
+    }
+  },
+  "browser": {
+    "count": 15,
+    "projects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ]
+  }
+}
