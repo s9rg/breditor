@@ -1,0 +1,134 @@
+{
+  "format": "breditor/hosted-storage-filesystem-evidence",
+  "formatVersion": 1,
+  "source": {
+    "commit": "2804b75dc5d1234e5c5707bcae3c7e5e7586b9d3",
+    "dirty": false,
+    "sha256": "ac85c846f1d82daaad6d05e1bb8580baf19ac9f3b84d0d0fb0b64cd3b8bfb7aa",
+    "files": 10348,
+    "bytes": 91710634
+  },
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/storage-filesystem-rehearsal.yml",
+    "id": 441830052,
+    "ref": "refs/heads/codex/v1-raster-prefix-restore-resume",
+    "event": "workflow_dispatch",
+    "runId": 47543557016,
+    "runAttempt": 1,
+    "runUrl": "https://github.com/s9rg/breditor/actions/runs/47543557016",
+    "jobId": 145747011319,
+    "jobUrl": "https://github.com/s9rg/breditor/actions/runs/47543557016/job/145747011319",
+    "completedAt": "2026-12-05T16:48:51Z",
+    "conclusion": "success",
+    "runner": {
+      "label": "ubuntu-24.04",
+      "environment": "github-hosted",
+      "os": "Linux",
+      "arch": "X64",
+      "node": "v22.14.0",
+      "rustc": "rustc 1.98.0 (88d9e12ae 2026-08-18)\nbinary: rustc\ncommit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea\ncommit-date: 2026-08-18\nhost: x86_64-unknown-linux-gnu\nrelease: 1.98.0\nLLVM version: 22.1.8"
+    }
+  },
+  "build": {
+    "cargoLock": {
+      "path": "experiments/relay/Cargo.lock",
+      "bytes": 58278,
+      "sha256": "24d361e22f01fe4d89b3d0fcfceecf7fc45ba3e6e885855ac76a38b784065013"
+    },
+    "cargoLog": {
+      "bytes": 245178,
+      "sha256": "089f7b7e080394fbffc6d7ac949c79e7c8a4182022f56a2aa12b78e0543d6969"
+    },
+    "fixtureSources": [
+      {
+        "path": "experiments/relay/tests/server_room_backups.rs",
+        "bytes": 11265,
+        "sha256": "97727d9e74220203d97e805c41140adb822f598a451ffcc89ea584be59d7090b"
+      },
+      {
+        "path": "experiments/relay/tests/support/server_recovery_publication.rs",
+        "bytes": 9066,
+        "sha256": "21c7d25e2acb71f3ccdb611dda97de0eca80c2faf31011e4964aab689aa2536f"
+      },
+      {
+        "path": "experiments/relay/tests/support/server_recovery_rehearsal.rs",
+        "bytes": 5103,
+        "sha256": "1b902206dc2b6f243046f513a4fe58735db69635b9586b9553454b541440f741"
+      }
+    ],
+    "testExecutable": {
+      "path": "target/storage-filesystem-rehearsal/build-target/x86_64-unknown-linux-gnu/release/deps/server_room_backups-79e22b121bca942a",
+      "bytes": 30032400,
+      "sha256": "f9a739a174f785c9306ee20528ca542b57f79c9ec89809e48d8094ab5c99812a"
+    }
+  },
+  "artifact": {
+    "id": 15943205622,
+    "name": "storage-filesystem-rehearsal-2804b75dc5d1234e5c5707bcae3c7e5e7586b9d3-1",
+    "bytes": 3344,
+    "digest": "sha256:f56f58947b39308b9ed7b1996b127e2ab9c326186a5b03929bcf510eaca9c710",
+    "expiresAt": "2026-12-19T16:48:48Z",
+    "members": [
+      {
+        "path": "result.json",
+        "bytes": 3775,
+        "sha256": "8cc753d21a56cf28a5dcb654301432d8d540441af9bac6df290e3a86869149c9"
+      },
+      {
+        "path": "receipt.json",
+        "bytes": 1357,
+        "sha256": "d1e6c119bb0ce9d833294ad471a1cf8645de4fe5c4451dad30d3040012d29e2a"
+      },
+      {
+        "path": "fixture.log",
+        "bytes": 1521,
+        "sha256": "b630f3c35d1fb804f227af4864999a3502438e368a38046965cfac1212a2ed94"
+      }
+    ]
+  },
+  "fixture": {
+    "name": "joined_restore_on_selected_filesystems",
+    "testsPassed": 1,
+    "nativeReceiptFormat": "breditor/joined-restore-filesystem-rehearsal",
+    "nativeReceiptFormatVersion": 3,
+    "archiveBytes": 14953,
+    "archiveSha256": "8fdd4af6f22cf12a93c148cc35aaa6c9bf2e9c05b1615a345cd4018004ae375c",
+    "selectedCutSha256": "b20f73e5f7aa69cb9227fa3606ade9d418f6fdda6841e60441b2cde70a9bed01",
+    "completionSha256": "69d8d617d6d3d72e6380bdf590c4c2abe4ff6a626aa04010ec76d17b9e69e7b2",
+    "data": {
+      "mount": "runner-temp",
+      "device": 2049
+    },
+    "backup": {
+      "mount": "/dev/shm",
+      "device": 27
+    },
+    "interruption": {
+      "assetWriteDenied": true,
+      "completeAssets": 1,
+      "completedStagedRasterBytes": 255,
+      "completedStagedRasterSha256": "950e96f9f7b10da32493dcf8546867783d3dabaa5fb7caeea56679b2bcb495a2",
+      "completionRecord": false,
+      "publishedLogBytes": 11073,
+      "publishedLogSha256": "415a97b4e73a52fbe38387490667364a9475d82282b796cca0d9e9b522bdc1d7",
+      "publishedRasterRecordBytes": 809,
+      "publishedRasterRecordSha256": "5a12ece0e0b3008307a8aee2ea0ce82957369b4d45f38eb7dc067f2cddef521f",
+      "seededRasterPrefixBytes": 127,
+      "seededRasterPrefixSha256": "6e88e504e10ef56f232b9c5927e2fabf60b08ed04f042add00b3d751cbb5fd76",
+      "stage": "raster-record-append"
+    }
+  },
+  "aggregateStageCredit": 0,
+  "scope": [
+    "One opt-in joined room and raster restore on two distinct scratch devices of the Linux x64 GitHub-hosted runner.",
+    "The fixture seeded and synced an exact prefix of the second raster. Ordinary joined finish durably published the room log and first raster before append to the second raster was denied by the staging-file permissions. The destination had one complete raster and no completion record.",
+    "After restoring the staging-file permissions, public resume preserved the original room log and first raster bytes and inodes, completed the second raster on its original staging inode, and verified the original durable receipt, exact raster bytes, offline replay and selective Undo/Redo that preserved a peer’s edit.",
+    "The ZIP and all three archived member hashes were checked locally against the authenticated attempt and exact source checkout. The version-three receipt was recovered independently from the passing fixture log."
+  ],
+  "remainingV1Qualification": [
+    "Repeat the coordinated rehearsal on the final RC with the target data and backup filesystems, service account, quotas and routing.",
+    "Fence the old owner, resume an interruption during component copy and verify current host and provider authority before serving.",
+    "Retain the independently selected cut and accepted receipts, restored raster bytes, outstanding client edits and selective Undo/Redo evidence for the target run."
+  ]
+}
