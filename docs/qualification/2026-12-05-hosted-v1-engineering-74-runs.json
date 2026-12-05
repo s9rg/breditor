@@ -1,0 +1,89 @@
+{
+  "format": "breditor/hosted-v1-engineering-follow-up",
+  "formatVersion": 1,
+  "capturedAt": "2026-12-05T08:41:52Z",
+  "previousSnapshot": "2026-12-05-hosted-v1-engineering-72-runs.json",
+  "source": {
+    "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+    "dirty": false,
+    "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+    "files": 10272,
+    "bytes": 90965961
+  },
+  "scope": "Authenticated engineering coverage for the existing safe dispatch plan on one exact candidate. Release CI acceptance requires authenticated passing evidence for every required engineering stage. Strict CSP acceptance and release approval have separate receipts.",
+  "workflow": {
+    "repository": "s9rg/breditor",
+    "path": ".github/workflows/candidate-qualification.yml",
+    "sha256": "3437c1459f5c038e182f537ad4271e64844226093203d1f9786b24240ca4bb82",
+    "event": "workflow_dispatch",
+    "environment": {
+      "node": "v22.14.0",
+      "platform": "linux",
+      "arch": "x64"
+    }
+  },
+  "sourceReceipts": {
+    "authenticatedCoverageSha256": "075bcb3bb5b5a0408117d9bf15049b5a0b81653a6aef8895fd0581aefa9b39fe",
+    "verifierLogSha256": "1ad2354e3fbd79a44ce3c95c1b29d7de7e81d6c3683dd2650fa143a32da6aff5",
+    "dispatchPlanSha256": "67fc999db0a84565f5264d526d0b00daf0c6fe2fc28fe1b98338b452c32e23a4",
+    "previousSnapshotSha256": "f66272a8d43271ac68e6d860646273cae6aa1fb27a2c18e9b222b5b6eefe8351"
+  },
+  "coverage": {
+    "dispatchedRuns": 74,
+    "previouslyAuthenticatedPassingRuns": 72,
+    "newlyAuthenticatedPassingRuns": 2,
+    "authenticatedPassingRuns": 74,
+    "requiredEngineeringStages": 855,
+    "distinctPlannedEngineeringStages": 853,
+    "previouslyAuthenticatedPassingStages": 850,
+    "newlyAuthenticatedPassingStages": 3,
+    "distinctAuthenticatedPassingStages": 853,
+    "engineeringStagesWithoutAuthenticatedPassingEvidence": 2,
+    "plannedStagesWithoutAuthenticatedPassingEvidence": 0,
+    "requiredStagesOutsideDispatchPlan": 2,
+    "dispatchPlanFullyCovered": true,
+    "strictCspEvidenceRecords": 0,
+    "complete": false
+  },
+  "newlyVerifiedRuns": [
+    {
+      "runId": 47465586790,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-28",
+      "artifactId": 15921688704,
+      "artifactDigest": "sha256:51572f060091073d6f406e7724bf58e3608ccc9e864b58adad16cb55d4cd0423",
+      "manifestSha256": "ed45f5a8136b7eb5c3f1c935fcfd646471c523478f6d068784e1103b9855e83f",
+      "passingStageCount": 24,
+      "newlyAuthenticatedPassingStageIds": [
+        "script-contracts-28"
+      ]
+    },
+    {
+      "runId": 47465592590,
+      "attempt": 1,
+      "profile": "full",
+      "shard": "script-contracts-33..script-contracts-34",
+      "artifactId": 15923661101,
+      "artifactDigest": "sha256:99d823bbbdb115e2bef9ef4ffa2cb64027ef1be52108e21b4a501591767a77b1",
+      "manifestSha256": "c7b81cb358bca70c9a3faf16c75fb833d2d93861404882d1f138afd49eba0253",
+      "passingStageCount": 26,
+      "newlyAuthenticatedPassingStageIds": [
+        "script-contracts-33",
+        "script-contracts-34"
+      ]
+    }
+  ],
+  "newlyAuthenticatedPassingStageIds": [
+    "script-contracts-28",
+    "script-contracts-33",
+    "script-contracts-34"
+  ],
+  "dispatchedRunIdsWithoutAuthenticatedPassingEvidence": [],
+  "failingRunsReportedByVerifier": [],
+  "plannedStagesWithoutAuthenticatedPassingEvidence": [],
+  "requiredStagesOutsideDispatchPlan": [
+    "typescript-diagnostics-tests",
+    "default-package-release-matrix"
+  ]
+}
