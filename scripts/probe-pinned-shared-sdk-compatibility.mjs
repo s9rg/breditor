@@ -134,6 +134,7 @@ async function probe(older,current){
   await sync(oldWriter,newWriter);
   assert.equal(blockText(newWriter,"summary"),"north!");
   assert.equal(blockText(newWriter,"peer"),"Nvisible");
+  assert.deepEqual(block(newWriter,"peer").properties,peerLayout,"Selective Undo must retain the peer layout");
   step(oldWriter,editor=>editor.redo());
   await sync(oldWriter,newWriter);
   assert.equal(oldWriter.documentJson(),merged);
