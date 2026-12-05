@@ -230,6 +230,39 @@ records, staged prefix and native completion record by SHA-256. It records the
 devices used. Two scratch directories on the same filesystem can validate the
 workflow. Use the target mount layout for release evidence.
 
+### Bind the scratch receipt to the selected environment
+
+The optional local driver runs the same ignored test from a clean candidate
+checkout as the intended service account. Give it the independently retained
+settings and an existing private parent for evidence.
+
+```sh
+node scripts/check-target-storage-rehearsal.mjs EXPECTATIONS_JSON EVIDENCE_PARENT
+```
+
+Use these JSON keys for the independently retained selections.
+
+- `sourceCommit` is the full commit SHA.
+- `account` contains the service account's numeric effective `uid` and `gid`.
+- `scratch.data` and `scratch.backup` each contain the canonical absolute `path`,
+  `device` from Node's `statSync(path).dev` and `filesystemType` from
+  `statfsSync(path).type`. Select two separate directories. They may share a
+  device when the intended target uses that layout.
+- `relay` and `fixture` each contain the absolute executable `path` and its
+  independently retained `sha256`. Use the installed relay and the test binary
+  built from the pinned candidate using the Cargo command above with `--no-run`
+  in place of the test name and its arguments.
+
+The driver checks the source, both executable files, calling account and both
+scratch directories before and after the test. It creates a fresh private
+directory for the fixture log, exact V3 receipt and result with their digests.
+Retain the expected settings separately. The result records the installed
+executable's file identity and the fixture's execution. The coordinated
+rehearsal still needs the actual running relay's identity, effective quotas,
+source fence and current routing and provider checks.
+[Accepted handover barrier](SERVER_HANDOVER_BARRIER.md) and
+[current recovery checks](CONTINUED_SERVER_RECOVERY_STATE.md)
+
 The manual [Storage filesystem rehearsal workflow](../.github/workflows/storage-filesystem-rehearsal.yml)
 runs the same ignored fixture on GitHub-hosted Ubuntu 24.04 x64. Once the workflow
 is on the default branch, select a ref containing the workflow and fixture. It
