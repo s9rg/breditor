@@ -93,4 +93,25 @@ test("the exact native receipt proves a single successful test on the selected d
   assert.throws(() => parseNativeReceipt(log({ ...native, completionSha256: [256, ...digest.slice(1)] }), devices), /Invalid completionSha256/);
   assert.throws(() => parseNativeReceipt(log(native).replace("1 passed", "0 passed"), devices), /one passing native test/);
   assert.throws(() => parseNativeReceipt(log(native).replace(testName, "wrong_test"), devices), /did not report success/);
+
+  const requirePublishedLog = { requirePublishedLog: true };
+  assert.throws(() => parseNativeReceipt(log(native), devices, requirePublishedLog), /after publishing the room log/);
+  const interruption = {
+    stage: "room-log-published", assetWriteDenied: true, completeAssets: 0, completionRecord: false,
+    publishedLogBytes: 703, publishedLogSha256: digest,
+  };
+  const afterPublication = { ...native, formatVersion: 2, interruption };
+  assert.equal(parseNativeReceipt(log(afterPublication), devices, requirePublishedLog), `${JSON.stringify(afterPublication)}\n`);
+  for (const change of [
+    { stage: "reservation" }, { assetWriteDenied: false }, { completeAssets: 1 }, { completionRecord: true },
+  ]) {
+    const row = { ...afterPublication, interruption: { ...interruption, ...change } };
+    assert.throws(() => parseNativeReceipt(log(row), devices, requirePublishedLog), /published room log with denied raster/);
+  }
+  for (const publishedLogBytes of [0, native.archiveBytes]) {
+    const row = { ...afterPublication, interruption: { ...interruption, publishedLogBytes } };
+    assert.throws(() => parseNativeReceipt(log(row), devices, requirePublishedLog), /published room log size/);
+  }
+  const malformed = { ...afterPublication, interruption: { ...interruption, publishedLogSha256: [256] } };
+  assert.throws(() => parseNativeReceipt(log(malformed), devices, requirePublishedLog), /Invalid publishedLogSha256/);
 });

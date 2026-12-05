@@ -9,6 +9,7 @@ export const testTarget = "server_room_backups";
 export const testName = "joined_restore_on_selected_filesystems";
 export const fixtureSources = [
   `experiments/relay/tests/${testTarget}.rs`,
+  "experiments/relay/tests/support/server_recovery_publication.rs",
   "experiments/relay/tests/support/server_recovery_rehearsal.rs",
 ];
 export const buildArgs = [
@@ -51,7 +52,12 @@ export function selectTestExecutable(log, root, target) {
   return artifact.executable;
 }
 
-export function parseNativeReceipt(log, devices) {
+function checkDigest(digest, name) {
+  assert.ok(Array.isArray(digest) && digest.length === 32 &&
+    digest.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255), `Invalid ${name}`);
+}
+
+export function parseNativeReceipt(log, devices, { requirePublishedLog = false } = {}) {
   assert.ok(Object.values(devices).every(Number.isSafeInteger) && devices.data !== devices.backup,
     "The data and backup scratch roots must use different devices");
   assert.ok(log.includes(`\ntest ${testName} ... ok\n`), "The selected native fixture did not report success");
@@ -60,16 +66,28 @@ export function parseNativeReceipt(log, devices) {
   assert.equal(rows.length, 1, "Expected one structured native receipt");
   const [encoded] = rows;
   const receipt = JSON.parse(encoded);
-  assert.deepEqual(Object.keys(receipt).sort(), [
-    "archiveBytes", "archiveSha256", "completionSha256", "devices", "format", "formatVersion", "selectedCutSha256",
-  ]);
   assert.equal(receipt.format, "breditor/joined-restore-filesystem-rehearsal");
-  assert.equal(receipt.formatVersion, 1);
+  assert.ok([1, 2].includes(receipt.formatVersion), "Unknown native receipt version");
+  const afterPublication = receipt.formatVersion === 2;
+  assert.ok(!requirePublishedLog || afterPublication, "The hosted fixture must verify resumption after publishing the room log");
+  const fields = [
+    "archiveBytes", "archiveSha256", "completionSha256", "devices", "format", "formatVersion", "selectedCutSha256",
+  ];
+  if (afterPublication) fields.push("interruption");
+  assert.deepEqual(Object.keys(receipt).sort(), fields.sort());
   assert.ok(Number.isSafeInteger(receipt.archiveBytes) && receipt.archiveBytes > 0, "Invalid archive size");
   for (const field of ["archiveSha256", "selectedCutSha256", "completionSha256"]) {
-    const digest = receipt[field];
-    assert.ok(Array.isArray(digest) && digest.length === 32 &&
-      digest.every(byte => Number.isInteger(byte) && byte >= 0 && byte <= 255), `Invalid ${field}`);
+    checkDigest(receipt[field], field);
+  }
+  if (afterPublication) {
+    const { stage, assetWriteDenied, completeAssets, completionRecord, publishedLogBytes, publishedLogSha256, ...extra } =
+      receipt.interruption;
+    assert.deepEqual(extra, {}, "Unexpected interruption receipt fields");
+    assert.deepEqual([stage, assetWriteDenied, completeAssets, completionRecord], ["room-log-published", true, 0, false],
+      "Expected a published room log with denied raster copying and no completion record");
+    assert.ok(Number.isSafeInteger(publishedLogBytes) && publishedLogBytes > 0 && publishedLogBytes < receipt.archiveBytes,
+      "Invalid published room log size");
+    checkDigest(publishedLogSha256, "publishedLogSha256");
   }
   assert.deepEqual(receipt.devices, devices, "Native receipt devices differ from the allocated scratch roots");
   return `${encoded}\n`;

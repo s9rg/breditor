@@ -211,17 +211,22 @@ cargo test --manifest-path experiments/relay/Cargo.toml --locked --offline --rel
 The fixture creates and removes only its own private children under the two
 parents. It stores the synced archive on the backup filesystem and the trusted
 cut pin in a separate file on the data filesystem. It stops the fixture's
-source owners, reopens the two files, reserves an inactive destination on the
-data filesystem and drops the attempt before copying. It resumes the same
-selection and checks the exact accepted native cut, the original durable receipt
-on retry and three raster formats. It then replays an offline edit and verifies
-selective Undo/Redo preserves a peer's edit.
+source owners, reopens the two files and reserves an inactive destination on the
+data filesystem. The unprivileged fixture temporarily removes write permission
+from its own reserved raster directory. The ordinary restore publishes and
+syncs the room log, then receives a permission denial during raster staging.
+The fixture restores the directory permissions and verifies that the destination
+still has no completion record. It resumes the same selection and checks that
+the same log inode and bytes survive through completion. The fixture also checks
+the original durable receipt on retry and three raster formats, replays an
+offline edit and verifies selective Undo/Redo preserves a peer's edit.
 
-Save the fixture's JSON receipt with the candidate SHA, test executable hash,
+Save the fixture's version-two JSON receipt with the candidate SHA, executable hash,
 scratch mount configuration and service-account/quota settings. The receipt
-binds the archive, independent cut pin and native completion record by SHA-256
-and records the devices used. Two scratch directories on the same filesystem
-can validate the workflow. Use the target mount layout for release evidence.
+binds the archive, independent cut pin, previously published room log and native
+completion record by SHA-256 and records the devices used. Two scratch directories
+on the same filesystem can validate the workflow. Use the target mount layout
+for release evidence.
 
 The manual [Storage filesystem rehearsal workflow](../.github/workflows/storage-filesystem-rehearsal.yml)
 runs the same ignored fixture on GitHub-hosted Ubuntu 24.04 x64. Once the workflow
@@ -232,16 +237,17 @@ source, locked build, test executable digest, exact native receipt and bounded
 native test output. This standalone check earns zero aggregate candidate stages
 and covers only the runner's mounted scratch filesystems.
 
-Hosted run `47500991376` attempt 1 passed on `b5e54bf9`. It restored a 14,962-byte
-joined archive from `/dev/shm` (device `30`) to runner temp storage (device
-`64512`). The checked-in receipt records the verified ZIP and member hashes,
-including the exact native receipt and fixture log.
+Hosted run `47500991376` attempt 1 passed on `b5e54bf9` with the earlier version-one
+receipt. It restored a 14,962-byte joined archive from `/dev/shm` (device `30`) to
+runner temp storage (device `64512`) after dropping the reservation before
+component copying. The checked-in receipt records the verified ZIP and member
+hashes, including the exact native receipt and fixture log.
 [Hosted two-device restore evidence](qualification/2026-12-05-hosted-storage-filesystems.json)
 
-The fixture covers reservation resumption and native data recovery with seeded
-accounts. For the coordinated release rehearsal, exercise interruption during
-component copy and verify the target service fence, routing and current provider
-authority separately.
+The current fixture covers resumption after durable room-log publication with
+seeded accounts. For the coordinated release rehearsal, exercise interruption
+during component copy and verify the target service fence, routing and current
+provider authority separately.
 
 The release storage gate still needs a coordinated rehearsal on the final RC
 with the target deployment's data and backup filesystems, ownership, quotas,
