@@ -1,0 +1,307 @@
+{
+  "format": "breditor/qualified-installed-chrome-memory-observation",
+  "formatVersion": 1,
+  "scope": "Thirty minutes on one installed desktop Chrome editor with a fixed-width text leaf close to the supported maximum. Memory counters are from browser instrumentation after requested garbage collection. Foreground durations include the Playwright round trip. The observation sets no product memory budget.",
+  "rawReportSha256": "13b65cbfc1f9c791081a61766e091ca09e0899060f79d02515e43a79e2886f3e",
+  "rawBrowserMeasurements": {
+    "path": "2026-12-05-integrated-chrome-near-limit-paragraph-soak.raw.json.gz",
+    "sha256": "cf3e9107b88639d56b1acb55200dfc89667f086c8201bf920a4d9ffb09a8745f",
+    "compressedSha256": "0c4a801d611a51124ffab5bd4febf5636764635c29fb631cbd28557cd8481d84",
+    "bytes": 42506
+  },
+  "sdk": {
+    "source": {
+      "commit": "f715175d97f20d5fa1048f8303c7199215038d81",
+      "dirty": false,
+      "sha256": "424f26d25887d09ee5fbd75545631faf36ad4366a2333cc8751eb041880bf262",
+      "files": 10272,
+      "bytes": 90965961
+    },
+    "editorRunId": "47455043427",
+    "artifact": {
+      "id": 15906807072,
+      "name": "candidate-f715175d97f20d5fa1048f8303c7199215038d81-editor-browser-matrix-1",
+      "digest": "sha256:6302563ff0192e6ff985f68ee86bbe9fd6c34348e335d0e03195904a70ee0f9b"
+    },
+    "manifestSha256": "5f2aa47ddaf22daa1577072c7faacb02c2991a24855a27faf9ba099a1234764b",
+    "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+    "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+  },
+  "observation": {
+    "samples": 31,
+    "maximumObservationGapSeconds": 60.278,
+    "firstSaturatedObservationSeconds": 60.047,
+    "firstSaturatedObservationCycles": 340,
+    "wasmBytesAfterSaturation": [
+      120258560
+    ],
+    "wasmBytesAfterWarmup": [
+      120258560
+    ],
+    "finalElapsedSeconds": 1800.144,
+    "finalHistoryStepCount": 100,
+    "editorErrors": 0,
+    "wasmMemoryScope": "Linear memory capacity, measured independently of the renderer process RSS."
+  },
+  "measurement": {
+    "format": "breditor/installed-long-session-memory",
+    "formatVersion": 1,
+    "browser": "158.0.8127.108",
+    "platform": "darwin",
+    "arch": "arm64",
+    "host": {
+      "cpu": "Apple M1 Pro",
+      "logicalCpus": 10,
+      "memoryBytes": 34359738368,
+      "osRelease": "25.6.0",
+      "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+    },
+    "workload": {
+      "minutes": 30,
+      "sampleEverySeconds": 60,
+      "history": "typing-v1, SDK default capacity",
+      "initialDocumentBytes": 1040877,
+      "sentenceBytes": 43,
+      "pasteBytes": 928,
+      "cycle": "replace a fixed-width prefix with one browser text input, paste block, Undo paste, then Undo replacement every fourth cycle",
+      "profile": "large-paragraph",
+      "largeParagraph": {
+        "initialTextBytes": 1040384,
+        "textLeafLimitBytes": 1048576,
+        "selectedPrefixBytes": 43
+      }
+    },
+    "wasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec",
+    "served": [
+      {
+        "path": "/",
+        "sha256": "e21b913c3bacbc82c30d2500de4fbd3790a8519f45555fb7da72fe9cf5bb7fe0"
+      },
+      {
+        "path": "/assets/local-PLYHL1Fa.js",
+        "sha256": "431d987fcd942543f185d17f9783f5ad23a886700a4e1a4b20112d8570d92240"
+      },
+      {
+        "path": "/assets/rolldown-runtime-8BhlS34s.js",
+        "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+      },
+      {
+        "path": "/assets/local_session_store-D2gD_nrq.js",
+        "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+      },
+      {
+        "path": "/assets/preload-helper-c79ulphk.js",
+        "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+      },
+      {
+        "path": "/assets/local-C6F6On26.js",
+        "sha256": "3ee3c3684578bcd36c8de812f9ca5d06f7299d0a55f8cc9b09c377fdfcfbe952"
+      },
+      {
+        "path": "/assets/crash_watch-n5rQpsf0.js",
+        "sha256": "6d78a1302e690617b1d40a85eff54dcdb2d93881c935ca26d92b1b0779877ba5"
+      },
+      {
+        "path": "/assets/local_document-3jZx9qqS.js",
+        "sha256": "d598cca9439002a1aa8d7bf31352b6c954c37702245af9262828bd70066194d4"
+      },
+      {
+        "path": "/assets/consumer-Cja808T7.js",
+        "sha256": "68f4d13d164892d1b742cf714eefb78121464fe89b626423e4f304a54933a93c"
+      },
+      {
+        "path": "/assets/seed-cmF_MeMd.js",
+        "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+      },
+      {
+        "path": "/assets/store-BHxrKtsH.js",
+        "sha256": "58dc4c7bfa9d734e18865ca4b268ce363d58521436590853497fb1b9e179ddc7"
+      },
+      {
+        "path": "/assets/local_autosave-Bevj9Nx0.js",
+        "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+      },
+      {
+        "path": "/assets/shared_session-DFmcOQXC.js",
+        "sha256": "488b91c6489baf51afb2539871612e0c64b26f6ae9d1a8f033f1940ece1d970c"
+      },
+      {
+        "path": "/assets/collaboration-Dx3dEhXM.js",
+        "sha256": "7234edf2127bf3818c0c7e61ed589a48c73e593d39b0da0ecded69cf92f1e1f8"
+      },
+      {
+        "path": "/assets/breditor_wasm-DbcDC3p5.js",
+        "sha256": "58dcf8e2e3afb8fd3be6be47e6b057356a1fa597dc550eba7a2316e5df025d1c"
+      },
+      {
+        "path": "/assets/breditor_wasm-ZBzjcPbo.js",
+        "sha256": "77af5f5fd5d19898b5a0f318d28b673f9f21a6d3fab6d708dd86d1db15a3bfa4"
+      },
+      {
+        "path": "/assets/breditor_wasm_bg-BHYv-4fI.wasm",
+        "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+      }
+    ],
+    "counts": {
+      "typedCharacters": 391859,
+      "pastes": 9113,
+      "undos": 11391,
+      "cycles": 9113
+    },
+    "afterClose": {
+      "usedHeapBytes": 4584288,
+      "backingStorageBytes": 2525900,
+      "domNodes": 526,
+      "documents": 1,
+      "wasmMemoryBytes": 120258560,
+      "errors": 0
+    },
+    "foregroundOperations": {
+      "typing": {
+        "count": 9113,
+        "totalMs": 479326.38455399475,
+        "maxMs": 107.55108300014399
+      },
+      "paste": {
+        "count": 9113,
+        "totalMs": 519018.12927300297,
+        "maxMs": 146.08612500014715
+      },
+      "pasteUndo": {
+        "count": 9113,
+        "totalMs": 594478.8406820009,
+        "maxMs": 187.92912500002421
+      },
+      "typingUndo": {
+        "count": 2278,
+        "totalMs": 137666.22287099937,
+        "maxMs": 121.53924999991432
+      }
+    },
+    "cadence": {
+      "durationSeconds": 1800,
+      "intervalSeconds": 60,
+      "toleranceSeconds": 30,
+      "maxGapSeconds": 90,
+      "issues": []
+    },
+    "recordedAt": "2026-12-05",
+    "source": {
+      "commit": "5a7e32d780f09549a2ec04e4195d744f07d9927e",
+      "dirty": false,
+      "sha256": "e5d14fa70fc0132b2bb3c4195c87d560837abdcf4ee1c7d4b6e1cf571a855a66",
+      "files": 10298,
+      "bytes": 91299811
+    },
+    "installed": {
+      "receiptSha256": "d6a7f27f9f80bb0a4bb623d9e785f81af0a23ae067022974042e6e0f2d7424a6",
+      "archives": [
+        {
+          "name": "@breditor/browser",
+          "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+          "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+        },
+        {
+          "name": "@breditor/experimental-rich-content",
+          "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+          "sha256": "9506bc64a1eb2b56169723bddc2bb9a218e9b48964e103f3bd07d369c4d0ec1f"
+        },
+        {
+          "name": "@breditor/collaboration",
+          "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+          "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+        },
+        {
+          "name": "@breditor/editor",
+          "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+          "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+        }
+      ],
+      "bundleSha256": "380c3f8dcfe82764f7584d241baf69bce60ce42932b25ab34e7fb4f9b96e6131"
+    },
+    "summary": {
+      "warmupSeconds": 300,
+      "steadySamples": 26,
+      "usedHeapBytesPerMinute": 6790,
+      "backingStorageBytesPerMinute": 0,
+      "wasmMemoryBytesPerMinute": 0,
+      "domNodesPerMinute": 0,
+      "documentBytesPerMinute": 0,
+      "peak": {
+        "usedHeapBytes": 10305576,
+        "backingStorageBytes": 3567949,
+        "wasmMemoryBytes": 120258560,
+        "domNodes": 978
+      },
+      "start": {
+        "usedHeapBytes": 9376992,
+        "backingStorageBytes": 3562107,
+        "wasmMemoryBytes": 9109504,
+        "domNodes": 977,
+        "documentBytes": 1040877
+      },
+      "end": {
+        "usedHeapBytes": 10196196,
+        "backingStorageBytes": 3567298,
+        "wasmMemoryBytes": 120258560,
+        "domNodes": 978,
+        "documentBytes": 1040877
+      },
+      "afterClose": {
+        "usedHeapBytes": 4584288,
+        "backingStorageBytes": 2525900,
+        "domNodes": 526,
+        "documents": 1,
+        "wasmMemoryBytes": 120258560,
+        "errors": 0
+      }
+    },
+    "scope": "Additional installed Chrome workload with one bounded text leaf, scripted prefix replacement, paste and Undo. Foreground timings are browser automation round trips. This observation sets no memory, throughput or product budget.",
+    "verifiedBehavior": {
+      "probedCycles": [
+        1,
+        4,
+        341,
+        676,
+        1006,
+        1341,
+        1681,
+        2020,
+        2356,
+        2691,
+        3024,
+        3355,
+        3686,
+        3993,
+        4257,
+        4524,
+        4829,
+        5145,
+        5465,
+        5746,
+        6035,
+        6333,
+        6622,
+        6883,
+        7138,
+        7427,
+        7701,
+        7995,
+        8282,
+        8556,
+        8838
+      ],
+      "documentSamples": 31,
+      "history": {
+        "capacity": 100,
+        "peakRetainedSteps": 100,
+        "capacityReached": true
+      },
+      "largeParagraph": {
+        "initialTextBytes": 1040384,
+        "peakTextLeafBytes": 1041312,
+        "headroomAtPeakBytes": 7264
+      }
+    }
+  }
+}
