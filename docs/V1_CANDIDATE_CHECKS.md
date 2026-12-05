@@ -205,12 +205,22 @@ separate procedures.
 
 Select `installed-feature-browser` to build fresh SDK consumers and run the
 search, placeholder, fullscreen, session backup and raster backup browser
-checks, along with the three-engine rich-demo latency sample. The consumer
-checks generate their build and archive receipts in the same checkout.
+checks, along with the three-engine rich-demo latency sample. The profile also
+builds the vanilla, Custom Element, Vue and React SDK examples from installed
+archives and runs each example in Chromium, Firefox and WebKit. Each example
+seeds its isolated install from the candidate lockfile and verifies the
+resolved registry artifacts before building. The consumer checks generate
+their build and archive receipts in the same checkout.
 The run retains each primary installed consumer report and its corresponding
 browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
+
+The [retained installed-framework report](qualification/2026-12-04-hosted-installed-framework-examples.json)
+records two successful hosted runs of the original React SDK example and its
+consumer lock follow-up. Both runs are bound to their source commits and
+SDK archives. Use the profile on the final release candidate to qualify the
+current examples and their browser checks.
 
 ## Installed input performance
 
