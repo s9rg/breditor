@@ -131,9 +131,10 @@ one is open switches menus, pointer-down outside closes.
   clipped or transformed containers. While it is open, the browser makes the
   rest of the page inert. The heading labels the dialog and receives initial
   focus. The intro describes the dialog. Tab and Shift+Tab cycle between the
-  scrollable list and Close. Escape, Close or a backdrop click closes the
-  dialog and returns focus to the opener. If the opener has been disabled,
-  hidden or removed, the editor surface regains focus with its Rust selection.
+  scrollable list and Close, including when the dialog sits in a shadow root.
+  Escape, Close or a backdrop click dismisses the dialog and returns focus to
+  the opener. If the opener has been disabled, hidden or removed, the editor
+  surface regains focus with its Rust selection.
   Focus assigned by the browser or host during dismissal is preserved.
   `host.focus()` also restores the Rust selection when the dialog was opened
   from the editor.

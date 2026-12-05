@@ -179,7 +179,7 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
     help.dispose();dom.dispose();opener.remove();next.remove();
    }
   });
-  it(`${mode}: shortcut help restores actual focus inside nested closed shadow roots`,()=>{
+  it(`${mode}: shortcut help cycles and restores actual focus inside nested closed shadow roots`,()=>{
    const {dom,host}=fixture(mode),shadowHost=document.createElement("div");
    shadowHost.tabIndex=0;
    const outer=shadowHost.attachShadow({mode:"closed"}),innerHost=document.createElement("div");
@@ -192,12 +192,25 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
     expect(document.activeElement).toBe(shadowHost);
     expect(outer.activeElement).toBe(innerHost);
     expect(root.activeElement).toBe(dialog.querySelector("h2"));
+    const shortcuts=dialog.querySelector(".breditor-shortcut-help-body");
+    const close=dialog.querySelector("[data-close]");
+    for(const expected of [shortcuts,close,shortcuts]){
+     expect(key(root.activeElement!,{key:"Tab"}).defaultPrevented).toBe(true);
+     expect(root.activeElement).toBe(expected);
+    }
+    for(const expected of [close,shortcuts,close]){
+     expect(key(root.activeElement!,{key:"Tab",shiftKey:true}).defaultPrevented).toBe(true);
+     expect(root.activeElement).toBe(expected);
+    }
     opener.disabled=true;key(dialog,{key:"Escape"});
     expect(help.state().open).toBe(false);
     expect(root.activeElement).toBe(dom.surface);
     expect(focus).toHaveBeenCalledTimes(1);
 
-    opener.disabled=false;opener.focus();help.open();help.close();
+    opener.disabled=false;opener.focus();help.open();
+    expect(key(root.activeElement!,{key:"Tab",shiftKey:true}).defaultPrevented).toBe(true);
+    expect(root.activeElement).toBe(close);
+    help.close();
     expect(root.activeElement).toBe(opener);
     expect(focus).toHaveBeenCalledTimes(1);
 

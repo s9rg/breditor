@@ -245,6 +245,86 @@ test("installed shortcut help returns editing focus when its host opener becomes
  expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
 });
 
+test("installed shortcut help cycles both Tab directions inside a shadow root",async({page})=>{
+ const surface=await openEditor(page,{
+  path:"/shared-structural.html?shell=ar",host:"#a",
+  label:"محرر النص المنسق المشترك",toolbar:"أدوات النص المنسق المشترك",
+ });
+ await page.evaluate(()=>{
+  const {a,range}=window.sharedV2;
+  a.select(range("intro",0,2));
+  const editor=document.querySelector("#a");
+  const host=document.createElement("div");
+  host.id="shadow-shell-host";
+  const background=document.createElement("button");
+  background.id="shadow-outside-control";
+  background.type="button";
+  background.textContent="Background host control";
+  editor.before(host,background);
+  host.attachShadow({mode:"open"}).append(editor);
+
+  const opener=document.createElement("button");
+  opener.type="button";
+  opener.textContent="Shadow host help opener";
+  a.contextUi().surface.closest("[data-breditor-shared]").prepend(opener);
+ });
+ const checkpoint=()=>page.evaluate(()=>window.sharedV2.a.checkpointJson());
+ const before=await checkpoint();
+ const name="اختصارات لوحة المفاتيح";
+ const host=page.locator("#shadow-shell-host");
+ const opener=host.getByRole("button",{name:"Shadow host help opener",exact:true});
+ const help=host.getByRole("dialog",{name,exact:true});
+ const heading=help.getByRole("heading",{name,level:2,exact:true});
+ const shortcuts=help.getByRole("group",{name,exact:true});
+ const close=help.getByRole("button",{name:"إغلاق",exact:true});
+ const openHelp=async()=>{
+  await opener.focus();
+  await expect(opener).toBeFocused();
+  await page.keyboard.press("Alt+Digit0");
+  await expect(heading).toBeFocused();
+ };
+ await openHelp();
+ await expect(help).toHaveAttribute("aria-modal","true");
+ expect(await help.evaluate(dialog=>dialog.matches(":modal"))).toBe(true);
+ expect(await heading.evaluate(element=>{
+  const root=element.getRootNode();
+  return root instanceof ShadowRoot&&root.activeElement===element&&document.activeElement===root.host;
+ })).toBe(true);
+ await page.locator("#shadow-outside-control").evaluate(button=>button.focus());
+ await expect(heading).toBeFocused();
+
+ await test.step("Tab visits the shortcut list and Close, then wraps",async()=>{
+  for(const stop of [shortcuts,close,shortcuts]){
+   await page.keyboard.press("Tab");
+   await expect(stop).toBeFocused();
+  }
+ });
+ await test.step("Shift+Tab visits the same stops in reverse",async()=>{
+  for(const stop of [close,shortcuts,close]){
+   await page.keyboard.press("Shift+Tab");
+   await expect(stop).toBeFocused();
+  }
+ });
+ await page.keyboard.press("Enter");
+ await expect(help).toBeHidden();
+ await expect(opener).toBeFocused();
+ expect(await checkpoint()).toBe(before);
+
+ await openHelp();
+ await page.keyboard.press("Shift+Tab");
+ await expect(close).toBeFocused();
+ await page.keyboard.press("Escape");
+ await expect(help).toBeHidden();
+ await expect(opener).toBeFocused();
+ expect(await checkpoint()).toBe(before);
+
+ await openHelp();
+ await page.evaluate(()=>window.sharedV2.a.close());
+ await expect(host.locator("[data-breditor-shortcut-help]")).toHaveCount(0);
+ await expect(surface).toHaveCount(0);
+ expect(await page.evaluate(()=>window.sharedV2.errors)).toEqual([]);
+});
+
 test.describe("phone-width touch targets",()=>{
  test.use({hasTouch:true,viewport:{width:390,height:844}});
  for(const editor of editors){
