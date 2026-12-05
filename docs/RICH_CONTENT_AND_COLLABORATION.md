@@ -112,6 +112,13 @@ disconnect/reconnect/reload through the real DOM controller. Combined network-
 demo integration and network presence transport
 remain required work.
 
+The installed shared SDK browser suite verifies that a competing tab cannot
+open the active writer using the same database or a different one. After the
+first tab closes, the second opens the exact saved checkpoint, selection and
+both history stacks. Keyboard Undo preserves the peer edit, Redo reapplies
+both local edits, and a second reload keeps the newly saved checkpoint.
+[Cross-tab shared SDK test](../experiments/editor-browser/shared-lifecycle.spec.mjs)
+
 Shared caption creation/replacement/removal now uses a writer-owned choice of
 retained paragraph identity or explicit absence. Two concurrent valid caption
 insertions no longer produce an invalid image; the other source stays retained
