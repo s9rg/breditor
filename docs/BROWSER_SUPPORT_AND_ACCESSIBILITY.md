@@ -1,5 +1,13 @@
 # Browser support and accessibility gate
 
+Headed Google Chrome 158 passed four isolated autosave trials on the exact
+`9439d340` SDK package bytes. Three trials verified writer exclusion, checkpoint
+reopen, keyboard Undo and Redo, and a second reload. One closed the writer
+while the fixture held a save before IndexedDB put. The next tab reopened
+the last committed checkpoint with both history stacks intact and verified
+keyboard Undo, Redo and a fresh reload.
+[Native Chrome autosave evidence for 9439d340](qualification/2026-12-05-installed-native-chrome-autosave-9439.json)
+
 On December 5, headed Google Chrome 158 passed three trusted typing and
 keyboard Undo/Redo trials in an isolated profile. Each trial excluded a
 competing tab and preserved the exact IndexedDB checkpoint through writer
