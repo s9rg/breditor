@@ -253,6 +253,13 @@ raster staging after publishing an 11,086-byte room log. The destination had zer
 completed rasters and no completion record. Resumption reused the same log
 through completion. [Hosted published-log restore evidence](qualification/2026-12-05-hosted-published-log-restore.json)
 
+Hosted run `47543557016` attempt 1 passed on `2804b75d` with the version-three
+receipt across runner devices `27` and `2049`. Ordinary restore published the
+11,073-byte room log and first 809-byte raster record before an append to the
+second raster was denied. After permission was restored, public resume completed
+the fixture-seeded 127-byte prefix to 255 bytes on its original inode.
+[Hosted raster prefix restore evidence](qualification/2026-12-05-hosted-raster-prefix-restore.json)
+
 For the coordinated release rehearsal, exercise interruption during component
 copy and verify the target service fence, routing and current provider authority.
 
