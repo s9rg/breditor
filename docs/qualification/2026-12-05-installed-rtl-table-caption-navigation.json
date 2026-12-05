@@ -1,0 +1,221 @@
+{
+  "format": "breditor/installed-table-caption-navigation",
+  "formatVersion": 1,
+  "status": "passed",
+  "scope": [
+    "Installed rich language V4 with ordinary focused browser selection, a two-row table, and a caption laid out below the rows.",
+    "Shared left-to-right and right-to-left routing, with a local right-to-left control. Horizontal crossings cancel the native event. Interior caption movement and vertical probes let the browser move. The one-key vertical probes start at source text boundaries.",
+    "The case checks the DOM caret and native editor selection, preserves both history stacks, and verifies the shared peer and published frame.",
+    "The fixture was bundled separately from authenticated SDK package bytes. This is bounded local browser evidence."
+  ],
+  "browserHost": {
+    "os": "macOS",
+    "version": "26.6.2",
+    "architecture": "arm64"
+  },
+  "fixture": {
+    "baseCommit": "d6b0f2a39abed1fc634509631f847f6976ef6abe",
+    "testPath": "experiments/editor-browser/flow-navigation.spec.mjs",
+    "testBlob": "36e28e21fe785d08065f88194fe903f52a66c13c",
+    "fixturePath": "scripts/fixtures/editor-consumer/code-exit.mjs",
+    "fixtureBlob": "06bb201ef4ecd3c52417dc39928ada290205ea22"
+  },
+  "packagedInputs": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "hostedRunId": "47551160828",
+    "hostedRunAttempt": 1,
+    "artifactId": "15948256184",
+    "artifactSha256": "1c50d9feb07549e3600156bca04f8582d25e23b00330d5a283aacd04fdd9a7f5",
+    "resultManifestSha256": "16d9adb924da80ad131af0fc4d160a66b82df31a797bd2dbe6406eb073e3c872",
+    "installedReceiptSha256": "38590989d1331df365fee61a20f7b3c4ef5ea8f56afc451a37c16fb2dcdd9fd9",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "version": "0.3.0-alpha.22",
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd"
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "version": "0.3.0-alpha.22",
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4"
+      },
+      {
+        "name": "@breditor/collaboration",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "version": "0.3.0-alpha.22",
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7"
+      },
+      {
+        "name": "@breditor/editor",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "version": "0.3.0-alpha.22",
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a"
+      }
+    ]
+  },
+  "observations": [
+    {
+      "mode": "local",
+      "direction": "rtl",
+      "cases": [
+        {
+          "project": "chromium",
+          "caseId": "127b388a7ec4b6641102-af94599d42d9a2b0c000",
+          "browserVersion": "151.0.7922.34"
+        },
+        {
+          "project": "firefox",
+          "caseId": "127b388a7ec4b6641102-b83c6709ea44d3206770",
+          "browserVersion": "153.0"
+        },
+        {
+          "project": "webkit",
+          "caseId": "127b388a7ec4b6641102-60f8e20f54c5adac3487",
+          "browserVersion": "26.5"
+        }
+      ],
+      "keys": [
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowDown",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowUp"
+      ],
+      "fixtureWasmPath": "/assets/breditor_wasm_bg-BHYv-4fI.wasm",
+      "fixtureWasmSha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    {
+      "mode": "shared",
+      "direction": "rtl",
+      "cases": [
+        {
+          "project": "chromium",
+          "caseId": "127b388a7ec4b6641102-983ad42a0f32a5b3ba81",
+          "browserVersion": "151.0.7922.34"
+        },
+        {
+          "project": "firefox",
+          "caseId": "127b388a7ec4b6641102-dbbf29d75675253da30a",
+          "browserVersion": "153.0"
+        },
+        {
+          "project": "webkit",
+          "caseId": "127b388a7ec4b6641102-085b10bcd4c9a5c2de1a",
+          "browserVersion": "26.5"
+        }
+      ],
+      "keys": [
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowDown",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowUp"
+      ],
+      "fixtureWasmPath": "/assets/breditor_shared_bg-D3WZc7sl.wasm",
+      "fixtureWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+    },
+    {
+      "mode": "shared",
+      "direction": "ltr",
+      "cases": [
+        {
+          "project": "chromium",
+          "caseId": "127b388a7ec4b6641102-5ed133ace1c7c5638082",
+          "browserVersion": "151.0.7922.34"
+        },
+        {
+          "project": "firefox",
+          "caseId": "127b388a7ec4b6641102-fd2c810e9b2e89f8d52b",
+          "browserVersion": "153.0"
+        },
+        {
+          "project": "webkit",
+          "caseId": "127b388a7ec4b6641102-5f1beb9c1161ca0aa43f",
+          "browserVersion": "26.5"
+        }
+      ],
+      "keys": [
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowLeft",
+        "ArrowDown",
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowUp"
+      ],
+      "fixtureWasmPath": "/assets/breditor_shared_bg-D3WZc7sl.wasm",
+      "fixtureWasmSha256": "aee9a068fe332d65344af97f40461902619261cd5d205e9841fdb043f6920ead"
+    }
+  ],
+  "existingFlowControls": [
+    {
+      "project": "chromium",
+      "caseId": "127b388a7ec4b6641102-6cd1b93d887617792265",
+      "mode": "local"
+    },
+    {
+      "project": "chromium",
+      "caseId": "127b388a7ec4b6641102-396d2f85e4d0e6d3c614",
+      "mode": "shared"
+    },
+    {
+      "project": "firefox",
+      "caseId": "127b388a7ec4b6641102-4064f2a4d62c894e4d62",
+      "mode": "local"
+    },
+    {
+      "project": "firefox",
+      "caseId": "127b388a7ec4b6641102-b46d77e677bd0a371f7a",
+      "mode": "shared"
+    },
+    {
+      "project": "webkit",
+      "caseId": "127b388a7ec4b6641102-393acfb9de59dbc48dcc",
+      "mode": "local"
+    },
+    {
+      "project": "webkit",
+      "caseId": "127b388a7ec4b6641102-72c7189b7627f4ee1222",
+      "mode": "shared"
+    }
+  ],
+  "rawEvidence": {
+    "verifiedReportFilename": "caption-navigation-final.json",
+    "verifiedReportSha256": "d8a950a7fcd29152dfaf3e69400369664d0edf596751bdc1d6bd55ef0e9b5e07",
+    "verifiedLogFilename": "caption-navigation-final.log",
+    "verifiedLogSha256": "4c7b8222d65835c17a2fafb36ad71bff9af21b2ceec214e098baf98d76ed4dc0",
+    "fixtureBuildReceiptFilename": "caption-navigation-fixture.json",
+    "fixtureBuildReceiptSha256": "ba18c36560e6b423eb6b9cc3b6cb545ad0dacc7de3830ffdde9d1da401fdb614",
+    "priorVerifiedReportFilename": "caption-navigation-verified.json",
+    "priorVerifiedReportSha256": "65aaa485adddcf91f11d7adb844e6ab20f7fbd1a0c180d1893a04c4c07e2ac4c",
+    "priorVerifiedScope": "The earlier passing run started the Down probes inside the source text.",
+    "exploratoryReportFilename": "caption-navigation-first.json",
+    "exploratoryReportSha256": "652d49e2c8d2576f00c25f941ed2cae8cecf3dd84e378f4cec8101976495170b",
+    "exploratoryFirefoxEvidenceFailures": [
+      "127b388a7ec4b6641102-dbbf29d75675253da30a",
+      "127b388a7ec4b6641102-fd2c810e9b2e89f8d52b"
+    ],
+    "exploratoryFailureScope": "The navigation assertions passed before Firefox evicted two large Wasm response bodies. The verified run observes the browser runtime URL and fingerprints the static fixture resource independently."
+  }
+}
