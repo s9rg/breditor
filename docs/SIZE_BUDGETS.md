@@ -644,7 +644,12 @@ BREDITOR_RASTER_FILE_TIMING=1 \
 
 Each trial uses a fresh browser context. The timing attachment records the
 installed resources, Wasm digest, browser version, host and exact raster
-dimensions. It measures local admission and reopen for this fixture.
+dimensions. On Apple M1 Pro with the exact `9439d340` SDK, the three trials per
+browser measured change-to-commit times of 90.4–92.4 ms in Chromium,
+108–167 ms in Firefox and 88–142 ms in WebKit. The same respective
+navigation-to-image-load ranges were 160–164.2, 321–362 and 137–165 ms. Each
+trial verified byte-exact reopen and the one-byte refusal.
+[Exact raster file timing and provenance](qualification/2026-12-05-installed-exact-raster-file-timing.json)
 
 ## Installed relay presence at 64 live peers
 
@@ -799,6 +804,13 @@ Firefox and WebKit. Firefox paste peaked at 400 ms in that replay and at
 restored the canonical document bytes with Undo. These local runs carry zero
 hosted qualification stage credit.
 [Exact installed replay and Firefox comparison](qualification/2026-12-05-exact-installed-rich-view-cache-replay.json)
+
+The exact `9439d340` installed SDK also passed the 8 MiB workload in all three
+engines. The first Firefox run reached 408 ms for typing and 391 ms for typing
+Undo. In the matched four-run Firefox comparison of `b52cc4bc` and `9439d340`,
+the two `9439d340` runs peaked at 274 and 250 ms for typing and 291 and 248 ms
+for typing Undo. Each run restored the canonical document and retained Redo.
+[Main SDK replay and matched Firefox observations](qualification/2026-12-05-installed-main-document-envelope-input.json)
 
 ## Long-session local editor memory
 
