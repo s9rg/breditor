@@ -152,3 +152,14 @@ group or "Show more items" button.
   overflow with a nested group, convergence and writer-local Undo) in Chromium,
   Firefox and WebKit. Screen-reader announcement
   of the aggregated group state is not qualified.
+
+The installed shared toolbar fixture covers a two-row RTL layout in an external
+host container. It exercises host Tab order, directional movement across rows,
+native Link field editing, focus return after Escape and a shared command, and
+one Undo on the writer with matching peer state. Run the focused case against
+the installed editor consumer.
+
+```sh
+node node_modules/@playwright/test/cli.js test \
+  -c experiments/editor-browser-shared-toolbar/playwright.config.mjs
+```
