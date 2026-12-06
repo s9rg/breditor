@@ -53,8 +53,9 @@ npm run check:api
 A difference is an API change. Classify it under the
 [API change policy](docs/API_CHANGE_POLICY.md), regenerate with
 `node scripts/check-api-snapshot.mjs --update` and commit the regenerated
-snapshots and inventories with the code. PR CI does not run this check, so run
-it locally whenever you change one of those packages.
+snapshots and inventories with the code. PR CI runs this check in the
+`editor-units` job (after building both Wasm runtimes), so an unregenerated
+snapshot fails the PR; run it locally whenever you change one of those packages.
 
 ## WebAssembly API declaration
 
@@ -170,7 +171,7 @@ no package installation.
 | Job | What it runs | Builds it needs first |
 | --- | --- | --- |
 | `typescript-units` | `vitest` for `packages/breditor-interchange`, `packages/breditor-experimental-rich-content` and `packages/breditor-browser` | `@breditor/browser` build, rich-content `tsc`, and `xmllint` (`libxml2-utils`), which `xml_golden.test.ts` requires |
-| `editor-units` | `vitest` for `packages/breditor-editor`, all files. This includes the shipped-locale contract `tests/ui_locale_shipped_contract.test.ts` | as above, plus `@breditor/collaboration` `tsc` and the rich Wasm runtime (`node scripts/build-rich-runtime.mjs`). `footnote`, `ruby` and `react` tests import it |
+| `editor-units` | `vitest` for `packages/breditor-editor`, all files. This includes the shipped-locale contract `tests/ui_locale_shipped_contract.test.ts`. Then the public API snapshot, `npm run check:api` | as above, plus `@breditor/collaboration` `tsc` and the rich Wasm runtime (`node scripts/build-rich-runtime.mjs`). `footnote`, `ruby` and `react` tests import it. The API snapshot also needs the shared runtime (`node scripts/build-collaboration-runtime.mjs`) |
 | `size-budgets` | `npm run check:size`: every workspace build, including the default Wasm package and the React reference app, then `scripts/check-size-budgets.mjs` (see [Size budgets](docs/SIZE_BUDGETS.md)) | itself |
 | `cargo-lockfiles` | `cargo metadata --locked` and `cargo tree --locked --target all` for the root workspace, `crates/breditor-collaboration`, `experiments/relay` and `experiments/collaboration` | none |
 
@@ -181,8 +182,7 @@ small additions, or a `Cargo.lock` left stale by a manifest change. To
 reproduce a failure locally, run the same commands. Each job's steps in
 `pr-checks.yml` list them in order.
 
-PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the V1 source
-API snapshot (`npm run check:api`), the Playwright browser matrices, the clean-consumer package smoke test, the
+PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the Playwright browser matrices, the clean-consumer package smoke test, the
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
 the readiness contracts. Run those locally as listed above. The manual
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
