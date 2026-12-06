@@ -26,13 +26,10 @@ describe("double-Enter code exit",()=>{
   expect(codeExitFromBlankLine("",0)).toBe(false);
   expect(codeExitFromBlankLine("a\nb",3)).toBe(false);
  });
- it("maps the second Enter to the native blank-line exit and the first to a hard break",()=>{
-  const blank=json(code("c","let x\n"),p("after","x"));
-  expect(enter(context(blank,caret("c",6)))).toEqual({kind:"exitCodeBlock",data:{paragraph:"p-1",fromBlankLine:true}});
+ it("keeps Enter literal at the end of code: leaving code is the opt-in input rule's third Enter",()=>{
+  // A trailing blank line does not exit; the default contract inserts LF every time.
+  expect(enter(context(json(code("c","let x\n"),p("after","x")),caret("c",6)))).toEqual({kind:"insertHardBreak"});
   expect(enter(context(json(code("c","let x")),caret("c",5)))).toEqual({kind:"insertHardBreak"});
-  // Mid-block blank lines and older owners keep inserting LF.
-  expect(enter(context(json(code("c","a\n\nb")),caret("c",2)))).toEqual({kind:"insertHardBreak"});
-  expect(enter(context(blank,caret("c",6),false))).toEqual({kind:"insertHardBreak"});
  });
 });
 
