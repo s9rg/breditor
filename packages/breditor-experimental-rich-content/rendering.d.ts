@@ -19,6 +19,7 @@ export * from "./dist/browser/block_layout_serialization.js";
 export * from "./dist/browser/list_numbering_presentation.js";
 export * from "./dist/browser/list_numbering_serialization.js";
 export * from "./dist/browser/list_structure.js";
+export * from "./dist/browser/code_exit.js";
 export * from "./dist/browser/rich_language.js";
 export * from "./dist/browser/clipboard_interchange.js";
 export * from "./dist/browser/markdown_paste.js";

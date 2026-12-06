@@ -2,7 +2,7 @@ import {isStructuralRichLanguage} from "@breditor/experimental-rich-content/rend
 // Read-only UI preparation. Rust owns final semantic admission and all replicated state.
 import {id,isText,property,sourceCell,text,formatsAt,textTargets,taskContext,selectedFlowAtom,type RichModel,type RichPresentationModel,type ElementNode} from "@breditor/experimental-rich-content/rendering";
 import {exitEmptySharedTask} from "./task_actions_v2.js";
-import {multiBlockListBackspace,multiBlockListEnter} from "@breditor/experimental-rich-content/rendering";
+import {multiBlockListBackspace,multiBlockListEnter,codeExitFromBlankLine} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureBoundaryV4,sharedStructureEnterV4} from "./structure_v4.js";
 import type {SharedRichEditor} from "./core.js";
 import type {RichInputRuleOutcome} from "@breditor/experimental-rich-content";
@@ -13,6 +13,7 @@ export interface ActionContext<P extends SharedSelectionPolicy="original"> {core
  * deliberately absent; every operation still invokes the real native-backed facade. */
 type IntentCore=Pick<SharedRichEditor,"splitWithAutolink"|"dispatch"|"select"|"setPendingFormats"|"replace"|"richLanguageVersion"|"supportsAtomEditing"|"deleteAtom"|"hardBreak"|"replaceGeneralRangePlainText"|"insertGeneralParagraph"|"undo"|"redo">&{
  supportsSelectionFormatting?():boolean;selectionCoverage?:SharedRichEditor["selectionCoverage"];
+ supportsCodeExitFromBlankLine?():boolean;exitCodeBlockFromBlankLine?(paragraph:string,revision?:string):boolean;
  selectionPolicy?():SharedSelectionPolicy;replaceDocumentPlainText?(paragraph:string,text:string,revision?:string):boolean;
 };
 export interface SharedIntentContext extends Omit<ActionContext,"core"|"model"> {core:IntentCore;model:RichPresentationModel}
@@ -71,6 +72,7 @@ export function enter(ctx:SharedIntentContext,target?:Extract<RichSelection,{kin
  const s=target??ctx.model.view.selection;if(s?.kind!=="text")return;const[start,end]=ordered(ctx.model,s),node=ctx.model.nodes.get(start.block);if(!node)return;
  const cross=ctx.model.view.rangeEditing==="general-v1"&&s.anchor.block!==s.focus.block,parent=ctx.model.parents.get(start.block);
  if(!cross&&!target&&sharedStructureEnterV4(ctx)!==undefined)return;
+ if(!cross&&!target&&node.type==="breditor/code-block"&&s.anchor.offset===s.focus.offset&&codeExitFromBlankLine(text(node),Number(start.offset))&&ctx.core.supportsCodeExitFromBlankLine?.()===true&&ctx.core.exitCodeBlockFromBlankLine){ctx.core.exitCodeBlockFromBlankLine(ctx.allocate("p"),ctx.revision);return;}
  if(node.type==="breditor/code-block"||parent?.type==="breditor/image"){if(cross)ctx.core.replaceGeneralRangePlainText(s,"\n",ctx.allocate("range"),ctx.revision);else ctx.core.hardBreak(ctx.revision);return;}
  if(cross){ctx.core.insertGeneralParagraph(s,ctx.allocate("range"),ctx.revision);return;}
  // Multi-block item: Enter in an empty later paragraph moves it (and what follows) to a new item.
@@ -96,6 +98,9 @@ export function boundaryDelete(ctx:SharedIntentContext,backward:boolean):boolean
  // Multi-block item: Backspace in an empty leading block keeps it as a later block of the previous item.
  const merge=backward?multiBlockListBackspace(ctx.model):undefined;if(merge){publish(ctx,[{kind:"join_list_items",data:{...merge,blocks:true}}],caret(id(node)));return true;}
  const list=listContext(ctx.model);if(list&&parent.type==="breditor/list-item"&&parent.children[0]===node){const index=list.first,other=index+(backward?-1:1),left=list.items[Math.min(index,other)],right=list.items[Math.max(index,other)];if(left&&right){publish(ctx,[{kind:"join_list_items",data:{container:id(list.list),left:id(left),right:id(right)}}]);return true;}return false;}
+ // Backspace at the start of a quote's first block lifts that block out, before the quote;
+ // a quote holding only that block is unwrapped (moving it out would leave an empty quote).
+ if(backward&&parent.type==="breditor/blockquote"&&parent.children[0]===node){const outer=ctx.model.parents.get(id(parent));if(!outer)return false;publish(ctx,parent.children.length===1?[{kind:"unwrap_blockquote",data:{wrapper:id(parent)}}]:[{kind:"move_block",data:{block:id(node),parent:outer===ctx.model.root?null:id(outer),before:id(parent)}}],caret(id(node)));return true;}
  const index=parent.children.indexOf(node),other=parent.children[index+(backward?-1:1)];if(other?.kind!=="element")return false;
  if(other.type==="breditor/code-block")return false;
  if(isText(other))publish(ctx,[{kind:"join_text_blocks",data:{left:id(backward?other:node),right:id(backward?node:other)}}]);else ctx.core.select({kind:"node",block:id(other)},ctx.revision);return true;

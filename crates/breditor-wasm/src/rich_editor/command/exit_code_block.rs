@@ -8,6 +8,9 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 struct Record {
     paragraph: String,
+    /// Double-Enter exit: also drop the trailing LF before the caret, in the same history group.
+    #[serde(default, rename = "fromBlankLine")]
+    from_blank_line: bool,
 }
 pub(super) fn execute(
     owner: &mut RichLocalSession,
@@ -16,5 +19,10 @@ pub(super) fn execute(
 ) -> Result<RichLocalOutcome, BreditorError> {
     let record: Record = decode(input)?;
     let paragraph = checked(BlockId::try_new(record.paragraph))?;
-    owner.exit_code_block(observation, &paragraph).map_err(|value| error::session(&value))
+    if record.from_blank_line {
+        owner.exit_code_block_from_blank_line(observation, &paragraph)
+    } else {
+        owner.exit_code_block(observation, &paragraph)
+    }
+    .map_err(|value| error::session(&value))
 }
