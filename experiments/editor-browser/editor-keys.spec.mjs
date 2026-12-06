@@ -86,13 +86,14 @@ for(const mode of ["local","shared"]){
   await t.select("z-intro",4);await page.keyboard.insertText(" "+"x".repeat(60));
   const offset=await page.evaluate(()=>{
    const surface=document.querySelector("#a"),line=surface.querySelector('[data-rich-text="z-intro"]'),cell=[...surface.querySelectorAll("td,th")].find(c=>c.querySelector('[data-rich-text="p-0-2"]'));
-   const box=cell.getBoundingClientRect(),walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);let units=0;
+   const box=cell.getBoundingClientRect(),middle=(box.left+box.right)/2,walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);let units=0,best=-1,distance=Infinity;
    for(let node=walker.nextNode();node;node=walker.nextNode()){
     for(let i=0;i<=node.data.length;i++){const r=document.createRange();r.setStart(node,i);r.collapse(true);const rect=r.getClientRects()[0]??r.getBoundingClientRect();
-     if(rect&&rect.left>box.left+8&&rect.left<box.right-8)return units+i;}
+     if(rect&&Math.abs(rect.left-middle)<distance){distance=Math.abs(rect.left-middle);best=units+i;}}
     units+=node.data.length;
    }
-   return -1;
+   // The offset nearest the cell's centre, so a few pixels of engine difference cannot flip the column.
+   return distance<(box.right-box.left)/2?best:-1;
   });
   expect(offset).toBeGreaterThan(0);
   await t.select("z-intro",offset);await page.keyboard.press("ArrowDown");
