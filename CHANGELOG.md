@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Extend the opt-in HTML source view to shared document editors
+  (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one
+  guarded whole-document paste and one Undo step that peers converge on. Add an
+  "HTML source" toolbar toggle (`createSourceViewControl`,
+  `createSharedSourceViewControl`). [HTML source view](docs/HTML_SOURCE_VIEW.md)
+
 - Add an internal typed client and versions panel for the document server's
   version endpoints: list, restore preview, restore at the previewed revision
   with a clear stale message, save a named version and enable the catalog.

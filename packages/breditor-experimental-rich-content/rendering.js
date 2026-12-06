@@ -64,3 +64,5 @@ export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP
 export {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
+export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId} from "./dist/browser/source_view_control.js";
+export {createDocumentSourceHost} from "./dist/browser/source_view_host.js";

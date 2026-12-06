@@ -43,11 +43,14 @@ as one input to its own renderer.
 
 ## Opt-in source view
 
-The source view is available for the explicit document-selection editor
-(`selectionEditing: "document-v1"`) that is mounted with an explicit
-`clipboardInterchange` adapter. Only that family has the whole-document rich
-paste command. The ordinary editor family, and shared or collaborative editors,
-don't have a source view yet.
+The source view is available for explicit document-selection editors
+(`selectionEditing: "document-v1"`) mounted with an explicit
+`clipboardInterchange` adapter, both local and shared: only that family has the
+native whole-document rich paste command. Ordinary editors (the original
+selection family, local or shared) don't have a source view: the native
+whole-document paste requires a document selection, and Undo of it restores
+that selection, which the original family's views and checkpoints cannot
+represent. Supporting them needs a native change, not a host workaround.
 
 Nothing changes for editors that don't opt in. The demo pages don't mount it.
 
@@ -75,6 +78,41 @@ import {BreditorSourceView} from "@breditor/editor/react";
 
 <BreditorSourceView editor={editor.source()} onApply={outcome => …} onError={error => …}/>
 ```
+
+### Shared document editors
+
+`SharedDomEditor<"document-v1">.documentSource()` and the SDK's
+`SharedDocumentEditorSession.source()` return the same host contract:
+
+```ts
+import {mountSourceView} from "@breditor/editor";
+import {openSharedDocumentEditor} from "@breditor/editor/collaboration";
+
+const editor = await openSharedDocumentEditor({…, clipboardInterchange: core => createRichInterchange(core)});
+const source = mountSourceView(panelHost, editor.source());
+```
+
+Apply is the shared editor's guarded `pasteDocumentClipboard`: one native
+whole-document paste under a fresh host namespace, one writer-local Undo step,
+published to peers as ordinary writer groups they converge on. A peer change
+after the view opens makes it stale exactly like a local change (the guard is
+the publication revision). A read-only shared editor opens a view-only source
+and refuses preview and apply.
+
+### Toolbar toggle
+
+`createSourceViewControl(() => editor.source(), options?)` (local, from
+`@breditor/editor`) and `createSharedSourceViewControl(() => editor.source(),
+options?)` (shared, from `@breditor/collaboration` and
+`@breditor/editor/collaboration`) add an "HTML source" toolbar panel control.
+Opening the panel exports the current document into the same borrowed source
+panel; Apply or Cancel closes it, and Escape closes it like any toolbar panel
+(discarding the edits). The source is read lazily, so the control can be built
+in the `toolbar` callback before the editor exists. An export refusal (busy,
+composing, closed, no adapter) closes the panel and goes to `onError`. The
+control authors nothing itself (`readOnlySafe`); the source host's guarded
+paste is the only write. Editors mounted with `toolbar: none` (or an empty
+toolbar) use `mountSourceView(panelHost, editor.source())` directly.
 
 The panel host must be separate from the editing surface. Disposing the panel
 releases only the panel. It never disposes the editor.
@@ -187,6 +225,17 @@ read-only enforcement still refuses the paste on its own.
   stale revision; the read-only view; the size limit before parsing; no-op for
   unchanged source; Cancel; refusal of a foreign or reused preview; and adapter
   and host requirements.
+- `packages/breditor-editor/tests/shared_source_view.test.ts` (jsdom): the
+  shared document DOM facade and queue over a stubbed native owner with a fake
+  adapter. It covers export, review and apply as exactly one native paste with
+  the admitted clipboard JSON, a refused import that keeps the document and the
+  draft, a native paste refusal, the read-only view, a stale preview after a
+  peer frame, no adapter, and the toolbar toggle (open exports, Apply closes,
+  Escape cancels). Peer convergence of the pasted writer groups is the shared
+  paste's existing contract; no release-Wasm or browser run covers the shared
+  source view yet.
+- `source_view.test.ts` also covers the local toolbar toggle (one paste, one
+  Undo step, close) and the closed-and-reported export refusal.
 - `packages/breditor-editor/tests/source_view_react.test.tsx`: the React wrapper
   borrows the panel and disposes only the panel.
 - `experiments/rich-browser/source-view.spec.mjs` (Chromium, Firefox, WebKit):
