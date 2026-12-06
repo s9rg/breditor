@@ -65,7 +65,15 @@ it.
 The search panel shows the localized `search_protected` refusal for Replace One
 in a local owner; a shared owner reports the native `RichSearchError::Protected`
 message. Replace All reports no per-hit notice: skipped hits are found again
-by the refreshed search and are counted only by the native plan.
+by the refreshed search. The count is available before any replacement:
+`RichSearchResults::protected_matches()` in Rust, and `protectedCount()` (a
+decimal string) on the local and shared Wasm/SDK results. It counts exactly the
+hits Replace One refuses and Replace All skips, does not depend on the
+replacement, and equals the Replace All plan's `protected_matches`. It is a
+native read, so it throws after the result is disposed (frozen metadata stays
+readable). The `breditor/rich-search-results` metadata format is unchanged, and
+the member is optional on the `RichSearchResults` interface so host-implemented
+results stay valid.
 
 Reading order follows the rendered semantic tree, not identity sorting. Tables
 visit visible masters in row-major order and each master's ordered source cells.

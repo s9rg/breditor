@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Report protected search matches before replacing: `protectedCount()` on
+  local and shared search results (optional on `RichSearchResults`) counts the
+  footnote-anchor and entity-inheriting hits that Replace One refuses and
+  Replace All skips. [Rich search](docs/RICH_SEARCH.md)
+
 - Add version catalog enabling, server-side named-version publication, a
   read-only restore preview and opt-in automatic snapshots on change
   (`automatic-version-snapshots-on-change@1`) to the reference document

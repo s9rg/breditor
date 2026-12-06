@@ -69,6 +69,7 @@ class OwnedRichSearchResults {
   constructor(owner,raw,closed){this.#closed=closed;try{this.#metadata=parseRichSearchMetadata(raw.metadataJson());searchResults.set(this,{owner,raw});}catch(error){raw.free();throw error;}}
   metadata(){return this.#metadata;}
   navigate(active,direction,wrap){const entry=searchResults.get(this);if(!entry)throw new RichCommandError("breditor_rich.search_disposed","The search result is disposed");return read(entry.raw.navigate(JSON.stringify({active,direction,wrap})),true);}
+  protectedCount(){const entry=searchResults.get(this);if(!entry)throw new RichCommandError("breditor_rich.search_disposed","The search result is disposed");return read(entry.raw.protectedCount());}
   dispose(){const entry=searchResults.get(this);if(!entry)return;searchResults.delete(this);try{entry.raw.free();}finally{this.#closed();}}
 }
 function nativeSearchResults(owner,results){const entry=searchResults.get(results);if(!entry||entry.owner!==owner)throw new RichCommandError("breditor_rich.search_owner","The search result is disposed or belongs to another editor");return entry.raw;}

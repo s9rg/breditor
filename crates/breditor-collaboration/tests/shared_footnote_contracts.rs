@@ -214,6 +214,8 @@ fn shared_search_finds_but_never_replaces_a_footnote_anchor_and_replays_as_recor
     a.enable_search_history_guarded(&a.observe()?)?;
     let found = a.find_text_guarded(&a.observe()?, &canonical("NOTE")?)?;
     assert_eq!(found.results().matches().len(), 2);
+    // The anchor-ending hit is the one protected match, known before any replacement.
+    assert_eq!(found.results().protected_matches()?, 1);
     let memo = RichSearchReplacement::try_new("memo", RichSearchReplacementMode::Literal)?;
     let before = a.document_json().to_owned();
     let refused = a.replace_search_one_guarded(&a.observe()?, &found, 0, &memo);

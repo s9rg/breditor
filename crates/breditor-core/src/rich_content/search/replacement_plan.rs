@@ -166,6 +166,33 @@ pub(super) enum ProtectedHits {
     Skip,
 }
 
+/// Whether replacement must leave this hit unchanged (a footnote anchor it touches, or an
+/// entity format its replacement would inherit).
+fn is_protected(domain: &Domain, anchors: &[(usize, usize)], span: &Range<usize>) -> bool {
+    protected::touches(anchors, span.start, span.end)
+        || protected::inherits_entity(&domain.formats(span.start))
+}
+/// Matches every replacement plan treats as protected: Replace One refuses them and Replace
+/// All skips them. It depends only on the retained source and the hit, not on the replacement.
+pub(super) fn protected_count(results: &RichSearchResults) -> Result<usize, RichSearchError> {
+    let mut count = 0;
+    let mut cached: Option<CachedDomain<'_>> = None;
+    for found in &results.matches {
+        if cached.as_ref().is_none_or(|(block, _, _)| *block != &found.block) {
+            cached = Some((
+                &found.block,
+                Domain::load(&results.source, &found.block)?,
+                protected::footnote_anchors(&results.source, &found.block)?,
+            ));
+        }
+        let (_, domain, anchors) = cached.as_ref().ok_or(RichSearchError::Invariant)?;
+        let span =
+            found.captures.first().and_then(Clone::clone).ok_or(RichSearchError::Invariant)?;
+        count += usize::from(is_protected(domain, anchors, &span));
+    }
+    Ok(count)
+}
+
 pub(super) fn build(
     results: &RichSearchResults,
     indices: impl IntoIterator<Item = usize>,
@@ -193,9 +220,7 @@ pub(super) fn build(
         let (_, domain, anchors) = cached.as_ref().ok_or(RichSearchError::Invariant)?;
         let span =
             found.captures.first().and_then(Clone::clone).ok_or(RichSearchError::Invariant)?;
-        if protected::touches(anchors, span.start, span.end)
-            || protected::inherits_entity(&domain.formats(span.start))
-        {
+        if is_protected(domain, anchors, &span) {
             if policy == ProtectedHits::Refuse {
                 return Err(RichSearchError::Protected);
             }
