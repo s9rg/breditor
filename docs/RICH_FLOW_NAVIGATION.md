@@ -97,7 +97,14 @@ Chromium moved it to offset one before a rule.
   caret. A published state always has a selection that resolves against its
   document.
 
-Shift+arrow extension, Home/End and PageUp/PageDown are not routed. Native
+On a selected image, table, rule or page break, Home and PageUp leave it to the
+stop before (like Up) and End and PageDown to the stop after (like Down); a
+node selection has no DOM caret, so these keys would otherwise do nothing. In
+a general-range editor, Shift+Left/Right at the text edge next to an image,
+rule or page break extends the focus past it (and past any atoms right after
+it) to the edge of the next text block, so the atom is inside the range.
+Shift+Up/Down, Shift extension next to a table (tables are entered cell by
+cell) and Home/End inside text stay native. Native
 contracts are in `rich_atom_caret_reachability.rs`; planner unit tests are in
 `tests/atom_arrow_navigation.test.ts`. Browser specs use real keyboard input in
 Chromium, Firefox and WebKit:
