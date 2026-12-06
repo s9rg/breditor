@@ -1,4 +1,5 @@
-import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles} from "@breditor/experimental-rich-content/rendering";
+import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
+import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
@@ -322,6 +323,19 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  pasteText(source:string,intent:RichTextPasteIntent="literal"):void {
   this.#live();if(this.#model.view.readOnly===true||this.#composition||this.#busy)return;
   this.#boundary();this.#attempt(()=>this.#pasteInput(grid=>readClipboardText(source,this.#interchange,grid,intent)));
+ }
+ /**
+  * Opt-in HTML source view host (docs/HTML_SOURCE_VIEW.md): the same export, bounded import preview and guarded
+  * apply as local document editors. Apply is one native whole-document paste, one writer-local Undo step that peers
+  * receive as ordinary writer groups. Needs `clipboardInterchange`; a read-only view refuses preview and apply.
+  */
+ documentSource(this:SharedDomEditor<"document-v1">):RichDocumentSourceHost{
+  const core=this.#documentOwner();
+  return createDocumentSourceHost({surface:this.surface,interchange:this.#interchange,
+   core:{view:()=>core.view(),copyDocument:()=>{const content=core.copyDocument();return content?{structuredJson:content.richJson}:null;}},
+   state:()=>this.contextUiState(),subscribe:listener=>this.subscribeContextUi(listener),
+   selectDocument:revision=>{this.selectDocument(revision);return "selection";},
+   paste:(clipboardJson,revision)=>{const before=core.view().revision;this.pasteDocumentClipboard(clipboardJson,revision);return core.view().revision===before?"unchanged":"content";}});
  }
  pasteDocumentClipboard(this:SharedDomEditor<"document-v1">,clipboardJson:string,revision=this.#options.core.view().revision):void{const core=this.#documentOwner(),prefix=this.#allocate("paste");this.#perform(c=>{core.pasteDocumentClipboard(clipboardJson,prefix,c.revision);},true,revision);}
  view():SharedEditorView<P>{this.#live();return this.#options.core.view();}
