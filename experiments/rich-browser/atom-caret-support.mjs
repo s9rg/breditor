@@ -249,17 +249,20 @@ export function directionAndWrapSuite(test,kind,type,targets){
   const down=await press(page,Array(lines-1).fill("ArrowDown"));
   expect(down.every(value=>value.startsWith("a:"))).toBe(true);
   expect(new Set(down).size).toBe(lines-1);
-  let next=(await press(page,["ArrowDown"]))[0];
+  // A table is entered in the column under the caret, read just before the key that leaves the block.
+  const expectAfter=async()=>targets.column?`${await cellUnderCaret(page,targets.column)}:0`:targets.after;
+  let expected=await expectAfter(),next=(await press(page,["ArrowDown"]))[0];
   // Some engines first move to the end of the last line; that is still the same block.
-  if(next.startsWith("a:"))next=(await press(page,["ArrowDown"]))[0];
-  expect(next).toBe(targets.after);
+  if(next.startsWith("a:")){expected=await expectAfter();next=(await press(page,["ArrowDown"]))[0];}
+  expect(next).toBe(expected);
   // Up from the last line of the following block, symmetrically.
   await focusAt(page,caret("b",LONG.length));
   const up=await press(page,Array(lines-1).fill("ArrowUp"));
   expect(up.every(value=>value.startsWith("b:"))).toBe(true);
-  next=(await press(page,["ArrowUp"]))[0];
-  if(next.startsWith("b:"))next=(await press(page,["ArrowUp"]))[0];
-  expect(next).toBe(targets.before);
+  const expectBefore=async()=>targets.column?`${await cellUnderCaret(page,targets.column,true)}`:targets.before;
+  expected=await expectBefore();next=(await press(page,["ArrowUp"]))[0];
+  if(next.startsWith("b:")){expected=await expectBefore();next=(await press(page,["ArrowUp"]))[0];}
+  expect(next).toBe(expected);
   expect(await errors(page)).toEqual([]);
  });
  test(`${type}: a caret at a soft-wrap point moves to the adjacent line, not past it`,async({page})=>{
@@ -275,4 +278,17 @@ export function directionAndWrapSuite(test,kind,type,targets){
   expect((await press(page,["ArrowUp"]))[0]).toBe("b:0");
   expect(await errors(page)).toEqual([]);
  });
+}
+
+/** The text block id of the `table` cell under the current caret's x (nearest column), `:<end>` when `end`. */
+async function cellUnderCaret(page,table,end=false){
+ return page.evaluate(({table,end})=>{
+  const s=getSelection(),r=s.getRangeAt(0).cloneRange();r.collapse(false);const rect=r.getClientRects()[0]??r.getBoundingClientRect();
+  const holder=s.focusNode?.nodeType===1?s.focusNode:s.focusNode?.parentElement,x=rect&&(rect.width||rect.height)?rect.left:holder.closest("[data-rich-text]").getBoundingClientRect().left;
+  const cells=[...document.querySelectorAll(`table[data-rich-block="${table}"] td,table[data-rich-block="${table}"] th`)];
+  let best,distance=Infinity;
+  for(const cell of cells){const b=cell.getBoundingClientRect(),d=x<b.left?b.left-x:x>b.right?x-b.right:0;if(d<distance){best=cell;distance=d;}}
+  const texts=[...best.querySelectorAll("[data-rich-text]")],target=end?texts.at(-1):texts[0];
+  return end?`${target.dataset.richText}:${target.textContent.length}`:target.dataset.richText;
+ },{table,end});
 }
