@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Page webhook dead letters on the reference document server:
+  `GET /documents/v1/webhooks/dead-letters?limit&cursor` (administrators)
+  lists them oldest first with an opaque durable cursor; a page can be retried
+  or discarded with one `POST`. [Document server API](docs/DOCUMENT_SERVER_API.md#webhooks)
+
 - Extend the opt-in HTML source view to shared document editors
   (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one
   guarded whole-document paste and one Undo step that peers converge on. Add an
