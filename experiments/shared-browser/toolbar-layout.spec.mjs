@@ -97,7 +97,9 @@ test("keyboard roves across separators and groups; Escape returns from a group a
  await page.keyboard.press("Home");expect(await active()).toBe("bar:italic");
  // Arrows skip separators and treat the group button as one stop; one roving tab stop throughout.
  const visited=[];
- for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowLeft","ArrowLeft"]){await page.keyboard.press(key);visited.push(await active());expect(await page.evaluate(()=>window.layout.tabStops("a"))).toBe(1);}
+ // The roving stop: exactly one top-level item button is in the tab order, and it is the focused one.
+ const roving=()=>page.evaluate(()=>{const bar=window.layout.view("a").toolbar,items=[...bar.querySelectorAll("[data-shared-action],[data-breditor-toolbar-group-button]")].filter(n=>!n.closest(".breditor-toolbar-popup")&&n.getClientRects().length);return {stops:items.filter(n=>n.tabIndex===0).length,focused:document.activeElement?.tabIndex};});
+ for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowLeft","ArrowLeft"]){await page.keyboard.press(key);visited.push(await active());expect(await roving()).toEqual({stops:1,focused:0});}
  expect(visited).toEqual(["bar:underline","bar:text","bar:link","bar:text","bar:underline"]);
  await page.keyboard.press("End");expect(await active()).not.toBe("bar:underline");
  await page.keyboard.press("Home");expect(await active()).toBe("bar:italic");

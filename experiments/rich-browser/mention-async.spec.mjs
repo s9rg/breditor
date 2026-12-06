@@ -46,7 +46,8 @@ test("a slow provider shows the loading state and only the newest request render
  await expect.poll(()=>page.evaluate(()=>window.m.requests.length)).toBe(3);
  const log=await page.evaluate(()=>window.m.requestLog());
  expect(log.map(r=>r.query)).toEqual(["","a","an"]);
- expect(log.map(r=>r.aborted)).toEqual([false,true,false]);
+ // Each superseded request is aborted, even one that already answered; the newest stays live.
+ expect(log.map(r=>r.aborted)).toEqual([true,true,false]);
  expect(log[0].token<log[1].token&&log[1].token<log[2].token).toBe(true);
  // While "an" loads, the previous options stay listed but busy, with no active option to choose.
  expect(await page.evaluate(()=>window.m.state())).toEqual({busy:"true",options:["Ann Lee","Anna Berg","Roadmap"],active:null});

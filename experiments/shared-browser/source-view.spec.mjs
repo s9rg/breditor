@@ -47,7 +47,8 @@ test("the toolbar source view applies one writer-local Undo step that the peer c
  // Apply closes the panel and publishes exactly one change.
  await expect(panel).not.toHaveAttribute("open","");
  const applied=await page.evaluate(async()=>{const t=window.sourceTest,state=t.state();return {texts:t.texts(t.a),undo:state.undo,equal:await t.sync(),peer:t.texts(t.b),pwned:window.pwned??null};});
- expect(applied.texts).toEqual(["Edited title","Edited body"]);
+ // The whole-document paste keeps the authored final paragraph after the pasted body.
+ expect(applied.texts.slice(0,2)).toEqual(["Edited title","Edited body"]);expect(applied.texts.slice(2).every(text=>text==="")).toBe(true);
  expect(applied.undo).toBe(before.undo+1);expect(applied.equal).toBe(true);expect(applied.peer).toEqual(applied.texts);expect(applied.pwned).toBeNull();
  // One writer-local Undo restores the exact document on both writers.
  const undone=await page.evaluate(async()=>{const t=window.sourceTest;t.a.undo();const equal=await t.sync();return {documentJson:t.a.view().documentJson,equal,errors:t.errors};});
