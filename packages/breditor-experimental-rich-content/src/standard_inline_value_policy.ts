@@ -11,6 +11,7 @@
  * controls offer, what API commands may apply and what foreign imports keep.
  */
 import type {FormatLiteral,RichCommand} from "./commands.js";
+import type {RichPresentationModel} from "./model.js";
 import {standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 
 export const standardInlineValuePolicyFormatV1="breditor/standard-inline-value-policy";
@@ -113,7 +114,9 @@ function label(value:Json|undefined):string{
  if(count===0||count>standardInlineValuePolicyLimitsV1.label||/^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/.test(text)||/\p{Cc}/u.test(text))fail("label");
  return text;
 }
-const safeName=(name:string)=>name.length>0&&name.length<=standardInlineValuePolicyLimitsV1.label&&/^-?[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9][A-Za-z0-9_-]*)*$/.test(name);
+// Unicode letter/digit words (Rust `char::is_alphabetic`/`is_numeric`), at most 64 UTF-8 bytes like the Rust owner.
+const utf8Bytes=(value:string)=>new TextEncoder().encode(value).length;
+const safeName=(name:string)=>name.length>0&&utf8Bytes(name)<=standardInlineValuePolicyLimitsV1.label&&/^-?\p{Alphabetic}[\p{Alphabetic}\p{N}_-]*(?: [\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}_-]*)*$/u.test(name);
 
 function fontFamily(value:Json|undefined):StandardInlineValuePolicyRecordV1["fontFamily"]{
  const map=object(value??null,["families","unlisted"]);
@@ -404,4 +407,112 @@ export function applyStandardInlineValuePolicyToCommand<C extends RichCommand>(p
  };
  const result=walk(command,0) as C;
  return {command:result,notices:notices.list()};
+}
+/**
+ * The lazy exemption reader of an editor's current projection: whether a `kind:value` key is already carried by
+ * every range a change acts on (see {@link StandardInlineValueCarried}). `caretFormats` reads the pending caret
+ * formats; a throwing or missing read counts as none.
+ * - with explicit `targets`, every target range must contain a run with that value;
+ * - with the change's own text selection, every run of that selection must have it (the editor's current
+ *   selection and caret formats do not count);
+ * - without targets, the caret formats or the current selection (the whole document under a document
+ *   selection) must contain it.
+ * Nothing is read unless a literal would otherwise be adjusted or refused.
+ */
+export function standardInlineCarriedValues(model:RichPresentationModel,caretFormats?:()=>readonly FormatLiteral[]):StandardInlineValueCarried{
+ const ranges=new Map<string,ReadonlySet<string>>();let selection:ReadonlySet<string>|undefined;
+ const collect=(add:(formats:readonly FormatLiteral[]|undefined)=>void,block:string,from:number,to:number)=>{let offset=0;for(const run of model.nodes.get(block)?.children??[]){if(run.kind!=="text")continue;const start=offset;offset+=run.text.length;if(offset>from&&start<to||from===to&&offset>=from&&start<=to)add(run.formats);}};
+ // Keys every overlapping run carries: a value present on only part of the range is not exempt there.
+ const keysOf=(fill:(add:(formats:readonly FormatLiteral[]|undefined)=>void)=>void):Set<string>=>{let keys:Set<string>|undefined;fill(formats=>{const own=new Set<string>();for(const f of formats??[]){const key=standardInlineValueKey(f);if(key)own.add(key);}keys=keys?new Set([...keys].filter(k=>own.has(k))):own;});return keys??new Set();};
+ const range=(t:{block:string;start:string;end:string}):ReadonlySet<string>=>{
+  const id=`${t.block}\u0000${t.start}\u0000${t.end}`;let keys=ranges.get(id);
+  if(!keys){keys=keysOf(add=>collect(add,t.block,Number(t.start),Number(t.end)));ranges.set(id,keys);}return keys;
+ };
+ // Runs of one text selection, in document order (`null` when an endpoint is not a text block).
+ const spanned=(anchor:{block:string;offset:string},focus:{block:string;offset:string}):((add:(formats:readonly FormatLiteral[]|undefined)=>void)=>void)|null=>{
+  const order=model.textBlocks.map(node=>String(node.properties["breditor/block-id"]));
+  const a={block:anchor.block,offset:Number(anchor.offset)},f={block:focus.block,offset:Number(focus.offset)};
+  if(!order.includes(a.block)||!order.includes(f.block))return null;
+  return add=>{
+   if(a.block===f.block){collect(add,a.block,Math.min(a.offset,f.offset),Math.max(a.offset,f.offset));return;}
+   const [first,last]=order.indexOf(a.block)<=order.indexOf(f.block)?[a,f]:[f,a];
+   collect(add,first.block,first.offset,Infinity);collect(add,last.block,0,last.offset);
+   for(const block of order.slice(order.indexOf(first.block)+1,order.indexOf(last.block)))collect(add,block,0,Infinity);
+  };
+ };
+ const selected=():ReadonlySet<string>=>selection??=(()=>{
+  const keys=new Set<string>();
+  try{for(const f of caretFormats?.()??[]){const key=standardInlineValueKey(f);if(key)keys.add(key);}}catch{/* no caret format read */}
+  const current=model.view.selection;if(current?.kind!=="text"&&current?.kind!=="document")return keys;
+  if(current.kind==="text"&&current.anchor.block===current.focus.block&&current.anchor.offset===current.focus.offset)return keys;
+  const fill=current.kind==="document"?(add:(formats:readonly FormatLiteral[]|undefined)=>void)=>{
+   const all=(node:{kind?:string;formats?:readonly FormatLiteral[];children?:readonly unknown[]}|undefined,depth:number):void=>{if(!node||depth>standardInlineValueCommandMaxDepth)return;if(node.kind==="text")add(node.formats);for(const child of node.children??[])all(child as typeof node,depth+1);};
+   all(model.root as never,0);
+  }:spanned(current.anchor,current.focus);
+  if(fill)for(const key of keysOf(fill))keys.add(key);
+  return keys;
+ })();
+ // A change's own text selection: only its runs count (no caret formats; a caret counts the runs touching it).
+ const own=new Map<string,ReadonlySet<string>>();
+ const carriedSelection=(s:StandardInlineValueSelection):ReadonlySet<string>=>{
+  const id=`${s.anchor.block}\u0000${s.anchor.offset}\u0000${s.focus.block}\u0000${s.focus.offset}`;let keys=own.get(id);
+  if(!keys){const fill=spanned(s.anchor,s.focus);keys=fill?keysOf(fill):new Set();own.set(id,keys);}return keys;
+ };
+ return (key,targets)=>targets===null?selected().has(key):"selection" in targets?carriedSelection(targets.selection).has(key):targets.length>0&&targets.every(t=>range(t).has(key));
+}
+/**
+ * The API guard of a shared editor's `valuePolicy` for one `SharedDispatch` (`{commands, pendingFormatsUpdate}`).
+ * The same rules as {@link applyStandardInlineValuePolicyToCommand}: every standard literal is admitted, an
+ * adjusted value is rewritten and reported, a refused one throws `StandardInlineValueRejectedError` and nothing is
+ * applied. Exemptions: `set_format` acts on its own `{block, offset, length}` range, `replace_text_range` on its own
+ * `anchor`/`focus` selection, and `pendingFormatsUpdate` on the current caret or selection. Literals written at an
+ * explicit position (text runs inside `nodes`, a caption, a replacement block or pasted cells) have no exemption.
+ * Removals (`set_format` with `enabled:false`) are never inspected.
+ */
+export function applyStandardInlineValuePolicyToSharedDispatch<D>(policy:StandardInlineValuePolicyV1,dispatch:D,existing:ReadonlySet<string>|StandardInlineValueCarried=new Set()):{readonly dispatch:D;readonly notices:readonly StandardInlineValueNotice[]}{
+ const notices=new Notices();
+ const carried:StandardInlineValueCarried=typeof existing==="function"?existing:key=>existing.has(key);
+ const admitOne=(format:FormatLiteral,targets:StandardInlineValueTargets):FormatLiteral=>{
+  const kind=standardInlineValueKindOf(format?.type);if(!kind)return format;
+  const name=propertyOf[kind],value=format.properties?.[name],admission=policy.admit(kind,value as number);
+  if(admission.kind==="kept"||targets!==noExemption&&carried(standardInlineValueKey(format)!,targets))return format;
+  if(admission.kind==="rejected")throw new StandardInlineValueRejectedError(kind,value);
+  notices.add(kind,value,admission.value);return {type:format.type,properties:{...format.properties,[name]:admission.value}};
+ };
+ const admitAll=(formats:unknown,targets:StandardInlineValueTargets):unknown=>Array.isArray(formats)?formats.map(f=>admitOne(f as FormatLiteral,targets)):formats;
+ const point=(q:unknown)=>{const p=q as {block?:unknown;offset?:unknown}|undefined;return Object.freeze({block:String(p?.block),offset:String(p?.offset)});};
+ // Positional content: every `{kind:"text",formats}` run at any depth, without exemption.
+ const walk=(value:unknown,depth:number):unknown=>{
+  if(!value||typeof value!=="object")return value;
+  if(depth>standardInlineValueCommandMaxDepth)throw new StandardInlineValueRejectedError("text-size",undefined,"depth");
+  if(Array.isArray(value))return value.map(v=>walk(v,depth+1));
+  const source=value as Record<string,unknown>,out:Record<string,unknown>={};
+  for(const [key,v] of Object.entries(source)){
+   if(key==="formats"&&source["kind"]==="text")define(out,key,admitAll(v,noExemption));
+   else define(out,key,walk(v,depth+1));
+  }
+  return out;
+ };
+ const command=(value:unknown):unknown=>{
+  const c=value as {kind?:unknown;data?:Record<string,unknown>}|null;
+  if(!c||typeof c!=="object"||!c.data||typeof c.data!=="object")return walk(value,1);
+  const data=c.data;
+  if(c.kind==="set_format"){
+   if(data["enabled"]!==true)return value;
+   const start=Number(data["offset"]),end=start+Number(data["length"]);
+   return {...c,data:{...data,format:admitOne(data["format"] as FormatLiteral,Object.freeze([Object.freeze({block:String(data["block"]),start:String(start),end:String(end)})]))}};
+  }
+  if(c.kind==="replace_text_range"&&Array.isArray(data["runs"])){
+   const scope=Object.freeze({selection:Object.freeze({anchor:point(data["anchor"]),focus:point(data["focus"])})});
+   return {...c,data:{...data,runs:(data["runs"] as unknown[]).map(run=>{const r=run as Record<string,unknown>;return r&&typeof r==="object"?{...r,formats:admitAll(r["formats"],scope)}:r;})}};
+  }
+  return walk(value,1);
+ };
+ const source=dispatch as {commands?:unknown;pendingFormatsUpdate?:{kind?:unknown;value?:unknown}}|null;
+ if(!source||typeof source!=="object")return {dispatch,notices:[]};
+ const out:Record<string,unknown>={...(source as Record<string,unknown>)};
+ if(Array.isArray(source.commands))out["commands"]=source.commands.map(command);
+ const pending=source.pendingFormatsUpdate;
+ if(pending&&pending.kind==="set"&&Array.isArray(pending.value))out["pendingFormatsUpdate"]={...pending,value:admitAll(pending.value,null)};
+ return {dispatch:out as D,notices:notices.list()};
 }

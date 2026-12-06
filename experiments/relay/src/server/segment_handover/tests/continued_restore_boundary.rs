@@ -71,7 +71,7 @@ fn assert_restored_inputs(
 fn continued_restore_without_completion_retries_with_exact_offline_history() -> TestResult {
     let (fixture, mut room, profile) = segment_handover_test_source(3, true, true)?;
     let room_path = fixture.room();
-    let root = room_path.parent().ok_or("fixture directory")?;
+    let fixture_directory = room_path.parent().ok_or("fixture directory")?;
     let registered = room.register("owner")?;
     let writer = registered.lease.writer.clone();
     let mut client = profile.join_frame("room".into(), writer.clone(), &room.catchup("owner")?)?;
@@ -98,12 +98,13 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
     let active = raster(2)?;
     let queued = raster(3)?;
     let queued_id = asset_id(&queued);
-    let mut predecessor = AssetStore::open(&root.join("predecessor"), room.asset_binding())?;
+    let mut predecessor =
+        AssetStore::open(&fixture_directory.join("predecessor"), room.asset_binding())?;
     predecessor.put(prepare_asset(&asset_id(&inherited), "image/png", inherited.clone())?)?;
-    let archive = root.join("predecessor.archive");
+    let archive = fixture_directory.join("predecessor.archive");
     let raster_pin = predecessor.write_backup(&mut File::create_new(&archive)?)?;
     let mut assets = ContinuedAssetStore::create_from_backup(
-        &root.join("continued"),
+        &fixture_directory.join("continued"),
         File::open(&archive)?,
         &raster_pin,
     )?;
@@ -129,7 +130,7 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
     assert!(!pending_groups["groups"].as_array().ok_or("pending groups")?.is_empty());
 
     let journal = client.checkpoint()?;
-    let journal_path = root.join("writer.journal");
+    let journal_path = fixture_directory.join("writer.journal");
     fs::write(&journal_path, &journal)?;
     let journal_pin = RelaySegmentClientJournalPin {
         owner: RelaySegmentJournalOwner::Document {
@@ -142,7 +143,7 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
     let journals =
         [RelaySegmentClientJournal::open(File::open(&journal_path)?, journal_pin.clone())?];
     let queue = pending_raster_archive(&queued, 3)?;
-    let queue_path = root.join("writer.uploads");
+    let queue_path = fixture_directory.join("writer.uploads");
     fs::write(&queue_path, &queue)?;
     let upload_pin = RelaySegmentClientUploadPin {
         writer,
@@ -157,7 +158,7 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
         alternatives: &[],
     };
 
-    let authority_path = root.join("authority");
+    let authority_path = fixture_directory.join("authority");
     let authority = RoomDeploymentAuthority::create_with_coordinated_recovery(
         &authority_path,
         &room.deployment_binding()?,
@@ -167,12 +168,12 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
     let (token, _) = Authentication::issue_token()?;
     let (_, handle) =
         router_with_continued_assets_and_deployment_lease(room, auth(&token)?, assets, lease)?;
-    let captured = root.join("capture");
+    let captured = fixture_directory.join("capture");
     let selection = handle.capture("owner", &token, &captured)?;
     let original_capture = capture_bytes(&captured)?;
     let backup = ContinuedRasterRoomBackupFiles::open(&captured, &selection, None)?;
     let staged = [queued_id];
-    let incomplete_path = root.join("incomplete");
+    let incomplete_path = fixture_directory.join("incomplete");
     let incomplete = backup.restore_staging_client_rasters(
         &incomplete_path,
         "interrupted-copy",
@@ -199,7 +200,7 @@ fn continued_restore_without_completion_retries_with_exact_offline_history() -> 
     assert!(incomplete_path.join("rasters").is_dir());
     assert_eq!(authority.current_selection()?, serving);
 
-    let retry_path = root.join("retry");
+    let retry_path = fixture_directory.join("retry");
     let retry =
         backup.restore_staging_client_rasters(&retry_path, "fresh-copy", inputs, &staged)?;
     let retry_pin = retry.identity().clone();

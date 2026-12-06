@@ -1,5 +1,6 @@
 //! Opt-in immutable version catalog, sharing the document authority's ordered durable log.
 mod checkpoint;
+mod current;
 mod enable;
 mod prepare;
 mod publish;

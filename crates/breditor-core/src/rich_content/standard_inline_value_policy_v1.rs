@@ -745,19 +745,22 @@ fn label(value: &Value) -> Result<String, Error> {
     }
     Ok(text.to_owned())
 }
-/// `-?[A-Za-z][A-Za-z0-9_-]*` words joined by single spaces, at most 64 bytes.
+/// Words of Unicode letters and digits (`char::is_alphabetic`/`is_numeric`) plus `_` and `-`, joined by
+/// single spaces, at most 64 UTF-8 bytes. The first word may start with one `-` and then a letter; later
+/// words may start with a digit. No quote, punctuation, control, format or other space character can occur,
+/// so a name is safe inside a quoted CSS string. ASCII names keep the earlier grammar exactly.
 fn safe_font_name(name: &str) -> bool {
     if name.is_empty() || name.len() > STANDARD_INLINE_VALUE_POLICY_V1_MAX_LABEL {
         return false;
     }
+    let word_char = |c: char| c.is_alphabetic() || c.is_numeric() || c == '_' || c == '-';
     name.split(' ').enumerate().all(|(index, word)| {
         let body = if index == 0 { word.strip_prefix('-').unwrap_or(word) } else { word };
         let mut chars = body.chars();
         match chars.next() {
             None => false,
             Some(first) => {
-                (index > 0 && first.is_ascii_alphanumeric() || first.is_ascii_alphabetic())
-                    && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                (first.is_alphabetic() || index > 0 && first.is_numeric()) && chars.all(word_char)
             }
         }
     })

@@ -49,7 +49,7 @@ export interface SharedBlockDrag {
 
 export const sharedBlockDragStyles=richBlockDragStyles;
 
-const NATIVE_MOVE_REASONS:ReadonlySet<string>=new Set<SharedBlockMoveRejection>(["unknown_block","cyclic","invalid_target","item_lead","grammar"]);
+const NATIVE_MOVE_REASONS:ReadonlySet<string>=new Set<SharedBlockMoveRejection>(["unknown_block","cyclic","invalid_target","item_lead","grammar","empties_source"]);
 /** The typed reason of a Rust `move_block` refusal (`move_block rejected (<reason>): ...`), if the error is one. */
 function sharedMoveRejection(error:unknown):SharedBlockMoveRejection|undefined{
  const message=typeof error==="string"?error:error instanceof Error?error.message:"";

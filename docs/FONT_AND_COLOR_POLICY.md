@@ -20,7 +20,7 @@ Documents that already carry other values stay valid and render unchanged. The
 policy decides only what the host's own entry points admit:
 
 - toolbar controls (only configured values are offered);
-- API commands sent through `RichDomEditor.execute`;
+- API commands sent through `RichDomEditor.execute` and `SharedDomEditor.execute`;
 - named format presets;
 - foreign imports: HTML, Markdown with inline HTML, and DOCX.
 
@@ -51,11 +51,16 @@ Every key is required and no other key is allowed.
 
 - **`fontFamily.families`**: 1–4 entries with distinct `preset`s; the first is
   the default. `label` is 1–64 Unicode scalars, not blank, without control
-  characters. `stack` lists 1–8 CSS family names. Each name is one or more ASCII
-  words (`-?[A-Za-z][A-Za-z0-9_-]*`, later words may start with a digit),
-  separated by single spaces, at most 64 bytes. So quotes, `;`, `(`, `var()`
-  and `expression()` cannot occur. Names are distinct within a stack, ignoring
-  ASCII case. The last name is one of the four canonical generics (`system-ui`,
+  characters. `stack` lists 1–8 CSS family names. Each name is one or more
+  words of Unicode letters and digits plus `_` and `-`, separated by single
+  spaces, at most 64 UTF-8 bytes. Letters are the Unicode `Alphabetic`
+  property and digits the `N` categories (Rust `char::is_alphabetic` and
+  `is_numeric`). The first word may start with one `-` and must then start
+  with a letter. Later words may start with a digit. So CJK, Cyrillic or
+  accented names such as `游ゴシック` or `Минион Про` are allowed, while
+  quotes, `;`, `(`, `var()`, `expression()`, no-break or zero-width spaces and
+  other format characters cannot occur. Names are distinct within a stack,
+  ignoring ASCII case only: non-ASCII letters compare exactly. The last name is one of the four canonical generics (`system-ui`,
   `sans-serif`, `serif`, `monospace`), and the stack contains its own preset's
   generic. Two families may not list the same non-generic name.
 - **`fontFamily.unlisted`**: `default` replaces a valid preset that is not
@@ -148,8 +153,8 @@ createStandardRichToolbarV1(core, presentation, {valuePolicy: policy});
 
 `StandardInlineControlOptions.valuePolicy` narrows the controls of the local,
 selection and shared standard toolbars alike. This is control narrowing only:
-editor-level enforcement of `execute` and paste exists for `RichDomEditor` alone
-(see the scope note below). With it:
+editor-level enforcement of `execute` and paste is the editor's own
+`valuePolicy` option (below). With it:
 
 - **Font family** lists only the configured families, by their labels.
 - **Text size** is a select of exactly `minimum + k·step`.
@@ -164,14 +169,12 @@ configured stacks comes from `standardInlineStylesForPolicyV1(policy)`, which
 replaces `standardInlineStylesV1`. Non-generic names are double-quoted, and the
 names are already restricted to safe identifiers.
 
-### Editor: API commands and paste (`RichDomEditor` only)
+### Editor: API commands and paste
 
-> **Scope.** The guarantees in this section apply to `RichDomEditor`
-> (`mountRichEditor` / `mountDocumentRichEditor`). `SharedDomEditor` (collaboration)
-> has no `valuePolicy` option yet. For shared editors only the toolbar narrowing
-> above and the interchange policy below apply. A shared editor's local paste
-> (including `application/x-breditor-rich+json`) and `execute` calls are **not**
-> filtered.
+> **Scope.** This section describes `RichDomEditor`
+> (`mountRichEditor` / `mountDocumentRichEditor`). `SharedDomEditor` takes the
+> same `valuePolicy` and `onValuePolicy` options; see
+> [Shared editors](#shared-editors) for how its `execute` requests are read.
 
 ```ts
 mountRichEditor(root, {core, valuePolicy: policy, onValuePolicy: notices => …});
@@ -331,20 +334,51 @@ alpha, quoted font stacks). It runs in
 `packages/breditor-interchange/tests/value_policy.test.ts` with HTML, Markdown
 and DOCX cases.
 
+## Shared editors
+
+```ts
+new SharedDomEditor(root, {core, toolbar, valuePolicy: policy, onValuePolicy: notices => …});
+```
+
+`SharedDomEditor` applies the policy at the same two boundaries as
+`RichDomEditor`. Pass the same policy to its toolbar controls.
+
+- **Paste.** Every local paste fragment, including native
+  `application/x-breditor-rich+json` and converted Markdown, goes through
+  `admitStandardInlineClipboard`. Adjusted values are rewritten and refused
+  formats are dropped. Notices are reported after the paste is published.
+- **`execute(request)`.** The request is a `SharedDispatch`. Before it is
+  queued, `applyStandardInlineValuePolicyToSharedDispatch` admits every
+  standard literal it carries. An adjusted value is rewritten and reported. A
+  refused one throws `StandardInlineValueRejectedError`, and nothing is
+  dispatched. Existing values are exempt only on the range a change acts on:
+  - `set_format` acts on its own `{block, offset, length}` range;
+  - `replace_text_range` runs act on their own `anchor`/`focus`;
+  - `pendingFormatsUpdate` acts on the current caret or selection.
+
+  Text runs inside `nodes`, captions, replacement blocks and pasted cells are
+  written at an explicit position, so they have no exemption. Removals
+  (`set_format` with `enabled:false`) are never inspected. The exemption
+  reader, `standardInlineCarriedValues`, is shared with `RichDomEditor`.
+
+Tests: `packages/breditor-editor/tests/shared_value_policy_dom.test.ts` (jsdom,
+recording shared owner).
+
 ## Limitations
 
-- Font names in stacks are ASCII identifiers only. Non-ASCII family names, such
-  as CJK font names, cannot be configured or matched.
+- Non-ASCII font names compare exactly. Case folding is ASCII-only, and there
+  is no Unicode normalization: an NFD spelling of a name does not match its NFC
+  spelling.
 - The policy narrows four fixed presets. It cannot add a fifth family or change
   the schema. Each family's `stack` is presentation and import matching only;
   the document still stores the preset integer.
 - Stored documents, checkpoints, restored sessions and collaboration updates are
   not filtered. They are already schema-valid native content, and the editor
   keeps rendering their existing values.
-- Editor-level enforcement covers `RichDomEditor` only. `SharedDomEditor` gets
-  the toolbar narrowing and, through its interchange adapter, the import
-  policy. Its local paste (including native fragments) and `execute` are not
-  filtered.
+- Editor-level enforcement covers `RichDomEditor` and `SharedDomEditor`
+  `execute` and local paste. A host that calls the shared core's `dispatch` or
+  paste methods directly bypasses it, like a host that calls native paste
+  methods on the local core.
 - Paste admission rewrites the fragment in TypeScript before the native paste
   command. An untouched fragment keeps its exact bytes (re-serializing would
   reorder integer-like keys, which the core's sorted-key decoder refuses). JSON

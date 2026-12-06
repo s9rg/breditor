@@ -11,6 +11,23 @@ its durable formats and Wasm transport.
   footnote-anchor and entity-inheriting hits that Replace One refuses and
   Replace All skips. [Rich search](docs/RICH_SEARCH.md)
 
+- Add version catalog enabling, server-side named-version publication, a
+  read-only restore preview and opt-in automatic snapshots on change
+  (`automatic-version-snapshots-on-change@1`) to the reference document
+  server API, behind `versions.publish` and `versions.automaticSnapshots`.
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions)
+- Refuse invalid shared block moves natively, like the local `MoveBlock`. A
+  shared `move_block` authored by a writer is now refused when it would empty
+  its source container or leave a section with only its summary
+  (`empties_source`), or when it moves a section summary or places a block
+  before one (`grammar`). Journal replay and remote merges are unchanged.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#native-admission)
+
+- Add `valuePolicy` and `onValuePolicy` to `SharedDomEditor`. Its local paste
+  and `execute` dispatches now follow the standard inline value policy, like
+  `RichDomEditor`. Policy font stacks also accept non-ASCII family names such
+  as `游ゴシック`, up to 64 UTF-8 bytes.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#shared-editors)
 - Admit inline link targets natively under the `safeLinkV1` policy. Rust
   schema admission now requires each standard inline link `href` to be a
   canonical safe `http(s)` URL, or a `#` bookmark target in V4. This covers
