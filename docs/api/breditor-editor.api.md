@@ -216,6 +216,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichWritingToolsRead
 - RuntimeInput
 - SlashCommandEditor
+- SourceViewControlOptions (= RichSourceViewControlOptions)
 - StandardSlashItemId (= RichStandardSlashItemId)
 - StaticAssetBinding
 - StaticDocumentError
@@ -258,6 +259,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createRichToolbarV4
 - createSelectionRichToolbarV1
 - createSlashCommands (= createRichSlashCommands)
+- createSourceViewControl (= createRichSourceViewControl)
 - createSpecialCharacterCatalog
 - createStandardRichInlinePresentationV1
 - createStandardRichToolbarV1
@@ -1405,6 +1407,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createSharedSegmentedReviewRelaySync
 - createSharedSegmentedSuggestionObserverRelay
 - createSharedSlashCommands
+- createSharedSourceViewControl
 - createSharedStructureControlsV4
 - createSharedSuggestionPanelSource
 - createStandardSharedToolbarV1
@@ -7628,6 +7631,15 @@ interface RichSourceView {
 }
 ```
 
+### RichSourceViewControlOptions
+
+```ts
+interface RichSourceViewControlOptions extends Omit<RichSourceViewOptions, "onClose"> {
+    label?: string;
+    onClose?: () => void;
+}
+```
+
 ### RichSourceViewOptions
 
 ```ts
@@ -10032,6 +10044,7 @@ interface SharedDocumentEditorSession extends SharedDocumentEditorRecovery {
     search(): RichSearchHost<SharedSearchResults>;
     writing(): import("@breditor/experimental-rich-content").RichWritingToolsHost;
     fullscreen(): import("@breditor/experimental-rich-content").RichFullscreenHost;
+    source(): import("@breditor/experimental-rich-content").RichDocumentSourceHost;
     contextUi(): import("@breditor/experimental-rich-content").RichContextUiHost;
     aiTools(): import("@breditor/experimental-rich-content").RichAiToolsHost;
     agentTools(options?: import("@breditor/collaboration").SharedAgentToolsHostOptions): import("@breditor/experimental-rich-content").RichAgentToolsHost;
@@ -10469,6 +10482,7 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     collapseDocumentSelection(this: SharedDomEditor<"document-v1">, side: "before" | "after", revision?: string): void;
     replaceDocumentPlainText(this: SharedDomEditor<"document-v1">, text: string, revision?: string): void;
     pasteText(source: string, intent?: RichTextPasteIntent): void;
+    documentSource(this: SharedDomEditor<"document-v1">): RichDocumentSourceHost;
     pasteDocumentClipboard(this: SharedDomEditor<"document-v1">, clipboardJson: string, revision?: string): void;
     view(): SharedEditorView<P>;
     checkpointJson(): string;
@@ -10512,6 +10526,8 @@ interface SharedDomOptions<P extends SharedSelectionPolicy = "original"> extends
         before: string | null;
     }, revision: string) => void | Promise<void>;
     onDocumentFiles?: (files: readonly File[], revision: string) => void | Promise<void>;
+    valuePolicy?: StandardInlineValuePolicyV1;
+    onValuePolicy?: (notices: readonly StandardInlineValueNotice[]) => void;
     toolbarContainer?: HTMLElement;
 }
 ```
@@ -18590,6 +18606,12 @@ function createRichSharedToolbarV4<P extends SharedSelectionPolicy = "original">
 function createRichSlashCommands<P extends RichSelectionPolicy>(controls: readonly ToolbarControl<P>[], picks?: readonly RichSlashPick[], ui?: RichUiLocale): readonly RichSlashItem[];
 ```
 
+### createRichSourceViewControl
+
+```ts
+function createRichSourceViewControl(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): ToolbarControl<"document-v1">;
+```
+
 ### createRichToolbarV4
 
 ```ts
@@ -18708,6 +18730,12 @@ function createSharedSegmentedSuggestionObserverRelay<P extends SharedSelectionP
 
 ```ts
 function createSharedSlashCommands<P extends SharedSelectionPolicy>(controls: readonly SharedToolbarControl<P>[], picks?: readonly SharedSlashPick[], ui?: RichUiLocale): readonly SharedSlashItem[];
+```
+
+### createSharedSourceViewControl
+
+```ts
+function createSharedSourceViewControl(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): SharedToolbarControl<"document-v1">;
 ```
 
 ### createSharedStructureControlsV4

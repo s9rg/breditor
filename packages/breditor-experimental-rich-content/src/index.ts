@@ -76,6 +76,7 @@ export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP
 export {richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarGroupActivation} from "./toolbar_layout_view.js";
 export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar,type RichExternalToolbarState} from "./external_toolbar.js";
 export {mountRichSourceView,type RichSourceView,type RichSourceViewOptions,type RichSourceViewState} from "./source_view.js";
+export {createRichSourceViewControl,richSourceViewControlId,type RichSourceViewControlOptions} from "./source_view_control.js";
 export {mountRichAiTools,type RichAiTools,type RichAiToolsOptions,type RichAiToolsState,type RichAiReview,type RichAiPhase,type RichRewriteScope,type RichRewriteRequest,type RichRewriteOutput,type RichRewriteProvider,type RichRewriteProviderRequest} from "./ai_rewrite.js";
 export {mountRichLanguageCheck,type RichLanguageCheck,type RichLanguageCheckOptions,type RichLanguageCheckState,type RichLanguageCheckRequest,type RichLanguageIssue,type RichLanguageIssueKind,type RichLanguageIssueView,type RichLanguagePhase,type RichLanguageProvider,type RichLanguageProviderRequest} from "./language_check.js";
 export {richAiToolsHost,RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS,type RichAiToolsHost,type RichAiHostState,type RichAiViewRead,type RichAiEditorPort,type RichAiScope,type RichAiSegment,type RichAiTransfer} from "./ai_tools_host.js";
