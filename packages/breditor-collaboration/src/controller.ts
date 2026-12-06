@@ -472,7 +472,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   }
   if(mod&&!event.altKey&&key==="a"){if(this.#document){event.preventDefault();this.#attempt(()=>this.#perform(c=>{this.#document!.selectDocument(c.revision);}));return;}this.#logical=false;}
   if(mod&&!event.altKey){const shortcut=`${event.shiftKey?"shift+":""}${key}`,control=this.#controls.find(item=>item.control.shortcut===shortcut);if(control){event.preventDefault();this.#attempt(()=>{this.#sync();control.view.activate();});return;}}
-  const nativeShortcut=({b:"bold",i:"italic",u:"underline","shift+x":"strike"} as Record<string,string>)[`${event.shiftKey?"shift+":""}${key}`];
+  const nativeShortcut=({b:"bold",i:"italic",u:"underline","shift+x":"strike","\\":"clear-inline"} as Record<string,string>)[`${event.shiftKey?"shift+":""}${key}`];
   if(mod&&!event.altKey&&nativeShortcut&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsSelectionFormatting()&&this.#options.inlinePresentation){event.preventDefault();this.#attempt(()=>{this.#sync();this.#selectionFormat(nativeShortcut);});return;}
   if(mod&&!event.altKey&&["z","y","b"].includes(key)){event.preventDefault();this.#attempt(()=>{this.#sync();this.#perform(c=>{if(key==="b")bold(c);else if(key==="y"||event.shiftKey)c.core.redo(c.revision);else c.core.undo(c.revision);});});return;}
   // WebKit can report insertParagraph for Shift+Enter. Resolve the keyboard
