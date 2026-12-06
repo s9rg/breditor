@@ -14,6 +14,15 @@ its durable formats and Wasm transport.
   non-canonical target. Input holding such a target is refused rather than
   repaired. The SDK's own input paths already stored only canonical targets.
   [Link URL policy](docs/LINK_URL_POLICY.md#scope)
+- Check the opt-in `@breditor/editor/emoji-data` names mechanically against a
+  vendored, pinned Unicode `emoji-test.txt` 15.1. Dataset version 2
+  (`emojiDataVersion` `"2"`, id `breditor-en-2`) names 🤗 `smiling face with open
+  hands` and 🅿️ `P button` (the old `:hugging_face:` and `:p_button_blood_type:`
+  shortcodes still resolve) and lists 🧿 under Objects. [Emoji](docs/EMOJI.md)
+- Confine the mention display stylesheet of live editors and full static
+  documents to its own editor root or static surface with a prelude-less
+  `@scope`, so it no longer restyles other editors, static documents, fragments
+  or host content on the page.
 
 - Apply Heading and Paragraph to covered prose as one Undo step in opt-in
   general-range editors. Local toolbar callbacks can read the active mode

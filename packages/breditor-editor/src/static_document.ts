@@ -20,7 +20,7 @@ import {
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStylesWithin,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionScopedDisplayStyles,richMentionTextAttribute,type RichMentionRenderer} from "@breditor/experimental-rich-content/rendering";
 import {bookmarkAttributes,internalLinkAttributes,internalLinkOf,isBookmarkName} from "@breditor/experimental-rich-content/rendering";
 import {groupRubyRuns,richRubyAnnotationMaxBytes,richRubyAnnotationProperty,richRubyClass,richRubyFormat} from "@breditor/experimental-rich-content/rendering";
 import {groupFootnoteRuns,hasFootnoteRuns,richFootnoteFormat,richFootnoteIdMaxBytes,richFootnoteIdPrefix,richFootnoteIdProperty,richFootnoteRefClass,richFootnoteRefIdPrefix,richFootnotesClass,richFootnoteTextMaxBytes,richFootnoteTextProperty} from "@breditor/experimental-rich-content/rendering";
@@ -105,9 +105,10 @@ export interface StaticRenderOptions {
   * `mentionPresentation` option (display text, title, class tokens, `data-mention-host-*`). The chip
   * text stays the stored `@label`; display text adds `data-mention-display` and wraps the stored
   * pieces in `<span data-mention-text>`, and the wrapper then carries a
-  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` scoped to the
-  * `.breditor-rich-surface[data-breditor-static]` wrapper (inside `:where()`, so specificity is unchanged),
-  * so it cannot style chips or other content outside a static surface (fragments carry no stylesheet).
+  * `<style data-breditor-mentions>` with `richMentionDisplayStyles` inside a prelude-less `@scope`
+  * block, which confines it to the style element's parent (the static surface wrapper; specificity is
+  * unchanged), so it cannot style chips or other content outside that one surface (fragments carry no
+  * stylesheet).
   * A hook that throws or returns an invalid value leaves that chip at its default output.
   */
  mentionPresentation?:RichMentionRenderer;
@@ -135,14 +136,14 @@ export class StaticDocumentError extends Error {
 /** Wrapper attributes shared by the vanilla string and the React component. */
 export const staticSurfaceClass="breditor-rich-surface";
 /**
- * `richMentionDisplayStyles` with every selector starting at the static surface wrapper
- * (`renderStaticDocument` and the framework components), so the `<style data-breditor-mentions>` a full
- * static document carries only restyles chips inside a static surface: never a live editor's chips, a
- * fragment the host placed elsewhere, or other `.breditor-mention` content on the host page. The scope is
- * inside `:where()`, so the rules keep the specificity of the unscoped sheet and host overrides still win
- * as before. The declarations are unchanged. Module-private: not part of the `./static` route.
+ * `richMentionDisplayStyles` inside a prelude-less `@scope` block (`richMentionScopedDisplayStyles`), so the
+ * `<style data-breditor-mentions>` a full static document carries only restyles chips inside its own
+ * parent: the wrapper `renderStaticDocument` emits, or the framework-owned wrapper around
+ * `renderStaticDocumentContents`. It never reaches a live editor's chips, a second static document or
+ * fragment, or other `.breditor-mention` content on the host page. The implicit `:scope` adds no
+ * specificity, so host overrides still win as before. The declarations are unchanged.
  */
-const staticMentionDisplayStyles=richMentionDisplayStylesWithin(`:where(.${staticSurfaceClass}[data-breditor-static]) `);
+const staticMentionDisplayStyles=richMentionScopedDisplayStyles;
 /** Include this stylesheet with fragment output or apply an equivalent host theme. */
 export const staticCodeHighlightingStyles=Object.entries(codeSyntaxPalette).map(([kind,color])=>
  `[data-breditor-code-token="${kind}"]{color:var(--breditor-code-${kind},${color})}`
@@ -162,9 +163,9 @@ export function renderStaticDocumentWithReport(document:unknown,options:StaticRe
 
 /**
  * @internal Render the same contents and styles into a framework-owned wrapper. The caller must place
- * the markup inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`:
- * the embedded mention display stylesheet is scoped to that wrapper, so without it decorated chips show
- * no display text and their stored `@label` stays `aria-hidden`.
+ * the markup inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`
+ * as the direct parent of the embedded styles: the mention display stylesheet is `@scope`d to the
+ * element that contains it, so the markup must not be split across several parents.
  */
 export function renderStaticDocumentContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):string {
  return renderContents(document,options,true).html;
@@ -183,8 +184,8 @@ function staticStyleNonce(nonce:unknown):string {
  * string (server rendering, older engines, or a host policy that refuses the name and handles strings
  * with its own `default` policy). In a browser, `nonce` defaults to `<meta property="csp-nonce">`.
  * Insert it inside `<div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="">`,
- * the wrapper `renderStaticDocument` emits: the embedded mention display stylesheet is scoped to it, so
- * outside it decorated chips show no display text and their stored `@label` stays `aria-hidden`.
+ * the wrapper `renderStaticDocument` emits: the embedded mention display stylesheet is `@scope`d to the
+ * element that directly contains it, so it never reaches chips elsewhere on the page.
  */
 export function renderStaticDocumentTrustedContents(document:unknown,options:Omit<StaticRenderOptions,"fragment">={}):StaticTrustedHtml|string {
  // An empty explicit nonce means "none given", like the live stylesheets: the meta carrier still applies.

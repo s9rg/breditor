@@ -9,7 +9,7 @@ import {createRichSlashCommands} from "../src/slash_command_items.js";
 import {mountRichSlashCommands} from "../src/slash_command_session.js";
 import {encodeMentionIntent,groupMentionRuns,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,requireRichMention} from "../src/mention.js";
 import {filterRichMentionSuggestions,mountRichMentions,requireRichMentionFeeds,requireRichMentionSuggestions,requireRichMentionTrigger,type RichMentionOptions,type RichMentionSuggestion} from "../src/mention_session.js";
-import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,richMentionDisplayStylesWithin,type RichMentionRenderer} from "../src/mention_presentation.js";
+import {isRichMentionChipAttributeName,requireRichMentionRenderer,richMentionChipPresentation,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionScopedDisplayStyles,type RichMentionRenderer} from "../src/mention_presentation.js";
 import {createStandardRichInlinePresentationV1} from "../src/standard_inline_v1.js";
 import type {FormatLiteral,RichCommand,RichCoreEditor,RichSelection,RichView,RichWasmModule} from "../src/core.js";
 import {compileStandardRichProfileV4} from "../index.js";
@@ -483,6 +483,8 @@ describe("mention presentation hook",()=>{
   expect(richMentionDisplayStyles).toBe('.breditor-mention[data-mention-display]::before{content:attr(data-mention-display)}.breditor-mention[data-mention-display]>[data-mention-text],.breditor-mention[data-mention-display]>[data-mention-text] *{font-size:0!important;letter-spacing:0!important}');
   expect(richMentionDisplayStylesWithin("")).toBe(richMentionDisplayStyles);
   expect(richMentionDisplayStylesWithin(":where(.s) ")).toBe(':where(.s) .breditor-mention[data-mention-display]::before{content:attr(data-mention-display)}:where(.s) .breditor-mention[data-mention-display]>[data-mention-text],:where(.s) .breditor-mention[data-mention-display]>[data-mention-text] *{font-size:0!important;letter-spacing:0!important}');
+  // Live editors and full static documents inject the rules inside a prelude-less @scope, confined to the style's parent.
+  expect(richMentionScopedDisplayStyles).toBe(`@scope{${richMentionDisplayStyles}}`);
  });
  it("matches the static renderer, which adds the display stylesheet only when used",()=>{
   const runs=[run("See "),run("@b",[tagged]),run("ug",[tagged,strong])];
@@ -496,7 +498,7 @@ describe("mention presentation hook",()=>{
   // A fragment has no stylesheet (no `::before` name), so its stored pieces stay readable.
   const bare=document.createElement("div");bare.innerHTML=fragment;
   expect(bare.querySelector("[data-mention-text]")!.hasAttribute("aria-hidden")).toBe(false);expect(bare.querySelector(".breditor-mention")!.getAttribute("data-mention-display")).toBe("#bug");
-  expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${richMentionDisplayStylesWithin(":where(.breditor-rich-surface[data-breditor-static]) ")}</style>`);
+  expect(renderStaticDocument(documentJson(runs),{mentionPresentation:decorate})).toContain(`<style data-breditor-mentions="">${richMentionScopedDisplayStyles}</style>`);
   expect(renderStaticDocument(documentJson(runs),{mentionPresentation:()=>({title:"x"})})).not.toContain("data-breditor-mentions");
   // Without a hook the output is byte-for-byte the original chip.
   expect(renderStaticDocument(documentJson(runs),{fragment:true})).toBe(renderStaticDocument(documentJson(runs),{fragment:true,mentionPresentation:()=>undefined}));
