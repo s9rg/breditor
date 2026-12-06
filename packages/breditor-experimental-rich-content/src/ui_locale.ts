@@ -58,6 +58,9 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  readonly imageResizeLabel:string;readonly imageResizeValue:string;readonly imageResizeOriginal:string;readonly imageResizePreview:string;readonly imageResizeBadge:string;
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
+ // Opt-in paged editing view (paged_view.ts).
+ readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
+ readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
  // Opt-in footnote extension (footnote.ts): the notes list region and the marker/back-link names.
  readonly footnotesLabel:string;readonly footnoteReferenceLabel:string;readonly footnoteBackLabel:string;
  readonly atomSelectedImage:string;readonly atomSelectedImageAlt:string;readonly atomSelectedRule:string;readonly atomSelectedPageBreak:string;readonly atomSelectedTable:string;readonly footnoteSelected:string;readonly footnoteDeleted:string;readonly footnotesDeleted:string;
@@ -105,6 +108,9 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  imageResizePreview:"{width} by {height} pixels (preview)",imageResizeBadge:"{width} × {height}",
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
+ // Opt-in paged editing view (paged_view.ts).
+ pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
+ pagedPreviousPage:"Previous page",pagedNextPage:"Next page",pagedPageNumber:"Page number",pagedPageOf:"of {count}",pagedPageStatus:"Page {page} of {count}",
  // Opt-in footnote extension (footnote.ts).
  footnotesLabel:"Footnotes",footnoteReferenceLabel:"Footnote {number}",footnoteBackLabel:"Back to reference {number}",
  atomSelectedImage:"Image selected",atomSelectedImageAlt:"Image selected: {alt}",atomSelectedRule:"Horizontal rule selected",atomSelectedPageBreak:"Page break selected",atomSelectedTable:"Table selected",footnoteSelected:"Footnote {number} selected; press again to delete it",footnoteDeleted:"Footnote {number} deleted",footnotesDeleted:"{count} footnotes deleted",
@@ -140,6 +146,7 @@ const parameters:Readonly<Partial<Record<RichUiStringKey,readonly string[]>>>={
  tableScrollRegion:["number"],tableScrollLeft:["number"],tableScrollRight:["number"],
  ...richUiPanelParameters,
  // Image resize handles (image_resize.ts).
+ pagedZoomValue:["percent"],pagedPageOf:["count"],pagedPageStatus:["page","count"],
  imageResizeLabel:["index","count"],imageResizeValue:["width","height"],imageResizeOriginal:["width","height"],imageResizePreview:["width","height"],imageResizeBadge:["width","height"],
  // AI and language tools (separate block).
  ...richAiUiParameters,

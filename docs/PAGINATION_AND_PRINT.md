@@ -139,6 +139,31 @@ covered by a header cell and no such cell spans past the run, keeping at least
 one body row. Paged media then repeats it. Without `print` the static output is
 byte-for-byte unchanged.
 
+### Paged editing view: `mountRichPagedView(surface, options?)`
+
+An opt-in editing view on a live local or shared editor surface: it mounts the
+print preview on the surface (printable page width, margin padding and page
+guides) and adds a labelled control group (`role="group"`, "Page view"),
+inserted before the surface or into `controlsContainer`:
+
+- **Zoom** out/in in fixed steps (`richPagedViewZoomSteps`: 50–200 %, starting
+  at `zoom`, default 100) and a reset button that shows the current percentage.
+  Zoom uses CSS `zoom` on the surface; page measurement is scale-independent.
+- **Page navigation**: previous/next page buttons and a page-number field
+  ("of N"). Navigating scrolls the page's paper top (page 1 at the surface
+  edge, every later page one measured page height further) into view in the
+  nearest scrolling ancestor or the window, and announces "Page X of N" in a
+  polite status. It never moves focus, the caret or the selection, and never
+  changes the document.
+- The current page follows scrolling and surface resizes; `refresh()` re-reads
+  after changes the view cannot observe. `state()` returns
+  `{page, pageCount, zoom}`, and `dispose()` removes the controls, the preview
+  and the zoom.
+
+Page starts are the print preview's: forced page breaks are exact, automatic
+breaks are approximate in the same way. Strings are in the chrome catalog
+(`pagedViewLabel`, `pagedZoom*`, `paged*Page*`) with shipped translations.
+
 ### Print preview: `mountRichPrintPreview(surface, options?)`
 
 The opt-in preview marks the surface (`data-breditor-print-preview`,
