@@ -20,6 +20,9 @@ const endOf=(page,name,block)=>page.evaluate(([name,block])=>{
  const range=document.createRange();range.setStart(last,last.length-1);range.setEnd(last,last.length);const box=range.getBoundingClientRect();return {x:box.right-1,y:box.top+box.height/2};
 },[name,block]);
 async function drag(page,from,to){
+ // A drop point outside the viewport is never delivered, so check both ends before dragging.
+ const {width,height}=page.viewportSize();
+ for(const point of [from,to])expect(point.x>0&&point.x<width&&point.y>0&&point.y<height,`${JSON.stringify(point)} is inside the ${width}x${height} viewport`).toBe(true);
  await page.mouse.move(from.x,from.y);await page.mouse.down();
  // Chromium on macOS starts a text-selection drag only after the press is held (its text drag delay).
  await page.waitForTimeout(300);
