@@ -342,4 +342,5 @@ export {sharedFootnoteToolbarControls} from "./footnote.js";
 export {sharedInlineControlsV4,mountSharedMentions,sharedTextLanguageInput,sharedMentionInput,sharedImageLinkInput,type SharedImageLinkIntent,type SharedMentionExecution,type SharedMentionOptions,type SharedMentions} from "./inline_v4.js";
 export {createSharedFormattingProductivityToolbar} from "./formatting_productivity.js";
 export {mountSharedEmojiSuggestions,mountSharedEmojiShortcodes,createSharedEmojiToolbar,sharedEmojiReplacement,type SharedEmojiExecution,type SharedEmojiSuggestionOptions,type SharedEmojiSuggestions,type SharedEmojiShortcodeOptions} from "./emoji.js";
+export {createSharedSourceViewControl} from "./source_view.js";
 export {insertSharedImageFromUrl,sharedImageUrlControl,type SharedImageUrlHost} from "./insert_image_url.js";

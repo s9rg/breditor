@@ -1,11 +1,17 @@
 /** Host side of the opt-in source view: export, bounded import preview and one guarded whole-document paste. */
 import type {RichClipboardInterchange,RichInterchangeNotice} from "./clipboard_interchange.js";
-import type {RichCommandOutcome,RichDocumentCoreEditor} from "./core.js";
+import type {RichCommandOutcome} from "./core.js";
 import {RICH_DOCUMENT_SOURCE_MAX_BYTES,type RichDocumentSourceHost,type RichDocumentSourceHostState,type RichDocumentSourcePreview,type RichDocumentSourceRead} from "./source_view_types.js";
+/** The reads the source host needs from a document-selection owner (local or shared). */
+export interface RichDocumentSourceCore {
+ view():{readonly revision:string;readonly selection:{readonly kind:string}|null};
+ /** The whole document as native clipboard JSON, or null for an empty document. */
+ copyDocument():{readonly structuredJson:string}|null;
+}
 /** Narrow coordinator port. The coordinator keeps its own queue, rendering, focus and change notifications. */
 export interface RichDocumentSourcePort {
  readonly surface:HTMLElement;
- readonly core:RichDocumentCoreEditor;
+ readonly core:RichDocumentSourceCore;
  readonly interchange:RichClipboardInterchange|undefined;
  state():{readonly revision:string;readonly closed:boolean;readonly busy:boolean;readonly composing:boolean;readonly readOnly:boolean};
  subscribe(listener:()=>void):()=>void;

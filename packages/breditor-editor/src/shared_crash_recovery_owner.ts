@@ -75,4 +75,5 @@ export class RecoverableSharedDocumentSessionOwner extends RecoverableShared<Sha
  pasteDocumentClipboard(...args:Parameters<SharedDocumentEditorSession["pasteDocumentClipboard"]>):void{this.supervisor.call(owner=>owner.pasteDocumentClipboard(...args));}
  collapseDocumentSelection(...args:Parameters<SharedDocumentEditorSession["collapseDocumentSelection"]>):void{this.supervisor.call(owner=>owner.collapseDocumentSelection(...args));}
  view():ReturnType<SharedDocumentEditorSession["view"]>{return this.supervisor.call(owner=>owner.view());}
+ source():ReturnType<SharedDocumentEditorSession["source"]>{return this.supervisor.call(owner=>owner.source());}
 }
