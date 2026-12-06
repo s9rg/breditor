@@ -1,6 +1,7 @@
 import {createRichStyleElement,isStructuralRichLanguage,richMentionDisplayStyles} from "@breditor/experimental-rich-content/rendering";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
+import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
 import {bold,boundaryDelete,caret,cellBlock,enter,positionAfter,removeSelection,type ActionContext,type SharedToolbarControl} from "./actions.js";
 import {defaultSharedToolbarFor,moveSharedToolbarFor,sharedListTab,sharedListTabApplies} from "./toolbar.js";
 import type {SharedDispatch,SharedPublication,RichSelection,Navigation,SharedSelectionPolicy,SharedEditorView,SharedDocumentSelection} from "./types.js";
@@ -65,6 +66,14 @@ export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> ex
  /** Document-aware asset replacement retains this guard and submits one native rich paste. */
  onDocumentFiles?:(files:readonly File[],revision:string)=>void|Promise<void>;
  /**
+  * Opt-in host value policy (`breditor/standard-inline-value-policy` version 1) for font families, sizes and
+  * colors. It narrows `execute` literals and every paste fragment like `RichEditorOptions.valuePolicy`: adjusted
+  * values are rewritten, refused `execute` literals throw `StandardInlineValueRejectedError`, refused paste formats
+  * are dropped. Pass the same policy to the toolbar controls. Notices go to `onValuePolicy` after the edit.
+  */
+ valuePolicy?:StandardInlineValuePolicyV1;
+ onValuePolicy?:(notices:readonly StandardInlineValueNotice[])=>void;
+ /**
   * Opt-in decoupled layout: the standard toolbar is mounted into this host element instead of the editor root
   * (see `mountToolbar`). Validated before the root changes; docs/EDITOR_SHELL.md.
   */
@@ -97,11 +106,14 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  readonly #borrowed=new Set<{control:SharedToolbarControl<P>;view:RichControlView<ActionContext<P>>}>();
  readonly #selectionPolicy:P;readonly #document:SharedRichEditor<"document-v1">|undefined;
  readonly #interchange:RichClipboardInterchange|undefined;readonly #markdownPaste:MarkdownPasteSession;
+ readonly #valuePolicy:StandardInlineValuePolicyV1|null;
  readonly #inputRules:boolean;readonly #inputRuleIds:readonly RichInputRuleId[]|null;readonly #typography:RichTypographyOptions|null;
  constructor(root:HTMLElement,options:SharedDomOptions<P>&(P extends "document-v1"?SharedDocumentDomOptions:unknown)){
   const policy=options.selectionEditing??"original";
   if(policy!=="original"&&policy!=="document-v1")throw new TypeError("Expected selectionEditing original or document-v1");
   if((options.core.selectionPolicy?.()??"original")!==policy)throw Error("The original shared DOM owner does not admit document-selection facades without an explicit matching policy");
+  this.#valuePolicy=options.valuePolicy===undefined?null:createStandardInlineValuePolicyV1(options.valuePolicy);
+  if(options.onValuePolicy!==undefined&&typeof options.onValuePolicy!=="function")throw new TypeError("onValuePolicy must be a function");
   this.#selectionPolicy=policy as P;this.#document=policy==="document-v1"?requireSharedDocumentBrowserCore(options.core):undefined;
   this.#interchange=requireClipboardInterchange(options.clipboardInterchange,options.core);
   const markdownPaste=requireMarkdownPaste(options.markdownPaste,this.#interchange,options.markdownPasteNotice);
@@ -284,7 +296,13 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  selectSearchMatch(results:SharedSearchResults,index:string,revision=this.#model.view.revision):Promise<void>{return this.#searchAction(c=>{c.core.selectSearchMatch(results,index,c.revision);},revision);}
  replaceSearchOne(results:SharedSearchResults,index:string,replacement:RichSearchReplacement,revision=this.#model.view.revision):Promise<void>{const frozen=JSON.parse(JSON.stringify(replacement)) as RichSearchReplacement;return this.#searchAction(c=>{c.core.replaceSearchOne(results,index,frozen,c.revision);},revision);}
  replaceSearchAll(results:SharedSearchResults,replacement:RichSearchReplacement,revision=this.#model.view.revision):Promise<void>{const frozen=JSON.parse(JSON.stringify(replacement)) as RichSearchReplacement;return this.#searchAction(c=>{c.core.replaceSearchAll(results,frozen,c.revision);},revision);}
- execute(request:SharedDispatch,focus=true,revision=this.#model.view.revision):void{const frozen=JSON.parse(JSON.stringify(request)) as SharedDispatch;this.#perform(c=>{c.core.dispatch(frozen,c.revision);},focus,revision);}
+ execute(request:SharedDispatch,focus=true,revision=this.#model.view.revision):void{
+  let frozen=JSON.parse(JSON.stringify(request)) as SharedDispatch,notices:readonly StandardInlineValueNotice[]=[];
+  // Admission runs on the decoded request; existing values are read only if a literal needs them.
+  if(this.#valuePolicy){const core=this.#options.core,guarded=applyStandardInlineValuePolicyToSharedDispatch(this.#valuePolicy,frozen,standardInlineCarriedValues(this.#model,()=>core.caretFormats()));frozen=guarded.dispatch;notices=guarded.notices;}
+  this.#perform(c=>{c.core.dispatch(frozen,c.revision);},focus,revision,false,notices.length?()=>this.#valuePolicyNotices(notices):undefined);
+ }
+ #valuePolicyNotices(notices:readonly StandardInlineValueNotice[]):void{if(!notices.length||this.#disposed)return;try{this.#options.onValuePolicy?.(notices);}catch(error){this.#report(error);}}
  /**
   * One guarded native plain-text replacement of an explicit text range (the AI/language tools' Accept path): native
   * `replace_plain_text` (logical-start style, one explicit history group, never joined with typing) or, for a
@@ -540,7 +558,9 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#sync();const revision=this.#model.view.revision,selection=this.#model.view.selection;let input=read(selection?.kind==="grid");
   // An automatic conversion never flattens into code or a caption: there the literal text is what was copied.
   if(input.markdownPaste&&selection?.kind==="text"&&(this.#model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy()&&this.#options.core.projectClipboardText(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
-  const detected=input,fragment=input.fragment,plain=input.plain;if(!fragment&&!plain)return;
+  const detected=input,plain=input.plain;let fragment=input.fragment,policyNotices:readonly StandardInlineValueNotice[]=[];if(!fragment&&!plain)return;
+  // Every pasted standard value is admitted like a local paste: adjusted values rewritten, refused ones dropped.
+  if(this.#valuePolicy&&fragment){const admitted=admitStandardInlineClipboard(this.#valuePolicy,fragment);fragment=admitted.clipboardJson;policyNotices=admitted.notices;}
   let projection:RichClipboardTextProjection|undefined;
   this.#perform(c=>{
    const s=c.model.view.selection,general=c.model.view.rangeEditing==="general-v1";
@@ -555,7 +575,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
     else if(general)c.core.pasteGeneralFlowClipboard(s,fragment,c.allocate("right"),prefix,c.revision);else c.core.pasteAtText(fragment,c.allocate("right"),prefix,c.revision);
    }
    else c.core.paste(fragment,{kind:"flow",...positionAfter(c)},prefix,c.revision);
-  },true,revision,false,display=>{this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#options.core.view().revision,display,(after,text)=>this.#undoMarkdownPaste(after,text));});
+  },true,revision,false,display=>{this.#valuePolicyNotices(policyNotices);this.#clipboardComplete("paste",revision,detected.formats,projection,display);this.#markdownPaste.accepted(detected,revision,this.#options.core.view().revision,display,(after,text)=>this.#undoMarkdownPaste(after,text));});
  }
  /** One native Undo of the accepted conversion, then one literal paste at the restored selection. */
  #undoMarkdownPaste(revision:string,plain:string):boolean{
