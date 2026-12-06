@@ -7,6 +7,7 @@ mod clipboard_text_projection;
 mod copy_general_clipboard;
 mod document_selection;
 mod document_versions;
+mod drop_general_text;
 mod exit_code_block;
 mod flow_navigation;
 mod general_history;

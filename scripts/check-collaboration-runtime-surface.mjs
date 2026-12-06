@@ -72,6 +72,7 @@ export function admitApplicationSurface(module,binary,declarations){
  assert.equal(typeof module.SharedEditorOwner.prototype.patch_inline_format_properties,"function","Missing guarded property-patch planner");
  for(const name of ["read_only_version","set_read_only","initial_read_only_version","initialize_read_only"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native read-only capability ${name}`);
  for(const name of ["code_exit_version","exit_code_block"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded code-exit capability ${name}`);
+ for(const name of ["general_text_drop_version","drop_general_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded multi-block text-drop capability ${name}`);
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded flow-navigation capability ${name}`);
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"])assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing guarded atom-edit capability ${name}`);
  for(const name of selectionFormattingOwnerMethods)assert.equal(typeof module.SharedEditorOwner.prototype[name],"function",`Missing native selection-formatting capability ${name}`);

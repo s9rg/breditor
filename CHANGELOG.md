@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Move or copy text that spans several blocks by dragging it inside a local or
+  shared editor, as one Undo step. The first and last dragged blocks merge into
+  the text at the drop point, and whole blocks in between are inserted with
+  fresh identities (local `dropGeneralText`, shared `drop_general_text`). A
+  drop from another editor on the page is a rich paste, and the source editor
+  keeps its text. [Inline drag-and-drop](docs/INLINE_DRAG.md#multi-block-drops)
+
 - Report protected search matches before replacing: `protectedCount()` on
   local and shared search results (optional on `RichSearchResults`) counts the
   footnote-anchor and entity-inheriting hits that Replace One refuses and

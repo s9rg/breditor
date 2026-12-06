@@ -35,6 +35,7 @@ mod document_checkpoint;
 mod document_identity;
 mod document_tools;
 mod document_versions;
+mod drop_general_text;
 mod enable_document_selection;
 mod enable_typing_history;
 mod exit_code_block;

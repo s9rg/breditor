@@ -54,10 +54,11 @@ describe("inline drop planning",()=>{
   expect(resolveRichTextDrop(m,m.view.selection,point("p",4),"move")).toEqual({kind:"unchanged"});
   expect(resolveRichTextDrop(m,m.view.selection,point("p",4),"copy")).toMatchObject({kind:"drop"});
  });
- it("rejects drops into the source, multi-block sources, read-only views and incompatible containers",()=>{
+ it("rejects drops into the source, empty sources, read-only views and incompatible containers",()=>{
   expect(resolveRichTextDrop(m,m.view.selection,point("p",3),"move")).toEqual({kind:"rejected",reason:"inside_source"});
   expect(resolveRichTextDrop(m,m.view.selection,point("p",3),"copy")).toEqual({kind:"rejected",reason:"inside_source"});
-  expect(resolveRichTextDrop(m,{kind:"text",anchor:point("p",1),focus:point("q",1)},point("q",3),"move")).toEqual({kind:"rejected",reason:"source"});
+  // Multi-block sources are planned separately (text_drag_multi_block.test.ts); into a code block they are incompatible.
+  expect(resolveRichTextDrop(m,{kind:"text",anchor:point("p",1),focus:point("q",1)},point("c",1),"move")).toEqual({kind:"rejected",reason:"incompatible"});
   expect(resolveRichTextDrop(m,range("p",1,1),point("q",3),"move")).toEqual({kind:"rejected",reason:"source"});
   expect(resolveRichTextDrop(m,{kind:"node",block:"p"},point("q",3),"move")).toEqual({kind:"rejected",reason:"source"});
   expect(resolveRichTextDrop(m,m.view.selection,point("missing",0),"move")).toEqual({kind:"rejected",reason:"not_editable"});

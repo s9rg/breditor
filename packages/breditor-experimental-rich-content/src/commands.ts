@@ -106,6 +106,7 @@ export type RichCommand =
  /** Inline drag-and-drop: move (or copy) one nonempty single-block text range to a caret as one
   * native history group. The dropped runs keep their formats and mentions; the result is selected. */
  |{kind:"dropText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy"}}
+ |{kind:"dropGeneralText";data:{source:Extract<RichSelection,{kind:"text"}>;target:RichPoint;effect:"move"|"copy";allocation:ClipboardAllocation;right:string}}
  |{kind:"moveTableColumn";data:{table:string;column:string;before:string|null}}
  |{kind:"resizeTableColumn";data:{table:string;column:string;width:number}}
  |{kind:"mergeTableCells";data:{merge:string;replica:string;counter:string;lamport:string}}
