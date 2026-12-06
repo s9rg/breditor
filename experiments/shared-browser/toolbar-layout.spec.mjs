@@ -100,7 +100,9 @@ test("keyboard roves across separators and groups; Escape returns from a group a
  // Roving: each arrow moves the single tab stop: the newly focused item takes tabindex 0 and the item it left -1.
  await page.evaluate(()=>{window.layout.left=document.activeElement;});
  const roving=()=>page.evaluate(()=>{const left=window.layout.left,now=document.activeElement;window.layout.left=now;return {left:left.tabIndex,now:now.tabIndex,moved:left!==now};});
- for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowLeft","ArrowLeft"]){await page.keyboard.press(key);visited.push(await active());expect(await roving()).toEqual({left:-1,now:0,moved:true});}
+ // A field control's stop is its disclosure summary; name it by the control that owns it.
+ const owner=()=>page.evaluate(()=>{const a=document.activeElement;return a.tagName==="SUMMARY"?`bar:${a.closest("[data-shared-control]")?.dataset.sharedControl}`:window.layout.active("a");});
+ for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowLeft","ArrowLeft"]){await page.keyboard.press(key);visited.push(await owner());expect(await roving()).toEqual({left:-1,now:0,moved:true});}
  expect(visited).toEqual(["bar:underline","bar:text","bar:link","bar:text","bar:underline"]);
  await page.keyboard.press("End");expect(await active()).not.toBe("bar:underline");
  await page.keyboard.press("Home");expect(await active()).toBe("bar:italic");
