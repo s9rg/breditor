@@ -20,6 +20,7 @@ mod code_language;
 mod collapse_document_selection;
 pub(crate) mod details;
 mod drafts;
+mod export;
 mod flow_position;
 mod footnote_v1;
 mod general_range_ids;
@@ -98,6 +99,11 @@ pub use details::{
     RICH_DETAILS_KIND, RICH_DETAILS_MAX_DEPTH, RICH_DETAILS_SUMMARY_KIND, RichDetailsError,
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
+pub use export::{
+    RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT, RichExportErrorCode,
+    RichExportFailure, RichExportLoss, RichExportLossEffect, RichExportOptions, RichExportOutput,
+    export_rich_html, export_rich_markdown,
+};
 pub use flow_position::{RichFlowParent, RichFlowPosition};
 pub use footnote_v1::{
     RICH_FOOTNOTE_EXTENSION_V1_NAME, RICH_FOOTNOTE_FORMAT_V1, RICH_FOOTNOTE_ID_MAX_BYTES,

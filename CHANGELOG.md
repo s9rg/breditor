@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Export a room's current document as HTML or Markdown from the reference
+  document server: `GET /documents/v1/rooms/{room}?format=html|markdown`
+  (Reader access) answers the content with its exact `revision`, interchange
+  contract and aggregated losses, without a JavaScript runtime. The new native
+  exporters (`breditor_core::rich_content::export_rich_html` and
+  `export_rich_markdown`) are a byte-for-byte port of the TypeScript
+  `@breditor/interchange` `exportHtml`/`exportMarkdown` with default options,
+  checked against TypeScript-generated goldens
+  (`node scripts/update-rust-export-goldens.mjs`).
+  [Document server API](docs/DOCUMENT_SERVER_API.md#rest-endpoints),
+  [Native Rust export](docs/RICH_INTERCHANGE.md#native-rust-export)
+
 - Move or copy text that spans several blocks by dragging it inside a local or
   shared editor, as one Undo step. The first and last dragged blocks merge into
   the text at the drop point, and whole blocks in between are inserted with

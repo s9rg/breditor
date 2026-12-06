@@ -17,6 +17,9 @@ loro-internal = { path = "../../crates/breditor-collaboration/vendor/loro-intern
 flate2 = { version = "=1.1.10", default-features = false, features = ["zlib-rs"] }
 base64 = { version = "=0.22.1", optional = true }
 breditor-collab-feasibility = { path = "../collaboration" }
+# Native HTML/Markdown export of room documents (`?format=html|markdown`); already in the graph
+# through the collaboration crate.
+breditor-core = { path = "../../crates/breditor-core", features = ["experimental-rich-content"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.151", features = ["raw_value"] }
 sha2 = { version = "=0.11.0", default-features = false }

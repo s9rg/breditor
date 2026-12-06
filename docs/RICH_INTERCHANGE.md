@@ -563,6 +563,51 @@ code; the depth walk is iterative.
 The [package README](../packages/breditor-interchange/README.md#email-html-with-inline-styles)
 lists the API, bounds and client limits.
 
+## Native Rust export
+
+A server can export a document without a JavaScript runtime.
+`breditor_core::rich_content::export_rich_html` and `export_rich_markdown`
+(feature `experimental-rich-content`) take Document V2 JSON and return the
+same result as the TypeScript `exportHtml` and `exportMarkdown` with default
+options over that document's root as `flow` content: the same bytes, the same
+aggregated losses, or the same failure code. `RichExportOptions::bookmarks` is
+the source language's bookmark capability
+(`CompiledSchema::supports_rich_bookmarks`, rich V4), as the TypeScript owner's
+`supportsBookmarks()`. The reference relay serves it as
+`GET /documents/v1/rooms/{room}?format=html|markdown`
+([Document server API](DOCUMENT_SERVER_API.md#rest-endpoints)).
+
+The port covers the whole V4 profile and the opt-in footnote and ruby
+extensions: blocks, layout, lists and task lists, tables with merges,
+captions, widths and alignment, images, sections, page breaks, mentions,
+text language, bookmarks and internal links. The Markdown exporter only uses a
+Markdown spelling that re-parses to the same text and formats. That check runs
+a Rust port of the `markdown-it` 15 inline parser it uses, with markdown-it's
+Unicode punctuation table and its `mdurl`/punycode link normalization.
+
+Not ported: importers, email HTML, complete pages, DOCX, EPUB and the
+Markdown contents section. There is no `exportImage` host callback, so every
+image is written as its alternative text with an `image-reference` loss, as
+TypeScript does without that option. Link targets use the native `safeLinkV1`
+check. For an admitted document this matches the TypeScript canonicalizer, with
+one exception: an `xn--` host label that is real punycode under the native
+check but that a WHATWG URL parser's UTS #46 validation rejects. TypeScript
+drops that link with `unsafe-link`; Rust keeps it.
+
+The differential test `crates/breditor-core/tests/rich_export_goldens.rs`
+checks that every document is admitted natively and that both exporters match
+the goldens in `tests/fixtures/rich_export_goldens.json`. The goldens hold
+more than 900 cases: hand-built V4, footnote/ruby and V3 documents, the frozen
+V4 checkpoint, imported producer fixtures, every GFM spec example imported as
+Markdown, and 250 seeded random documents built to stress emphasis, escaping
+and link spellings. They are generated from the TypeScript exporters by
+`packages/breditor-interchange/tests/rust_export_goldens.test.ts`. That test
+runs with the interchange units in PR CI and fails when the committed goldens
+or the ported punctuation table are stale. Regenerate with
+`node scripts/update-rust-export-goldens.mjs` (`--check` only compares), then
+run `cargo test -p breditor-core --features experimental-rich-content --test
+rich_export_goldens`.
+
 ## Enable browser clipboard conversion
 
 Direct local/shared DOM mounts accept `clipboardInterchange: adapter`. Managed

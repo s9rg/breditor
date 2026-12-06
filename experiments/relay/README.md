@@ -298,7 +298,9 @@ files run once in fresh processes, with no retries or altered assertions/deadlin
 (or `server::DocumentServer`) serves a directory of rooms with their original
 per-room WebSocket/asset protocol under `/rooms/{room}/…` plus an authenticated
 `/documents/v1` REST API: list readable rooms, canonical JSON snapshots with an
-exact causal `revision`, owner-only archival into `archive/` (no bytes deleted,
+exact causal `revision`, the same state as HTML or Markdown
+(`?format=html|markdown`, written by the native Rust exporters that match the
+TypeScript interchange output byte for byte), owner-only archival into `archive/` (no bytes deleted,
 refused while sockets are live), materialized comment threads, and room
 creation through the explicit `Room::create*` constructors. Server-side content
 injection applies an allowlisted batch of native shared `Command`s at an exact
