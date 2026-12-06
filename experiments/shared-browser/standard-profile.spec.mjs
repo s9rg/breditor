@@ -29,10 +29,12 @@ test("standard profile composes custom recipes while incomplete or changed prese
  }finally{t.dispose();}});expect(result).toEqual({formats:13,custom:"a",rejected:4,getters:0,errors:[]});
 });
 
-test("invalid standard values reject an entire group and stored unsafe links stay inert",async({page})=>{
+test("invalid standard values reject an entire group and unsafe link targets are refused natively",async({page})=>{
  const result=await page.evaluate(async()=>{const {fixture}=await import("/standard-inline-fixture.mjs"),t=fixture(window.sharedTools),k=t.kinds,p=t.properties;try{
-  t.a.dispatch({commands:[t.command("caption",0,1,k.link,{[p.href]:"javascript:kept-as-data",[p.newWindow]:true})]});const anchor=t.da.surface.querySelector("a"),inert=anchor.getAttribute("href")===null&&anchor.getAttribute("target")===null;let rejected=0;
+  // safeLinkV1 is admitted natively (docs/LINK_URL_POLICY.md): an unsafe stored href is refused, never kept as inert data.
+  const original=t.a.checkpointJson();let unsafe=false;try{t.a.dispatch({commands:[t.command("caption",0,1,k.link,{[p.href]:"javascript:kept-as-data",[p.newWindow]:true})]});}catch{unsafe=true;}
+  const refusedUnsafe=unsafe&&t.a.checkpointJson()===original&&t.da.surface.querySelector("a")===null;let rejected=0;
   const before=t.a.checkpointJson();for(const bad of [t.command("p",0,1,k.textSize,{[p.pixels]:97}),t.command("p",0,1,k.textColor,{[p.rgb24]:"red"}),t.command("p",0,1,k.link,{[p.href]:"https://example.test/"}),t.command("p",0,1,k.fontFamily,{[p.family]:5})]){try{t.a.dispatch({commands:[t.command("p",0,1,k.italic),bad]});}catch{rejected++;}}
-  return {inert,kept:t.a.documentJson().includes("javascript:kept-as-data"),rejected,unchanged:t.a.checkpointJson()===before,errors:t.errors};
- }finally{t.dispose();}});expect(result).toEqual({inert:true,kept:true,rejected:4,unchanged:true,errors:[]});
+  return {refusedUnsafe,kept:t.a.documentJson().includes("javascript:kept-as-data"),rejected,unchanged:t.a.checkpointJson()===before,errors:t.errors};
+ }finally{t.dispose();}});expect(result).toEqual({refusedUnsafe:true,kept:false,rejected:4,unchanged:true,errors:[]});
 });

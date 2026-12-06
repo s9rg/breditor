@@ -457,6 +457,7 @@ const strings:UiStrings={
  agentReject:"رفض الكل",
  agentStale:"تغيّر المستند في المواضع التي تنطبق عليها هذه التعديلات. لا يمكن تطبيق شيء؛ ارفضها واطلبها مجددًا.",
  agentFailed:"لم تُطبَّق التعديلات: {reason}",
+ aiQuickActionsLabel:"إجراءات سريعة",aiQuickImprove:"تحسين الصياغة",aiQuickFixGrammar:"تصحيح الإملاء والقواعد",aiQuickShorter:"اختصار",aiQuickLonger:"إطالة",aiQuickSimplify:"تبسيط",aiQuickFormal:"أكثر رسمية",aiQuickFriendly:"أكثر ودية",aiTranslateLabel:"الترجمة إلى",aiTranslate:"ترجمة",
  aidsLabel:"مساعدات التحرير",
  aidsShowBlocks:"إظهار الكتل",
  aidsInvisibles:"إظهار الأحرف غير المرئية",

@@ -456,6 +456,7 @@ const strings:UiStrings={
  agentReject:"Alle ablehnen",
  agentStale:"Das Dokument wurde an den Stellen dieser Bearbeitungen geändert. Es kann nichts angewendet werden; lehnen Sie sie ab und fragen Sie erneut.",
  agentFailed:"Die Bearbeitungen wurden nicht angewendet: {reason}",
+ aiQuickActionsLabel:"Schnellaktionen",aiQuickImprove:"Text verbessern",aiQuickFixGrammar:"Rechtschreibung und Grammatik korrigieren",aiQuickShorter:"Kürzer fassen",aiQuickLonger:"Ausführlicher",aiQuickSimplify:"Vereinfachen",aiQuickFormal:"Förmlicher",aiQuickFriendly:"Freundlicher",aiTranslateLabel:"Übersetzen in",aiTranslate:"Übersetzen",
  aidsLabel:"Bearbeitungshilfen",
  aidsShowBlocks:"Blöcke anzeigen",
  aidsInvisibles:"Unsichtbare Zeichen anzeigen",

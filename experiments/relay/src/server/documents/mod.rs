@@ -609,7 +609,7 @@ impl DocumentServer {
             .route("/documents/v1/workers", get(workers))
             .route("/documents/v1/tenants/usage", get(tenants_usage))
             .route("/documents/v1/webhooks/deliveries", get(deliveries))
-            .route("/documents/v1/webhooks/dead-letters", axum::routing::post(dead_letters))
+            .route("/documents/v1/webhooks/dead-letters", get(dead_letter_page).post(dead_letters))
             .layer(DefaultBodyLimit::max(self.inner.config.limits.max_request_bytes))
             .with_state(self.clone())
     }
@@ -1383,7 +1383,56 @@ async fn deliveries(State(server): State<DocumentServer>, headers: HeaderMap) ->
     }
 }
 
-const MAX_DEAD_LETTER_ITEMS: usize = 256;
+const MAX_DEAD_LETTER_ITEMS: usize = outbox::MAX_LISTED_DEAD_LETTERS;
+const DEFAULT_DEAD_LETTER_PAGE: usize = 64;
+/// Opaque dead-letter cursor `<sequence>.<endpoint>` (endpoint ids are `[A-Za-z0-9_-]{1,64}`).
+fn encode_dead_letter_cursor((sequence, endpoint): &outbox::DeadLetterPosition) -> String {
+    format!("{sequence}.{endpoint}")
+}
+fn decode_dead_letter_cursor(text: &str) -> Option<outbox::DeadLetterPosition> {
+    let (sequence, endpoint) = text.split_once('.')?;
+    let valid = !sequence.is_empty()
+        && sequence.len() <= 20
+        && sequence.bytes().all(|b| b.is_ascii_digit())
+        && !endpoint.is_empty()
+        && endpoint.len() <= 64
+        && endpoint.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !valid {
+        return None;
+    }
+    Some((sequence.parse().ok()?, endpoint.into()))
+}
+/// `GET /documents/v1/webhooks/dead-letters?limit=N&cursor=C` (administrators): dead letters
+/// oldest first in durable sequence order. A page holds at most 256 items, so a whole page can be
+/// retried or discarded with one `POST` of its `delivery`/`endpoint` pairs.
+async fn dead_letter_page(
+    State(server): State<DocumentServer>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, _permit) = admitted!(server, headers);
+    if !server.inner.config.administrators.contains(&principal) {
+        return failure(&Error::Permission);
+    }
+    let limit = match query(&uri, "limit").map(|l| l.parse::<usize>()) {
+        None => DEFAULT_DEAD_LETTER_PAGE,
+        Some(Ok(limit)) if (1..=MAX_DEAD_LETTER_ITEMS).contains(&limit) => limit,
+        Some(_) => return code(StatusCode::BAD_REQUEST, "invalid_request"),
+    };
+    let after = match query(&uri, "cursor").map(|c| decode_dead_letter_cursor(&c)) {
+        None => None,
+        Some(Some(position)) => Some(position),
+        Some(None) => return code(StatusCode::BAD_REQUEST, "invalid_request"),
+    };
+    match server.inner.webhooks.dead_letter_page(after, limit).await {
+        Ok((items, next, total)) => reply(
+            StatusCode::OK,
+            &json!({"kind":"deadLetters","deadLetters":items,"total":total,
+                "nextCursor":next.as_ref().map(encode_dead_letter_cursor)}),
+        ),
+        Err(error) => failure(&error),
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DeadLetterRequest {

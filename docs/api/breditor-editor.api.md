@@ -72,7 +72,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RICH_DOCUMENT_SOURCE_MAX_BYTES
 - RecoverableLocalDocumentEditor
 - RecoverableLocalEditor
+- RichAiAction
 - RichAiHostState
+- RichAiLanguage
 - RichAiPhase
 - RichAiReview
 - RichAiScope
@@ -241,7 +243,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - UiStrings (= RichUiStrings)
 - activeShortcuts (= richActiveShortcuts)
 - agentToolsHost
+- aiQuickActions (= richAiQuickActions)
 - aiToolsHost
+- aiTranslateInstruction (= richAiTranslateInstruction)
 - aiUiStringsEn (= richAiUiStringsEn)
 - applyEmojiSkinTone (= applyRichEmojiSkinTone)
 - checkImageUrlOptions
@@ -4803,6 +4807,17 @@ type ResolvedServerPacketRecoveryOutcome = Readonly<{
 }>;
 ```
 
+### RichAiAction
+
+```ts
+interface RichAiAction {
+    readonly id: string;
+    readonly label: string;
+    readonly instruction: string;
+    readonly scope?: RichRewriteScope;
+}
+```
+
 ### RichAiHostState
 
 ```ts
@@ -4812,6 +4827,15 @@ interface RichAiHostState {
     readonly busy: boolean;
     readonly composing: boolean;
     readonly readOnly: boolean;
+}
+```
+
+### RichAiLanguage
+
+```ts
+interface RichAiLanguage {
+    readonly code: string;
+    readonly label: string;
 }
 ```
 
@@ -4896,6 +4920,8 @@ interface RichAiToolsOptions {
     scopes?: readonly RichRewriteScope[];
     initialInstruction?: string;
     label?: string;
+    actions?: readonly RichAiAction[] | false;
+    languages?: readonly RichAiLanguage[];
     onApply?: (outcome: RichCommandOutcome | "queued") => void;
     onStale?: () => void;
     onError?: (error: unknown) => void;
@@ -7167,6 +7193,8 @@ interface RichRewriteProviderRequest {
     readonly kind: "rewrite";
     readonly instruction: string;
     readonly scope: RichRewriteScope;
+    readonly action?: string;
+    readonly language?: string;
     readonly text: string;
     readonly segments: readonly RichAiSegment[];
     readonly revision: string;
@@ -7181,6 +7209,8 @@ interface RichRewriteRequest {
     readonly scope: RichRewriteScope;
     readonly instruction: string;
     readonly block?: string;
+    readonly action?: string;
+    readonly language?: string;
 }
 ```
 
@@ -19744,6 +19774,22 @@ function richActiveShortcuts(host: {
 }): readonly RichShortcutEntry[];
 ```
 
+### richAiQuickActions
+
+```ts
+const richAiQuickActions: readonly Readonly<{
+    id: string;
+    labelKey: RichUiStringKey;
+    instruction: string;
+}>[];
+```
+
+### richAiTranslateInstruction
+
+```ts
+function richAiTranslateInstruction(language: RichAiLanguage): string;
+```
+
 ### richAiUiStringsEn
 
 ```ts
@@ -23659,6 +23705,16 @@ interface RichAiUiStrings {
     readonly agentReject: string;
     readonly agentStale: string;
     readonly agentFailed: string;
+    readonly aiQuickActionsLabel: string;
+    readonly aiQuickImprove: string;
+    readonly aiQuickFixGrammar: string;
+    readonly aiQuickShorter: string;
+    readonly aiQuickLonger: string;
+    readonly aiQuickSimplify: string;
+    readonly aiQuickFormal: string;
+    readonly aiQuickFriendly: string;
+    readonly aiTranslateLabel: string;
+    readonly aiTranslate: string;
 }
 ```
 

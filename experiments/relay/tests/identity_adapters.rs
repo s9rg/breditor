@@ -554,6 +554,12 @@ async fn every_document_endpoint_enforces_room_roles_for_adapter_identities() ->
             vec!["alice", "bob", "carol", "mallory"],
         ),
         (
+            "GET",
+            "/documents/v1/webhooks/dead-letters".into(),
+            Value::Null,
+            vec!["alice", "bob", "carol", "mallory"],
+        ),
+        (
             "POST",
             "/documents/v1/webhooks/dead-letters".into(),
             dead,

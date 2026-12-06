@@ -456,6 +456,7 @@ const strings:UiStrings={
  agentReject:"Rechazar todo",
  agentStale:"El documento cambió donde se aplican estas ediciones. No se puede aplicar nada; recházalas y vuelve a pedirlas.",
  agentFailed:"No se aplicaron las ediciones: {reason}",
+ aiQuickActionsLabel:"Acciones rápidas",aiQuickImprove:"Mejorar la redacción",aiQuickFixGrammar:"Corregir ortografía y gramática",aiQuickShorter:"Acortar",aiQuickLonger:"Alargar",aiQuickSimplify:"Simplificar",aiQuickFormal:"Más formal",aiQuickFriendly:"Más cercano",aiTranslateLabel:"Traducir al",aiTranslate:"Traducir",
  aidsLabel:"Ayudas de edición",
  aidsShowBlocks:"Mostrar bloques",
  aidsInvisibles:"Mostrar caracteres invisibles",

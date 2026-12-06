@@ -21,6 +21,10 @@ export interface RichAiUiStrings {
  // Agent tool review (ai_agent_review.ts).
  readonly agentReviewLabel:string;readonly agentPendingOne:string;readonly agentPending:string;readonly agentEmpty:string;
  readonly agentAccept:string;readonly agentReject:string;readonly agentStale:string;readonly agentFailed:string;
+ // Quick actions, custom prompts and translation (ai_rewrite.ts).
+ readonly aiQuickActionsLabel:string;readonly aiQuickImprove:string;readonly aiQuickFixGrammar:string;readonly aiQuickShorter:string;
+ readonly aiQuickLonger:string;readonly aiQuickSimplify:string;readonly aiQuickFormal:string;readonly aiQuickFriendly:string;
+ readonly aiTranslateLabel:string;readonly aiTranslate:string;
 }
 /** English defaults of the AI and language-tool chrome. */
 export const richAiUiStringsEn:Readonly<RichAiUiStrings>=Object.freeze({
@@ -57,6 +61,9 @@ export const richAiUiStringsEn:Readonly<RichAiUiStrings>=Object.freeze({
  agentEmpty:"No staged changes.",agentAccept:"Accept all",agentReject:"Reject all",
  agentStale:"The document changed where these edits apply. Nothing can be applied; reject them and ask again.",
  agentFailed:"The edits were not applied: {reason}",
+ aiQuickActionsLabel:"Quick actions",aiQuickImprove:"Improve writing",aiQuickFixGrammar:"Fix spelling and grammar",aiQuickShorter:"Make shorter",
+ aiQuickLonger:"Make longer",aiQuickSimplify:"Simplify",aiQuickFormal:"More formal",aiQuickFriendly:"More friendly",
+ aiTranslateLabel:"Translate to",aiTranslate:"Translate",
 });
 /** Placeholders each AI/language template may use. */
 export const richAiUiParameters:Readonly<Partial<Record<keyof RichAiUiStrings,readonly string[]>>>=Object.freeze({

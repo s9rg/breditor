@@ -456,6 +456,7 @@ const strings:UiStrings={
  agentReject:"Відхилити все",
  agentStale:"Документ змінився там, де застосовуються ці редагування. Нічого не можна застосувати; відхиліть їх і зробіть запит знову.",
  agentFailed:"Редагування не застосовано: {reason}",
+ aiQuickActionsLabel:"Швидкі дії",aiQuickImprove:"Покращити текст",aiQuickFixGrammar:"Виправити правопис і граматику",aiQuickShorter:"Скоротити",aiQuickLonger:"Розширити",aiQuickSimplify:"Спростити",aiQuickFormal:"Офіційніше",aiQuickFriendly:"Дружніше",aiTranslateLabel:"Перекласти на",aiTranslate:"Перекласти",
  aidsLabel:"Допоміжні засоби редагування",
  aidsShowBlocks:"Показати блоки",
  aidsInvisibles:"Показати недруковані символи",

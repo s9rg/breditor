@@ -456,6 +456,7 @@ const strings:UiStrings={
  agentReject:"Tout rejeter",
  agentStale:"Le document a changé là où ces modifications s’appliquent. Rien ne peut être appliqué ; rejetez-les et refaites la demande.",
  agentFailed:"Les modifications n’ont pas été appliquées : {reason}",
+ aiQuickActionsLabel:"Actions rapides",aiQuickImprove:"Améliorer le texte",aiQuickFixGrammar:"Corriger l’orthographe et la grammaire",aiQuickShorter:"Raccourcir",aiQuickLonger:"Développer",aiQuickSimplify:"Simplifier",aiQuickFormal:"Plus formel",aiQuickFriendly:"Plus amical",aiTranslateLabel:"Traduire en",aiTranslate:"Traduire",
  aidsLabel:"Aides à l’édition",
  aidsShowBlocks:"Afficher les blocs",
  aidsInvisibles:"Afficher les caractères invisibles",
