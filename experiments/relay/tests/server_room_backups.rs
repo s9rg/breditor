@@ -61,6 +61,7 @@ fn joined_restore_on_selected_filesystems() -> Result {
     verify_joined_restore(&data, true, Some(&archive))
 }
 
+#[expect(clippy::too_many_lines, reason = "One restore drill, verified in operational order")]
 fn verify_joined_restore(
     directory: &Directory,
     native_generations: bool,
