@@ -14,10 +14,34 @@ import {diffAiText,type RichAiDiffPart} from "./ai_diff.js";
 export type RichRewriteScope="selection"|"block";
 /** Exactly one key. `markdown`/`html` require the explicit interchange adapter and a native owner with general range paste. */
 export type RichRewriteOutput=Readonly<{text:string}>|Readonly<{markdown:string}>|Readonly<{html:string}>;
-export interface RichRewriteRequest {readonly scope:RichRewriteScope;readonly instruction:string;readonly block?:string}
+/**
+ * `action` names the quick action, custom prompt or translation that produced the instruction (`translate:<code>`
+ * for translations) and `language` the target language code of a translation; both are passed to the provider so
+ * a host can map them to its own prompts. Neither carries document content.
+ */
+export interface RichRewriteRequest {readonly scope:RichRewriteScope;readonly instruction:string;readonly block?:string;readonly action?:string;readonly language?:string}
+/** A named instruction shown as a quick-action button: a built-in action or a host's custom prompt. */
+export interface RichAiAction {readonly id:string;readonly label:string;readonly instruction:string;readonly scope?:RichRewriteScope}
+/** A target language offered by the "Translate to" picker (`code` is a BCP 47 tag). */
+export interface RichAiLanguage {readonly code:string;readonly label:string}
+/** Built-in quick actions: ids, catalog label keys and the English instruction sent to the provider. */
+export const richAiQuickActions:readonly Readonly<{id:string;labelKey:RichUiStringKey;instruction:string}>[]=Object.freeze(([
+ {id:"improve",labelKey:"aiQuickImprove",instruction:"Improve the writing: make it clearer and more fluent while keeping the meaning, language and tone."},
+ {id:"fix-grammar",labelKey:"aiQuickFixGrammar",instruction:"Fix spelling, grammar and punctuation. Change nothing else."},
+ {id:"shorter",labelKey:"aiQuickShorter",instruction:"Make the text shorter while keeping its key points and language."},
+ {id:"longer",labelKey:"aiQuickLonger",instruction:"Expand the text with more detail while keeping its meaning, language and tone."},
+ {id:"simplify",labelKey:"aiQuickSimplify",instruction:"Rewrite the text in simpler words and shorter sentences, keeping the meaning and language."},
+ {id:"formal",labelKey:"aiQuickFormal",instruction:"Rewrite the text in a more formal, professional tone, keeping the meaning and language."},
+ {id:"friendly",labelKey:"aiQuickFriendly",instruction:"Rewrite the text in a warmer, friendlier tone, keeping the meaning and language."},
+] as {id:string;labelKey:RichUiStringKey;instruction:string}[]).map(action=>Object.freeze(action)));
+/** The instruction sent for a translation into `language`. */
+export function richAiTranslateInstruction(language:RichAiLanguage):string{return `Translate the text into ${language.label} (${language.code}). Reply with only the translation.`;}
+const actionId=/^[a-z0-9][a-z0-9-]{0,63}$/,languageCode=/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 /** Everything a provider receives. No editor, DOM, history, identity or other document text is included. */
 export interface RichRewriteProviderRequest {
  readonly kind:"rewrite";readonly instruction:string;readonly scope:RichRewriteScope;
+ /** Present when the request came from a quick action, custom prompt or translation (see `RichRewriteRequest`). */
+ readonly action?:string;readonly language?:string;
  /** The scoped text: segment texts joined with LF. */
  readonly text:string;
  readonly segments:readonly RichAiSegment[];
@@ -38,6 +62,14 @@ export interface RichAiToolsOptions {
  /** Scopes offered by the form, in order (default selection, block). */
  scopes?:readonly RichRewriteScope[];
  initialInstruction?:string;label?:string;
+ /**
+  * Quick-action buttons shown with the form (requires `provider`). Defaults to the built-in `richAiQuickActions`
+  * with catalog labels; pass your own list (custom prompts, optionally including built-ins) or `false` for none.
+  * At most 24, unique `id`s (lowercase letters, digits and `-`), labels up to 64 characters.
+  */
+ actions?:readonly RichAiAction[]|false;
+ /** Languages offered by a "Translate to" picker (requires `provider`); omitted or empty shows none. At most 64. */
+ languages?:readonly RichAiLanguage[];
  onApply?:(outcome:RichCommandOutcome|"queued")=>void;
  onStale?:()=>void;
  onError?:(error:unknown)=>void;
@@ -89,6 +121,7 @@ class AiTools implements RichAiTools {
   if(options.initialInstruction!==undefined&&(admitAiText(options.initialInstruction,true)===null||options.initialInstruction.length>RICH_AI_MAX_INSTRUCTION))throw new TypeError("Expected a bounded plain-text instruction");
   const scopes=options.scopes??["selection","block"];
   if(!Array.isArray(scopes)||!scopes.length||scopes.length>2||new Set(scopes).size!==scopes.length||scopes.some(s=>s!=="selection"&&s!=="block"))throw new TypeError("Expected rewrite scopes selection and/or block");
+  const quickActions=AiTools.#actions(options.actions,options.provider!==undefined),languages=AiTools.#languages(options.languages);
   this.#maxInput=boundedOption(options.maxInputBytes,64*1024,RICH_AI_MAX_BYTES,"maxInputBytes");this.#maxOutput=boundedOption(options.maxOutputBytes,64*1024,RICH_AI_MAX_BYTES,"maxOutputBytes");
   this.#timeout=boundedOption(options.timeoutMs,60_000,RICH_AI_MAX_TIMEOUT_MS,"timeoutMs",0);this.#scopes=Object.freeze([...scopes]);
   this.#root=root;this.#host=host;this.#options={...options};this.#ui=host.uiLocale?.()??defaultRichUi;this.#provider=options.provider;
@@ -107,6 +140,19 @@ class AiTools implements RichAiTools {
    scopeLabel.append(ui.text("aiScopeLabel"),this.#scope);form.append(instructionLabel,scopeLabel);
    this.#generate=button("generate","aiGenerate",()=>this.#fromForm(),form);
    this.#instruction.addEventListener("keydown",event=>{if(event.key==="Enter"&&(event.metaKey||event.ctrlKey)&&!event.isComposing){event.preventDefault();this.#fromForm();}},{signal});
+   const resolved=quickActions??richAiQuickActions.map(a=>({id:a.id,label:ui.text(a.labelKey),instruction:a.instruction}) as RichAiAction);
+   if(resolved.length){
+    const group=d.createElement("div");group.dataset["aiQuickActions"]="";group.setAttribute("role","group");group.setAttribute("aria-label",ui.text("aiQuickActionsLabel"));
+    for(const action of resolved){const node=d.createElement("button");node.type="button";node.dataset["aiQuick"]=action.id;node.textContent=action.label;
+     node.addEventListener("click",()=>this.#fromAction(action.instruction,action.scope,action.id),{signal});group.append(node);}
+    form.append(group);
+   }
+   if(languages.length){
+    const label=d.createElement("label"),select=d.createElement("select");select.dataset["aiField"]="language";
+    for(const language of languages){const option=d.createElement("option");option.value=language.code;option.textContent=language.label;option.lang=language.code;select.append(option);}
+    label.append(ui.text("aiTranslateLabel"),select);form.append(label);
+    button("translate","aiTranslate",()=>{const language=languages.find(l=>l.code===select.value);if(language)this.#fromAction(richAiTranslateInstruction(language),undefined,`translate:${language.code}`,language.code);},form);
+   }
   }
   this.#stop=button("stop","aiStop",()=>this.cancel(),form);
   this.#review=d.createElement("div");this.#review.dataset["aiReview"]="";this.#review.setAttribute("role","region");this.#review.tabIndex=-1;
@@ -134,6 +180,42 @@ class AiTools implements RichAiTools {
   this.#panelRequest=true;
   void this.requestRewrite({scope:this.#scope.value as RichRewriteScope,instruction:this.#instruction.value}).catch(()=>{/* Reported in status. */});
  }
+ /** A quick action, custom prompt or translation: its own instruction, its scope or the form's current scope. */
+ #fromAction(instruction:string,scope:RichRewriteScope|undefined,action:string,language?:string):void{
+  if(!this.#scope)return;
+  this.#panelRequest=true;
+  const chosen=scope&&this.#scopes.includes(scope)?scope:this.#scope.value as RichRewriteScope;
+  void this.requestRewrite({scope:chosen,instruction,action,...(language?{language}:{})}).catch(()=>{/* Reported in status. */});
+ }
+ static #actions(value:unknown,enabled:boolean):readonly RichAiAction[]|undefined{
+  if(value===undefined)return enabled?undefined:[];
+  if(value===false)return [];
+  if(!Array.isArray(value)||value.length>24)throw new TypeError("Expected at most 24 AI actions or false");
+  const ids=new Set<string>();
+  return Object.freeze(value.map(item=>{
+   const record=plainRecord(item);
+   if(!record||Object.keys(record).some(key=>!["id","label","instruction","scope"].includes(key)))throw new TypeError("Expected an AI action {id, label, instruction, scope?}");
+   const {id,label,instruction,scope}=record as Record<string,unknown>;
+   if(typeof id!=="string"||!actionId.test(id)||ids.has(id))throw new TypeError("Expected a unique AI action id of lowercase letters, digits and -");
+   if(typeof label!=="string"||!label.trim()||label.length>64||admitAiText(label,true)===null)throw new TypeError("Expected an AI action label of 1-64 characters");
+   if(typeof instruction!=="string"||instruction.length>RICH_AI_MAX_INSTRUCTION||admitAiText(instruction,true)===null||!instruction.trim())throw new TypeError("Expected a bounded plain-text AI action instruction");
+   if(scope!==undefined&&scope!=="selection"&&scope!=="block")throw new TypeError("Expected an AI action scope selection or block");
+   ids.add(id);return Object.freeze({id,label,instruction:admitAiText(instruction,true)!,...(scope?{scope:scope as RichRewriteScope}:{})});
+  }));
+ }
+ static #languages(value:unknown):readonly RichAiLanguage[]{
+  if(value===undefined)return [];
+  if(!Array.isArray(value)||value.length>64)throw new TypeError("Expected at most 64 translation languages");
+  const codes=new Set<string>();
+  return Object.freeze(value.map(item=>{
+   const record=plainRecord(item);
+   if(!record||Object.keys(record).some(key=>!["code","label"].includes(key)))throw new TypeError("Expected a language {code, label}");
+   const {code,label}=record as Record<string,unknown>;
+   if(typeof code!=="string"||!languageCode.test(code)||codes.has(code.toLowerCase()))throw new TypeError("Expected a unique BCP 47 language code");
+   if(typeof label!=="string"||!label.trim()||label.length>64||admitAiText(label,true)===null)throw new TypeError("Expected a language label of 1-64 characters");
+   codes.add(code.toLowerCase());return Object.freeze({code,label});
+  }));
+ }
  #schedule():void{if(this.#disposed||this.#scheduled)return;this.#scheduled=true;queueMicrotask(()=>{this.#scheduled=false;this.#published();});}
  /** A changed document invalidates a displayed review; selection-only publications do not. */
  #published():void{
@@ -155,8 +237,8 @@ class AiTools implements RichAiTools {
   this.#live();
   if(typeof provider!=="function")throw new TypeError("Supply a rewrite provider function");
   const record=plainRecord(request);
-  if(!record||Object.keys(record).some(key=>!["scope","instruction","block"].includes(key))||!this.#scopes.includes(record["scope"] as RichRewriteScope)||typeof record["instruction"]!=="string"||record["instruction"].length>RICH_AI_MAX_INSTRUCTION||admitAiText(record["instruction"],true)===null||record["block"]!==undefined&&(typeof record["block"]!=="string"||!record["block"]))throw new TypeError("Expected an explicit rewrite scope and a bounded plain-text instruction");
-  const frozen:RichRewriteRequest=Object.freeze({scope:record["scope"] as RichRewriteScope,instruction:admitAiText(record["instruction"],true)!,...(typeof record["block"]==="string"?{block:record["block"]}:{})});
+  if(!record||Object.keys(record).some(key=>!["scope","instruction","block","action","language"].includes(key))||record["action"]!==undefined&&(typeof record["action"]!=="string"||!/^(?:translate:)?[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(record["action"]))||record["language"]!==undefined&&(typeof record["language"]!=="string"||!languageCode.test(record["language"]))||!this.#scopes.includes(record["scope"] as RichRewriteScope)||typeof record["instruction"]!=="string"||record["instruction"].length>RICH_AI_MAX_INSTRUCTION||admitAiText(record["instruction"],true)===null||record["block"]!==undefined&&(typeof record["block"]!=="string"||!record["block"]))throw new TypeError("Expected an explicit rewrite scope and a bounded plain-text instruction");
+  const frozen:RichRewriteRequest=Object.freeze({scope:record["scope"] as RichRewriteScope,instruction:admitAiText(record["instruction"],true)!,...(typeof record["block"]==="string"?{block:record["block"]}:{}),...(typeof record["action"]==="string"?{action:record["action"]}:{}),...(typeof record["language"]==="string"?{language:record["language"]}:{})});
   this.#pending?.abort(new RichAiAbortError("superseded"));this.#pending=undefined;this.#clear();this.#request=frozen;this.#provider=provider;this.#error=null;this.#message=null;
   const generation=++this.#generation,state=this.#host.aiState();
   if(state.closed)this.#fail("The editor is closed");
@@ -174,7 +256,7 @@ class AiTools implements RichAiTools {
   const live=()=>!this.#disposed&&this.#generation===generation;
   let output:unknown;
   try{
-   output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"rewrite",instruction:frozen.instruction,scope:frozen.scope,text:target.text,segments:target.segments,revision:target.revision,signal})));
+   output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"rewrite",instruction:frozen.instruction,scope:frozen.scope,...(frozen.action?{action:frozen.action}:{}),...(frozen.language?{language:frozen.language}:{}),text:target.text,segments:target.segments,revision:target.revision,signal})));
   }catch(error){
    if(!live())return null;this.#pending=undefined;
    if(error instanceof RichAiAbortError){

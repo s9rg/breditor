@@ -2,7 +2,7 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {RichDomEditor} from "../src/controller.js";
 import {richAiToolsHost,resolveAiTarget,readAiDocument,admitAiText} from "../src/ai_tools_host.js";
-import {mountRichAiTools,type RichRewriteProviderRequest} from "../src/ai_rewrite.js";
+import {mountRichAiTools,richAiQuickActions,richAiTranslateInstruction,type RichRewriteProviderRequest} from "../src/ai_rewrite.js";
 import {mountRichLanguageCheck,type RichLanguageProviderRequest} from "../src/language_check.js";
 import {diffAiText} from "../src/ai_diff.js";
 import {resolveRichUi,richUiStringsEn} from "../src/ui_locale.js";
@@ -234,6 +234,61 @@ describe("rewrite review",()=>{
   mountRichAiTools(panelHost,richAiToolsHost(dom),{provider:()=>({text:"y"})});
   const section=panelHost.querySelector<HTMLElement>("[data-breditor-ai]")!;expect(section.getAttribute("aria-label")).toBe("Schreibassistent");expect(section.lang).toBe("de");
   expect(panelHost.querySelector("[data-ai-action=accept]")!.textContent).toBe("Übernehmen");expect(editorHost.querySelector("[role=textbox]")!.hasAttribute("lang")).toBe(false);
+ });
+});
+
+describe("quick actions, custom prompts and translation",()=>{
+ it("offers localized built-in quick actions that send their instruction, the action id and the form scope",async()=>{
+  const t=setup();select(t.dom,["a",6],["a",11]);
+  const seen:RichRewriteProviderRequest[]=[];
+  const tools=mountRichAiTools(t.panelHost,t.host,{provider:request=>{seen.push(request);return {text:"world"};}});
+  const group=t.panelHost.querySelector("[data-ai-quick-actions]")!;
+  expect(group.getAttribute("role")).toBe("group");expect(group.getAttribute("aria-label")).toBe("Quick actions");
+  expect([...group.querySelectorAll("button")].map(b=>[b.dataset["aiQuick"],b.textContent])).toEqual(richAiQuickActions.map(a=>[a.id,richAiUiStringsEn[a.labelKey as keyof typeof richAiUiStringsEn]]));
+  group.querySelector<HTMLButtonElement>('[data-ai-quick="fix-grammar"]')!.click();await flush();
+  expect(seen[0]).toMatchObject({kind:"rewrite",scope:"selection",action:"fix-grammar",instruction:richAiQuickActions.find(a=>a.id==="fix-grammar")!.instruction,text:"wrold"});
+  expect(Object.keys(seen[0]!).sort()).toEqual(["action","instruction","kind","revision","scope","segments","signal","text"]);
+  expect(tools.state().phase).toBe("review");expect(tools.state().request).toMatchObject({action:"fix-grammar"});
+  // Accepting a quick action is the ordinary one-step guarded edit.
+  t.panelHost.querySelector<HTMLButtonElement>("[data-ai-action=accept]")!.click();expect(t.text().a).toBe("Hello world, this is fine.");
+  tools.dispose();t.dom.dispose();
+ });
+ it("replaces the built-ins with host custom prompts, honours their scope, and validates them",async()=>{
+  const t=setup();select(t.dom,["a",0]);
+  const seen:RichRewriteProviderRequest[]=[];const provider=(request:RichRewriteProviderRequest)=>{seen.push(request);return {text:"Hi"};};
+  const tools=mountRichAiTools(t.panelHost,t.host,{provider,actions:[{id:"headline",label:"Headline",instruction:"Turn this into a headline.",scope:"block"}]});
+  expect([...t.panelHost.querySelectorAll("[data-ai-quick]")].map(b=>(b as HTMLElement).dataset["aiQuick"])).toEqual(["headline"]);
+  t.panelHost.querySelector<HTMLButtonElement>('[data-ai-quick="headline"]')!.click();await flush();
+  expect(seen[0]).toMatchObject({scope:"block",action:"headline",instruction:"Turn this into a headline.",text:"Hello wrold, this is fine."});
+  tools.dispose();
+  const none=mountRichAiTools(t.panelHost,t.host,{provider,actions:false});expect(t.panelHost.querySelector("[data-ai-quick-actions]")).toBeNull();none.dispose();
+  for(const bad of [[{id:"Bad Id",label:"x",instruction:"y"}],[{id:"a",label:"",instruction:"y"}],[{id:"a",label:"x",instruction:""}],[{id:"a",label:"x",instruction:"y"},{id:"a",label:"z",instruction:"y"}],[{id:"a",label:"x",instruction:"y",scope:"document"}],[{id:"a",label:"x",instruction:"y",extra:1}],Array.from({length:25},(_,i)=>({id:`a${i}`,label:"x",instruction:"y"}))])
+   expect(()=>mountRichAiTools(t.panelHost,t.host,{provider,actions:bad as never})).toThrow(TypeError);
+  t.dom.dispose();
+ });
+ it("translates through a language picker, passing the language code and a translate action",async()=>{
+  const t=setup();select(t.dom,["a",6],["a",11]);
+  const seen:RichRewriteProviderRequest[]=[];
+  const tools=mountRichAiTools(t.panelHost,t.host,{provider:request=>{seen.push(request);return {text:"monde"};},actions:false,languages:[{code:"de",label:"Deutsch"},{code:"fr",label:"Français"}]});
+  const select2=t.panelHost.querySelector<HTMLSelectElement>('[data-ai-field="language"]')!;
+  expect([...select2.options].map(o=>[o.value,o.textContent,o.lang])).toEqual([["de","Deutsch","de"],["fr","Français","fr"]]);
+  expect(select2.closest("label")!.textContent).toContain("Translate to");
+  select2.value="fr";t.panelHost.querySelector<HTMLButtonElement>("[data-ai-action=translate]")!.click();await flush();
+  expect(seen[0]).toMatchObject({action:"translate:fr",language:"fr",instruction:richAiTranslateInstruction({code:"fr",label:"Français"}),scope:"selection",text:"wrold"});
+  expect(tools.state().phase).toBe("review");tools.dispose();
+  for(const bad of [[{code:"not a code",label:"x"}],[{code:"de",label:""}],[{code:"de",label:"a"},{code:"DE",label:"b"}]])
+   expect(()=>mountRichAiTools(t.panelHost,t.host,{provider:()=>({text:""}),languages:bad as never})).toThrow(TypeError);
+  t.dom.dispose();
+ });
+ it("accepts action and language on programmatic requests and refuses malformed ones before sending",async()=>{
+  const t=setup();select(t.dom,["a",6],["a",11]);const provider=vi.fn(()=>({text:"world"}));
+  const tools=mountRichAiTools(t.panelHost,t.host,{provider});
+  await expect(tools.requestRewrite({scope:"selection",instruction:"x",action:"bad action"} as never)).rejects.toThrow(TypeError);
+  await expect(tools.requestRewrite({scope:"selection",instruction:"x",language:"??"} as never)).rejects.toThrow(TypeError);
+  expect(provider).not.toHaveBeenCalled();
+  await tools.requestRewrite({scope:"selection",instruction:"Custom",action:"custom-1",language:"es"});
+  expect(provider.mock.calls[0]![0]).toMatchObject({action:"custom-1",language:"es"});
+  tools.dispose();t.dom.dispose();
  });
 });
 
