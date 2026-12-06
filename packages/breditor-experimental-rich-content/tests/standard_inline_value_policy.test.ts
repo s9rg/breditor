@@ -23,7 +23,7 @@ const code=(run:()=>unknown)=>{try{run();return null;}catch(error){if(error inst
 
 describe("standard inline value policy V1 fixture parity",()=>{
  it("canonicalizes every valid policy exactly as Rust does",()=>{
-  for(const name of ["narrow","strict","schema"]){
+  for(const name of ["narrow","strict","schema","unicode"]){
    expect(JSON.parse(JSON.stringify(policy(name))),name).toEqual(fixture.canonical[name]);
    expect(createStandardInlineValuePolicyV1(JSON.stringify(fixture.policies[name])).record).toEqual(fixture.canonical[name]);
   }
@@ -163,5 +163,13 @@ describe("toolbar controls and named presets only offer configured values",()=>{
  it("rejects named presets outside the policy at registry construction",()=>{
   expect(()=>createNamedFormatPresetRegistry({styles:[{id:"big",label:"Big",textSize:96}],valuePolicy:policy("narrow")})).toThrow(/"big" uses a text-size value outside/);
   expect(createNamedFormatPresetRegistry({styles:[{id:"ok",label:"OK",textSize:12,fontFamily:"serif"}],valuePolicy:policy("narrow")}).styles).toHaveLength(1);
+ });
+ it("renders non-ASCII family names as quoted CSS strings and matches them exactly",()=>{
+  const css=standardInlineStylesForPolicyV1(policy("unicode"));
+  expect(css).toContain('font-family:"Noto Sans JP","游ゴシック","Hiragino Kaku Gothic ProN",sans-serif');
+  expect(css).toContain('font-family:"Минион Про","明朝体","Times New Roman",serif');
+  // Case folding stays ASCII-only, like Rust `eq_ignore_ascii_case`.
+  expect(policy("unicode").matchFontFamily(["МИНИОН ПРО"])).toBeNull();
+  expect(policy("unicode").matchFontFamily([" 明朝体 "])).toEqual({preset:"serif",first:true});
  });
 });
