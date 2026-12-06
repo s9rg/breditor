@@ -6,6 +6,7 @@ use super::{
     list_boundary_patch::ListBoundaryPatch,
     list_helpers::{children, id, is_text, list_node, with_children},
     node_patch::NodePatch,
+    task_list_helpers::task_list_node,
     text_patch::{block_node, fragment, text_node},
 };
 use crate::{
@@ -119,20 +120,31 @@ impl SplitListItem {
         let list_path = item_path.parent().ok_or(RichActionError::ListShape)?;
         let item =
             document.document().node_at(&item_path).map_err(|_| RichActionError::ListShape)?;
-        if item.as_element().is_none_or(|item| item.kind().as_str() != "breditor/list-item") {
-            return Err(RichActionError::ListShape);
-        }
+        // Task items have the same multi-block shape; the split-off task starts unchecked.
+        let task = match item.as_element().map(|item| item.kind().as_str()) {
+            Some("breditor/list-item") => false,
+            Some("breditor/task-item") => true,
+            _ => return Err(RichActionError::ListShape),
+        };
         let body = children(item)?;
         if !body.get(index).is_some_and(is_text) {
             return Err(RichActionError::ListShape);
         }
         let list =
             document.document().node_at(&list_path).map_err(|_| RichActionError::ListShape)?;
-        list_node(document, &id(list)?)?;
+        if task {
+            task_list_node(document, &id(list)?)?;
+        } else {
+            list_node(document, &id(list)?)?;
+        }
         let left_item = with_children(item, body[..index].to_vec())?;
+        let mut properties = vec![("block-id", PropertyValue::from_string(new_item.as_str()))];
+        if task {
+            properties.push(("checked", PropertyValue::boolean(false)));
+        }
         let right_item = element(
-            "list-item",
-            vec![("block-id", PropertyValue::from_string(new_item.as_str()))],
+            if task { "task-item" } else { "list-item" },
+            properties,
             body[index..].to_vec(),
         )?;
         let position = usize::try_from(item_path.last_index().ok_or(RichActionError::ListShape)?)

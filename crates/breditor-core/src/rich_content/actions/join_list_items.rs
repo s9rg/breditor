@@ -59,7 +59,13 @@ impl JoinListItems {
         right: &BlockId,
         concatenate: bool,
     ) -> Result<Self, RichActionError> {
-        let source = list_node(document, container)?;
+        // Block joins also serve multi-block task items; the left task keeps its completion.
+        let source = if concatenate {
+            list_node(document, container)?
+        } else {
+            list_node(document, container)
+                .or_else(|_| super::task_list_helpers::task_list_node(document, container))?
+        };
         let (first, last) = interval(source, left, right)?;
         if last != first + 1 {
             return Err(RichActionError::ListShape);

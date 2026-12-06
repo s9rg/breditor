@@ -17,8 +17,9 @@ use breditor_core::{
         RichFlowPosition, RichLocalOutcome, RichLocalSession, RichSelection, RichSelectionKind,
         RichSelectionUpdate, RichTextPoint,
         actions::{
-            CodeFormatPolicy, InsertBlocks, JoinTextBlocks, RichAction, SetCodeBlock,
-            SetCodeLanguage, SetHeading, SplitTextBlock, UnwrapBlockquote, WrapBlockquote,
+            CodeFormatPolicy, InsertBlocks, JoinListItems, JoinTextBlocks, MoveBlock, RichAction,
+            SetCodeBlock, SetCodeLanguage, SetHeading, SplitListItem, SplitTextBlock,
+            UnwrapBlockquote, WrapBlockquote,
         },
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
@@ -684,4 +685,145 @@ fn rule_deletion_failures_and_stale_selections_publish_nothing() -> Result {
     assert!(sole.delete_atom(&sole.snapshot(), &id("rule")?, FlowMove::After).is_err());
     assert_eq!(codec.encode(&sole)?, before);
     Ok(())
+}
+
+#[test]
+fn double_enter_at_code_end_drops_the_blank_line_and_exits_in_one_undo_step() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![
+            code("code", "let x = 1;", Some("rust")),
+            quote("quote", vec![code("quoted", "a", None), prose("tail", "End")]),
+        ],
+    )?;
+    for (block, length, parent) in [("code", 10, None), ("quoted", 1, Some("quote"))] {
+        select(&mut session, caret(block, length)?)?;
+        // No trailing LF yet: refused, nothing published.
+        let before = json_of(&c, &session)?;
+        assert!(session.exit_code_block_from_blank_line(&session.snapshot(), &id("x")?).is_err());
+        assert_eq!(json_of(&c, &session)?, before);
+        session.insert_hard_break(&session.snapshot())?;
+        let blank = json_of(&c, &session)?;
+        // A caret before the trailing LF is refused.
+        select(&mut session, caret(block, length)?)?;
+        assert!(session.exit_code_block_from_blank_line(&session.snapshot(), &id("x")?).is_err());
+        select(&mut session, caret(block, length + 1)?)?;
+        let exit = format!("{block}-exit");
+        session.exit_code_block_from_blank_line(&session.snapshot(), &id(&exit)?)?;
+        assert_eq!(caret_of(&session)?, (exit.clone(), 0));
+        let after = json_of(&c, &session)?;
+        assert_eq!(text_of(&after["root"], block), text_of(&before["root"], block));
+        assert_eq!(text_of(&after["root"], &exit), "");
+        let siblings = parent.map_or_else(
+            || ids(&after["root"]),
+            |p| find(&after["root"], p).map(ids).unwrap_or_default(),
+        );
+        let at = siblings.iter().position(|b| b == block).ok_or("code")?;
+        assert_eq!(siblings.get(at + 1), Some(&exit));
+        // One Undo restores the LF and removes the paragraph; Redo reapplies both.
+        session.undo(&session.snapshot())?;
+        assert_eq!(json_of(&c, &session)?, blank);
+        session.redo(&session.snapshot())?;
+        assert_eq!(json_of(&c, &session)?, after);
+    }
+    future(&mut session)
+}
+
+#[test]
+fn backspace_lift_moves_the_first_quote_block_out_with_the_caret_in_one_undo_step() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![
+            prose("intro", "x"),
+            quote("outer", vec![quote("q", vec![prose("first", "one"), prose("second", "two")])]),
+        ],
+    )?;
+    let before = json_of(&c, &session)?;
+    select(&mut session, caret("first", 0)?)?;
+    // The browser maps Backspace at the start of a quote's first block to this retained-ID move.
+    let lift = MoveBlock::capture(
+        session.state().document(),
+        &id("first")?,
+        Some(&id("outer")?),
+        Some(&id("q")?),
+    )?;
+    dispatch(&mut session, RichAction::MoveBlock(lift))?;
+    let after = json_of(&c, &session)?;
+    assert_eq!(ids(find(&after["root"], "outer").ok_or("outer")?), ["first", "q"]);
+    assert_eq!(ids(find(&after["root"], "q").ok_or("q")?), ["second"]);
+    assert_eq!(text_of(&after["root"], "first"), "one");
+    assert_eq!(caret_of(&session)?, ("first".to_owned(), 0));
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, before);
+    // Lifting a quote's only block would leave an empty quote, so the browser unwraps instead.
+    session.redo(&session.snapshot())?;
+    assert!(
+        MoveBlock::capture(
+            session.state().document(),
+            &id("second")?,
+            Some(&id("outer")?),
+            Some(&id("q")?)
+        )
+        .is_err()
+    );
+    future(&mut session)
+}
+
+fn task(block: &str, checked: bool, body: Vec<Value>) -> Value {
+    let mut value = node("task-item", block, body);
+    value["properties"]["breditor/checked"] = json!(checked);
+    value
+}
+
+#[test]
+fn multi_block_task_items_join_as_blocks_and_split_into_an_unchecked_task() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![node(
+            "task-list",
+            "tasks",
+            vec![
+                task("a", true, vec![prose("a-head", "A"), prose("a-more", "More")]),
+                task("b", false, vec![prose("b-head", "")]),
+            ],
+        )],
+    )?;
+    let original = json_of(&c, &session)?;
+    // Backspace in the empty head of `b`: its blocks join `a`, the left completion wins.
+    let join = JoinListItems::capture_blocks(
+        session.state().document(),
+        &id("tasks")?,
+        &id("a")?,
+        &id("b")?,
+    )?;
+    dispatch(&mut session, RichAction::JoinListItems(join))?;
+    let joined = json_of(&c, &session)?;
+    assert_eq!(ids(find(&joined["root"], "tasks").ok_or("tasks")?), ["a"]);
+    assert_eq!(ids(find(&joined["root"], "a").ok_or("a")?), ["a-head", "a-more", "b-head"]);
+    assert_eq!(find(&joined["root"], "a").ok_or("a")?["properties"]["breditor/checked"], true);
+    // Text joins still refuse task lists: they have their own join command.
+    assert!(
+        JoinListItems::capture(session.state().document(), &id("tasks")?, &id("a")?, &id("b")?)
+            .is_err()
+    );
+    // Enter in the empty later paragraph: a fresh unchecked task.
+    let split =
+        SplitListItem::capture_block(session.state().document(), &id("b-head")?, &id("c")?)?;
+    dispatch(&mut session, RichAction::SplitListItem(split))?;
+    let after = json_of(&c, &session)?;
+    assert_eq!(ids(find(&after["root"], "tasks").ok_or("tasks")?), ["a", "c"]);
+    assert_eq!(ids(find(&after["root"], "c").ok_or("c")?), ["b-head"]);
+    assert_eq!(find(&after["root"], "c").ok_or("c")?["properties"]["breditor/checked"], false);
+    assert_eq!(find(&after["root"], "c").ok_or("c")?["type"], "breditor/task-item");
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, joined);
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, original);
+    session.redo(&session.snapshot())?;
+    session.redo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, after);
+    future(&mut session)
 }

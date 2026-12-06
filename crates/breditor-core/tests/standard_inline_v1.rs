@@ -145,38 +145,36 @@ fn compiled_preset_admits_only_exact_semantic_literals_at_every_numeric_boundary
             assert!(codec.decode(&json!([literal(kind, properties)]).to_string()).is_err());
         }
     }
-    let unsafe_but_semantic = json!([literal(
-        F::Link,
-        json!({"breditor-inline/href":"javascript:kept-as-data","breditor-inline/new-window":false})
-    )])
-    .to_string();
-    // The schema does not pretend to be the closed browser URL policy.
-    assert!(codec.decode(&unsafe_but_semantic).is_ok());
-    for href in ["x".to_owned(), "x".repeat(2048), format!("{}ab", "日".repeat(682))] {
-        assert!(
-            codec
-                .decode(
-                    &json!([literal(
-                        F::Link,
-                        json!({"breditor-inline/href":href,"breditor-inline/new-window":true})
-                    )])
-                    .to_string()
-                )
-                .is_ok()
-        );
+    // Native admission applies the frozen safeLinkV1 stored-value subset to link targets.
+    let link = |href: &str, new_window: bool| {
+        json!([literal(
+            F::Link,
+            json!({"breditor-inline/href":href,"breditor-inline/new-window":new_window})
+        )])
+        .to_string()
+    };
+    let longest = format!("https://example.com/{}", "a".repeat(2048 - 20));
+    assert_eq!(longest.len(), 2048);
+    for href in ["https://example.com/", "http://example.test/a?b=1#c", longest.as_str()] {
+        assert!(codec.decode(&link(href, true)).is_ok(), "{href}");
     }
-    for href in [String::new(), "x".repeat(2049), "日".repeat(683)] {
-        assert!(
-            codec
-                .decode(
-                    &json!([literal(
-                        F::Link,
-                        json!({"breditor-inline/href":href,"breditor-inline/new-window":false})
-                    )])
-                    .to_string()
-                )
-                .is_err()
-        );
+    let too_long = format!("{longest}a");
+    for href in [
+        "",
+        "x",
+        "javascript:kept-as-data",
+        "JavaScript:alert(1)",
+        "data:text/html,x",
+        "mailto:a@example.com",
+        "/relative",
+        "#intro",
+        "//example.com/",
+        "https://example.com",
+        "HTTPS://example.com/",
+        "https://例え.jp/",
+        too_long.as_str(),
+    ] {
+        assert!(codec.decode(&link(href, false)).is_err(), "{href}");
     }
     assert!(
         codec
@@ -618,6 +616,30 @@ fn combined_script_read_agrees_with_per_kind_reads_over_a_selection_matrix() -> 
             inspect_selection_format(&context, document, None, None, &kind.kind())?,
             RichInlineFormatState::Unavailable
         ));
+    }
+    Ok(())
+}
+
+/// The shared safeLinkV1 table, run against native inline-link admission: a stored link
+/// target is admitted exactly when the frozen stored-value check admits it (the canonical
+/// spelling itself, plus stored-only `xn--` targets flagged `stored`).
+#[test]
+fn native_inline_link_admission_matches_the_shared_safe_link_table() -> Result {
+    let table: Value =
+        serde_json::from_str(include_str!("../src/rich_content/safe_link_href_v1_cases.json"))?;
+    let codec = RichFormatsJsonCodec::new(context()?);
+    let cases = table["cases"].as_array().ok_or("cases")?;
+    assert!(cases.len() > 100);
+    for case in cases {
+        let input = case["input"].as_str().ok_or("input")?;
+        let canonical = case["admitted"].as_str() == Some(input);
+        let stored = case.get("stored").and_then(Value::as_bool).unwrap_or(canonical);
+        let literal = json!([literal(
+            StandardInlineFormatV1::Link,
+            json!({"breditor-inline/href":input,"breditor-inline/new-window":false})
+        )])
+        .to_string();
+        assert_eq!(codec.decode(&literal).is_ok(), stored, "{input:?}");
     }
     Ok(())
 }

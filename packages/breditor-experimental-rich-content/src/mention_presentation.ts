@@ -48,6 +48,15 @@ export function richMentionDisplayStylesWithin(scope:string):string {
  * (also overriding inline absolute sizes inside them), so the stored text stays laid out.
  */
 export const richMentionDisplayStyles=richMentionDisplayStylesWithin("");
+/**
+ * The display rules inside a prelude-less `@scope` block, so they apply only to chips inside the parent
+ * element of the `<style>` that carries them: the live editor root that injects it, or the static surface
+ * wrapper that embeds it. A second editor, a static fragment or any other `.breditor-mention` content
+ * elsewhere on the page is never restyled. The implicit `:scope` adds no specificity, so the selectors keep
+ * the specificity of `richMentionDisplayStyles`. An engine without `@scope` drops the block, and decorated
+ * chips then show their stored `@label` (no display text), as without the stylesheet.
+ */
+export const richMentionScopedDisplayStyles=`@scope{${richMentionDisplayStyles}}`;
 
 const classToken=/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/,dataKey=/^[a-z][a-z0-9-]{0,31}$/;
 const forbidden=/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
