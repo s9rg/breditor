@@ -23,7 +23,7 @@ function tableElement(surface:HTMLElement,table:ElementNode):HTMLTableElement|un
 }
 /** The last text block of the last row's cell `pick` (first or last visible cell). */
 function lastRowBlock(element:HTMLTableElement,pick:"first"|"last"):HTMLElement|undefined{
- const row=element.tBodies[0]?.rows[element.tBodies[0].rows.length-1],cells=row?[...row.cells]:[];
+ const row=element.rows[element.rows.length-1],cells=row?[...row.cells]:[];
  const cell=pick==="first"?cells[0]:cells[cells.length-1];
  return cell?blocks(cell).at(-1):undefined;
 }
@@ -58,7 +58,7 @@ export function captionArrowCommands(surface:HTMLElement,model:RichPresentationM
  // 2. In the last row of a captioned table.
  const cell=element.closest<HTMLTableCellElement>("td,th"),table=cell?.closest<HTMLTableElement>("table[data-rich-table]");
  if(cell&&table&&table.caption&&surface.contains(table)){
-  const body=table.tBodies[0],lastRow=body?.rows[body.rows.length-1];
+  const lastRow=table.rows[table.rows.length-1];
   if(cell.parentElement!==lastRow||blocks(cell).at(-1)!==element)return null;
   const tableNode=model.nodes.get(table.dataset["richBlock"]??""),caption=tableNode?tableCaptionOf(tableNode):undefined;if(!caption)return null;
   if(key==="ArrowDown"||key==="ArrowRight"&&offset===length&&lastRow?.cells[lastRow.cells.length-1]===cell)return [caret(id(caption),0)];
