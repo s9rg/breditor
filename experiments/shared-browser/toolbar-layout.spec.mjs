@@ -88,3 +88,48 @@ test("group when full: narrow panes overflow trailing items, the overflow menu r
  await expect.poll(()=>page.evaluate(()=>window.layout.state("a").overflow)).toEqual(wide);
  expect(await page.evaluate(()=>window.layout.rows("a")[0].slice(0,4))).toEqual(["italic","underline","separator","text"]);
 });
+
+test("keyboard roves across separators and groups; Escape returns from a group and from the overflow menu",async({page})=>{
+ const rows={items:["italic","underline","|","GROUP","|","link"],group:["bold","strike","code"]};
+ await setup(page,{a:rows,b:rows});
+ const active=()=>page.evaluate(()=>window.layout.active("a"));
+ await page.evaluate(()=>{const t=window.layout;t.select("a","p",0,1);t.view("a").toolbar.querySelector("[tabindex='0']").focus();});
+ await page.keyboard.press("Home");expect(await active()).toBe("bar:italic");
+ // Arrows skip separators and treat the group button as one stop; one roving tab stop throughout.
+ const visited=[];
+ // Roving: each arrow moves the single tab stop: the newly focused item takes tabindex 0 and the item it left -1.
+ await page.evaluate(()=>{window.layout.left=document.activeElement;});
+ const roving=()=>page.evaluate(()=>{const left=window.layout.left,now=document.activeElement;window.layout.left=now;return {left:left.tabIndex,now:now.tabIndex,moved:left!==now};});
+ // A field control's stop is its disclosure summary; name it by the control that owns it.
+ const owner=()=>page.evaluate(()=>{const a=document.activeElement;return a.tagName==="SUMMARY"?`bar:${a.closest("[data-shared-control]")?.dataset.sharedControl}`:window.layout.active("a");});
+ for(const key of ["ArrowRight","ArrowRight","ArrowRight","ArrowLeft","ArrowLeft"]){await page.keyboard.press(key);visited.push(await owner());expect(await roving()).toEqual({left:-1,now:0,moved:true});}
+ expect(visited).toEqual(["bar:underline","bar:text","bar:link","bar:text","bar:underline"]);
+ await page.keyboard.press("End");expect(await active()).not.toBe("bar:underline");
+ await page.keyboard.press("Home");expect(await active()).toBe("bar:italic");
+ // ArrowDown opens the group onto its first item; arrows move inside it; Escape closes it back onto its button.
+ await page.keyboard.press("ArrowRight");await page.keyboard.press("ArrowRight");expect(await active()).toBe("bar:text");
+ const group=page.locator('#a [data-breditor-toolbar-group-button="text"]');
+ await page.keyboard.press("ArrowDown");await expect(group).toHaveAttribute("aria-expanded","true");
+ expect(await active()).toBe("popup:bold");
+ await page.keyboard.press("ArrowDown");expect(await active()).toBe("popup:strike");
+ await page.keyboard.press("Escape");await expect(group).toHaveAttribute("aria-expanded","false");
+ expect(await active()).toBe("bar:text");
+ // Escape on a closed button returns focus to the editor text, with nothing published.
+ const before=await page.evaluate(()=>window.layout.a.documentJson());
+ await page.keyboard.press("Escape");expect(await active()).toBe("surface");
+ expect(await page.evaluate(()=>window.layout.a.documentJson())).toBe(before);
+ // Overflow: in a narrow pane, End reaches "Show more items", ArrowDown opens it, Escape returns to it.
+ const full={full:true,items:["italic","underline","|","GROUP","|","link"],group:["bold","strike","code"]};
+ await setup(page,{a:full,b:full});
+ await page.evaluate(()=>{document.querySelector("#a").style.width="300px";});
+ await expect.poll(()=>page.evaluate(()=>window.layout.state("a").overflow.length)).toBeGreaterThan(0);
+ const more=page.locator("#a").getByRole("button",{name:"Show more items"});
+ await page.evaluate(()=>{const t=window.layout;t.select("a","p",0,1);t.view("a").toolbar.querySelector("[tabindex='0']").focus();});
+ await page.keyboard.press("End");expect(await active()).toBe("bar:more");
+ await page.keyboard.press("ArrowDown");await expect(more).toHaveAttribute("aria-expanded","true");
+ expect(await active()).toMatch(/^popup:/u);
+ await page.keyboard.press("Escape");await expect(more).toHaveAttribute("aria-expanded","false");
+ expect(await active()).toBe("bar:more");
+ expect(await page.evaluate(()=>window.layout.tabStops("a"))).toBe(1);
+ expect(await page.evaluate(()=>window.layout.errors)).toEqual([]);
+});
