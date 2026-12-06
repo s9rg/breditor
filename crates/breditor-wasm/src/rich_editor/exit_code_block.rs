@@ -10,4 +10,10 @@ impl BreditorRichEditor {
     pub fn code_exit_version(&self) -> String {
         "1".to_owned()
     }
+    /// Version of the `fromBlankLine` double-Enter code exit; absent on older owners.
+    #[must_use]
+    #[wasm_bindgen(js_name=codeExitBlankLineVersion)]
+    pub fn code_exit_blank_line_version(&self) -> String {
+        "1".to_owned()
+    }
 }

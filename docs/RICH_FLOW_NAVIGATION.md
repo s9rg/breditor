@@ -70,13 +70,15 @@ Chromium moved it to offset one before a rule.
 - **Image captions.** Captions stay reachable by pointer. From a caption,
   native movement leaves the image.
 - **Tables.** A table holds the caret, so arrow keys from adjacent text enter
-  its first cell text (forward) or last cell text (backward). This also holds
-  for Up/Down: Down into a table lands at the start of the first cell and Up
-  at the end of the last cell, whatever the caret's column. Choosing the cell
-  under the caret would mean measuring the caret's horizontal position, and
-  the controller never measures for vertical keys (see above). Native vertical
-  entry is also inconsistent across engines, so the controller does not keep
-  it. Leaving the first
+  its first cell text (forward) or last cell text (backward). Up/Down keep
+  the caret's column: before the native move the controller reads only the
+  caret's horizontal position (a soft-wrap point misreports the line, not the
+  x coordinate), and Down lands at the start of the first row's cell under it,
+  Up at the end of the last row's. A cell merged across rows counts for every
+  row it covers, and a position beyond the table snaps to the nearest column.
+  Without layout or a caret rectangle, Down uses the first cell and Up the
+  last. Native vertical entry is inconsistent across engines, so the
+  controller does not keep it. Leaving the first
   or last cell text enters an adjacent table, or reaches the stop beyond the
   table through Rust (select the table, then `navigateFlow`). Leaving means
   backward from the first cell or row, forward from the last cell or row, with
