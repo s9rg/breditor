@@ -55,7 +55,7 @@ export {richFootnoteExtensionName,richFootnoteFormat,richFootnoteIdProperty,rich
 export {richInlinePresentationHasFootnotes} from "./dist/browser/inline_presentation.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
 export {createRichStyleElement,richDocumentCspNonce,richCspNonceSelector} from "./dist/browser/style_element.js";
-export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionTextAttribute,richMentionDisplayAttribute,type RichMentionPresentation,type RichMentionRenderer,type RichMentionChipPresentation} from "./dist/browser/mention_presentation.js";
+export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionDisplayStylesWithin,richMentionScopedDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute,type RichMentionPresentation,type RichMentionRenderer,type RichMentionChipPresentation} from "./dist/browser/mention_presentation.js";
 export * from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView,type RichToolbarGroupActivation} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
