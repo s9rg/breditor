@@ -8274,6 +8274,16 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly imageResizeBadge: string;
     readonly pageBreakLabel: string;
     readonly printPreviewLabel: string;
+    readonly pagedViewLabel: string;
+    readonly pagedZoomOut: string;
+    readonly pagedZoomIn: string;
+    readonly pagedZoomReset: string;
+    readonly pagedZoomValue: string;
+    readonly pagedPreviousPage: string;
+    readonly pagedNextPage: string;
+    readonly pagedPageNumber: string;
+    readonly pagedPageOf: string;
+    readonly pagedPageStatus: string;
     readonly footnotesLabel: string;
     readonly footnoteReferenceLabel: string;
     readonly footnoteBackLabel: string;

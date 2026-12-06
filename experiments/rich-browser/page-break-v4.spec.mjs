@@ -305,3 +305,18 @@ test("interchange maps Word and Google Docs page breaks for the V4 owner only",a
  expect(result.v3Docs).toEqual([{type:"paragraph",children:["One"]},{type:"paragraph",children:["Two"]}]);expect(result.v3DocsLosses).toEqual([["removed-content",1]]);
  expect(result.pasted).toBe("flow");
 });
+
+test("the paged editing view zooms the live surface, keeps page counts and editing, and disposes cleanly",async({page})=>{
+ const result=await page.evaluate(()=>{const t=window.dt,surface=t.editor.surface,before=surface.getBoundingClientRect().width;
+  const view=t.api.mountRichPagedView(surface,{size:"A4",margin:"narrow"}),mounted=view.state(),wide=surface.getBoundingClientRect().width;
+  view.setZoom(50);const half=surface.getBoundingClientRect().width,zoomed=view.state();
+  view.goToPage(1);const labels=[...view.controls.querySelectorAll("button,input")].map(e=>e.getAttribute("aria-label"));
+  window.pagedView=view;return {mounted,zoomed,ratio:Math.round(half/wide*100)/100,labels,changed:before!==wide};});
+ expect(result.mounted).toMatchObject({page:1,zoom:100});expect(result.mounted.pageCount).toBeGreaterThanOrEqual(1);
+ expect(result.zoomed).toEqual({...result.mounted,zoom:50});expect(result.ratio).toBe(0.5);
+ expect(result.labels).toEqual(["Zoom out","Reset zoom to 100%","Zoom in","Previous page","Page number","Next page"]);
+ // Editing continues at 50% zoom; disposing restores the surface.
+ await page.locator('[data-rich-text="q"]').click();await page.keyboard.type("z");
+ const after=await page.evaluate(()=>{window.pagedView.dispose();const surface=window.dt.editor.surface;return {typed:JSON.stringify(window.dt.core.documentJson()).includes("z"),zoom:surface.style.zoom,preview:surface.hasAttribute("data-breditor-print-preview"),controls:document.querySelectorAll("[data-breditor-paged-view]").length};});
+ expect(after).toEqual({typed:true,zoom:"",preview:false,controls:0});
+});
