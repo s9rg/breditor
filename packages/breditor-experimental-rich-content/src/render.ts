@@ -263,17 +263,33 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   const captionNode=node.children[node.children.length-1];
   if(captionNode?.kind==="element"&&captionNode.type==="breditor/paragraph"){const caption=document.createElement("caption");caption.dataset["richTableCaption"]=tableId;caption.style.captionSide="bottom";caption.append(flow(captionNode));element.append(caption);}
   const cols=document.createElement("colgroup");for(const column of geometry.columns){const col=document.createElement("col");col.style.width=`${column.width}px`;cols.append(col);}element.append(cols);
-  const body=document.createElement("tbody");
   const cells=new Map(geometry.cells.map(cell=>[cellKey(cell.base),cell] as const));
-  for(const row of geometry.rows){const tr=document.createElement("tr");
+  // Leading header rows form a <thead> so paged media repeats them on every printed page, exactly as the
+  // static renderer does: the longest run of leading rows where the cell covering every slot is a header
+  // cell and no such cell continues below the run. At least one body row always remains.
+  const headerRows=((): number=>{
+   let count=0,reach=-1;
+   for(const [index,row] of geometry.rows.entries()){
+    if(index===geometry.rows.length-1)return count;
+    for(const column of geometry.columns){
+     const cell=cells.get(cellKey({table:tableId,row,column:column.id})),master=cell&&cells.get(cellKey(cell.master)),base=master&&bodies.get(cellKey(master.base));
+     if(!master||!base||property(base,"header")!==true)return count;
+     reach=Math.max(reach,geometry.rows.indexOf(master.base.row)+master.rowSpan-1);
+    }
+    if(reach<=index)count=index+1;
+   }
+   return count;
+  })();
+  const head=headerRows?document.createElement("thead"):undefined,body=document.createElement("tbody");
+  for(const [rowIndex,row] of geometry.rows.entries()){const tr=document.createElement("tr");
    for(const column of geometry.columns){const key=cellKey({table:tableId,row,column:column.id}),cell=cells.get(key);
     if(!cell||cell.master.table!==tableId||cell.master.row!==row||cell.master.column!==column.id)continue;
     const base=bodies.get(key),td=document.createElement(property(base??node,"header")===true?"th":"td");td.rowSpan=cell.rowSpan;td.colSpan=cell.columnSpan;td.dataset["richCell"]=key;
     const pick=document.createElement("button");pick.type="button";pick.contentEditable="false";pick.dataset["selectCell"]=JSON.stringify(cell.base);pick.textContent="Select cell";td.append(pick);
     for(const source of cell.sources){const original=bodies.get(cellKey(source));if(!original)continue;const partition=document.createElement("div");partition.dataset["sourceCell"]=JSON.stringify(source);for(const child of original.children)partition.append(flow(child));td.append(partition);}
     tr.append(td);
-   }body.append(tr);
-  }element.append(body);
+   }(head&&rowIndex<headerRows?head:body).append(tr);
+  }if(head)element.append(head);element.append(body);
   if(!options.scrollableTables)return element;
   const frame=document.createElement("div"),controls=document.createElement("div"),viewport=document.createElement("div");
   controls.dataset["richTableScrollControls"]="";

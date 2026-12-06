@@ -130,14 +130,18 @@ root and the static wrapper):
 
 ### Header row repetition
 
-Header cells are a per-cell flag (`header: true`, rendered as `<th>`); the live
-editor renders every row in one `<tbody>`, so **the live editor does not repeat
-header rows when printed**. The static renderer's print mode
-(`renderStaticDocument(doc, {print: true | options})`) emits the leading header
-group in `<thead>`: the longest run of leading rows in which every slot is
-covered by a header cell and no such cell spans past the run, keeping at least
-one body row. Paged media then repeats it. Without `print` the static output is
-byte-for-byte unchanged.
+Header cells are a per-cell flag (`header: true`, rendered as `<th>`). A
+table's **header group** is the longest run of leading rows in which every
+slot is covered by a header cell and no such cell spans past the run, keeping
+at least one body row. Paged media repeats a `<thead>` on every page, so:
+
+- the live local and shared editors always render the header group in
+  `<thead>` (the rest in `<tbody>`), so printing the live editor repeats it;
+  keyboard and caption navigation follow the table's own row order;
+- the static renderer's print mode
+  (`renderStaticDocument(doc, {print: true | options})`) emits the same
+  `<thead>`. Without `print` the static output is byte-for-byte unchanged, and
+  the live DOM matches the static print output.
 
 ### Print preview: `mountRichPrintPreview(surface, options?)`
 
