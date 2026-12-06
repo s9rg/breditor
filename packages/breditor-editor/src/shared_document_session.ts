@@ -51,6 +51,11 @@ export interface SharedDocumentEditorSession extends SharedDocumentEditorRecover
  search():RichSearchHost<SharedSearchResults>;
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost;
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost;
+ /**
+  * Borrowed port for the opt-in HTML source view (docs/HTML_SOURCE_VIEW.md): pass it to `mountSourceView`, or use
+  * `createSharedSourceViewControl` in the toolbar. Needs `clipboardInterchange`; Apply is one guarded whole-document paste.
+  */
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost;
  /** Borrowed port for the opt-in selection toolbar and context menu; it never publishes. */
  contextUi():import("@breditor/experimental-rich-content").RichContextUiHost;
  /** Borrowed port for the opt-in AI rewrite and language-check tools (`mountSharedAiTools`); it never publishes by itself. */
@@ -94,6 +99,8 @@ class DocumentSessionOwner implements SharedDocumentEditorSession {
  search():RichSearchHost<SharedSearchResults>{this.#active();return this.#dom;}
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost{this.#active();return this.#dom;}
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost{this.#active();return this.#dom;}
+ #source:import("@breditor/experimental-rich-content").RichDocumentSourceHost|undefined;
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost{this.#active();return this.#source??=this.#dom.documentSource();}
  contextUi():import("@breditor/experimental-rich-content").RichContextUiHost{this.#active();return this.#dom;}
  aiTools():import("@breditor/experimental-rich-content").RichAiToolsHost{this.#active();return sharedAiToolsHost(this.#dom);}
  agentTools(options?:import("@breditor/collaboration").SharedAgentToolsHostOptions):import("@breditor/experimental-rich-content").RichAgentToolsHost{this.#active();return sharedAgentToolsHost(this.#dom,options);}
