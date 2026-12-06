@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {describe,expect,it} from "vitest";
-import {adjacentFlowStop,atomArrowPlan,crossedBlock,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
+import {adjacentFlowStop,atomArrowPlan,atomKeyCommands,crossedBlock,probeVerticalMove,selectedAtomAnnouncement} from "../src/atom_arrow_navigation.js";
 import {id,type ElementNode,type RichPresentationModel} from "../src/model.js";
 
 const element=(type:string,block:string,children:ElementNode[]=[],extra:Record<string,unknown>={}):ElementNode=>({kind:"element",type:`breditor/${type}`,properties:{"breditor/block-id":block,...extra},children});
@@ -132,5 +132,31 @@ describe("vertical entry into a table keeps the caret's column",()=>{
  it("falls back to the first/last cell without layout",()=>{
   expect(atomArrowPlan(laidOut(null),gridModel(caretAt("above",2)),"ArrowDown")?.commands).toEqual([caret("a1",0,"after")]);
   expect(atomArrowPlan(laidOut(null),gridModel(caretAt("below",2)),"ArrowUp")?.commands).toEqual([caret("b3",2,"before")]);
+ });
+});
+
+describe("Home/End/PageUp/PageDown on atoms and Shift+Left/Right across them",()=>{
+ const flow=(movement:"before"|"after")=>({kind:"navigateFlow",data:{movement}});
+ const general=(value:RichPresentationModel)=>({...value,view:{...value.view,rangeEditing:"general-v1"}}) as RichPresentationModel;
+ const range=(anchor:[string,number],focus:[string,number])=>({kind:"text",anchor:{block:anchor[0],offset:String(anchor[1]),affinity:"after"},focus:{block:focus[0],offset:String(focus[1]),affinity:"after"}});
+ const doc=(selection:unknown)=>model([p("a","Before"),element("horizontal-rule","x"),element("page-break","pb"),p("b","After")],selection);
+ const dom=()=>surface('<p data-rich-text="a">Before</p><hr data-rich-block="x"><div data-rich-block="pb"></div><p data-rich-text="b">After</p>');
+ it("leaves a selected atom with Home/PageUp before it and End/PageDown after it",()=>{
+  for(const [key,movement] of [["Home","before"],["PageUp","before"],["End","after"],["PageDown","after"]] as const)
+   expect(atomKeyCommands(dom(),doc({kind:"node",block:"x"}),key,false)).toEqual([flow(movement)]);
+  // A text caret, or a selected non-atom, keeps native Home/End.
+  expect(atomKeyCommands(dom(),doc(caretAt("a",3)),"Home",false)).toBeNull();
+ });
+ it("extends a general range past adjacent atoms to the next text edge",()=>{
+  expect(atomKeyCommands(dom(),general(doc(range(["a",2],["a",6]))),"ArrowRight",true)).toEqual([{kind:"setSelection",selection:{kind:"text",anchor:{block:"a",offset:"2",affinity:"after"},focus:{block:"b",offset:"0",affinity:"after"}}}]);
+  expect(atomKeyCommands(dom(),general(doc(caretAt("b",0))),"ArrowLeft",true)).toEqual([{kind:"setSelection",selection:{kind:"text",anchor:{block:"b",offset:"0",affinity:"after"},focus:{block:"a",offset:"6",affinity:"before"}}}]);
+ });
+ it("keeps native Shift extension away from an atom edge, without general ranges, and for vertical keys",()=>{
+  expect(atomKeyCommands(dom(),general(doc(caretAt("a",3))),"ArrowRight",true)).toBeNull();
+  expect(atomKeyCommands(dom(),doc(caretAt("a",6)),"ArrowRight",true)).toBeNull();
+  expect(atomKeyCommands(dom(),general(doc(caretAt("a",6))),"ArrowDown",true)).toBeNull();
+  // A table is entered cell by cell, never jumped over.
+  const tableDoc=general(model([p("a","Before"),element("table","t",[element("table-row","r",[element("table-cell","k",[p("c","x")])])]),p("b","After")],caretAt("a",6)));
+  expect(atomKeyCommands(surface('<p data-rich-text="a">Before</p><table data-rich-table data-rich-block="t"></table><p data-rich-text="b">After</p>'),tableDoc,"ArrowRight",true)).toBeNull();
  });
 });

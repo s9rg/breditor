@@ -173,3 +173,32 @@ export function caretProbe(surface:HTMLElement,model:RichPresentationModel):Vert
  const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===s.focus.block);
  return element?probeVerticalMove(element):null;
 }
+/**
+ * Home/End/PageUp/PageDown on a selected atom, and Shift+Left/Right from a text edge across an adjacent
+ * image, rule or page break, or `null` to keep native handling:
+ * - a selected image, table, rule or page break has no DOM caret, so these keys would do nothing; Home and
+ *   PageUp leave it to the stop before, End and PageDown to the stop after (Rust plans the stop);
+ * - in a general-range editor, Shift+Left/Right at the text edge next to such an atom extends the focus past it
+ *   to the edge of the next text block, so the atom is inside the range (natively the selection would skip
+ *   the non-editable atom or stop inside its caption). Left/Right follow the focus block's direction.
+ * Shift+Up/Down stay native (a vertical extension cannot be measured; see the module notes).
+ */
+export function atomKeyCommands(surface:HTMLElement,model:RichPresentationModel,key:string,shift:boolean):RichCommand[]|null{
+ const s=model.view.selection;
+ if(!shift&&["Home","End","PageUp","PageDown"].includes(key)){
+  if(s?.kind!=="node")return null;const node=model.nodes.get(s.block);if(!node||!FLOW_ATOMS.includes(node.type))return null;
+  return [{kind:"navigateFlow",data:{movement:key==="Home"||key==="PageUp"?"before":"after"}}];
+ }
+ if(!shift||(key!=="ArrowLeft"&&key!=="ArrowRight")||s?.kind!=="text"||(model.view as {rangeEditing?:string}).rangeEditing!=="general-v1")return null;
+ const node=model.nodes.get(s.focus.block);if(!node||!isText(node))return null;
+ const element=textElements(surface).find(candidate=>candidate.dataset["richText"]===id(node));if(!element)return null;
+ const forward=(key==="ArrowRight")!==isRightToLeft(element),offset=Number(s.focus.offset);
+ if(offset!==(forward?text(node).length:0))return null;
+ const atom=adjacentFlowStop(model,id(node),forward);if(!atom||!CARET_ATOMS.includes(atom.type))return null;
+ // The text beyond the atom (skipping further adjacent atoms); none means the selection stays put.
+ let beyond=adjacentFlowStop(model,id(atom),forward);
+ while(beyond&&CARET_ATOMS.includes(beyond.type))beyond=adjacentFlowStop(model,id(beyond),forward);
+ if(!beyond||!isText(beyond))return null;
+ const focus={block:id(beyond),offset:String(forward?0:text(beyond).length),affinity:forward?"after" as const:"before" as const};
+ return [{kind:"setSelection",selection:{kind:"text",anchor:{...s.anchor},focus}}];
+}
