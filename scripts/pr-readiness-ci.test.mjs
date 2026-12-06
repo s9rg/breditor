@@ -54,6 +54,10 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  assert.deepEqual(dirs("editor-units"), ["packages/breditor-editor"]);
  assert.match(runs("editor-units"), /node scripts\/build-rich-runtime\.mjs/u);
  assert.doesNotMatch(runs("editor-units"), /--exclude|\.skip/u);
+ // The frozen public API snapshot (docs/api) is checked on every PR, after the runtimes its declarations need.
+ assert.match(runs("editor-units"), /node scripts\/build-collaboration-runtime\.mjs/u);
+ assert.match(runs("editor-units"), /^npm run check:api$/mu);
+ assert.ok(runs("editor-units").indexOf("build-collaboration-runtime")<runs("editor-units").indexOf("npm run check:api"));
  assert.match(runs("size-budgets"), /^npm run check:size$/mu);
  for (const manifest of ["Cargo.toml", "crates/breditor-collaboration/Cargo.toml", "experiments/relay/Cargo.toml", "experiments/collaboration/Cargo.toml"]) {
   assert.ok(runs("cargo-lockfiles").includes(` ${manifest}`), manifest);
