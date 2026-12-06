@@ -41,6 +41,10 @@ local and shared) is a separate opt-in contract: [AI_AGENT_TOOLS.md](AI_AGENT_TO
   and an `AbortSignal`. It never carries formatting, other blocks, image data,
   alt text, comments, suggestions, history, user/account identity, the editor,
   DOM nodes or the native owner. Block ids are the document's own opaque ids.
+  A request started from a quick action, custom prompt or translation also
+  carries that action's `action` id (`translate:<code>` for translations) and,
+  for translations, the target `language` code, so a host can map it to its
+  own prompt. Neither carries document content.
   Formatted (HTML/Markdown) *input* export is not offered in this version.
 - **Text is read from the admitted native document JSON**, never from the DOM, so
   browser extensions' or spellcheckers' DOM decorations are never sent.
@@ -101,6 +105,30 @@ styles, event handlers, unsafe URLs and unsupported markup, reports each loss
 the native owner admits the result as a semantic clipboard transfer. The review
 shows its plain reading text. Table-cell (grid) transfers are refused for a text
 range.
+
+## Quick actions, custom prompts and translation
+
+With a `provider`, the rewrite panel shows a **Quick actions** button group
+under the instruction field. Each button runs one rewrite through the same
+snapshot, review and one-step Accept as a typed instruction:
+
+- **Built-in actions** (`richAiQuickActions`, labels from the chrome catalog):
+  Improve writing, Fix spelling and grammar, Make shorter, Make longer,
+  Simplify, More formal and More friendly. Their instructions are fixed
+  English prompt text, sent with the action `id`.
+- **Custom prompts**: `actions: [{id, label, instruction, scope?}]` replaces
+  the built-in list (include built-ins yourself to keep them); `actions: false`
+  shows none. At most 24, with unique lowercase ids, 1–64 character labels
+  and bounded plain-text instructions. An action without `scope` uses the
+  form's current scope.
+- **Translate to**: `languages: [{code, label}]` (BCP 47 codes, at most 64)
+  adds a language picker and a Translate button; the instruction is
+  `richAiTranslateInstruction(language)` and the request carries
+  `action: "translate:<code>"` and `language: <code>`.
+
+`requestRewrite({scope, instruction, action?, language?})` accepts the same
+fields programmatically. Nothing about the privacy boundary, size bounds,
+cancellation or stale rejection changes: only the scoped plain text is sent.
 
 ## Rewrite: snapshot, review, apply and stale rejection
 
