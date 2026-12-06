@@ -154,6 +154,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsTypingHistory?():boolean;
   /** Exact additive native code-exit command; an older owner may omit it. */
   supportsCodeExit?():boolean;
+ /** Double-Enter code exit (`exitCodeBlock` with `fromBlankLine`) is available. */
+ supportsCodeExitFromBlankLine?():boolean;
   /** Native logical movement and explicit text recovery beside atoms; no JS planning fallback. */
   supportsFlowNavigation?():boolean;
   /** Separate native whole-atom deletion/plain/first-key replacement capability. */
