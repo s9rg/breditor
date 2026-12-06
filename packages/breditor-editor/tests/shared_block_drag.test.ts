@@ -176,11 +176,12 @@ describe("SharedBlockDrag DOM handle",()=>{
   for(const [refusal,native] of [
    ["contract violation: move_block rejected (item_lead): item `I` would no longer start with a paragraph or heading","item_lead"],
    [Error("move_block rejected (cyclic): the destination is inside the moved block"),"cyclic"],
+   [Error("move_block rejected (empties_source): container `Q` would be left without a body block"),"empties_source"],
   ] as const){
    const onReject=vi.fn(),t=fixture({onReject},{reject:true,refusal});try{
     expect(t.drag.step("a",1)).toBe(false);expect(t.top()).toEqual(["a","b","L","Q","IMG","c"]);
     expect(onReject).toHaveBeenCalledWith({block:"a",reason:"native",native});
-    expect(t.drag.layer.textContent).toContain(native==="item_lead"?"must start with a text line":"inside itself");
+    expect(t.drag.layer.textContent).toContain({item_lead:"must start with a text line",cyclic:"inside itself",empties_source:"leave its container empty"}[native]);
    }finally{t.dispose();}
   }
   const onReject=vi.fn(),t=fixture({onReject},{reject:true,refusal:"move_block rejected (made_up): x"});try{

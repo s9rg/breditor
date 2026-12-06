@@ -158,10 +158,19 @@ Its stable `code()` uses the planner's reason names, and the display string carr
 | `cyclic` | `Cycle` | The destination parent is the moved block or one of its descendants. |
 | `invalid_target` | `Anchor` | The before-anchor is missing or not a child of the destination parent. |
 | `item_lead` | `ItemLead { item }` | A list or task item the move touches would no longer start with a paragraph or heading, including an item left with no children. `item` is that item's block ID. |
-| `grammar` | `Grammar` | The destination does not admit the block (for example a paragraph directly in a list, a list item in flow, a task item in a bullet list, a table in a table cell), so the placement did not land as requested. |
+| `grammar` | `Grammar` | The destination does not admit the block (for example a paragraph directly in a list, a list item in flow, a task item in a bullet list, a table in a table cell), so the placement did not land as requested. Also a moved section summary, and a block placed before a section's summary (the summary stays the section's first child). |
+| `empties_source` | `EmptiesSource { container }` | The move would leave the container it leaves (a blockquote, table cell, list, section or the document) with no children, or a collapsible section with only its summary. `container` is that container's block ID. List and task items report `item_lead` instead, and an image may still lose its caption. When the destination also refuses the block, `grammar` is reported first, in the planner's order. |
 
 The handle maps a recognized code to `onReject({reason: "native", native: "<code>"})` and
 announces that reason's message instead of the generic one.
+
+**Source and section shape.** These are the local core rules as well
+(`RichActionError::FlowWouldBeEmpty`, `MoveSource` and the section grammar), checked on the
+same simulated projection. They used to be refused only by the TypeScript planner. A move
+that empties its source container, or leaves a section with only its summary, is
+`empties_source`. Moving a summary, or placing a block before a section's summary, is
+`grammar`. Like the lead-line rule, they apply only when a writer authors the move, so
+journals recorded before this rule replay unchanged.
 
 **Lead line.** This is the local core rule (`RichActionError::MoveItemLead`). Before each
 step, the move is simulated on the current projection. The source item (or, for a move

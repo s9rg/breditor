@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Refuse invalid shared block moves natively, like the local `MoveBlock`. A
+  shared `move_block` authored by a writer is now refused when it would empty
+  its source container or leave a section with only its summary
+  (`empties_source`), or when it moves a section summary or places a block
+  before one (`grammar`). Journal replay and remote merges are unchanged.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#native-admission)
+
 - Apply Heading and Paragraph to covered prose as one Undo step in opt-in
   general-range editors. Local toolbar callbacks can read the active mode
   through the optional `rangeEditing` context field.
