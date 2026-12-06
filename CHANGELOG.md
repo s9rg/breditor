@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an internal typed client and versions panel for the document server's
+  version endpoints: list, restore preview, restore at the previewed revision
+  with a clear stale message, save a named version and enable the catalog.
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions)
+
 - Report protected search matches before replacing: `protectedCount()` on
   local and shared search results (optional on `RichSearchResults`) counts the
   footnote-anchor and entity-inheriting hits that Replace One refuses and
