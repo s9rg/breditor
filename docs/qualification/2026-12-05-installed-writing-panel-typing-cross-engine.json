@@ -1,0 +1,650 @@
+{
+  "format": "breditor/installed-writing-panel-cross-engine",
+  "formatVersion": 1,
+  "scope": {
+    "baseline": "The recorder is based on main 5cb85e18 with the engine selector. All product inputs are the archived 9439d340 SDK bytes used for the prior Chromium observation.",
+    "workload": "Same local vanilla panel and text envelope, exact authored document and selection, Undo/Redo depths and current-revision counts.",
+    "execution": "Sequential Firefox then Playwright WebKit measurements, on the recorded Apple M1 Pro with headless engines.",
+    "aggregateHostedStageCredit": 0,
+    "budgetApproval": false
+  },
+  "priorChromium": {
+    "report": "docs/qualification/2026-12-05-installed-writing-panel-typing.json",
+    "sha256": "99c7be8131a058a31f39ce450931939b36ca6a69110c98ed937d45c83f7168e4",
+    "browser": {
+      "name": "Playwright Chromium",
+      "version": "151.0.7922.34",
+      "headless": true,
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      }
+    }
+  },
+  "checkout": {
+    "commit": "4742dea75538c1084911213670a9356f8fde1bb2",
+    "dirty": false,
+    "sha256": "b8475451f7ab296554e5e5d679848976e8f5d421cd8de657d7549ff6fdc82a38",
+    "files": 10393,
+    "bytes": 92146375
+  },
+  "inputs": {
+    "fixture.html": "2fec1000199ae4da2c388fd5cbfcf388158b460625262761f44bd5a33ffdb4de",
+    "fixture.mjs": "1e44acafdfbbe9edf50dd5c727e5334fb8c04a56ef3492ee62aaed96a1d14ab6",
+    "record.mjs": "4f7f936f800aaadd394fb55353c7ae4c8192a1d5d50e29955ac395b9df766810",
+    "../editor-browser-latency/workloads.mjs": "5540865d011016aa898ecdcfaafaebfa18b5d8c6c9e466462b78d080d4ca642f",
+    "../editor-browser/serve.mjs": "a44e2dd142d88678cd69fbf5a61989f62f3dafcc3cb9cbc94f1429f155c4728b"
+  },
+  "packageInput": {
+    "source": {
+      "commit": "9439d3400240f4e58af8adcd481a3f0e3d089d9a",
+      "dirty": false,
+      "sha256": "eb0914a30c1a45f3dd51291b5218e84613541155272fc46856c67fa4dfc442ee",
+      "files": 10359,
+      "bytes": 91826156
+    },
+    "hosted": {
+      "profile": "installed-generation-performance",
+      "event": "workflow_dispatch",
+      "runId": "47551164692",
+      "runAttempt": "1",
+      "artifact": {
+        "id": 15946606932,
+        "name": "candidate-9439d3400240f4e58af8adcd481a3f0e3d089d9a-installed-generation-performance-1",
+        "digest": "sha256:2d875af9da0943c917dc6c7c604202faa0970a9b169c5d7bb05bcd97bb4b5af5"
+      }
+    },
+    "materializedReceiptSha256": "cf7925dd514166abb51de18c2b6b46466a31c884d04899b46258504409db5220",
+    "manifestSha256": "e70155fe2a3a366cb78c69f361e65df6a42a5ff82d3815b3bf2923e7da9e507a",
+    "installedConsumerReceiptSha256": "f7fdf4cc13c69cd435a50608d121eaf08c34fef86ab94f3f8a14d22f16016c85",
+    "archives": [
+      {
+        "name": "@breditor/browser",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+        "bytes": 268115,
+        "sha256": "1560010821038f0b38428c627e75c6818cfd8eec840fe246d8c2b75251593cfd",
+        "integrity": "sha512-KtMAReJb8YrEYGksg1Tp0TnIOAlaT2EZFf87ElIXg0cCkxCvAwbjhaLSFEwAEI6UHaw1tDI5K9pkVBBnW/GVBA==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/experimental-rich-content",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+        "bytes": 2662219,
+        "sha256": "186693e442af63a52b3f6e8a0f806c8d4d6a1be2e27e1ba4d4d4bb32578fc5b4",
+        "integrity": "sha512-60+JG4XTFT4wijGm9OqZXquc6Ilphe6o+hRytDjr2I5jtJOygOU8xcXH+EFWW9x8a92+brP7MmnO6RVzaFLz4g==",
+        "provenance": "Repacked current tracked SDK sources and TypeScript output with archived native runtime bytes and current hosted dependency inventory."
+      },
+      {
+        "name": "@breditor/collaboration",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+        "bytes": 5746986,
+        "sha256": "0d6d552fb3e1c15da823911389689c5a8e64752baa09d033ce7f04d215c296e7",
+        "integrity": "sha512-av7s1JYGtqRix/zlIA9lrtzSTNhCKiey3de6vhw0Q2kdK8l/kPfEei7+eJpELHlhsni/yd4aqMNY6qOT56lSMQ==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      },
+      {
+        "name": "@breditor/editor",
+        "version": "0.3.0-alpha.22",
+        "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+        "bytes": 229665,
+        "sha256": "2afdfeffb8d2861ec25fcd1972b848704afe6ecb8d96a087f516aa0f71b4228a",
+        "integrity": "sha512-i/lwJYB6yLAbbeJgIrAIxYD3uDkfldobMqzMGiKV2l0eSymxpXjSApYx7vLHnyFRtR3Kj4N479k0na6CveGbmg==",
+        "provenance": "Original tarball retained from authenticated f715175d editor qualification with identical bytes."
+      }
+    ]
+  },
+  "assets": {
+    "/assets/breditor_wasm_bg-BHYv-4fI.wasm": {
+      "bytes": 6855640,
+      "sha256": "bc1dd6b4df224ab97ae69fb68cb834490cef12d4983ddf1c44787463daf52bec"
+    },
+    "/assets/breditor_wasm-D5RTYCnE.js": {
+      "bytes": 70865,
+      "sha256": "4939e1c9764db4b8c32c9d0acad462c5fb9adf563ec4a677a15fc4d66d5b3573"
+    },
+    "/assets/fixture-Dj0S-m6Y.js": {
+      "bytes": 390918,
+      "sha256": "8b08427eecf2435bb94a3a43714c66a6d2364a86a47350be2899ac1588bc41f2"
+    },
+    "/assets/rolldown-runtime-Bi-D_2cA.js": {
+      "bytes": 244,
+      "sha256": "7d48d4b615c3c358e8f680a9f3c18dbde02e565848e8986462f8259b8f7c7daa"
+    },
+    "/fixture.html": {
+      "bytes": 486,
+      "sha256": "aac2647c4a9c026e4eafb424f2148bcf0de5c61aa9d0eb947dcc0411b4257206"
+    }
+  },
+  "host": {
+    "platform": "darwin",
+    "architecture": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logicalCores": 10,
+    "osRelease": "25.6.0",
+    "memoryBytes": 34359738368,
+    "macos": "26.6.2",
+    "node": "22.14.0",
+    "vite": "8.2.2",
+    "parse5": "8.0.1"
+  },
+  "methodology": {
+    "paragraphs": 1024,
+    "bytesPerParagraph": 4096,
+    "warmupPairsPerTrial": 1,
+    "timedPairsPerTrial": 4,
+    "eventCadenceMs": 320,
+    "minimumInterval": true,
+    "panelDebounceMs": 120,
+    "aggregateHostedStageCredit": 0,
+    "budgetApproval": false,
+    "editorBoundary": "Trusted input or Undo keydown to expected editable DOM mutation",
+    "panelBoundary": "Same trusted event to exact count DOM and native revision after default debounce"
+  },
+  "accepted": {
+    "baseline": {
+      "bytes": 4363525,
+      "sha256": "29e19f1fa43371497c41b66e5117f90fd9d964a88636a8c9b16c640f94bb1b66"
+    },
+    "edited": {
+      "bytes": 4363525,
+      "sha256": "68e2f4c4ae36cbb536548c5f6ade09d41cf1f83227301b123a7c67b76635d8c5"
+    },
+    "counts": {
+      "words": "706659",
+      "graphemes": "4194304",
+      "unicodeScalars": "4194304",
+      "utf16Units": "4194304",
+      "utf8Bytes": "4194304",
+      "textBlocks": "1024",
+      "paragraphs": "1024"
+    },
+    "wordCountAfterTyping": "706658",
+    "undoAndRedoDepthAfterTyping": [
+      1,
+      0
+    ],
+    "undoAndRedoDepthAfterUndo": [
+      0,
+      1
+    ],
+    "typedSelection": {
+      "anchor": {
+        "affinity": "after",
+        "block": "envelope-512",
+        "offset": "10"
+      },
+      "focus": {
+        "affinity": "after",
+        "block": "envelope-512",
+        "offset": "10"
+      },
+      "kind": "text"
+    },
+    "undoSelection": {
+      "anchor": {
+        "affinity": "after",
+        "block": "envelope-512",
+        "offset": "9"
+      },
+      "focus": {
+        "affinity": "after",
+        "block": "envelope-512",
+        "offset": "10"
+      },
+      "kind": "text"
+    }
+  },
+  "observations": [
+    {
+      "engine": "firefox",
+      "browser": {
+        "name": "Playwright Firefox",
+        "version": "153.0",
+        "headless": true,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        }
+      },
+      "recordedAt": "2026-12-05T21:00:29.484Z",
+      "rawObservationSha256": "5d1f5b07450caf7ebee620d2ba5152398996529fc79f45a3f2ed58b2a50f82d8",
+      "editorDom": {
+        "panelOff": {
+          "type": {
+            "samples": 8,
+            "minimumMs": 108,
+            "medianMs": 109.5,
+            "maximumMs": 112
+          },
+          "undo": {
+            "samples": 8,
+            "minimumMs": 114,
+            "medianMs": 116.5,
+            "maximumMs": 120
+          }
+        },
+        "panelOn": {
+          "type": {
+            "samples": 8,
+            "minimumMs": 108,
+            "medianMs": 110.0,
+            "maximumMs": 112
+          },
+          "undo": {
+            "samples": 8,
+            "minimumMs": 114,
+            "medianMs": 117.0,
+            "maximumMs": 127
+          }
+        }
+      },
+      "panelDom": {
+        "type": {
+          "samples": 8,
+          "minimumMs": 261,
+          "medianMs": 265.0,
+          "maximumMs": 282
+        },
+        "undo": {
+          "samples": 8,
+          "minimumMs": 268,
+          "medianMs": 276.5,
+          "maximumMs": 290
+        }
+      },
+      "trials": [
+        {
+          "mounted": false,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 110
+              },
+              "undo": {
+                "editorMs": 119
+              }
+            },
+            {
+              "type": {
+                "editorMs": 112
+              },
+              "undo": {
+                "editorMs": 115
+              }
+            },
+            {
+              "type": {
+                "editorMs": 111
+              },
+              "undo": {
+                "editorMs": 114
+              }
+            },
+            {
+              "type": {
+                "editorMs": 109
+              },
+              "undo": {
+                "editorMs": 118
+              }
+            }
+          ]
+        },
+        {
+          "mounted": true,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 112,
+                "panelMs": 282
+              },
+              "undo": {
+                "editorMs": 127,
+                "panelMs": 290
+              }
+            },
+            {
+              "type": {
+                "editorMs": 108,
+                "panelMs": 265
+              },
+              "undo": {
+                "editorMs": 117,
+                "panelMs": 278
+              }
+            },
+            {
+              "type": {
+                "editorMs": 110,
+                "panelMs": 266
+              },
+              "undo": {
+                "editorMs": 117,
+                "panelMs": 277
+              }
+            },
+            {
+              "type": {
+                "editorMs": 109,
+                "panelMs": 265
+              },
+              "undo": {
+                "editorMs": 118,
+                "panelMs": 269
+              }
+            }
+          ]
+        },
+        {
+          "mounted": true,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 111,
+                "panelMs": 266
+              },
+              "undo": {
+                "editorMs": 117,
+                "panelMs": 277
+              }
+            },
+            {
+              "type": {
+                "editorMs": 110,
+                "panelMs": 262
+              },
+              "undo": {
+                "editorMs": 114,
+                "panelMs": 276
+              }
+            },
+            {
+              "type": {
+                "editorMs": 109,
+                "panelMs": 261
+              },
+              "undo": {
+                "editorMs": 120,
+                "panelMs": 274
+              }
+            },
+            {
+              "type": {
+                "editorMs": 110,
+                "panelMs": 265
+              },
+              "undo": {
+                "editorMs": 116,
+                "panelMs": 268
+              }
+            }
+          ]
+        },
+        {
+          "mounted": false,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 109
+              },
+              "undo": {
+                "editorMs": 115
+              }
+            },
+            {
+              "type": {
+                "editorMs": 109
+              },
+              "undo": {
+                "editorMs": 120
+              }
+            },
+            {
+              "type": {
+                "editorMs": 111
+              },
+              "undo": {
+                "editorMs": 115
+              }
+            },
+            {
+              "type": {
+                "editorMs": 108
+              },
+              "undo": {
+                "editorMs": 118
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "engine": "webkit",
+      "browser": {
+        "name": "Playwright WebKit",
+        "version": "26.5",
+        "headless": true,
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        }
+      },
+      "recordedAt": "2026-12-05T21:00:56.049Z",
+      "rawObservationSha256": "f63aff0ed40b3545677f5f8487e561c5911960d5f871523dbc5db29c504e858a",
+      "editorDom": {
+        "panelOff": {
+          "type": {
+            "samples": 8,
+            "minimumMs": 25,
+            "medianMs": 26.0,
+            "maximumMs": 27
+          },
+          "undo": {
+            "samples": 8,
+            "minimumMs": 25,
+            "medianMs": 25.5,
+            "maximumMs": 28
+          }
+        },
+        "panelOn": {
+          "type": {
+            "samples": 8,
+            "minimumMs": 24,
+            "medianMs": 26.0,
+            "maximumMs": 27
+          },
+          "undo": {
+            "samples": 8,
+            "minimumMs": 25,
+            "medianMs": 26.0,
+            "maximumMs": 26
+          }
+        }
+      },
+      "panelDom": {
+        "type": {
+          "samples": 8,
+          "minimumMs": 148,
+          "medianMs": 150.0,
+          "maximumMs": 151
+        },
+        "undo": {
+          "samples": 8,
+          "minimumMs": 149,
+          "medianMs": 150.0,
+          "maximumMs": 151
+        }
+      },
+      "trials": [
+        {
+          "mounted": false,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 26
+              },
+              "undo": {
+                "editorMs": 25
+              }
+            },
+            {
+              "type": {
+                "editorMs": 27
+              },
+              "undo": {
+                "editorMs": 28
+              }
+            },
+            {
+              "type": {
+                "editorMs": 26
+              },
+              "undo": {
+                "editorMs": 25
+              }
+            },
+            {
+              "type": {
+                "editorMs": 27
+              },
+              "undo": {
+                "editorMs": 27
+              }
+            }
+          ]
+        },
+        {
+          "mounted": true,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 26,
+                "panelMs": 151
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 151
+              }
+            },
+            {
+              "type": {
+                "editorMs": 26,
+                "panelMs": 150
+              },
+              "undo": {
+                "editorMs": 25,
+                "panelMs": 149
+              }
+            },
+            {
+              "type": {
+                "editorMs": 25,
+                "panelMs": 149
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 149
+              }
+            },
+            {
+              "type": {
+                "editorMs": 26,
+                "panelMs": 151
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 150
+              }
+            }
+          ]
+        },
+        {
+          "mounted": true,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 27,
+                "panelMs": 151
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 151
+              }
+            },
+            {
+              "type": {
+                "editorMs": 26,
+                "panelMs": 150
+              },
+              "undo": {
+                "editorMs": 25,
+                "panelMs": 150
+              }
+            },
+            {
+              "type": {
+                "editorMs": 24,
+                "panelMs": 148
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 150
+              }
+            },
+            {
+              "type": {
+                "editorMs": 24,
+                "panelMs": 149
+              },
+              "undo": {
+                "editorMs": 26,
+                "panelMs": 150
+              }
+            }
+          ]
+        },
+        {
+          "mounted": false,
+          "samples": [
+            {
+              "type": {
+                "editorMs": 25
+              },
+              "undo": {
+                "editorMs": 26
+              }
+            },
+            {
+              "type": {
+                "editorMs": 26
+              },
+              "undo": {
+                "editorMs": 26
+              }
+            },
+            {
+              "type": {
+                "editorMs": 25
+              },
+              "undo": {
+                "editorMs": 25
+              }
+            },
+            {
+              "type": {
+                "editorMs": 25
+              },
+              "undo": {
+                "editorMs": 25
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
