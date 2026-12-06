@@ -66,7 +66,7 @@ function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLE
  const cell=element.closest<HTMLTableCellElement>("td,th"),table=cell?.closest<HTMLTableElement>("table[data-rich-table]");
  if(!cell||!table||!surface.contains(table))return null;
  const block=table.dataset["richBlock"],texts=cellTexts(table),own=textElements(cell).filter(candidate=>candidate.closest("td,th")===cell);
- const rows=table.tBodies[0]?.rows;
+ const rows=table.rows;
  if(!block||!rows?.length||!model.nodes.has(block))return null;
  const leaving=vertical
   ?forward?cell.parentElement===rows[rows.length-1]&&own.at(-1)===element&&!table.caption:cell.parentElement===rows[0]&&own[0]===element
@@ -80,7 +80,7 @@ function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLE
 }
 /** The cell of a table's first (forward) or last row whose horizontal span holds `x`, else the nearest one. */
 function cellInColumn(table:HTMLTableElement,forward:boolean,x:number):HTMLTableCellElement|undefined{
- const rows=table.tBodies[0]?.rows,row=rows?.[forward?0:rows.length-1];if(!row)return undefined;
+ const rows=table.rows,row=rows[forward?0:rows.length-1];if(!row)return undefined;
  const band=row.getBoundingClientRect(),middle=band.top+band.height/2;
  // A cell merged across rows belongs to the first row that renders it, so match by the row's band.
  const cells=[...table.querySelectorAll<HTMLTableCellElement>("td,th")].filter(cell=>{if(cell.closest("table")!==table)return false;const r=cell.getBoundingClientRect();return r.width>0&&r.top<=middle&&r.bottom>=middle;});

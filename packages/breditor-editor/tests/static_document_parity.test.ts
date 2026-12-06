@@ -47,7 +47,8 @@ describe("static renderer parity with the live rich DOM renderer",()=>{
   const view={format:"breditor/rich-view",formatVersion:1,revision:"1",documentJson:JSON.stringify(document),readOnly:true,selection:null,pendingFormatsJson:null,undoDepth:0,redoDepth:0,historyCapacity:0,grid:null,tables} as RichView;
   const live=globalThis.document.createElement("div");
   render(live,presentationModel(view,"original"),{inlinePresentation:createStandardRichInlinePresentationV1(catalogJson),resolveAsset});
-  const host=globalThis.document.createElement("div");host.innerHTML=renderStaticDocument(document,{fragment:true,resolveAsset});
+  const host=globalThis.document.createElement("div");// The live DOM is always print-ready (leading header rows in <thead>), like static print mode.
+  host.innerHTML=renderStaticDocument(document,{fragment:true,print:true,resolveAsset});
   live.normalize();host.normalize();
   const expected=[...live.childNodes].map(canon),actual=[...host.childNodes].map(canon);
   expect(actual).toEqual(expected);
