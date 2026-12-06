@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Admit inline link targets natively under the `safeLinkV1` policy. Rust
+  schema admission now requires each standard inline link `href` to be a
+  canonical safe `http(s)` URL, or a `#` bookmark target in V4. This covers
+  documents, clipboard fragments, commands, journal replay and shared peer
+  frames, so none of them can store a `javascript:`, `data:`, relative or
+  non-canonical target. Input holding such a target is refused rather than
+  repaired. The SDK's own input paths already stored only canonical targets.
+  [Link URL policy](docs/LINK_URL_POLICY.md#scope)
+
 - Apply Heading and Paragraph to covered prose as one Undo step in opt-in
   general-range editors. Local toolbar callbacks can read the active mode
   through the optional `rangeEditing` context field.
