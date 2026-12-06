@@ -190,6 +190,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  reconcile_native_branch_union?(observation:unknown,source:SharedRustOwner,sourceObservation:unknown,authorizations:string,maximumIncomingBytes:number):number;
  code_exit_version?():string;
  exit_code_block?(observation:unknown,paragraph:string):boolean;
+ exit_code_block_from_blank_line?(observation:unknown,paragraph:string):boolean;
  flow_navigation_version?():string;
  navigate_flow?(observation:unknown,movement:string):boolean;
  insert_paragraph_adjacent?(observation:unknown,paragraph:string,side:string):boolean;

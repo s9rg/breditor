@@ -18,4 +18,14 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.exit_code_block_guarded(&observation.inner, paragraph).map_err(error)
     }
+    /// Drop the trailing LF at the end of code and insert one plain paragraph after it.
+    pub fn exit_code_block_from_blank_line(
+        &mut self,
+        observation: &RichSharedObservation,
+        paragraph: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner
+            .exit_code_block_from_blank_line_guarded(&observation.inner, paragraph)
+            .map_err(error)
+    }
 }

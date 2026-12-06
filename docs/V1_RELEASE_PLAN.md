@@ -92,7 +92,8 @@ step, local and shared. Every other row stays partial.
   formatting; the docs should say so.
 - Scripts: the Rust combined script state has no consumer and can differ from
   the controls' read; interchange cases are not from the producer corpus.
-- Mentions: scope the static mention stylesheet to its fragment.
+- Mentions: scope the static mention stylesheet to its fragment (done: live and
+  static sheets use a prelude-less `@scope` confined to their own root).
 - CSP: add the remaining runtime-freshness inputs; crash restart has no browser
   fault-injection spec and no shared watchdog.
 - Email: right-to-left alignment fallback, and depth-limit re-import.

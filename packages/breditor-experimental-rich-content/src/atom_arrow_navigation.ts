@@ -8,8 +8,10 @@
 //   page break selects that atom. Rust plans the destination; this module only decides which keys
 //   to route.
 // Tables are containers for the caret: from adjacent text the key enters the first/last cell text
-// (native movement skips or mis-enters them in some engines). Up/Down do the same, so Down lands in the
-// first cell whatever the caret's column: the column is not measured (see below). From the first/last cell text of a
+// (native movement skips or mis-enters them in some engines). Up/Down keep the caret's column: Down
+// enters the first row's cell under the caret's horizontal position (Up, the last row's), measured
+// before the native move. Only the x coordinate is used, which a soft-wrap point does not disturb;
+// without layout (or a usable caret rectangle) the first/last cell is entered. From the first/last cell text of a
 // table, the key enters an adjacent table or moves to the stop beyond the table; with no stop
 // beyond the table it selects the whole table so Enter/Shift+Enter can add a paragraph after/before it.
 // Other cell, caption and text-to-text movement stays native.
@@ -76,9 +78,22 @@ function tableExit(surface:HTMLElement,model:RichPresentationModel,element:HTMLE
  // Text or another atom: Rust plans the stop beyond the whole table.
  return [{kind:"setSelection",selection:{kind:"node",block}},{kind:"navigateFlow",data:{movement:forward?"after":"before"}}];
 }
-/** Enter a visible table at its first (forward) or last cell text; a hidden table keeps native movement. */
-function enterTable(surface:HTMLElement,model:RichPresentationModel,target:ElementNode,forward:boolean):RichCommand[]|null{
- const table=tableElement(surface,id(target)),texts=table?cellTexts(table):[],entry=forward?texts[0]:texts.at(-1),entryNode=entry?model.nodes.get(entry.dataset["richText"]??""):undefined;
+/** The cell of a table's first (forward) or last row whose horizontal span holds `x`, else the nearest one. */
+function cellInColumn(table:HTMLTableElement,forward:boolean,x:number):HTMLTableCellElement|undefined{
+ const rows=table.tBodies[0]?.rows,row=rows?.[forward?0:rows.length-1];if(!row)return undefined;
+ const band=row.getBoundingClientRect(),middle=band.top+band.height/2;
+ // A cell merged across rows belongs to the first row that renders it, so match by the row's band.
+ const cells=[...table.querySelectorAll<HTMLTableCellElement>("td,th")].filter(cell=>{if(cell.closest("table")!==table)return false;const r=cell.getBoundingClientRect();return r.width>0&&r.top<=middle&&r.bottom>=middle;});
+ let best:HTMLTableCellElement|undefined,distance=Infinity;
+ for(const cell of cells){const r=cell.getBoundingClientRect(),d=x<r.left?r.left-x:x>r.right?x-r.right:0;if(d<distance){best=cell;distance=d;}}
+ return best;
+}
+/** Enter a visible table at its first (forward) or last cell text; a hidden table keeps native movement.
+ * With a measured caret `x`, a vertical entry uses the cell of the entered row under that column. */
+function enterTable(surface:HTMLElement,model:RichPresentationModel,target:ElementNode,forward:boolean,x?:number):RichCommand[]|null{
+ const table=tableElement(surface,id(target)),texts=table?cellTexts(table):[];
+ const column=table&&x!==undefined?cellInColumn(table,forward,x):undefined,own=column?texts.filter(element=>element.closest("td,th")===column):[];
+ const entry=(forward?own[0]:own.at(-1))??(forward?texts[0]:texts.at(-1)),entryNode=entry?model.nodes.get(entry.dataset["richText"]??""):undefined;
  return entry&&entryNode?[caretAt(id(entryNode),forward?0:text(entryNode).length,forward?"after":"before")]:null;
 }
 /** Whether `element` lays out right to left (block layout direction or an inherited `dir`). */
@@ -86,7 +101,9 @@ export function isRightToLeft(element:Element):boolean{
  return element.ownerDocument.defaultView?.getComputedStyle(element).direction==="rtl";
 }
 /** DOM caret before a vertical key; `crossedBlock` compares the caret after the native move. */
-export interface VerticalProbe{readonly element:HTMLElement;readonly node:Node|null;readonly offset:number}
+export interface VerticalProbe{readonly element:HTMLElement;readonly node:Node|null;readonly offset:number;
+ /** The caret's horizontal position before the move, when layout reports one. */
+ readonly x?:number}
 /** Routed commands for one key. A `probe` means: apply only if the native vertical move crossed the block. */
 export interface AtomArrowPlan{readonly commands:readonly RichCommand[];readonly probe:VerticalProbe|null}
 /** After the native default of a vertical key: did the caret leave the text block, or not move? */
@@ -98,8 +115,18 @@ export function crossedBlock(probe:VerticalProbe):boolean{
 }
 /** The current DOM caret as a probe for `element`. */
 export function probeVerticalMove(element:HTMLElement):VerticalProbe{
- const selection=element.ownerDocument.getSelection();
- return {element,node:selection?.focusNode??null,offset:selection?.focusOffset??0};
+ const selection=element.ownerDocument.getSelection(),x=caretX(element,selection);
+ return {element,node:selection?.focusNode??null,offset:selection?.focusOffset??0,...(x===undefined?{}:{x})};
+}
+/** The collapsed caret's x inside `element`; an empty block (no caret rectangle) uses its start edge. */
+function caretX(element:HTMLElement,selection:Selection|null):number|undefined{
+ if(selection&&selection.rangeCount>0&&selection.focusNode&&element.contains(selection.focusNode)){
+  const range=selection.getRangeAt(0).cloneRange();range.collapse(false);
+  const rect=typeof range.getClientRects==="function"?range.getClientRects()[0]:undefined;
+  if(rect&&(rect.height>0||rect.width>0))return rect.left;
+ }
+ const box=element.getBoundingClientRect();if(box.width===0&&box.height===0)return undefined;
+ return isRightToLeft(element)?box.right:box.left;
 }
 const blockElement=(surface:HTMLElement,block:string):HTMLElement|undefined=>[...surface.querySelectorAll<HTMLElement>("[data-rich-block]")].find(candidate=>candidate.dataset["richBlock"]===block);
 /**
@@ -121,7 +148,7 @@ export function atomArrowPlan(surface:HTMLElement,model:RichPresentationModel,ke
  const probe=vertical?probeVerticalMove(element):null;
  const exit=tableExit(surface,model,element,vertical,forward,offset,length);if(exit)return {commands:exit,probe};
  const target=adjacentFlowStop(model,id(node),forward);if(!target)return null;
- if(target.type==="breditor/table"){const commands=enterTable(surface,model,target,forward);return commands?{commands,probe}:null;}
+ if(target.type==="breditor/table"){const commands=enterTable(surface,model,target,forward,probe?.x);return commands?{commands,probe}:null;}
  if(!CARET_ATOMS.includes(target.type))return null;
  const commands:RichCommand[]=[];
  if(offset!==edgeOffset)commands.push(caretAt(id(node),edgeOffset,forward?"before":"after"));

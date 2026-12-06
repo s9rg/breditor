@@ -212,7 +212,7 @@ fn typing_restores_enforce_the_text_leaf_limit_inside_the_checkpoint() -> TestRe
     let typing = read(at.checkpoint_json())?;
     select_document(&mut at)?;
     let document_typing = read(at.document_checkpoint_json())?;
-    let restores: [(&str, String, Restore); 2] = [
+    let entry_points: [(&str, String, Restore); 2] = [
         ("restoreTypingEditor", typing, BreditorRichProfile::restore_typing_editor),
         (
             "restoreDocumentTypingEditor",
@@ -220,7 +220,7 @@ fn typing_restores_enforce_the_text_leaf_limit_inside_the_checkpoint() -> TestRe
             BreditorRichProfile::restore_document_typing_editor,
         ),
     ];
-    for (name, checkpoint, restore) in restores {
+    for (name, checkpoint, restore) in entry_points {
         let restored = restore(&profile, &checkpoint).take_editor().ok_or(name)?;
         assert_eq!(read(restored.observe().document_json())?, document, "{name}");
 

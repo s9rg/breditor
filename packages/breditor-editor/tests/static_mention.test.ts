@@ -46,7 +46,6 @@ describe("static renderer: candidate rich V4 mentions",()=>{
 });
 
 describe("static renderer: scoped mention display stylesheet",()=>{
- const scope=":where(.breditor-rich-surface[data-breditor-static]) ";
  const decorated=envelope([p("a",[run("See "),run("@Ann",[ann])])]);
  const display={mentionPresentation:()=>({text:"Ann Lee"})};
  /** The one `<style data-breditor-mentions>` element the renderer emitted. */
@@ -55,58 +54,66 @@ describe("static renderer: scoped mention display stylesheet",()=>{
   const styles=host.querySelectorAll<HTMLStyleElement>("style[data-breditor-mentions]");expect(styles).toHaveLength(1);
   return styles[0]!;
  };
- /** Selectors and declarations of a stylesheet, parsed by the CSSOM (not by the scoping code). */
- const parsed=(text:string)=>{
+ /** Selectors and declarations of style rules, parsed by the CSSOM (not by the scoping code). */
+ const styleRules=(rules:readonly CSSRule[])=>(rules as CSSStyleRule[]).map(rule=>({selectors:rule.selectorText.split(/,(?![^(]*\))/).map(selector=>selector.trim()),declarations:rule.style.cssText}));
+ const sheetRules=(text:string)=>{
   const style=globalThis.document.createElement("style");style.textContent=text;globalThis.document.head.append(style);
-  const rules=[...style.sheet!.cssRules] as CSSStyleRule[];style.remove();
-  return rules.map(rule=>({selectors:rule.selectorText.split(/,(?![^(]*\))/).map(selector=>selector.trim()),declarations:rule.style.cssText}));
+  const rules=[...style.sheet!.cssRules];style.remove();
+  return rules;
  };
- const emitted=(html:string)=>parsed(sheetOf(html).textContent??"");
- it("prefixes every emitted selector with the :where() static surface scope and keeps the declarations",()=>{
+ /** The emitted sheet must be exactly one prelude-less `@scope` block; returns its style rules. */
+ const scopedRules=(html:string)=>{
+  const rules=sheetRules(sheetOf(html).textContent??"");
+  expect(rules).toHaveLength(1);
+  const scope=rules[0] as CSSScopeRule;
+  expect(scope.constructor.name).toBe("CSSScopeRule");
+  expect(scope.cssText.replace(/\s+/g," ").startsWith("@scope {")).toBe(true);
+  return styleRules([...scope.cssRules]);
+ };
+ /** Elements the scoped rules match when the scoping root is `root` (implicit `:scope ` descendant prefix). */
+ const matchedWithin=(root:Element,rules:ReturnType<typeof styleRules>)=>{
+  const matched=new Set<Element>();
+  for(const {selectors} of rules)for(const selector of selectors)
+   for(const element of root.querySelectorAll(`:scope ${selector.replace(/::before$/,"")}`))matched.add(element);
+  return matched;
+ };
+ it("wraps the unchanged display rules in one prelude-less @scope block",()=>{
   const full=renderStaticDocument(decorated,display),contents=renderStaticDocumentContents(decorated,display);
   expect(sheetOf(full).textContent).toBe(sheetOf(contents).textContent);
+  expect(sheetOf(full).textContent).toBe(`@scope{${richMentionDisplayStyles}}`);
   for(const html of [full,contents]){
-   const rules=emitted(html),source=parsed(richMentionDisplayStyles);
-   expect(rules).toHaveLength(source.length);expect(rules.length).toBeGreaterThan(0);
-   for(const [index,rule] of rules.entries()){
-    expect(rule.declarations).toBe(source[index]!.declarations);
-    expect(rule.selectors).toEqual(source[index]!.selectors.map(selector=>scope+selector));
-    for(const selector of rule.selectors)expect(selector.startsWith(scope)).toBe(true);
-   }
+   const rules=scopedRules(html),source=styleRules(sheetRules(richMentionDisplayStyles));
+   expect(rules.length).toBeGreaterThan(0);expect(rules).toEqual(source);
   }
-  expect(sheetOf(full).textContent).not.toBe(richMentionDisplayStyles);
-  // The scoped sheet is module-private: the `./static` route (the whole module) does not export it.
+  // The static sheet is module-private: the `./static` route (the whole module) does not export it.
   expect(Object.keys(staticModule).filter(name=>/mention.*styles/i.test(name))).toEqual([]);
  });
- it("matches chips inside the static surface only, not other chips on the host page",()=>{
+ it("scopes to the parent of the emitted <style>, never to other chips or static surfaces on the page",()=>{
   const page=globalThis.document.createElement("div");
-  // A host page with a decorated chip outside any static surface, a live-editor-like surface, and the static export.
   const outside='<span class="breditor-mention" data-mention-display="X"><span data-mention-text="">@x<b>y</b></span></span>';
-  page.innerHTML=`<p id="outside">${outside}</p><div class="breditor-rich-surface" data-breditor-rich="" id="live">${outside}</div>${renderStaticDocument(decorated,display)}`;
+  // A decorated chip outside any surface, a live-editor-like surface, a second static surface without
+  // its own sheet (for example a host that stripped it), and the static export.
+  page.innerHTML=`<p id="outside">${outside}</p><div class="breditor-rich-surface" data-breditor-rich="" id="live">${outside}</div><div class="breditor-rich-surface" data-breditor-rich="" data-breditor-static="" id="other">${outside}</div>${renderStaticDocument(decorated,display)}`;
   globalThis.document.body.append(page);
   try{
-   const surface=page.querySelector("[data-breditor-static]")!;
-   const matched=new Set<Element>();
-   for(const {selectors} of emitted(renderStaticDocument(decorated,display)))for(const selector of selectors)
-    for(const element of page.querySelectorAll(selector.replace(/::before$/,"")))matched.add(element);
-   expect(matched.size).toBeGreaterThan(0);
-   for(const element of matched)expect(surface.contains(element)).toBe(true);
-   expect(surface.querySelector("[data-mention-text]")).not.toBeNull();expect(matched.has(surface.querySelector("[data-mention-text]")!)).toBe(true);
-   expect(matched.has(surface.querySelector(".breditor-mention")!)).toBe(true);
+   const style=page.querySelector("style[data-breditor-mentions]")!,root=style.parentElement!;
+   expect(root.matches(".breditor-rich-surface[data-breditor-static]:not(#other)")).toBe(true);
+   const rules=scopedRules(renderStaticDocument(decorated,display));
+   const matched=matchedWithin(root,rules);
+   expect(matched.has(root.querySelector("[data-mention-text]")!)).toBe(true);
+   expect(matched.has(root.querySelector(".breditor-mention")!)).toBe(true);
+   for(const element of matched)expect(root.contains(element)).toBe(true);
+   for(const id of ["outside","live","other"])for(const element of page.querySelector(`#${id}`)!.querySelectorAll("*"))expect(matched.has(element)).toBe(false);
   }finally{page.remove();}
  });
- it("styles nothing when the contents are inserted without the documented wrapper",()=>{
-  // The documented misuse: contents in a plain element. The scoped rules match nothing there, so the chip
-  // shows no display text while its stored `@label` is still aria-hidden (hence the wrapper requirement).
+ it("applies inside whatever element directly contains the contents output",()=>{
+  // The scoping root is the style's parent, so contents placed in a host-owned element still show display text.
   const bare=globalThis.document.createElement("div");bare.innerHTML=renderStaticDocumentContents(decorated,display);
   globalThis.document.body.append(bare);
   try{
+   expect(bare.querySelector("style[data-breditor-mentions]")!.parentElement).toBe(bare);
    expect(bare.querySelector("[data-mention-text]")!.getAttribute("aria-hidden")).toBe("true");
-   for(const {selectors} of emitted(bare.innerHTML))for(const selector of selectors)
-    expect(bare.querySelectorAll(selector.replace(/::before$/,""))).toHaveLength(0);
-   // Wrapping the same markup in the static surface makes the rules apply again.
-   bare.className="breditor-rich-surface";bare.setAttribute("data-breditor-static","");
-   expect(bare.querySelectorAll(scope+".breditor-mention[data-mention-display]")).toHaveLength(1);
+   expect(matchedWithin(bare,scopedRules(bare.innerHTML)).has(bare.querySelector("[data-mention-text]")!)).toBe(true);
   }finally{bare.remove();}
  });
  it("keeps the CSP nonce on the scoped stylesheet",()=>{

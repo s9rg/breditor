@@ -157,7 +157,7 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
   return [{kind:"patch",format,properties:[href?p.href:p.newWindow]}];
  }});
  for(const [id,label,kind]of [["unlink","Unlink",k.link],["reset-text-color","Reset text color",k.textColor],["reset-background-color","Reset background color",k.backgroundColor],["reset-text-size","Reset text size",k.textSize],["reset-font-family","Reset font family",k.fontFamily]])controls.push({id:id!,label:label!,read:()=>({kind:state(kind!).kind}),changes:()=>removals(kind!)});
- controls.push({id:"clear-inline",label:"Clear standard formatting",read:()=>({kind:state(k.strong).kind}),changes:()=>Object.values(k).flatMap(removals)});
+ controls.push({id:"clear-inline",label:"Clear standard formatting",shortcut:"\\",read:()=>({kind:state(k.strong).kind}),changes:()=>Object.values(k).flatMap(removals)});
  return Object.freeze(controls.map(control=>Object.freeze(control)));
 }
 /** Preserve every inherited/custom format using the exact Rust caret read. */

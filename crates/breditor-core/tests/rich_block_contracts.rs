@@ -17,7 +17,7 @@ use breditor_core::{
         RichFlowPosition, RichLocalOutcome, RichLocalSession, RichSelection, RichSelectionKind,
         RichSelectionUpdate, RichTextPoint,
         actions::{
-            CodeFormatPolicy, InsertBlocks, JoinListItems, JoinTextBlocks, RichAction,
+            CodeFormatPolicy, InsertBlocks, JoinListItems, JoinTextBlocks, MoveBlock, RichAction,
             SetCodeBlock, SetCodeLanguage, SetHeading, SplitListItem, SplitTextBlock,
             UnwrapBlockquote, WrapBlockquote,
         },
@@ -685,6 +685,90 @@ fn rule_deletion_failures_and_stale_selections_publish_nothing() -> Result {
     assert!(sole.delete_atom(&sole.snapshot(), &id("rule")?, FlowMove::After).is_err());
     assert_eq!(codec.encode(&sole)?, before);
     Ok(())
+}
+
+#[test]
+fn double_enter_at_code_end_drops_the_blank_line_and_exits_in_one_undo_step() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![
+            code("code", "let x = 1;", Some("rust")),
+            quote("quote", vec![code("quoted", "a", None), prose("tail", "End")]),
+        ],
+    )?;
+    for (block, length, parent) in [("code", 10, None), ("quoted", 1, Some("quote"))] {
+        select(&mut session, caret(block, length)?)?;
+        // No trailing LF yet: refused, nothing published.
+        let before = json_of(&c, &session)?;
+        assert!(session.exit_code_block_from_blank_line(&session.snapshot(), &id("x")?).is_err());
+        assert_eq!(json_of(&c, &session)?, before);
+        session.insert_hard_break(&session.snapshot())?;
+        let blank = json_of(&c, &session)?;
+        // A caret before the trailing LF is refused.
+        select(&mut session, caret(block, length)?)?;
+        assert!(session.exit_code_block_from_blank_line(&session.snapshot(), &id("x")?).is_err());
+        select(&mut session, caret(block, length + 1)?)?;
+        let exit = format!("{block}-exit");
+        session.exit_code_block_from_blank_line(&session.snapshot(), &id(&exit)?)?;
+        assert_eq!(caret_of(&session)?, (exit.clone(), 0));
+        let after = json_of(&c, &session)?;
+        assert_eq!(text_of(&after["root"], block), text_of(&before["root"], block));
+        assert_eq!(text_of(&after["root"], &exit), "");
+        let siblings = parent.map_or_else(
+            || ids(&after["root"]),
+            |p| find(&after["root"], p).map(ids).unwrap_or_default(),
+        );
+        let at = siblings.iter().position(|b| b == block).ok_or("code")?;
+        assert_eq!(siblings.get(at + 1), Some(&exit));
+        // One Undo restores the LF and removes the paragraph; Redo reapplies both.
+        session.undo(&session.snapshot())?;
+        assert_eq!(json_of(&c, &session)?, blank);
+        session.redo(&session.snapshot())?;
+        assert_eq!(json_of(&c, &session)?, after);
+    }
+    future(&mut session)
+}
+
+#[test]
+fn backspace_lift_moves_the_first_quote_block_out_with_the_caret_in_one_undo_step() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![
+            prose("intro", "x"),
+            quote("outer", vec![quote("q", vec![prose("first", "one"), prose("second", "two")])]),
+        ],
+    )?;
+    let before = json_of(&c, &session)?;
+    select(&mut session, caret("first", 0)?)?;
+    // The browser maps Backspace at the start of a quote's first block to this retained-ID move.
+    let lift = MoveBlock::capture(
+        session.state().document(),
+        &id("first")?,
+        Some(&id("outer")?),
+        Some(&id("q")?),
+    )?;
+    dispatch(&mut session, RichAction::MoveBlock(lift))?;
+    let after = json_of(&c, &session)?;
+    assert_eq!(ids(find(&after["root"], "outer").ok_or("outer")?), ["first", "q"]);
+    assert_eq!(ids(find(&after["root"], "q").ok_or("q")?), ["second"]);
+    assert_eq!(text_of(&after["root"], "first"), "one");
+    assert_eq!(caret_of(&session)?, ("first".to_owned(), 0));
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, before);
+    // Lifting a quote's only block would leave an empty quote, so the browser unwraps instead.
+    session.redo(&session.snapshot())?;
+    assert!(
+        MoveBlock::capture(
+            session.state().document(),
+            &id("second")?,
+            Some(&id("outer")?),
+            Some(&id("q")?)
+        )
+        .is_err()
+    );
+    future(&mut session)
 }
 
 fn task(block: &str, checked: bool, body: Vec<Value>) -> Value {

@@ -103,3 +103,34 @@ describe("arrow key plans next to and on atoms",()=>{
   expect(selectedAtomAnnouncement(model(atoms,null),ui)).toBeNull();
  });
 });
+
+describe("vertical entry into a table keeps the caret's column",()=>{
+ const caret=(block:string,offset:number,affinity:"before"|"after")=>({kind:"setSelection",selection:{kind:"text",anchor:{block,offset:String(offset),affinity},focus:{block,offset:String(offset),affinity}}});
+ const rect=(left:number,top:number,width:number,height:number)=>({left,top,width,height,right:left+width,bottom:top+height,x:left,y:top,toJSON(){return this;}}) as DOMRect;
+ const place=(element:Element|null,box:DOMRect)=>{if(element)(element as HTMLElement).getBoundingClientRect=()=>box;};
+ // Two rows of three 100px columns between a paragraph above and one below.
+ const grid='<table data-rich-table data-rich-block="t"><tbody>'
+  +'<tr><td><p data-rich-text="a1">a1</p></td><td><p data-rich-text="a2">a2</p></td><td><p data-rich-text="a3">a3</p></td></tr>'
+  +'<tr><td><p data-rich-text="b1">b1</p></td><td><p data-rich-text="b2">b2</p></td><td><p data-rich-text="b3">b3</p></td></tr></tbody></table>';
+ const cell=(row:string,column:number)=>element("table-cell",`${row}k${column}`,[p(`${row}${column}`,`${row}${column}`)]);
+ const gridModel=(selection:unknown)=>model([p("above","Above"),element("table","t",["a","b"].map(row=>element("table-row",row,[1,2,3].map(column=>cell(row,column))))),p("below","Below")],selection);
+ function laidOut(caretLeft:number|null):HTMLElement{
+  const dom=surface(`<p data-rich-text="above">Above</p>${grid}<p data-rich-text="below">Below</p>`);
+  const rows=[...dom.querySelectorAll("tr")];
+  rows.forEach((row,r)=>{place(row,rect(0,100+r*40,300,40));[...row.querySelectorAll("td")].forEach((td,c)=>place(td,rect(c*100,100+r*40,100,40)));});
+  if(caretLeft!==null)for(const block of ["above","below"])place(dom.querySelector(`[data-rich-text="${block}"]`),rect(caretLeft,block==="above"?60:200,300,20));
+  return dom;
+ }
+ it("Down enters the first row's cell under the caret and Up the last row's",()=>{
+  expect(atomArrowPlan(laidOut(250),gridModel(caretAt("above",2)),"ArrowDown")?.commands).toEqual([caret("a3",0,"after")]);
+  expect(atomArrowPlan(laidOut(150),gridModel(caretAt("above",2)),"ArrowDown")?.commands).toEqual([caret("a2",0,"after")]);
+  expect(atomArrowPlan(laidOut(150),gridModel(caretAt("below",2)),"ArrowUp")?.commands).toEqual([caret("b2",2,"before")]);
+ });
+ it("snaps a caret beyond the table's edge to the nearest column",()=>{
+  expect(atomArrowPlan(laidOut(420),gridModel(caretAt("above",2)),"ArrowDown")?.commands).toEqual([caret("a3",0,"after")]);
+ });
+ it("falls back to the first/last cell without layout",()=>{
+  expect(atomArrowPlan(laidOut(null),gridModel(caretAt("above",2)),"ArrowDown")?.commands).toEqual([caret("a1",0,"after")]);
+  expect(atomArrowPlan(laidOut(null),gridModel(caretAt("below",2)),"ArrowUp")?.commands).toEqual([caret("b3",2,"before")]);
+ });
+});

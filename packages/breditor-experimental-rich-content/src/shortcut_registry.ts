@@ -19,9 +19,9 @@ export const richShortcutGroups:readonly RichShortcutGroup[]=Object.freeze(["his
 const inlineControls=new Set(["bold","italic","underline","strike","code","subscript","superscript","highlight","link","unlink","clear-inline"]);
 const chord=(key:string,mods:{primary?:boolean;alt?:boolean;shift?:boolean}={}):RichShortcutChord=>Object.freeze({key,...(mods.primary?{primary:true as const}:{}),...(mods.alt?{alt:true as const}:{}),...(mods.shift?{shift:true as const}:{})});
 const signature=(c:RichShortcutChord)=>`${c.primary?"p":""}${c.alt?"a":""}${c.shift?"s":""}:${c.key}`;
-/** Parse a toolbar control's existing `shortcut` (`"b"`, `"shift+x"`, `"enter"`): the primary modifier is implied. */
+/** Parse a toolbar control's existing `shortcut` (`"b"`, `"shift+x"`, `"enter"`, `"\\"`): the primary modifier is implied. */
 export function richControlShortcutChord(shortcut:string):RichShortcutChord|undefined{
- const match=/^(shift\+)?([a-z0-9]|enter)$/.exec(shortcut);if(!match)return undefined;
+ const match=/^(shift\+)?([a-z0-9\\]|enter)$/.exec(shortcut);if(!match)return undefined;
  const key=match[2]==="enter"?"Enter":match[2]!.toUpperCase();return chord(key,{primary:true,shift:!!match[1]});
 }
 /** Facts a coordinator already uses in its own keydown routing. */
