@@ -65,8 +65,8 @@ pub use deployment_fence::{
 #[doc(hidden)]
 pub use documents::run_decode_worker as run_document_worker;
 pub use documents::{
-    DocumentServer, DocumentServerClock, DocumentServerConfiguration, DocumentServerIdentity,
-    WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signature,
+    AutomaticSnapshotCounters, DocumentServer, DocumentServerClock, DocumentServerConfiguration,
+    DocumentServerIdentity, WEBHOOK_SIGNATURE_HEADER, sign_webhook, verify_webhook_signature,
 };
 pub use generation_backup::{
     LogGenerationHandoverStatus, LogGenerationServerBackupHandle, PreparedLogGenerationHandover,

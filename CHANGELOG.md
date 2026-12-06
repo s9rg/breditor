@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add version catalog enabling, server-side named-version publication, a
+  read-only restore preview and opt-in automatic snapshots on change
+  (`automatic-version-snapshots-on-change@1`) to the reference document
+  server API, behind `versions.publish` and `versions.automaticSnapshots`.
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions)
+
 - Apply Heading and Paragraph to covered prose as one Undo step in opt-in
   general-range editors. Local toolbar callbacks can read the active mode
   through the optional `rangeEditing` context field.

@@ -71,7 +71,8 @@ Every capability defaults to **off**:
   "creators": ["alice"],
   "administrators": ["ops"],
   "injection": { "enabled": true, "injectors": ["alice"] },
-  "versions": { "restore": true },
+  "versions": { "restore": true, "publish": true,
+                "automaticSnapshots": { "afterChanges": 50, "afterSeconds": 300 } },
   "limits": { "maxRooms": 64, "maxRequestBytes": 1048576, "maxCommands": 32,
               "concurrentOperations": 4, "deadlineMillis": 10000,
               "concurrentSockets": 64, "concurrentAssetTransfers": 4 },
@@ -170,6 +171,9 @@ is off by default; see [Isolated decode](#isolated-decode).
 | GET | `/documents/v1/rooms/{room}/versions` | Reader | bounded, paginated version catalog ([Versions](#versions)) |
 | GET | `/documents/v1/rooms/{room}/versions/{id}` | Reader | one version's document snapshot |
 | POST | `/documents/v1/rooms/{room}/versions/{id}/restore` | Editor | restore as a new forward edit; audited |
+| GET | `/documents/v1/rooms/{room}/versions/{id}/restore-preview` | Reader | read-only semantic diff of what restore would change |
+| POST | `/documents/v1/rooms/{room}/versions` | Editor | publish the current content as a named version (`versions.publish`) |
+| POST | `/documents/v1/rooms/{room}/versions/catalog` | owner | enable the room's version catalog (`versions.publish`) |
 
 Per-room WebSockets and assets keep their original protocol under
 `/rooms/{room}/ws` and `/rooms/{room}/assets/{sha256:…}`.
@@ -406,9 +410,9 @@ catalog** (`breditor/relay-document-versions` V1, see
 [Named versions](RICH_REVIEW.md#named-versions)). The catalog is opt-in per room:
 the owner enables it (`Room::enable_document_versions`) and Editors publish
 versions through the native version admission (the catalog socket/HTTP lane or
-`Room::publish_document_version`). These endpoints add no second version store
-and never publish versions themselves; a version's `id` is its content address
-(`sha256:<64 hex>`).
+`Room::publish_document_version`), or, with `versions.publish`, through the
+enable/publish endpoints below. These endpoints add no second version store; a
+version's `id` is its content address (`sha256:<64 hex>`).
 
 **List** `GET …/versions?limit=N&cursor=C` →
 `{ "kind": "versions", "room", "enabled", "versions": [ { "id", "sequence",
@@ -430,6 +434,69 @@ and never publish versions themselves; a version's `id` is its content address
 "document" }`, where `document` is the version's admitted Document V2 JSON
 (same shape as the snapshot's `document`). An unknown ID (or a disabled
 catalog) is `404 not_found`; a malformed ID is `400 invalid_request`.
+
+**Restore preview** `GET …/versions/{id}/restore-preview` →
+`{ "kind": "restorePreview", "room", "version", "revision", "outcome",
+"restoreEnabled", "identical", "changes", "versionAssets", "currentAssets" }`.
+
+- Read-only: nothing is authored, appended or audited, no writer or identity
+  namespace is allocated, and the room revision is unchanged. It needs only
+  current Reader access, like reading the version and the document.
+- `changes`, `identical` and the asset lists are the native semantic comparison
+  of the version (`beforeKind`) against the current accepted tree (`afterKind`),
+  the same comparison the native guarded restore plan presents: each entry has a
+  `target` (`{ "kind": "document" }` or `{ "kind": "block", "id" }`), the
+  changed `aspects` and `propertiesChanged`.
+- `outcome` is `"unchanged"` when restore would author nothing (the exact
+  current content, as restore itself decides it) and `"restore"` otherwise.
+  `revision` is the revision the preview was computed at: pass it as
+  `baseRevision` to restore, which refuses with `409 stale_revision` if the room
+  moved on in between. `restoreEnabled` reports `versions.restore`.
+- An unknown ID or a disabled catalog is `404 not_found`; a malformed ID is
+  `400 invalid_request`.
+
+**Enable** `POST …/versions/catalog` (no body) →
+`{ "kind": "versionCatalog", "room", "enabled": true }`, `201` when this call
+enabled the catalog and `200` when it was already enabled. Only the room owner
+may enable it (`403 permission_denied` otherwise), exactly like
+`Room::enable_document_versions`.
+
+**Publish** `POST …/versions` with `{ "name", "baseRevision"? }` →
+`201 { "kind": "published", "room", "id", "sequence", "name", "author",
+"createdAtMs", "revision", "duplicate": false }`.
+
+- The server captures the exact current accepted content itself (no client
+  packet), authored by the caller, and admits it through the ordinary
+  publication path: current Editor role, native source proof, the publication
+  asset check and the catalog budgets (1,024 versions, 64 MiB). `createdAtMs` is
+  the server clock.
+- `baseRevision`, when given, must still be current (`409 stale_revision` with
+  the current `revision` otherwise). An invalid `name` (the version label
+  grammar) is `400 invalid_request`; a catalog not yet enabled is
+  `409 versions_not_enabled`; an exhausted catalog is `409 version_catalog_full`.
+  Nothing is appended on any refusal.
+- **Off by default**, like the enable endpoint: without `"versions": {
+  "publish": true }` both answer `404 version_publish_disabled`.
+
+**Automatic snapshots** (`automatic-version-snapshots-on-change@1`, off by
+default): `"versions": { "automaticSnapshots": { "afterChanges": N,
+"afterSeconds": T } }` (at least one trigger; N 1–100,000, T 1–86,400; requires
+a `servicePrincipal`). An off-hot-path observer per room counts durably accepted
+document writer groups (presence, review and catalog traffic never count) and
+publishes the current content as the service principal, named
+`Automatic snapshot`, when N groups were accepted since the last snapshot
+decision, or T seconds after the first group accepted since then (so continuous
+editing yields at most one snapshot per T seconds and an idle room none).
+
+- Debounced: no accepted group, no snapshot; a snapshot whose content equals
+  the newest catalog version is skipped.
+- It uses the ordinary publication path, so it needs an enabled catalog and the
+  service principal's current Editor grant, and it respects the catalog budgets.
+  A refusal appends nothing, is counted, and starts a new trigger window, so a
+  full or disabled catalog is retried at most once per window.
+- `DocumentServer::automatic_snapshot_counters()` reports `published`,
+  `identical` (skipped) and `refused` across rooms. Trigger state is in memory:
+  after a restart the window starts again from the room's current groups.
 
 **Restore** `POST …/versions/{id}/restore` with `{ "baseRevision" }` →
 `{ "kind": "restored", "room", "version", "author", "fromRevision",
@@ -857,7 +924,12 @@ native review lane, and archival. A restart test resumes a pending delivery
 after the first process stops. The same id, body bytes and next attempt number
 reach a receiver at a moved URL. The test also dead-letters an unreachable
 endpoint and exercises administrator-only, bounded retry and discard. Unit
-tests cover configuration parsing, URL validation, HMAC (RFC 4231 vectors) and
+tests cover configuration parsing, URL validation, HMAC (RFC 4231 vectors), the
+version catalog API (`src/server/documents/version_api_tests.rs`: owner-only
+catalog enabling, server-side publication with stale/label/disabled refusals,
+a restore preview that leaves the revision, document, catalog and audit log
+unchanged and predicts the restore, and automatic snapshots by change count and
+by time, debounced, refused without a catalog), and
 the outbox (`src/server/documents/outbox/tests.rs`). Those tests cover a crash
 between append and send, a crash after send before the result is recorded
 (repeat with the same id), restart resumption, the exact backoff schedule with
@@ -939,9 +1011,9 @@ denial on every endpoint above, mid-session revocation and key rotation; see
 
 Identity-provider integration is limited to the reference OIDC/JWT adapter
 with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
-lists its gaps). No version publication or catalog
-enabling over this API (versions are published through the native catalog
-lane), a restore preview/diff endpoint, an audit-log read or rotation
+lists its gaps). No SDK or browser client for the version endpoints, no
+persisted automatic-snapshot trigger window across restart, no automatic
+catalog pruning, an audit-log read or rotation
 endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.

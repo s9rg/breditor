@@ -66,6 +66,16 @@ struct RawInjection {
 struct RawVersions {
     #[serde(default)]
     restore: bool,
+    #[serde(default)]
+    publish: bool,
+    #[serde(default)]
+    automatic_snapshots: Option<RawAutomaticSnapshots>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawAutomaticSnapshots {
+    after_changes: Option<u64>,
+    after_seconds: Option<u64>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -150,6 +160,10 @@ pub struct DocumentServerConfiguration {
     pub(super) injectors: BTreeSet<String>,
     /// `versions.restore`: version restore through the service writer (off by default).
     pub(super) version_restore: bool,
+    /// `versions.publish`: HTTP catalog enabling and version publication (off by default).
+    pub(super) version_publish: bool,
+    /// `versions.automaticSnapshots` (`automatic-version-snapshots-on-change@1`, off by default).
+    pub(super) automatic_snapshots: Option<super::snapshots::Policy>,
     pub(super) limits: Limits,
     pub(super) webhooks: Webhooks,
     /// Per-tenant quotas (`tenants`; generous built-in defaults when absent).
@@ -192,6 +206,27 @@ pub(super) fn bounded<T: PartialOrd + Copy>(
         return Err(Error::Contract("document API limit out of range"));
     }
     Ok(value)
+}
+/// `versions.automaticSnapshots`: off when absent; otherwise at least one bounded trigger
+/// (1–100,000 accepted changes, 1–86,400 seconds) and a service principal to author snapshots.
+fn compile_snapshots(
+    raw: Option<RawAutomaticSnapshots>,
+    service_principal: bool,
+) -> Result<Option<super::snapshots::Policy>> {
+    let Some(policy) = raw else { return Ok(None) };
+    if !service_principal {
+        return Err(Error::Contract("automatic snapshots require a service principal"));
+    }
+    if policy.after_changes.is_none() && policy.after_seconds.is_none() {
+        return Err(Error::Contract("automatic snapshots need a trigger"));
+    }
+    Ok(Some(super::snapshots::Policy {
+        after_changes: policy.after_changes.map(|n| bounded(Some(n), 1, 1, 100_000)).transpose()?,
+        after_millis: policy
+            .after_seconds
+            .map(|t| bounded(Some(t), 1, 1, 86_400).map(|t| t * 1000))
+            .transpose()?,
+    }))
 }
 fn compile_limits(raw: &RawLimits) -> Result<Limits> {
     Ok(Limits {
@@ -299,6 +334,8 @@ impl DocumentServerConfiguration {
         if raw.versions.restore && raw.service_principal.is_none() {
             return Err(Error::Contract("version restore requires a service principal"));
         }
+        let automatic_snapshots =
+            compile_snapshots(raw.versions.automatic_snapshots, raw.service_principal.is_some())?;
         let limits = compile_limits(&raw.limits)?;
         let tenants = super::quotas::TenantConfig::compile(raw.tenants, limits.max_rooms)?;
         let isolation = Isolation {
@@ -322,6 +359,8 @@ impl DocumentServerConfiguration {
             injection: raw.injection.enabled,
             injectors: principals(raw.injection.injectors)?,
             version_restore: raw.versions.restore,
+            version_publish: raw.versions.publish,
+            automatic_snapshots,
             limits,
             tenants,
             isolation,
@@ -401,6 +440,7 @@ mod tests {
     fn defaults_enable_nothing_and_invalid_inputs_reject() -> Result<()> {
         let config = DocumentServerConfiguration::from_json(&base().to_string())?;
         assert!(!config.injection && !config.version_restore && config.creators.is_empty());
+        assert!(!config.version_publish && config.automatic_snapshots.is_none());
         assert!(config.webhooks.endpoints.is_empty());
         assert!(config.webhooks.durable, "hosts that configure nothing get the durable outbox");
         // Age is the primary bound: 300 attempts outlast 24 h at the 300 s backoff cap.
@@ -418,13 +458,26 @@ mod tests {
             let explicit = DocumentServerConfiguration::from_json(&explicit.to_string())?;
             assert_eq!(explicit.webhooks.max_attempts, attempts);
         }
-        for variant in 0..12 {
+        for variant in 0..16 {
             let mut c = base();
             match variant {
                 0 => c["formatVersion"] = json!(2),
                 1 => c["extra"] = json!(1),
                 2 => c["injection"] = json!({"enabled":true}),
                 11 => c["versions"] = json!({"restore":true}),
+                12 => c["versions"] = json!({"automaticSnapshots":{"afterChanges":5}}),
+                13 => {
+                    c["servicePrincipal"] = json!("service:documents");
+                    c["versions"] = json!({"automaticSnapshots":{}});
+                }
+                14 => {
+                    c["servicePrincipal"] = json!("service:documents");
+                    c["versions"] = json!({"automaticSnapshots":{"afterChanges":0}});
+                }
+                15 => {
+                    c["servicePrincipal"] = json!("service:documents");
+                    c["versions"] = json!({"automaticSnapshots":{"afterSeconds":86_401}});
+                }
                 3 => c["limits"] = json!({"maxRooms":0}),
                 4 => {
                     c["webhooks"] = json!({"endpoints":[{"id":"a","url":"https://x/","secret":"s".repeat(32),"events":["room.created"]}]});
@@ -442,6 +495,22 @@ mod tests {
             }
             assert!(DocumentServerConfiguration::from_json(&c.to_string()).is_err(), "{variant}");
         }
+        Ok(())
+    }
+    #[test]
+    fn automatic_snapshots_compile_bounded_triggers() -> Result<()> {
+        let mut c = base();
+        c["servicePrincipal"] = json!("service:documents");
+        c["versions"] = json!({"publish":true,
+            "automaticSnapshots":{"afterChanges":25,"afterSeconds":300}});
+        let config = DocumentServerConfiguration::from_json(&c.to_string())?;
+        assert!(config.version_publish);
+        let policy = config.automatic_snapshots.ok_or(Error::Contract("policy"))?;
+        assert_eq!((policy.after_changes, policy.after_millis), (Some(25), Some(300_000)));
+        c["versions"] = json!({"automaticSnapshots":{"afterSeconds":1}});
+        let config = DocumentServerConfiguration::from_json(&c.to_string())?;
+        let policy = config.automatic_snapshots.ok_or(Error::Contract("policy"))?;
+        assert_eq!((policy.after_changes, policy.after_millis), (None, Some(1_000)));
         Ok(())
     }
     #[test]
