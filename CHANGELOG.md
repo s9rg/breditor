@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Refuse invalid shared block moves natively, like the local `MoveBlock`. A
+  shared `move_block` authored by a writer is now refused when it would empty
+  its source container or leave a section with only its summary
+  (`empties_source`), or when it moves a section summary or places a block
+  before one (`grammar`). Journal replay and remote merges are unchanged.
+  [Shared block drag](docs/SHARED_BLOCK_DRAG.md#native-admission)
+
 - Add `valuePolicy` and `onValuePolicy` to `SharedDomEditor`. Its local paste
   and `execute` dispatches now follow the standard inline value policy, like
   `RichDomEditor`. Policy font stacks also accept non-ASCII family names such
