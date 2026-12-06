@@ -53,6 +53,7 @@ for(const mode of ["local","shared"]){
    // Typing lands in the new paragraph, not in the code.
    await page.keyboard.type("Z");expect(text(await t.node(fresh))).toBe("Z");expect(text(await t.node(block))).toBe(original);
    await t.undo();await t.undo();expect(await t.doc()).toBe(blank);
+   await t.undo();expect(text(await t.node(block))).toBe(original);
   }
   // A blank line in the middle of code keeps inserting LF.
   await t.caret("code-root",4);await page.keyboard.press("Enter");expect(text(await t.node("code-root"))).toBe("a🙂\r\n\n\tb");
