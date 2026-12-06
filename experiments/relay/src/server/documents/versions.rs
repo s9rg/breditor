@@ -139,6 +139,176 @@ pub(super) async fn get(
     reply(StatusCode::OK, &body)
 }
 
+/// Read-only restore preview: the native semantic comparison of one version against the current
+/// accepted content, and whether restore would author anything, computed at `revision`. Nothing is
+/// authored, appended, audited or allocated, so it needs only current Reader access (the same as
+/// reading the version and the document). A client restores with `baseRevision` set to the
+/// returned `revision`; restore refuses with 409 if the room moved on in between.
+pub(super) async fn preview(
+    State(server): State<DocumentServer>,
+    Path((name, id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    if id.len() > MAX_VERSION_ID_BYTES {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    let entry = room!(server, name);
+    let found = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                if !room.document_versions_enabled(&principal)? {
+                    return Ok(None);
+                }
+                let revision = room.document_revision()?;
+                Ok(room.document_version_restore_preview(&principal, &id)?.map(|p| (p, revision)))
+            })
+            .await
+    );
+    let Some((preview, revision)) = found else {
+        return code(StatusCode::NOT_FOUND, "not_found");
+    };
+    let comparison = match serde_json::to_value(&preview.comparison) {
+        Ok(comparison) => comparison,
+        Err(error) => return failure(&error.into()),
+    };
+    reply(
+        StatusCode::OK,
+        &json!({"kind":"restorePreview","room":name,"version":comparison["versionId"],
+            "revision":revision,
+            "outcome":if preview.unchanged { "unchanged" } else { "restore" },
+            "restoreEnabled":server.inner.config.version_restore,
+            "identical":comparison["identical"],"changes":comparison["changes"],
+            "versionAssets":comparison["versionAssets"],"currentAssets":comparison["currentAssets"]}),
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PublishRequest {
+    name: String,
+    #[serde(default)]
+    base_revision: Option<String>,
+}
+/// `POST /documents/v1/rooms/{room}/versions` (`versions.publish`): capture the exact current
+/// accepted content server-side as a named version authored by the caller, through the ordinary
+/// publication path (current Editor grant, native source proof, publication asset check, catalog
+/// budgets). An optional `baseRevision` refuses with 409 unless it is still current.
+pub(super) async fn publish(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    if !server.inner.config.version_publish {
+        return code(StatusCode::NOT_FOUND, "version_publish_disabled");
+    }
+    let entry = room!(server, name);
+    if let Err(refusal) = server.inner.quotas.admit_write(&name) {
+        return refusal.response();
+    }
+    let body = match server.read_body(request).await {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let Some(request) = serde_json::from_slice::<PublishRequest>(&body).ok().filter(|r| {
+        r.name.len() <= 1024
+            && r.base_revision.as_ref().is_none_or(|b| b.len() <= MAX_REVISION_BYTES)
+    }) else {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    };
+    let created_at = (server.inner.clock)().to_string();
+    let assets = HttpRasterStore::of(&entry.host);
+    let outcome = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                room.require_editor(&principal)?;
+                if !room.document_versions_enabled(&principal)? {
+                    return Ok(Published::Disabled);
+                }
+                let revision = room.document_revision()?;
+                if request.base_revision.as_ref().is_some_and(|base| *base != revision) {
+                    return Ok(Published::Stale(revision));
+                }
+                let admission =
+                    HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
+                        room.publish_current_document_version(
+                            &principal,
+                            &request.name,
+                            &created_at,
+                            check,
+                        )
+                    });
+                Ok(match admission {
+                    Ok(crate::DocumentVersionAdmission::Durable(ack)) => {
+                        Published::Durable(ack.entry, ack.duplicate, revision)
+                    }
+                    Ok(crate::DocumentVersionAdmission::Pending { .. }) => {
+                        return Err(Error::NeedsRecovery);
+                    }
+                    Err(Error::Contract("version catalog budget")) => Published::Full,
+                    Err(error) => return Err(error),
+                })
+            })
+            .await
+    );
+    match outcome {
+        Published::Disabled => code(StatusCode::CONFLICT, "versions_not_enabled"),
+        Published::Full => code(StatusCode::CONFLICT, "version_catalog_full"),
+        Published::Stale(current) => reply(
+            StatusCode::CONFLICT,
+            &json!({"kind":"error","code":"stale_revision","revision":current}),
+        ),
+        Published::Durable(version, duplicate, revision) => {
+            if !duplicate {
+                entry.host.notify_document_versions();
+            }
+            let mut body = entry_json(&version);
+            body["kind"] = json!("published");
+            body["room"] = json!(name);
+            body["revision"] = json!(revision);
+            body["duplicate"] = json!(duplicate);
+            reply(if duplicate { StatusCode::OK } else { StatusCode::CREATED }, &body)
+        }
+    }
+}
+enum Published {
+    Disabled,
+    Full,
+    Stale(String),
+    Durable(DocumentVersionCatalogEntry, bool, String),
+}
+/// `POST /documents/v1/rooms/{room}/versions/catalog` (`versions.publish`): the room owner enables
+/// the room's immutable version catalog once. Idempotent; only the owner may enable it.
+pub(super) async fn enable(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    if !server.inner.config.version_publish {
+        return code(StatusCode::NOT_FOUND, "version_publish_disabled");
+    }
+    let entry = room!(server, name);
+    let created = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                let enabled = room.document_versions_enabled(&principal)?;
+                room.enable_document_versions(&principal)?;
+                Ok(!enabled)
+            })
+            .await
+    );
+    if created {
+        entry.host.notify_document_versions();
+    }
+    reply(
+        if created { StatusCode::CREATED } else { StatusCode::OK },
+        &json!({"kind":"versionCatalog","room":name,"enabled":true}),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RestoreRequest {

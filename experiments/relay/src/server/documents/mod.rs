@@ -15,6 +15,7 @@ mod isolation;
 mod outbox;
 mod quotas;
 mod retention;
+mod snapshots;
 mod watch;
 mod webhooks;
 
@@ -40,6 +41,7 @@ pub use config::DocumentServerConfiguration;
 pub use isolation::run_decode_worker;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+pub use snapshots::AutomaticSnapshotCounters;
 use std::{
     collections::BTreeMap,
     path::{Path as FsPath, PathBuf},
@@ -81,6 +83,8 @@ struct Inner {
     room_identity: Option<Arc<IdentityGate>>,
     /// Per-tenant quotas and refusal counters.
     quotas: Arc<quotas::Quotas>,
+    /// `versions.automaticSnapshots` outcomes across rooms.
+    snapshots: Arc<snapshots::Counters>,
     /// `isolation.decode`: the supervised decode workers and their counters.
     isolation: Option<Arc<isolation::Isolation>>,
 }
@@ -408,6 +412,7 @@ impl DocumentServer {
                     config.service_principal.clone(),
                     directory,
                 )),
+                snapshots: Arc::default(),
                 clock,
                 config,
                 raster_worker,
@@ -476,6 +481,18 @@ impl DocumentServer {
             return Err(Error::Contract("document server room budget"));
         }
         self.inner.quotas.track(name, &owner);
+        if let (Some(policy), Some(principal)) =
+            (self.inner.config.automatic_snapshots, &self.inner.config.service_principal)
+        {
+            snapshots::spawn(
+                host.clone(),
+                principal.clone(),
+                policy,
+                self.inner.clock.clone(),
+                self.inner.snapshots.clone(),
+                stopped.clone(),
+            );
+        }
         if self.inner.webhooks.active() {
             watch::spawn(
                 name.into(),
@@ -490,6 +507,12 @@ impl DocumentServer {
     }
     fn entry(&self, name: &str) -> Option<Entry> {
         self.inner.rooms.read().ok()?.get(name).filter(|entry| entry.serving()).cloned()
+    }
+    /// Outcomes of `versions.automaticSnapshots` (`automatic-version-snapshots-on-change@1`)
+    /// across every room since this server opened; all zero when the policy is off.
+    #[must_use]
+    pub fn automatic_snapshot_counters(&self) -> AutomaticSnapshotCounters {
+        self.inner.snapshots.read()
     }
     /// Currently served room names, in order.
     #[must_use]
@@ -565,8 +588,19 @@ impl DocumentServer {
                 axum::routing::put(set_member_role),
             )
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
-            .route("/documents/v1/rooms/{room}/versions", get(versions::list))
+            .route(
+                "/documents/v1/rooms/{room}/versions",
+                get(versions::list).post(versions::publish),
+            )
+            .route(
+                "/documents/v1/rooms/{room}/versions/catalog",
+                axum::routing::post(versions::enable),
+            )
             .route("/documents/v1/rooms/{room}/versions/{version}", get(versions::get))
+            .route(
+                "/documents/v1/rooms/{room}/versions/{version}/restore-preview",
+                get(versions::preview),
+            )
             .route(
                 "/documents/v1/rooms/{room}/versions/{version}/restore",
                 axum::routing::post(versions::restore),
@@ -715,6 +749,8 @@ macro_rules! ran {
 // Declared after the handler macros so the version handlers can use them.
 #[cfg(test)]
 mod restore_tests;
+#[cfg(test)]
+mod version_api_tests;
 mod versions;
 
 async fn list(State(server): State<DocumentServer>, headers: HeaderMap) -> Response {

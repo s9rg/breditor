@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add version catalog enabling, server-side named-version publication, a
+  read-only restore preview and opt-in automatic snapshots on change
+  (`automatic-version-snapshots-on-change@1`) to the reference document
+  server API, behind `versions.publish` and `versions.automaticSnapshots`.
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions)
 - Refuse invalid shared block moves natively, like the local `MoveBlock`. A
   shared `move_block` authored by a writer is now refused when it would empty
   its source container or leave a section with only its summary
