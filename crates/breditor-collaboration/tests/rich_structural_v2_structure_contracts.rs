@@ -5,9 +5,10 @@ use breditor_collaboration::{
         Command, PendingFormatsUpdate, RichReplica, SelectionUpdate, SharedRichProfile,
         actions::{
             CodeFormatPolicy, DeleteBlock, DeleteHorizontalRule, DeleteText, ExitTaskItem,
-            IndentTaskItems, InsertHorizontalRule, InsertText, JoinTaskItems, NewTaskItem,
-            OutdentTaskItems, PasteBlocks, SetCodeBlock, SetCodeLanguage, SetTaskChecked,
-            SplitTaskItem, UnwrapBlockquote, UnwrapTaskList, WrapBlockquote, WrapTaskList,
+            IndentTaskItems, InsertHorizontalRule, InsertText, JoinListItems, JoinTaskItems,
+            NewTaskItem, OutdentTaskItems, PasteBlocks, SetCodeBlock, SetCodeLanguage,
+            SetTaskChecked, SplitListItemBlock, SplitTaskItem, UnwrapBlockquote, UnwrapTaskList,
+            WrapBlockquote, WrapTaskList,
         },
         selection::{Selection, TextPoint},
     },
@@ -972,5 +973,69 @@ fn deleting_all_task_head_text_then_exiting_keeps_restorable_history_cursors() -
     a.undo().map_err(|error| format!("empty task exit Undo: {error}; checkpoint={checkpoint}"))?;
     assert_eq!(a.document_json(), empty);
     assert!(a.redo()?);
+    future(&profile, &mut a)
+}
+
+#[test]
+fn multi_block_task_items_join_as_blocks_and_split_into_an_unchecked_task() -> Result {
+    let (profile, mut a) = room(vec![list(
+        "tasks",
+        vec![task("a", "A", true, vec![prose("a-more", "More")]), task("b", "", false, vec![])],
+    )])?;
+    let mut b = profile.join_frame("room".into(), "102".into(), &a.update_frame()?)?;
+    let original = ast(&a)?;
+    // Backspace in the empty head of `b`: its blocks join `a` without joining text.
+    apply(
+        &mut a,
+        vec![Command::JoinListItems(JoinListItems {
+            container: "tasks".into(),
+            left: "a".into(),
+            right: "b".into(),
+            blocks: true,
+        })],
+    )?;
+    let joined = ast(&a)?;
+    assert_eq!(ids(find(&joined["root"], "tasks").ok_or("tasks")?)?, ["a"]);
+    assert_eq!(ids(find(&joined["root"], "a").ok_or("a")?)?, ["a-head", "a-more", "b-head"]);
+    assert_eq!(find(&joined["root"], "a").ok_or("a")?["properties"]["breditor/checked"], true);
+    apply(&mut b, vec![insert("a-more", 0, "Remote ")])?;
+    sync(&mut a, &mut b)?;
+    // Enter in the empty later paragraph: it starts a fresh unchecked task.
+    let split = Command::SplitListItemBlock(SplitListItemBlock {
+        block: "b-head".into(),
+        new_item: "c".into(),
+        task: true,
+    });
+    // The reserved kind must match the item: a list-item split of a task is refused untouched.
+    let before = ast(&a)?;
+    assert!(
+        a.apply(vec![Command::SplitListItemBlock(SplitListItemBlock {
+            block: "b-head".into(),
+            new_item: "c".into(),
+            task: false,
+        })])
+        .is_err()
+    );
+    assert_eq!(ast(&a)?, before);
+    apply(&mut a, vec![split])?;
+    let after = ast(&a)?;
+    assert_eq!(ids(find(&after["root"], "tasks").ok_or("tasks")?)?, ["a", "c"]);
+    assert_eq!(ids(find(&after["root"], "a").ok_or("a")?)?, ["a-head", "a-more"]);
+    assert_eq!(ids(find(&after["root"], "c").ok_or("c")?)?, ["b-head"]);
+    assert_eq!(find(&after["root"], "c").ok_or("c")?["properties"]["breditor/checked"], false);
+    assert_eq!(text(&a, "a-more")?, "Remote More");
+    sync(&mut a, &mut b)?;
+    a.undo()?;
+    a.undo()?;
+    sync(&mut a, &mut b)?;
+    let undone = ast(&a)?;
+    assert_eq!(
+        ids(find(&undone["root"], "tasks").ok_or("tasks")?)?,
+        ids(find(&original["root"], "tasks").ok_or("tasks")?)?
+    );
+    assert_eq!(text(&a, "a-more")?, "Remote More");
+    a.redo()?;
+    a.redo()?;
+    assert_eq!(ids(find(&ast(&a)?["root"], "c").ok_or("c")?)?, ["b-head"]);
     future(&profile, &mut a)
 }

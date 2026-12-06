@@ -182,6 +182,43 @@ impl ValidationState<'_> {
         }
     }
 
+    /// Native `safeLinkV1` admission of a standard inline link target.
+    ///
+    /// The `breditor-inline/href` of a `breditor-inline/link` format must be a
+    /// canonical safe absolute HTTP(S) URL under the frozen stored-value check
+    /// ([`crate::rich_content::safe_link_href`]), or, in a profile with
+    /// bookmarks, an internal `#` target (whose name law is
+    /// [`Self::validate_rich_internal_link`]). This is the same subset image
+    /// links use, so document admission, actions, operations, journal replay and
+    /// shared materialization cannot store `javascript:` or relative targets.
+    pub(super) fn validate_safe_inline_link_href(
+        &mut self,
+        format: &Format,
+        path: &NodePathCursor,
+        index: usize,
+    ) {
+        use crate::rich_content::safe_link_href::is_canonical_href;
+        if format.kind().as_str() != "breditor-inline/link" {
+            return;
+        }
+        let href = QualifiedName::from_known_static("breditor-inline/href");
+        let Some(value) = format.properties().get(&href).and_then(PropertyValue::as_string) else {
+            return;
+        };
+        let internal = self.schema.supports_rich_bookmarks()
+            && value.starts_with(crate::rich_content::RICH_INTERNAL_LINK_PREFIX);
+        if !internal && !is_canonical_href(value) {
+            self.format_property_issue(
+                ValidationCode::RichContentContract,
+                path,
+                index,
+                &href,
+                ValidationDetail::None,
+                "link target is not a canonical safe http(s) URL (safeLinkV1)".to_owned(),
+            );
+        }
+    }
+
     /// Enter one element's children: count table and section ancestors for their laws.
     pub(super) fn enter_rich_scope(&mut self, element: &ElementNode) -> (bool, bool) {
         let rich = self.schema.is_rich_content_profile();

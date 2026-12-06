@@ -423,13 +423,13 @@ fn complete_typed_format_properties_are_guarded_not_just_the_kind() -> Result {
             enabled: true,
         })
     };
-    a.apply(vec![link("https://original.invalid", false)])?;
+    a.apply(vec![link("https://original.invalid/", false)])?;
     b.receive_frame(&a.update_frame()?)?;
-    let previous = original(&a, vec![link("https://proposed.invalid", false)])?;
+    let previous = original(&a, vec![link("https://proposed.invalid/", false)])?;
     b.apply(vec![format("p", 1, 2, "breditor-inline/italic", true)])?;
     a.receive_frame(&b.update_frame()?)?;
     capture(&a, &previous)?;
-    b.apply(vec![link("https://original.invalid", true)])?;
+    b.apply(vec![link("https://original.invalid/", true)])?;
     a.receive_frame(&b.update_frame()?)?;
     let exact = a.checkpoint()?;
     assert_eq!(

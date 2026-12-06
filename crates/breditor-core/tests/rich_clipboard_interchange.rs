@@ -130,18 +130,27 @@ fn schema_kind_neutral_identity_and_canonical_runs_are_not_inferred_or_repaired(
     Ok(())
 }
 #[test]
-fn native_schema_admission_is_not_a_foreign_url_sanitizer() -> Result {
-    // Standard inline V1 stores bounded link literals; safe render policies and
-    // foreign adapters own URL allowlisting. Do not silently change that schema.
+fn native_schema_admission_refuses_unsafe_link_targets() -> Result {
+    // Standard inline V1 link targets are natively admitted under safeLinkV1: a
+    // clipboard fragment cannot carry a `javascript:` or relative href.
     let codec = RichClipboardJsonCodec::new(context("example/interchange-url-policy", true)?);
-    let mut source = root();
-    source["children"][0]["children"][1]["formats"] = json!([{
-        "type":"breditor-inline/link","properties":{"breditor-inline/href":"javascript:alert(1)","breditor-inline/new-window":false}
-    }]);
-    let fragment = codec.admit_root(RichClipboardKind::Flow, &source.to_string())?;
-    let encoded = codec.encode(&fragment)?;
-    assert!(encoded.contains("javascript:alert(1)"));
-    assert_eq!(codec.encode(&codec.decode(&encoded)?)?, encoded);
+    for (href, admitted) in [
+        ("javascript:alert(1)", false),
+        ("data:text/html,x", false),
+        ("/relative", false),
+        ("https://example.com/a?b=1", true),
+    ] {
+        let mut source = root();
+        source["children"][0]["children"][1]["formats"] = json!([{
+            "type":"breditor-inline/link","properties":{"breditor-inline/href":href,"breditor-inline/new-window":false}
+        }]);
+        let result = codec.admit_root(RichClipboardKind::Flow, &source.to_string());
+        assert_eq!(result.is_ok(), admitted, "{href}");
+        if let Ok(fragment) = result {
+            let encoded = codec.encode(&fragment)?;
+            assert_eq!(codec.encode(&codec.decode(&encoded)?)?, encoded);
+        }
+    }
     Ok(())
 }
 #[test]
