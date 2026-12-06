@@ -3,10 +3,10 @@
  * nothing else in the SDK imports this module, so hosts that do not import it ship none of its bytes.
  *
  * Data: a hand-picked subset of 1,228 commonly used, fully qualified RGI emoji introduced in Emoji 12.1
- * or earlier (for broad font coverage), grouped by the Unicode emoji groups. Names are intended to be the
+ * or earlier (for broad font coverage), grouped by the Unicode emoji groups. Names are the
  * English CLDR short names of the Unicode emoji data files for Emoji 15.1 (`emoji-test.txt`, © Unicode, Inc.,
- * Unicode License v3, https://www.unicode.org/license.txt); they were hand-written for this subset and are
- * unverified against that file (only the RGI sequences are checked mechanically).
+ * Unicode License v3, https://www.unicode.org/license.txt); a test checks every sequence, name and Emoji
+ * version against a vendored copy of that file (tests/fixtures/unicode/emoji-test-15.1.txt).
  * The selection, the extra shortcodes and the search keywords are original to Breditor (MIT OR Apache-2.0).
  * `tone` marks sequences that accept one Fitzpatrick skin-tone modifier after their first code point.
  *
@@ -16,7 +16,7 @@
 import type {RichEmojiDataset,RichEmojiCategoryInput,RichEmojiInput} from "@breditor/experimental-rich-content";
 
 /** Version of this dataset's content; bumped whenever entries, names, codes or keywords change. */
-export const emojiDataVersion="1";
+export const emojiDataVersion="2";
 const groups:readonly (readonly [string,string,string])[]=[
 ["smileys-emotion","Smileys & emotion",`😀|grinning face|grinning|happy smile
 😃|grinning face with big eyes|smiley|happy
@@ -45,7 +45,7 @@ const groups:readonly (readonly [string,string,string])[]=[
 🤪|zany face|crazy|silly
 😝|squinting face with tongue|stuck_out_tongue_closed_eyes|
 🤑|money-mouth face|money_mouth|rich
-🤗|hugging face|hugs|hug
+🤗|smiling face with open hands|hugging_face hugs|hug
 🤭|face with hand over mouth||oops giggle
 🤫|shushing face|shush|quiet secret
 🤔|thinking face|thinking|think hmm
@@ -755,7 +755,6 @@ const groups:readonly (readonly [string,string,string])[]=[
 🪁|kite||
 🎱|pool 8 ball|8ball|billiards
 🔮|crystal ball||magic
-🧿|nazar amulet||
 🎮|video game|game|controller
 🕹️|joystick||game
 🎰|slot machine||
@@ -997,6 +996,7 @@ const groups:readonly (readonly [string,string,string])[]=[
 🚬|cigarette|smoking|
 ⚰️|coffin||
 ⚱️|funeral urn||
+🧿|nazar amulet||
 🗿|moai||`],
 ["symbols","Symbols",`🏧|ATM sign|atm|
 🚮|litter in bin sign||
@@ -1156,7 +1156,7 @@ const groups:readonly (readonly [string,string,string])[]=[
 🆖|NG button|ng|
 🅾️|O button (blood type)|o2|
 🆗|OK button|ok|
-🅿️|P button (blood type)|parking|
+🅿️|P button|parking p_button_blood_type|
 🆘|SOS button|sos|help
 🆙|UP! button|up|
 🆚|VS button|vs|versus
