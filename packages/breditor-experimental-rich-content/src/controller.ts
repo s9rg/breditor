@@ -28,7 +28,7 @@ import {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnoun
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
-import {mountRichTextDragPort} from "./text_drag.js";
+import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "./text_drag.js";
 import {encodeBlockLayoutPatch} from "./block_layout_serialization.js";
 import {encodeListNumberingPatch} from "./list_numbering_serialization.js";
 import type {RichClipboardTextProjection} from "./core.js";
@@ -213,7 +213,9 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
    copy:data=>{this.#sync();return this.#transfer(data)!==null;},
    closeTypingGroup:()=>this.#boundary(),
-   drop:(drop,revision)=>this.#attempt(()=>{this.execute({kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
+   drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
+    ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
+    :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
    paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});this.#pasteTransfer(data);});},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});

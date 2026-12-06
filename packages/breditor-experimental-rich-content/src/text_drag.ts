@@ -1,11 +1,12 @@
 // Native inline drag-and-drop for the local and shared rich editors, behind one small host port.
 // The DOM is presentation only. A drag started from a selection carries the same clipboard flavors
 // Copy produces; a drop inside the same editor is planned here and published by the host as ONE
-// guarded native change (local `dropText`, shared `replace_text_range` batch) at the planned
-// revision. The browser never mutates the editable DOM: every drop over the surface is prevented.
+// guarded native change at the planned revision: a single-block source as local `dropText` or a
+// shared `replace_text_range` batch, a multi-block source as local `dropGeneralText` or shared
+// `drop_general_text`. The browser never mutates the editable DOM: every drop over the surface is prevented.
 // Drops from elsewhere go through the host's ordinary paste path; files keep the file path.
 import {createRichStyleElement} from "./style_element.js";
-import {isText,type ElementNode,type RichPresentationModel} from "./model.js";
+import {id,isProse,isText,type ElementNode,type RichPresentationModel} from "./model.js";
 import {readTarget} from "./selection.js";
 import type {FormatLiteral,RichDocumentSelection,RichPoint,RichSelection} from "./core.js";
 
@@ -13,10 +14,10 @@ export type RichTextDropEffect="move"|"copy";
 /** Why an internal drop target is refused. Nothing is published for any of them. */
 export type RichTextDropRejection=
  |"read_only"     // the editor is read-only (a copy out of it is still allowed)
- |"source"        // the current selection is not one nonempty range inside one text block
+ |"source"        // the selection is not a nonempty text range, or a move of a multi-block range that crosses containers
  |"inside_source" // the target lies strictly inside the dragged range
  |"not_editable"  // the pointer is not over editable text (an image, a checkbox, outside the surface)
- |"incompatible"; // the target container cannot hold the content (formatted text into a code block)
+ |"incompatible"; // the target cannot hold the content (formatted text into a code block, several blocks into a caption, code block or summary)
 export type RichTextDropSource=Extract<RichSelection,{kind:"text"}>;
 export interface RichTextDrop {readonly source:RichTextDropSource;readonly target:RichPoint;readonly effect:RichTextDropEffect}
 export type RichTextDropResolution=
@@ -65,6 +66,23 @@ export function snapRichTextDropTarget(model:RichPresentationModel,target:RichPo
  const node=model.nodes.get(target.block);if(!node)return target;
  return {block:target.block,offset:String(snapOffset(richMentionUnits(node),Number(target.offset),"nearest")),affinity:"after"};
 }
+/** True when a planned drop spans several text blocks (local `dropGeneralText`, shared `drop_general_text`). */
+export const isRichMultiBlockTextDrop=(drop:RichTextDrop):boolean=>drop.source.anchor.block!==drop.source.focus.block;
+const itemTypes=new Set(["breditor/list-item","breditor/task-item"]);
+/**
+ * Whether a multi-block range is one the native joined replacement deletes: sibling blocks of one
+ * flow, or the leading blocks of sibling list or task items. Other ranges can only be copied.
+ */
+function joinedRange(model:RichPresentationModel,from:string,to:string):boolean{
+ const a=model.parents.get(from),b=model.parents.get(to);if(!a||!b)return false;
+ if(a===b)return true;
+ const lead=(item:ElementNode,block:string):boolean=>itemTypes.has(item.type)&&item.children[0]?.kind==="element"&&id(item.children[0])===block;
+ if(!lead(a,from)||!lead(b,to))return false;
+ const x=model.parents.get(id(a));return x!==undefined&&x===model.parents.get(id(b));
+}
+/** A multi-block drop splits its target block, so only a paragraph or heading outside a caption can take it. */
+const captionOwners=new Set(["breditor/image","breditor/table"]);
+const splittable=(model:RichPresentationModel,node:ElementNode):boolean=>isProse(node)&&!captionOwners.has(model.parents.get(id(node))?.type??"");
 /**
  * Plan one same-editor drop of `source` at the caret `target`. Rust stays the final authority
  * (grammar, mentions, restricted regions); this mirrors its rules so the drop cursor can say
@@ -72,7 +90,8 @@ export function snapRichTextDropTarget(model:RichPresentationModel,target:RichPo
  */
 export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSelection|RichDocumentSelection|null,point:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
  if(model.view.readOnly===true)return {kind:"rejected",reason:"read_only"};
- if(selection?.kind!=="text"||selection.anchor.block!==selection.focus.block||selection.anchor.offset===selection.focus.offset)return {kind:"rejected",reason:"source"};
+ if(selection?.kind!=="text"||(selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset))return {kind:"rejected",reason:"source"};
+ if(selection.anchor.block!==selection.focus.block)return resolveMultiBlock(model,selection,point,effect);
  // Mentions are atomic: the source covers whole mentions and the target rests beside one, as in Rust.
  const source=snapRichTextDropSource(model,selection),target=snapRichTextDropTarget(model,point);
  const from=model.nodes.get(source.anchor.block),into=model.nodes.get(target.block);
@@ -83,6 +102,22 @@ export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSe
  if(effect==="move"&&same&&(at===start||at===end))return {kind:"unchanged"};
  if(code(into)&&!code(from)&&richTextDropRuns(model,source).some(run=>run.formats.length>0))return {kind:"rejected",reason:"incompatible"};
  return {kind:"drop",drop:{source,target:{block:target.block,offset:String(at),affinity:"after"},effect}};
+}
+/** Multi-block sources: reading order decides "inside", and the native plan merges the open ends. */
+function resolveMultiBlock(model:RichPresentationModel,source:RichTextDropSource,point:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
+ const target=snapRichTextDropTarget(model,point),into=model.nodes.get(target.block);
+ const order=(p:RichPoint):[number,number]=>[model.textBlocks.findIndex(node=>id(node)===p.block),Number(p.offset)];
+ const before=(x:[number,number],y:[number,number]):boolean=>x[0]<y[0]||(x[0]===y[0]&&x[1]<y[1]);
+ const a=order(source.anchor),f=order(source.focus);
+ if(a[0]<0||f[0]<0)return {kind:"rejected",reason:"source"};
+ if(!into||!isText(into))return {kind:"rejected",reason:"not_editable"};
+ const [start,end]=before(f,a)?[f,a]:[a,f],at=order(target);
+ if(before(start,at)&&before(at,end))return {kind:"rejected",reason:"inside_source"};
+ const edge=(p:[number,number]):boolean=>p[0]===at[0]&&p[1]===at[1];
+ if(effect==="move"&&(edge(start)||edge(end)))return {kind:"unchanged"};
+ if(effect==="move"&&!joinedRange(model,source.anchor.block,source.focus.block))return {kind:"rejected",reason:"source"};
+ if(!splittable(model,into))return {kind:"rejected",reason:"incompatible"};
+ return {kind:"drop",drop:{source,target:{block:target.block,offset:target.offset,affinity:"after"},effect}};
 }
 const code=(node:ElementNode):boolean=>node.type==="breditor/code-block";
 

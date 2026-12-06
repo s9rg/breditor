@@ -32,7 +32,7 @@ import {prepareRichPlaceholder,RichPlaceholderPresentation,richPlaceholderStyles
 import {richCoordinatorShortcuts,type RichShortcutEntry} from "@breditor/experimental-rich-content/rendering";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "@breditor/experimental-rich-content/rendering";
 import {mountSharedV4BlockFieldDom,sharedV4RenderOptions} from "./v4_block_fields_dom.js";
-import {mountRichTextDragPort} from "@breditor/experimental-rich-content/rendering";
+import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "@breditor/experimental-rich-content/rendering";
 import {sharedTextDrop} from "./text_drop.js";
 export interface SharedDomOptions<P extends SharedSelectionPolicy="original"> extends RenderOptions {
  core:SharedRichEditor<P>;toolbar?:readonly SharedToolbarControl<P>[];label?:string;image?:{asset:string;alt:string};
@@ -168,7 +168,9 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
    copy:data=>{this.#sync();return this.#transfer(data)!==null;},
    closeTypingGroup:()=>this.#boundary(),
-   drop:(drop,revision)=>this.#attempt(()=>{const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),
+   drop:(drop,revision)=>this.#attempt(()=>{
+    if(isRichMultiBlockTextDrop(drop)){const prefix=this.#allocate("drag"),right=this.#allocate("p");this.#perform(c=>{c.core.dropGeneralText(drop.source,drop.target,drop.effect,prefix,right,c.revision);},true,revision);return;}
+    const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),
    paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.#perform(c=>{c.core.select({kind:"text",anchor:target,focus:target},c.revision);},true);this.#pasteTransfer(data);});},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal});this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal});

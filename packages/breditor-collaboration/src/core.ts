@@ -1,7 +1,7 @@
 import {registerNativeRecoveryWork} from './native_recovery/work_admission.js';
 import {nativeRecoverySuggestionAdoption} from './native_recovery/suggestion_adoption.js';
 import {reserveRelayRecoveryWork} from './relay/work_custody.js';
-import type {SharedRustOwner,SharedView,SharedDispatch,SharedPublication,SharedEditorOptions,SharedRemoteOptions,SharedOwnerDescriptor,SharedPresenceResolution,SharedWriterClock,SharedWriterGroups,RichSelection,FormatLiteral,ClipboardContent,PasteTarget,Navigation,NavigationResult} from "./types.js";
+import type {SharedRustOwner,SharedView,SharedDispatch,SharedPublication,SharedEditorOptions,SharedRemoteOptions,SharedOwnerDescriptor,SharedPresenceResolution,SharedWriterClock,SharedWriterGroups,RichSelection,FormatLiteral,ClipboardContent,PasteTarget,Navigation,NavigationResult,RichPoint} from "./types.js";
 import type {RichInlineFormatStateRead} from "./types.js";
 import type {SharedWriterGroupsV2} from "./types.js";
 import type {RichClipboardTextProjection} from "./types.js";
@@ -624,6 +624,10 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsGeneralParagraph():boolean{const raw=this.#live();return this.supportsGeneralRanges()&&typeof raw.general_paragraph_version==="function"&&raw.general_paragraph_version()==="1"&&typeof raw.insert_general_paragraph==="function";}
  insertGeneralParagraph(selection:Extract<RichSelection,{kind:"text"}>,prefix:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGeneralParagraph())throw new SharedEditorError("general_paragraph_unavailable","Use matching native general paragraph editing");return raw.insert_general_paragraph!(o,JSON.stringify({selection,prefix}));},revision);}
  pasteGeneralFlowClipboard(selection:Extract<RichSelection,{kind:"text"}>,clipboardJson:string,right:string,prefix:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGeneralFlowPaste())throw new SharedEditorError("general_flow_paste_unavailable","Use matching native general rich-flow clipboard paste");return raw.paste_general_flow_clipboard!(o,JSON.stringify({selection,clipboardJson,right,prefix}));},revision);}
+ /** Multi-block inline drag-and-drop: one guarded native batch and one Undo step (`drop_general_text` version 1). */
+ supportsGeneralTextDrop():boolean{const raw=this.#live();return typeof raw.general_text_drop_version==="function"&&raw.general_text_drop_version()==="1"&&typeof raw.drop_general_text==="function";}
+ /** Move or copy a multi-block text range to a caret; `false` when a move lands on its own edge. */
+ dropGeneralText(source:Extract<RichSelection,{kind:"text"}>,target:RichPoint,effect:"move"|"copy",prefix:string,right:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsGeneralTextDrop())throw new SharedEditorError("general_text_drop_unavailable","Use a native owner with multi-block text drop");return raw.drop_general_text!(o,JSON.stringify({source,target,effect,prefix,right}));},revision);}
  #generalOwner():SharedRustOwner{if(!this.supportsGeneralRanges())throw new SharedEditorError("general_range_unavailable","Use a matching native general-range owner");return this.#live();}
  /** Explicit one-way native admission. Durable hosts must bind the matching save family first. */
  enableGeneralRanges(revision?:string):boolean{return this.#run("local",(_raw,o)=>{if(this.#fixedRanges==="original")throw new SharedEditorError("range_policy","This durable session's range policy is immutable");return this.#generalOwner().enable_general_ranges!(o);},revision,false);}

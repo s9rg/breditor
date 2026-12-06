@@ -69,6 +69,7 @@ function fixture(){
  for(const name of ["v4_block_fields_version","set_details_open","bookmark_index_json","structure_commands_v4_version"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["typing_history_version","enable_typing_history","close_typing_group","insert_typing_text","delete_typing_range","typing_checkpoint"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["code_exit_version","exit_code_block"])module.SharedEditorOwner.prototype[name]=()=>{};
+ for(const name of ["general_text_drop_version","drop_general_text"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of ["atom_edit_version","delete_atom","replace_atom_plain_text","replace_atom_typing_text"])module.SharedEditorOwner.prototype[name]=()=>{};
  for(const name of selectionFormattingOwnerMethods)module.SharedEditorOwner.prototype[name]=()=>{};
@@ -173,6 +174,7 @@ test("grouped history requires both guarded authoring and its separate native re
 });
 test("code-exit planning requires its exact native capability and guarded entry point",()=>{
  for(const name of ["code_exit_version","exit_code_block"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing guarded code-exit capability/);}
+ for(const name of ["general_text_drop_version","drop_general_text"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing guarded multi-block text-drop capability/);}
 });
 test("flow navigation and adjacent authoring require their matching native capability",()=>{
  for(const name of ["flow_navigation_version","navigate_flow","insert_paragraph_adjacent"]){const f=fixture();delete f.module.SharedEditorOwner.prototype[name];assert.throws(()=>admitApplicationSurface(f.module,emptyWasm,f.declarations),/Missing guarded flow-navigation capability/);}

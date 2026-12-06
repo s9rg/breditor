@@ -5563,6 +5563,17 @@ type RichCommand = {
         effect: "move" | "copy";
     };
 } | {
+    kind: "dropGeneralText";
+    data: {
+        source: Extract<RichSelection, {
+            kind: "text";
+        }>;
+        target: RichPoint;
+        effect: "move" | "copy";
+        allocation: ClipboardAllocation;
+        right: string;
+    };
+} | {
     kind: "moveTableColumn";
     data: {
         table: string;
@@ -14907,6 +14918,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     pasteGeneralFlowClipboard(selection: Extract<RichSelection, {
         kind: "text";
     }>, clipboardJson: string, right: string, prefix: string, revision?: string): boolean;
+    supportsGeneralTextDrop(): boolean;
+    dropGeneralText(source: Extract<RichSelection, {
+        kind: "text";
+    }>, target: RichPoint, effect: "move" | "copy", prefix: string, right: string, revision?: string): boolean;
     enableGeneralRanges(revision?: string): boolean;
     sealRangePolicy(policy: "original" | "general-v1"): void;
     replaceGeneralRangeText(selection: Extract<RichSelection, {
@@ -15860,6 +15875,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     general_paragraph_version?(): string;
     insert_general_paragraph?(observation: unknown, input: string): boolean;
     paste_general_flow_clipboard?(observation: unknown, input: string): boolean;
+    general_text_drop_version?(): string;
+    drop_general_text?(observation: unknown, input: string): boolean;
     general_copy_version?(): string;
     clipboard_text_policy_version?(): string;
     project_clipboard_text?(observation: unknown, input: string): string;

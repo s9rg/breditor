@@ -53,10 +53,10 @@ exactly as the Rust selection admission snaps them.
 | --- | --- |
 | `drop` | A move or copy of the source range to the target. |
 | `unchanged` | A move to either edge of its own source. Nothing is published. |
-| `rejected: inside_source` | The target lies strictly inside the dragged range. |
-| `rejected: source` | The selection is not one nonempty range inside one text block. Multi-block, node, grid and document selections can be dragged out, but not moved inside the editor. |
+| `rejected: inside_source` | The target lies strictly inside the dragged range, in reading order for a multi-block range. |
+| `rejected: source` | The selection is not a nonempty text range, or it is a move of a multi-block range that crosses containers (see [Multi-block drops](#multi-block-drops)). Node, grid and document selections can be dragged out, but not dropped inside the editor. |
 | `rejected: not_editable` | The pointer is not over editable text. |
-| `rejected: incompatible` | Formatted text into a code block. |
+| `rejected: incompatible` | Formatted text into a code block, or a multi-block range into a code block, caption or section summary. |
 | `rejected: read_only` | The editor is read-only. |
 
 **Move or copy.** A drop is a move by default. Holding Alt/Option on Apple platforms, or
@@ -78,9 +78,10 @@ at the target. The second is captured against the staged post-deletion snapshot.
 dispatched as one group, so a move is one Undo step, never a copy and delete in two
 history entries. Every run keeps its formats. A mention moves whole, with its entity
 reference, and is never re-read from a clipboard or re-allocated. The dropped text is
-selected afterwards. The command refuses a collapsed or multi-block source, or a target
-inside the source, with `breditor_rich.text_drop`. Grammar, mention, restricted-editing and
-read-only rules are enforced by the ordinary admission, and every refusal publishes nothing.
+selected afterwards. The command refuses a collapsed or multi-block source (multi-block drops
+use `dropGeneralText`), or a target inside the source, with `breditor_rich.text_drop`.
+Grammar, mention, restricted-editing and read-only rules are enforced by the ordinary
+admission, and every refusal publishes nothing.
 
 **Shared editor.** The drop is lowered by `sharedTextDrop` to one guarded shared batch at
 the planned revision:
@@ -101,10 +102,65 @@ is one writer-local Undo step. A concurrent remote edit either arrives before th
 range semantics converge). A stale plan gets `stale_observation`, and nothing is
 published. No new replicated command or merge rule is added.
 
+## Multi-block drops
+
+A text selection that spans several text blocks can be moved or copied inside the editor too,
+as one Undo step. The planner and the native owner apply these rules:
+
+- **Inside the source.** A target strictly between the range's start and end, in reading order,
+  is `inside_source`. A move to either end of its own range is `unchanged`.
+- **What can move.** A move needs a range the native joined replacement deletes: blocks of one
+  flow (sibling paragraphs and headings, with any images or tables between them), or the leading
+  blocks of sibling list or task items. Other ranges, such as one that starts in a paragraph and
+  ends inside a list item, are refused as `source` for a move but can still be copied.
+- **Where it can land.** The target block is split around the drop, so it must be a paragraph or
+  a heading outside a caption. A code block, a caption or a section summary is `incompatible`.
+- **Result.** The dropped content is the same capture Copy makes, re-keyed with fresh block
+  identities. If its first block is a paragraph or heading, its text joins the target block
+  before the drop point. If its last block is a paragraph or heading, its text starts the
+  target's suffix, which gets a fresh identity. Whole blocks in between are inserted between the
+  two. Dropping `bc` / `de` at `X|Y` gives `Xbc` / `deY`, the inverse of the deletion that
+  removed them. Every run keeps its formats, and the dropped content is selected afterwards.
+
+**Local editor.** One guarded native command at the planned revision, with the host's fresh
+clipboard allocation and suffix identity:
+
+```ts
+{kind: "dropGeneralText", data: {source, target, effect: "move" | "copy",
+  allocation: {prefix, replica, counter, lamport}, right: "<fresh block id>"}}
+```
+
+`RichLocalSession::drop_general_text`
+(`crates/breditor-core/src/rich_content/local_session/drop_general_text.rs`) plans, against
+staged snapshots: the joined `ReplaceTextRange` deletion of the source (move only), then at the
+target mapped through it a `ReplaceTextRange` insertion of the leading text, a `SplitTextBlock`,
+an `InsertBlocks` of the middle blocks and a `ReplaceTextRange` insertion of the trailing text.
+They are dispatched as one group. A target inside the source, a single-block source and a
+cross-container move are refused with `breditor_rich.text_drop`. Identities are allocated only
+after the source and target are admitted, and every refusal publishes nothing.
+
+**Shared editor.** One guarded call, `SharedRichEditor.dropGeneralText(source, target, effect,
+prefix, right)`, on owners with `general_text_drop_version() === "1"`. Rust plans the same native
+drop and lowers it to one batch of existing commands: `paste_flow_at_text` at the original caret
+(or `split_text_block` when no whole block sits in between), `replace_text_range` insertions of
+the two merged ends, then the joined `replace_text_range` deletion of the source, mapped through
+them. The final tree is the one the local owner publishes. It is one writer-local Undo step, and
+no new replicated command or merge rule is added. A peer's concurrent edit converges like any
+other edit against these commands and survives the writer's Undo. Journal replay and checkpoints
+restore the batch exactly.
+
 ## Drops from outside
 
 A drop that did not start in this editor goes through the ordinary paste path. This
-includes other applications and other Breditor editors on the same page. The caret is
+includes other applications and other Breditor editors on the same page.
+
+**Between two editors on one page** a drop is a copy. The target pastes the private rich
+clipboard flavor, so formats and structure arrive as they would from Copy and Paste, with fresh
+identities. The source editor keeps its text, even for a drag that would move inside one
+editor. A move between editors can't be atomic: the two editors have independent owners and
+Undo histories (one may be local and the other shared), and the source's `dragend` is not
+delivered when its node is re-rendered during the drag. To move, cut in the source and paste
+in the target. The caret is
 placed at the drop position, then the same code that handles `paste` reads the
 `DataTransfer` (private rich JSON, the configured HTML/Markdown interchange, or plain
 text). A read-only editor refuses foreign drops. Files keep the existing file-drop
@@ -116,7 +172,11 @@ The rich browser spec `experiments/rich-browser/text-drag.spec.mjs` drives real 
 against the release Wasm owner in Chromium, Firefox and WebKit (Playwright's builds): a
 move with one Undo step, a modifier copy, and a refused drop into the source. Chromium on
 macOS starts a text-selection drag only after the press is held briefly, so the spec waits
-before moving. No engine needed a fallback. The shared browser spec
+before moving. No engine needed a fallback. The installed-editor spec
+`experiments/editor-browser/text-drag.spec.mjs` drives real mouse drags of multi-block
+selections in the three engines: a local move with one Undo step, a shared move that converges
+on the peer and keeps an unsynchronized peer edit through Undo, and a drag between two editors
+on one page that pastes into the target and leaves the source unchanged. The shared browser spec
 `experiments/shared-browser/text-drag.spec.mjs` drives the same real drags against two
 shared Rust/Wasm writers in the same three engines: a move into an image caption converges on
 both peers and one writer-local Undo reverts it, a drag in the second writer keeps the
@@ -125,14 +185,14 @@ and Android) and assistive-technology drag were not tested.
 
 ## Not covered
 
-- Moving multi-block selections, node or grid selections, or whole documents by drag
-  inside the editor. They can be dragged out as a copy. Use the block drag handle
+- Moving a multi-block range that crosses containers (it can be copied), and node, grid or
+  document selections. They can be dragged out as a copy. Use the block drag handle
   ([BLOCK_DRAG.md](BLOCK_DRAG.md), [SHARED_BLOCK_DRAG.md](SHARED_BLOCK_DRAG.md)) to move
   whole blocks. The handle moves a selected range of sibling blocks as one Undo step, and
   it supports touch and pen with a long press.
 - Touch-initiated inline text drag. It is left to the platform and is not tested. Touch
   block moves use the block drag handle.
-- Moving between two editors. The target treats it as a foreign drop (paste), and the
-  source keeps its content.
+- Moving between two editors. The target pastes, and the source keeps its content (see
+  [Drops from outside](#drops-from-outside)).
 - Auto-scrolling while dragging is left to the browser.
 - Keyboard equivalent: Cut and Paste.
