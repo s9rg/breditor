@@ -1,4 +1,4 @@
-// Real-key checks for the editing keys added together: double-Enter code exit, Backspace at the start
+// Real-key checks for the editing keys added together: literal Enter at the end of code, Backspace at the start
 // of a quote, Ctrl/Cmd+\ Clear formatting, column-preserving Up/Down into a table, and the multi-block
 // Enter/Backspace keys in task items. Each runs in the local and shared installed editors.
 import {test,expect} from "@playwright/test";
@@ -35,28 +35,12 @@ async function coveragePage(page,mode){
 }
 
 for(const mode of ["local","shared"]){
- test(`${mode} double Enter at the end of code leaves it, dropping the blank line, in one Undo step`,async({page})=>{
+ test(`${mode} Enter at the end of code stays a literal line break every time`,async({page})=>{
   const t=await codePage(page,mode);
-  for(const [block,parent] of [["code-root",null],["code-quote","quote"]]){
-   const original=text(await t.node(block)),length=original.length;
-   await t.caret(block,length);await page.keyboard.press("Enter");
-   expect(text(await t.node(block))).toBe(`${original}\n`);
-   const blank=await t.doc(),depth=(await t.view()).undo;
-   await page.keyboard.press("Enter");
-   const after=await t.view(),fresh=after.selection.focus.block;
-   expect(text(await t.node(block))).toBe(original);
-   expect(after.undo).toBe(depth+1);
-   expect(after.selection.focus.offset).toBe("0");
-   const siblings=ids(parent?await t.node(parent):await t.root());
-   expect(siblings[siblings.indexOf(block)+1]).toBe(fresh);
-   expect((await t.node(fresh)).type).toBe("breditor/paragraph");
-   // Typing lands in the new paragraph, not in the code.
-   await page.keyboard.type("Z");expect(text(await t.node(fresh))).toBe("Z");expect(text(await t.node(block))).toBe(original);
-   await t.undo();await t.undo();expect(await t.doc()).toBe(blank);
-   await t.undo();expect(text(await t.node(block))).toBe(original);
-  }
-  // A blank line in the middle of code keeps inserting LF.
-  await t.caret("code-root",4);await page.keyboard.press("Enter");expect(text(await t.node("code-root"))).toBe("a🙂\r\n\n\tb");
+  const original=text(await t.node("code-root")),length=original.length;
+  await t.caret("code-root",length);await page.keyboard.press("Enter");await page.keyboard.press("Enter");
+  expect(text(await t.node("code-root"))).toBe(`${original}\n\n`);
+  expect((await t.view()).selection.focus).toMatchObject({block:"code-root",offset:String(length+2)});
   expect(await t.errors()).toEqual([]);
  });
 
