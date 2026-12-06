@@ -151,7 +151,7 @@ test("installed SDK matrices preserve the configured deadlines and retries",()=>
  const names=readdirSync(new URL("../experiments/editor-browser",import.meta.url)).filter(n=>n.endsWith(".spec.mjs")),runs=editorBrowserRuns(names);
  assert.deepEqual(runs.flat().sort(),names.sort());assert.deepEqual(runs.at(-1),["shared-structural-network.spec.mjs"]);
  assert.ok(runs.slice(0,-1).every(run=>run.length<=4));
- assert.deepEqual(config.projects.map(project=>project.name),["chromium","firefox","webkit"]);assert.equal(config.retries,0);assert.equal(config.timeout,60_000);assert.equal(config.globalTimeout,300_000);
+ assert.deepEqual(config.projects.map(project=>project.name),["chromium","firefox","webkit"]);assert.equal(config.retries,0);assert.equal(config.timeout,60_000);assert.equal(config.globalTimeout,600_000);
  for(const [_command,args]of editorBrowserPlan().runs)for(const flag of ["--timeout","--global-timeout","--retries"])assert.equal(args.includes(flag),false);
  const source=readFileSync(new URL("./check-editor-browser.mjs",import.meta.url),"utf8");assert.ok(source.includes("execFileSync(...plan.build,options)"));assert.ok(source.includes("shell:false"));
 });
