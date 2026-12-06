@@ -1,0 +1,646 @@
+//! `bounded-semantic-html-v1`: the port of `html_export.ts` (`HtmlExport`, non-email output).
+use super::{
+    Budget, Outcome, RichExportErrorCode, bounded, fail, limits,
+    model::{Element, Literal, Node, Run, integer_in, js_string},
+    policy::{
+        BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW, RUBY_FORMAT,
+        RubyUnit, escape_attribute as a, escape_text as t, explicit_bullet_marker, footnote_units,
+        has_footnotes, has_ruby, internal_link, is_bookmark_name, is_list_container,
+        is_stored_href, language_direction, mention_units, ruby_units, safe_url,
+    },
+};
+use crate::rich_content::safe_link_href;
+use serde_json::Value;
+use std::{collections::HashMap, fmt::Write as _};
+
+const SUBSCRIPT: &str = "breditor-inline/subscript";
+const SUPERSCRIPT: &str = "breditor-inline/superscript";
+const TEXT_COLOR: &str = "breditor-inline/text-color";
+const BACKGROUND_COLOR: &str = "breditor-inline/background-color";
+const FAMILIES: [&str; 5] = ["", "system-ui", "sans-serif", "serif", "monospace"];
+
+/// `exportHtmlRoot` for `flow` content.
+pub(crate) fn export_root(nodes: &[Node], budget: &mut Budget, bookmarks: bool) -> Outcome<String> {
+    let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks);
+    let result = writer.blocks(nodes, 0).map(|blocks| blocks + &writer.notes_section());
+    *budget = writer.budget;
+    bounded(result?)
+}
+
+/// One `HtmlExport` instance: counters, the shared footnote numbering and the conversion budget.
+pub(crate) struct HtmlWriter {
+    pub(crate) budget: Budget,
+    bookmarks: bool,
+    visited: usize,
+    /// Ancestor list containers of the node being written (bullet markers cycle by this depth).
+    list_depth: usize,
+    /// Paragraph nesting inside list items, cells and captions (email variants only).
+    compact: usize,
+    /// Footnote texts in output order; each marker's number is its position + 1.
+    pub(crate) notes: Vec<String>,
+}
+
+/// `scriptResolved`: a run carrying both sub- and superscript exports as superscript only.
+fn script_resolved(formats: &[Literal], budget: &mut Budget) -> Vec<Literal> {
+    let has = |kind: &str| formats.iter().any(|format| format.kind == kind);
+    if !has(SUPERSCRIPT) || !has(SUBSCRIPT) {
+        return formats.to_vec();
+    }
+    budget.loss("style-approximation");
+    formats.iter().filter(|format| format.kind != SUBSCRIPT).cloned().collect()
+}
+
+impl HtmlWriter {
+    pub(crate) const fn new(budget: Budget, bookmarks: bool) -> Self {
+        Self { budget, bookmarks, visited: 0, list_depth: 0, compact: 0, notes: Vec::new() }
+    }
+    fn visit(&mut self) -> Outcome<()> {
+        self.visited += 1;
+        if self.visited > limits::OUTPUT_NODES {
+            fail(RichExportErrorCode::ResourceLimit)
+        } else {
+            Ok(())
+        }
+    }
+    fn compactly(&mut self, work: impl FnOnce(&mut Self) -> Outcome<String>) -> Outcome<String> {
+        self.compact += 1;
+        let result = work(self);
+        self.compact -= 1;
+        result
+    }
+    /// ` style="…"` from semantic declarations; nothing when there are none.
+    fn style(declarations: &[String]) -> String {
+        if declarations.is_empty() {
+            String::new()
+        } else {
+            format!(" style=\"{}\"", declarations.join(";"))
+        }
+    }
+
+    pub(crate) fn inline(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if !has_footnotes(nodes) {
+            return self.ruby(nodes);
+        }
+        let budget = &mut self.budget;
+        let units = footnote_units(nodes, || budget.loss("removed-content"));
+        let mut out = String::new();
+        for unit in units {
+            match unit {
+                FootnoteUnit::Nodes(nodes) => out += &self.ruby(&nodes)?,
+                FootnoteUnit::Footnote { footnote, runs } => {
+                    out += &self.ruby(&runs)?;
+                    out += &self.marker(footnote.text);
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// Record one note and return its number (Markdown `[^N]` markers share the numbering).
+    pub(crate) fn note_number(&mut self, text: String) -> usize {
+        self.notes.push(text);
+        self.notes.len()
+    }
+    fn marker(&mut self, text: String) -> String {
+        let n = self.note_number(text);
+        format!("<sup id=\"fnref-{n}\"><a href=\"#fn-{n}\" role=\"doc-noteref\">{n}</a></sup>")
+    }
+    /// The notes list after the content (empty without footnotes).
+    pub(crate) fn notes_section(&self) -> String {
+        if self.notes.is_empty() {
+            return String::new();
+        }
+        let mut items = String::new();
+        for (i, text) in self.notes.iter().enumerate() {
+            let n = i + 1;
+            // Note texts are admitted labels: no U+0000, so escaping cannot refuse here.
+            let text = t(text).unwrap_or_default();
+            let _ = write!(
+                items,
+                "<li id=\"fn-{n}\"><p>{text} <a href=\"#fnref-{n}\" role=\"doc-backlink\">↩</a></p></li>"
+            );
+        }
+        format!("<section class=\"footnotes\" role=\"doc-endnotes\"><ol>{items}</ol></section>")
+    }
+    fn ruby(&mut self, nodes: &[Node]) -> Outcome<String> {
+        if !has_ruby(nodes) {
+            return self.plain(nodes);
+        }
+        let mut out = String::new();
+        for unit in ruby_units(nodes) {
+            match unit {
+                RubyUnit::Nodes(nodes) => out += &self.plain(&nodes)?,
+                RubyUnit::Ruby { annotation, runs } => {
+                    let base = self.plain(&runs)?;
+                    let _ = write!(
+                        out,
+                        "<ruby>{base}<rp>(</rp><rt>{}</rt><rp>)</rp></ruby>",
+                        t(&annotation)?
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+    fn plain(&mut self, nodes: &[Node]) -> Outcome<String> {
+        let mut out = String::new();
+        for unit in mention_units(nodes) {
+            match unit {
+                MentionUnit::Mention { mention, pieces } => {
+                    let (kind, id) = (a(&mention.kind)?, a(&mention.id)?);
+                    let inner = self.inline(&pieces)?;
+                    let _ = write!(
+                        out,
+                        "<span class=\"breditor-mention\" data-mention-kind=\"{kind}\" data-mention-id=\"{id}\">{inner}</span>"
+                    );
+                }
+                MentionUnit::Node(node) => {
+                    self.visit()?;
+                    match &node {
+                        Node::Element(_) => {
+                            self.budget.loss("block-structure");
+                            out += &t(&node.text())?;
+                        }
+                        Node::Text(run) => out += &self.run(run)?,
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+    fn run(&mut self, run: &Run) -> Outcome<String> {
+        let formats = script_resolved(&run.formats, &mut self.budget);
+        let mut value = t(&run.text)?;
+        for format in formats.iter().rev() {
+            value = self.format(value, format, &formats)?;
+        }
+        Ok(value)
+    }
+    fn format(&mut self, value: String, f: &Literal, run: &[Literal]) -> Outcome<String> {
+        let simple = match f.kind.as_str() {
+            "breditor/strong" => Some("strong"),
+            "breditor-inline/italic" => Some("em"),
+            "breditor-inline/underline" => Some("u"),
+            "breditor-inline/strike" => Some("s"),
+            "breditor-inline/code" => Some("code"),
+            SUBSCRIPT => Some("sub"),
+            SUPERSCRIPT => Some("sup"),
+            _ => None,
+        };
+        if let Some(tag) = simple {
+            return Ok(format!("<{tag}>{value}</{tag}>"));
+        }
+        if self.bookmarks
+            && let Some(internal) = internal_link(f)
+        {
+            return Ok(format!("<a href=\"#{BOOKMARK_ID_PREFIX}{}\">{value}</a>", a(internal)?));
+        }
+        if f.kind == LINK_FORMAT {
+            let Some(href) = f.property(HREF).and_then(Value::as_str).and_then(safe_url) else {
+                self.budget.loss("unsafe-link");
+                return Ok(value);
+            };
+            let target = if f.property(NEW_WINDOW) == Some(&Value::Bool(true)) {
+                " target=\"_blank\" rel=\"noopener noreferrer\""
+            } else {
+                ""
+            };
+            return Ok(format!("<a href=\"{}\"{target}>{value}</a>", a(href)?));
+        }
+        if f.kind == RUBY_FORMAT {
+            self.budget.loss("removed-content");
+            return Ok(value);
+        }
+        if f.kind == "breditor/text-language" {
+            let tag = f.property("breditor/language-tag");
+            if let (Some(direction), Some(tag)) =
+                (language_direction(tag), tag.and_then(Value::as_str))
+            {
+                return Ok(format!(
+                    "<span lang=\"{}\" dir=\"{direction}\">{value}</span>",
+                    a(tag)?
+                ));
+            }
+            self.budget.loss("unsupported-attribute");
+            return Ok(value);
+        }
+        let rgb = integer_in(f.property("breditor-inline/rgb24"), 0, 0x00ff_ffff);
+        if let (true, Some(rgb)) = (f.kind == TEXT_COLOR || f.kind == BACKGROUND_COLOR, rgb) {
+            let hex = format!("{rgb:06x}");
+            return Ok(if f.kind == TEXT_COLOR {
+                format!("<span style=\"color:#{hex}\">{value}</span>")
+            } else {
+                let inherit = if run.iter().any(|other| other.kind == TEXT_COLOR) {
+                    ""
+                } else {
+                    ";color:inherit"
+                };
+                format!("<mark style=\"background-color:#{hex}{inherit}\">{value}</mark>")
+            });
+        }
+        if f.kind == "breditor-inline/text-size"
+            && let Some(pixels) = integer_in(f.property("breditor-inline/pixels"), 8, 96)
+        {
+            return Ok(format!("<span style=\"font-size:{pixels}px\">{value}</span>"));
+        }
+        if f.kind == "breditor-inline/font-family"
+            && let Some(family) = integer_in(f.property("breditor-inline/family"), 1, 4)
+            && let Some(name) = usize::try_from(family).ok().and_then(|index| FAMILIES.get(index))
+        {
+            return Ok(format!("<span style=\"font-family:{name}\">{value}</span>"));
+        }
+        self.budget.loss("unsupported-style");
+        Ok(value)
+    }
+    /// V4 bookmark: `id="bm-<name>"` from an admitted name only.
+    fn anchor(&self, node: &Element) -> Outcome<String> {
+        let Some(name) = node.property("bookmark") else { return Ok(String::new()) };
+        if !self.bookmarks {
+            return Ok(String::new());
+        }
+        if !is_bookmark_name(Some(name)) {
+            return fail(RichExportErrorCode::NativeAdmission);
+        }
+        Ok(format!(" id=\"{BOOKMARK_ID_PREFIX}{}\"", a(name.as_str().unwrap_or_default())?))
+    }
+    fn layout(node: &Element) -> String {
+        let mut style = vec!["white-space:pre-wrap".to_owned()];
+        if let Some(align) = integer_in(node.property("block-align"), 1, 6) {
+            let value = ["", "start", "center", "end", "justify", "left", "right"];
+            style.push(format!(
+                "text-align:{}",
+                value.get(usize::try_from(align).unwrap_or(0)).unwrap_or(&"")
+            ));
+        }
+        let dir = integer_in(node.property("block-direction"), 1, 3);
+        if let Some(dir @ (1 | 2)) = dir {
+            style.push(format!("direction:{}", if dir == 1 { "ltr" } else { "rtl" }));
+        }
+        if let Some(indent) = integer_in(node.property("block-indent"), 0, 12) {
+            style.push(format!("margin-inline-start:{}em", indent * 2));
+        }
+        if let Some(height) = integer_in(node.property("line-height-percent"), 100, 300) {
+            style.push(format!("line-height:{height}%"));
+        }
+        // `dir === 3`: a strict comparison, so only the number 3.
+        let auto = node.property("block-direction").and_then(Value::as_f64) == Some(3.0);
+        format!("{}{}", Self::style(&style), if auto { " dir=\"auto\"" } else { "" })
+    }
+
+    pub(crate) fn blocks(&mut self, nodes: &[Node], depth: usize) -> Outcome<String> {
+        if depth > limits::DEPTH {
+            return fail(RichExportErrorCode::ResourceLimit);
+        }
+        let mut out = String::new();
+        for node in nodes {
+            out += &self.block(node, depth)?;
+        }
+        Ok(out)
+    }
+    fn body(&mut self, node: &Element, depth: usize) -> Outcome<String> {
+        let list = is_list_container(&node.kind);
+        if list {
+            self.list_depth += 1;
+        }
+        let result = self.blocks(&node.children, depth + 1);
+        if list {
+            self.list_depth -= 1;
+        }
+        result
+    }
+    #[allow(clippy::too_many_lines)] // One arm per block kind, in `html_export.ts` order.
+    fn block(&mut self, node: &Node, depth: usize) -> Outcome<String> {
+        self.visit()?;
+        let node = match node {
+            Node::Text(run) => {
+                self.budget.loss("block-structure");
+                return t(&run.text);
+            }
+            Node::Element(element) => element,
+        };
+        Ok(match node.kind.as_str() {
+            "breditor/paragraph" => {
+                let anchor = self.anchor(node)?;
+                let layout = Self::layout(node);
+                format!("<p{anchor}{layout}>{}</p>", self.inline(&node.children)?)
+            }
+            "breditor/heading" => {
+                let Some(rank) = integer_in(node.property("level"), 1, 6) else {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                };
+                let anchor = self.anchor(node)?;
+                let layout = Self::layout(node);
+                format!("<h{rank}{anchor}{layout}>{}</h{rank}>", self.inline(&node.children)?)
+            }
+            "breditor/blockquote" => {
+                format!("<blockquote>{}</blockquote>", self.body(node, depth)?)
+            }
+            "breditor/details" => {
+                let open = node.property("details-open");
+                let summary = node
+                    .children
+                    .first()
+                    .and_then(Node::as_element)
+                    .is_some_and(|first| first.is("breditor/details-summary"));
+                if open.is_some_and(|open| open != &Value::Bool(true)) || !summary {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                }
+                let open = if open.is_some() { " open" } else { "" };
+                format!("<details{open}>{}</details>", self.body(node, depth)?)
+            }
+            "breditor/details-summary" => {
+                let text = Node::Element(node.clone()).text();
+                let preserve = text.starts_with(' ')
+                    || text.ends_with(' ')
+                    || text.contains("  ")
+                    || text.contains(['\t', '\n', '\u{0C}', '\r']);
+                let style = if preserve { " style=\"white-space:pre-wrap\"" } else { "" };
+                format!("<summary{style}>{}</summary>", self.inline(&node.children)?)
+            }
+            "breditor/code-block" => {
+                let anchor = self.anchor(node)?;
+                let layout = Self::layout(node);
+                let language = match node.property("language") {
+                    Some(Value::String(language)) => {
+                        format!(" class=\"language-{}\"", a(language)?)
+                    }
+                    _ => String::new(),
+                };
+                let text = t(&Node::Element(node.clone()).text())?;
+                format!("<pre{anchor}{layout}><code{language}>{text}</code></pre>")
+            }
+            "breditor/horizontal-rule" => "<hr>".to_owned(),
+            "breditor/page-break" => {
+                "<div style=\"break-after:page;page-break-after:always\"></div>".to_owned()
+            }
+            "breditor/bullet-list" => {
+                let style = explicit_bullet_marker(self.list_depth)
+                    .map(|marker| format!(" style=\"list-style-type:{marker}\""))
+                    .unwrap_or_default();
+                format!("<ul{style}>{}</ul>", self.body(node, depth)?)
+            }
+            "breditor/ordered-list" => {
+                let start = integer_in(node.property("start"), 1, 9_007_199_254_740_991);
+                let style = node.property("list-style");
+                let reversed = node.property("list-reversed");
+                let Some(start) = start else { return fail(RichExportErrorCode::NativeAdmission) };
+                let marker = integer_in(style, 1, 5);
+                if (style.is_some() && marker.is_none())
+                    || reversed.is_some_and(|reversed| reversed != &Value::Bool(true))
+                {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                }
+                let kind = marker
+                    .and_then(|marker| usize::try_from(marker - 1).ok())
+                    .and_then(|index| ["1", "a", "A", "i", "I"].get(index))
+                    .map(|kind| format!(" type=\"{kind}\""))
+                    .unwrap_or_default();
+                let reversed = if reversed.is_some() { " reversed" } else { "" };
+                format!("<ol start=\"{start}\"{kind}{reversed}>{}</ol>", self.body(node, depth)?)
+            }
+            "breditor/task-list" => format!("<ul>{}</ul>", self.body(node, depth)?),
+            "breditor/list-item" => {
+                format!("<li>{}</li>", self.compactly(|writer| writer.body(node, depth))?)
+            }
+            "breditor/task-item" => {
+                let leading =
+                    node.children.first().and_then(Node::as_element).is_some_and(|first| {
+                        first.is("breditor/paragraph") || first.is("breditor/heading")
+                    });
+                if !leading {
+                    return fail(RichExportErrorCode::NativeAdmission);
+                }
+                let checked = if node.property("checked") == Some(&Value::Bool(true)) {
+                    " checked"
+                } else {
+                    ""
+                };
+                let body = self.compactly(|writer| writer.body(node, depth))?;
+                format!("<li><input type=\"checkbox\" disabled{checked}>{body}</li>")
+            }
+            "breditor/image" => self.image(node, depth)?,
+            "breditor/table" => self.table(node, depth)?,
+            _ => {
+                self.budget.loss("unsupported-element");
+                self.body(node, depth)?
+            }
+        })
+    }
+
+    /// Without a host `exportImage` callback every image is written as its alternative text.
+    fn image(&mut self, node: &Element, depth: usize) -> Outcome<String> {
+        self.budget.loss("image-reference");
+        let alt = node.string_property("alt-text")?.to_owned();
+        let caption = if node.children.is_empty() {
+            String::new()
+        } else {
+            self.compactly(|writer| writer.blocks(&node.children, depth + 1))?
+        };
+        let link = image_link(node, &mut self.budget)?;
+        let alt = t(&alt)?;
+        Ok(match link {
+            Some(open) => format!("<p style=\"white-space:pre-wrap\">{open}{alt}</a></p>{caption}"),
+            None => format!("<p style=\"white-space:pre-wrap\">{alt}</p>{caption}"),
+        })
+    }
+
+    #[allow(clippy::too_many_lines)] // Kept in `#table` evaluation order (losses and refusals).
+    fn table(&mut self, node: &Element, depth: usize) -> Outcome<String> {
+        let elements: Vec<&Element> = node.children.iter().filter_map(Node::as_element).collect();
+        let caption_node = elements.last().copied().filter(|last| last.is("breditor/paragraph"));
+        let rows =
+            if caption_node.is_some() { &elements[..elements.len() - 1] } else { &elements[..] };
+        let (Some(Value::Array(columns)), Some(Value::Array(merges))) =
+            (node.property("columns"), node.property("merges"))
+        else {
+            return fail(RichExportErrorCode::NativeAdmission);
+        };
+        if rows.is_empty() {
+            self.budget.loss("table-geometry");
+            return match caption_node {
+                Some(caption) => self.blocks(&[Node::Element(caption.clone())], depth + 1),
+                None => Ok(String::new()),
+            };
+        }
+        let caption = match caption_node {
+            Some(caption) => {
+                let content = self.compactly(|writer| {
+                    writer.blocks(&[Node::Element(caption.clone())], depth + 1)
+                })?;
+                format!("<caption style=\"caption-side:bottom\">{content}</caption>")
+            }
+            None => String::new(),
+        };
+        let row_ids =
+            rows.iter().map(|row| row.string_property("row-id")).collect::<Outcome<Vec<_>>>()?;
+        let column_ids: Vec<Option<&Value>> =
+            columns.iter().map(|column| column.get("id")).collect();
+        let mut occupied: HashMap<(usize, usize), Bounds> = HashMap::new();
+        for merge in merges {
+            let row_of = |name: &str| {
+                let key = js_string(merge.get(name));
+                row_ids.iter().position(|id| *id == key)
+            };
+            let column_of = |name: &str| {
+                let key = Value::String(js_string(merge.get(name)));
+                column_ids.iter().position(|id| *id == Some(&key))
+            };
+            let (Some(r), Some(end_r), Some(c), Some(end_c)) = (
+                row_of("first-row"),
+                row_of("last-row"),
+                column_of("first-column"),
+                column_of("last-column"),
+            ) else {
+                return fail(RichExportErrorCode::NativeAdmission);
+            };
+            if end_r < r || end_c < c {
+                return fail(RichExportErrorCode::NativeAdmission);
+            }
+            let bounds = Bounds { r, c, rs: end_r - r + 1, cs: end_c - c + 1 };
+            for y in r..=end_r {
+                for x in c..=end_c {
+                    occupied.insert((y, x), bounds);
+                }
+            }
+        }
+        let cells = rows
+            .iter()
+            .map(|row| {
+                column_ids
+                    .iter()
+                    .map(|column| {
+                        row.children
+                            .iter()
+                            .filter_map(Node::as_element)
+                            .find(|cell| cell.property("column-id") == *column)
+                            .ok_or(super::Fail(RichExportErrorCode::NativeAdmission))
+                    })
+                    .collect::<Outcome<Vec<_>>>()
+            })
+            .collect::<Outcome<Vec<_>>>()?;
+        let mut body = String::new();
+        for (r, row) in cells.iter().enumerate() {
+            body += "<tr>";
+            for (c, cell) in row.iter().enumerate() {
+                let merge = occupied.get(&(r, c)).copied();
+                if merge.is_some_and(|merge| merge.r != r || merge.c != c) {
+                    continue;
+                }
+                let tag =
+                    if cell.property("header") == Some(&Value::Bool(true)) { "th" } else { "td" };
+                let mut sources: Vec<&Element> = Vec::new();
+                let content = if let Some(merge) = merge {
+                    let mut partitions = String::new();
+                    for y in r..r + merge.rs {
+                        for x in c..c + merge.cs {
+                            let Some(source) = cells.get(y).and_then(|row| row.get(x)).copied()
+                            else {
+                                return fail(RichExportErrorCode::NativeAdmission);
+                            };
+                            sources.push(source);
+                            let header =
+                                u8::from(source.property("header") == Some(&Value::Bool(true)));
+                            let inner = self
+                                .compactly(|writer| writer.blocks(&source.children, depth + 1))?;
+                            let _ = write!(
+                                partitions,
+                                "<div data-breditor-cell-partition=\"1\" data-breditor-cell-row=\"{}\" data-breditor-cell-column=\"{}\" data-breditor-cell-header=\"{header}\">{inner}</div>",
+                                y - r,
+                                x - c
+                            );
+                        }
+                    }
+                    partitions
+                } else {
+                    sources.push(cell);
+                    self.compactly(|writer| writer.blocks(&cell.children, depth + 1))?
+                };
+                let spans = merge
+                    .map(|merge| format!(" rowspan=\"{}\" colspan=\"{}\"", merge.rs, merge.cs))
+                    .unwrap_or_default();
+                let align = cell_alignment(&sources)
+                    .map(|align| format!(" style=\"text-align:{align}\""))
+                    .unwrap_or_default();
+                let _ = write!(body, "<{tag}{spans}{align}>{content}</{tag}>");
+            }
+            body += "</tr>";
+        }
+        let mut colgroup = String::new();
+        for column in columns {
+            let Some(width) = integer_in(column.get("width"), 32, 4096) else {
+                return fail(RichExportErrorCode::NativeAdmission);
+            };
+            let _ = write!(colgroup, "<col width=\"{width}\">");
+        }
+        Ok(format!("<table>{caption}<colgroup>{colgroup}</colgroup><tbody>{body}</tbody></table>"))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Bounds {
+    r: usize,
+    c: usize,
+    rs: usize,
+    cs: usize,
+}
+
+/// `cellAlignment`: the alignment every text block of the exported cell shares, when it is
+/// physical or center/justify.
+fn cell_alignment(cells: &[&Element]) -> Option<&'static str> {
+    fn walk<'a>(nodes: &'a [Node], value: &mut Option<&'a Value>, uniform: &mut bool) {
+        for node in nodes {
+            let Some(element) = node.as_element() else { continue };
+            if !*uniform {
+                continue;
+            }
+            if element.is("breditor/paragraph")
+                || element.is("breditor/heading")
+                || element.is("breditor/code-block")
+            {
+                match (element.property("block-align"), *value) {
+                    (None, _) => *uniform = false,
+                    (Some(own), Some(seen)) if own != seen => *uniform = false,
+                    (Some(own), _) => *value = Some(own),
+                }
+            } else {
+                walk(&element.children, value, uniform);
+            }
+        }
+    }
+    let (mut value, mut uniform) = (None, true);
+    for cell in cells {
+        walk(&cell.children, &mut value, &mut uniform);
+    }
+    if !uniform {
+        return None;
+    }
+    match js_string(value.filter(|value| value.is_number())).as_str() {
+        "2" => Some("center"),
+        "4" => Some("justify"),
+        "5" => Some("left"),
+        "6" => Some("right"),
+        _ => None,
+    }
+}
+
+/// `imageLink`: the opening `<a>` of a V4 image link from admitted canonical values only.
+pub(crate) fn image_link(node: &Element, budget: &mut Budget) -> Outcome<Option<String>> {
+    let href = node.property("image-href");
+    let new_window = node.property("image-link-new-window");
+    if href.is_none() && new_window.is_none() {
+        return Ok(None);
+    }
+    if !is_stored_href(href)
+        || new_window.is_some_and(|value| value != &Value::Bool(true))
+        || node.property("decorative") != Some(&Value::Bool(false))
+    {
+        return fail(RichExportErrorCode::NativeAdmission);
+    }
+    let href = href.and_then(Value::as_str).unwrap_or_default();
+    if !safe_link_href::is_new_canonical_href(href) {
+        budget.loss("unsafe-link");
+        return Ok(None);
+    }
+    let target =
+        if new_window.is_some() { " target=\"_blank\" rel=\"noopener noreferrer\"" } else { "" };
+    Ok(Some(format!("<a href=\"{}\"{target}>", a(href)?)))
+}

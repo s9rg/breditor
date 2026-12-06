@@ -1231,6 +1231,185 @@ async fn admitted_room_creation_registers_the_room_after_the_request_is_dropped(
     Ok(())
 }
 
+/// A standard V4 room whose document uses a bookmark, an internal and an external link, a list
+/// and a table: everything the native exporters write differently from plain text.
+fn export_body(name: &str) -> Result<Value> {
+    let profile = SharedRichProfile::from_standard_configuration_json_v4(&configuration())?;
+    let mut body = create_body(name, false)?;
+    body["standard"] = json!(true);
+    body["document"]["schemaFingerprint"] = json!(profile.schema().fingerprint().to_string());
+    let text = |text: &str, formats: Value| json!({"kind":"text","text":text,"formats":formats});
+    let link = |href: &str| {
+        json!({"type":"breditor-inline/link","properties":{"breditor-inline/href":href,
+            "breditor-inline/new-window":false}})
+    };
+    let element = |kind: &str, id: &str, properties: Value, children: Vec<Value>| {
+        let mut properties = properties;
+        properties["breditor/block-id"] = json!(id);
+        json!({"kind":"element","type":format!("breditor/{kind}"),"entityId":null,
+            "properties":properties,"children":children})
+    };
+    let heading = element(
+        "heading",
+        "title",
+        json!({"breditor/level":1,"breditor/bookmark":"intro"}),
+        vec![text("Draft", json!([]))],
+    );
+    let paragraph = element(
+        "paragraph",
+        "body",
+        json!({}),
+        vec![
+            text("See ", json!([])),
+            text("intro", json!([link("#intro")])),
+            text(" and ", json!([])),
+            text(
+                "docs",
+                json!([link("https://example.com/docs"), {"type":"breditor/strong","properties":{}}]),
+            ),
+            text(" <x> & *y*", json!([])),
+        ],
+    );
+    let list = element(
+        "bullet-list",
+        "list",
+        json!({}),
+        vec![element(
+            "list-item",
+            "item",
+            json!({}),
+            vec![element("paragraph", "item-text", json!({}), vec![text("One", json!([]))])],
+        )],
+    );
+    let cell = |row: &str, column: &str, header: bool, value: &str| {
+        element(
+            "table-cell",
+            &format!("{row}-{column}"),
+            json!({"breditor/column-id":column,"breditor/header":header}),
+            vec![element(
+                "paragraph",
+                &format!("{row}-{column}-text"),
+                json!({}),
+                vec![text(value, json!([]))],
+            )],
+        )
+    };
+    let table = element(
+        "table",
+        "table",
+        json!({"breditor/table-id":"t","breditor/columns":[{"id":"a","width":120},{"id":"b","width":120}],
+            "breditor/merges":[],"breditor/retracted-merges":[]}),
+        vec![
+            element(
+                "table-row",
+                "head",
+                json!({"breditor/row-id":"r1"}),
+                vec![cell("r1", "a", true, "Name"), cell("r1", "b", true, "Value")],
+            ),
+            element(
+                "table-row",
+                "row",
+                json!({"breditor/row-id":"r2"}),
+                vec![cell("r2", "a", false, "x"), cell("r2", "b", false, "1")],
+            ),
+        ],
+    );
+    body["document"]["root"]["children"] = json!([heading, paragraph, list, table]);
+    Ok(body)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn readers_export_the_current_document_as_native_html_and_markdown() -> Result {
+    use breditor_core::rich_content::{RichExportOptions, export_rich_html, export_rich_markdown};
+    let directory = Directory::new()?;
+    let accounts = Accounts::new()?;
+    let (server, address) = serve(&directory, &accounts, &api_config(&json!({}))).await?;
+    let client = Client { address, accounts: &accounts };
+    let (status, created) =
+        client.call("POST", "/documents/v1/rooms", "alice", &export_body("export")?).await?;
+    assert_eq!((status, created["kind"].as_str()), (201, Some("created")), "{created}");
+    server.with_room("export", |room| room.grant("alice", "bob", Some(Role::Reader))).await?;
+    let (status, snapshot) =
+        client.call("GET", "/documents/v1/rooms/export", "bob", &Value::Null).await?;
+    assert_eq!(status, 200);
+    let document = snapshot["document"].to_string();
+
+    let (status, head, html) = client
+        .exchange("GET", "/documents/v1/rooms/export?format=html", Some("bob"), "", b"")
+        .await?;
+    assert_eq!(status, 200, "{html}");
+    assert!(head.contains("cache-control: no-store") && head.contains("application/json"));
+    let expected_html = concat!(
+        r#"<h1 id="bm-intro" style="white-space:pre-wrap">Draft</h1>"#,
+        r##"<p style="white-space:pre-wrap">See <a href="#bm-intro">intro</a> and "##,
+        r#"<a href="https://example.com/docs"><strong>docs</strong></a> &lt;x&gt; &amp; *y*</p>"#,
+        r#"<ul><li><p style="white-space:pre-wrap">One</p></li></ul>"#,
+        r#"<table><colgroup><col width="120"><col width="120"></colgroup><tbody>"#,
+        r#"<tr><th><p style="white-space:pre-wrap">Name</p></th><th><p style="white-space:pre-wrap">Value</p></th></tr>"#,
+        r#"<tr><td><p style="white-space:pre-wrap">x</p></td><td><p style="white-space:pre-wrap">1</p></td></tr>"#,
+        r#"</tbody></table>"#
+    );
+    assert_eq!(
+        html,
+        json!({"format":"breditor/relay-document-export","formatVersion":1,"room":"export",
+            "documentId":snapshot["documentId"],"revision":snapshot["revision"],
+            "exportFormat":"html","contract":"bounded-semantic-html-v1",
+            "content":expected_html,"losses":[]})
+    );
+    // Exactly what the library returns for the snapshot's canonical JSON.
+    let options = RichExportOptions { bookmarks: true };
+    assert_eq!(html["content"], json!(export_rich_html(&document, options)?.value));
+
+    let (status, markdown) = client
+        .call("GET", "/documents/v1/rooms/export?format=markdown", "alice", &Value::Null)
+        .await?;
+    assert_eq!(status, 200, "{markdown}");
+    // A heading with a bookmark and a paragraph with an internal link keep exact HTML blocks.
+    let expected_markdown = [
+        r#"<h1 id="bm-intro" style="white-space:pre-wrap">Draft</h1>"#,
+        r##"<p style="white-space:pre-wrap">See <a href="#bm-intro">intro</a> and <a href="https://example.com/docs"><strong>docs</strong></a> &lt;x&gt; &amp; *y*</p>"##,
+        "- One",
+        "| Name | Value |\n| --- | --- |\n| x | 1 |",
+    ]
+    .join("\n\n");
+    assert_eq!(markdown["content"], json!(expected_markdown));
+    assert_eq!(markdown["exportFormat"], "markdown");
+    assert_eq!(markdown["contract"], "commonmark-tables-strike-tasks-and-sanitized-html-v1");
+    assert_eq!(
+        markdown["losses"],
+        json!([{"code":"markdown-feature","count":2,"effect":"compatibility"}])
+    );
+    assert_eq!(markdown["content"], json!(export_rich_markdown(&document, options)?.value));
+    assert_eq!(markdown["revision"], snapshot["revision"]);
+
+    // The same authority and refusals as the JSON snapshot.
+    for (principal, path, status) in [
+        ("mallory", "/documents/v1/rooms/export?format=html", 403),
+        ("mallory", "/documents/v1/rooms/export?format=markdown", 403),
+        ("alice", "/documents/v1/rooms/missing?format=html", 404),
+        ("alice", "/documents/v1/rooms/export?format=docx", 406),
+        ("alice", "/documents/v1/rooms/export?format=HTML", 406),
+    ] {
+        let (actual, body) = client.call("GET", path, principal, &Value::Null).await?;
+        assert_eq!(actual, status, "{principal} {path}: {body}");
+        assert_eq!(body["kind"], "error");
+    }
+    assert_eq!(
+        client.raw("GET", "/documents/v1/rooms/export?format=html", None, "", b"").await?.0,
+        403
+    );
+    // Revoked readers lose export with the snapshot.
+    server.with_room("export", |room| room.grant("alice", "bob", None)).await?;
+    assert_eq!(
+        client
+            .call("GET", "/documents/v1/rooms/export?format=markdown", "bob", &Value::Null)
+            .await?
+            .0,
+        403
+    );
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Result {
     let directory = Directory::new()?;
@@ -1281,7 +1460,7 @@ async fn api_refuses_unauthenticated_unauthorized_and_unbounded_requests() -> Re
         404
     );
     assert_eq!(
-        client.call("GET", "/documents/v1/rooms/notes?format=html", "alice", &Value::Null).await?.0,
+        client.call("GET", "/documents/v1/rooms/notes?format=docx", "alice", &Value::Null).await?.0,
         406
     );
     server.with_room("notes", |room| room.grant("alice", "bob", Some(Role::Reader))).await?;

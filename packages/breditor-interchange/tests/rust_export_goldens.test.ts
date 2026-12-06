@@ -1,0 +1,241 @@
+import {describe,expect,it} from "vitest";
+import {existsSync,readFileSync,writeFileSync} from "node:fs";
+import MarkdownIt from "markdown-it";
+import {createRichInterchange,interchangeContractV1,type InterchangeOwner,type InterchangeResult} from "../src/index.js";
+/**
+ * Differential goldens for the native Rust exporters (`breditor_core::rich_content::export`,
+ * docs/RICH_INTERCHANGE.md#native-rust-export). Every case is a document root; this file runs the
+ * TypeScript `exportHtml`/`exportMarkdown` (default options, whole-document `flow` export) over it
+ * and the Rust test `crates/breditor-core/tests/rich_export_goldens.rs` asserts that native
+ * admission accepts the document and that the Rust output (value, losses or error) is byte-identical.
+ *
+ * The test fails when the committed goldens differ from what the TypeScript exporters produce now
+ * (a stale golden means the two implementations may have drifted). Regenerate with
+ * `node scripts/update-rust-export-goldens.mjs`, then run the Rust test.
+ */
+const goldenUrl=new URL("../../../crates/breditor-core/tests/fixtures/rich_export_goldens.json",import.meta.url);
+const update=process.env["BREDITOR_RUST_EXPORT_GOLDENS"]==="update";
+
+type Json=Record<string,unknown>;
+interface Literal {type:string;properties:Json}
+interface Text {kind:"text";text:string;formats:Literal[]}
+interface Element {kind:"element";type:string;entityId:null;properties:Json;children:Node[]}
+type Node=Text|Element;
+/** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3. */
+type Profile="v4"|"v4-notes"|"v3";
+interface Case {name:string;profile:Profile;root:Element}
+
+// ---- canonical document builders -------------------------------------------------------------
+let ids=0;
+const sortKeys=(value:Json):Json=>Object.fromEntries(Object.entries(value).sort(([a],[b])=>a<b?-1:a>b?1:0));
+function el(type:string,properties:Json,children:Node[]=[]):Element {
+  return {kind:"element",type:`breditor/${type}`,entityId:null,properties:sortKeys({"breditor/block-id":`b${++ids}`,...Object.fromEntries(Object.entries(properties).map(([k,v])=>[`breditor/${k}`,v]))}),children};
+}
+function t(text:string,...formats:Literal[]):Text {return {kind:"text",text,formats:[...formats].sort((a,b)=>a.type<b.type?-1:a.type>b.type?1:0)};}
+const f=(type:string,properties:Json={}):Literal=>({type,properties:sortKeys(properties)});
+const strong=f("breditor/strong"),em=f("breditor-inline/italic"),u=f("breditor-inline/underline"),s=f("breditor-inline/strike");
+const code=f("breditor-inline/code"),sub=f("breditor-inline/subscript"),sup=f("breditor-inline/superscript");
+const link=(href:string,newWindow=false)=>f("breditor-inline/link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});
+const color=(rgb:number)=>f("breditor-inline/text-color",{"breditor-inline/rgb24":rgb});
+const highlight=(rgb:number)=>f("breditor-inline/background-color",{"breditor-inline/rgb24":rgb});
+const size=(pixels:number)=>f("breditor-inline/text-size",{"breditor-inline/pixels":pixels});
+const family=(preset:number)=>f("breditor-inline/font-family",{"breditor-inline/family":preset});
+const lang=(tag:string)=>f("breditor/text-language",{"breditor/language-tag":tag});
+const mention=(kind:string,id:string,label:string)=>f("breditor/mention",{"breditor/mention-id":id,"breditor/mention-kind":kind,"breditor/mention-label":label});
+const note=(id:string,text:string)=>f("breditor-footnote/footnote",{"breditor-footnote/id":id,"breditor-footnote/text":text});
+const ruby=(annotation:string)=>f("breditor-ruby/ruby",{"breditor-ruby/annotation":annotation});
+/** Adjacent runs with equal formats merge; empty runs disappear (the native canonical text form). */
+function runs(nodes:readonly Text[]):Text[] {
+  const out:Text[]=[];
+  for(const n of nodes){if(!n.text)continue;const last=out.at(-1);if(last&&JSON.stringify(last.formats)===JSON.stringify(n.formats))last.text+=n.text;else out.push({...n,formats:[...n.formats]});}
+  return out;
+}
+const p=(children:Text[]|string,properties:Json={})=>el("paragraph",properties,typeof children==="string"?runs([t(children)]):runs(children));
+const h=(level:number,children:Text[]|string,properties:Json={})=>el("heading",{level,...properties},typeof children==="string"?runs([t(children)]):runs(children));
+const li=(...children:Element[])=>el("list-item",{},children);
+const ul=(...items:Element[])=>el("bullet-list",{},items);
+const ol=(items:Element[],properties:Json={start:1})=>el("ordered-list",properties,items);
+const task=(checked:boolean,...children:Element[])=>el("task-item",{checked},children);
+const tasks=(...items:Element[])=>el("task-list",{},items);
+const quote=(...children:Element[])=>el("blockquote",{},children);
+const pre=(text:string,properties:Json={})=>el("code-block",properties,text?[t(text)]:[]);
+const hr=()=>el("horizontal-rule",{});
+const pageBreak=()=>el("page-break",{});
+const details=(summary:Text[]|string,body:Element[],open=false)=>el("details",open?{"details-open":true}:{},[el("details-summary",{},typeof summary==="string"?runs([t(summary)]):runs(summary)),...body]);
+function image(properties:Json,caption:Element[]=[]):Element {
+  return el("image",{"image-id":`img${++ids}`,"asset-id":"asset","asset-generation":"gen","alt-text":"","decorative":true,...properties},caption);
+}
+interface CellSpec {blocks:Element[];header?:boolean}
+/** A table from rows of cells (`string` cells are one paragraph); merges are `[firstRow,firstColumn,lastRow,lastColumn]`. */
+function table(rows:(string|CellSpec)[][],options:{widths?:number[];merges?:[number,number,number,number][];caption?:Element;headerRow?:boolean}={}):Element {
+  const tableId=`t${++ids}`,columns=rows[0]!.map((_,i)=>({id:`${tableId}c${i}`,width:options.widths?.[i]??120})),rowIds=rows.map((_,i)=>`${tableId}r${i}`);
+  const body=rows.map((row,r)=>el("table-row",{"row-id":rowIds[r]},row.map((cell,c)=>{
+    const spec=typeof cell==="string"?{blocks:[p(cell)]}:cell;
+    return el("table-cell",{"column-id":columns[c]!.id,header:spec.header??(options.headerRow===true&&r===0)},spec.blocks);
+  })));
+  const merges=(options.merges??[]).map(([r0,c0,r1,c1],i)=>sortKeys({columns:columns.slice(c0,c1+1).map(c=>c.id),counter:String(i+1),"first-column":columns[c0]!.id,"first-row":rowIds[r0]!,id:`${tableId}m${i}`,lamport:String(i+1),"last-column":columns[c1]!.id,"last-row":rowIds[r1]!,rows:rowIds.slice(r0,r1+1),writer:"1"}));
+  return el("table",{"table-id":tableId,columns,merges,"retracted-merges":[]},[...body,...(options.caption?[options.caption]:[])]);
+}
+const doc=(...children:Element[]):Element=>({kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"doc"},children});
+
+// ---- hand-built cases -------------------------------------------------------------------------
+function curated():Case[] {
+  const c=(name:string,root:Element,profile:Profile="v4"):Case=>({name,profile,root});
+  return [
+    c("empty-paragraph",doc(p(""))),
+    c("headings",doc(h(1,"Title"),h(2,[t("Bold ",strong),t("and "),t("italic",em)]),h(3,"Three"),h(4,"Four"),h(5,"Five"),h(6,"Six"),p("Body"))),
+    c("heading-layout",doc(h(2,"Centered",{"block-align":2}),h(3,"Right to left",{"block-direction":2}),p("Indented",{"block-indent":3,"line-height-percent":150}))),
+    c("paragraph-layout-all",doc(...[1,2,3,4,5,6].map(align=>p(`align ${align}`,{"block-align":align})),p("ltr",{"block-direction":1}),p("auto",{"block-direction":3}),p("tall",{"line-height-percent":300}),p("max indent",{"block-indent":12}))),
+    c("inline-formats",doc(p([t("strong",strong),t(" "),t("em",em),t(" "),t("under",u),t(" "),t("strike",s),t(" "),t("code",code),t(" H"),t("2",sub),t("O x"),t("2",sup)]))),
+    c("nested-formats",doc(p([t("a"),t("bc",strong,em),t("d",strong),t("e",strong,s),t("f")]))),
+    c("sub-and-sup-together",doc(p([t("x"),t("both",sub,sup)]))),
+    c("colors-sizes-fonts",doc(p([t("red",color(0xff0000)),t(" "),t("mark",highlight(0xffff00)),t(" "),t("both",color(0x00ff00),highlight(0x000000)),t(" "),t("big",size(24)),t(" "),t("tiny",size(8)),t(" "),t("sys",family(1)),t(" "),t("sans",family(2)),t(" "),t("serif",family(3)),t(" "),t("mono",family(4))]))),
+    c("links",doc(p([t("Visit "),t("example",link("https://example.com/")),t(" or "),t("new tab",link("https://example.com/path?q=1&r=2#frag",true)),t(".")]),p([t("https://example.com/",link("https://example.com/"))]),p([t("http://a.example:8080/x",link("http://a.example:8080/x"))]),p([t("bold link",link("https://example.com/b"),strong)]))),
+    c("link-edge-targets",doc(p([t("https://example.com/a%20b",link("https://example.com/a%20b"))]),p([t("https://example.com/a%2Fb",link("https://example.com/a%2Fb"))]),p([t("https://example.com/a%2fb",link("https://example.com/a%2fb"))]),p([t("https://xn--bcher-kva.example/",link("https://xn--bcher-kva.example/"))]),p([t("https://xn--zz.example/",link("https://xn--zz.example/"))]),p([t(`https://${"a".repeat(70)}.example/`,link(`https://${"a".repeat(70)}.example/`))]),p([t(`https://${"a".repeat(70)}.example:8443/`,link(`https://${"a".repeat(70)}.example:8443/`))]),p([t(`https://${Array.from({length:6},()=>"b".repeat(50)).join(".")}/`,link(`https://${Array.from({length:6},()=>"b".repeat(50)).join(".")}/`))]),p([t("https://example.com/?a=1&amp;b",link("https://example.com/?a=1&amp;b"))]),p([t("text",link("https://example.com/(paren)"))]),p([t("https://1.2.3.4/",link("https://1.2.3.4/"))]),p([t("https://example.com/~user/it's",link("https://example.com/~user/it's"))]))),
+    c("escaping-text",doc(p("Specials: \\ ` * _ [ ] { } ( ) # + . ! < > ~ | & \" ' : / - = 1. 2) <b>tags</b> &amp; &#169; http://not-a-link.example/"),p("- leading dash"),p("= leading equals"),p(": leading colon"),p("+ plus"),p("# hash"),p("1. one"),p("    four spaces inside"))),
+    c("whitespace",doc(p("two  spaces"),p(" leading"),p("trailing "),p("tab\there"),p("line\nbreak"),p("line\n indented"),p("nbsp\u00a0inside"),p("\u00a0nbsp leading"),p("ideographic\u3000space"),p("\u3000leading ideographic"),p("em\u2003space"),p("zero\u200bwidth"),p("\ufeffbom"))),
+    c("hard-breaks",doc(p([t("one\ntwo\nthree")]),p([t("bold\nbreak",strong)]),p([t("end\n")]),p([t("\nstart")]))),
+    c("emphasis-flanking",doc(p([t("a"),t(" b",strong),t("c")]),p([t("a"),t("b ",strong),t("c")]),p([t("x"),t("*",em),t("y")]),p([t("snake"),t("_case",em)]),p([t("“"),t("quoted",strong),t("”")]),p([t("("),t("paren",em),t(")")]),p([t("word"),t("inside",strong),t("word")]),p([t("a"),t("b",strong),t("c",strong,em),t("d",em)]),p([t("x"),t("y",s),t("z")]),p([t("é"),t("é",strong),t("é")]),p([t("!"),t("!",strong),t("!")]),p([t("😀"),t("😀",em),t("😀")]),p([t("—"),t("dash",strong),t("—")]))),
+    c("code-spans",doc(p([t("use "),t("a`b",code),t(" and "),t("``",code),t(" and "),t(" padded ",code),t(" and "),t("   ",code),t(" and "),t("*not em*",code),t(" and "),t("x\ny",code)]),p([t("<html>&amp;",code)]),p([t("`lead",code)]),p([t("trail`",code)]))),
+    c("code-blocks",doc(pre("let x = 1;\n",{language:"rust"}),pre("no trailing newline"),pre(""),pre("has ``` fence\n"),pre("with\r\ncrlf\n"),pre("<script>alert('x')</script>\n",{language:"html"}),pre("tabs\tand  spaces\n"))),
+    c("bullet-lists",doc(ul(li(p("one")),li(p("two"),ul(li(p("nested")),li(p("nested two"),ul(li(p("deeper"),ul(li(p("depth three"),ul(li(p("depth four"))))))))))),ul(li(p("adjacent list"))),ul(li(p("third adjacent"))))),
+    c("ordered-lists",doc(ol([li(p("a")),li(p("b"))]),ol([li(p("c"))]),ol([li(p("from five"))],{start:5}),ol([li(p("alpha"))],{start:1,"list-style":2}),ol([li(p("ALPHA"))],{start:3,"list-style":3}),ol([li(p("roman"))],{start:1,"list-style":4}),ol([li(p("ROMAN"))],{start:1,"list-style":5}),ol([li(p("decimal style"))],{start:2,"list-style":1}),ol([li(p("reversed")),li(p("r2"))],{start:9,"list-reversed":true}),ol([li(p("huge"))],{start:999999999}))),
+    c("list-item-blocks",doc(ul(li(p("first"),p("second paragraph")),li(h(3,"heading item")),li(p("code next"),pre("code in item\n"))),ol([li(p("item"),quote(p("quoted in item")))]))),
+    c("task-lists",doc(tasks(task(true,p("done")),task(false,p("todo")),task(false,p("with nested"),ul(li(p("child"))))),tasks(task(true,h(2,"Heading task")),task(false,h(3,"heading then"),p("more"))),tasks(task(false,p("aligned",{"block-align":2}))))),
+    c("blockquotes",doc(quote(p("quoted")),quote(p("first"),p("second")),quote(quote(p("nested"))),quote(ul(li(p("list in quote")))),quote(p("")))),
+    c("tables-simple",doc(table([["Head A","Head B"],["a1","b1"],["a2","b2"]],{headerRow:true}))),
+    c("tables-aligned",doc(table([[{blocks:[p("L",{"block-align":5})],header:true},{blocks:[p("C",{"block-align":2})],header:true},{blocks:[p("R",{"block-align":6})],header:true}],[{blocks:[p("l",{"block-align":5})]},{blocks:[p("c",{"block-align":2})]},{blocks:[p("r",{"block-align":6})]}]]),table([[{blocks:[p("mixed",{"block-align":2})],header:true}],[{blocks:[p("other")]}]]),table([[{blocks:[p("start",{"block-align":1})],header:true}],[{blocks:[p("start",{"block-align":1})]}]]))),
+    c("tables-not-gfm",doc(table([["no header row"],["x"]]),table([["Head"],["pipe | inside"]],{headerRow:true}),table([["Head","H2"],["wide","w"]],{headerRow:true,widths:[200,120]}),table([["Head"],["two\nlines"]],{headerRow:true}),table([[{blocks:[p("H"),p("two blocks")],header:true}],[{blocks:[p("x")]}]]))),
+    c("tables-merged",doc(table([["A","B","C"],["D","E","F"],["G","H","I"]],{headerRow:true,merges:[[0,0,0,1],[1,2,2,2]]}),table([["1","2"],["3","4"]],{merges:[[0,0,1,1]]}))),
+    c("tables-captioned",doc(table([["Head"],["cell"]],{headerRow:true,caption:p("A caption")}),table([["Head","H"],["c",{blocks:[p("j",{"block-align":4})]}]],{headerRow:true,caption:p([t("Styled ",strong),t("caption")])}))),
+    c("tables-widths",doc(table([["a","b"]],{widths:[32,4096]}))),
+    c("images",doc(image({"alt-text":"A chart","decorative":false}),image({}),image({"alt-text":"Captioned","decorative":false},[p("The caption")]),image({"alt-text":"Linked","decorative":false,"image-href":"https://example.com/target"}),image({"alt-text":"New window","decorative":false,"image-href":"https://example.com/t2","image-link-new-window":true},[p("cap")]),image({"alt-text":"Sized","decorative":false,"width":640,"height":480}))),
+    c("details",doc(details("Closed",[p("hidden body")]),details([t("Open ",strong),t("summary")],[p("visible"),ul(li(p("list")))],true),details(" spaced  summary ",[p("x")]),details("Nested",[details("inner",[p("deep")])]))),
+    c("rules-and-breaks",doc(p("before"),hr(),p("middle"),pageBreak(),p("after"))),
+    c("mentions",doc(p([t("Hi "),t("@Ann",mention("user","u-1","Ann")),t(", see "),t("@Roadmap",mention("page","page:42","Roadmap")),t(" "),t("@urgent",mention("tag","urgent","urgent"))]),p([t("@B",mention("user","u2","Bob"),strong),t("ob",mention("user","u2","Bob"))]),p([t("@Ann",mention("user","u1","Ann")),t("@Ann",mention("user","u1","Ann"),em)]))),
+    c("text-language",doc(p([t("English",lang("en")),t(" "),t("עברית",lang("he")),t(" "),t("العربية",lang("ar-EG")),t(" "),t("Српски",lang("sr-Cyrl")),t(" "),t("unknown",lang("und")),t(" "),t("پنجابی",lang("pa-PK")),t(" "),t("zh",lang("zh-Hant-TW")),t(" "),t("az",lang("az")),t(" "),t("special",lang("en-Zyyy"))]),p("ltr paragraph",{"block-direction":1}),p("rtl paragraph",{"block-direction":2}),h(2,[t("Bold arabic",strong,lang("ar"))]))),
+    c("bookmarks-and-internal-links",doc(h(1,"Introduction",{bookmark:"intro"}),p([t("Jump to "),t("intro",link("#intro")),t(" or "),t("code",link("#snippet"))]),pre("fn main() {}\n",{bookmark:"snippet",language:"rust"}),p("Anchored paragraph",{bookmark:"para_1"}),h(2,"Plain heading"))),
+    c("frozen-checkpoint-base",(JSON.parse(readFileSync(new URL("../../../crates/breditor-core/tests/fixtures/rich-v4-frozen-checkpoint.json",import.meta.url),"utf8")) as {baseDocument:{root:Element}}).baseDocument.root),
+    c("footnotes",doc(p([t("Claim"),t("1",note("n1","First note & <source>")),t(" and "),t("another",note("n2","Second note")),t(".")]),h(2,[t("Heading"),t("*",note("n3","Heading note"))]),table([["Head"],[{blocks:[p([t("cell"),t("ref",note("n4","Cell note"))])]}]],{headerRow:true}),p([t("split",note("n5","Same")),t("bold",note("n5","Same"),strong)]),ul(li(p([t("item"),t("n",note("n6","List note"))])))),"v4-notes"),
+    c("footnotes-in-fallback",doc(p([t("lang",lang("fr")),t("x",note("n1","Fallback note"))]),p([t("after"),t("y",note("n2","Markdown note"))])),"v4-notes"),
+    c("ruby",doc(p([t("漢字",ruby("かんじ")),t(" and "),t("東",ruby("ひがし"),strong),t("京",ruby("きょう")),t(" plain")]),p([t("a",ruby("x")),t("b",ruby("y"))])),"v4-notes"),
+    c("v3-bookmarkless",doc(h(1,"Title"),p([t("link",link("https://example.com/"))]),ul(li(p("one"))),table([["A"],["b"]],{headerRow:true})),"v3"),
+    c("unicode-and-astral",doc(p("emoji 😀 👩‍👩‍👧 flags 🇳🇱 math 𝔸 cjk 漢字 rtl שלום"),p([t("😀",strong),t("𝔸",em)]),h(2,"Emoji 🎉 heading"))),
+    c("html-specials-everywhere",doc(h(2,"<h2> & \"quotes\" 'single'"),p([t("<a href=\"x\">",strong)]),pre("</code></pre><p>\n"),table([["<td>"],["&nbsp;"]],{headerRow:true}),details("<summary>",[p("&lt;")]))),
+  ];
+}
+
+// ---- imported corpora ---------------------------------------------------------------------------
+function stagingOwner(bookmarks:boolean):InterchangeOwner {
+  const on=()=>true;
+  return {supportsClipboardInterchange:on,supportsBookmarks:()=>bookmarks,supportsListNumbering:on,supportsTextLanguage:on,supportsImageLinks:on,supportsDetails:on,supportsMentions:on,supportsTableCaptions:on,supportsPageBreaks:on,
+    admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
+    validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};}};
+}
+const importer=createRichInterchange(stagingOwner(true),{resolveImage:()=>({asset:"asset",generation:"gen"})});
+function imported(name:string,result:InterchangeResult<{structuredJson:string}>):Case|undefined {
+  if(!result.ok)return undefined;
+  const root=(JSON.parse(result.value.structuredJson) as {document:{root:Element}}).document.root;
+  if(!root.children.length)return undefined;
+  return {name,profile:"v4",root:{...root,properties:{"breditor/document-id":"doc"}}};
+}
+function importedFixtures():Case[] {
+  const dir=new URL("./fixtures/",import.meta.url),out:Case[]=[];
+  for(const file of ["word.html","google-docs.html","excel.html","producers/word-desktop.html","producers/google-docs.html","producers/libreoffice-writer.html","producers/apple-cocoa.html","task-lists/github.html","task-lists/notion-page.html"]){
+    const value=imported(`import:${file}`,importer.importHtml(readFileSync(new URL(file,dir),"utf8")));if(value)out.push(value);
+  }
+  const markdown=imported("import:everyday.md",importer.importMarkdown(readFileSync(new URL("everyday.md",dir),"utf8")));if(markdown)out.push(markdown);
+  return out;
+}
+/** Every example of the vendored GFM spec, imported as Markdown: a broad corpus of Markdown-shaped documents. */
+function gfmExamples():Case[] {
+  const spec=readFileSync(new URL("./fixtures/gfm/spec.txt",import.meta.url),"utf8"),fence="`".repeat(32),out:Case[]=[];
+  let state=0,markdown:string[]=[],number=0;
+  for(const line of spec.split("\n")){
+    if(state===0){if(line.startsWith(`${fence} example`)){state=1;markdown=[];}}
+    else if(line===fence){number++;state=0;const value=imported(`gfm:${number}`,importer.importMarkdown(markdown.join("").replace(/→/g,"\t"),{autolinks:true}));if(value)out.push(value);}
+    else if(state===1&&line===".")state=2;
+    else if(state===1)markdown.push(line+"\n");
+  }
+  return out;
+}
+
+// ---- seeded random documents --------------------------------------------------------------------
+function mulberry32(seed:number):()=>number {
+  return ()=>{seed|=0;seed=seed+0x6d2b79f5|0;let r=Math.imul(seed^seed>>>15,1|seed);r=r+Math.imul(r^r>>>7,61|r)^r;return ((r^r>>>14)>>>0)/4294967296;};
+}
+const pieces=["\u2000","\u1680","\u202f","\u0085","\ufeff","𝄞","𐄀","¦","§","×","–","‘","’","†","‽","₠","←","✓","「","」","＊","～","a","word","Ab","x y"," ","  ","*","**","_","__","~","~~","`","``","[","]","(",")","<",">","&","&amp;","\\","#","+","-","=",":","://",".","!","|","{","}","'","\"","é","—","“","”","…","\u00a0","\u3000","😀","Ω","1.","2)","\n","x_y","a*b","http://e.example/","www.example.com","@","^","$","%","?","/",",",";","ü","ß","İ","ǅ","\u0301","‿","¡","¿","«","»","€","©","°","→"];
+const hrefs=["https://example.com/","http://example.com/a?b=c","https://example.com/a%20b","https://example.com/a%2Fb","https://example.com/(x)","https://xn--bcher-kva.example/","https://e.example:8080/p#f","http://1.2.3.4/","https://example.com/~a!$&'()*+,;=:@"];
+function randomDocuments(count:number):Case[] {
+  const random=mulberry32(0x5eed),pick=<T,>(list:readonly T[]):T=>list[Math.floor(random()*list.length)]!,chance=(p:number)=>random()<p;
+  const text=()=>{let value="";const n=1+Math.floor(random()*4);for(let i=0;i<n;i++)value+=pick(pieces);return value;};
+  const formatSets:(()=>Literal[])[]=[()=>[],()=>[],()=>[strong],()=>[em],()=>[s],()=>[strong,em],()=>[code],()=>[strong,s],()=>[em,s],()=>[link(pick(hrefs))],()=>[link(pick(hrefs)),strong],()=>[link(pick(hrefs),true)],()=>[u],()=>[sub],()=>[color(0x123456)]];
+  const inline=(breaks:boolean):Text[]=>{
+    const out:Text[]=[],n=1+Math.floor(random()*4);
+    for(let i=0;i<n;i++){
+      const formats=pick(formatSets)();
+      const linkFormat=formats.find(format=>format.type==="breditor-inline/link");
+      let value=linkFormat&&chance(0.3)?String(linkFormat.properties["breditor-inline/href"]):text();
+      if(!breaks)value=value.replace(/\n/g," ");
+      out.push(t(value,...formats));
+    }
+    return runs(out);
+  };
+  const block=(depth:number):Element=>{
+    const roll=random();
+    if(roll<0.45||depth>2)return p(inline(true));
+    if(roll<0.6)return h(1+Math.floor(random()*6),inline(false));
+    const item=()=>li(chance(0.2)?h(1+Math.floor(random()*6),inline(false)):p(inline(true)),...(chance(0.3)?[block(depth+1)]:[]));
+    if(roll<0.7)return ul(...Array.from({length:1+Math.floor(random()*2)},item));
+    if(roll<0.78)return ol(Array.from({length:1+Math.floor(random()*2)},item),{start:1+Math.floor(random()*3)});
+    if(roll<0.84)return tasks(...Array.from({length:1+Math.floor(random()*2)},()=>task(chance(0.5),p(inline(true)))));
+    if(roll<0.9)return quote(block(depth+1));
+    if(roll<0.95)return pre(text()+(chance(0.7)?"\n":""));
+    const columns=1+Math.floor(random()*2);
+    return table(Array.from({length:2+Math.floor(random()*2)},()=>Array.from({length:columns},()=>({blocks:[p(inline(false))]}))),{headerRow:true});
+  };
+  return Array.from({length:count},(_,i)=>({name:`random:${i}`,profile:"v4" as const,root:doc(...Array.from({length:1+Math.floor(random()*3)},()=>block(0)))}));
+}
+
+// ---- export and compare -------------------------------------------------------------------------
+type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
+const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
+function goldens():string {
+  ids=0;
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250)];
+  const lines=cases.map(c=>{
+    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3")),source=JSON.stringify({document:{root:c.root}});
+    return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source))});
+  });
+  const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});
+  return `{"header":${header},\n"cases":[\n${lines.join(",\n")}\n]}\n`;
+}
+
+/** markdown-it's emphasis punctuation class (`isPunctCharCode`) as inclusive code point ranges. */
+function punctuationRanges():[number,number][] {
+  const utils=new MarkdownIt().utils,ranges:[number,number][]=[];let start=-1;
+  for(let code=0;code<=0x110000;code++){
+    const punct=code<=0x10ffff&&!(code>=0xd800&&code<=0xdfff)&&utils.isPunctCharCode(code);
+    if(punct&&start<0)start=code;
+    if(!punct&&start>=0){ranges.push([start,code-1]);start=-1;}
+  }
+  return ranges;
+}
+
+describe("native Rust exporter goldens",()=>{
+  it("ports markdown-it's Unicode punctuation table exactly",()=>{
+    const source=readFileSync(new URL("../../../crates/breditor-core/src/rich_content/export/punctuation.rs",import.meta.url),"utf8");
+    const ported=[...source.matchAll(/\((0x[0-9A-F]+), (0x[0-9A-F]+)\)/g)].map(m=>[Number(m[1]),Number(m[2])]);
+    expect(ported).toEqual(punctuationRanges());
+  });
+  it(update?"regenerates the goldens":"match the committed goldens (run scripts/update-rust-export-goldens.mjs when this fails)",()=>{
+    const current=goldens();
+    if(update){writeFileSync(goldenUrl,current);return;}
+    expect(existsSync(goldenUrl),"goldens are missing").toBe(true);
+    const committed=readFileSync(goldenUrl,"utf8");
+    if(committed!==current){
+      const a=committed.split("\n"),b=current.split("\n"),line=a.findIndex((value,i)=>value!==b[i]);
+      expect.fail(`stale Rust export goldens (first difference on line ${line+1}); run node scripts/update-rust-export-goldens.mjs and the Rust test rich_export_goldens`);
+    }
+  });
+});

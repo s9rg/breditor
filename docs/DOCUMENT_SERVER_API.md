@@ -156,7 +156,7 @@ is off by default; see [Isolated decode](#isolated-decode).
 |---|---|---|---|
 | GET | `/documents/v1/rooms` | any account | rooms the caller can read, with `role` (`owner`/`editor`/`reader`) |
 | POST | `/documents/v1/rooms` | `creators` | create a room from a document; `201` |
-| GET | `/documents/v1/rooms/{room}` | Reader | canonical snapshot and `revision` |
+| GET | `/documents/v1/rooms/{room}` | Reader | canonical snapshot and `revision`; `?format=html` or `?format=markdown` exports it ([Export](#export)) |
 | DELETE | `/documents/v1/rooms/{room}` | owner | archive (retained, never deleted) |
 | GET | `/documents/v1/rooms/{room}/threads` | Reader | materialized comment threads |
 | PUT | `/documents/v1/rooms/{room}/service-access` | owner | `{ "editor": bool }` grants/revokes the service principal |
@@ -189,10 +189,34 @@ grant of Editor to the service principal; nothing is granted implicitly.
 **Snapshot**: `{ "format": "breditor/relay-document-snapshot", "formatVersion": 1,
 "room", "documentId", "revision", "writerTransportVersion", "document" }`.
 `document` is the room's canonical admitted Document V2 JSON; `revision` is the
-exact canonical causal version. Only `?format=json` (the default) exists:
-HTML/Markdown/DOCX export lives in the TypeScript `@breditor/interchange`
-package and is run by the caller over this JSON, so there is no second Rust
-exporter that could drift from it (`406 unsupported_format` otherwise).
+exact canonical causal version. `?format=json` is the default; `html` and
+`markdown` export the same state ([Export](#export)); any other format is
+`406 unsupported_format`.
+
+### Export
+
+`GET /documents/v1/rooms/{room}?format=html` (or `markdown`) needs the same
+current Reader access as the snapshot and goes through the same
+authentication, rate quota, operation slot and room transaction deadline. It
+appends nothing. The answer is `{ "format": "breditor/relay-document-export",
+"formatVersion": 1, "room", "documentId", "revision", "exportFormat":
+"html"|"markdown", "contract", "content", "losses" }`. `content` is the exported
+text of the accepted state at `revision`. `contract` is
+`bounded-semantic-html-v1` or
+`commonmark-tables-strike-tasks-and-sanitized-html-v1`. `losses` lists
+`{ "code", "count", "effect" }` in code order.
+
+The native Rust exporters (`breditor_core::rich_content::export_rich_html` and
+`export_rich_markdown`) produce it with the room language's bookmark capability
+(V4 rooms write bookmarks and internal links). The output is byte-identical to
+running the TypeScript `@breditor/interchange` `exportHtml`/`exportMarkdown`
+with default options over the snapshot's `document`
+([Native Rust export](RICH_INTERCHANGE.md#native-rust-export)). There is no
+`exportImage` URL policy on the server, so images are written as their
+alternative text and reported as `image-reference`. The exporter's fixed
+bounds (1 MiB source and output, 48 levels of nesting, 16,384 written nodes)
+refuse with `422 { "kind": "error", "code": "export_refused", "reason":
+"resource-limit", "losses": [...] }` rather than truncating.
 
 **Archive**: refused with `409 room_in_use` while any WebSocket is connected
 (owners disconnect editors first rather than having them severed silently).
@@ -941,7 +965,10 @@ delivery. The parent's envelope parse is plain serde over a bounded body.
 ## Tests
 
 `experiments/relay/tests/document_server_api.rs` (feature `server`):
-authentication/authorization/limit refusals; canonical snapshots; injection
+authentication/authorization/limit refusals; canonical snapshots; HTML and
+Markdown export of a standard V4 room (exact content, contract, losses and
+revision, equal to the library result; stranger, missing room, unknown format,
+unauthenticated and revoked-reader refusals); injection
 converging with a real WebSocket client replica (which also submits its own
 concurrent edit), stale refusal and no double-apply on retry, Undo isolation;
 service-writer resume across restart, revocation, invalid native intent;
@@ -1046,8 +1073,6 @@ lists its gaps). No public SDK route or browser run for the internal versions
 panel, no
 persisted automatic-snapshot trigger window across restart, no automatic
 catalog pruning, an audit-log read or rotation
-endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export over this API (the only HTML and
-Markdown exporters are the TypeScript `@breditor/interchange` adapters; the
-server needs a Rust exporter of the same bounded semantic HTML/Markdown first), injection of suggestions (routing
+endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, DOCX/EPUB/email export, HTML/Markdown import over this API, image URLs in exports, injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.

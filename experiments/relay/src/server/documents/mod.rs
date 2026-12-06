@@ -10,6 +10,7 @@
 mod audit;
 mod config;
 mod envelope;
+mod export;
 mod injection;
 mod isolation;
 mod outbox;
@@ -795,16 +796,27 @@ async fn snapshot(
     headers: HeaderMap,
 ) -> Response {
     let (principal, permit) = admitted!(server, headers);
-    match query(&uri, "format").as_deref() {
-        None | Some("json") => {}
-        // HTML/Markdown export is the TypeScript interchange package's job, run by the caller
-        // over this canonical JSON; the Rust relay has no second exporter to drift from it.
-        Some(_) => return code(StatusCode::NOT_ACCEPTABLE, "unsupported_format"),
-    }
+    // HTML and Markdown are the native interchange exporters, byte-identical to the TypeScript
+    // `@breditor/interchange` ones (see `export.rs`); every other format is refused.
+    let export = match query(&uri, "format").as_deref() {
+        None | Some("json") => None,
+        Some(format) => match export::ExportFormat::parse(format) {
+            Some(format) => Some(format),
+            None => return code(StatusCode::NOT_ACCEPTABLE, "unsupported_format"),
+        },
+    };
     let entry = room!(server, name);
-    let snapshot = ran!(
-        server.run(&entry.host, &permit, move |room| room.document_snapshot(&principal)).await
+    let (snapshot, bookmarks) = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                let snapshot = room.document_snapshot(&principal)?;
+                Ok((snapshot, room.shared_profile().schema().supports_rich_bookmarks()))
+            })
+            .await
     );
+    if let Some(format) = export {
+        return export::respond(&name, &snapshot, bookmarks, format);
+    }
     let document: Value = match serde_json::from_str(&snapshot.document) {
         Ok(document) => document,
         Err(error) => return failure(&error.into()),
