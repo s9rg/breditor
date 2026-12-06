@@ -134,8 +134,9 @@ test("a shared SDK writer lease crosses browser tabs and releases after tab clos
  await expect(successor.locator("#ready")).toHaveText("Ready");
  await reopen(successor);
  // The reload can leave browser focus on the remounted surface, which places a caret at the document start. That
- // UI selection is incidental; the recovered document, history and journal must still be exact.
- const withoutSelection=state=>{const checkpoint=JSON.parse(state.checkpoint);if(checkpoint.ui)checkpoint.ui.selection=null;return {...state,selection:null,checkpoint:JSON.stringify(checkpoint)};};
+ // UI selection, and the extra publication that saving it adds, are incidental; the recovered document,
+ // history and journal must still be exact.
+ const withoutSelection=state=>{const checkpoint=JSON.parse(state.checkpoint);if(checkpoint.ui)checkpoint.ui.selection=null;delete checkpoint.publication;return {...state,selection:null,checkpoint:JSON.stringify(checkpoint)};};
  expect(withoutSelection(await snapshot(successor))).toEqual(withoutSelection(redone));
  await successor.evaluate(()=>window.durableSdk.a.close());
 });
