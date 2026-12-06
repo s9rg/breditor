@@ -1990,6 +1990,21 @@ async fn durable_webhooks_resume_after_restart_and_dead_letters_are_administered
         client.call("POST", path, "admin", &json!({"action":"retry","deliveries":many})).await?.1["code"],
         "dead_letter_budget"
     );
+    // The paged listing: administrator-only, bounded, oldest first, with an opaque cursor.
+    assert_eq!(client.call("GET", path, "alice", &Value::Null).await?.0, 403);
+    for bad in ["?limit=0", "?limit=257", "?limit=x", "?cursor=nope", "?cursor=1.bad%20id"] {
+        let (status, reply) =
+            client.call("GET", &format!("{path}{bad}"), "admin", &Value::Null).await?;
+        assert_eq!((status, &reply["code"]), (400, &json!("invalid_request")), "{bad}");
+    }
+    let (status, page) =
+        client.call("GET", &format!("{path}?limit=1"), "admin", &Value::Null).await?;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(
+        (&page["kind"], &page["total"], &page["nextCursor"]),
+        (&json!("deadLetters"), &json!(1), &Value::Null)
+    );
+    assert_eq!(page["deadLetters"][0]["delivery"], delivery);
     // Retry: a new round runs at once, fails again and dead-letters with two attempts in total.
     let (status, retried) =
         client.call("POST", path, "admin", &json!({"action":"retry","deliveries":item})).await?;

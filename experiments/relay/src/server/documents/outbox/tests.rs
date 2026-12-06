@@ -254,6 +254,59 @@ fn dead_letters_are_retried_or_discarded_durably_by_an_administrator() -> TestRe
 }
 
 #[test]
+fn dead_letters_page_in_sequence_order_without_repeats_or_skips() -> TestResult {
+    let directory = Directory::new()?;
+    let mut outbox = Outbox::open(
+        Some(&directory.0),
+        endpoints(&["a", "b"]),
+        Limits { max_attempts: 1, ..limits() },
+        0,
+    )?;
+    for id in ["one", "two", "three"] {
+        enqueue(&mut outbox, id, &["a", "b"], 0)?;
+        for endpoint in ["a", "b"] {
+            let attempt = ready(outbox.next(endpoint, 0))?;
+            assert_eq!(
+                outbox.complete(attempt.sequence, endpoint, Some(500), 0, 0)?,
+                Outcome::DeadLettered
+            );
+        }
+    }
+    let key = |page: &[Value]| -> Vec<(String, String)> {
+        page.iter()
+            .map(|v| {
+                (
+                    v["delivery"].as_str().unwrap_or("").into(),
+                    v["endpoint"].as_str().unwrap_or("").into(),
+                )
+            })
+            .collect()
+    };
+    let (first, next, total) = outbox.dead_letter_page(None, 4);
+    assert_eq!(total, 6);
+    let first = key(&first);
+    assert_eq!(first.len(), 4);
+    assert_eq!(first[0].1, "a");
+    assert_eq!(first[1].1, "b");
+    assert_eq!(first[0].0, first[1].0, "both endpoints of one event before the next event");
+    let cursor = next.ok_or("a second page")?;
+    // Taking an entry before the cursor out of the dead letters does not shift the next page.
+    let results = outbox.administer(Action::Discard, &[first[0].clone()], 0)?;
+    assert_eq!(results[0]["result"], "discarded");
+    let (second, next, total) = outbox.dead_letter_page(Some(&cursor), 4);
+    assert_eq!((total, next), (5, None));
+    let second = key(&second);
+    assert_eq!(second.len(), 2);
+    assert!(second.iter().all(|item| !first.contains(item)), "no repeats");
+    let mut all = first[1..].to_vec();
+    all.extend(second);
+    assert_eq!(all, key(&outbox.dead_letters()), "pages cover the listing exactly");
+    let (empty, next, _) = outbox.dead_letter_page(Some(&(u64::MAX, "z".into())), 4);
+    assert!(empty.is_empty() && next.is_none());
+    Ok(())
+}
+
+#[test]
 fn removed_endpoints_keep_their_deliveries_as_dead_letters() -> TestResult {
     let directory = Directory::new()?;
     let mut outbox = open(&directory, &["old", "kept"], 0)?;
