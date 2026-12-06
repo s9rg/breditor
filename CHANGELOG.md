@@ -10,6 +10,8 @@ its durable formats and Wasm transport.
   `GET /documents/v1/webhooks/dead-letters?limit&cursor` (administrators)
   lists them oldest first with an opaque durable cursor; a page can be retried
   or discarded with one `POST`. [Document server API](docs/DOCUMENT_SERVER_API.md#webhooks)
+- Check the frozen public API snapshot (`npm run check:api`) in PR CI, so an
+  API change without a regenerated `docs/api` snapshot fails the PR.
 
 - Extend the opt-in HTML source view to shared document editors
   (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one
