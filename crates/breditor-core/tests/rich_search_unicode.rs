@@ -304,6 +304,8 @@ fn replacement_never_changes_a_footnote_anchor_or_mention() -> Result {
     );
     let plan = plan_rich_search_replace_all(&found, &literal("memo")?)?;
     assert_eq!((plan.selected_matches(), plan.protected_matches(), plan.edits().len()), (1, 1, 1));
+    // The results report the same protected count before any replacement is chosen.
+    assert_eq!(found.protected_matches()?, 1);
     assert!(matches!(
         a.replace_search_one(&a.snapshot(), &found, 0, &literal("memo")?),
         Err(RichLocalSessionError::Search(RichSearchError::Protected))
@@ -339,6 +341,12 @@ fn replacement_never_changes_a_footnote_anchor_or_mention() -> Result {
     assert!(plan_rich_search_replace_one(&found, at(4)?, &literal("+")?).is_ok());
     let plan = plan_rich_search_replace_all(&found, &literal("+")?)?;
     assert!(plan.protected_matches() >= 2);
+    assert_eq!(found.protected_matches()?, plan.protected_matches());
+    assert_eq!(
+        plan_rich_search_replace_all(&found, &literal("")?)?.protected_matches(),
+        found.protected_matches()?,
+        "independent of the replacement"
+    );
     assert!(
         plan.edits()
             .iter()

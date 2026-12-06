@@ -5298,6 +5298,7 @@ type RichCommand = {
     kind: "exitCodeBlock";
     data: {
         paragraph: string;
+        fromBlankLine?: boolean;
     };
 } | {
     kind: "navigateFlow";
@@ -5947,6 +5948,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsReadOnly?(): boolean;
     supportsTypingHistory?(): boolean;
     supportsCodeExit?(): boolean;
+    supportsCodeExitFromBlankLine?(): boolean;
     supportsFlowNavigation?(): boolean;
     supportsAtomEditing?(): boolean;
     supportsGeneralRanges?(): boolean;
@@ -7310,6 +7312,7 @@ interface RichSearchReplacement {
 interface RichSearchResults {
     metadata(): RichSearchMetadata;
     navigate(active: string | null, direction: "next" | "previous", wrap: boolean): string | null;
+    protectedCount?(): string;
     dispose(): void;
 }
 ```
@@ -9569,6 +9572,7 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"split_list_item_block", {
     block: string;
     new_item: string;
+    task?: boolean;
 }> | Op<"replace_image", {
     block: string;
     asset: string;
@@ -14910,6 +14914,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     setImageLink(intent: SharedImageLinkIntent, revision?: string): boolean;
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
     insertParagraphAdjacent(paragraph: string, side: "before" | "after", revision?: string): boolean;
+    supportsCodeExitFromBlankLine(): boolean;
+    exitCodeBlockFromBlankLine(paragraph: string, revision?: string): boolean;
     exitCodeBlock(paragraph: string, revision?: string): boolean;
     restrictedEditingPolicy(): RichRestrictedPolicy | null;
     setRestrictedEditing(policy: RichRestrictedPolicy | null, revision?: string): boolean;
@@ -15844,6 +15850,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     reconcile_native_branch_union?(observation: unknown, source: SharedRustOwner, sourceObservation: unknown, authorizations: string, maximumIncomingBytes: number): number;
     code_exit_version?(): string;
     exit_code_block?(observation: unknown, paragraph: string): boolean;
+    exit_code_block_from_blank_line?(observation: unknown, paragraph: string): boolean;
     flow_navigation_version?(): string;
     navigate_flow?(observation: unknown, movement: string): boolean;
     insert_paragraph_adjacent?(observation: unknown, paragraph: string, side: string): boolean;
@@ -15994,6 +16001,7 @@ class SharedSearchResults implements RichSearchResults {
     constructor(owner: object, raw: SharedNativeSearchResults, closed: () => void);
     metadata(): RichSearchMetadata;
     navigate(active: string | null, direction: "next" | "previous", wrap: boolean): string | null;
+    protectedCount(): string;
     dispose(): void;
 }
 ```
@@ -25294,6 +25302,7 @@ interface SharedNativeRoomPublicationBinding {
 interface SharedNativeSearchResults {
     metadata_json(): string;
     navigate(input: string): string | undefined;
+    protected_count(): string;
     free(): void;
 }
 ```

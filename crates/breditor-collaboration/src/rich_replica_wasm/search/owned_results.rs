@@ -16,6 +16,12 @@ impl RichSharedSearchResults {
     pub fn metadata_json(&self) -> String {
         self.metadata.clone()
     }
+    /// Decimal count of matches that replacement must leave unchanged (footnote anchors, or
+    /// hits whose replacement would inherit an entity format): Replace One refuses them and
+    /// Replace All skips them. It does not depend on the replacement.
+    pub fn protected_count(&self) -> Result<String, JsValue> {
+        self.inner.results().protected_matches().map(|count| count.to_string()).map_err(error)
+    }
     /// Pure native semantic navigation, without selecting or creating history.
     pub fn navigate(&self, input: &str) -> Result<Option<String>, JsValue> {
         decode_rich_search_navigation(self.inner.results(), input).map_err(error)

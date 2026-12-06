@@ -37,6 +37,13 @@ export interface RichSearchMetadata {
 export interface RichSearchResults {
  metadata():RichSearchMetadata;
  navigate(active:string|null,direction:"next"|"previous",wrap:boolean):string|null;
+ /**
+  * Decimal count of matches that replacement must leave unchanged (footnote anchors, or hits whose
+  * replacement would inherit a mention or footnote format): Replace One refuses each of them and
+  * Replace All skips them. Independent of the replacement. Implemented by the native local and shared
+  * results; optional so host-implemented results stay valid. Throws once the result is disposed.
+  */
+ protectedCount?():string;
  dispose():void;
 }
 /** Pure schema-admitted source content. This carries no destination allocation or edit authority. */

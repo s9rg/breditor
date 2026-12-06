@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Report protected search matches before replacing: `protectedCount()` on
+  local and shared search results (optional on `RichSearchResults`) counts the
+  footnote-anchor and entity-inheriting hits that Replace One refuses and
+  Replace All skips. [Rich search](docs/RICH_SEARCH.md)
+
 - Admit inline link targets natively under the `safeLinkV1` policy. Rust
   schema admission now requires each standard inline link `href` to be a
   canonical safe `http(s)` URL, or a `#` bookmark target in V4. This covers

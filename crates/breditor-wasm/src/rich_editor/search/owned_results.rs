@@ -19,6 +19,19 @@ impl BreditorRichSearchResults {
     pub fn metadata_json(&self) -> String {
         self.metadata.clone()
     }
+    /// Decimal count of matches that replacement must leave unchanged (footnote anchors, or
+    /// hits whose replacement would inherit an entity format): Replace One refuses them and
+    /// Replace All skips them. It does not depend on the replacement.
+    #[must_use]
+    #[wasm_bindgen(js_name=protectedCount)]
+    pub fn protected_count(&self) -> BreditorStringResult {
+        match self.inner.protected_matches() {
+            Ok(count) => BreditorStringResult::from_value(count.to_string()),
+            Err(_) => {
+                BreditorStringResult::from_error(error::rejected("breditor_rich.search_source"))
+            }
+        }
+    }
     /// Pure logical navigation over retained native matches. Absence means no match in that direction.
     #[must_use]
     pub fn navigate(&self, input: &str) -> BreditorStringResult {
