@@ -498,6 +498,24 @@ editing yields at most one snapshot per T seconds and an idle room none).
   `identical` (skipped) and `refused` across rooms. Trigger state is in memory:
   after a restart the window starts again from the room's current groups.
 
+**Versions panel.** `createDocumentVersionsClient`
+(`packages/breditor-editor/src/document_versions_client.ts`) is a typed client
+for these endpoints: the host passes the base URL, the room, a `headers()` hook
+for authentication and optionally its own `fetch`; every refusal becomes a
+`DocumentServerError` with the HTTP `status`, the stable `code` and, for
+`409 stale_revision`, the current `revision`. `mountDocumentVersionsPanel`
+(`document_versions_panel.ts`) renders it, like the members panel: a versions
+table (name, author, time) with paging, a Preview per version that summarizes
+the restore preview (changed items added/removed/changed, or identical/unchanged),
+Restore at exactly the previewed `revision` (a stale preview is explained and
+dropped so the next attempt previews again), a "Save version" form, and
+"Enable versions" for an owner on a room without a catalog. `canPublish`,
+`canRestore` and `canEnable` only choose which controls to show; the server
+checks every request. Requests run one at a time with `aria-busy`, results and
+refusals go to a polite status region, focus returns to the acting control, and
+`ui` overrides every string (English defaults). Both modules are internal and
+not yet on a public route, like `mountRoomMembersPanel`.
+
 **Restore** `POST …/versions/{id}/restore` with `{ "baseRevision" }` →
 `{ "kind": "restored", "room", "version", "author", "fromRevision",
 "revision", "receipt" }`, or `{ "kind": "unchanged", "revision" }` when the
@@ -1011,7 +1029,8 @@ denial on every endpoint above, mid-session revocation and key rotation; see
 
 Identity-provider integration is limited to the reference OIDC/JWT adapter
 with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
-lists its gaps). No SDK or browser client for the version endpoints, no
+lists its gaps). No public SDK route or browser run for the internal versions
+panel, no
 persisted automatic-snapshot trigger window across restart, no automatic
 catalog pruning, an audit-log read or rotation
 endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
