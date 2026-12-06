@@ -596,6 +596,7 @@ fn multi_block_join_and_block_split_keep_identities_remote_text_and_exact_histor
         a.apply(vec![Command::SplitListItemBlock(SplitListItemBlock {
             block: "end".into(),
             new_item: "fresh".into(),
+            task: false,
         })])
         .is_err()
     );
@@ -616,6 +617,7 @@ fn multi_block_join_and_block_split_keep_identities_remote_text_and_exact_histor
     a.apply(vec![Command::SplitListItemBlock(SplitListItemBlock {
         block: "third".into(),
         new_item: "item-4".into(),
+        task: false,
     })])?;
     assert_eq!(children(&a, "list"), ["item-1", "item-2", "item-4"]);
     assert_eq!(children(&a, "item-2"), ["end"]);
@@ -657,7 +659,21 @@ fn block_join_and_split_commands_keep_existing_join_json_exact() -> TestResult {
     let split: Command = serde_json::from_value(
         json!({"kind":"split_list_item_block","data":{"block":"p","new_item":"i"}}),
     )?;
-    assert!(matches!(split, Command::SplitListItemBlock(_)));
+    assert!(matches!(split, Command::SplitListItemBlock(SplitListItemBlock { task: false, .. })));
+    // A task split carries `task`; an ordinary one keeps its original JSON exactly.
+    let plain = Command::SplitListItemBlock(SplitListItemBlock {
+        block: "p".into(),
+        new_item: "i".into(),
+        task: false,
+    });
+    assert_eq!(
+        serde_json::to_value(&plain)?,
+        json!({"kind":"split_list_item_block","data":{"block":"p","new_item":"i"}})
+    );
+    let task: Command = serde_json::from_value(
+        json!({"kind":"split_list_item_block","data":{"block":"p","new_item":"i","task":true}}),
+    )?;
+    assert!(matches!(task, Command::SplitListItemBlock(SplitListItemBlock { task: true, .. })));
     assert!(
         serde_json::from_value::<Command>(
             json!({"kind":"split_list_item_block","data":{"block":"p","new_item":"i","x":1}})

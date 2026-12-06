@@ -14,10 +14,18 @@ pub struct SplitListItemBlock {
     pub block: String,
     /// Fresh sibling item identity.
     pub new_item: String,
+    /// The item is a task item: the fresh sibling is an unchecked task. Omitted when false,
+    /// so existing command JSON and journal entries are byte-identical.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub task: bool,
 }
 impl SplitListItemBlock {
     pub(super) fn prepare(&self, doc: &LoroDoc) -> Result<(), Error> {
-        super::super::list_structure::reserve(doc, &self.new_item, "breditor/list-item", None)?;
+        if self.task {
+            super::super::list_structure::reserve_task(doc, &self.new_item, false)?;
+        } else {
+            super::super::list_structure::reserve(doc, &self.new_item, "breditor/list-item", None)?;
+        }
         super::super::list_structure::retain_text(doc, &self.block)?;
         super::super::list_structure::prepare(doc)
     }
@@ -29,7 +37,18 @@ impl SplitListItemBlock {
         stamp: Stamp,
     ) -> Result<(), Error> {
         let id = super::super::paragraphs::id;
-        let action = CoreSplit::capture_block(document, &id(&self.block)?, &id(&self.new_item)?)
+        let block = id(&self.block)?;
+        // The reserved birth kind must match the item actually split.
+        let task = document
+            .block_path(&block)
+            .and_then(breditor_core::position::NodePath::parent)
+            .and_then(|path| document.document().node_at(&path).ok())
+            .and_then(breditor_core::document::NodeRef::as_element)
+            .is_some_and(|item| item.kind().as_str() == "breditor/task-item");
+        if task != self.task {
+            return Err(Error::Contract("shared list block split item kind"));
+        }
+        let action = CoreSplit::capture_block(document, &block, &id(&self.new_item)?)
             .map_err(|_| Error::Contract("shared list block split capture"))?;
         let Some(edit) = action
             .apply(&super::super::paragraphs::context(codec), document)

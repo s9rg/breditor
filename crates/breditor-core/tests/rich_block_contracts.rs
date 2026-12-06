@@ -17,8 +17,9 @@ use breditor_core::{
         RichFlowPosition, RichLocalOutcome, RichLocalSession, RichSelection, RichSelectionKind,
         RichSelectionUpdate, RichTextPoint,
         actions::{
-            CodeFormatPolicy, InsertBlocks, JoinTextBlocks, RichAction, SetCodeBlock,
-            SetCodeLanguage, SetHeading, SplitTextBlock, UnwrapBlockquote, WrapBlockquote,
+            CodeFormatPolicy, InsertBlocks, JoinListItems, JoinTextBlocks, RichAction,
+            SetCodeBlock, SetCodeLanguage, SetHeading, SplitListItem, SplitTextBlock,
+            UnwrapBlockquote, WrapBlockquote,
         },
     },
     schema::{CompiledSchema, DocumentLimits, SchemaId, SchemaVersion},
@@ -684,4 +685,61 @@ fn rule_deletion_failures_and_stale_selections_publish_nothing() -> Result {
     assert!(sole.delete_atom(&sole.snapshot(), &id("rule")?, FlowMove::After).is_err());
     assert_eq!(codec.encode(&sole)?, before);
     Ok(())
+}
+
+fn task(block: &str, checked: bool, body: Vec<Value>) -> Value {
+    let mut value = node("task-item", block, body);
+    value["properties"]["breditor/checked"] = json!(checked);
+    value
+}
+
+#[test]
+fn multi_block_task_items_join_as_blocks_and_split_into_an_unchecked_task() -> Result {
+    let c = context()?;
+    let mut session = owner(
+        &c,
+        vec![node(
+            "task-list",
+            "tasks",
+            vec![
+                task("a", true, vec![prose("a-head", "A"), prose("a-more", "More")]),
+                task("b", false, vec![prose("b-head", "")]),
+            ],
+        )],
+    )?;
+    let original = json_of(&c, &session)?;
+    // Backspace in the empty head of `b`: its blocks join `a`, the left completion wins.
+    let join = JoinListItems::capture_blocks(
+        session.state().document(),
+        &id("tasks")?,
+        &id("a")?,
+        &id("b")?,
+    )?;
+    dispatch(&mut session, RichAction::JoinListItems(join))?;
+    let joined = json_of(&c, &session)?;
+    assert_eq!(ids(find(&joined["root"], "tasks").ok_or("tasks")?), ["a"]);
+    assert_eq!(ids(find(&joined["root"], "a").ok_or("a")?), ["a-head", "a-more", "b-head"]);
+    assert_eq!(find(&joined["root"], "a").ok_or("a")?["properties"]["breditor/checked"], true);
+    // Text joins still refuse task lists: they have their own join command.
+    assert!(
+        JoinListItems::capture(session.state().document(), &id("tasks")?, &id("a")?, &id("b")?)
+            .is_err()
+    );
+    // Enter in the empty later paragraph: a fresh unchecked task.
+    let split =
+        SplitListItem::capture_block(session.state().document(), &id("b-head")?, &id("c")?)?;
+    dispatch(&mut session, RichAction::SplitListItem(split))?;
+    let after = json_of(&c, &session)?;
+    assert_eq!(ids(find(&after["root"], "tasks").ok_or("tasks")?), ["a", "c"]);
+    assert_eq!(ids(find(&after["root"], "c").ok_or("c")?), ["b-head"]);
+    assert_eq!(find(&after["root"], "c").ok_or("c")?["properties"]["breditor/checked"], false);
+    assert_eq!(find(&after["root"], "c").ok_or("c")?["type"], "breditor/task-item");
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, joined);
+    session.undo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, original);
+    session.redo(&session.snapshot())?;
+    session.redo(&session.snapshot())?;
+    assert_eq!(json_of(&c, &session)?, after);
+    future(&mut session)
 }

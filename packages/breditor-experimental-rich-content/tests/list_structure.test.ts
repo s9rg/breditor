@@ -134,3 +134,23 @@ describe("default bullet marker cycle",()=>{
   expect(read(host).filter(([,type])=>type!==null).map(([,type])=>type)).toEqual(["disc","circle","square","disc"]);
  });
 });
+
+describe("multi-block task item keyboard intents",()=>{
+ const ti=(id:string,checked:boolean,...children:unknown[])=>el("task-item",{"block-id":id,checked},children);
+ const tl=(id:string,items:unknown[])=>el("task-list",{"block-id":id},items);
+ // a: [ta, ta2(empty), ta3], b: [tb(empty)]
+ const tasks=json(tl("tasks",[ti("a",true,p("ta","one"),p("ta2"),p("ta3","three")),ti("b",false,p("tb"))]));
+ it("Enter in an empty later paragraph splits off an unchecked task with that block and what follows",()=>{
+  expect(multiBlockListEnter(model(tasks,caret("ta2")))).toEqual({block:"ta2",item:"a",task:true});
+  expect(enter(context(tasks,caret("ta2")))).toEqual({kind:"splitListItemBlock",data:{block:"ta2",newItem:"item-1"}});
+  expect(multiBlockListEnter(model(tasks,caret("ta3",2)))).toBeUndefined();
+ });
+ it("Backspace in an empty leading block joins the task's blocks to the previous task",()=>{
+  expect(multiBlockListBackspace(model(tasks,caret("tb")))).toEqual({container:"tasks",left:"a",right:"b"});
+  expect(boundaryDelete(context(tasks,caret("tb")),true)).toEqual({kind:"joinListItems",data:{container:"tasks",left:"a",right:"b",blocks:true}});
+  // A nonempty head keeps the task text join.
+  const filled=json(tl("tasks",[ti("a",true,p("ta","one")),ti("b",false,p("tb","two"))]));
+  expect(multiBlockListBackspace(model(filled,caret("tb")))).toBeUndefined();
+  expect(boundaryDelete(context(filled,caret("tb")),true)).toEqual({kind:"joinTaskItems",data:{container:"tasks",left:"a",right:"b"}});
+ });
+});
