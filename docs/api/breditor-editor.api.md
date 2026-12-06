@@ -18812,7 +18812,7 @@ function discoverSharedSuggestionRevisions(options: SharedSuggestionRevisionsDis
 ### emojiDataVersion
 
 ```ts
-const emojiDataVersion = "1";
+const emojiDataVersion = "2";
 ```
 
 ### emojiDatasetEn

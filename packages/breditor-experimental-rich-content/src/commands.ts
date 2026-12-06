@@ -51,7 +51,7 @@ export type RichCommand =
  |{kind:"setCodeBlock";data:{block:string;language:string|null;formatPolicy:"rejectFormatted"|"removeFormats"}}
  |{kind:"setCodeLanguage";data:{block:string;language:string|null}}
  /** One existing insertion recipe; native Rust derives the same-flow position from the caret. */
- |{kind:"exitCodeBlock";data:{paragraph:string}}
+ |{kind:"exitCodeBlock";data:{paragraph:string;fromBlankLine?:boolean}}
  |{kind:"navigateFlow";data:{movement:"before"|"after"}}
  |{kind:"insertParagraphAdjacent";data:{paragraph:string;side:"before"|"after"}}
  |{kind:"setTaskChecked";data:{item:string;checked:boolean}}

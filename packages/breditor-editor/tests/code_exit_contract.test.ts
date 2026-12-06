@@ -21,3 +21,13 @@ describe("native shared code exit facade",()=>{
   const b=owner(true),locked=b.core();expect(()=>locked.exitCodeBlock("fresh")).toThrow("read-only");expect(b.raw.exit_code_block).not.toHaveBeenCalled();locked.dispose();
  });
 });
+describe("native shared double-Enter code exit facade",()=>{
+ it("needs both code-exit capabilities and publishes once through the blank-line native call",()=>{
+  const a=owner(),core=a.core();expect(core.supportsCodeExitFromBlankLine()).toBe(false);expect(()=>core.exitCodeBlockFromBlankLine("fresh")).toThrow("matching native code-exit");core.dispose();
+  const b=owner(),blank=vi.fn((_o:unknown,_id:string)=>true);Object.assign(b.raw,{exit_code_block_from_blank_line:blank});const shared=b.core();
+  expect(shared.supportsCodeExitFromBlankLine()).toBe(true);
+  expect(()=>shared.exitCodeBlockFromBlankLine("fresh","0")).toThrow("older shared publication");expect(blank).not.toHaveBeenCalled();
+  expect(shared.exitCodeBlockFromBlankLine("fresh","1")).toBe(true);expect(blank).toHaveBeenCalledOnce();expect(blank.mock.calls[0]?.[1]).toBe("fresh");expect(b.raw.exit_code_block).not.toHaveBeenCalled();shared.dispose();
+  const c=owner();Object.assign(c.raw,{exit_code_block_from_blank_line:blank});delete (c.raw as {code_exit_version?:unknown}).code_exit_version;expect(c.core().supportsCodeExitFromBlankLine()).toBe(false);
+ });
+});

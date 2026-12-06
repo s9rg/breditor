@@ -91,6 +91,15 @@ describe("inline-highlight-mark@1: Highlight",()=>{
   expect(new Set(entries.flatMap(e=>e.keys.map(key=>`${key.primary}${key.shift}${key.alt}${key.key}`))).size).toBe(entries.flatMap(e=>e.keys).length);
   const format=richMenuBarDefaults.find(m=>m.id==="format")!.controls;expect(format.indexOf("highlight")).toBe(format.indexOf("superscript")+1);
  });
+ it("registers Mod+\\ for Clear formatting without colliding with another chord",()=>{
+  expect(richControlShortcutChord("\\")).toEqual({key:"\\",primary:true});
+  expect(richControlShortcutChord("shift+\\")).toEqual({key:"\\",primary:true,shift:true});
+  const controls=standardInlineControls(owner({}),presentation);
+  expect(controls.find(c=>c.id==="clear-inline")?.shortcut).toBe("\\");
+  const entries=richCoordinatorShortcuts({ui:defaultRichUi,controls,structural:false,selectionFormatting:false,flowNavigation:false,blockLayout:false});
+  expect(entries.find(e=>e.id==="control:clear-inline")?.keys).toEqual([{key:"\\",primary:true}]);
+  expect(new Set(entries.flatMap(e=>e.keys.map(key=>`${key.primary}${key.shift}${key.alt}${key.key}`))).size).toBe(entries.flatMap(e=>e.keys).length);
+ });
 });
 
 describe("link editor: the shared link URL policy table (docs/LINK_URL_POLICY.md)",()=>{

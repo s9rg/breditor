@@ -71,11 +71,11 @@ editor. The shared editor's differences are listed after it.
 | --- | --- | --- | --- |
 | Quote paragraph, start, middle or end | Enter | `SplitTextBlock` | New paragraph inside the same quote, right after the original. The original keeps the left text and its identity. Caret at the new block, offset 0. |
 | Code, any offset | Enter / Shift+Enter | `insert_hard_break` | Inserts LF. The caret moves forward by one. The block, identity and language are unchanged. |
-| Code, end, repeated | Enter, Enter, ... | `insert_hard_break` each time | Inserts LF every time. There is no implicit double-Enter exit. |
+| Code, end, after a trailing LF | Enter | `exit_code_block` with `fromBlankLine` | Double-Enter exit: the first Enter inserts LF, the second removes that trailing LF and inserts a new empty paragraph after the code block, in the same parent. One Undo restores the LF and caret. A blank line in the middle of code, or an owner without the capability, still inserts LF. |
 | Code, any offset | Ctrl+Enter / Cmd+Enter | `exit_code_block` | New empty paragraph after the code block, in the same parent. The code text, including trailing LFs, is unchanged. |
 | Selected rule | Enter / Shift+Enter | `insert_paragraph_adjacent` After / Before | New empty paragraph beside the rule, in the rule's own parent (for example a quote). Caret at the new paragraph. |
 | End of paragraph before a rule | Enter | `SplitTextBlock` | Ordinary prose split. A caret can never be placed in a rule. |
-| Start of the first paragraph in a quote | Backspace | none | No-op. A join across the quote edge is rejected. Use the **Remove quote** control (`UnwrapBlockquote`) to lift the content out. |
+| Start of the first block in a quote | Backspace | `moveBlock`, or `UnwrapBlockquote` | Lifts that block out of the quote, directly before it in the quote's parent, keeping the caret and the rest of the quote. A quote holding only that block is unwrapped instead. One Undo step either way. |
 | Start of a later paragraph in a quote | Backspace | `JoinTextBlocks` | Joins with the previous paragraph inside the quote. |
 | Start of a paragraph after a quote | Backspace | `setSelection` node | Selects the quote as a whole. Its text is not merged. A second Backspace deletes the whole quote (`replaceBlocks`). |
 | Start of code, or end of code | Backspace / Delete | `setSelection` node | Selects the previous block (Backspace) or the next block (Delete) as a whole. Joins with code are rejected. A second key press deletes that whole block (`replaceBlocks`; a rule uses `deleteAtom`). |
@@ -89,6 +89,7 @@ Delete at a code edge does nothing: it neither selects the neighboring block
 nor joins, whether the caret is inside the code block or in the prose next to
 it. Its other rows use the same native commands with the same results:
 `SplitTextBlock`, `insert_hard_break_guarded`, `exit_code_block_guarded`,
+`exit_code_block_from_blank_line_guarded`, `move_block`,
 `JoinTextBlocks`, `UnwrapBlockquote`, `delete_atom_guarded` and
 `insert_paragraph_adjacent_guarded`. Rejected joins and code splits leave the
 checkpoint byte for byte unchanged.

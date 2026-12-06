@@ -52,18 +52,24 @@ do not import it ship none of its bytes. It is 32,428 bytes of JavaScript
   `food-drink`, `travel-places`, `activities`, `objects`, `symbols`, `flags`;
   component and most country flags are omitted). A test checks every entry and
   every skin-toned variant against `\p{RGI_Emoji}`.
-- **Names.** Intended to be the English CLDR short names of the Unicode emoji data
-  files for Emoji 15.1 (`emoji-test.txt`), © Unicode, Inc., distributed under the
+- **Names.** The English CLDR short names of the Unicode emoji data files for
+  Emoji 15.1 (`emoji-test.txt`), © Unicode, Inc., distributed under the
   [Unicode License v3](https://www.unicode.org/license.txt). No GPL or
-  proprietary emoji dataset was used. The names were hand-written for this
-  subset and are unverified against `emoji-test.txt` 15.1
-  (the RGI sequence check above is mechanical).
+  proprietary emoji dataset was used. `packages/breditor-editor/tests/emoji_names.test.ts`
+  (PR CI editor units) checks every entry against an unmodified, SHA-256-pinned copy
+  of `emoji-test.txt` 15.1 vendored in `packages/breditor-editor/tests/fixtures/unicode/`
+  (test data only, never downloaded at test time): the exact name, fully-qualified
+  status, Emoji version 12.1 or earlier, the Unicode group as the category, and every
+  skin-toned variant as a fully-qualified sequence named with that tone. Dataset
+  version 2 fixed what the check found: 🤗 is `smiling face with open hands` (the
+  old `:hugging_face:` stays as an extra shortcode), 🅿️ is `P button` (the old
+  `:p_button_blood_type:` stays), and 🧿 moved from `activities` to `objects`.
 - **Shortcodes and keywords.** Every name yields a shortcode (`thumbs up` →
   `:thumbs_up:`; the first entry wins a name collision). A small set of common
   aliases (`+1`, `tada`, `heart`, `fire`, …) and English search keywords are
   original to Breditor (MIT OR Apache-2.0). Shortcodes match
   `[a-z0-9+][a-z0-9_+-]{0,47}` and are unique.
-- **Versioning.** `id` is `breditor-en-<emojiDataVersion>` (currently `breditor-en-1`)
+- **Versioning.** `id` is `breditor-en-<emojiDataVersion>` (currently `breditor-en-2`)
   and `emojiVersion` names the Unicode release the names follow (`15.1`). Any
   change to entries, names, shortcodes or keywords bumps `emojiDataVersion`.
 
@@ -209,7 +215,5 @@ A separate block (`ui_locale_emoji.ts`, translated in all shipped catalogs):
 - Not yet run: an OS input method or dead-key input, screen readers and native
   emoji panels. The OS emoji picker inserts through ordinary input and is
   unaffected.
-- The emoji names are unverified against Unicode's `emoji-test.txt`: they were
-  hand-written for this subset, and only the RGI sequences are checked mechanically.
 - Rendering depends on the platform's emoji font; the subset avoids emoji newer
   than Emoji 12.1 for that reason.

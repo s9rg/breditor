@@ -693,6 +693,9 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Logical before/after is not visual/bidi arrow layout; this publication never authors content. */
  navigateFlow(movement:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsFlowNavigation())throw new SharedEditorError("flow_navigation_unavailable","Use a matching native flow-navigation owner");return raw.navigate_flow!(o,movement);},revision,false);}
  insertParagraphAdjacent(paragraph:string,side:"before"|"after",revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsFlowNavigation())throw new SharedEditorError("flow_navigation_unavailable","Use a matching native flow-navigation owner");return raw.insert_paragraph_adjacent!(o,paragraph,side);},revision);}
+ /** Double-Enter code exit: native removal of the trailing LF plus the code-exit paragraph, one history group. */
+ supportsCodeExitFromBlankLine():boolean{return this.supportsCodeExit()&&typeof this.#live().exit_code_block_from_blank_line==="function";}
+ exitCodeBlockFromBlankLine(paragraph:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsCodeExitFromBlankLine())throw new SharedEditorError("code_exit_unavailable","Use a matching native code-exit owner");return raw.exit_code_block_from_blank_line!(o,paragraph);},revision);}
  /** Named native planning only: no fallback to a JavaScript flow transaction. */
  exitCodeBlock(paragraph:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsCodeExit())throw new SharedEditorError("code_exit_unavailable","Use a matching native code-exit owner");return raw.exit_code_block!(o,paragraph);},revision);}
  /** Read the last accepted host policy without observing the native owner. */

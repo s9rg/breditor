@@ -247,3 +247,55 @@ fn original_v1_and_late_node_limits_reject_without_widening_or_partial_publicati
     assert_eq!(a.checkpoint()?, before);
     Ok(())
 }
+
+fn code_text(v: &Value, id: &str) -> String {
+    find(&v["root"], id)
+        .and_then(|n| n["children"].as_array())
+        .map(|runs| runs.iter().filter_map(|r| r["text"].as_str()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn double_enter_at_code_end_drops_the_blank_line_and_exits_in_one_undo_step() -> Result {
+    for typing in [false, true] {
+        for target in TARGETS {
+            let (p, mut a, mut b) = setup()?;
+            if typing {
+                a.enable_typing_history_guarded(&a.observe()?)?;
+            }
+            let original = code_text(&document(&a)?, target);
+            let end = u32::try_from(original.encode_utf16().count())?;
+            a.set_selection(Some(&caret(target, end)))?;
+            // Without a trailing LF the blank-line exit is refused and publishes nothing.
+            let untouched = checkpoint(&a)?;
+            assert!(a.exit_code_block_from_blank_line_guarded(&a.observe()?, "exit").is_err());
+            assert_eq!(checkpoint(&a)?, untouched);
+            // First Enter: an ordinary LF.
+            assert!(a.insert_hard_break_guarded(&a.observe()?)?);
+            let blank = document(&a)?;
+            assert_eq!(code_text(&blank, target), format!("{original}\n"));
+            let undo = a.undo_count();
+            // A caret before the end is refused even though the block ends in LF.
+            a.set_selection(Some(&caret(target, end)))?;
+            assert!(a.exit_code_block_from_blank_line_guarded(&a.observe()?, "exit").is_err());
+            a.set_selection(Some(&caret(target, end + 1)))?;
+            // Second Enter: drop the LF and enter a new paragraph, as one history group.
+            assert!(a.exit_code_block_from_blank_line_guarded(&a.observe()?, "exit")?);
+            assert_eq!(a.undo_count(), undo + 1);
+            assert_eq!(a.selection()?, Some(caret("exit", 0)));
+            let after = document(&a)?;
+            assert_eq!(code_text(&after, target), original);
+            assert_eq!(find(&after["root"], "exit").ok_or("exit")?["children"], json!([]));
+            sync(&mut a, &mut b)?;
+            let mut c = restored(&p, &a)?;
+            assert!(a.undo()?);
+            assert!(c.undo()?);
+            assert_eq!(document(&a)?, blank);
+            assert_eq!(checkpoint(&a)?, checkpoint(&c)?);
+            assert!(a.redo()?);
+            assert_eq!(document(&a)?, after);
+            sync(&mut a, &mut b)?;
+        }
+    }
+    Ok(())
+}
