@@ -121,8 +121,13 @@ new command.
 | Tab / Shift+Tab | first item, top-level Shift+Tab, outside a list | not captured: focus navigation is kept |
 
 Each key is one native command and one Undo step. Task items keep their
-existing task Tab/Enter/Backspace rules; the multi-block Enter/Backspace rules
-apply to ordinary lists only.
+existing task Tab rules and their Enter/Backspace rules for heads with text.
+The multi-block Enter/Backspace rules above also apply to task items: Enter in
+an empty later paragraph splits off a fresh **unchecked** task, and Backspace
+in an empty leading block joins that task's blocks to the previous task, whose
+completion is kept. Shared owners mark the split with `task: true` on
+`split_list_item_block` (omitted for ordinary lists, so existing journals are
+byte-identical).
 
 ### Interchange (already correct, now pinned by tests)
 

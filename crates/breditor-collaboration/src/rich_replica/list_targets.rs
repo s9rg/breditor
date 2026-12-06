@@ -94,12 +94,35 @@ pub(super) fn validate(
         }
         Command::SplitListItem(value) => declared.require_text(document, &value.block)?,
         Command::SplitListItemBlock(value) => declared.require_text(document, &value.block)?,
-        Command::JoinListItems(value) => {
-            require(&value.container, true)?;
-            require(&value.left, false)?;
-            require(&value.right, false)?;
-        }
+        Command::JoinListItems(value) => join(value, document, declared)?,
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// A block join (multi-block item Backspace) also serves task lists; a text join is lists only.
+fn join(
+    value: &super::actions::JoinListItems,
+    document: &RichDocument,
+    declared: &TargetKinds,
+) -> Result<(), Error> {
+    let kind = |block: &str| declared.kind(document, &id(block)?);
+    let (list, item): (&[&str], &str) =
+        if value.blocks && kind(&value.container)? == "breditor/task-list" {
+            (&["breditor/task-list"], "breditor/task-item")
+        } else {
+            (&["breditor/bullet-list", "breditor/ordered-list"], "breditor/list-item")
+        };
+    if !list.contains(&kind(&value.container)?.as_str())
+        || kind(&value.left)? != item
+        || kind(&value.right)? != item
+    {
+        let task = item == "breditor/task-item";
+        return Err(Error::Contract(if task {
+            "shared task target kind"
+        } else {
+            "shared list target kind"
+        }));
+    }
+    Ok(())
 }
