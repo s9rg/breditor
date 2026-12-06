@@ -36,11 +36,19 @@ link, and export drops it with an `unsafe-link` notice.
 
 ### Scope
 
-- **Inline links are not natively admitted.** Rust schema admission checks only
-  the declared type and size of `breditor-inline/href`, which is 1 to 2,048
-  UTF-8 bytes. Whether that string becomes an `href` is decided by this policy
-  at every TypeScript boundary: render, editor, clipboard, import and export.
-  Only image links and typed autolink targets pass Rust URL admission.
+- **Inline links are natively admitted.** Rust schema admission requires the
+  `breditor-inline/href` of every `breditor-inline/link` format to pass the
+  frozen stored-value check `is_canonical_href`, the same check image links
+  use. In a V4 profile with bookmarks, a `#` + bookmark-name internal target is
+  admitted instead under its own grammar. Every native path goes through this
+  one check: document and clipboard admission, actions, operations, local
+  journal replay and shared materialization of peer frames. So no API call,
+  journal or peer can store a `javascript:`, `data:`, relative or
+  non-canonical target. A document or journal that holds such a target is
+  **refused**, not neutralised: repairing it would change bytes and let
+  replicas diverge. Every SDK input path already stored only canonical
+  targets, so only hand-built input is affected. The TypeScript boundaries
+  still apply the stricter new-input check.
 - **Image sources follow different policies.**
   - `staticImageUrl` in `@breditor/editor` decides static `<img src>` values.
     It allows bounded `data:image/*` and root-relative paths, which a link
@@ -59,6 +67,7 @@ Each of these paths runs the table:
 | Path | Code | Test |
 | --- | --- | --- |
 | Native admission (image links) | Rust `is_canonical_href` (stored) and `is_new_canonical_href` (new) | `safe_link_href.rs` `native_admission_matches_the_shared_table`, `stored_admission_stays_frozen_for_xn_labels` |
+| Native admission (inline links) | Rust schema validation (`rich_content_validation.rs` `validate_safe_inline_link_href`) with `is_canonical_href` | `crates/breditor-core/tests/standard_inline_v1.rs` `native_inline_link_admission_matches_the_shared_safe_link_table` |
 | Typed autolink | Rust `rich_autolink_candidate` | `safe_link_href.rs` `typed_autolink_matches_the_shared_table` |
 | Live rendering of inline and image links | `resolveInlineFormatRenderAttributes`, `imageLinkRenderAttributesV1` | `packages/breditor-browser/src/safe_link_href.test.ts` |
 | Breditor clipboard HTML (copy and paste) | `inlineFormatRenderAttributesAreCanonicalSafeLinkV1`, `parseClipboardHtmlToPlainText` | `safe_link_href.test.ts`, `clipboard_html.test.ts` |

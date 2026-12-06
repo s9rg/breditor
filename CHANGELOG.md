@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Admit inline link targets natively under the `safeLinkV1` policy. Rust
+  schema admission now requires each standard inline link `href` to be a
+  canonical safe `http(s)` URL, or a `#` bookmark target in V4. This covers
+  documents, clipboard fragments, commands, journal replay and shared peer
+  frames, so none of them can store a `javascript:`, `data:`, relative or
+  non-canonical target. Input holding such a target is refused rather than
+  repaired. The SDK's own input paths already stored only canonical targets.
+  [Link URL policy](docs/LINK_URL_POLICY.md#scope)
 - Check the opt-in `@breditor/editor/emoji-data` names mechanically against a
   vendored, pinned Unicode `emoji-test.txt` 15.1. Dataset version 2
   (`emojiDataVersion` `"2"`, id `breditor-en-2`) names 🤗 `smiling face with open

@@ -237,12 +237,14 @@ fn internal_link_targets_are_a_separate_bounded_grammar_in_v4_only() -> Result {
     let new_window =
         document(vec![fixture::element("paragraph", "p", vec![link_text("x", "#intro", true)])]);
     assert!(admit(&c, &new_window).is_err());
-    // External targets keep their unchanged policy (core checks only declared shape).
-    admit(&c, &document(vec![linking("p", "https://example.com/#a b")]))?;
-    // V1–V3 keep their exact admission: `#` hrefs are just bounded strings there.
+    // External targets are natively admitted under safeLinkV1 (canonical http(s) only).
+    admit(&c, &document(vec![linking("p", "https://example.com/#a")]))?;
+    assert!(admit(&c, &document(vec![linking("p", "https://example.com/#a b")])).is_err());
+    // V1–V3 have no bookmarks: a `#` href is a relative target there and is refused natively.
     for revision in [1, 2, 3] {
         let old = context(revision)?;
-        admit(&old, &document(vec![linking("p", "#1a")]))?;
+        assert!(admit(&old, &document(vec![linking("p", "#1a")])).is_err());
+        admit(&old, &document(vec![linking("p", "https://example.com/")]))?;
     }
     assert_eq!(internal_link_name("#intro"), Some("intro"));
     assert_eq!(internal_link_name("#1"), None);
