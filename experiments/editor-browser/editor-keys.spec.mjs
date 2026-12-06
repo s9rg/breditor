@@ -82,7 +82,8 @@ for(const mode of ["local","shared"]){
   await t.select("q1",0);await page.keyboard.press("ArrowUp");
   await expect.poll(t.focus).toEqual({block:"p-2-0",offset:"4"});
   // Lengthen the paragraph above the table on one line, put the caret over the third column and press Down.
-  await t.select("z-intro",4);await page.keyboard.type(" ".repeat(1)+"x".repeat(60));
+  // One insertText instead of 61 keypresses: typing them one by one into the shared editor timed out in Firefox on CI.
+  await t.select("z-intro",4);await page.keyboard.insertText(" "+"x".repeat(60));
   const offset=await page.evaluate(()=>{
    const surface=document.querySelector("#a"),line=surface.querySelector('[data-rich-text="z-intro"]'),cell=[...surface.querySelectorAll("td,th")].find(c=>c.querySelector('[data-rich-text="p-0-2"]'));
    const box=cell.getBoundingClientRect(),walker=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);let units=0;
