@@ -6,6 +6,9 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Check the frozen public API snapshot (`npm run check:api`) in PR CI, so an
+  API change without a regenerated `docs/api` snapshot fails the PR.
+
 - Extend the opt-in HTML source view to shared document editors
   (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one
   guarded whole-document paste and one Undo step that peers converge on. Add an
