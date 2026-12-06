@@ -75,9 +75,9 @@
       ]
     },
     "editor-units": {
-      "name": "TypeScript units (editor, incl. shipped-locale contract)",
+      "name": "TypeScript units (editor, incl. shipped-locale contract and API snapshot)",
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 30,
+      "timeout-minutes": 45,
       "steps": [
         {
           "name": "Check out the proposed merge",
@@ -117,9 +117,9 @@
           "name": "Restore Cargo registry and rich runtime build cache",
           "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
           "with": {
-            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/rich-browser-wasm/",
-            "key": "rich-runtime-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}",
-            "restore-keys": "rich-runtime-${{ runner.os }}-"
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/rich-browser-wasm/\ntarget/promoted-shared-wasm/",
+            "key": "editor-runtimes-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/breditor-collaboration/Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "editor-runtimes-${{ runner.os }}-"
           }
         },
         {
@@ -134,6 +134,14 @@
           "name": "Editor units",
           "working-directory": "packages/breditor-editor",
           "run": "npx vitest run --config vitest.config.ts"
+        },
+        {
+          "name": "Build the shared runtime the API snapshot declarations need",
+          "run": "cargo fetch --locked --manifest-path crates/breditor-collaboration/Cargo.toml\nnode scripts/build-collaboration-runtime.mjs"
+        },
+        {
+          "name": "Public API snapshot (docs/api, docs/API_CHANGE_POLICY.md)",
+          "run": "npm run check:api"
         }
       ]
     },

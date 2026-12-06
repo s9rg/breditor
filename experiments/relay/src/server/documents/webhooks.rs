@@ -252,6 +252,17 @@ impl Webhooks {
             self.log.lock().map(|log| log.iter().cloned().collect()).unwrap_or_default();
         Ok(json!({"kind":"deliveries","deliveries":log,"outbox":status,"deadLetters":dead}))
     }
+    /// One page of dead letters, oldest first (see [`super::outbox::Outbox::dead_letter_page`]).
+    /// # Errors
+    /// A poisoned outbox or a failed blocking task.
+    pub(super) async fn dead_letter_page(
+        &self,
+        after: Option<super::outbox::DeadLetterPosition>,
+        limit: usize,
+    ) -> Result<(Vec<Value>, Option<super::outbox::DeadLetterPosition>, usize)> {
+        with_outbox(&self.outbox, move |outbox| Ok(outbox.dead_letter_page(after.as_ref(), limit)))
+            .await
+    }
     /// Durably retry or discard dead letters, then wake the affected workers.
     /// # Errors
     /// Storage failures; nothing is then changed.
