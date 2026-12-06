@@ -76,7 +76,7 @@ export function enter(ctx:SharedIntentContext,target?:Extract<RichSelection,{kin
  if(node.type==="breditor/code-block"||parent?.type==="breditor/image"){if(cross)ctx.core.replaceGeneralRangePlainText(s,"\n",ctx.allocate("range"),ctx.revision);else ctx.core.hardBreak(ctx.revision);return;}
  if(cross){ctx.core.insertGeneralParagraph(s,ctx.allocate("range"),ctx.revision);return;}
  // Multi-block item: Enter in an empty later paragraph moves it (and what follows) to a new item.
- const lift=target?undefined:multiBlockListEnter(ctx.model);if(lift){publish(ctx,[{kind:"split_list_item_block",data:{block:lift.block,new_item:ctx.allocate("item")}}],caret(lift.block));return;}
+ const lift=target?undefined:multiBlockListEnter(ctx.model);if(lift){publish(ctx,[{kind:"split_list_item_block",data:{block:lift.block,new_item:ctx.allocate("item"),...(lift.task?{task:true}:{})}}],caret(lift.block));return;}
  if(parent?.type==="breditor/task-item"&&parent.children[0]===node){const exit=exitEmptySharedTask(ctx);if(exit){publish(ctx,[exit],caret(start.block));return;}}
  const list=listContext(ctx.model);
  if(list&&parent?.type==="breditor/list-item"&&parent.children[0]===node&&!text(node)&&start.block===end.block&&start.offset===end.offset){const outside=ctx.model.parents.get(id(list.list)),tail=outside?.type!=="breditor/list-item"&&list.last<list.items.length-1?ctx.allocate("list-tail"):null;publish(ctx,[{kind:"outdent_list_items",data:{container:id(list.list),first:id(parent),last:id(parent),fresh_tail:tail}}],caret(start.block));return;}
@@ -94,9 +94,9 @@ export function boundaryDelete(ctx:SharedIntentContext,backward:boolean):boolean
  const node=ctx.model.nodes.get(s.focus.block),parent=node?ctx.model.parents.get(id(node)):undefined;if(!node||!parent||Number(s.focus.offset)!==(backward?0:text(node).length))return false;
  if(node.type==="breditor/code-block")return false;
  const v4=sharedStructureBoundaryV4(ctx,backward,node,parent);if(v4!==undefined)return v4;
- const task=taskContext(ctx.model);if(task&&parent.type==="breditor/task-item"&&parent.children[0]===node){const index=task.first,other=index+(backward?-1:1),left=task.items[Math.min(index,other)],right=task.items[Math.max(index,other)];if(left&&right){publish(ctx,[{kind:"join_task_items",data:{container:id(task.container),left:id(left),right:id(right)}}]);return true;}return false;}
  // Multi-block item: Backspace in an empty leading block keeps it as a later block of the previous item.
  const merge=backward?multiBlockListBackspace(ctx.model):undefined;if(merge){publish(ctx,[{kind:"join_list_items",data:{...merge,blocks:true}}],caret(id(node)));return true;}
+ const task=taskContext(ctx.model);if(task&&parent.type==="breditor/task-item"&&parent.children[0]===node){const index=task.first,other=index+(backward?-1:1),left=task.items[Math.min(index,other)],right=task.items[Math.max(index,other)];if(left&&right){publish(ctx,[{kind:"join_task_items",data:{container:id(task.container),left:id(left),right:id(right)}}]);return true;}return false;}
  const list=listContext(ctx.model);if(list&&parent.type==="breditor/list-item"&&parent.children[0]===node){const index=list.first,other=index+(backward?-1:1),left=list.items[Math.min(index,other)],right=list.items[Math.max(index,other)];if(left&&right){publish(ctx,[{kind:"join_list_items",data:{container:id(list.list),left:id(left),right:id(right)}}]);return true;}return false;}
  // Backspace at the start of a quote's first block lifts that block out, before the quote;
  // a quote holding only that block is unwrapped (moving it out would leave an empty quote).

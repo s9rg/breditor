@@ -16,12 +16,13 @@ function caretBlock(value:RichPresentationModel):{node:ElementNode;parent:Elemen
  * identities (`splitListItemBlock` / `split_list_item_block`). Undefined otherwise, so ordinary Enter
  * (a new paragraph inside the item, or a new item from the leading block) is unchanged.
  */
-export function multiBlockListEnter(value:RichPresentationModel):{block:string;item:string}|undefined{
+export function multiBlockListEnter(value:RichPresentationModel):{block:string;item:string;task?:true}|undefined{
  const caret=caretBlock(value);if(!caret)return undefined;
  const {node,parent}=caret;
- if(parent.type!=="breditor/list-item"||!isProse(node)||text(node)!=="")return undefined;
+ // Task items have the same multi-block shape; the split-off task starts unchecked.
+ if(parent.type!=="breditor/list-item"&&parent.type!=="breditor/task-item"||!isProse(node)||text(node)!=="")return undefined;
  const index=parent.children.indexOf(node);
- return index>0?{block:id(node),item:id(parent)}:undefined;
+ return index>0?{block:id(node),item:id(parent),...(parent.type==="breditor/task-item"?{task:true as const}:{})}:undefined;
 }
 /**
  * Backspace at the start of an EMPTY leading block of a list item that has a previous sibling item:
@@ -33,8 +34,8 @@ export function multiBlockListEnter(value:RichPresentationModel):{block:string;i
 export function multiBlockListBackspace(value:RichPresentationModel):{container:string;left:string;right:string}|undefined{
  const caret=caretBlock(value);if(!caret)return undefined;
  const {node,parent,offset}=caret;
- if(parent.type!=="breditor/list-item"||parent.children[0]!==node||offset!==0||!isProse(node)||text(node)!=="")return undefined;
- const list=value.parents.get(id(parent));if(!list||list.type!=="breditor/bullet-list"&&list.type!=="breditor/ordered-list")return undefined;
+ if(parent.type!=="breditor/list-item"&&parent.type!=="breditor/task-item"||parent.children[0]!==node||offset!==0||!isProse(node)||text(node)!=="")return undefined;
+ const list=value.parents.get(id(parent));if(!list||list.type!=="breditor/bullet-list"&&list.type!=="breditor/ordered-list"&&list.type!=="breditor/task-list")return undefined;
  const items=list.children.filter((child):child is ElementNode=>child.kind==="element"),index=items.indexOf(parent),left=items[index-1];
  return left?{container:id(list),left:id(left),right:id(parent)}:undefined;
 }

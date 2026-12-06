@@ -79,7 +79,7 @@ export type SharedCommand=
  |Op<"outdent_list_items",{container:string;first:string;last:string;fresh_tail:string|null}>
  |Op<"split_list_item",{block:string;offset:number;new_item:string;right:string;right_heading:number|null}>
  |Op<"join_list_items",{container:string;left:string;right:string;blocks?:true}>
- |Op<"split_list_item_block",{block:string;new_item:string}>
+ |Op<"split_list_item_block",{block:string;new_item:string;task?:boolean}>
  |Op<"replace_image",{block:string;asset:string;generation:string}>
  |Op<"set_image_alt",{block:string;text:string;decorative:boolean}>
  |Op<"set_image_caption",{block:string;caption:SharedParagraph|null}>
