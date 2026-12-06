@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add `valuePolicy` and `onValuePolicy` to `SharedDomEditor`. Its local paste
+  and `execute` dispatches now follow the standard inline value policy, like
+  `RichDomEditor`. Policy font stacks also accept non-ASCII family names such
+  as `游ゴシック`, up to 64 UTF-8 bytes.
+  [Font and color policy](docs/FONT_AND_COLOR_POLICY.md#shared-editors)
 - Admit inline link targets natively under the `safeLinkV1` policy. Rust
   schema admission now requires each standard inline link `href` to be a
   canonical safe `http(s)` URL, or a `#` bookmark target in V4. This covers

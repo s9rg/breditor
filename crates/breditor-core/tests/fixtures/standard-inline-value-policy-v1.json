@@ -212,6 +212,88 @@
      "kind": "free"
     }
    }
+  },
+  "unicode": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "sans",
+      "label": "ゴシック",
+      "stack": [
+       "Noto Sans JP",
+       "游ゴシック",
+       "Hiragino Kaku Gothic ProN",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Минион",
+      "stack": [
+       "Минион Про",
+       "明朝体",
+       "Times New Roman",
+       "serif"
+      ]
+     }
+    ],
+    "unlisted": "default"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 10,
+    "maximum": 40,
+    "step": 2,
+    "outOfRange": "clamp"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Ink",
+       "color": "#1f2933"
+      },
+      {
+       "label": "Red",
+       "color": "#d92d20"
+      },
+      {
+       "label": "Blue",
+       "color": "#175cd3"
+      }
+     ],
+     "offPalette": "nearest"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Yellow",
+       "color": "#fef08a"
+      },
+      {
+       "label": "Green",
+       "color": "#bbf7d0"
+      }
+     ],
+     "offPalette": "reject"
+    }
+   }
   }
  },
  "canonical": {
@@ -423,6 +505,88 @@
     ],
     "values": {
      "kind": "free"
+    }
+   }
+  },
+  "unicode": {
+   "format": "breditor/standard-inline-value-policy",
+   "formatVersion": 1,
+   "fontFamily": {
+    "families": [
+     {
+      "preset": "sans",
+      "label": "ゴシック",
+      "stack": [
+       "Noto Sans JP",
+       "游ゴシック",
+       "Hiragino Kaku Gothic ProN",
+       "sans-serif"
+      ]
+     },
+     {
+      "preset": "serif",
+      "label": "Минион",
+      "stack": [
+       "Минион Про",
+       "明朝体",
+       "Times New Roman",
+       "serif"
+      ]
+     }
+    ],
+    "unlisted": "default"
+   },
+   "textSize": {
+    "unit": "px",
+    "minimum": 10,
+    "maximum": 40,
+    "step": 2,
+    "outOfRange": "clamp"
+   },
+   "textColor": {
+    "syntaxes": [
+     "hex",
+     "rgb",
+     "hsl",
+     "named"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Ink",
+       "color": "#1f2933"
+      },
+      {
+       "label": "Red",
+       "color": "#d92d20"
+      },
+      {
+       "label": "Blue",
+       "color": "#175cd3"
+      }
+     ],
+     "offPalette": "nearest"
+    }
+   },
+   "backgroundColor": {
+    "syntaxes": [
+     "hex",
+     "rgb"
+    ],
+    "values": {
+     "kind": "palette",
+     "entries": [
+      {
+       "label": "Yellow",
+       "color": "#fef08a"
+      },
+      {
+       "label": "Green",
+       "color": "#bbf7d0"
+      }
+     ],
+     "offPalette": "reject"
     }
    }
   }
@@ -1389,6 +1553,120 @@
     }
    ],
    "error": "label"
+  },
+  {
+   "name": "stack-unicode-punctuation",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "游ゴシック;",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-unicode-quote",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "“Noto”",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-unicode-no-break-space",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "Noto Sans",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-unicode-zero-width",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "游​ゴシック",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-unicode-leading-digit",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "١Noto",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
+  },
+  {
+   "name": "stack-unicode-over-64-bytes",
+   "base": "unicode",
+   "patch": [
+    {
+     "path": [
+      "fontFamily",
+      "families",
+      0,
+      "stack"
+     ],
+     "value": [
+      "游游游游游游游游游游游游游游游游游游游游游游",
+      "sans-serif"
+     ]
+    }
+   ],
+   "error": "font-stack"
   }
  ],
  "admissions": [
@@ -1786,6 +2064,35 @@
     "preset": "sans",
     "first": true
    }
+  },
+  {
+   "policy": "unicode",
+   "names": [
+    "游ゴシック",
+    "sans-serif"
+   ],
+   "result": {
+    "preset": "sans",
+    "first": true
+   }
+  },
+  {
+   "policy": "unicode",
+   "names": [
+    "Arial",
+    "明朝体"
+   ],
+   "result": {
+    "preset": "serif",
+    "first": false
+   }
+  },
+  {
+   "policy": "unicode",
+   "names": [
+    "минион про"
+   ],
+   "result": null
   }
  ]
 }

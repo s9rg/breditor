@@ -53,7 +53,7 @@ fn patch(mut value: Value, operations: &[Value]) -> Result<Value, String> {
 #[test]
 fn valid_policies_are_canonical() -> TestResult {
     let fixture = fixture()?;
-    for name in ["narrow", "strict", "schema"] {
+    for name in ["narrow", "strict", "schema", "unicode"] {
         let parsed = policy(&fixture, name)?;
         let canonical: Value = serde_json::from_str(&parsed.to_json())?;
         assert_eq!(canonical, fixture["canonical"][name], "{name}");
