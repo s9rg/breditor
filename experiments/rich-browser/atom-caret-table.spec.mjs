@@ -15,7 +15,8 @@ test("table: arrows from adjacent text enter the first/last cell and a selected 
  await focusAt(page,caret("b",0));
  expect(await press(page,["ArrowLeft"])).toEqual(["x-r1b-p:5"]);
  await focusAt(page,caret("b",3));
- expect(await press(page,["ArrowUp"])).toEqual(["x-r1b-p:5"]);
+ // Up keeps the caret column: near the line start that is the first column, entered at its end.
+ expect(await press(page,["ArrowUp"])).toEqual(["x-r1a-p:5"]);
  await focusAt(page,node("x"));
  expect(await press(page,["ArrowDown"])).toEqual(["b:0"]);
  await focusAt(page,node("x"));
@@ -54,7 +55,7 @@ test("table: as the first and last block, leaving the edge cell selects the tabl
  await page.keyboard.press("ArrowRight");
  expect([await caretRootIndex(page),await caretOffset(page)]).toEqual([2,"0"]);
  await page.keyboard.press("ArrowUp");await settle(page);
- expect(await at(page)).toBe("x-r1b-p:5");
+ expect(await at(page)).toBe("x-r1a-p:5");
  expect(await errors(page)).toEqual([]);
 });
 
@@ -76,7 +77,7 @@ test("table: the only block, Enter and Undo/Redo keep a caret",async({page})=>{
 test("table: two adjacent tables are separate stops; edge cells cross into the neighbour",async({page})=>{
  await mountAtoms(page,["p:a:Before","table:x","table:y","p:b:After"]);
  await focusAt(page,node("x"));
- expect(await press(page,["ArrowDown","ArrowDown","ArrowUp","ArrowUp","ArrowUp"])).toEqual(["node:y","b:0","y-r1b-p:5","x-r1b-p:5","a:6"]);
+ expect(await press(page,["ArrowDown","ArrowDown","ArrowUp","ArrowUp","ArrowUp"])).toEqual(["node:y","b:0","y-r1a-p:5","x-r1b-p:5","a:6"]);
  await focusAt(page,caret("x-r1b-p",5));
  expect(await press(page,["ArrowRight"])).toEqual(["y-r1a-p:0"]);
  expect(await press(page,["ArrowLeft"])).toEqual(["x-r1b-p:5"]);
@@ -138,4 +139,4 @@ test("table: deleting the last table and Select All + Delete always leave a care
  expect(await errors(page)).toEqual([]);
 });
 
-directionAndWrapSuite(test,"table","table",{after:"x-r1a-p:0",before:"x-r1b-p:5"});
+directionAndWrapSuite(test,"table","table",{after:"x-r1a-p:0",before:"x-r1b-p:5",column:"x"});

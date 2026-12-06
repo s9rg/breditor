@@ -2,7 +2,7 @@ import {isStructuralRichLanguage} from "@breditor/experimental-rich-content/rend
 // Read-only UI preparation. Rust owns final semantic admission and all replicated state.
 import {id,isText,property,sourceCell,text,formatsAt,textTargets,taskContext,selectedFlowAtom,type RichModel,type RichPresentationModel,type ElementNode} from "@breditor/experimental-rich-content/rendering";
 import {exitEmptySharedTask} from "./task_actions_v2.js";
-import {multiBlockListBackspace,multiBlockListEnter,codeExitFromBlankLine} from "@breditor/experimental-rich-content/rendering";
+import {multiBlockListBackspace,multiBlockListEnter} from "@breditor/experimental-rich-content/rendering";
 import {sharedStructureBoundaryV4,sharedStructureEnterV4} from "./structure_v4.js";
 import type {SharedRichEditor} from "./core.js";
 import type {RichInputRuleOutcome} from "@breditor/experimental-rich-content";
@@ -72,7 +72,6 @@ export function enter(ctx:SharedIntentContext,target?:Extract<RichSelection,{kin
  const s=target??ctx.model.view.selection;if(s?.kind!=="text")return;const[start,end]=ordered(ctx.model,s),node=ctx.model.nodes.get(start.block);if(!node)return;
  const cross=ctx.model.view.rangeEditing==="general-v1"&&s.anchor.block!==s.focus.block,parent=ctx.model.parents.get(start.block);
  if(!cross&&!target&&sharedStructureEnterV4(ctx)!==undefined)return;
- if(!cross&&!target&&node.type==="breditor/code-block"&&s.anchor.offset===s.focus.offset&&codeExitFromBlankLine(text(node),Number(start.offset))&&ctx.core.supportsCodeExitFromBlankLine?.()===true&&ctx.core.exitCodeBlockFromBlankLine){ctx.core.exitCodeBlockFromBlankLine(ctx.allocate("p"),ctx.revision);return;}
  if(node.type==="breditor/code-block"||parent?.type==="breditor/image"){if(cross)ctx.core.replaceGeneralRangePlainText(s,"\n",ctx.allocate("range"),ctx.revision);else ctx.core.hardBreak(ctx.revision);return;}
  if(cross){ctx.core.insertGeneralParagraph(s,ctx.allocate("range"),ctx.revision);return;}
  // Multi-block item: Enter in an empty later paragraph moves it (and what follows) to a new item.

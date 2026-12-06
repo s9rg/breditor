@@ -13,6 +13,10 @@ its durable formats and Wasm transport.
   drop from another editor on the page is a rich paste, and the source editor
   keeps its text. [Inline drag-and-drop](docs/INLINE_DRAG.md#multi-block-drops)
 
+- Page webhook dead letters on the reference document server:
+  `GET /documents/v1/webhooks/dead-letters?limit&cursor` (administrators)
+  lists them oldest first with an opaque durable cursor; a page can be retried
+  or discarded with one `POST`. [Document server API](docs/DOCUMENT_SERVER_API.md#webhooks)
 - Check the frozen public API snapshot (`npm run check:api`) in PR CI, so an
   API change without a regenerated `docs/api` snapshot fails the PR.
 
