@@ -167,6 +167,7 @@ is off by default; see [Isolated decode](#isolated-decode).
 | GET | `/documents/v1/tenants/usage` | `administrators` | the same for every configured or active tenant |
 | GET | `/documents/v1/workers` | `administrators` | supervised decode worker counters ([Isolated decode](#isolated-decode)) |
 | GET | `/documents/v1/webhooks/deliveries` | `administrators` | bounded delivery log, outbox summary and dead letters |
+| GET | `/documents/v1/webhooks/dead-letters` | `administrators` | paged dead letters (`limit`, `cursor`), oldest first |
 | POST | `/documents/v1/webhooks/dead-letters` | `administrators` | retry or discard dead letters |
 | GET | `/documents/v1/rooms/{room}/versions` | Reader | bounded, paginated version catalog ([Versions](#versions)) |
 | GET | `/documents/v1/rooms/{room}/versions/{id}` | Reader | one version's document snapshot |
@@ -498,6 +499,24 @@ editing yields at most one snapshot per T seconds and an idle room none).
   `identical` (skipped) and `refused` across rooms. Trigger state is in memory:
   after a restart the window starts again from the room's current groups.
 
+**Versions panel.** `createDocumentVersionsClient`
+(`packages/breditor-editor/src/document_versions_client.ts`) is a typed client
+for these endpoints: the host passes the base URL, the room, a `headers()` hook
+for authentication and optionally its own `fetch`; every refusal becomes a
+`DocumentServerError` with the HTTP `status`, the stable `code` and, for
+`409 stale_revision`, the current `revision`. `mountDocumentVersionsPanel`
+(`document_versions_panel.ts`) renders it, like the members panel: a versions
+table (name, author, time) with paging, a Preview per version that summarizes
+the restore preview (changed items added/removed/changed, or identical/unchanged),
+Restore at exactly the previewed `revision` (a stale preview is explained and
+dropped so the next attempt previews again), a "Save version" form, and
+"Enable versions" for an owner on a room without a catalog. `canPublish`,
+`canRestore` and `canEnable` only choose which controls to show; the server
+checks every request. Requests run one at a time with `aria-busy`, results and
+refusals go to a polite status region, focus returns to the acting control, and
+`ui` overrides every string (English defaults). Both modules are internal and
+not yet on a public route, like `mountRoomMembersPanel`.
+
 **Restore** `POST …/versions/{id}/restore` with `{ "baseRevision" }` →
 `{ "kind": "restored", "room", "version", "author", "fromRevision",
 "revision", "receipt" }`, or `{ "kind": "unchanged", "revision" }` when the
@@ -768,6 +787,17 @@ Delivery is **at-least-once** across relay restarts and crashes.
   ```
 
   It lists the oldest 256 dead letters. `outbox.deadLetters` is the total.
+  To read past them, page with
+  `GET /documents/v1/webhooks/dead-letters?limit=N&cursor=C` →
+  `{ "kind": "deadLetters", "deadLetters": [ … ], "total", "nextCursor" }`.
+  Items have the shape above, oldest first in durable sequence order (both
+  endpoints of one event before the next event). `limit` is 1–256 (default
+  64); pass `nextCursor` back verbatim (`null` on the last page). A malformed
+  `limit` or cursor is `400 invalid_request`. The cursor is a durable position,
+  so later pages never repeat or skip a letter that stays dead, while retried
+  or discarded letters simply leave the listing. Because a page holds at most
+  256 items, its `delivery`/`endpoint` pairs can be retried or discarded as one
+  `POST` (below).
   `POST /documents/v1/webhooks/dead-letters` takes `{ "action": "retry" |
   "discard", "deliveries": [ { "delivery", "endpoint" } ] }`, with 1–256
   items (otherwise `400 dead_letter_budget`; an unknown action is
@@ -923,7 +953,7 @@ endpoint abandoned without blocking, comment created/resolved through the
 native review lane, and archival. A restart test resumes a pending delivery
 after the first process stops. The same id, body bytes and next attempt number
 reach a receiver at a moved URL. The test also dead-letters an unreachable
-endpoint and exercises administrator-only, bounded retry and discard. Unit
+endpoint and exercises administrator-only, bounded paging, retry and discard. Unit
 tests cover configuration parsing, URL validation, HMAC (RFC 4231 vectors), the
 version catalog API (`src/server/documents/version_api_tests.rs`: owner-only
 catalog enabling, server-side publication with stale/label/disabled refusals,
@@ -934,7 +964,8 @@ the outbox (`src/server/documents/outbox/tests.rs`). Those tests cover a crash
 between append and send, a crash after send before the result is recorded
 (repeat with the same id), restart resumption, the exact backoff schedule with
 injected time and jitter, attempt- and age-bounded dead letters,
-administrator retry and discard across reopen, removed endpoints, head-of-line
+administrator retry and discard across reopen, dead-letter paging without
+repeats or skips across a discard, removed endpoints, head-of-line
 ordering, capacity and byte overflow, compaction bounds, torn-tail truncation,
 corruption refusal, the single-owner lock and memory mode.
 
@@ -1011,9 +1042,12 @@ denial on every endpoint above, mid-session revocation and key rotation; see
 
 Identity-provider integration is limited to the reference OIDC/JWT adapter
 with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
-lists its gaps). No SDK or browser client for the version endpoints, no
+lists its gaps). No public SDK route or browser run for the internal versions
+panel, no
 persisted automatic-snapshot trigger window across restart, no automatic
 catalog pruning, an audit-log read or rotation
-endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export in Rust, injection of suggestions (routing
+endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, HTML/Markdown export over this API (the only HTML and
+Markdown exporters are the TypeScript `@breditor/interchange` adapters; the
+server needs a Rust exporter of the same bounded semantic HTML/Markdown first), injection of suggestions (routing
 server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
 The client-side agent tool contract is a separate piece of work.

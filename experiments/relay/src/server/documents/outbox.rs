@@ -50,7 +50,10 @@ const MAX_FILE: u64 = 2 * 256 * 1024 * 1024 + 2 * 1024 * 1024;
 const COMPACT_SLACK: u64 = 256 * 1024;
 /// Upper bound of one retry delay before jitter.
 pub(super) const MAX_BACKOFF_MILLIS: u64 = 300_000;
-/// Dead letters listed by [`Outbox::dead_letters`]; the total is reported separately.
+/// A dead letter's place in the listing order: its durable sequence and endpoint id.
+pub(super) type DeadLetterPosition = (u64, String);
+/// Dead letters listed by [`Outbox::dead_letters`]; the total is reported separately. Also the
+/// largest page of [`Outbox::dead_letter_page`] and the largest retry/discard request.
 pub(super) const MAX_LISTED_DEAD_LETTERS: usize = 256;
 
 /// Static budgets, compiled from the `webhooks` configuration.
@@ -764,11 +767,22 @@ impl Outbox {
 
     /// The oldest [`MAX_LISTED_DEAD_LETTERS`] dead letters, in sequence order.
     pub(super) fn dead_letters(&self) -> Vec<Value> {
-        self.entries
-            .values()
-            .flat_map(|entry| {
-                entry.targets.iter().filter_map(move |(endpoint, target)| {
-                    Some(json!({
+        self.dead_after(None).take(MAX_LISTED_DEAD_LETTERS).map(|(_, value)| value).collect()
+    }
+    /// Dead letters in `(sequence, endpoint)` order strictly after `after`, each with its position.
+    fn dead_after<'a>(
+        &'a self,
+        after: Option<&'a DeadLetterPosition>,
+    ) -> impl Iterator<Item = (DeadLetterPosition, Value)> + 'a {
+        let start = after.map_or(0, |position| position.0);
+        self.entries.range(start..).flat_map(move |(&sequence, entry)| {
+            entry.targets.iter().filter_map(move |(endpoint, target)| {
+                if after.is_some_and(|(s, e)| sequence == *s && endpoint <= e) {
+                    return None;
+                }
+                Some((
+                    (sequence, endpoint.clone()),
+                    json!({
                         "delivery": entry.id,
                         "endpoint": endpoint,
                         "event": entry.event,
@@ -778,11 +792,30 @@ impl Outbox {
                         "lastStatus": target.last_status,
                         "deadAt": target.dead_at?,
                         "reason": target.dead_reason,
-                    }))
-                })
+                    }),
+                ))
             })
-            .take(MAX_LISTED_DEAD_LETTERS)
-            .collect()
+        })
+    }
+    /// One page of at most `limit` dead letters after `after`, oldest first, with the position to
+    /// continue from (`None` on the last page) and the current total. Positions are durable
+    /// sequences, so a page never repeats or skips a dead letter that stays dead; retried or
+    /// discarded entries simply leave the listing.
+    pub(super) fn dead_letter_page(
+        &self,
+        after: Option<&DeadLetterPosition>,
+        limit: usize,
+    ) -> (Vec<Value>, Option<DeadLetterPosition>, usize) {
+        let total = self.dead_after(None).count();
+        let mut page: Vec<(DeadLetterPosition, Value)> =
+            self.dead_after(after).take(limit + 1).collect();
+        let next = if page.len() > limit {
+            page.truncate(limit);
+            page.last().map(|(position, _)| position.clone())
+        } else {
+            None
+        };
+        (page.into_iter().map(|(_, value)| value).collect(), next, total)
     }
 }
 

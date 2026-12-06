@@ -1,4 +1,5 @@
-import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles} from "@breditor/experimental-rich-content/rendering";
+import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
+import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
 import {SharedRichEditor,SharedEditorError} from "./core.js";
 import {admitStandardInlineClipboard,applyStandardInlineValuePolicyToSharedDispatch,createStandardInlineValuePolicyV1,standardInlineCarriedValues,type StandardInlineValueNotice,type StandardInlineValuePolicyV1} from "@breditor/experimental-rich-content";
@@ -11,7 +12,7 @@ import {sharedDocumentSelectionStyles} from "./document_selection_styles.js";
 import type {RichClipboardTextProjection} from "./types.js";
 import {sharedTaskTab} from "./task_actions_v2.js";
 import {flowEdgeEligible,selectedFlowAtom} from "@breditor/experimental-rich-content/rendering";
-import {atomArrowPlan,crossedBlock,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
+import {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,captionArrowCommands,selectedAtomAnnouncement,type AtomArrowPlan} from "@breditor/experimental-rich-content/rendering";
 import {mountToolbarControl,toolbarControlStyles,isCurrentCaretTarget,revealCaretAfterInput,type RichControlView} from "@breditor/experimental-rich-content/rendering";
 import {planRichToolbarLayout,arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayout,type RichToolbarLayoutState,type RichToolbarLayoutView} from "@breditor/experimental-rich-content/rendering";
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "@breditor/experimental-rich-content/rendering";
@@ -323,6 +324,19 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   this.#live();if(this.#model.view.readOnly===true||this.#composition||this.#busy)return;
   this.#boundary();this.#attempt(()=>this.#pasteInput(grid=>readClipboardText(source,this.#interchange,grid,intent)));
  }
+ /**
+  * Opt-in HTML source view host (docs/HTML_SOURCE_VIEW.md): the same export, bounded import preview and guarded
+  * apply as local document editors. Apply is one native whole-document paste, one writer-local Undo step that peers
+  * receive as ordinary writer groups. Needs `clipboardInterchange`; a read-only view refuses preview and apply.
+  */
+ documentSource(this:SharedDomEditor<"document-v1">):RichDocumentSourceHost{
+  const core=this.#documentOwner();
+  return createDocumentSourceHost({surface:this.surface,interchange:this.#interchange,
+   core:{view:()=>core.view(),copyDocument:()=>{const content=core.copyDocument();return content?{structuredJson:content.richJson}:null;}},
+   state:()=>this.contextUiState(),subscribe:listener=>this.subscribeContextUi(listener),
+   selectDocument:revision=>{this.selectDocument(revision);return "selection";},
+   paste:(clipboardJson,revision)=>{const before=core.view().revision;this.pasteDocumentClipboard(clipboardJson,revision);return core.view().revision===before?"unchanged":"content";}});
+ }
  pasteDocumentClipboard(this:SharedDomEditor<"document-v1">,clipboardJson:string,revision=this.#options.core.view().revision):void{const core=this.#documentOwner(),prefix=this.#allocate("paste");this.#perform(c=>{core.pasteDocumentClipboard(clipboardJson,prefix,c.revision);},true,revision);}
  view():SharedEditorView<P>{this.#live();return this.#options.core.view();}
  checkpointJson():string{this.#live();return this.#options.core.checkpointJson();}
@@ -456,6 +470,11 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    if(deferred||event.defaultPrevented)return;
   }
   // Atom blocks: the same routing as the local coordinator; Rust plans every destination.
+  // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
+  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
+   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model as never,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+   if(event.defaultPrevented)return;
+  }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion())&&this.#options.core.supportsFlowNavigation()){
    let deferred=false;
    this.#attempt(()=>{this.#sync();const plan=atomArrowPlan(this.surface,this.#model as never,event.key as "ArrowUp");if(!plan)return;

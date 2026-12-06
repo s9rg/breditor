@@ -8,7 +8,6 @@ import {selectedFlowAtom} from "./flow_controls.js";
 import {multiBlockListBackspace,multiBlockListEnter} from "./list_structure.js";
 import {isMultiBlockKindRange,rangeBlockKindTargets} from "./range_block_kind.js";
 import type {RichSelectionPolicy} from "./core.js";
-import {codeExitFromBlankLine} from "./code_exit.js";
 export interface ActionContext<P extends RichSelectionPolicy="original"> {core?:RichCoreEditor<P>;model:RichModel<P>;rangeEditing?:"general-v1";allocate:(kind:string)=>string;stamp:()=>{replica:string;counter:string;lamport:string}}
 type IntentContext=ActionContext<RichSelectionPolicy>;
 export interface ToolbarControl<P extends RichSelectionPolicy="original"> {
@@ -95,9 +94,6 @@ export function enter(context:IntentContext,general=false,target?:Extract<RichSe
  // (expanding a collapsed section); a range inside a summary is left unchanged.
  if(summary&&isSummary(summary)&&!cross)return selection.anchor.offset===selection.focus.offset?{kind:"enterDetailsBody",data:{paragraph:context.allocate("p")}}:null;
  // Image and (V4) table captions keep one paragraph: Enter inserts a line break.
- // Double Enter at the end of code: the second Enter, on a trailing blank line, leaves the block.
- const codeNode=value.nodes.get(point.block);
- if(!cross&&!target&&codeNode?.type==="breditor/code-block"&&selection.anchor.offset===selection.focus.offset&&codeExitFromBlankLine(text(codeNode),Number(point.offset))&&context.core?.supportsCodeExitFromBlankLine?.()===true)return {kind:"exitCodeBlock",data:{paragraph:context.allocate("p"),fromBlankLine:true}};
  if(parent?.type==="breditor/image"||parent?.type==="breditor/table"||value.nodes.get(point.block)?.type==="breditor/code-block")return general&&cross?{kind:"replaceGeneralRangePlainText",data:{selection,text:"\n",prefix:context.allocate("range")}}:{kind:"insertHardBreak"};
  if(general&&cross){if(context.core?.supportsGeneralParagraph?.()!==true)throw Error("Use matching native general paragraph editing");return {kind:"insertGeneralParagraph",data:{selection,prefix:context.allocate("range")}};}
  const right=context.allocate("p");

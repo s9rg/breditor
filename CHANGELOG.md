@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Page webhook dead letters on the reference document server:
+  `GET /documents/v1/webhooks/dead-letters?limit&cursor` (administrators)
+  lists them oldest first with an opaque durable cursor; a page can be retried
+  or discarded with one `POST`. [Document server API](docs/DOCUMENT_SERVER_API.md#webhooks)
+- Check the frozen public API snapshot (`npm run check:api`) in PR CI, so an
+  API change without a regenerated `docs/api` snapshot fails the PR.
+
+- Extend the opt-in HTML source view to shared document editors
+  (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one
+  guarded whole-document paste and one Undo step that peers converge on. Add an
+  "HTML source" toolbar toggle (`createSourceViewControl`,
+  `createSharedSourceViewControl`). [HTML source view](docs/HTML_SOURCE_VIEW.md)
+
+- Add an internal typed client and versions panel for the document server's
+  version endpoints: list, restore preview, restore at the previewed revision
+  with a clear stale message, save a named version and enable the catalog.
+  [Document server API](docs/DOCUMENT_SERVER_API.md#versions)
+
 - Report protected search matches before replacing: `protectedCount()` on
   local and shared search results (optional on `RichSearchResults`) counts the
   footnote-anchor and entity-inheriting hits that Replace One refuses and

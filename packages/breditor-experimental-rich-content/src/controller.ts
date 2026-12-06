@@ -24,7 +24,7 @@ import {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type Rich
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {taskTab} from "./task_actions_v2.js";
 import {captionArrowCommands} from "./table_caption_navigation.js";
-import {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
+import {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan} from "./atom_arrow_navigation.js";
 import {flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 import {standardSelectionInlineControls,selectionFormatChanges} from "./standard_inline_controls.js";
 import {blockLayoutShortcut} from "./block_layout_controls.js";
@@ -619,6 +619,11 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // Atom blocks: a selected atom leaves through native flow navigation, and a text edge next to
   // an image/rule/page break (or entering/leaving a table) is routed instead of the native caret,
   // which skips non-editable atoms and has no range to move from a node selection.
+  // Home/End/PageUp/PageDown on a selected atom and Shift+Left/Right across one (atomKeyCommands).
+  if(!mod&&!event.altKey&&(event.shiftKey?event.key==="ArrowLeft"||event.key==="ArrowRight":["Home","End","PageUp","PageDown"].includes(event.key))&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
+   this.#attempt(()=>{this.#sync();const commands=atomKeyCommands(this.surface,this.#model,event.key,event.shiftKey);if(!commands)return;event.preventDefault();this.#applyArrowPlan({commands});});
+   if(event.defaultPrevented)return;
+  }
   if(!mod&&!event.altKey&&!event.shiftKey&&["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)&&isStructuralRichLanguage(this.#options.core.richLanguageVersion?.())&&this.#options.core.supportsFlowNavigation?.()===true){
    let deferred=false;
    this.#attempt(()=>{this.#sync();const plan=atomArrowPlan(this.surface,this.#model,event.key as "ArrowUp");if(!plan)return;

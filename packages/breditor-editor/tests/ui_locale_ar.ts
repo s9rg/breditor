@@ -65,6 +65,7 @@ mentionLabel:"الإشارات",mentionLoading:"جارٍ تحميل الاقتر
  agentEmpty:"لا توجد تغييرات مُعدّة.",agentAccept:"قبول الكل",agentReject:"رفض الكل",
  agentStale:"تغيّر المستند حيث تنطبق هذه التعديلات. لا يمكن تطبيق شيء؛ ارفضها واطلب مجددًا.",
  agentFailed:"لم تُطبَّق التعديلات: {reason}",
+ aiQuickActionsLabel:"إجراءات سريعة",aiQuickImprove:"تحسين الصياغة",aiQuickFixGrammar:"تصحيح الإملاء والقواعد",aiQuickShorter:"اختصار",aiQuickLonger:"إطالة",aiQuickSimplify:"تبسيط",aiQuickFormal:"أكثر رسمية",aiQuickFriendly:"أكثر ودية",aiTranslateLabel:"الترجمة إلى",aiTranslate:"ترجمة",
  // Editing aids (separate block).
  aidsLabel:"أدوات مساعدة للتحرير",aidsShowBlocks:"إظهار الكتل",aidsInvisibles:"إظهار الأحرف غير المرئية",
  aidBlockParagraph:"فقرة",aidBlockHeading:"عنوان {level}",aidBlockBulletList:"قائمة نقطية",aidBlockNumberedList:"قائمة مرقمة",

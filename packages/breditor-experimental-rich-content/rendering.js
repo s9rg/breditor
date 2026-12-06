@@ -9,7 +9,7 @@ export {standardInlineControls,standardSelectionInlineControls,selectionFormatCh
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export {nearestStructuralV2,replaceableFlowV2,structuralIntervalV2} from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
-export {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
+export {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
 export {applyBlockLayout} from "./dist/browser/block_layout_presentation.js";
@@ -64,3 +64,5 @@ export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP
 export {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
+export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId} from "./dist/browser/source_view_control.js";
+export {createDocumentSourceHost} from "./dist/browser/source_view_host.js";

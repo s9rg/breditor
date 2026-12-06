@@ -10,7 +10,7 @@ export type {RichInlinePresentation} from "./dist/browser/inline_presentation.js
 export {taskContext} from "./dist/browser/task_actions_v2.js";
 export * from "./dist/browser/structural_context_v2.js";
 export {flowEdgeEligible,selectedFlowAtom} from "./dist/browser/flow_controls.js";
-export {atomArrowPlan,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
+export {atomArrowPlan,atomKeyCommands,crossedBlock,caretProbe,selectedAtomAnnouncement,type AtomArrowPlan,type VerticalProbe} from "./dist/browser/atom_arrow_navigation.js";
 export {captionArrowCommands} from "./dist/browser/table_caption_navigation.js";
 export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_block_kind.js";
 export * from "./dist/browser/block_layout_presentation.js";
@@ -61,3 +61,5 @@ export * from "./dist/browser/toolbar_layout.js";
 export {arrangeRichToolbar,wireFlatRichToolbar,richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarLayoutView,type RichToolbarGroupActivation} from "./dist/browser/toolbar_layout_view.js";
 export * from "./dist/browser/standard_inline_value_policy.js";
 export {revealCaretAfterInput} from "./dist/browser/fullscreen_scroll.js";
+export {richSourceViewPanel,richSourceViewAvailable,richSourceViewControlId,type RichSourceViewControlOptions} from "./dist/browser/source_view_control.js";
+export {createDocumentSourceHost,type RichDocumentSourcePort,type RichDocumentSourceCore} from "./dist/browser/source_view_host.js";

@@ -1,6 +1,9 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
 import {mountDocumentRichEditor} from "../../breditor-experimental-rich-content/src/controller.js";
 import {mountRichSourceView} from "../../breditor-experimental-rich-content/src/source_view.js";
+import {createRichSourceViewControl} from "../../breditor-experimental-rich-content/src/source_view_control.js";
+import type {RichDomEditor} from "../../breditor-experimental-rich-content/src/controller.js";
+import type {ToolbarControl} from "../../breditor-experimental-rich-content/src/actions.js";
 import {RICH_DOCUMENT_SOURCE_MAX_BYTES} from "../../breditor-experimental-rich-content/src/source_view_types.js";
 import {withoutTrailingEmptyParagraph} from "../../breditor-experimental-rich-content/src/source_view_host.js";
 import {requireClipboardInterchange} from "../../breditor-experimental-rich-content/src/clipboard_interchange.js";
@@ -12,7 +15,7 @@ type Json={kind:string;type?:string;properties?:Record<string,unknown>;children?
 const schema={name:"test/source-view",version:1};
 const seedRoot=():Json=>({kind:"element",type:"breditor/document",properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",properties:{"breditor/block-id":"a"},children:[{kind:"text",text:"Seed text",formats:[]}]}]});
 function rekey(node:Json,prefix:string,counter:{n:number}):Json{const out:Json={...node};delete out.entityId;if(out.properties?.["breditor/block-id"]!==undefined)out.properties={...out.properties,"breditor/block-id":`${prefix}:${counter.n++}`};if(out.children)out.children=out.children.map(c=>rekey(c,prefix,counter));return out;}
-function fixture({readOnly=false,adapter=true}={}){
+function fixture({readOnly=false,adapter=true,controls}:{readOnly?:boolean;adapter?:boolean;controls?:(dom:()=>RichDomEditor<"document-v1">)=>readonly ToolbarControl<"document-v1">[]}={}){
  let revision=1,selection:RichDocumentSelection|null=null,policy=readOnly,root=seedRoot(),undo=0;
  const calls:{kind:string;data:Record<string,unknown>}[]=[],errors:unknown[]=[];
  const check=(expected?:string)=>{if(expected!==undefined&&expected!==String(revision))throw Error("stale native guard");};
@@ -35,7 +38,9 @@ function fixture({readOnly=false,adapter=true}={}){
  const real=createRichInterchange(core),importHtml=vi.fn(real.importHtml),exportHtml=vi.fn(real.exportHtml);
  const interchange=adapter?requireClipboardInterchange({...real,importHtml,exportHtml},core):undefined;
  const host=document.createElement("div"),panelRoot=document.createElement("div");document.body.append(host,panelRoot);
- const dom=mountDocumentRichEditor(host,{core:core as unknown as RichDocumentCoreEditor,selectionEditing:"document-v1",toolbar:[],onError:e=>errors.push(e),...(interchange?{clipboardInterchange:interchange}:{})});
+ let mounted:RichDomEditor<"document-v1">|undefined;
+ const dom=mountDocumentRichEditor(host,{core:core as unknown as RichDocumentCoreEditor,selectionEditing:"document-v1",toolbar:controls?controls(()=>mounted!):[],onError:e=>errors.push(e),...(interchange?{clipboardInterchange:interchange}:{})});
+ mounted=dom;
  return{core,dom,host,panelRoot,calls,errors,importHtml,exportHtml,root:()=>root,revision:()=>String(revision)};
 }
 const q=<T extends Element>(root:ParentNode,selector:string)=>root.querySelector<T>(selector)!;
@@ -168,5 +173,28 @@ describe("opt-in HTML source view (real interchange sanitizer, stubbed native ow
   t.dom.dispose();const u=fixture();expect(()=>mountRichSourceView(u.host,u.dom.documentSource())).toThrow(/separate host/);
   const view=mountRichSourceView(u.panelRoot,u.dom.documentSource());expect(()=>mountRichSourceView(u.panelRoot,u.dom.documentSource())).toThrow(/unused separate host/);
   u.dom.dispose();expect(q(u.panelRoot,"[data-source-status]").textContent).toBe("Editor closed");view.dispose();expect(u.panelRoot.childElementCount).toBe(0);
+ });
+ it("toggles from a toolbar control: open exports, Apply is one paste and one Undo step, then the panel closes",()=>{
+  const onApply=vi.fn();
+  const t=fixture({controls:dom=>[createRichSourceViewControl(()=>dom().documentSource(),{onApply})]});
+  const container=q<HTMLDetailsElement>(t.dom.toolbar,'[data-rich-control="breditor-source-view"]');
+  expect(q(container,"summary").textContent).toBe("HTML source");
+  container.open=true;container.dispatchEvent(new Event("toggle"));
+  expect(q<HTMLTextAreaElement>(container,"[data-source-text]").value).toBe(`<p style="white-space:pre-wrap">Seed text</p>`);
+  typeSource(container,"<h2>Title</h2>");action(container,"review").click();
+  const undoBefore=t.core.view().undoDepth;action(container,"apply").click();
+  expect(t.calls.map(c=>c.kind)).toEqual(["paste"]);expect(t.core.view().undoDepth).toBe(undoBefore+1);
+  expect(onApply).toHaveBeenCalledWith("content");expect(container.open).toBe(false);
+  expect(t.dom.surface.querySelector("h2")?.textContent).toBe("Title");
+  t.dom.execute({kind:"undo"});expect(t.dom.surface.textContent).toContain("Seed text");
+  t.dom.dispose();
+ });
+ it("closes and reports when the toolbar panel cannot export",()=>{
+  const onError=vi.fn();
+  const t=fixture({adapter:false,controls:dom=>[createRichSourceViewControl(()=>dom().documentSource(),{onError})]});
+  const container=q<HTMLDetailsElement>(t.dom.toolbar,'[data-rich-control="breditor-source-view"]');
+  container.open=true;container.dispatchEvent(new Event("toggle"));
+  expect(container.open).toBe(false);expect(onError).toHaveBeenCalledOnce();expect(t.calls).toEqual([]);
+  t.dom.dispose();
  });
 });
