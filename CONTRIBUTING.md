@@ -158,7 +158,9 @@ for the exact claim boundary.
 
 ## Local Rust commit checks
 
-PR CI does not run Rust checks, so a git `pre-commit` hook runs them locally.
+A git `pre-commit` hook runs the Rust checks before each commit, and PR CI runs
+the same script for every workspace (the `rust-checks` job), so a skipped hook
+still fails the PR.
 `npm install` points git at [`.githooks`](.githooks) (`core.hooksPath`; skipped
 when `CI` or `BREDITOR_NO_GIT_HOOKS=1` is set). For each Cargo workspace the
 staged change touches, [`scripts/rust-commit-checks.mjs`](scripts/rust-commit-checks.mjs)
@@ -190,13 +192,14 @@ no package installation. It also compares the candidate qualification plan with
 the plan, run `node scripts/check-candidate-plan-snapshot.mjs --update` and
 commit the updated snapshot.
 
-[`pr-checks.yml`](.github/workflows/pr-checks.yml) runs four parallel jobs:
+[`pr-checks.yml`](.github/workflows/pr-checks.yml) runs five parallel jobs:
 
 | Job | What it runs | Builds it needs first |
 | --- | --- | --- |
 | `typescript-units` | `vitest` for `packages/breditor-interchange`, `packages/breditor-experimental-rich-content` and `packages/breditor-browser` | `@breditor/browser` build, rich-content `tsc`, and `xmllint` (`libxml2-utils`), which `xml_golden.test.ts` requires |
 | `editor-units` | `vitest` for `packages/breditor-editor`, all files. This includes the shipped-locale contract `tests/ui_locale_shipped_contract.test.ts`. Then the public API snapshot, `npm run check:api` | as above, plus `@breditor/collaboration` `tsc` and the rich Wasm runtime (`node scripts/build-rich-runtime.mjs`). `footnote`, `ruby` and `react` tests import it. The API snapshot also needs the shared runtime (`node scripts/build-collaboration-runtime.mjs`) |
 | `size-budgets` | `npm run check:size`: every workspace build, including the default Wasm package and the React reference app, then `scripts/check-size-budgets.mjs` (see [Size budgets](docs/SIZE_BUDGETS.md)) | itself |
+| `rust-checks` (one job per Cargo workspace: `root`, `collaboration`, `research-collaboration`, `relay`) | `node scripts/rust-commit-checks.mjs --workspace <id>`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`, as in the [commit hook](#local-rust-commit-checks). The three workspaces that compile loro test with `--release`, as candidate qualification does (debug loro tests take ~40 minutes). The relay skips its `capacity::` soak test | none; caches the registry and `target/rust-checks` per workspace |
 | `cargo-lockfiles` | `cargo metadata --locked` and `cargo tree --locked --target all` for the root workspace, `crates/breditor-collaboration`, `experiments/relay` and `experiments/collaboration` | none |
 
 These jobs catch what two individually green pull requests can break together
@@ -206,8 +209,8 @@ small additions, or a `Cargo.lock` left stale by a manifest change. To
 reproduce a failure locally, run the same commands. Each job's steps in
 `pr-checks.yml` list them in order.
 
-PR CI does **not** run the Rust test suites, clippy, `rustfmt` (the local
-[commit hook](#local-rust-commit-checks) runs those), the Playwright browser matrices, the clean-consumer package smoke test, the
+PR CI does **not** run the release-mode and Wasm-target clippy, the Wasm tests,
+the relay capacity soak, the Playwright browser matrices, the clean-consumer package smoke test, the
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
 the readiness contracts. Run those locally as listed above. The
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
