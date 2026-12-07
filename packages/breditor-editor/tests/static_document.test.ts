@@ -115,6 +115,24 @@ describe("static document renderer (Node, no DOM, no Wasm)",()=>{
   }
  });
 
+ it("renders rich V5 contact links only with linkPolicyVersion 2 (safeLinkV2 table)",()=>{
+  const cases:{input:string;admitted:string|null;note:string}[]=JSON.parse(readFileSync(new URL("../../../crates/breditor-core/src/rich_content/safe_link_href_v2_cases.json",import.meta.url),"utf8")).cases;
+  const attribute=(value:string)=>value.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/'/g,"&#39;");
+  for(const row of cases){
+   const html=render([p("x",[text("t",[link(row.input)])])],{linkPolicyVersion:2});
+   if(/^#[A-Za-z][A-Za-z0-9_-]*$/.test(row.input))continue; // The separate typed internal-link path.
+   expect(html,row.note).toBe(row.admitted===null?'<p data-rich-block="x" data-rich-text="x"><a data-rich-format="breditor-inline/link" class="breditor-link">t</a></p>':
+    `<p data-rich-block="x" data-rich-text="x"><a data-rich-format="breditor-inline/link" class="breditor-link" href="${attribute(row.admitted)}">t</a></p>`);
+  }
+  // Default (V1–V4 documents) output is unchanged: contact links stay inert.
+  expect(render([p("x",[text("t",[link("mailto:jane@example.com")])])])).not.toContain("href=");
+  expect(()=>render([],{linkPolicyVersion:3})).toThrow("linkPolicyVersion must be 1 or 2");
+  // Image links: admitted only under V2, always same-window for a contact target.
+  const image=(href:string)=>el("image",{"block-id":"i","image-id":"i","asset-id":"a","asset-generation":"g","alt-text":"alt",decorative:false,"image-href":href,"image-link-new-window":true});
+  expect(render([image("tel:+15555550100")],{linkPolicyVersion:2})).toContain('<a data-rich-image-link="" class="breditor-image-link" href="tel:+15555550100"><img');
+  expect(code(()=>render([image("tel:+15555550100")]))).toBe("property");
+ });
+
  it("admits image URLs only through the static image policy",()=>{
   expect(staticImageUrl("https://cdn.example/a.png")).toBe("https://cdn.example/a.png");
   expect(staticImageUrl("/assets/a%20b.png?v=1#x")).toBe("/assets/a%20b.png?v=1#x");

@@ -51,6 +51,7 @@ mod rich_text_mapping;
 pub mod root_set;
 mod ruby_v1;
 pub(crate) mod safe_link_href;
+pub(crate) mod safe_link_href_v2;
 mod search;
 mod selection_coverage;
 mod selection_format_change;
@@ -170,6 +171,7 @@ pub use ruby_v1::{
     RICH_RUBY_ANNOTATION_MAX_BYTES, RICH_RUBY_ANNOTATION_V1, RICH_RUBY_EXTENSION_V1_NAME,
     RICH_RUBY_FORMAT_V1, RichRubyAnnotation, RichRubyError, ruby_extension_v1,
 };
+pub use safe_link_href_v2::{RichLinkPolicy, is_canonical_contact_href};
 pub use search::{
     RICH_SEARCH_MAX_ENGINE_BYTES, RICH_SEARCH_MAX_INSERTED_BYTES, RICH_SEARCH_MAX_MATCHES,
     RICH_SEARCH_MAX_PATTERN_BYTES, RICH_SEARCH_MAX_REPLACEMENT_BYTES, RICH_SEARCH_MAX_TEXT_BYTES,

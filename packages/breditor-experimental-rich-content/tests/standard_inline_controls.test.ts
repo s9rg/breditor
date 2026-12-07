@@ -114,3 +114,28 @@ describe("link editor: the shared link URL policy table (docs/LINK_URL_POLICY.md
   }
  });
 });
+
+describe("link editor: rich V5 safeLinkV2 (docs/LINK_URL_POLICY.md, \"safeLinkV2\")",()=>{
+ const catalog=JSON.stringify({format:"breditor/inline-format-catalog",formatVersion:1,schema,formats:[...staticInlineCatalogV4].sort((a,b)=>a.kind<b.kind?-1:1)});
+ const v5=createStandardRichInlinePresentationV1(catalog,undefined,2);
+ it("compiles a safeLinkV2 Link recipe only when selected; V1–V4 keep safeLinkV1",()=>{
+  expect(v5.recipesOuterToInner.find(r=>r.formatKind===k.link)?.attributes?.kind).toBe("safeLinkV2");
+  expect(presentation.recipesOuterToInner.find(r=>r.formatKind===k.link)?.attributes?.kind).toBe("safeLinkV1");
+  expect(()=>createStandardRichInlinePresentationV1(catalog,undefined,3 as never)).toThrow(TypeError);
+ });
+ it("admits exactly the safeLinkV2 table's targets in a V5 owner and stores their canonical form",()=>{
+  const cases:{input:string;admitted:string|null;note:string}[]=JSON.parse(readFileSync(new URL("../../../crates/breditor-core/src/rich_content/safe_link_href_v2_cases.json",import.meta.url),"utf8")).cases;
+  expect(cases.length).toBeGreaterThan(60);
+  for(const row of cases){
+   const link=standardInlineControls(owner({}),v5).find(s=>s.id==="link")!,apply=()=>link.changes({href:row.input,target:"same"});
+   if(row.admitted===null)expect(apply,row.note).toThrow(/mailto:name@example\.com/);
+   else expect(apply(),row.note).toEqual([{kind:"set",format:{type:k.link,properties:{[p.href]:row.admitted,[p.newWindow]:false}}}]);
+  }
+ });
+ it("a V4 owner's Link control still refuses mailto, tel and sms",()=>{
+  for(const href of ["mailto:jane@example.com","tel:+15555550100","sms:+15555550100"]){
+   expect(()=>spec(owner({}),"link").changes({href,target:"same"})).toThrow("Enter an absolute http:// or https:// URL");
+   expect(standardInlineControls(owner({}),v5).find(s=>s.id==="link")!.changes({href,target:"new"})).toEqual([{kind:"set",format:{type:k.link,properties:{[p.href]:href,[p.newWindow]:true}}}]);
+  }
+ });
+});

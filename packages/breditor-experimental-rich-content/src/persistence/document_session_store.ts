@@ -1,31 +1,32 @@
 import type {RichHistoryPolicy} from "../core.js";
 import {LocalCheckpointDatabase} from "./local_checkpoint_database.js";
-/** Rich languages 1–3 keep record V1. Frozen rich V4 additionally binds the exact schema
+/** Rich languages 1–3 keep record V1. Frozen rich V4 and rich V5 additionally bind the exact schema
  * fingerprint of the matching native profile (`profile.descriptor().schemaFingerprint`). */
 export type RichDocumentSessionStoreOptions=
  |{richLanguage:1|2|3;history?:RichHistoryPolicy;maxBytes?:number;schemaFingerprint?:never}
- |{richLanguage:4;schemaFingerprint:string;history?:RichHistoryPolicy;maxBytes?:number};
+ |{richLanguage:4|5;schemaFingerprint:string;history?:RichHistoryPolicy;maxBytes?:number};
 const documentKey="current:document-v1",recordFormat="breditor/local-document-checkpoint-record";
 const fingerprintPattern=/^sha256:[0-9a-f]{64}$/;
-/** Record V1 (languages 1–3) and record V2 (frozen V4 with its schema fingerprint). */
+/** Record V1 (languages 1–3) and record V2 (frozen V4 or V5 with its schema fingerprint). */
 const recordKeys={1:"checkpointJson,format,formatVersion,history,richLanguage",2:"checkpointJson,format,formatVersion,history,richLanguage,schemaFingerprint"} as const;
 /** Explicit document-family storage. The original current-string key is never overwritten. */
 export class RichDocumentSessionStore {
- #database:LocalCheckpointDatabase;readonly #language:1|2|3|4;readonly #history:RichHistoryPolicy;readonly #fingerprint:string|null;
+ #database:LocalCheckpointDatabase;readonly #language:1|2|3|4|5;readonly #history:RichHistoryPolicy;readonly #fingerprint:string|null;
  readonly maxBytes:number;
- private constructor(database:LocalCheckpointDatabase,language:1|2|3|4,history:RichHistoryPolicy,fingerprint:string|null){this.#database=database;this.#language=language;this.#history=history;this.#fingerprint=fingerprint;this.maxBytes=database.maxBytes;}
+ private constructor(database:LocalCheckpointDatabase,language:1|2|3|4|5,history:RichHistoryPolicy,fingerprint:string|null){this.#database=database;this.#language=language;this.#history=history;this.#fingerprint=fingerprint;this.maxBytes=database.maxBytes;}
  static async open(name:string,options:RichDocumentSessionStoreOptions):Promise<RichDocumentSessionStore>{
-  if(!options||![1,2,3,4].includes(options.richLanguage)||(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1"))throw Error("Expected explicit local document language/history policy");
-  // V4 is frozen and persistable only bound to one exact fingerprint; V1–V3 records stay unchanged.
-  const fingerprint=options.richLanguage===4?options.schemaFingerprint:undefined;
-  if(options.richLanguage===4&&(typeof fingerprint!=="string"||!fingerprintPattern.test(fingerprint)))throw Error("Rich language 4 storage requires the exact native schema fingerprint");
-  if(options.richLanguage!==4&&"schemaFingerprint" in options&&options.schemaFingerprint!==undefined)throw Error("Only rich language 4 storage binds a schema fingerprint");
+  if(!options||![1,2,3,4,5].includes(options.richLanguage)||(options.history!==undefined&&options.history!=="explicit"&&options.history!=="typing-v1"))throw Error("Expected explicit local document language/history policy");
+  // V4 (frozen) and V5 persist only bound to one exact fingerprint; V1–V3 records stay unchanged.
+  const bound=options.richLanguage===4||options.richLanguage===5;
+  const fingerprint=bound?options.schemaFingerprint:undefined;
+  if(bound&&(typeof fingerprint!=="string"||!fingerprintPattern.test(fingerprint)))throw Error(`Rich language ${options.richLanguage} storage requires the exact native schema fingerprint`);
+  if(!bound&&"schemaFingerprint" in options&&options.schemaFingerprint!==undefined)throw Error("Only rich language 4 and 5 storage binds a schema fingerprint");
   const language=options.richLanguage,history=options.history??"explicit",maxBytes=options.maxBytes??16*1024*1024;
   return new RichDocumentSessionStore(await LocalCheckpointDatabase.open(name,maxBytes),language,history,fingerprint??null);
  }
  historyPolicy():RichHistoryPolicy{this.#database.assertLive();return this.#history;}
- richLanguageVersion():1|2|3|4{this.#database.assertLive();return this.#language;}
- /** The exact bound V4 schema fingerprint, or null for languages 1–3. */
+ richLanguageVersion():1|2|3|4|5{this.#database.assertLive();return this.#language;}
+ /** The exact bound V4/V5 schema fingerprint, or null for languages 1–3. */
  schemaFingerprint():string|null{this.#database.assertLive();return this.#fingerprint;}
  #check(checkpointJson:string):number{
   if(typeof checkpointJson!=="string")throw Error("Local document checkpoint must be JSON text");
@@ -43,9 +44,9 @@ export class RichDocumentSessionStore {
    typing&&(header.checkpoint?.format!=="breditor/rich-document-session"||header.checkpoint.formatVersion!==version)){
    throw Error("Local document checkpoint does not match its declared selection/history family");
   }
-  // A V4 checkpoint must name the bound fingerprint in its embedded base document; native
+  // A V4/V5 checkpoint must name the bound fingerprint in its embedded base document; native
   // restore still proves the complete schema and exact history replay.
-  if(this.#fingerprint!==null){const base=this.#history==="typing-v1"?header.checkpoint?.baseDocument:header.baseDocument;if(!base||typeof base!=="object"||base.schemaFingerprint!==this.#fingerprint)throw Error("Local document checkpoint does not match the bound rich language 4 schema fingerprint");}
+  if(this.#fingerprint!==null){const base=this.#history==="typing-v1"?header.checkpoint?.baseDocument:header.baseDocument;if(!base||typeof base!=="object"||base.schemaFingerprint!==this.#fingerprint)throw Error("Local document checkpoint does not match the bound rich language ${this.#language} schema fingerprint");}
   // Header checks choose storage identity; the matching native profile proves schema and replay.
  }
  #storedCheckpoint(value:unknown):string{

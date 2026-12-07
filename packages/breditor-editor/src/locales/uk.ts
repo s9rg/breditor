@@ -921,6 +921,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.abi":refusalText.setup,
  "breditor_rich.module":refusalText.setup,
  "breditor_rich.bookmark_runtime":refusalText.setup,
+ "breditor_rich.link_policy_runtime":refusalText.setup,
  "breditor_rich.details_runtime":refusalText.setup,
  "breditor_rich.image_link_runtime":refusalText.setup,
  "breditor_rich.layout_runtime":refusalText.setup,

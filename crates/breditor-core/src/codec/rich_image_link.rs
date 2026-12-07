@@ -66,7 +66,15 @@ pub fn decode_rich_image_link_command(
         (None, None) => None,
         (None, Some(_)) => return Err(RichImageLinkError::Value.into()),
         (Some(href), new_window) => {
-            Some(RichImageLink::new(RichImageHref::try_new(href)?, new_window.unwrap_or(false)))
+            // The owner's link URL policy: `safeLinkV2` for rich V5, `safeLinkV1` otherwise.
+            let policy = context
+                .schema()
+                .rich_link_policy()
+                .unwrap_or(crate::rich_content::RichLinkPolicy::SafeLinkV1);
+            Some(RichImageLink::new(
+                RichImageHref::try_new_with_policy(href, policy)?,
+                new_window.unwrap_or(false),
+            ))
         }
     };
     Ok((image, link))

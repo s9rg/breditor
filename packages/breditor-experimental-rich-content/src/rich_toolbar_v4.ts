@@ -16,5 +16,13 @@ import {bookmarkToolbarControls} from "./bookmark.js";
  * Bookmark / Remove bookmark / Link to bookmark.
  * V1–V3 owners are rejected rather than widened. */
 export function createRichToolbarV4<P extends RichSelectionPolicy="original">(core:RichCoreEditor<P>,presentation:RichInlinePresentation):readonly ToolbarControl<P>[]{
- return Object.freeze([...structuralRichControlsForOwner(core,presentation,4),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...bookmarkToolbarControls<P>(core)]);
+ return richToolbarV4Family(core,presentation,4);
+}
+/** Owner-bound toolbar for the explicit rich V5: exactly the V4 controls (V5 only widens the link URL
+ * policy, so Link and Image link also accept canonical mailto:, tel: and sms: targets). V1–V4 owners are rejected. */
+export function createRichToolbarV5<P extends RichSelectionPolicy="original">(core:RichCoreEditor<P>,presentation:RichInlinePresentation):readonly ToolbarControl<P>[]{
+ return richToolbarV4Family(core,presentation,5);
+}
+function richToolbarV4Family<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,presentation:RichInlinePresentation,language:4|5):readonly ToolbarControl<P>[]{
+ return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...bookmarkToolbarControls<P>(core)]);
 }

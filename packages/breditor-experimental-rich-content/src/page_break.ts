@@ -4,6 +4,7 @@ import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import type {FlowPosition} from "./commands.js";
 import type {ActionContext,ToolbarControl} from "./actions.js";
 import {id,selectedTable,type ElementNode,type RichPresentationModel} from "./model.js";
+import {isRichV4Family} from "./rich_language.js";
 
 /** Atomic, content-free page-break element kind. Admitted only as a direct child of the document root. */
 export const richPageBreakKind="breditor/page-break";
@@ -61,7 +62,7 @@ type PageBreakOwner={richLanguageVersion?():number;supportsPageBreaks?():boolean
  * one Undo step. The selection is kept. Removing a page break is ordinary node deletion.
  */
 export function pageBreakToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&PageBreakOwner):readonly ToolbarControl<P>[]{
- if(core.richLanguageVersion?.()!==4||core.supportsPageBreaks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsPageBreaks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Page break control belongs to a different Rust owner");};
  return Object.freeze([
   {id:"page-break",label:"Page break",owner:core,

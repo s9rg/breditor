@@ -3,6 +3,7 @@ import {canonicalLanguageTagV1,isCanonicalLanguageTagV1} from "@breditor/browser
 import type {FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead,RichSelectionFormatStateRead,RichSelectionPolicy} from "./core.js";
 import type {ActionContext} from "./actions.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import {isRichV4Family} from "./rich_language.js";
 
 /** Native V4 format kind and its single required property (Rust `text_language.rs`). */
 export const richTextLanguageFormat="breditor/text-language";
@@ -31,7 +32,7 @@ export function encodeTextLanguageIntent(input:unknown):{language:string|null}{
 }
 
 interface LanguageReader {
- richLanguageVersion?():1|2|3|4;supportsTextLanguage?():boolean;
+ richLanguageVersion?():1|2|3|4|5;supportsTextLanguage?():boolean;
  inlineFormatState(kind:string):RichInlineFormatStateRead;
  supportsSelectionFormatting?():boolean;selectionFormatState?(kind:string):RichSelectionFormatStateRead;
 }
@@ -46,7 +47,7 @@ export interface TextLanguageControl {
  * The state read is the native selection/caret format state of `breditor/text-language`.
  */
 export function textLanguageControls(core:LanguageReader):readonly TextLanguageControl[]{
- if(core.richLanguageVersion?.()!==4||core.supportsTextLanguage?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsTextLanguage?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const native=core.supportsSelectionFormatting?.()===true&&typeof core.selectionFormatState==="function";
  const state=():RichInlineFormatState=>(native?core.selectionFormatState!(richTextLanguageFormat):core.inlineFormatState(richTextLanguageFormat)).state;
  const field:RichToolbarField={id:"value",label:"Language tag (BCP 47)",type:"text",maxLength:35,placeholder:"en, fr-CA, zh-Hant-TW"};

@@ -20,6 +20,19 @@ pub struct BreditorRichProfile {
 
 #[wasm_bindgen]
 impl BreditorRichProfile {
+    /// Compile explicit bootstrap V10 into rich V5 (V4 plus the `safeLinkV2` link policy)
+    /// without inline additions. V1–V4 factories keep their exact grammar.
+    #[must_use]
+    #[wasm_bindgen(js_name=fromBootstrapJsonV5)]
+    pub fn from_bootstrap_json_v5(input: &str) -> BreditorRichProfileResult {
+        Self::language_v5(input, false)
+    }
+    /// Compile explicit bootstrap V10 V5 with the bounded standard inline V1 preset.
+    #[must_use]
+    #[wasm_bindgen(js_name=fromStandardBootstrapJsonV5)]
+    pub fn from_standard_bootstrap_json_v5(input: &str) -> BreditorRichProfileResult {
+        Self::language_v5(input, true)
+    }
     /// Compile explicit bootstrap V9 into the frozen rich V4 without inline
     /// additions. V4 extends V3; its grammar and fingerprint are frozen (changes need a V5).
     #[must_use]
@@ -91,7 +104,7 @@ impl BreditorRichProfile {
     pub fn descriptor_json(&self) -> BreditorStringResult {
         let mut value = serde_json::json!({"kind":"rich","abiVersion":super::BREDITOR_RICH_ABI_VERSION,
             "schema":{"name":self.schema.id().name().as_str(),"version":self.schema.id().version().get()},"schemaFingerprint":self.schema.fingerprint().to_string()});
-        if matches!(self.schema.rich_content_revision(), Some(2..=4)) {
+        if matches!(self.schema.rich_content_revision(), Some(2..=5)) {
             value["richLanguageVersion"] = serde_json::json!(self.schema.rich_content_revision());
             value["taskStructureVersion"] = serde_json::json!(1);
         }
@@ -121,6 +134,10 @@ impl BreditorRichProfile {
         }
         if self.schema.supports_rich_bookmarks() {
             value["bookmarkVersion"] = serde_json::json!(1);
+        }
+        // Rich V5 only; V1–V4 descriptors stay byte-exact (an absent field means safeLinkV1).
+        if self.schema.rich_link_policy_version() == Some(2) {
+            value["linkPolicyVersion"] = serde_json::json!(2);
         }
         BreditorStringResult::from_value(value.to_string())
     }
@@ -173,6 +190,12 @@ impl BreditorRichProfile {
     }
 }
 impl BreditorRichProfile {
+    fn language_v5(input: &str, standard: bool) -> BreditorRichProfileResult {
+        match crate::profile::decode_rich_schema_v5(input, standard) {
+            Ok(schema) => BreditorRichProfileResult::success(Self { schema: Arc::new(schema) }),
+            Err(error) => BreditorRichProfileResult::failure(error),
+        }
+    }
     fn candidate_v4(input: &str, standard: bool) -> BreditorRichProfileResult {
         match crate::profile::decode_rich_schema_v4(input, standard) {
             Ok(schema) => BreditorRichProfileResult::success(Self { schema: Arc::new(schema) }),

@@ -91,7 +91,7 @@ fn rich_language_two_does_not_grant_legacy_editing_or_accept_a_revision_only_loo
     assert!(!schema.supports_flat_list_operations());
     assert!(!schema.supports_nested_list_reframe());
     let mut unsupported = schema.definition().as_ref().clone();
-    unsupported.rich_content_contract = Some(5);
+    unsupported.rich_content_contract = Some(6);
     assert!(!supports_rich_content(&unsupported));
     assert_ne!(schema.fingerprint(), fingerprint(&unsupported));
     Ok(())
@@ -111,7 +111,7 @@ fn explicit_rich_v3_keeps_legacy_editing_capabilities_sealed() -> TestResult {
     assert!(!schema.supports_flat_list_operations());
     assert!(!schema.supports_nested_list_reframe());
     let mut future = schema.definition().as_ref().clone();
-    future.rich_content_contract = Some(5);
+    future.rich_content_contract = Some(6);
     assert!(!supports_rich_content(&future));
     assert_ne!(schema.fingerprint(), fingerprint(&future));
     Ok(())
@@ -199,5 +199,41 @@ fn explicit_candidate_v4_is_v3_grammar_plus_sections_with_its_own_rule_revision(
         assert_eq!(v4.definition().elements.get(&name).ok_or("text block")?.revision.get(), 2);
     }
     assert!(v3.supports_rich_block_layout() && v4.supports_rich_block_layout());
+    Ok(())
+}
+
+#[test]
+fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy() -> TestResult {
+    let id = SchemaId::new(QualifiedName::try_new("example/v5")?, SchemaVersion::try_new(1)?);
+    let extensions = ExtensionSet::try_new(vec![], ExtensionLimits::default())?;
+    let v4 = CompiledSchema::try_compile_rich_content_profile_v4(id.clone(), &extensions)?;
+    let v5 = CompiledSchema::try_compile_rich_content_profile_v5(id, &extensions)?;
+    assert_eq!(v5.rich_content_revision(), Some(5));
+    assert_eq!(compiler_contract_version(v5.definition()), 6);
+    assert_ne!(v4.fingerprint(), v5.fingerprint());
+    // The only difference from V4 is the sealed rule revision (the safeLinkV2 law).
+    let mut lookalike = v4.definition().as_ref().clone();
+    assert_eq!(lookalike.elements, v5.definition().elements);
+    assert_eq!(lookalike.inline_formats, v5.definition().inline_formats);
+    lookalike.rich_content_contract = Some(5);
+    assert_eq!(fingerprint(&lookalike), v5.fingerprint());
+    lookalike.rich_content_contract = Some(6);
+    assert!(!supports_rich_content(&lookalike));
+    assert_eq!(v4.rich_link_policy_version(), Some(1));
+    assert_eq!(v5.rich_link_policy_version(), Some(2));
+    assert!(
+        v5.supports_rich_block_layout()
+            && v5.supports_rich_list_numbering()
+            && v5.supports_rich_text_language()
+            && v5.supports_rich_image_links()
+            && v5.supports_rich_details()
+            && v5.supports_rich_table_captions()
+            && v5.supports_rich_page_breaks()
+            && v5.supports_rich_bookmarks()
+            && v5.supports_rich_mentions()
+    );
+    assert!(!v5.supports_text_splice_operations());
+    assert!(!v5.supports_base_text_operations());
+    assert!(!v5.supports_flat_list_operations());
     Ok(())
 }

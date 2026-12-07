@@ -199,7 +199,7 @@ fn host_labels_are_real_punycode(value: &str) -> bool {
 /// a surrogate or Unicode whitespace. Basic code points were already checked
 /// as lowercase label characters. This is not full UTS #46 validation; a
 /// browser URL parser may still reject some admitted labels (see the policy doc).
-fn valid_punycode(encoded: &str) -> bool {
+pub(super) fn valid_punycode(encoded: &str) -> bool {
     const BASE: u32 = 36;
     const TMIN: u32 = 1;
     const TMAX: u32 = 26;

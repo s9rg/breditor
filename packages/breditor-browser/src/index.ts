@@ -67,6 +67,7 @@ export {
   type InlineFormatRenderSafeIntegerTokenV1Entry,
   type InlineFormatRenderSafeIntegerTokenV1Policy,
   type InlineFormatRenderSafeLinkV1Policy,
+  type InlineFormatRenderSafeLinkV2Policy,
   type InlineFormatRenderSafeTextColorV1Policy,
   type InlineFormatRenderSafeRgb24V1Policy,
   type InlineFormatRenderSafeTextSizeV1Policy,

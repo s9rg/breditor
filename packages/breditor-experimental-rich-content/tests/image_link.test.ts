@@ -3,11 +3,11 @@ import {describe,expect,it,vi} from "vitest";
 import {render,applyEditingPolicy} from "../src/render.js";
 import {presentationModel} from "../src/model.js";
 import {canonicalImageLinkHref,encodeImageLinkIntent,imageLinkControls,imageLinkOf} from "../src/image_link.js";
-import {createRichToolbarV4} from "../src/rich_toolbar_v4.js";
+import {createRichToolbarV4,createRichToolbarV5} from "../src/rich_toolbar_v4.js";
 import {createLayoutRichToolbarV3} from "../src/layout_toolbar_v3.js";
 import {createStandardRichInlinePresentationV1} from "../src/standard_inline_v1.js";
 import type {RichCoreEditor,RichImageLinkIntent,RichView,RichWasmModule} from "../src/core.js";
-import {compileStandardRichProfileV4} from "../index.js";
+import {compileStandardRichProfileV4,compileStandardRichProfileV5} from "../index.js";
 import {staticInlineCatalogV4} from "../../breditor-editor/src/static_document.js";
 
 const fingerprint=`sha256:${"ef".repeat(32)}`;
@@ -119,5 +119,51 @@ describe("explicit V4 Wasm factory boundary for image links",()=>{
   core.dispose();profile.dispose();
   for(const bad of [{...v4,imageLinkVersion:undefined},{...v4,imageLinkVersion:2}]){const b=local(bad);expect(()=>compileStandardRichProfileV4(b.wasm,"bootstrap")).toThrow("V4 profile");expect(b.raw.free).toHaveBeenCalledOnce();}
   for(const capability of ["0",null]){const c=local(v4,capability),pr=compileStandardRichProfileV4(c.wasm,"bootstrap");expect(()=>pr.createEditor("document")).toThrow("image link");expect(c.editor.free).toHaveBeenCalledOnce();pr.dispose();}
+ });
+ it("rich V5 selects safeLinkV2 through bootstrap V10 and its descriptor link policy",()=>{
+  const v5={...v4,richLanguageVersion:5,linkPolicyVersion:2};
+  const factory=(binding:object)=>{const a=local(binding);(a.wasm as unknown as {BreditorRichProfile:Record<string,unknown>}).BreditorRichProfile["fromStandardBootstrapJsonV5"]=(a.wasm as unknown as {BreditorRichProfile:Record<string,unknown>}).BreditorRichProfile["fromStandardBootstrapJsonV4"];return a;};
+  const a=factory(v5),profile=compileStandardRichProfileV5(a.wasm,"bootstrap"),core=profile.createEditor("document");
+  expect(core.richLanguageVersion?.()).toBe(5);expect(core.linkPolicyVersion?.()).toBe(2);expect(core.supportsImageLinks?.()).toBe(true);
+  core.dispose();profile.dispose();
+  // A V5 descriptor without the link policy, a V4 descriptor with one, or a V4 descriptor under V5 is refused.
+  for(const [binding,compile] of [[{...v5,linkPolicyVersion:undefined},compileStandardRichProfileV5],[{...v4,linkPolicyVersion:2},compileStandardRichProfileV4],[v4,compileStandardRichProfileV5],[v5,compileStandardRichProfileV4]] as const){
+   const b=factory(binding);expect(()=>compile(b.wasm,"bootstrap")).toThrow();expect(b.raw.free).toHaveBeenCalledOnce();
+  }
+ });
+});
+
+describe("rich V5 image links (safeLinkV2)",()=>{
+ const v5=createStandardRichInlinePresentationV1(catalogJson,undefined,2);
+ const owner5=()=>{const base=owner(4) as unknown as Record<string,unknown>;return {...base,richLanguageVersion:()=>5,linkPolicyVersion:()=>2} as unknown as RichCoreEditor;};
+ it("renders contact image links only with a V5 presentation, always in the same window",()=>{
+  for(const href of ["mailto:jane@example.com","tel:+15555550100","sms:+15555550100?body=Hi"]){
+   const surface=document.createElement("div");render(surface,model(documentJson({"image-href":href,"image-link-new-window":true})),{inlinePresentation:v5});
+   const anchor=surface.querySelector("a[data-rich-image-link]")!;
+   expect(anchor.getAttribute("href")).toBe(href);expect(anchor.hasAttribute("target")).toBe(false);expect(anchor.hasAttribute("rel")).toBe(false);
+   expect(surface.querySelector("figcaption a")).toBeNull();
+   const v4surface=document.createElement("div");render(v4surface,model(documentJson({"image-href":href})),{});
+   expect(v4surface.querySelector("a")).toBeNull();
+   expect(imageLinkOf(model(documentJson({"image-href":href})).nodes.get("fig")!,2)).toEqual({href,newWindow:false});
+   expect(imageLinkOf(model(documentJson({"image-href":href})).nodes.get("fig")!)).toBeUndefined();
+  }
+  // http(s) keeps its new-window attributes under V5.
+  const surface=document.createElement("div");render(surface,model(documentJson(linked)),{inlinePresentation:v5});
+  expect(surface.querySelector("a")!.getAttribute("target")).toBe("_blank");
+ });
+ it("the Image link control of a V5 owner accepts canonical contact targets; V4 refuses them",()=>{
+  const m=model(documentJson());
+  const [set]=imageLinkControls(owner5());
+  expect(set!.intent(m,{href:"MAILTO:jane@example.com",target:"same"})).toEqual({image:"img",href:"mailto:jane@example.com"});
+  expect(set!.intent(m,{href:"tel:+1-555-555-0100",target:"new"})).toEqual({image:"img",href:"tel:+1-555-555-0100",newWindow:true});
+  expect(()=>set!.intent(m,{href:"mailto:jane@Example.com",target:"same"})).toThrow(/mailto:name@example\.com/);
+  expect(()=>set!.intent(m,{href:"javascript:alert(1)",target:"same"})).toThrow(/mailto:name@example\.com/);
+  const [old]=imageLinkControls(owner(4));
+  expect(()=>old!.intent(m,{href:"mailto:jane@example.com",target:"same"})).toThrow("Enter an absolute http:// or https:// URL with no credentials");
+  expect(canonicalImageLinkHref("SMS:+15555550100",2)).toBe("sms:+15555550100");
+  expect(canonicalImageLinkHref("sms:+15555550100")).toBeNull();
+  expect(createRichToolbarV5(owner5(),v5).some(control=>control.id==="image-link")).toBe(true);
+  expect(()=>createRichToolbarV5(owner(4),v5)).toThrow();
+  expect(()=>createRichToolbarV4(owner5(),v5)).toThrow();
  });
 });

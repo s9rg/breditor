@@ -30,7 +30,17 @@ export {
   imageLinkRenderAttributesV1,
   isImageLinkHrefV1,
   MAX_IMAGE_LINK_HREF_V1_BYTES,
+  canonicalImageLinkHrefV2,
+  imageLinkRenderAttributesV2,
+  isImageLinkHrefV2,
 } from "./image_link_href.js";
+export {
+  canonicalSafeLinkHrefV2,
+  isSafeLinkHrefV2,
+  isNewSafeLinkHrefV2,
+  isContactHrefV2,
+  MAX_SAFE_LINK_HREF_V2_BYTES,
+} from "./safe_link_href.js";
 export type {
   BrowserProfileFormatDescriptor,
   BrowserProfileFormatPropertyDescriptor,

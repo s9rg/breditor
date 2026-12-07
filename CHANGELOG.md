@@ -6,6 +6,20 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add rich language V5: exactly V4's grammar, slices and rules, with links
+  (inline links and image links) admitted by the new `safeLinkV2` URL policy,
+  which adds canonical `mailto:`, `tel:` and `sms:` targets to the http(s)
+  subset, as Quill and Lexical allow by default. Select it explicitly with
+  `richLanguage: 5` (local openings and React components),
+  `compileStandardRichProfileV5` / `createLocalProfileV5` (bootstrap format 10,
+  `profileBootstrapJsonV5`) and `createRichToolbarV5`; the Link and Image link
+  controls of a V5 editor accept contact links, which always render in the
+  same window. V5 records persist in `RichDocumentSessionStore` bound to the
+  V5 fingerprint (record V2). V1–V4, their fingerprints and the default
+  (language 1) are unchanged, and they keep refusing contact links.
+  [Rich language V5](docs/RICH_LANGUAGE_V5.md),
+  [Link URL policy](docs/LINK_URL_POLICY.md#safelinkv2-rich-v5)
+
 - Export a room's current document as HTML or Markdown from the reference
   document server: `GET /documents/v1/rooms/{room}?format=html|markdown`
   (Reader access) answers the content with its exact `revision`, interchange

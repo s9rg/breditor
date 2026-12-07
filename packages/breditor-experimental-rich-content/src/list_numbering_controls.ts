@@ -3,7 +3,8 @@ import {id,selectedText,type ElementNode,type RichPresentationModel} from "./mod
 import type {ActionContext} from "./actions.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {listNumberStyles,listNumberingOf} from "./list_numbering_presentation.js";
-interface NumberingReader {richLanguageVersion?():1|2|3|4;supportsListNumbering?():boolean}
+import {isRichV4Family} from "./rich_language.js";
+interface NumberingReader {richLanguageVersion?():1|2|3|4|5;supportsListNumbering?():boolean}
 /** Highest native ordinal; Rust also checks that the final ordinal fits. */
 const MAX_ORDINAL=2_147_483_647;
 const lists=new Set(["breditor/bullet-list","breditor/ordered-list","breditor/task-list"]);
@@ -28,7 +29,7 @@ export interface ListNumberingControl {
 }
 /** One owner-bound V4 control; it reads the admitted AST and produces intent only. */
 export function listNumberingControl(core:NumberingReader):ListNumberingControl{
- if(core.richLanguageVersion?.()!==4||core.supportsListNumbering?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsListNumbering?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const styleOptions=[{value:"default",label:"Default"},{value:"decimal",label:"1, 2, 3"},{value:"lower-alpha",label:"a, b, c"},{value:"upper-alpha",label:"A, B, C"},{value:"lower-roman",label:"i, ii, iii"},{value:"upper-roman",label:"I, II, III"}];
  return Object.freeze({id:"list-numbering",label:"List numbering",fields:Object.freeze([
   {id:"style",label:"Numbering style",type:"select",options:styleOptions},
