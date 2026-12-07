@@ -21,6 +21,7 @@ mod document_api;
 pub use document_api::DocumentSnapshot;
 mod document_presence;
 mod language_v4;
+mod language_v5;
 mod layout_v3;
 mod log_generations;
 pub use log_generations::{
@@ -148,6 +149,7 @@ enum ProfileSeed {
     StructuralV2(bool),
     LayoutV3(bool),
     LanguageV4(bool),
+    LanguageV5(bool),
 }
 
 const MAX_WRITERS: usize = 1024;
@@ -321,6 +323,8 @@ impl Room {
             (3, true) => SharedRichProfile::from_standard_configuration_json_v3,
             (4, false) => SharedRichProfile::from_configuration_json_v4,
             (4, true) => SharedRichProfile::from_standard_configuration_json_v4,
+            (5, false) => SharedRichProfile::from_configuration_json_v5,
+            (5, true) => SharedRichProfile::from_standard_configuration_json_v5,
             _ => return Err(Error::Contract("rich language version")),
         };
         access::principal(owner)?;
@@ -370,6 +374,13 @@ impl Room {
                     journal,
                 },
                 ProfileSeed::LanguageV4(standard_inline_v1) => Event::SeedLanguageV4 {
+                    configuration: configuration.into(),
+                    standard_inline_v1,
+                    room: replica.document_id().into(),
+                    owner: owner.into(),
+                    journal,
+                },
+                ProfileSeed::LanguageV5(standard_inline_v1) => Event::SeedLanguageV5 {
                     configuration: configuration.into(),
                     standard_inline_v1,
                     room: replica.document_id().into(),
@@ -485,6 +496,14 @@ impl Room {
                 ProfileSeed::LanguageV4(standard_inline_v1),
                 false,
             ),
+            Event::SeedLanguageV5 { configuration, standard_inline_v1, room, owner, journal } => (
+                configuration,
+                room,
+                owner,
+                journal,
+                ProfileSeed::LanguageV5(standard_inline_v1),
+                false,
+            ),
             Event::SeedAtomicTransportV2 { configuration, profile, room, owner, journal } => {
                 (configuration, room, owner, journal, profile.seed(), true)
             }
@@ -511,6 +530,12 @@ impl Room {
             }
             ProfileSeed::LanguageV4(true) => {
                 SharedRichProfile::from_standard_configuration_json_v4(&configuration)?
+            }
+            ProfileSeed::LanguageV5(false) => {
+                SharedRichProfile::from_configuration_json_v5(&configuration)?
+            }
+            ProfileSeed::LanguageV5(true) => {
+                SharedRichProfile::from_standard_configuration_json_v5(&configuration)?
             }
         };
         let replica = profile.restore(&room, &journal)?;
@@ -550,6 +575,7 @@ impl Room {
             | Event::SeedStructuralV2 { .. }
             | Event::SeedLayoutV3 { .. }
             | Event::SeedLanguageV4 { .. }
+            | Event::SeedLanguageV5 { .. }
             | Event::SeedAtomicTransportV2 { .. } => {
                 return Err(Error::Contract("duplicate relay seed"));
             }

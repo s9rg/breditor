@@ -2,52 +2,58 @@
 use super::RichReplicaProbe;
 use wasm_bindgen::prelude::*;
 fn v4(owner: &RichReplicaProbe) -> String {
-    if owner.inner.rich_language_version() == 4 { "1" } else { "0" }.into()
+    if matches!(owner.inner.rich_language_version(), 4 | 5) { "1" } else { "0" }.into()
 }
 #[cfg_attr(feature = "research", wasm_bindgen)]
 #[cfg_attr(not(feature="research"),wasm_bindgen(js_class=SharedEditorOwner))]
 impl RichReplicaProbe {
-    /// The selected rich language as a decimal string: "1" through "4".
+    /// The selected rich language as a decimal string: "1" through "5".
     #[must_use]
     pub fn rich_language_version(&self) -> String {
         self.inner.rich_language_version().to_string()
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// The link URL policy as a decimal string: "2" (`safeLinkV2`, contact links) for an
+    /// explicit shared V5 owner (model 15), "1" (`safeLinkV1`) otherwise.
+    #[must_use]
+    pub fn link_policy_version(&self) -> String {
+        if self.inner.rich_language_version() == 5 { "2" } else { "1" }.into()
+    }
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn list_numbering_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn text_language_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn image_link_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn details_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn mention_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn table_caption_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn page_break_version(&self) -> String {
         v4(self)
     }
-    /// "1" only for an explicit shared V4 owner (model 14).
+    /// "1" only for an explicit shared V4 or V5 owner (model 14 or 15).
     #[must_use]
     pub fn bookmark_version(&self) -> String {
         v4(self)

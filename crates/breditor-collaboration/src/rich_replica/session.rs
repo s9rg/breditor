@@ -1589,7 +1589,7 @@ impl RichReplica {
     pub const fn model_version(&self) -> u32 {
         self.protocol.model()
     }
-    /// Explicit rich language selected by the immutable compiled profile (1 through 4).
+    /// Explicit rich language selected by the immutable compiled profile (1 through 5).
     #[must_use]
     pub const fn rich_language_version(&self) -> u32 {
         self.protocol.rich_language()

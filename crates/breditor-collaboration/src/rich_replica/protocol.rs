@@ -1,6 +1,6 @@
 //! Sealed profile selects causal semantics; a remote descriptor never selects them.
 //!
-//! V1 deliberately writes no extra genesis operation. V2, V3 and V4 have distinct
+//! V1 deliberately writes no extra genesis operation. V2, V3, V4 and V5 have distinct
 //! causal markers, checked against the compiled schema before projection or publication.
 use crate::Error;
 use breditor_core::codec::DocumentJsonCodecV2;
@@ -25,6 +25,8 @@ pub(super) enum Protocol {
     LayoutV3,
     /// Frozen rich language V4: causal model 14 and journal 15.
     LanguageV4,
+    /// Rich language V5 (V4 plus the safeLinkV2 link policy): causal model 15 and journal 16.
+    LanguageV5,
 }
 impl Protocol {
     pub fn from_codec(codec: &DocumentJsonCodecV2) -> Result<Self, Error> {
@@ -33,6 +35,7 @@ impl Protocol {
             Some(2) => Ok(Self::StructuralV2),
             Some(3) => Ok(Self::LayoutV3),
             Some(4) => Ok(Self::LanguageV4),
+            Some(5) => Ok(Self::LanguageV5),
             _ => Err(Error::Contract("shared profile rich grammar revision")),
         }
     }
@@ -42,6 +45,7 @@ impl Protocol {
             Self::StructuralV2 => 12,
             Self::LayoutV3 => 13,
             Self::LanguageV4 => 14,
+            Self::LanguageV5 => 15,
         }
     }
     pub const fn journal(self) -> u32 {
@@ -50,6 +54,7 @@ impl Protocol {
             Self::StructuralV2 => 13,
             Self::LayoutV3 => 14,
             Self::LanguageV4 => 15,
+            Self::LanguageV5 => 16,
         }
     }
     pub fn text(self, kind: &str) -> bool {
@@ -85,12 +90,13 @@ impl Protocol {
     pub fn layout_owner(self, kind: &str) -> bool {
         self.layout() && self.text(kind) && kind != "breditor/details-summary"
     }
+    /// The V4 slices: rich V4 and, unchanged, rich V5 (which only widens the link policy).
     pub const fn v4(self) -> bool {
-        matches!(self, Self::LanguageV4)
+        matches!(self, Self::LanguageV4 | Self::LanguageV5)
     }
-    /// Bounded block layout fields are owned by V3 and, unchanged, by V4.
+    /// Bounded block layout fields are owned by V3 and, unchanged, by V4 and V5.
     pub const fn layout(self) -> bool {
-        matches!(self, Self::LayoutV3 | Self::LanguageV4)
+        matches!(self, Self::LayoutV3 | Self::LanguageV4 | Self::LanguageV5)
     }
     pub fn require_original(codec: &DocumentJsonCodecV2) -> Result<(), Error> {
         if Self::from_codec(codec)? != Self::Original {
@@ -138,11 +144,19 @@ impl Protocol {
             {
                 Ok(Self::LanguageV4)
             }
+            Some(value)
+                if value
+                    .as_value()
+                    .and_then(loro::LoroValue::as_string)
+                    .is_some_and(|value| value.as_str() == "15") =>
+            {
+                Ok(Self::LanguageV5)
+            }
             _ => Err(Error::Contract("shared causal model marker")),
         }
     }
     pub const fn structural(self) -> bool {
-        matches!(self, Self::StructuralV2 | Self::LayoutV3 | Self::LanguageV4)
+        matches!(self, Self::StructuralV2 | Self::LayoutV3 | Self::LanguageV4 | Self::LanguageV5)
     }
     pub const fn rich_language(self) -> u32 {
         match self {
@@ -150,6 +164,7 @@ impl Protocol {
             Self::StructuralV2 => 2,
             Self::LayoutV3 => 3,
             Self::LanguageV4 => 4,
+            Self::LanguageV5 => 5,
         }
     }
     /// Add the explicit language/capability fields of a profile or owner descriptor.
@@ -165,6 +180,10 @@ impl Protocol {
             for name in V4_SLICE_VERSIONS {
                 descriptor[name] = serde_json::json!(1);
             }
+        }
+        // V5 names its safeLinkV2 link policy; V1–V4 descriptors stay byte-exact.
+        if self == Self::LanguageV5 {
+            descriptor["linkPolicyVersion"] = serde_json::json!(2);
         }
     }
     pub fn require_structural(doc: &LoroDoc) -> Result<(), Error> {

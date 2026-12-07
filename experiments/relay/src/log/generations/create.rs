@@ -61,6 +61,7 @@ impl Creation {
                         | Event::SeedStructuralV2 { .. }
                         | Event::SeedLayoutV3 { .. }
                         | Event::SeedLanguageV4 { .. }
+                        | Event::SeedLanguageV5 { .. }
                         | Event::SeedAtomicTransportV2 { .. }
                 )
             })

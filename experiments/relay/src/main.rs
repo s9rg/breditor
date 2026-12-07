@@ -468,6 +468,14 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
             Room::create_standard_language_v4(Path::new(log), &bounded(config, 256 * 1024)?, &bounded(document, 4 * 1024 * 1024)?, owner)?;
             println!("{}", json!({"kind":"created","richLanguageVersion":4}));
         }
+        ["init-v5", log, config, document, owner] => {
+            Room::create_language_v5(Path::new(log), &bounded(config, 256 * 1024)?, &bounded(document, 4 * 1024 * 1024)?, owner)?;
+            println!("{}", json!({"kind":"created","richLanguageVersion":5}));
+        }
+        ["init-standard-v5", log, config, document, owner] => {
+            Room::create_standard_language_v5(Path::new(log), &bounded(config, 256 * 1024)?, &bounded(document, 4 * 1024 * 1024)?, owner)?;
+            println!("{}", json!({"kind":"created","richLanguageVersion":5}));
+        }
         ["serve", log, auth, bind, flags @ ..] => serve(log, auth, bind, flags).await?,
         ["asset-retention-report", log, operations @ ..] if operations.len() <= 1 => {
             report_asset_retention(log, operations.first().copied())?;

@@ -10,6 +10,6 @@ impl RichReplicaProbe {
     /// structure commands; "0" otherwise (older owners refuse them).
     #[must_use]
     pub fn structure_commands_v4_version(&self) -> String {
-        if self.inner.rich_language_version() == 4 { "1" } else { "0" }.into()
+        if matches!(self.inner.rich_language_version(), 4 | 5) { "1" } else { "0" }.into()
     }
 }

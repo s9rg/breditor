@@ -31,6 +31,11 @@ pub enum AtomicTransportProfile {
         /// Compose the standard inline V1 preset rather than only configured extensions.
         standard_inline_v1: bool,
     },
+    /// Explicit rich-language V5 (model 15, journal 16): V4 with the safeLinkV2 link policy.
+    LanguageV5 {
+        /// Compose the standard inline V1 preset rather than only configured extensions.
+        standard_inline_v1: bool,
+    },
 }
 impl AtomicTransportProfile {
     pub(super) fn compile(self, configuration: &str) -> Result<SharedRichProfile> {
@@ -54,6 +59,12 @@ impl AtomicTransportProfile {
             Self::LanguageV4 { standard_inline_v1: true } => {
                 SharedRichProfile::from_standard_configuration_json_v4(configuration)?
             }
+            Self::LanguageV5 { standard_inline_v1: false } => {
+                SharedRichProfile::from_configuration_json_v5(configuration)?
+            }
+            Self::LanguageV5 { standard_inline_v1: true } => {
+                SharedRichProfile::from_standard_configuration_json_v5(configuration)?
+            }
         })
     }
     pub(super) const fn seed(self) -> ProfileSeed {
@@ -64,6 +75,7 @@ impl AtomicTransportProfile {
             }
             Self::LayoutV3 { standard_inline_v1 } => ProfileSeed::LayoutV3(standard_inline_v1),
             Self::LanguageV4 { standard_inline_v1 } => ProfileSeed::LanguageV4(standard_inline_v1),
+            Self::LanguageV5 { standard_inline_v1 } => ProfileSeed::LanguageV5(standard_inline_v1),
         }
     }
     pub(super) const fn from_seed(seed: ProfileSeed) -> Self {
@@ -74,6 +86,7 @@ impl AtomicTransportProfile {
             }
             ProfileSeed::LayoutV3(standard_inline_v1) => Self::LayoutV3 { standard_inline_v1 },
             ProfileSeed::LanguageV4(standard_inline_v1) => Self::LanguageV4 { standard_inline_v1 },
+            ProfileSeed::LanguageV5(standard_inline_v1) => Self::LanguageV5 { standard_inline_v1 },
         }
     }
 }

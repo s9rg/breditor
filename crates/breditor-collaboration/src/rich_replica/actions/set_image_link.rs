@@ -5,7 +5,7 @@ use breditor_core::{
     codec::DocumentJsonCodecV2,
     document::PropertyValue,
     identity::QualifiedName,
-    rich_content::{BlockId, RichDocument, RichImageHref},
+    rich_content::{BlockId, RichDocument, RichImageHref, RichLinkPolicy},
 };
 use loro::LoroDoc;
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,8 @@ const NEW_WINDOW: &str = "breditor/image-link-new-window";
 pub struct SetImageLink {
     /// Stable image block identity.
     pub block: String,
-    /// Canonical absolute HTTP(S) target in the frozen native subset, or `None` to clear.
+    /// Canonical target admitted by the owner's link policy (`safeLinkV1`, or `safeLinkV2`
+    /// with `mailto:`/`tel:`/`sms:` under rich V5), or `None` to clear.
     pub href: Option<String>,
     /// Open in a new window; only with a target (same window is absence).
     #[serde(default)]
@@ -41,7 +42,9 @@ impl SetImageLink {
         }
         match &self.href {
             Some(href) => {
-                RichImageHref::try_new(href.clone())
+                let policy =
+                    codec.schema().rich_link_policy().unwrap_or(RichLinkPolicy::SafeLinkV1);
+                RichImageHref::try_new_with_policy(href.clone(), policy)
                     .map_err(|_| Error::Contract("shared image link target"))?;
             }
             None if self.new_window => {
