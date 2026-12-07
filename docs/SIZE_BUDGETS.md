@@ -23,6 +23,11 @@ also strips thrown messages from the toolbar, render-manifest,
 keyboard-shortcut and compiled-presentation validators, which only check the
 fixed showcase constants. The SDK packages are unchanged.
 
+The browser clean-consumer tarball ceiling rises from 270,000 to 276,000 bytes.
+The native HTML/Markdown exporter, the ordinary-editor source view and rich
+language V5 (contact links) took the tarball to 270,351 bytes; the new ceiling
+keeps about 2% headroom. Every other ceiling is unchanged.
+
 Unreleased WebKit boundary and fault-recovery fixes retain all ceilings. Fresh browser JavaScript
 measures 1,080,821 bytes; fresh React JavaScript measures 862,002 raw / 224,717
 gzip bytes, retaining 283 gzip bytes of application headroom. Wasm measures

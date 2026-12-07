@@ -134,7 +134,7 @@ try {
     defaultCeilingComparisons: [
       {label: "browser JavaScript", actual: browserJavaScriptBytes, maximum: 1085000},
       {label: "browser declarations", actual: browserDeclarationsBytes, maximum: 276000},
-      {label: "browser tarball", actual: browserPackage.bytes, maximum: 270000},
+      {label: "browser tarball", actual: browserPackage.bytes, maximum: 276000},
       {label: "Wasm tarball", actual: wasmPackage.bytes, maximum: 525000},
     ].map(value => ({...value, withinDefaultCeiling: value.actual <= value.maximum})),
     consumerJavaScriptBytes: js.reduce((sum, bytes) => sum+bytes.length, 0),
