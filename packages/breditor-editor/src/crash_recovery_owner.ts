@@ -25,6 +25,7 @@ abstract class RecoverableOwner<O extends LocalEditor|LocalDocumentEditor> imple
  fullscreen():ReturnType<LocalEditor["fullscreen"]>{return this.supervisor.call(owner=>owner.fullscreen());}
  contextUi():ReturnType<LocalEditor["contextUi"]>{return this.supervisor.call(owner=>owner.contextUi());}
  search():RichSearchHost{return this.supervisor.call(owner=>owner.search());}
+ source():ReturnType<LocalEditor["source"]>{return this.supervisor.call(owner=>owner.source());}
  setPlaceholderLabel(label:string|null):void{this.supervisor.setPlaceholderLabel(label);}
  uiLocale():ReturnType<LocalEditor["uiLocale"]>{return this.supervisor.call(owner=>owner.uiLocale());}
  supportsTriggerComposite():boolean{return this.supervisor.call(owner=>owner.supportsTriggerComposite());}
@@ -64,5 +65,4 @@ export class RecoverableDocumentOwner extends RecoverableOwner<LocalDocumentEdit
  replaceDocumentPlainText(...args:Parameters<LocalDocumentEditor["replaceDocumentPlainText"]>):ReturnType<LocalDocumentEditor["replaceDocumentPlainText"]>{return this.supervisor.call(owner=>owner.replaceDocumentPlainText(...args));}
  pasteDocumentClipboard(...args:Parameters<LocalDocumentEditor["pasteDocumentClipboard"]>):ReturnType<LocalDocumentEditor["pasteDocumentClipboard"]>{return this.supervisor.call(owner=>owner.pasteDocumentClipboard(...args));}
  collapseDocumentSelection(...args:Parameters<LocalDocumentEditor["collapseDocumentSelection"]>):ReturnType<LocalDocumentEditor["collapseDocumentSelection"]>{return this.supervisor.call(owner=>owner.collapseDocumentSelection(...args));}
- source():ReturnType<LocalDocumentEditor["source"]>{return this.supervisor.call(owner=>owner.source());}
 }

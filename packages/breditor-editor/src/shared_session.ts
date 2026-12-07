@@ -88,6 +88,12 @@ export interface SharedEditorSession extends SharedEditorRecovery {
  setRestrictedEditing(...args:Parameters<SharedDomEditor["setRestrictedEditing"]>):boolean;
  closeTypingGroup(revision?:string):boolean;
  search():RichSearchHost<SharedSearchResults>;
+ /**
+  * Borrowed port for the opt-in HTML source view (docs/HTML_SOURCE_VIEW.md): pass it to `mountSourceView`, or use
+  * `createSharedSourceViewControl<"original">` in the toolbar. Needs `clipboardInterchange`. Export leaves the
+  * selection alone; Apply is one guarded whole-document replacement (one writer-local Undo step).
+  */
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost;
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost;
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost;
  /** Borrowed port for the opt-in selection toolbar and context menu; it never publishes. */
@@ -124,7 +130,7 @@ let releaseCrashedSharedEditorDom:(editor:SharedEditorSession)=>void;
 class SharedEditorSessionOwner implements SharedEditorSession {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  readonly recovered:boolean;readonly core:SharedRichEditor;
- #session:SharedPersistentSession;#dom:SharedDomEditor;#release:()=>void;#controls:readonly SharedToolbarControl[];
+ #session:SharedPersistentSession;#dom:SharedDomEditor;#release:()=>void;#controls:readonly SharedToolbarControl[];#source:import("@breditor/experimental-rich-content").RichDocumentSourceHost|undefined;
  #phase:"active"|"closing"|"closed"="active";#closing:Promise<void>|undefined;
  #onClosing:SharedEditorSessionOptions["onClosing"];#onError:SharedEditorSessionOptions["onError"];#imageUrl:SharedImageUrl|undefined;
  #uiReleased=false;
@@ -146,6 +152,7 @@ class SharedEditorSessionOwner implements SharedEditorSession {
  setRestrictedEditing(...args:Parameters<SharedEditorSession["setRestrictedEditing"]>):boolean{this.#active();return this.#dom.setRestrictedEditing(...args);}
  closeTypingGroup(revision?:string):boolean{this.#active();return this.#dom.closeTypingGroup(revision);}
  search():RichSearchHost<SharedSearchResults>{this.#active();return this.#dom;}
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost{this.#active();return this.#source??=this.#dom.documentSource();}
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost{this.#active();return this.#dom;}
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost{this.#active();return this.#dom;}
  contextUi():import("@breditor/experimental-rich-content").RichContextUiHost{this.#active();return this.#dom;}

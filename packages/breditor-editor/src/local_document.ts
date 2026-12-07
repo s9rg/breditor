@@ -27,7 +27,8 @@ export interface LocalDocumentEditor extends Omit<LocalEditor,"view"|"insertImag
  replaceDocumentPlainText(...args:Parameters<RichDomEditor<"document-v1">["replaceDocumentPlainText"]>):ReturnType<RichDomEditor<"document-v1">["replaceDocumentPlainText"]>;
  pasteDocumentClipboard(...args:Parameters<RichDomEditor<"document-v1">["pasteDocumentClipboard"]>):ReturnType<RichDomEditor<"document-v1">["pasteDocumentClipboard"]>;
  collapseDocumentSelection(...args:Parameters<RichDomEditor<"document-v1">["collapseDocumentSelection"]>):ReturnType<RichDomEditor<"document-v1">["collapseDocumentSelection"]>;
- /** Opt-in HTML source port; usable only when a clipboard interchange factory was supplied. */
+ /** Opt-in HTML source port; usable only when a clipboard interchange factory was supplied.
+  * Export selects the whole document, and Apply is one native whole-document paste over it (one Undo step). */
  source():import("@breditor/experimental-rich-content").RichDocumentSourceHost;
 }
 class DocumentOwner implements LocalDocumentEditor {

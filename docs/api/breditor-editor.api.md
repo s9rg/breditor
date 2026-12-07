@@ -3416,6 +3416,7 @@ interface LocalEditor {
     navigateRestrictedRegion(direction: "next" | "previous", revision?: string): RichCommandOutcome | "queued";
     closeTypingGroup(revision?: string): boolean;
     search(): RichSearchHost;
+    source(): import("@breditor/experimental-rich-content").RichDocumentSourceHost;
     insertImageFiles(store: RichAssetStore, files: readonly File[], position: FlowPosition): Promise<readonly AssetInfo[]>;
     insertImageFromUrl(request: RichImageUrlRequest, position: FlowPosition): Promise<{
         readonly asset: string;
@@ -6029,6 +6030,15 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     setRestrictedEditing?(policy: RichRestrictedPolicy | null, expectedRevision?: string): boolean;
     navigateRestrictedRegion?(forward: boolean, expectedRevision?: string): RichCommandOutcome;
     caretFormats?(): readonly import("<package>").FormatLiteral[];
+    supportsDocumentReplace?(): boolean;
+    copyWholeDocument?(): {
+        format: "breditor/rich-clipboard-transfer";
+        formatVersion: 1;
+        kind: "text" | "flow" | "grid";
+        structuredJson: string;
+        plainText: string;
+    } | null;
+    replaceDocumentClipboard?(clipboardJson: string, prefix: string, expectedRevision?: string): RichCommandOutcome;
     execute(command: string | RichCommand, expectedRevision?: string): RichCommandOutcome;
     view(): RichEditorView<P>;
     documentJson(): string;
@@ -10533,7 +10543,7 @@ class SharedDomEditor<P extends SharedSelectionPolicy = "original"> {
     collapseDocumentSelection(this: SharedDomEditor<"document-v1">, side: "before" | "after", revision?: string): void;
     replaceDocumentPlainText(this: SharedDomEditor<"document-v1">, text: string, revision?: string): void;
     pasteText(source: string, intent?: RichTextPasteIntent): void;
-    documentSource(this: SharedDomEditor<"document-v1">): RichDocumentSourceHost;
+    documentSource(): RichDocumentSourceHost;
     pasteDocumentClipboard(this: SharedDomEditor<"document-v1">, clipboardJson: string, revision?: string): void;
     view(): SharedEditorView<P>;
     checkpointJson(): string;
@@ -10698,6 +10708,7 @@ interface SharedEditorSession extends SharedEditorRecovery {
     setRestrictedEditing(...args: Parameters<SharedDomEditor["setRestrictedEditing"]>): boolean;
     closeTypingGroup(revision?: string): boolean;
     search(): RichSearchHost<SharedSearchResults>;
+    source(): import("@breditor/experimental-rich-content").RichDocumentSourceHost;
     writing(): import("@breditor/experimental-rich-content").RichWritingToolsHost;
     fullscreen(): import("@breditor/experimental-rich-content").RichFullscreenHost;
     contextUi(): import("@breditor/experimental-rich-content").RichContextUiHost;
@@ -14895,6 +14906,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     copyDocument(this: SharedRichEditor<"document-v1">): ClipboardContent | null;
     supportsDocumentClipboard(): boolean;
     pasteDocumentClipboard(this: SharedRichEditor<"document-v1">, clipboardJson: string, prefix: string, revision?: string): boolean;
+    supportsDocumentReplace(): boolean;
+    copyWholeDocument(): ClipboardContent | null;
+    replaceDocumentClipboard(clipboardJson: string, prefix: string, revision?: string): boolean;
     descriptor(): SharedOwnerDescriptor;
     richLanguageVersion(): 1 | 2 | 3 | 4;
     documentJson(): string;
@@ -15849,6 +15863,9 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     document_selection_enabled?(): boolean;
     document_clipboard_version?(): string;
     paste_document_clipboard?(observation: unknown, input: string): boolean;
+    document_replace_version?(): string;
+    copy_whole_document_clipboard?(observation: unknown): string;
+    replace_document_clipboard?(observation: unknown, input: string): boolean;
     document_navigation_version?(): string;
     collapse_document_selection?(observation: unknown, side: string): boolean;
     document_tools_version?(): string;
@@ -18666,7 +18683,7 @@ function createRichSlashCommands<P extends RichSelectionPolicy>(controls: readon
 ### createRichSourceViewControl
 
 ```ts
-function createRichSourceViewControl(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): ToolbarControl<"document-v1">;
+function createRichSourceViewControl<P extends RichSelectionPolicy = "document-v1">(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): ToolbarControl<P>;
 ```
 
 ### createRichToolbarV4
@@ -18792,7 +18809,7 @@ function createSharedSlashCommands<P extends SharedSelectionPolicy>(controls: re
 ### createSharedSourceViewControl
 
 ```ts
-function createSharedSourceViewControl(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): SharedToolbarControl<"document-v1">;
+function createSharedSourceViewControl<P extends SharedSelectionPolicy = "document-v1">(source: () => RichDocumentSourceHost, options?: RichSourceViewControlOptions): SharedToolbarControl<P>;
 ```
 
 ### createSharedStructureControlsV4
@@ -24022,7 +24039,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     pasteDocumentClipboard(this: RichDomEditor<"document-v1">, clipboardJson: string, expectedRevision?: string): RichCommandOutcome | "queued";
     replaceDocumentPlainText(this: RichDomEditor<"document-v1">, text: string, expectedRevision?: string): RichCommandOutcome | "queued";
     collapseDocumentSelection(this: RichDomEditor<"document-v1">, side: "before" | "after", expectedRevision?: string): RichCommandOutcome | "queued";
-    documentSource(this: RichDomEditor<"document-v1">): RichDocumentSourceHost;
+    documentSource(): RichDocumentSourceHost;
     setPlaceholderLabel(label: string | null): void;
     supportsRetainedAssetReferences(): boolean;
     retainedAssetReferences(revision?: string): import("<package>").RichRetainedAssetReferencesRead;

@@ -6,6 +6,7 @@
  * `mountRichSourceView` directly.
  */
 import type {ActionContext,ToolbarControl} from "./actions.js";
+import type {RichSelectionPolicy} from "./core.js";
 import {mountRichSourceView,type RichSourceViewOptions} from "./source_view.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {RichControlPanelPort} from "./toolbar_control_view.js";
@@ -55,9 +56,12 @@ export function richSourceViewAvailable(source:()=>RichDocumentSourceHost):boole
  if(!host)return true;
  return host.sourceState().available;
 }
-/** Local document-selection editors (`selectionEditing: "document-v1"` with `clipboardInterchange`). */
-export function createRichSourceViewControl(source:()=>RichDocumentSourceHost,options:RichSourceViewControlOptions={}):ToolbarControl<"document-v1">{
+/**
+ * Local editors mounted with `clipboardInterchange`: document-selection editors (`selectionEditing: "document-v1"`,
+ * the default type parameter) and ordinary editors (`createRichSourceViewControl<"original">(…)`).
+ */
+export function createRichSourceViewControl<P extends RichSelectionPolicy="document-v1">(source:()=>RichDocumentSourceHost,options:RichSourceViewControlOptions={}):ToolbarControl<P>{
  return Object.freeze({id:richSourceViewControlId,label:options.label??"HTML source",readOnlySafe:true,
-  enabled:(_context:ActionContext<"document-v1">)=>richSourceViewAvailable(source),
+  enabled:(_context:ActionContext<P>)=>richSourceViewAvailable(source),
   command:()=>null,panel:richSourceViewPanel(source,options)});
 }

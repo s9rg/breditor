@@ -129,6 +129,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  admit_clipboard_root?(kind:string,rootJson:string):string;validate_clipboard?(clipboardJson:string):string;
  document_selection_version?():string;document_typing_version?():string;document_selection_enabled?():boolean;
  document_clipboard_version?():string;paste_document_clipboard?(observation:unknown,input:string):boolean;
+ document_replace_version?():string;copy_whole_document_clipboard?(observation:unknown):string;replace_document_clipboard?(observation:unknown,input:string):boolean;
  document_navigation_version?():string;collapse_document_selection?(observation:unknown,side:string):boolean;
  document_tools_version?():string;
  document_presence_version?():string;document_presence_frame?(observation:unknown):string;resolve_document_presence?(frame:string):string;

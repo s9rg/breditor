@@ -2,10 +2,11 @@
 import type {RichClipboardInterchange,RichInterchangeNotice} from "./clipboard_interchange.js";
 import type {RichCommandOutcome} from "./core.js";
 import {RICH_DOCUMENT_SOURCE_MAX_BYTES,type RichDocumentSourceHost,type RichDocumentSourceHostState,type RichDocumentSourcePreview,type RichDocumentSourceRead} from "./source_view_types.js";
-/** The reads the source host needs from a document-selection owner (local or shared). */
+/** The reads the source host needs from a local or shared owner of either selection family. */
 export interface RichDocumentSourceCore {
  view():{readonly revision:string;readonly selection:{readonly kind:string}|null};
- /** The whole document as native clipboard JSON, or null for an empty document. */
+ /** The whole document as native clipboard JSON, or null for an empty document. Without a port
+  * `selectDocument` (the original selection family) this must neither need nor change the selection. */
  copyDocument():{readonly structuredJson:string}|null;
 }
 /** Narrow coordinator port. The coordinator keeps its own queue, rendering, focus and change notifications. */
@@ -15,7 +16,10 @@ export interface RichDocumentSourcePort {
  readonly interchange:RichClipboardInterchange|undefined;
  state():{readonly revision:string;readonly closed:boolean;readonly busy:boolean;readonly composing:boolean;readonly readOnly:boolean};
  subscribe(listener:()=>void):()=>void;
- selectDocument(revision:string):RichCommandOutcome|"queued";
+ /** Document-selection family only: select the whole document before export. Omitted for the original
+  * selection family, whose export leaves the selection alone and whose `paste` is a whole-document replace. */
+ selectDocument?(revision:string):RichCommandOutcome|"queued";
+ /** One guarded whole-document rich paste or replacement (one Undo step). */
  paste(clipboardJson:string,revision:string):RichCommandOutcome|"queued";
 }
 export function sourceBytes(source:string):number {
@@ -47,8 +51,11 @@ class SourceHost implements RichDocumentSourceHost {
  }
  readDocumentSource():RichDocumentSourceRead{
   let s=this.#idle("export");const core=this.#port.core,adapter=this.#port.interchange!;
-  if(core.view().selection?.kind!=="document"){if(this.#port.selectDocument(s.revision)==="queued")throw Error("Source export waits for the current operation");s=this.#idle("export");}
-  const view=core.view();if(view.selection?.kind!=="document"||view.revision!==s.revision)throw Error("Source export requires the whole document selected at the current revision");
+  const port=this.#port;
+  if(port.selectDocument){
+   if(core.view().selection?.kind!=="document"){if(port.selectDocument(s.revision)==="queued")throw Error("Source export waits for the current operation");s=this.#idle("export");}
+   const view=core.view();if(view.selection?.kind!=="document"||view.revision!==s.revision)throw Error("Source export requires the whole document selected at the current revision");
+  }else if(core.view().revision!==s.revision)throw Error("Source export requires the current revision");
   const transfer=core.copyDocument();let html="",losses:readonly RichInterchangeNotice[]=Object.freeze([]);
   if(transfer){
    const result=adapter.exportHtml(transfer.structuredJson);if(result?.ok!==true)throw Error(`The document could not be exported as HTML (${typeof result?.error==="string"&&/^[a-z][a-z0-9-]{0,63}$/.test(result.error)?result.error:"rejected"})`);

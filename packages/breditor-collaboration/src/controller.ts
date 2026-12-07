@@ -328,16 +328,26 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
  }
  /**
   * Opt-in HTML source view host (docs/HTML_SOURCE_VIEW.md): the same export, bounded import preview and guarded
-  * apply as local document editors. Apply is one native whole-document paste, one writer-local Undo step that peers
-  * receive as ordinary writer groups. Needs `clipboardInterchange`; a read-only view refuses preview and apply.
+  * apply as local editors. Apply is one native whole-document paste (document-selection editors) or replacement
+  * (ordinary editors), one writer-local Undo step that peers receive as ordinary writer groups. Needs
+  * `clipboardInterchange`; a read-only view refuses preview and apply.
   */
- documentSource(this:SharedDomEditor<"document-v1">):RichDocumentSourceHost{
-  const core=this.#documentOwner();
-  return createDocumentSourceHost({surface:this.surface,interchange:this.#interchange,
-   core:{view:()=>core.view(),copyDocument:()=>{const content=core.copyDocument();return content?{structuredJson:content.richJson}:null;}},
-   state:()=>this.contextUiState(),subscribe:listener=>this.subscribeContextUi(listener),
-   selectDocument:revision=>{this.selectDocument(revision);return "selection";},
-   paste:(clipboardJson,revision)=>{const before=core.view().revision;this.pasteDocumentClipboard(clipboardJson,revision);return core.view().revision===before?"unchanged":"content";}});
+ documentSource():RichDocumentSourceHost{
+  this.#live();const base={surface:this.surface,interchange:this.#interchange,state:()=>this.contextUiState(),subscribe:(listener:()=>void)=>this.subscribeContextUi(listener)};
+  if(this.#document){
+   const core=this.#document,editor=this as unknown as SharedDomEditor<"document-v1">;
+   return createDocumentSourceHost({...base,
+    core:{view:()=>core.view(),copyDocument:()=>{const content=core.copyDocument();return content?{structuredJson:content.richJson}:null;}},
+    selectDocument:revision=>{editor.selectDocument(revision);return "selection";},
+    paste:(clipboardJson,revision)=>{const before=core.view().revision;editor.pasteDocumentClipboard(clipboardJson,revision);return core.view().revision===before?"unchanged":"content";}});
+  }
+  // Original selection family: export without touching the selection; apply as one native whole-document
+  // replacement (one writer-local Undo step restoring the previous selection), never a document selection.
+  const core=this.#options.core;
+  if(!core.supportsDocumentReplace())throw new SharedEditorError("document_replace_unavailable","The source view requires a native owner with whole-document replacement");
+  return createDocumentSourceHost({...base,
+   core:{view:()=>core.view(),copyDocument:()=>{const content=core.copyWholeDocument();return content?{structuredJson:content.richJson}:null;}},
+   paste:(clipboardJson,revision)=>{const before=core.view().revision,prefix=this.#allocate("paste");this.#perform(c=>{c.core.replaceDocumentClipboard(clipboardJson,prefix,c.revision);},true,revision);return core.view().revision===before?"unchanged":"content";}});
  }
  pasteDocumentClipboard(this:SharedDomEditor<"document-v1">,clipboardJson:string,revision=this.#options.core.view().revision):void{const core=this.#documentOwner(),prefix=this.#allocate("paste");this.#perform(c=>{core.pasteDocumentClipboard(clipboardJson,prefix,c.revision);},true,revision);}
  view():SharedEditorView<P>{this.#live();return this.#options.core.view();}

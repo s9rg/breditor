@@ -41,6 +41,7 @@ abstract class RecoverableShared<O extends Common> implements SharedCrashRecover
  }
  closeTypingGroup(revision?:string):boolean{return this.supervisor.call(owner=>owner.closeTypingGroup(revision));}
  search():ReturnType<SharedEditorSession["search"]>{return this.supervisor.call(owner=>owner.search());}
+ source():ReturnType<SharedEditorSession["source"]>{return this.supervisor.call(owner=>owner.source());}
  writing():ReturnType<SharedEditorSession["writing"]>{return this.supervisor.call(owner=>owner.writing());}
  fullscreen():ReturnType<SharedEditorSession["fullscreen"]>{return this.supervisor.call(owner=>owner.fullscreen());}
  contextUi():ReturnType<SharedEditorSession["contextUi"]>{return this.supervisor.call(owner=>owner.contextUi());}
@@ -75,5 +76,4 @@ export class RecoverableSharedDocumentSessionOwner extends RecoverableShared<Sha
  pasteDocumentClipboard(...args:Parameters<SharedDocumentEditorSession["pasteDocumentClipboard"]>):void{this.supervisor.call(owner=>owner.pasteDocumentClipboard(...args));}
  collapseDocumentSelection(...args:Parameters<SharedDocumentEditorSession["collapseDocumentSelection"]>):void{this.supervisor.call(owner=>owner.collapseDocumentSelection(...args));}
  view():ReturnType<SharedDocumentEditorSession["view"]>{return this.supervisor.call(owner=>owner.view());}
- source():ReturnType<SharedDocumentEditorSession["source"]>{return this.supervisor.call(owner=>owner.source());}
 }

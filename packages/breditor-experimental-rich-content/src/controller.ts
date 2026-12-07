@@ -13,7 +13,7 @@ import {richLegalListStyles} from "./list_structure.js";
 import {readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,isCurrentCaretTarget} from "./selection.js";
 import {documentSelectionStyles} from "./document_selection_presentation.js";
 import {requireDocumentBrowserCore} from "./document_core.js";
-import {isDocumentIntent,publishDocumentIntent,type DocumentIntent} from "./document_intent.js";
+import {isDocumentIntent,publishDocumentIntent,publishDocumentReplace,type DocumentIntent} from "./document_intent.js";
 import {standardInlineStylesV1} from "./standard_inline_v1.js";
 import {richRubyStyles} from "./ruby.js";
 import {richInlinePresentationHasFootnotes,richInlinePresentationHasRuby} from "./inline_presentation.js";
@@ -379,7 +379,20 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   return this.#executeIntent({kind:"collapseDocumentSelection",side},true,expectedRevision);
  }
  /** Opt-in HTML source port: the explicit interchange adapter plus one guarded whole-document rich paste. */
- documentSource(this:RichDomEditor<"document-v1">):RichDocumentSourceHost{this.#live();return createDocumentSourceHost({surface:this.surface,core:this.#document!,interchange:this.#interchange,state:()=>this.contextUiState(),subscribe:listener=>this.subscribeContextUi(listener),selectDocument:revision=>this.selectDocument(revision),paste:(clipboardJson,revision)=>this.pasteDocumentClipboard(clipboardJson,revision)});}
+ documentSource():RichDocumentSourceHost{
+  this.#live();const base={surface:this.surface,interchange:this.#interchange,state:()=>this.contextUiState(),subscribe:(listener:()=>void)=>this.subscribeContextUi(listener)};
+  if(this.#document){const editor=this as unknown as RichDomEditor<"document-v1">;return createDocumentSourceHost({...base,core:this.#document,selectDocument:revision=>editor.selectDocument(revision),paste:(clipboardJson,revision)=>editor.pasteDocumentClipboard(clipboardJson,revision)});}
+  // Original selection family: export the whole document without touching the selection, and apply
+  // as one native whole-document replacement whose Undo restores the previous text/node/grid selection.
+  const core=this.#options.core as RichCoreEditor<RichSelectionPolicy>;
+  if(core.supportsDocumentReplace?.()!==true||typeof core.copyWholeDocument!=="function")throw Error("The source view requires a native owner with whole-document replacement");
+  return createDocumentSourceHost({...base,core:{view:()=>core.view(),copyDocument:()=>core.copyWholeDocument!()},paste:(clipboardJson,revision)=>this.#replaceDocumentClipboard(clipboardJson,revision)});
+ }
+ #replaceDocumentClipboard(clipboardJson:string,expectedRevision:string):RichCommandOutcome|"queued" {
+  let notices:readonly StandardInlineValueNotice[]=[];
+  if(this.#valuePolicy){const admitted=admitStandardInlineClipboard(this.#valuePolicy,clipboardJson);clipboardJson=admitted.clipboardJson;notices=admitted.notices;}
+  return this.#executeIntent({kind:"replaceDocumentClipboard",clipboardJson,prefix:this.#allocate("paste")},true,expectedRevision,notices.length?()=>this.#valuePolicyNotices(notices):undefined);
+ }
  #executeIntent(command:RichCommand|DocumentIntent,focus=true,expectedRevision=this.#model.view.revision,accepted?:((display:boolean)=>void)):RichCommandOutcome|"queued" {
   this.#live();
   if((this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Read notifications cannot publish reentrantly");
@@ -403,6 +416,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
     else if(work.paragraph){inputRuleOutcome=this.#options.core.insertParagraphWithAutolink!(work.paragraph,work.revision);outcome=inputRuleOutcome==="unchanged"?"unchanged":"content";}
     else if(work.region)outcome=this.#options.core.navigateRestrictedRegion!(work.region==="next",work.revision);
     else if(work.search)outcome=publishRichSearchIntent(this.#options.core,work.search,work.revision);
+    else if(work.command!.kind==="replaceDocumentClipboard")outcome=publishDocumentReplace(this.#options.core as RichCoreEditor<RichSelectionPolicy>,work.command as Extract<DocumentIntent,{kind:"replaceDocumentClipboard"}>,work.revision);
     else if(isDocumentIntent(work.command)){if(!this.#document)throw Error("Use the explicit document-selection DOM owner");outcome=publishDocumentIntent(this.#document,work.command,work.revision);}else outcome=this.#options.core.execute(work.command,work.revision);
     published=true;first??=outcome;this.#model=this.#read();this.#logicalSelection=this.#logical();this.#markdownPaste.sync(this.#model.view.revision);
     if(outcome==="content"||outcome==="undo"||outcome==="redo")this.#render(before);else paintSelection(this.surface,this.#model);
