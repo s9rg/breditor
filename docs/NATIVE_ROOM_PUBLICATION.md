@@ -113,7 +113,7 @@ All ten focused cases, the complete 191-case generation-recovery workset, 42
 ownership doctests and thirty cancelled-waiter repetitions pass on unchanged
 source. Strict library/test lint, no-server compilation, nineteen touched Rust
 format checks and four candidate-plan cases also pass. The
-[qualification](qualification/2026-11-03-native-room-publication.json) retains the
+[qualification](archive/qualification/2026-11-03-native-room-publication.json) retains the
 exact executed source/binaries and reproduced earlier failures in a compressed,
 read-back-verified proof. Compiler artifacts stayed below the isolated 3 GiB bound.
 
@@ -189,7 +189,7 @@ Wasm or compiler artifacts. Both commands qualify this component, not complete
 joint local actor transfer and metadata continuation. Physical storage, the full
 policy matrix, complete candidate profiles and all thirteen V1 gates stay open.
 
-The [2026-11-03 SDK qualification](qualification/2026-11-03-sdk-native-publication.json)
+The [2026-11-03 SDK qualification](archive/qualification/2026-11-03-sdk-native-publication.json)
 passes both complete 22-case commands on the unchanged source, with all 2,825
 installed distribution files matching. It retains the actual Native binary,
 complete public workflow artifacts and exact packages in a read-back-verified

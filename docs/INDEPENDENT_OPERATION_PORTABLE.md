@@ -62,7 +62,7 @@ runtime. Capture replays the exact original inside that reader instance and
 compares temporary owners there. The live writer remains checked by its own
 journal and native origin; its native owner is never passed into another
 instance's bindings. This changes no native checkpoint or file protocol. The
-[reader-runtime qualification](qualification/2026-10-23-reader-runtime-recovery.json)
+[reader-runtime qualification](archive/qualification/2026-10-23-reader-runtime-recovery.json)
 records the reproduced failure and the unchanged passing regressions.
 
 The raster manifest is the exact union of native retained-history, local-version,
@@ -124,7 +124,7 @@ qualification. Whole-room adoption, historical-copy decisions, provider/client
 reconciliation, independent comment/server-log generations and authenticated
 activation remain architectural work. All thirteen V1 gates remain open.
 
-The [selected functional qualification](qualification/2026-10-22-independent-operation-portable.json)
+The [selected functional qualification](archive/qualification/2026-10-22-independent-operation-portable.json)
 passes 20 checks from the 266-check plan. Source and fresh installed packages each
 pass all 31 laws and all 640 configurations, with 1920 future history comparisons.
 Existing journal and operational-owner 640-case matrices also pass in both

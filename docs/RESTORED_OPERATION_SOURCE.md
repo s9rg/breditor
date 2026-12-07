@@ -98,7 +98,7 @@ complete-participant restore API or V1 qualification.
 
 ## Functional qualification
 
-The [selected qualification](qualification/2026-10-22-restored-operation-source.json)
+The [selected qualification](archive/qualification/2026-10-22-restored-operation-source.json)
 pins 15 passing checks from the 281-check functional plan. Source and fresh
 offline installed packages pass the same 31 focused laws, including twenty
 interrupted-commit windows, flat-lineage restore and late final-acknowledgement

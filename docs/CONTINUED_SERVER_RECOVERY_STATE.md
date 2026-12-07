@@ -110,7 +110,7 @@ remains work.
 
 ## Qualification scope
 
-The [current server qualification](qualification/2026-10-19-continued-server-recovery-state.json)
+The [current server qualification](archive/qualification/2026-10-19-continued-server-recovery-state.json)
 records the 23 selected checks, frozen source, before/fixed native regression and
 fresh installed-package evidence. It is not V1 release approval.
 

@@ -124,7 +124,7 @@ suffixes, code refusal, source/policy/ID/resource guards, mappings, exact invers
 and explicit/natural restart. Browser, shared-concurrency and accessibility
 results from earlier features do not qualify these new editing requests.
 
-The [native qualification](qualification/2026-10-16-general-range-native.json)
+The [native qualification](archive/qualification/2026-10-16-general-range-native.json)
 binds 2,453 passing root Rust tests, 321 existing shared regression tests,
 default JavaScript regressions and the actual earlier-runtime comparison to the
 tested source checkpoint. Strict native/Wasm lint, Rustdoc and ordinary
@@ -264,7 +264,7 @@ range policy, preventing a live upgrade behind the storage record's identity
 guard. Reopening with an explicit opt-in can upgrade an original record as
 described below.
 
-The [input bridge qualification](qualification/2026-10-16-general-range-input-bridge.json)
+The [input bridge qualification](archive/qualification/2026-10-16-general-range-input-bridge.json)
 records actual release Wasm through source facades: fourteen scenarios, seventy
 matching local/shared documents and 112 exact future checkpoint comparisons.
 Earlier local and general-shared binaries restore all twenty-eight resulting
@@ -414,7 +414,7 @@ without deleting the selection. Shared composition holds remote publication
 until commit or cancellation. Existing same-block composition is unchanged.
 These routing contracts do not qualify physical IME behavior.
 
-The [functional clipboard checkpoint](qualification/2026-10-16-general-clipboard-functional.json)
+The [functional clipboard checkpoint](archive/qualification/2026-10-16-general-clipboard-functional.json)
 retains the tested source, actual release-runtime hashes, focused native/SDK
 results and clean-install artifacts. Its source-facade probe compares local and
 shared documents and exact future history; browser and OS clipboard qualification
@@ -449,7 +449,7 @@ and collapsed-caret Enter, including empty-item exit, retain their original
 routes. A missing structural capability refuses the requested cross-range split
 without falling back to an original multi-step edit.
 
-The [functional paragraph checkpoint](qualification/2026-10-16-general-paragraph-functional.json)
+The [functional paragraph checkpoint](archive/qualification/2026-10-16-general-paragraph-functional.json)
 records the native matrices, controller contracts and actual release-Wasm
 comparisons, including exact recovery and typing groups on both sides of Enter.
 
@@ -481,7 +481,7 @@ only after success. Conversion/edit failures publish no successful-loss notice
 and never retry with the external plain MIME payload. Vanilla and React adapters
 expose the callback; React forwards the latest callback without reopening history.
 
-The [caption/code functional checkpoint](qualification/2026-10-16-caption-code-text-paste-functional.json)
+The [caption/code functional checkpoint](archive/qualification/2026-10-16-caption-code-text-paste-functional.json)
 records actual paired release Wasm, directional targets, exact explicit/natural
 recovery and future histories. It is not browser/OS clipboard acceptance.
 
@@ -531,7 +531,7 @@ unknown selection tag under its existing family. Original `execute/setSelection`
 records remain strict and do not admit the new kind. This is a native boundary,
 not an already-integrated toolbar/keyboard or durable SDK option.
 
-The [native document selection checkpoint](qualification/2026-10-16-document-selection-native.json)
+The [native document selection checkpoint](archive/qualification/2026-10-16-document-selection-native.json)
 records the original native tests and direct release-Wasm probe, including exact
 new-family history and byte comparisons against the preserved previous runtime.
 
@@ -566,7 +566,7 @@ preserved outcome. Original command, view and checkpoint meanings remain unchang
 
 Raw shared Wasm exposes paired document selection/typing capabilities, guarded
 selection/replacement/Copy, the explicit observer and both exact save/restore
-families. The [shared native checkpoint](qualification/2026-10-16-document-selection-shared-native.json)
+families. The [shared native checkpoint](archive/qualification/2026-10-16-document-selection-shared-native.json)
 records paired release-Wasm recovery and actual previous-runtime peer behavior.
 
 ## Programmatic shared document selection
@@ -587,7 +587,7 @@ selection setters can leave document scope without changing the recovery family.
 document factory; it never falls back to old or general recovery. Queued remotes,
 revision guards and publication listeners use the selected frozen observer.
 
-The [programmatic SDK checkpoint](qualification/2026-10-16-document-selection-sdk.json)
+The [programmatic SDK checkpoint](archive/qualification/2026-10-16-document-selection-sdk.json)
 also records a live remote-receive refusal reproduced against the prior actual
 Wasm. That path had used the original selection reader even though replay used
 the internal scope mapper. Live receipt now uses the same mapper, preserves
@@ -652,7 +652,7 @@ The save transaction checks the existing key before replacing it. An aborted
 write retains the preceding committed value. A later save can retry the current
 native checkpoint without disposing the owner.
 
-The [document persistence checkpoint](qualification/2026-10-16-document-selection-persistence.json)
+The [document persistence checkpoint](archive/qualification/2026-10-16-document-selection-persistence.json)
 covers actual local/shared release Wasm through the source facades and transaction
 coordinators, with IndexedDB and exclusive-lock fixtures. The explicit local DOM
 path below adds document input, Copy/Cut retention and selection presentation.
@@ -702,7 +702,7 @@ previous shared document readers reject the unknown saved command rather than
 guessing a replacement. Previous shared peers can still receive the resulting
 causal primitives.
 
-The [whole-document rich paste checkpoint](qualification/2026-10-16-document-rich-paste.json)
+The [whole-document rich paste checkpoint](archive/qualification/2026-10-16-document-rich-paste.json)
 covers actual release Wasm through both programmatic facades, structured and
 hidden-only sources/targets, exact future history, and an offline previous-runtime
 peer. Local/shared semantic comparisons exclude only authored table-merge
@@ -754,7 +754,7 @@ Navigation is read-only-safe, creates no content or fake paragraph and retains
 Redo. Existing flow-navigation behavior is unchanged. The local/shared facades
 negotiate this capability independently from prior document selection/paste.
 
-The [document DOM checkpoint](qualification/2026-10-16-document-dom.json) covers
+The [document DOM checkpoint](archive/qualification/2026-10-16-document-dom.json) covers
 the compiled local coordinator with actual release Wasm under synthetic jsdom
 events, exact ordinary/natural reload/future history, rich Cut refusal, composition
 commit/cancel and layout controls. It also exercises native shared collapse through
@@ -810,7 +810,7 @@ when invoked through a document owner. Native request envelopes are bounded at
 unchanged. Earlier document journal readers reject the new saved tags, while
 earlier peers can receive the resulting existing causal primitives.
 
-The [shared document DOM checkpoint](qualification/2026-10-16-shared-document-dom.json)
+The [shared document DOM checkpoint](archive/qualification/2026-10-16-shared-document-dom.json)
 records the previous-runtime getter reproduction, actual release-Wasm DOM
 integration, offline peer updates, 70-block actions and exact future recovery.
 Its synthetic event tests do not qualify OS clipboard or physical IME behavior.
@@ -844,7 +844,7 @@ announce an abandoned owner. Shared unmount and key replacement serialize
 durable closure; failures reach the required `onCloseError` recovery callback
 and block a replacement writer until safe retirement succeeds.
 
-The [document SDK checkpoint](qualification/2026-10-16-document-sdk.json) covers
+The [document SDK checkpoint](archive/qualification/2026-10-16-document-sdk.json) covers
 three native languages, explicit/natural histories, mixed/hidden documents,
 rich clipboard editing, exact restore/resume, failed-close retry and four actual
 React-owned release-Wasm editors. Storage and lock APIs are test fixtures, not
@@ -894,7 +894,7 @@ capability checks, lease acquisition and native catchup finish. Disconnect clear
 that pending epoch. The authentication snapshot cannot overwrite a newer catchup
 already received on the same connection. The default socket still admits only
 original presence events; the named document socket selects the new family.
-The [document relay checkpoint](qualification/2026-10-16-document-relay.json)
+The [document relay checkpoint](archive/qualification/2026-10-16-document-relay.json)
 retains the old invalid-packet reproduction and the failing startup-order tests.
 
 Exact future recovery compares owners receiving the same admitted native frame
@@ -938,22 +938,22 @@ is `scripts/probe-semantic-remote-compat.mjs`.
 
 ## Remaining integration
 
-The [transport V2 functional checkpoint](qualification/2026-10-16-writer-transport-v2-functional.json)
+The [transport V2 functional checkpoint](archive/qualification/2026-10-16-writer-transport-v2-functional.json)
 now covers explicit Wasm/SDK/reference-relay wiring, two offline authors, exact
 general explicit/natural journal recovery after host restart, and peer-preserving
 selective Undo/Redo. It does not change original writer digests or migrate rooms.
 
-The [combined installed acceptance](qualification/2026-10-16-mixed-workflow-functional.json)
+The [combined installed acceptance](archive/qualification/2026-10-16-mixed-workflow-functional.json)
 now passes explicit and natural histories with independent authors, mixed-content
 editing, foreign clipboard, exact future history, local/server reopen and actual
 asset transfer. Native IME/accessibility and the historical WebKit reliability
 observations remain separate deferred qualifications. The general-selections
 readiness row stays partial; this is functional completion, not V1 promotion.
 
-The [shared foundation qualification](qualification/2026-10-16-general-range-shared-foundation.json)
+The [shared foundation qualification](archive/qualification/2026-10-16-general-range-shared-foundation.json)
 retains the original adapter's two refusal reproductions and earlier-runtime
 recovery. The subsequent
-[semantic history qualification](qualification/2026-10-16-general-range-shared-semantic.json)
+[semantic history qualification](archive/qualification/2026-10-16-general-range-shared-semantic.json)
 records the explicit repairs, transport reproduction, exact new-family recovery
 and unchanged original-mode compatibility. Neither checkpoint qualifies a new
 browser editing request or promotes full V1 readiness.

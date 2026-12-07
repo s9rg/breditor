@@ -5,13 +5,13 @@ read-only. The operation keeps the same actor, causal inputs, Undo/Redo and
 immutable files. It does not unlock editing, reset a writer, import a saved grant
 or create an accepted-document or comment event.
 
-The [architecture qualification](qualification/2026-10-21-read-only-history-architecture.json)
+The [architecture qualification](archive/qualification/2026-10-21-read-only-history-architecture.json)
 passes fresh Rust suites, both normal Wasm producers and 65 selected checks.
 Identical source and fresh installed consumers exercise 144 independent native
 document/comment configurations and 216 managed document-generation
 configurations, including exact cold/future histories, aborted saves and lost
 acknowledgements. The subsequent
-[SDK/storage qualification](qualification/2026-10-21-independent-history-storage.json)
+[SDK/storage qualification](archive/qualification/2026-10-21-independent-history-storage.json)
 adds the explicit SDK comment lifecycle and atomic independent history storage;
 neither checkpoint qualifies server negotiation or whole-room activation. The
 subsequent [native server retention](SERVER_NATIVE_HISTORY_GENERATIONS.md)

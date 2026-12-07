@@ -14,13 +14,13 @@ placeholder policy controls a prompt outside editable content. A separate borrow
 browser controller provides native fullscreen without a document operation or
 editor remount.
 
-The [native qualification checkpoint](qualification/2026-10-18-native-writing-tools.json)
+The [native qualification checkpoint](archive/qualification/2026-10-18-native-writing-tools.json)
 passes all 15 selected checks: 2,607 workspace and 596 shared Rust tests/doctests,
 two repeated compatibility contracts, strict lint/docs and wasm32 compilation,
 472 script tests and 376 existing editor regressions. Three existing script
 checks remain skipped. These are native utility and existing regression checks,
 not a rebuilt/installed browser utility feature or V1 approval. The subsequent
-[browser and installed-package checkpoint](qualification/2026-10-18-writing-tools-browser-installed.json)
+[browser and installed-package checkpoint](archive/qualification/2026-10-18-writing-tools-browser-installed.json)
 passes a frozen 33-check run, including 30 native/SDK/control configurations,
 30 managed reopen cases, eight React ownership cases and fresh independent
 installed acceptance. Exact earlier readers restore 30 checkpoints and match
@@ -287,7 +287,7 @@ installs the four packages before repeating the complete current-runtime probe
 and public type/bundle checks. Both candidate profiles require current-runtime
 and fresh installed acceptance; earlier-reader proof is separate.
 
-The [placeholder qualification](qualification/2026-10-18-placeholder-browser-installed.json)
+The [placeholder qualification](archive/qualification/2026-10-18-placeholder-browser-installed.json)
 passes all 38 selected checks, including the complete workspace/shared native
 suites and exact pinned-reader recovery. A fresh installed production page also
 checks real prose/heading geometry, automated typing/history and live labels in
@@ -360,7 +360,7 @@ headless Chromium preflight, an automated Escape key did not exit fullscreen;
 native external-exit events are tested separately, not called physical Escape
 qualification.
 
-The [fullscreen checkpoint](qualification/2026-10-18-fullscreen-browser-installed.json)
+The [fullscreen checkpoint](archive/qualification/2026-10-18-fullscreen-browser-installed.json)
 passes 25 selected checks, 19 focused controller contracts, 509 script tests and
 381 editor regressions, with three existing script checks skipped. Its complete
 30-case actual-Wasm probe and fresh installed acceptance retain exact logical
@@ -372,7 +372,7 @@ The installed Chromium check also moves both the page and a scrolling ancestor
 while the editor is fullscreen. A toolbar exit in a local editor and a native
 external exit in a shared editor restore both offsets and keep the exact
 checkpoint, backward text selection and focus.
-[Fullscreen scroll and selection evidence](qualification/2026-12-05-installed-fullscreen-scroll.json)
+[Fullscreen scroll and selection evidence](archive/qualification/2026-12-05-installed-fullscreen-scroll.json)
 
 ## Editing aids
 
@@ -438,7 +438,7 @@ Typing took 22.60 ms with the panel off and 22.40 ms with it on. Undo took
 debounce. This one-host comparison covers the vanilla statistics panel and
 carries zero hosted qualification stage credit. It establishes no latency
 budget.
-[Installed writing-panel measurements](qualification/2026-12-05-installed-writing-panel-typing.json)
+[Installed writing-panel measurements](archive/qualification/2026-12-05-installed-writing-panel-typing.json)
 
 The same archived SDK, served assets and 4 MiB document were measured on
 the same Mac in headless Firefox 153 and Playwright WebKit 26.5. Firefox
@@ -453,7 +453,7 @@ The follow-ups use the recorder based on `5cb85e18` and SDK archives from
 `9439d340`. Each engine has eight timed pairs per condition. The archived
 SDK results describe these headless workloads on one host and carry zero
 hosted qualification stage credit.
-[Firefox and WebKit writing-panel measurements](qualification/2026-12-05-installed-writing-panel-typing-cross-engine.json)
+[Firefox and WebKit writing-panel measurements](archive/qualification/2026-12-05-installed-writing-panel-typing-cross-engine.json)
 
 To repeat, use the exact installed package receipt beside its four archives
 and the matching installed consumer's `parse5` directory.

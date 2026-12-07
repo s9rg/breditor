@@ -46,7 +46,7 @@ no partial ready report and never truncates or rewrites retained user data.
 
 ## Qualification and next integration
 
-The [qualification](qualification/2026-10-23-protected-history-group.json) passes
+The [qualification](archive/qualification/2026-10-23-protected-history-group.json) passes
 twelve selected normal stages. Source, fresh offline packages and actual bundled
 code each pass the same 1,199 laws: eighteen new group/budget/lifetime laws and all
 1,181 prior laws. Ten strict consumer type fixtures pass. The new language-3

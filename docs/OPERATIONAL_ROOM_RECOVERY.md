@@ -175,12 +175,12 @@ substitute.
 
 ## Qualification boundaries
 
-The [operational room qualification](qualification/2026-10-19-operational-room-recovery.json)
+The [operational room qualification](archive/qualification/2026-10-19-operational-room-recovery.json)
 records the 33 selected checks, frozen source, native regressions and fresh
 installed-package evidence. It is a functional recovery checkpoint, not V1
 release approval.
 
-The later [handoff boundary qualification](qualification/2026-10-20-original-handoff-boundaries.json)
+The later [handoff boundary qualification](archive/qualification/2026-10-20-original-handoff-boundaries.json)
 adds authority and cancellation faults after aggregate release in all ten native
 room families. Twenty cold parent resumes compare 60 original participant files.
 Ten separate two-child cases revoke authority after asynchronous preparation but
@@ -189,7 +189,7 @@ cold-resume. Source and fresh installed archives repeat the same assertions.
 The combined run passes 68 selected checks, 1,156 script tests and 385 editor
 tests, with three existing opt-in skips.
 
-The later [managed native handoff qualification](qualification/2026-10-20-managed-handoff-boundaries.json)
+The later [managed native handoff qualification](archive/qualification/2026-10-20-managed-handoff-boundaries.json)
 refuses native database upgrades in either child across all ten room families.
 Twenty refusals preserve exact stored records and 60 original files; forty fresh
 participants recover. Ten additional cases retire a child in the final host
@@ -199,7 +199,7 @@ read-only policy and exact histories. Source and fresh installed archives repeat
 the same assertions. The combined run passes 68 selected checks, 1,157 script
 tests and 385 editor tests, with three existing opt-in skips.
 
-The [retained-owner qualification](qualification/2026-10-20-retained-owner-handoffs.json)
+The [retained-owner qualification](archive/qualification/2026-10-20-retained-owner-handoffs.json)
 adds every declared independent suggestion, revision, version and upload owner
 across all ten native room families. Source and fresh installed archives each
 pass forty upgrades during parent release, thirty upgrades after asynchronous

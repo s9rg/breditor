@@ -70,7 +70,7 @@ families, cold native recovery and future Undo/Redo. Refusal, post-cleanup
 mutation, current capture and actual-store identity have separate cases.
 The package-root type fence keeps these implementation capabilities private.
 
-The [retained qualification](qualification/2026-10-24-retained-native-continuation.json)
+The [retained qualification](archive/qualification/2026-10-24-retained-native-continuation.json)
 passes eighteen selected normal stages. Source, independently installed offline
 packages and the actual production bundle each pass 1,572 cumulative assertions
 with no failures, skips or cancellations. Twenty-one strict consumer fixtures

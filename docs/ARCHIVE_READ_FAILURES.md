@@ -73,7 +73,7 @@ fault. These are negative observations: their Blob graphs differ from the
 original failed physical objects. Matching-length entries in the prior archives
 do not by themselves identify those failed objects.
 
-The [investigation record](qualification/2026-11-04-paired-archive-read-failures.json)
+The [investigation record](archive/qualification/2026-11-04-paired-archive-read-failures.json)
 retains both actual failures, complete prior data, independently packed modules,
 fixed source/runtime inputs, and the bounded replay scripts/results in a
 read-back-verified compressed proof. The existing
@@ -102,7 +102,7 @@ and rethrows the exact original error. It changes no reader or SDK command and
 performs no retry. Reports include validated measurements, error codes and up
 to eight stack frames, omitting the message line.
 
-The [six focused checks](qualification/2026-11-04-archive-error-chain-observer.json)
+The [six focused checks](archive/qualification/2026-11-04-archive-error-chain-observer.json)
 cover a real failed Node assertion, cycles/duplicates, getters, logger failure,
 successful results, malformed observations and the original archive stack.
 An additional ordinary full attempt uses this reporting around the unchanged
@@ -123,7 +123,7 @@ is therefore insufficient; an upstream cause is still unproven.
 The case exits with one failure after 1,848,625.55 ms, without a timeout. Its source,
 fixed runtimes and four explicit reporting inputs are unchanged. The complete
 prior DATA archive and the exact failure/reporting inputs are retained with the
-[request-snapshot qualification proof](qualification/2026-11-04-record-cut-request-snapshot.json).
+[request-snapshot qualification proof](archive/qualification/2026-11-04-record-cut-request-snapshot.json).
 The physical failed Blob is not retained. The separate Native callback trace is
 still in progress when this record is written. No reader is retried or relaxed.
 

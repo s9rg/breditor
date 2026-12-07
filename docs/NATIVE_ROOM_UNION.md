@@ -52,4 +52,4 @@ The reproducible checks are scripts/check-native-room-union-sdk.mjs and scripts/
 
 ## Functional qualification
 
-The [focused qualification](qualification/2026-10-27-native-room-union.json) records 121 passing tests each from source, actual offline-installed packages and a production bundle, with 22 strict consumer fixtures. Sixteen existing paired-history, strict preparation and actual retirement/target-restore tests also pass. The native binary is unchanged. This checkpoint does not promote any V1 gate or authorize serving activation.
+The [focused qualification](archive/qualification/2026-10-27-native-room-union.json) records 121 passing tests each from source, actual offline-installed packages and a production bundle, with 22 strict consumer fixtures. Sixteen existing paired-history, strict preparation and actual retirement/target-restore tests also pass. The native binary is unchanged. This checkpoint does not promote any V1 gate or authorize serving activation.

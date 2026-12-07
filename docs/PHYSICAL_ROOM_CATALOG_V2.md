@@ -119,7 +119,7 @@ room API or V1 release gate is promoted by this data component.
 
 ## Selected functional qualification
 
-The [2026-10-22 qualification](qualification/2026-10-22-physical-catalog-v2.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-physical-catalog-v2.json)
 passes 33 selected checks from the 300-check plan. Both source and fresh offline
 packages pass 17 focused laws plus the full fixed 480-cohort matrix described
 above; the candidate-plan law passes separately. The original catalog and

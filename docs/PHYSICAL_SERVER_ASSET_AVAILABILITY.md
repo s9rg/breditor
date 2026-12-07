@@ -92,7 +92,7 @@ contract; these callback fixtures exercise missing-byte Pending specifically.
 These are functional checks, not release, platform durability, browser or
 accessibility certification. All thirteen V1 qualification gates remain open.
 
-The [2026-10-21 qualification](qualification/2026-10-21-physical-server-asset-availability.json)
+The [2026-10-21 qualification](archive/qualification/2026-10-21-physical-server-asset-availability.json)
 passes all 21 selected stages, 358 server-enabled and 267 complete no-networking
 Rust checks, and 1,531 script tests with three existing opt-in skips. A separate
 locked offline Cargo project repeats the unchanged exported-only consumer. Fresh

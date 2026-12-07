@@ -93,7 +93,7 @@ read refusal. The actual production bundle repeats the same workload using
 reversible import-location changes only. Synthetic storage does not qualify
 physical durability.
 
-The [selected qualification](qualification/2026-10-22-native-input-incoming-source.json)
+The [selected qualification](archive/qualification/2026-10-22-native-input-incoming-source.json)
 passes all 33 selected stages from the 339-check functional plan. Source laws
 pass 16, including the candidate-plan law; fresh installed packages pass the
 same 15 native laws and strict nominal type fence. Source, installed archives
@@ -115,7 +115,7 @@ The full candidate plan and Rust suites are not freshly executed.
 
 The private [V3 physical catalog](PHYSICAL_ROOM_CATALOG_V3.md) adds explicit
 retention for both local-operation families. Its
-[functional evidence](qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
+[functional evidence](archive/qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
 separates 45 normal passes from four observed successful SDK completions whose
 runner parents were interrupted; it does not claim normal runner qualification.
 Older catalog versions keep their existing meanings.

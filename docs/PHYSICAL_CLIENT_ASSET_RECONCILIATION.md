@@ -61,7 +61,7 @@ activation fence remain required. All thirteen V1 gates remain open.
 
 ## Verification and next repair
 
-The [2026-10-21 qualification](qualification/2026-10-21-physical-client-asset-reconciliation.json)
+The [2026-10-21 qualification](archive/qualification/2026-10-21-physical-client-asset-reconciliation.json)
 passes 34 selected stages from the 216-check functional plan, not the full plan.
 Complete relay suites pass 379 server-enabled and 267 no-server tests/doctests.
 The script suite passes 1,608 tests with three existing opt-in skips; source and
@@ -80,7 +80,7 @@ behavior was changed to pass that test.
 A separate read-only real-Wasm audit reproduced a source-reader defect: replacing
 public core reference/guard methods could make an existing genuine capture report
 zero bindings while the native owner had one. The
-[canonical reader repair](qualification/2026-10-21-canonical-native-source-readers.json)
+[canonical reader repair](archive/qualification/2026-10-21-canonical-native-source-readers.json)
 binds reference, packet and borrowed recovery reads to module-initialized facade
 intrinsics. Its exact unchanged probe fails on the retained prior public archive
 and passes twenty source and twenty fresh installed cases, including genuine

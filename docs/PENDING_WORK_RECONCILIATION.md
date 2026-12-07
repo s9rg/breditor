@@ -113,7 +113,7 @@ WebKit fault remain unresolved. V1 is not release-ready.
 
 ## Functional checkpoint
 
-The [source-bound qualification](qualification/2026-10-19-pending-work-reconciliation.json)
+The [source-bound qualification](archive/qualification/2026-10-19-pending-work-reconciliation.json)
 records native recovery and save-fault workflows, fresh installed consumers,
 combined editing and live review tests, and reproduced before-fix failures.
 It qualifies this local retention path, not complete room recovery or V1 approval.

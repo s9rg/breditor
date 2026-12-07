@@ -16,10 +16,10 @@ owned results and exact persistent-session recovery. Borrowed vanilla/React
 controls, out-of-tree decorations and separately named managed shared startup
 now use the same guarded native operations through independently installed packages.
 
-The [Wasm and SDK recovery checkpoint](qualification/2026-10-18-search-wasm-sdk-recovery.json)
+The [Wasm and SDK recovery checkpoint](archive/qualification/2026-10-18-search-wasm-sdk-recovery.json)
 pins the actual runtime binaries, tested source and 25 selected checks. It is not
 the full candidate profile or release approval.
-The subsequent [controls and installed integration checkpoint](qualification/2026-10-18-search-controls-installed.json)
+The subsequent [controls and installed integration checkpoint](archive/qualification/2026-10-18-search-controls-installed.json)
 pins 25 selected checks, independent public-package workflows and one successful
 production-browser proof. Its source-verified reused runtimes do not qualify a
 fresh official producer build.
@@ -142,7 +142,7 @@ after a two-unit emoji and a space. It also verified full folding for
 the exact checkpoint. Replace All skipped the anchor and changed both
 editable matches in one history step. One keyboard Undo restored the
 original document, marks and selection.
-[Installed canonical search evidence](qualification/2026-12-05-installed-canonical-search-browser.json)
+[Installed canonical search evidence](archive/qualification/2026-12-05-installed-canonical-search-browser.json)
 
 The case flag supplies the default regex syntax policy. Explicit regex inline
 flags, such as `(?i:...)`, can override that policy within a pattern. Literal mode

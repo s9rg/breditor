@@ -131,7 +131,7 @@ participation and room-wide activation still need their coordinator. The approve
 remains separate required work; copying these files does not extend the current
 bounded document lifetime or establish V1 readiness.
 
-The [server raster checkpoint](qualification/2026-10-19-server-asset-backups.json)
+The [server raster checkpoint](archive/qualification/2026-10-19-server-asset-backups.json)
 records the frozen native, script and SDK checks, exact failing-before-repair
 owner-path evidence and public room/raster recovery with future offline history.
 

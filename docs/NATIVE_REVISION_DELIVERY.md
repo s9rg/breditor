@@ -1,6 +1,6 @@
 # Native-held revision delivery
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-native-revision-delivery.json): 1,049 direct checks, 475 installed checks and strict source/installed contracts. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-native-revision-delivery.json): 1,049 direct checks, 475 installed checks and strict source/installed contracts. All thirteen V1 gates remain open.
 
 The private revision delivery factory borrows the actual original outbox and
 the genuine parent suggestion delivery. Both use the parent's one queue loan,

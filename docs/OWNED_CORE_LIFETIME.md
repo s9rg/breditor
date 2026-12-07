@@ -98,7 +98,7 @@ and queued-frame rejection/redelivery. Barriers observe the actual transaction's
 terminal event before withholding its owner callback; sleeps or guessed worker
 scheduling do not establish the ownership precondition.
 
-The [qualification record](qualification/2026-10-21-owned-core-lifetime.json)
+The [qualification record](archive/qualification/2026-10-21-owned-core-lifetime.json)
 retains the exact final regression failing against the old installed archive
 with `disposed`, then passing against source and fresh public packages. All 29
 selected checks pass across four batches with one unchanged source fingerprint;

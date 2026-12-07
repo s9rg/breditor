@@ -23,6 +23,11 @@ also strips thrown messages from the toolbar, render-manifest,
 keyboard-shortcut and compiled-presentation validators, which only check the
 fixed showcase constants. The SDK packages are unchanged.
 
+The browser clean-consumer tarball ceiling rises from 270,000 to 276,000 bytes.
+The native HTML/Markdown exporter, the ordinary-editor source view and rich
+language V5 (contact links) took the tarball to 270,351 bytes; the new ceiling
+keeps about 2% headroom. Every other ceiling is unchanged.
+
 Unreleased WebKit boundary and fault-recovery fixes retain all ceilings. Fresh browser JavaScript
 measures 1,080,821 bytes; fresh React JavaScript measures 862,002 raw / 224,717
 gzip bytes, retaining 283 gzip bytes of application headroom. Wasm measures
@@ -579,7 +584,7 @@ document digest, byte length and top-level block count. It records the source
 digest and checks the Wasm binary and glue loaded by all three browsers
 against the generated runtime. The command samples measure dispatch and
 synchronous rendering. Use these measurements as a scoped baseline when
-selecting broader V1 latency budgets. The [November 23 matrix](qualification/2026-11-23-rich-demo-latency-provenance.json)
+selecting broader V1 latency budgets. The [November 23 matrix](archive/qualification/2026-11-23-rich-demo-latency-provenance.json)
 retains a clean-source sample on Apple M1 Pro across Chromium, Firefox and
 WebKit.
 
@@ -650,7 +655,7 @@ browser measured change-to-commit times of 90.4–92.4 ms in Chromium,
 108–167 ms in Firefox and 88–142 ms in WebKit. The same respective
 navigation-to-image-load ranges were 160–164.2, 321–362 and 137–165 ms. Each
 trial verified byte-exact reopen and the one-byte refusal.
-[Exact raster file timing and provenance](qualification/2026-12-05-installed-exact-raster-file-timing.json)
+[Exact raster file timing and provenance](archive/qualification/2026-12-05-installed-exact-raster-file-timing.json)
 
 ## Installed relay presence at 64 live peers
 
@@ -684,7 +689,7 @@ The Apple M1 Pro run opened all 64 owners. The complete roster converged in
 1.46 seconds, and all 252 measured selection deliveries reached their exact
 recipients. Delivery p95 was 140.70 ms. The surviving observer released every
 remote presence entry. The document and Undo/Redo state stayed exact.
-[Presence at capacity measurement](qualification/2026-12-05-installed-presence-at-capacity.json)
+[Presence at capacity measurement](archive/qualification/2026-12-05-installed-presence-at-capacity.json)
 
 With `--reconnect`, the same fixture deliberately disconnects one writer
 while the other 63 stay connected. The writer makes two offline edits and
@@ -703,7 +708,7 @@ in 1.42 seconds, and all 63 peers observed the exact document and replacement
 presence within 2.67 seconds. All observers retained their sessions and
 their empty local Undo/Redo histories. This single loopback observation
 carries zero hosted qualification stage credit and sets no new budget.
-[Reconnect at presence capacity measurement](qualification/2026-12-05-installed-presence-capacity-reconnect.json)
+[Reconnect at presence capacity measurement](archive/qualification/2026-12-05-installed-presence-capacity-reconnect.json)
 
 Add `--reconnect` to the command above to run the additional case. It records
 `target/installed-presence-capacity-reconnect.json` by default.
@@ -727,7 +732,7 @@ document reached 2.5 ms p95 for typing and 2.7 ms for paste. The 131-block,
 initial installed fixture reached ready in 383 ms. This is one workstation
 sample under its ordinary workload. It supplies an installed fixture baseline
 for the supported size and latency review.
-[Source, archive hashes and measured results](qualification/2026-11-24-installed-chrome-local-input-latency.json)
+[Source, archive hashes and measured results](archive/qualification/2026-11-24-installed-chrome-local-input-latency.json)
 
 Run `node scripts/record-installed-input-latency.mjs --tables` to measure
 typing, paste, and Undo in 64-, 256-, 1,024- and 2,401-cell tables. The command needs
@@ -774,7 +779,7 @@ The exact table measured 929,113 canonical document bytes on the installed
 and 22.8 ms p95 in Chromium 151, 61 ms and 68 ms in Firefox 153, and 22 ms and
 29 ms in WebKit 26.5. Paste and paste Undo samples are retained with the
 archive and resource hashes. The timings describe this host and workload.
-[Exact table input observation](qualification/2026-12-05-installed-exact-table-input-latency.json)
+[Exact table input observation](archive/qualification/2026-12-05-installed-exact-table-input-latency.json)
 
 Run `node scripts/verify-candidate.mjs --installed-input-performance` to
 measure both paragraph and table workloads with the locked Playwright Chromium,
@@ -812,28 +817,28 @@ canonical document took 118.7 ms in Chromium 151, 450 ms in Firefox 153, and
 were 51.1 ms and 58.4 ms in Chromium, 232 ms and 258 ms in Firefox, and 57 ms
 and 73 ms in WebKit. All three recorded the same document hash and retained
 one Redo entry at the end. These are observations for one host and fixture.
-[Aggregate text boundary observation](qualification/2026-12-05-installed-document-envelope-input-latency.json)
+[Aggregate text boundary observation](archive/qualification/2026-12-05-installed-document-envelope-input-latency.json)
 
 On the same Firefox host and 8 MiB fixture, the local view-cache diagnostic
 reduced full-view JSON parses from 16 to 8 across eight Undo events, including
 warmups. Median typing Undo moved from 250 to 239 ms across three timed samples.
 The comparison used authenticated `f715175` SDK bytes and a local variant with
 one changed JavaScript chunk. It carries zero hosted qualification stage credit.
-[Firefox view-cache diagnostic](qualification/2026-12-05-firefox-rich-view-cache-diagnostic.json)
+[Firefox view-cache diagnostic](archive/qualification/2026-12-05-firefox-rich-view-cache-diagnostic.json)
 
 The exact `b52cc4bc` installed SDK passed the 8 MiB fixture in Chromium,
 Firefox and WebKit. Firefox paste peaked at 400 ms in that replay and at
 226 ms and 225 ms in two follow-up trials with the same package. Each run
 restored the canonical document bytes with Undo. These local runs carry zero
 hosted qualification stage credit.
-[Exact installed replay and Firefox comparison](qualification/2026-12-05-exact-installed-rich-view-cache-replay.json)
+[Exact installed replay and Firefox comparison](archive/qualification/2026-12-05-exact-installed-rich-view-cache-replay.json)
 
 The exact `9439d340` installed SDK also passed the 8 MiB workload in all three
 engines. The first Firefox run reached 408 ms for typing and 391 ms for typing
 Undo. In the matched four-run Firefox comparison of `b52cc4bc` and `9439d340`,
 the two `9439d340` runs peaked at 274 and 250 ms for typing and 291 and 248 ms
 for typing Undo. Each run restored the canonical document and retained Redo.
-[Main SDK replay and matched Firefox observations](qualification/2026-12-05-installed-main-document-envelope-input.json)
+[Main SDK replay and matched Firefox observations](archive/qualification/2026-12-05-installed-main-document-envelope-input.json)
 
 ### Cold Chrome process reopen from IndexedDB
 
@@ -855,7 +860,7 @@ and mounting the editor took 160.7–164.5 ms. The mount boundary is when
 document and DOM checks occur outside the timed interval. The OS caches
 were left in their ordinary state. These are local observations for this
 host and fixture, with zero hosted stage credit and no new timing budget.
-[Cold local reopen measurements](qualification/2026-12-05-installed-local-document-cold-reopen.json)
+[Cold local reopen measurements](archive/qualification/2026-12-05-installed-local-document-cold-reopen.json)
 
 To repeat, use the exact installed package receipt beside its four archives
 and the matching installed consumer's `parse5` directory. The recorder
@@ -926,11 +931,11 @@ A first run of the same date typed into one paragraph every cycle, so all
 between history states. Retained history still keeps a copy of that one
 growing paragraph for each entry, and Wasm memory reached 19 MiB. That record
 is kept as the
-[single-paragraph observation](qualification/2026-12-02-installed-chrome-long-session-memory-single-paragraph.json).
+[single-paragraph observation](archive/qualification/2026-12-02-installed-chrome-long-session-memory-single-paragraph.json).
 It shows that memory scales with the size of a repeatedly edited block times
 local history capacity (default 100 entries). A very large single paragraph
 is the case to bound before any memory budget is set.
-[Samples, archives and served bytes](qualification/2026-12-02-installed-chrome-long-session-memory.json)
+[Samples, archives and served bytes](archive/qualification/2026-12-02-installed-chrome-long-session-memory.json)
 
 ### Near-limit single paragraph
 
@@ -961,7 +966,7 @@ steps by 30 seconds. Wasm linear memory rose from 8.69 MiB to 114.69 MiB
 by that sample and stayed there through the final observation. Every sampled
 document retained the expected single leaf. The foreground probes verified
 exact text through the 1,041,312-byte paste and both Undo paths.
-[Near-limit Chrome smoke and exact installed archive hashes](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-smoke.json)
+[Near-limit Chrome smoke and exact installed archive hashes](archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-smoke.json)
 
 The 30-minute run used the same archived SDK bytes on an Apple M1 Pro.
 Chrome completed 9,113 cycles with zero editor errors and 31 verified
@@ -970,7 +975,7 @@ held all 100 steps by the first one-minute sample, and Wasm linear memory
 measured 114.69 MiB at every later sample. Peak used JavaScript heap was
 9.83 MiB, and the sampled document size stayed fixed. Process-level memory
 budgets remain open.
-[30-minute observation and raw browser measurements](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json)
+[30-minute observation and raw browser measurements](archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-soak.json)
 
 A second 30-minute run with the same SDK, Wasm, browser and workload added
 resident memory measurements for the main-frame renderer. Chrome completed
@@ -980,7 +985,7 @@ one renderer identity. With 100 history steps, observed RSS ranged from
 with the page still open. Wasm linear memory held at 114.69 MiB after the
 history filled. The observation supplies measured process memory for this
 host and workload. Process budgets and final RC performance remain open.
-[Renderer RSS observation and raw measurements](qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json)
+[Renderer RSS observation and raw measurements](archive/qualification/2026-12-05-integrated-chrome-near-limit-paragraph-rss-soak.json)
 
 The matching native history test counted 101 unique text buffers across the
 current document and saved boundaries at 100 retained steps. They held
@@ -1030,7 +1035,7 @@ The November 23 repeat on the same Chrome version completed 100 edit/Undo
 rounds on newly packed SDK archives. Backing storage rose from 0.83 MB to
 30.80 MB during the active session and fell to 0.76 MB after both owners
 closed. Reopening restored both saved checkpoints byte-for-byte and brought
-backing storage to 30.82 MB. [Exact archives and measured samples](qualification/2026-11-23-installed-chrome-shared-memory.json)
+backing storage to 30.82 MB. [Exact archives and measured samples](archive/qualification/2026-11-23-installed-chrome-shared-memory.json)
 
 The November 24 run on Google Chrome 158.0.8127.37 and Apple M1 Pro measured
 the same two-peer, 2,825-byte document through 100 edit/Undo rounds. Navigation
@@ -1041,7 +1046,7 @@ each Undo, while both histories grew and reopened byte-for-byte. The typing and
 Undo samples time synchronous shared-core calls. The frame exchange takes place
 within the page. This workload establishes observed history cost. The supported
 operating envelope still needs separate measurement and review.
-[Archive hashes, browser Wasm, and measurements](qualification/2026-11-24-installed-chrome-shared-history-latency.json)
+[Archive hashes, browser Wasm, and measurements](archive/qualification/2026-11-24-installed-chrome-shared-history-latency.json)
 
 The shared memory benchmark runs the same two-peer sequence with both the
 original range policy and the SDK's opt-in `general-v1` policy. Each project
@@ -1057,7 +1062,7 @@ fully known frames. Persistence still exports and validates a complete
 checkpoint when a native publication is saved. Each project reopens the
 checkpoint format for its selected range policy.
 
-In the [installed Chrome comparison](qualification/2026-11-24-installed-chrome-shared-range-policy-latency.json),
+In the [installed Chrome comparison](archive/qualification/2026-11-24-installed-chrome-shared-range-policy-latency.json),
 both policies completed 100 rounds and reopened both checkpoints byte-for-byte.
 Across rounds 51–100, the original policy measured 223.6 ms p95 typing,
 228.1 ms p95 Undo, and 399.5 ms p95 direct frame exchange. The `general-v1`
@@ -1072,9 +1077,9 @@ validation had a median cost of 1.5 ms. Reusing the synchronously admitted
 checkpoint reduced this to one encode and parse per publication. Median
 synchronous publication went from 33.1 ms to 31.2 ms across 15 samples, and
 both peers reopened with identical checkpoint bytes in each build.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-shared-save-validation.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-shared-save-validation.json)
 
-A separate [installed paired-save measurement](qualification/2026-11-24-installed-chrome-paired-save-validation.json)
+A separate [installed paired-save measurement](archive/qualification/2026-11-24-installed-chrome-paired-save-validation.json)
 used 1.43–1.46 MB records with document and comment histories and ten named
 versions. Each measured comment publication went from four to two whole-record
 serializations, two to one whole-record UTF-8 checks, and four to two native
@@ -1093,7 +1098,7 @@ measurement with Google Chrome installed.
 node scripts/measure-paired-session-save.mjs
 ```
 
-The [paired-session close regression](qualification/2026-11-24-installed-chrome-closed-paired-memory.json)
+The [paired-session close regression](archive/qualification/2026-11-24-installed-chrome-closed-paired-memory.json)
 measures a live document, one discussion, and fourteen named versions. It also
 discards a second owner after starting a write for a fifteenth version. The
 old SDK retained 10.30 MB after ordinary close and 10.99 MB after discard.
@@ -1119,7 +1124,7 @@ fell from 50.0 MB to one 1.78 MB raster. Median list time rose from 31.7 ms to
 34.8 ms across six observations per SDK. The cursor reads in primary-key order
 and retains only each row's metadata for return. The installed archive fixture
 checks ordered metadata, upload states and exact archive recovery on reload.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-asset-metadata-memory.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-asset-metadata-memory.json)
 
 ## Installed retained asset open
 
@@ -1134,7 +1139,7 @@ raster references. Both builds refused a changed retained raster.
 Median open time was 165.2 ms before and 157.5 ms after across three calls per
 build in one installed Chrome 158 fixture. The constructor census counts
 whole-archive Blobs and their logical byte lengths for those calls.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-retained-asset-open.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-retained-asset-open.json)
 
 Use the installed archive build and installed Google Chrome to repeat the
 measurement.
@@ -1157,7 +1162,7 @@ Both builds produced the same complete archive and native checkpoint digests.
 Cold restore preserved the upload queue and exact native Undo/Redo. Retained
 open and explicit export both refused a modified raster. The counts describe
 logical Blob constructor payload and read bytes for one workload.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-retained-raster-payload-reads.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-retained-raster-payload-reads.json)
 
 ## Installed retained asset reconciliation writes
 
@@ -1174,7 +1179,7 @@ checkpoint digests. Cold restore validated all 13 raster identities and
 replayed native Undo and Redo. The count covers raster payloads passed to
 IndexedDB and excludes metadata, browser implementation overhead and physical
 disk I/O.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-asset-reconciliation-writes.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-asset-reconciliation-writes.json)
 
 ```sh
 node scripts/check-asset-backups-installed.mjs --reuse-runtime
@@ -1194,7 +1199,7 @@ The fixture removed only its extra rows before a cold retry of the same
 recorded decision. Both builds produced byte-identical queue and archive
 results, exact cold restore and native image Undo and Redo. The counts cover
 logical raster bytes delivered by IndexedDB in this workload.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-stale-asset-reconciliation.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-stale-asset-reconciliation.json)
 
 ```sh
 node scripts/check-asset-backups-installed.mjs --reuse-runtime
@@ -1214,7 +1219,7 @@ carrying 2,999,284 bytes in both builds. The two complete backup snapshots
 and native checkpoints had identical digests across the builds. Cold
 restore kept the exact queue, receipts and native Undo and Redo. These
 counts cover the raster payload on IndexedDB write requests.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-upload-queue-writes.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-upload-queue-writes.json)
 
 ```sh
 node scripts/check-asset-backups-installed.mjs --reuse-runtime
@@ -1234,7 +1239,7 @@ An intentionally mismatched predecessor digest still refused. Cold restored
 native Undo and Redo preserved the original offline edit. The measurement
 covers UTF-8 record bytes delivered by observed IndexedDB requests. Physical
 I/O, memory and latency were outside its scope.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-continued-prefix-reads.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-continued-prefix-reads.json)
 
 Build an installed editor using
 `BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs`, then run
@@ -1253,7 +1258,7 @@ Two handles also alternated between different checkpoints for each family.
 Both builds submitted the same six changed rows and exact payload sizes.
 Cold reopen recovered the original bytes and replayed native Undo and Redo.
 The counts cover logical UTF-8 payload bytes on checkpoint writes.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-local-checkpoint-writes.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-local-checkpoint-writes.json)
 
 Build the vanilla installed SDK with `node scripts/check-editor-package.mjs`
 and run the `installed repeated local checkpoint saves` case in
@@ -1275,7 +1280,7 @@ The admitted raster stayed readable after removing the original selected
 file and after rewriting a selected file wrapped in another Blob. These are
 logical constructor payload counts for this workload. Physical
 memory use and general latency were outside the measurement.
-[Measurement and archive hashes](qualification/2026-11-24-installed-chrome-raster-archive-reader.json)
+[Measurement and archive hashes](archive/qualification/2026-11-24-installed-chrome-raster-archive-reader.json)
 
 ```sh
 node scripts/check-asset-backups-installed.mjs --reuse-runtime

@@ -93,7 +93,7 @@ semantics. The public Rust consumer uses only exported APIs across all ten
 grammar/transport choices. Separate laws cover forks, physical/raster reversal,
 unpublished work, wrong pins, stale proofs and altered actual file custody.
 
-The [functional qualification](qualification/2026-10-21-physical-server-recovery-ancestry.json)
+The [functional qualification](archive/qualification/2026-10-21-physical-server-recovery-ancestry.json)
 passes all 25 selected stages, 341 server-enabled and 267 complete no-networking
 Rust checks, and 1,527 script tests with three existing opt-in skips. Fresh source
 and installed recovery consumers retain byte-identical public packages and the

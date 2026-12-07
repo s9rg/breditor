@@ -103,6 +103,6 @@ bridge also remains required. Original protocols, checkpoint formats, defaults,
 dependencies and package versions are unchanged. All 13 V1 release gates remain
 open; the historical WebKit fault is not confirmed fixed.
 
-The [checkpoint qualification](qualification/2026-10-19-native-participant-origin.json)
+The [checkpoint qualification](archive/qualification/2026-10-19-native-participant-origin.json)
 records the fixed source hashes, 24 selected stages, fresh installed archives and
 the separation between functional checks and release approval.

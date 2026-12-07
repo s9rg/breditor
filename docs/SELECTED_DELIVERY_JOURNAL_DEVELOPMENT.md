@@ -1,7 +1,7 @@
 # Coupled selected-delivery journal development contract
 
 The earlier isolated implementation is retained in the verified development proof
-linked from [the qualification](qualification/2026-10-29-ordered-delivery-path-coupled-journal.json).
+linked from [the qualification](archive/qualification/2026-10-29-ordered-delivery-path-coupled-journal.json).
 The private composition is now integrated, with a separately specified
 [fresh-approved cold resume](SELECTED_DELIVERY_JOURNAL_RESUME.md). It is not a
 public editing or whole-room activation API. Original source/file, transport, receipt and activation meanings remain

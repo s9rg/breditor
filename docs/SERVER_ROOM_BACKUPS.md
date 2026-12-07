@@ -137,7 +137,7 @@ memory or performance envelope. The original log decoder is shared with ordinary
 open, preserving its existing torn-tail recovery semantics outside this stricter
 archive path. No old data family or startup default is reinterpreted.
 
-The writer and reader share a [qualified private frame codec](qualification/2026-10-21-log-continuation-framing.json).
+The writer and reader share a [qualified private frame codec](archive/qualification/2026-10-21-log-continuation-framing.json).
 Original serialized bytes remain pinned by a pre-refactor golden vector.
 Explicit continuation framing preserves a separately selected preceding global
 cut, but this original backup and `Room::open` reject it. A complete directory
@@ -166,7 +166,7 @@ the approved cross-generation Undo/offline history bridge remain required for V1
 No crash, quota, eviction, cross-platform filesystem or performance qualification
 is implied by the functional tests of this server-log component.
 
-The [server-log checkpoint](qualification/2026-10-19-server-room-backups.json)
+The [server-log checkpoint](archive/qualification/2026-10-19-server-room-backups.json)
 records the final frozen 20-check selection, fresh native suite totals, exact
 selected-cut refusal, peer-preserving offline history and public full-lane recovery.
 The earlier passing selection is retained separately because it preceded the

@@ -1,7 +1,7 @@
 # Independent document/comment current reconciliation
 
 This integration keeps each selected Native history policy literal while using
-the existing current reference/provider read. The [recorded Native qualification](qualification/2026-11-01-independent-current-reconciliation.json)
+the existing current reference/provider read. The [recorded Native qualification](archive/qualification/2026-11-01-independent-current-reconciliation.json)
 passes three complete real cases from source and three from independent packages,
 with exact future histories. Both original runners then failed in an evidence
 comparison bug. Its narrow repair and seven regression laws revalidate both

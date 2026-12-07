@@ -89,7 +89,7 @@ activation remain required. This contract does not close the V1/parity gates.
 
 ## Qualification
 
-The [qualification](qualification/2026-10-30-selected-server-metadata-receipts.json)
+The [qualification](archive/qualification/2026-10-30-selected-server-metadata-receipts.json)
 passes 11 metadata tests and 95 broader recovery-control tests on the same final
 source; ten cases overlap, for 96 distinct native checks. Both server and
 no-server all-target release Clippy profiles pass with warnings denied. The

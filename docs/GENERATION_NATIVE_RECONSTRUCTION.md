@@ -101,7 +101,7 @@ durability, browser behavior or remote serving activation.
 
 ## Functional checkpoint
 
-The [exact-source qualification](qualification/2026-10-28-generation-native-reconstruction.json)
+The [exact-source qualification](archive/qualification/2026-10-28-generation-native-reconstruction.json)
 records 107 passing source, 107 freshly installed and 107 actual production-bundle
 tests, without failures, skips or cancellations. Each path retains the previous
 91 generation/physical execution laws and six cold-execution laws, and adds ten

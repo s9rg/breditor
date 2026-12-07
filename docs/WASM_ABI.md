@@ -13,7 +13,7 @@ Rust `Some(0)` followed by the raw optional-f64 absence marker on WebKit. The
 native `Option<u32>` accessor is retained; the JS signature, ABI 5 and durable
 formats are unchanged. This removes that count-return path, not the separately
 observed WebKit numeric-comparison faults. See the
-[format-count evidence](qualification/2026-10-03-projection-count-transport.json).
+[format-count evidence](archive/qualification/2026-10-03-projection-count-transport.json).
 
 Selection token admission now uses private integer codes from a strict host
 string match, instead of importing one Boolean per token comparison. Public
@@ -25,7 +25,7 @@ the complete ABI-5 declaration, including allocator exports. The default
 explicitly disable defaults to retain the old Boolean path as a comparison.
 This is a targeted transport mitigation, not a claim that WebKit's separately
 observed numeric-comparison faults are fixed. See the
-[selection-token evidence](qualification/2026-10-03-selection-token-codes.json).
+[selection-token evidence](archive/qualification/2026-10-03-selection-token-codes.json).
 
 Status: the unpublished `0.3.0-alpha.22` source checkpoint uses ABI generation
 `5` for the exact matching browser/Wasm pair. It retains the explicitly

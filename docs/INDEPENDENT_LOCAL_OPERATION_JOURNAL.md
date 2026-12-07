@@ -109,7 +109,7 @@ that a fresh read scope must not default to an expired write signal. Controlled
 IndexedDB, locks and PNG presentation are functional fixtures, not platform
 durability or performance qualification.
 
-The [2026-10-22 selected qualification](qualification/2026-10-22-independent-local-operation-journal.json)
+The [2026-10-22 selected qualification](archive/qualification/2026-10-22-independent-local-operation-journal.json)
 retains frozen-source and fresh-installed results, matching archives and the
 unchanged development regression/control. It covers 47 selected checks from the
 312-check plan, not the full candidate plan or V1 approval.

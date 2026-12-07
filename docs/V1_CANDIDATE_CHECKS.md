@@ -1,12 +1,15 @@
 # V1 candidate checks
 
-Use the [release plan](V1_RELEASE_PLAN.md#final-checkpoint-qualify-the-release-candidate)
-for the approved V1 scope and the
-[release candidate checklist](V1_RELEASE_PLAN.md#verify-the-release-candidate)
-for the order of checks and approvals. Complete engineering coverage verifies
-the required stages for a single revision. The final RC review also needs the
-reviewed readiness ledger, gate-specific evidence, and the immutable archive
-and binary hashes.
+Use the [release plan](V1_RELEASE_PLAN.md) for the approved V1 scope and the
+[release process](V1_RELEASE_PLAN.md#release-process) for the order of checks
+and approvals. Complete engineering coverage verifies the required stages for a
+single revision. The final RC review also needs the reviewed readiness ledger,
+gate-specific evidence, and the immutable archive and binary hashes.
+
+During the alpha, hosted results are recorded as GitHub Actions run references
+in the [readiness ledger](v1-readiness.json); hosted artifacts are not
+authenticated or committed. See
+[how evidence is recorded](V1_RELEASE_PLAN.md#how-evidence-is-recorded).
 
 ## Temporary directories for independent installs
 
@@ -16,35 +19,68 @@ for package archives, consumer installs, and fixture logs. The checks resolve
 the directory before creating the fixture so the installation, custody checks,
 and reported paths agree when the directory is reached through a symlink.
 
-## Weekly hosted run
+## Nightly and release-candidate tiers
 
-The candidate workflow also runs every Sunday at 06:00 UTC on `main`. The
-scheduled run is a matrix of four focused profiles: `default-matrix`, which
-contains the strict CSP checks, `editor-browser-matrix`,
-`rich-browser-matrix` and `shared-browser-matrix`. Each profile is its own job
-with its own artifact. One job failing does not cancel the others.
+One dispatch of the candidate workflow runs a whole tier. The tier sets live in
+[`scripts/candidate-release/tiers.mjs`](../scripts/candidate-release/tiers.mjs)
+and the committed plan snapshot. A `plan` job turns them into job matrices, so
+the workflow file lists no shard or profile names.
 
-The schedule does not run the full profile. Its 144 shards take several
-hundred runner-hours for one complete run. The full profile therefore stays
-a manual dispatch before a release candidate. Hosted
-evidence verification accepts both `workflow_dispatch` and `schedule` runs of
-the pinned workflow.
-
-To confirm a saved hosted run, use a clean checkout of its commit:
+- **nightly** runs every day at 06:00 UTC on `main`, and on demand with
+  `-f tier=nightly`. It runs the `native` shard (Rust format, lint, tests and
+  docs for every workspace, including the relay suite), the numbered
+  `script-contracts-NN` groups, and the `default-matrix` (which contains the
+  strict CSP checks), `editor-browser-matrix`, `rich-browser-matrix` and
+  `shared-browser-matrix` profiles.
+- **release-candidate** is manual only. It runs all 144 shards of the full
+  profile, including the installed variants, the isolated joint and cold
+  script-contract groups and the native cold-restart and reconciled-packet
+  cases. It also
+  runs the four browser matrices and the `installed-application-network`,
+  `installed-feature-browser`, `installed-generation-performance` and
+  `installed-input-performance` profiles. Together these cover every full-plan
+  stage except the reviewed readiness ledger.
 
 ```sh
-node scripts/check-hosted-candidate-run.mjs --require-csp OWNER/REPO RUN_ID
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=nightly
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=release-candidate
 ```
 
-A run ID is saved first under `target/hosted-candidate-runs/RUN_ID/`. The save
-includes the API record of the latest attempt, the record and ZIP of each
-candidate artifact, the extraction, and an `artifacts.json` list. Pass that
-list instead of the ID to re-check without GitHub access. Every archive is then
-authenticated with `check-hosted-candidate-coverage`. `--require-csp` accepts
-an authenticated `default-package-release-matrix` stage or a standalone
-`strict-csp` stage. Both require `csp-test-types`, `csp-runtimes`, `csp-build`
-and `csp-matrix` in order, with a passing log and retained Playwright results
-for Chromium, Firefox and WebKit.
+Leave `profile`, `shard` and `architecture` at their defaults for a tier.
+With `tier=none` (the default) the workflow runs the single profile or shard
+range those inputs select, as before, for debugging.
+
+Shards whose plans start with build prerequisites from earlier shards do not
+build them again. A `prepare` job runs the union of those prerequisites once
+with `verify-candidate.mjs --prerequisites <tier>`, records every generated
+output under the git-ignored build roots with its digest
+([`prebuilt.mjs`](../scripts/candidate-release/prebuilt.mjs)), and uploads them
+as one archive. Each prepared shard job downloads it and runs
+`verify-candidate.mjs --shard <id> --prebuilt target/candidate-prebuilt`. The
+verifier stops unless the manifest digest equals the prepare job's output,
+the manifest names the same source and platform, and every output file, mode
+and link matches. A prerequisite stage is then adopted only when its command,
+arguments and environment equal the plan and its recorded artifacts and build
+receipts still match on disk. Its stage record keeps the prepare job's log and
+a `prebuilt` field with the manifest digest. A missing bundle, or any stage
+that does not match, builds in the shard job as before. Every job pins tracked
+source modification times to the commit time so restored Cargo outputs stay
+fresh, and caches the pinned `wasm-bindgen` CLI, npm downloads and compiled
+Cargo dependencies.
+
+Shards without prerequisites and the focused profiles start at once beside the
+`prepare` job. At most 6 direct and 14 prepared jobs run at a time, inside
+the account's 20-job limit. One job failing does not cancel the others. Each
+job uploads its own `candidate-<commit>-<profile>[-<shard>]-<attempt>` artifact.
+The prepare job's logs go to `candidate-prerequisite-logs-…` and its bundle to
+`candidate-prerequisites` (kept three days); neither is a qualification result.
+
+COSTS_PLACEHOLDER
+
+A green run is recorded by its run ID, workflow, commit and a one-line summary
+in the readiness ledger. The CSP evidence is the `default-package-release-matrix`
+or standalone `strict-csp` stage passing `csp-test-types`, `csp-runtimes`,
+`csp-build` and `csp-matrix` in Chromium, Firefox and WebKit.
 
 ## Standalone strict CSP qualification
 
@@ -56,13 +92,11 @@ passing browser case count from that discovery and execution pair.
 ```sh
 gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f profile=strict-csp
 node scripts/verify-candidate.mjs --strict-csp --dry-run
-node scripts/check-hosted-candidate-run.mjs --require-csp OWNER/REPO RUN_ID
 ```
 
 The standalone result supplies CSP evidence. Full engineering coverage still
 requires the entire `default-package-release-matrix` stage alongside the other
-stages in the full plan. Pass `--require-complete` and the saved runs or lists
-together to check cumulative engineering coverage on the exact same revision.
+stages in the full plan.
 
 ## Hosted setup evidence
 
@@ -232,7 +266,7 @@ browser report. Reviewers can compare the npm archive hashes from the producer
 with the Wasm and behavior recorded by the browser. The session backup browser
 report also records IndexedDB recovery through a page reload.
 
-The [retained installed-framework report](qualification/2026-12-04-hosted-installed-framework-examples.json)
+The [retained installed-framework report](archive/qualification/2026-12-04-hosted-installed-framework-examples.json)
 records two successful hosted runs of the original React SDK example and its
 consumer lock follow-up. Both runs are bound to their source commits and
 SDK archives. Use the profile on the final release candidate to qualify the
@@ -415,7 +449,8 @@ Compare the reported repository, run ID and attempt with the GitHub listing
 for the same downloaded artifact. The coverage report also records the context
 digest. This option requires artifacts from a workflow that records those fields.
 
-To automate the comparison, save the authenticated GitHub REST responses for
+The artifact check below is optional during the alpha; a run reference in
+the ledger is enough. To automate the comparison, save the GitHub REST responses for
 `repos/OWNER/REPO/actions/artifacts/ARTIFACT_ID` and
 `repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT` as `artifact.json`
 and `run-attempt.json`. Download that artifact's ZIP from GitHub. Keep the
@@ -442,25 +477,11 @@ copy of each counted stage log and required retained report. It validates the
 extracted copies with the regular coverage checker. The authenticated API
 responses supply the trusted repository and run metadata.
 
-For cumulative authenticated coverage, save a JSON array with an entry per
-archive. Each entry supplies `artifactMetadata`, `runMetadata`, `archive` and
-`manifest` paths. For ARM64, include a `jobsMetadata` path for the same
-run-attempt jobs response. Relative paths resolve beside the list. Run the
-coverage check in the exact clean checkout to verify each archive and combine
-its stages.
-
-```sh
-node scripts/check-hosted-candidate-coverage.mjs --require-complete OWNER/REPO artifacts.json
-```
-
-Omit `--require-complete` to inspect partial coverage. The report records each
-authenticated archive and the stages still missing for the candidate.
-
-The [December 4 integrated snapshot](qualification/2026-12-04-hosted-v1-engineering-snapshot.json)
+The [December 4 integrated snapshot](archive/qualification/2026-12-04-hosted-v1-engineering-snapshot.json)
 records the passing run attempts and artifact digests for the exact
 candidate. It captures partial engineering coverage at that point in time.
 
-The [December 5 follow-up](qualification/2026-12-05-hosted-v1-engineering-follow-up.json)
+The [December 5 follow-up](archive/qualification/2026-12-05-hosted-v1-engineering-follow-up.json)
 records 17 more authenticated passing runs for `f715175`, bringing coverage
 to 66 of 74 dispatched runs and 827 of 855 required engineering stages.
 Of the 28 required stages still without authenticated passing evidence, 26
@@ -468,12 +489,12 @@ were in the dispatch plan and two were outside it.
 
 By December 5 at 07:24 UTC, six more authenticated passing runs for
 `f715175` brought coverage to 72 of 74 dispatched runs and 850 of 855 required
-engineering stages. [Hosted engineering evidence](qualification/2026-12-05-hosted-v1-engineering-72-runs.json)
+engineering stages. [Hosted engineering evidence](archive/qualification/2026-12-05-hosted-v1-engineering-72-runs.json)
 
 By December 5 at 08:41 UTC, authenticated attempts for `script-contracts-28`,
 `script-contracts-33`, and `script-contracts-34` completed the dispatch plan for
 `f715175`. All 74 dispatched runs passed, covering all 853 planned engineering
-stages. [Completed dispatch plan evidence](qualification/2026-12-05-hosted-v1-engineering-74-runs.json)
+stages. [Completed dispatch plan evidence](archive/qualification/2026-12-05-hosted-v1-engineering-74-runs.json)
 
 Full engineering coverage requires 855 stages. `typescript-diagnostics-tests`
 and `default-package-release-matrix` were outside the dispatch plan and still
@@ -483,7 +504,7 @@ remains open.
 Authenticated hosted run [47481433128](https://github.com/s9rg/breditor/actions/runs/47481433128)
 passed all four bounded checks on `2ff81113`, including 27 first-attempt
 results across Chromium, Firefox and WebKit.
-[Strict CSP evidence](qualification/2026-12-05-hosted-strict-csp-acceptance.json)
+[Strict CSP evidence](archive/qualification/2026-12-05-hosted-strict-csp-acceptance.json)
 
 All seven hosted dispatches for `908cabc6` passed, and each archive was
 authenticated. The installed editor matrix passed 1,005 cases, including the
@@ -492,7 +513,7 @@ profiles covered the default editor and React demo, strict CSP, SDK and API
 checks, installed input latency, portable relay recovery and Linux x64 tenant
 staging.
 The cumulative verifier credits 19 of 856 required engineering stages to
-this candidate. [Focused hosted qualification evidence](qualification/2026-12-05-hosted-908c-focused-qualification.json)
+this candidate. [Focused hosted qualification evidence](archive/qualification/2026-12-05-hosted-908c-focused-qualification.json)
 
 The initial nine hosted candidate runs on `9439d340` passed and were
 authenticated against the same source. The editor matrix passed all 1,014
@@ -503,7 +524,7 @@ reopens with the offline edit preserved. The separate Linux V3 storage
 rehearsal authenticated its interrupted raster copy and recovery evidence.
 The cumulative verifier credits 23 of 856 required engineering stages for this
 snapshot. Target deployment and final release checks remain open.
-[Hosted qualification evidence for 9439d340](qualification/2026-12-05-hosted-9439d340-focused-qualification.json)
+[Hosted qualification evidence for 9439d340](archive/qualification/2026-12-05-hosted-9439d340-focused-qualification.json)
 
 ## Default editor and demo smoke
 
@@ -523,7 +544,7 @@ gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f profile=de
 [Hosted run 47490125129](https://github.com/s9rg/breditor/actions/runs/47490125129)
 on `5fd6f7e8` passed all four checks, with 96 editor and 39 demo results at the
 first attempt. The same source produced the identical case inventory in a
-separate local run. The [acceptance record](qualification/2026-12-05-hosted-default-editor-acceptance.json)
+separate local run. The [acceptance record](archive/qualification/2026-12-05-hosted-default-editor-acceptance.json)
 links the archived manifests, logs and reports, and records the earlier Firefox
 Axe report failure that the corrected test harness resolved.
 
@@ -556,7 +577,7 @@ for all 33 staging checks and the raster worker statistics. Each run retained
 distinct native host and raster worker hashes. The eight authenticated runs
 for this candidate cover 19 of 856 required engineering stages, with both
 architectures counted under `relay-tenant-staging`.
-[Cross-architecture staging evidence](qualification/2026-12-05-hosted-908c-arm64-tenant-staging.json)
+[Cross-architecture staging evidence](archive/qualification/2026-12-05-hosted-908c-arm64-tenant-staging.json)
 
 ## Whole-room activation jobs
 
@@ -602,20 +623,8 @@ outputs must be absent so importing the build cannot overwrite them. Put the
 six `activation-check-*` report directories under one directory and run
 `node scripts/qualify-activation-shard.mjs verify <inputs-directory> <reports-directory>`.
 
-To authenticate a hosted result, keep the original ZIP for
-`activation-qualification-ATTEMPT` and the authenticated GitHub REST responses
-for its artifact and exact workflow attempt. Extract the prepared inputs and
-six worker artifacts into their usual verification directories. Run the
-verifier from a clean checkout of the commit on the matching host and Node
-version.
-
-```sh
-node scripts/check-hosted-activation-artifact.mjs OWNER/REPO artifact.json run-attempt.json aggregate.zip inputs reports
-```
-
-The verifier authenticates the aggregate ZIP, checks the prepared input
-digest and replays the six-report verification against the archived result.
-Release approval requires its own reviewed evidence.
+A hosted activation result is recorded by its run ID in the readiness
+ledger. Release approval requires its own reviewed evidence.
 
 Pass the same inputs and six report directories to `node scripts/verify-candidate.mjs`
 with `--activation-evidence <inputs-directory> <reports-directory>` and the
@@ -627,7 +636,7 @@ executes the six activation commands locally.
 
 ## November 4 completed integration
 
-The [completed restart composition](qualification/2026-11-04-native-joint-reassociation-composition.json)
+The [completed restart composition](archive/qualification/2026-11-04-native-joint-reassociation-composition.json)
 is now integrated locally. Its 129 source and 129 installed component cases pass,
 as do the ordinary committed source workflow and an independently installed
 pending-then-committed repeated restart. Actual Rust child deaths, fresh
@@ -666,7 +675,7 @@ explicit retries against the same actual owner; IPC only provisions and observes
 The artifact checker verifies complete retained intent bytes, descriptor pins,
 actual receipts and the subsequent original-protocol delivery.
 
-The [qualification](qualification/2026-11-03-sdk-native-publication.json) retains
+The [qualification](archive/qualification/2026-11-03-sdk-native-publication.json) retains
 source, independent packages, the exact Native binary, public workflow artifacts,
 logs and earlier development failures in a compressed, read-back-verified proof.
 The 192-case Native generation regression and strict lint preceded the new
@@ -688,7 +697,7 @@ refusal, reentrant terminal Close and seven exact future native histories retain
 the same actor custody with zero ordinary writer acquisition. Strict private
 types and all 2,835 installed distribution files match their producer.
 
-The [qualification](qualification/2026-11-03-approved-retirement-retry.json)
+The [qualification](archive/qualification/2026-11-03-approved-retirement-retry.json)
 preserves the original failure and the final evidence. This is a local ownership
 repair; the full joint coordinator, complete candidate profiles, physical storage,
 remaining parity and all thirteen V1 gates remain open. The earlier full 60-case
@@ -704,7 +713,7 @@ intent precedes destination creation; nine storage laws and interrupted-write
 resumption pass in both environments. All 2,815 installed distribution files
 match their producer and strict private declarations pass.
 
-The [functional qualification](qualification/2026-11-03-metadata-namespace-continuation.json)
+The [functional qualification](archive/qualification/2026-11-03-metadata-namespace-continuation.json)
 retains exact source, packages, public Native/client/metadata files and earlier
 failures in a compressed, read-back-verified proof. One earlier ordinary source
 run failed an exact 1 MiB archive read that returned zero bytes before authority
@@ -737,7 +746,7 @@ files match their producer, strict private declarations pass and copied tests
 reject references to the producer checkout. The exact source, complete actual
 activation intent objects, Native observations, packages and logs are retained
 in a read-back-verified compressed
-[qualification](qualification/2026-11-02-persistent-source-native-unknown.json).
+[qualification](archive/qualification/2026-11-02-persistent-source-native-unknown.json).
 The prior source60/installed60 component qualification remains separate; its full
 wrappers were not rerun for these test/runner changes. SDK/Rust implementation,
 normal Wasm, versions, original protocols/defaults and public-root exports are
@@ -759,7 +768,7 @@ tracks actual upgraded connections through document/comment lease cleanup.
 Cancelled waiters retain their worker/quota; cancelled close retains the same
 server task, while failed or aborted cleanup stays explicitly uncertain.
 
-The [functional qualification](qualification/2026-11-03-native-room-publication.json)
+The [functional qualification](archive/qualification/2026-11-03-native-room-publication.json)
 passes all ten focused cases, the complete 191-case generation-recovery suite,
 42 ownership doctests and thirty consecutive cancelled-waiter runs. Strict library/
 test lint, the no-server build, nineteen touched Rust formatting checks and four
@@ -797,7 +806,7 @@ Strict private declarations pass; an independent compile matches 2,426 emitted
 collaboration files and all 2,803 installed SDK distribution files match their
 producer. The original failures and exact executed source are retained in a
 compressed, read-back-verified
-[qualification](qualification/2026-11-02-native-activation-source-session.json).
+[qualification](archive/qualification/2026-11-02-native-activation-source-session.json).
 
 This is private component ownership, not completed authenticated whole-room
 activation. A separate genuine lost-response workflow is still being tested;
@@ -825,7 +834,7 @@ without placing a caret. Only that setup changed; all runtime source and 2,793
 distribution files remain byte-identical. The final two cases were rerun; the
 combined ten-case wrapper was not rerun. Strict source/installed types and
 compressed proof are retained in the
-[qualification](qualification/2026-11-02-retired-actor-handoff.json).
+[qualification](archive/qualification/2026-11-02-retired-actor-handoff.json).
 
 This supplies actual retirement-to-executor ownership. A persistent joint attempt
 must still retain source exclusion through uncertain Native commits and
@@ -860,7 +869,7 @@ keeps the old owner closed and checks repeat cleanup. Startup is split into
 eight documented Rust files; strict native-example lint, all eight formatting
 checks and seven declaration files pass. All 2,804 package artifact files
 match their producer, archives and independent installed copies. The
-[qualification](qualification/2026-11-02-native-process-recovery.json) retains
+[qualification](archive/qualification/2026-11-02-native-process-recovery.json) retains
 exact executed source, binaries, complete old/new intent data, public Native/
 client/raster files, the earlier development/lint failures and compressed proof.
 
@@ -880,7 +889,7 @@ SDK source and continuation controls expose immutable, hashed Blob data through
 private branded ports. Complete recovery and packet capture can use these
 controls; existing normal account transports and all queue/ACK meanings stay intact.
 
-The [qualification](qualification/2026-11-02-recovery-raster-bytes.json) passes
+The [qualification](archive/qualification/2026-11-02-recovery-raster-bytes.json) passes
 23 source cases and the same 23 cases from fresh independently installed packages.
 The genuine seven-family workflow stops normal serving routes, recovers three
 rasters including server-only content absent from all fourteen upload archive
@@ -915,7 +924,7 @@ future document/comment Undo/Redo. Original Pending and cache meanings remain li
 Twenty existing recovery/current-read regressions also pass. Strict declarations,
 dedicated Native-example lint and nine touched Rust formatting checks pass. A
 fresh SDK compile matches all 2,400 emitted files, and all 2,777 package artifact
-files match independent archives. The [qualification](qualification/2026-11-02-sdk-native-activation.json)
+files match independent archives. The [qualification](archive/qualification/2026-11-02-sdk-native-activation.json)
 retains exact source, binaries, complete intent/server/packet/raster data, the
 earlier fixture assertion failure and a read-back-verified compressed proof.
 Source cases ran in two separate jobs; the canonical combined source wrapper was
@@ -932,7 +941,7 @@ V1/parity gates remain open.
 The [native-held revision delivery contract](NATIVE_REVISION_DELIVERY.md)
 now executes original outboxes through their genuine parent suggestion queue
 loan, retaining real supersession/conflict receipts and exact immutable packets.
-The [qualification](qualification/2026-10-29-native-revision-delivery.json) passes
+The [qualification](archive/qualification/2026-10-29-native-revision-delivery.json) passes
 1,049 direct checks and 475 independently installed checks, including all six
 bound source families, owned/unowned child acceptance, permanent observers,
 receipt/bridge failures, lost replies, competing revisions and actual parent/child
@@ -949,7 +958,7 @@ No package version, push, publication, tag or deployment changed.
 The [native-held suggestion delivery contract](NATIVE_SUGGESTION_DELIVERY.md)
 now executes original queued packets and decisions through genuine author or
 permanent-observer transports while ordinary editing remains excluded. Its
-[qualification](qualification/2026-10-29-native-suggestion-delivery.json) passes
+[qualification](archive/qualification/2026-10-29-native-suggestion-delivery.json) passes
 871 direct checks and 299 independently installed checks. It covers all six
 bound source families, owned/unowned Undo, actual receipt failures, lost replies,
 observer lifetime and policy, and a prepared seven-family room that settles
@@ -969,7 +978,7 @@ no startup save or network work, uses exact original committed records, and
 grants no ordinary mutation permission. It drains actual late lock callbacks;
 partial preparation remains owned by the source for a later attempt.
 
-The [qualification](qualification/2026-10-29-held-metadata-preparation.json) passes
+The [qualification](archive/qualification/2026-10-29-held-metadata-preparation.json) passes
 676 direct checks, 106 independently installed checks, eight strict source type
 stages and two installed type stages. It includes 60 native preparation policies,
 20 lifetime cases, and actual seven-family room recovery that prepares and
@@ -991,7 +1000,7 @@ packets and separates server acceptance from actual local durability. Real
 storage aborts, authority loss after commit and lost replies retain exact retry
 state; closing drains actual work before native exclusion can release.
 
-The [qualification](qualification/2026-10-29-native-version-delivery.json) passes
+The [qualification](archive/qualification/2026-10-29-native-version-delivery.json) passes
 593 direct checks, 98 independently installed checks, seven strict source type
 stages and two installed type stages. It includes 48 direct native version
 policies, 24 real failure/retry cases and original catalog publication through
@@ -1014,7 +1023,7 @@ job's failure or a visible offline status cannot release a pending job.
 A reproduced staging lifetime trap returned a promise to a synchronous method
 and released its witness early. The repair rejects that call in strict types
 and reports JavaScript misuse while retaining its actual promise until settlement.
-The [qualification](qualification/2026-10-29-admitted-metadata-work.json) passes
+The [qualification](archive/qualification/2026-10-29-admitted-metadata-work.json) passes
 518 direct checks, 25 fresh offline-installed checks, six strict source type
 stages and installed types. Nine new work laws run beside the real owned-history
 receipt cases, existing native delivery/metadata regressions, original authenticated
@@ -1036,7 +1045,7 @@ the accepted command is never rerun. Source persistence and original queue recei
 settlement remain separate. Authority loss after native commitment reports refusal
 while retaining the actual adopted history for fresh persistence and cold reopen.
 
-The [qualification](qualification/2026-10-29-native-owned-history.json) passes
+The [qualification](archive/qualification/2026-10-29-native-owned-history.json) passes
 509 direct checks, 16 fresh offline-installed checks, six strict source type
 stages and installed types. All six original/general/document and explicit/typing
 policies use actual server Accept receipts, normal Wasm and cold future
@@ -1058,7 +1067,7 @@ release its pending work or attachment. Compound shutdown names only genuine
 same-core metadata children, drains them, closes them and repeats the strict
 all-retired barrier before underlying source cleanup.
 
-The [qualification](qualification/2026-10-29-metadata-work-custody.json) passes
+The [qualification](archive/qualification/2026-10-29-metadata-work-custody.json) passes
 488 direct checks, 32 nested independently installed checks, five source type
 stages and installed public types. Eight before-repair failures reproduce the
 missing adapter/store custody. Original authenticated version/owned-suggestion/
@@ -1085,7 +1094,7 @@ document records stay outside the backup. Existing selected values must match
 exactly, and only missing keys are added. Per-database commits survive a later
 copy failure and require a newly observed, freshly approved retry.
 
-The [qualification](qualification/2026-10-29-selected-room-storage.json) passes
+The [qualification](archive/qualification/2026-10-29-selected-room-storage.json) passes
 471 direct checks, seventeen fresh offline-installed checks and five strict type
 stages. A reproduced codec defect silently dropped built-in custom metadata; the repaired
 codec refuses unsupported state before any asynchronous binary callback.
@@ -1113,7 +1122,7 @@ complete bundle bytes, actual current native cut and authenticated full path.
 Conflicting data is refused. A real second-upgrade failure preserves the first
 commit and requires a newly observed, freshly approved partial retry.
 
-The [qualification](qualification/2026-10-29-selected-local-review-restore.json)
+The [qualification](archive/qualification/2026-10-29-selected-local-review-restore.json)
 passes 453 direct checks, ten fresh offline-installed checks and four strict
 type stages. Source and actual archives restore both metadata schemas, separately
 resume through the normal freshly approved path, renew all three local review
@@ -1135,7 +1144,7 @@ family formats remain unbound. Complete export includes the original whole-room
 before-file, current seven-family native/packet/upload file and every new receipt
 record; the old current-file alone is not a backup of this new layer.
 
-The [qualification](qualification/2026-10-29-selected-local-review-delivery.json)
+The [qualification](archive/qualification/2026-10-29-selected-local-review-delivery.json)
 passes 448 direct checks, 16 fresh offline-installed consumer checks and three
 strict type stages. Both source and actual archives exercise three native review
 streams, seven cold native owners, outstanding offline suffixes and future
@@ -1158,7 +1167,7 @@ requires genuine native/server/source continuation for every cut plus fresh
 explicit approval, creates a NEW runtime gate and records its current cut before
 admitting delivery. All old bytes and original catalog A/B meanings stay literal.
 
-The [qualification](qualification/2026-10-29-fresh-cold-delivery-resume.json)
+The [qualification](archive/qualification/2026-10-29-fresh-cold-delivery-resume.json)
 passes 447 direct checks and eight actual fresh offline-installed consumer checks,
 with strict SDK/private types and no failures, skips or canceled cases. Real
 seven-family cold reopening, after-approval old-byte corruption refusal, final
@@ -1177,7 +1186,7 @@ authenticated adoption, metadata transport custody, full provider/client/assets
 closure and joint activation remain required. All thirteen V1 gates stay open.
 The historical WebKit fault is not declared repaired.
 
-The [authenticated-path/owned-work qualification](qualification/2026-10-29-authenticated-path-owned-work.json)
+The [authenticated-path/owned-work qualification](archive/qualification/2026-10-29-authenticated-path-owned-work.json)
 freshly passes 575 server/273 no-server Rust tests, strict Rust/SDK checks, 166
 SDK laws and all 205 plan/verifier laws. All thirty seven-author source/installed/
 executed-bundle cases require genuine authenticated complete-path reads while
@@ -1190,7 +1199,7 @@ This is not cold editing resume, whole-client/provider adoption, physical
 durability, whole589/597-stage plan qualification or V1 approval. All thirteen
 gates remain open; the historical WebKit fault is not declared repaired.
 
-The [complete-path/coupled-journal qualification](qualification/2026-10-29-ordered-delivery-path-coupled-journal.json)
+The [complete-path/coupled-journal qualification](archive/qualification/2026-10-29-ordered-delivery-path-coupled-journal.json)
 freshly passes 565 server/273 no-server Rust tests, both strict all-target lint
 modes, Rustdoc, format, public types, 124 SDK contracts and all 203 candidate-plan/
 verifier laws. All thirty seven-author source/installed/executed-bundle cases
@@ -1202,7 +1211,7 @@ without reopening permission. It is not merged, installed journal qualification,
 physical durability, authenticated remote path control or fresh cold editing
 resume. The complete 584/592-stage plans and all thirteen V1 gates remain open.
 
-The [intermediate-cut/journal qualification](qualification/2026-10-29-chained-delivery-journal.json)
+The [intermediate-cut/journal qualification](archive/qualification/2026-10-29-chained-delivery-journal.json)
 freshly passes ten native guard tests, strict Rust/SDK checks, 124 SDK contracts,
 79 candidate/plan laws and all ten seven-author source/installed/bundled modes.
 Every case requires an actual intermediate predecessor while retaining the old
@@ -1213,7 +1222,7 @@ delivery, exact-byte CAS and all prior 112 retained-owner tests. It is unmerged,
 not fresh editing resume, not installed journal qualification and not physical
 durability. Whole-plan qualification and all thirteen V1 gates remain open.
 
-The [authenticated delivery-control qualification](qualification/2026-10-29-authenticated-delivery-control.json)
+The [authenticated delivery-control qualification](archive/qualification/2026-10-29-authenticated-delivery-control.json)
 passes 559 server/273 no-server Rust tests, both strict lint modes, Rustdoc,
 format, 124 SDK contracts and 77 plan/verifier laws. All ten seven-author modes
 run from source, fresh packages and an executed minified bundle with real
@@ -1223,7 +1232,7 @@ public type fences while retaining old checks. This is not current-client
 adoption, partial-delivery resume, whole-plan or joint activation qualification.
 Normal Wasm is unchanged; all thirteen V1 gates stay open.
 
-The [server delivery-continuation qualification](qualification/2026-10-29-server-delivery-continuation.json)
+The [server delivery-continuation qualification](archive/qualification/2026-10-29-server-delivery-continuation.json)
 freshly passes 551 server and 273 no-server Rust tests, both strict all-target
 lint modes, strict Rustdoc, format and 75 candidate/plan laws. It requires full
 native/raster ancestry from actual restore origin through the previous serving
@@ -1233,7 +1242,7 @@ This is not an advanced-cut SDK adoption, resumable delivery journal or whole-ro
 activation qualification. The preparation prototype is unmerged, normal Wasm is
 unchanged, and all thirteen V1 gates stay open.
 
-The [real selected-delivery qualification](qualification/2026-10-29-native-selected-delivery.json)
+The [real selected-delivery qualification](archive/qualification/2026-10-29-native-selected-delivery.json)
 passes all ten original native grammar/wire modes from source, fresh actual
 package archives and an executed minified SDK: seven offline authors per mode,
 real epoch-fenced/durable services, authentication/raster bytes/receipts,
@@ -1244,7 +1253,7 @@ The separate retained-owner prototype is not merged or whole-room qualified;
 unbound sources, metadata outboxes, durable delivery preparation and joint
 server/provider/client activation remain open. All thirteen V1 gates stay open.
 
-The [relay quiescence qualification](qualification/2026-10-29-relay-recovery-quiescence.json)
+The [relay quiescence qualification](archive/qualification/2026-10-29-relay-recovery-quiescence.json)
 passes 15 focused laws, four public late-save cases, ten unchanged segmented and
 forty unchanged independent-history relay cases, the complete original 119-case
 seven-family source suite, 45 native-branch regressions and 192 plan/verifier
@@ -1256,7 +1265,7 @@ baseline, merge the separate held-owner delivery prototype, reconcile every
 packet/provider/client, or activate a whole room. Normal Wasm is unchanged and
 all thirteen V1 gates remain open.
 
-The [durable native activation qualification](qualification/2026-10-28-durable-native-generation-activation.json) passes
+The [durable native activation qualification](archive/qualification/2026-10-28-durable-native-generation-activation.json) passes
 545 full server-feature tests, 273 no-server tests and 190 plan/verifier
 laws without skips. It covers actual durable target preparation, same-owner cold
 restart, refusal of post-source checkpoint loss, real process exits and native
@@ -1265,7 +1274,7 @@ require its native and public stages. Both strict all-target lint modes, formatt
 and Rustdoc pass. This is not whole-plan, fresh npm, complete provider/client or
 coordinated whole-room qualification. All thirteen V1 gates stay open.
 
-The [native service qualification](qualification/2026-10-28-native-generation-service-activation.json) passes
+The [native service qualification](archive/qualification/2026-10-28-native-generation-service-activation.json) passes
 533 full server-feature tests, 273 no-server tests and 188 plan/verifier
 laws without skips. Eight selected laws and a public ten-mode socket workflow
 cover genuine source/target activation, the reproduced synced-without-lease
@@ -1276,7 +1285,7 @@ This is not the whole candidate plan, fresh npm qualification, cold reactivation
 or complete provider/client/whole-room closure. Normal Wasm is unchanged and all
 thirteen V1 gates remain open.
 
-The [durable source qualification](qualification/2026-10-28-durable-generation-source-handover.json)
+The [durable source qualification](archive/qualification/2026-10-28-durable-generation-source-handover.json)
 passes 523 server-feature tests (346 unit tests, every public integration target
 and 30 doctests), 273 no-server tests and 186 candidate-plan/verifier laws.
 The selected native/public stages pass 12/4 laws, and twenty shared-read stress
@@ -1287,7 +1296,7 @@ This is not the whole candidate plan, portable consensus, hardware power-loss,
 complete provider/client closure or authenticated whole-room activation. All
 thirteen V1 gates remain open; the normal Wasm runtime is unchanged.
 
-The [integrated native continuity qualification](qualification/2026-10-28-native-generation-continuity.json)
+The [integrated native continuity qualification](archive/qualification/2026-10-28-native-generation-continuity.json)
 passes 509 server-feature tests (334 unit tests, all public integration
 targets and 29 doctests), 273 no-server tests and 184 candidate-plan/verifier
 laws without skips. Both all-target strict lint modes, formatting and Rustdoc pass.
@@ -1296,7 +1305,7 @@ workflow as well as the unchanged complete native and epoch stages. This is not
 an execution of the whole candidate plan or a replacement-room activation grant.
 The normal Wasm runtime stays unchanged; all thirteen V1 gates remain open.
 
-The additive [mixed-component qualification](qualification/2026-10-28-generation-component-reconstruction.json)
+The additive [mixed-component qualification](archive/qualification/2026-10-28-generation-component-reconstruction.json)
 passes 119 source, 119 installed and 119 actual production-bundle laws, retaining
 all previous 107 assertions and adding twelve component laws per path. Sixty-nine
 native hosts, 180 control laws, 182 candidate-plan laws and seven strict types
@@ -1304,7 +1313,7 @@ are preserved. Normal Wasm and production Rust are unchanged; the native baselin
 is carried. This does not execute the complete candidate plan, qualify the
 separate native epoch repair or close any of the thirteen V1 release gates.
 
-The additive [generation older-disk reconstruction qualification](qualification/2026-10-28-generation-native-reconstruction.json)
+The additive [generation older-disk reconstruction qualification](archive/qualification/2026-10-28-generation-native-reconstruction.json)
 passes 107 source, installed-package and actual production-bundle laws per path,
 including 91 unchanged generation/physical execution laws, six unchanged cold
 execution laws and ten new reconstruction laws. Six strict consumer fixtures,
@@ -1321,7 +1330,7 @@ or file protocols. Four unchanged getter-reentrancy regressions fail before the
 private cancellation fence and pass after it. Five real-cancellation laws retain
 all upload owners and the established error-cause contracts.
 
-The [selected qualification](qualification/2026-10-23-delivery-operation-cohort.json)
+The [selected qualification](archive/qualification/2026-10-23-delivery-operation-cohort.json)
 passes all 53 selected stages normally from the 355-stage functional plan.
 Source contracts pass 41 laws and fresh packages pass 120 functional laws.
 Source, installed packages and the actual production bundle each execute forty
@@ -1350,7 +1359,7 @@ and fences native/input observations after callbacks. Its fixed twenty-case
 domain covers five normal profiles and four history pairs with atomic-v2
 inventories; it is not the complete role/transport/older-family Cartesian domain.
 The actual package/bundle workload and new nominal type fence are mandatory.
-The [functional evidence](qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
+The [functional evidence](archive/qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
 covers 49 selected domains: 45 normal stages and four SDK completions recovered
 after their runner parents were interrupted. Actual zero exits, original
 deadlines, exact inputs and complete reports are verified; interrupted manifests
@@ -1360,7 +1369,7 @@ snapshot, journal and five-family source/installed matrices are freshly repeated
 Workspace/diagnostic tests pass 2,647, editor tests 385 and scripts 2,839, with
 three existing browser opt-in skips. Eight fresh consumers pin matching archives.
 The complete 343/351-check plans were not executed. The subsequent
-[snapshot construction repair](qualification/2026-10-23-snapshot-handoff-construction.json)
+[snapshot construction repair](archive/qualification/2026-10-23-snapshot-handoff-construction.json)
 is integrated; the current qualification above also repeats snapshot/flat cohort
 and incoming-source integration. All thirteen V1 gates remain open.
 
@@ -1374,7 +1383,7 @@ The forty-case source/installed workload covers five native profiles, four
 history pairs and both input families, with rotated scope/mask coverage rather
 than a full Cartesian domain. The real production bundle repeats the workload;
 installed assertions change reversible import/runtime/fixture locations only.
-The [selected qualification](qualification/2026-10-22-native-input-incoming-source.json)
+The [selected qualification](archive/qualification/2026-10-22-native-input-incoming-source.json)
 passes all 33 selected stages from the 339-check functional plan. Source/installed
 laws pass 16/15, including one source plan law; each of source, installed archives
 and the actual bundle passes forty cases with equal semantic results. Three
@@ -1393,7 +1402,7 @@ framing, semantic admission, shared journal and four-name native/upload custody.
 The type fence preserves exact family/intent and source selection-policy types.
 The fixed 480-case native domain and fresh installed assertions remain mandatory;
 the earlier development overlays and snapshot qualifications do not replace them.
-The [selected qualification](qualification/2026-10-22-flat-local-operation-participant.json) passes all 35 selected stages
+The [selected qualification](archive/qualification/2026-10-22-flat-local-operation-participant.json) passes all 35 selected stages
 from the 335-check functional plan. The flat source/installed domains each pass
 480 cases and 1,440 handoffs, cold resumes and future history pairs. The separate
 source and fresh-package suites pass 67/66 laws, including three repeated native
@@ -1411,7 +1420,7 @@ closed snapshot-v1 wire semantics while sharing actual native publication and
 read lifetime. Family identity and one-use facade construction use genuine
 private slots; caller adapters, structural DTOs and unreturned owners refuse.
 
-Its [selected qualification](qualification/2026-10-22-native-input-journal.json)
+Its [selected qualification](archive/qualification/2026-10-22-native-input-journal.json)
 passes 31 checks from the 331-check functional plan. Full existing standalone and
 complete-parent source/installed 480-case domains are freshly repeated, as are
 their 33/37 focused laws. Four consumers pin matching archives; six new laws pass
@@ -1434,7 +1443,7 @@ durable phases, cold resume, callback-safe transfer and same-owner cleanup retry
 Missing acknowledged components refuse without empty initialization. Fresh read
 factories are independently selected; another runtime reconstructs its own anchor.
 
-Its [selected qualification](qualification/2026-10-22-restored-local-operation-participant.json)
+Its [selected qualification](archive/qualification/2026-10-22-restored-local-operation-participant.json)
 passes 28 checks from the 328-check plan. Source/fresh packages each repeat 37
 focused laws and all 480 cases, with 1,440 handoffs/cold resumes/future history
 pairs and twelve interruption boundaries 40 times each. The changed standalone
@@ -1458,7 +1467,7 @@ provenance, publishes input LIVE once under actual native writer leases and cold
 reconciles exact current/pending cuts. Both native histories and ordered versions
 must continue input LIVE. Missing acknowledged owners are never initialized away.
 
-Its [selected qualification](qualification/2026-10-22-restored-local-operation-journal.json)
+Its [selected qualification](archive/qualification/2026-10-22-restored-local-operation-journal.json)
 passes 24 checks from the 324-check plan. Source/fresh packages each repeat 33
 focused laws and the full 480-case domain, including 960 cold resumes, 1,440 exact
 future history comparisons and six interruption boundaries 80 times each. Two
@@ -1482,7 +1491,7 @@ selected pixels. Actual native replay checks both histories, unique ordered
 versions, fresh read scopes and whole-upload conservation without acquiring a
 writer. Missing pixels remain Pending.
 
-Its [selected qualification](qualification/2026-10-22-independent-local-operation-portable.json)
+Its [selected qualification](archive/qualification/2026-10-22-independent-local-operation-portable.json)
 passes 26 checks from the 320-check plan. Source/fresh packages each repeat 40
 focused laws and the full 480-case domain, including 1,440 future native-payload
 comparisons. Existing local-parent source/installed matrices pass freshly too;
@@ -1504,7 +1513,7 @@ retains genuine source/journal/provider and whole-upload custody through transfe
 cold resume, ten first-publication failure boundaries and callback-safe handoff.
 No readiness-shaped record or serialized flag establishes native ownership.
 
-Its [selected qualification](qualification/2026-10-22-independent-local-operation-participant.json)
+Its [selected qualification](archive/qualification/2026-10-22-independent-local-operation-participant.json)
 passes 53 checks from the 316-check plan. Source/fresh packages each repeat 55
 focused laws and the full 480-case native domain, including 1,440 handoffs and
 future history pairs. Two unchanged assertions reproduce failed-release retry
@@ -1525,7 +1534,7 @@ Both profiles require `independent-local-journal-contracts`,
 original/current/pending native saves under a distinct local-only storage family,
 without manufacturing a delivery binding or silently dropping operation provenance.
 
-Its [selected qualification](qualification/2026-10-22-independent-local-operation-journal.json)
+Its [selected qualification](archive/qualification/2026-10-22-independent-local-operation-journal.json)
 passes 47 checks from the 312-check plan. Source/fresh packages repeat 47 focused
 laws and the fixed 480-case native domain each, with 1,920 native opens, 1,440
 cold journal resumes and all six prepare/source/acknowledge interruption
@@ -1550,7 +1559,7 @@ immutable local versions before autosave and later persistence. It explicitly
 forwards temporary bootstrap policy, refuses incompatible private companions and
 subscribes both selected first-write cancellation scopes.
 
-Its [selected qualification](qualification/2026-10-22-independent-local-native-origin.json)
+Its [selected qualification](archive/qualification/2026-10-22-independent-local-native-origin.json)
 passes 39 checks from the 308-check plan. Source/fresh packages each pass 37 laws
 and all 480 native cases, with 960 cold opens and 1,440 future history pairs.
 Three development composition failures pass unchanged after the repair; an
@@ -1565,7 +1574,7 @@ Both profiles require `independent-recovery-contracts`,
 `installed-independent-recovery`. The
 [complete local contract](INDEPENDENT_PARTICIPANT_RECOVERY.md) transfers actual
 native/original-provider/upload owners without inventing a delivery binding.
-Its [selected qualification](qualification/2026-10-22-independent-participant-recovery.json)
+Its [selected qualification](archive/qualification/2026-10-22-independent-participant-recovery.json)
 passes 38 checks from the 304-check plan. Source/fresh packages each repeat 128
 laws and the fixed full 240-case native matrix, including 480 handoffs, 240 cold
 resumes and 720 future history pairs. Six consumers pin matching archives; old
@@ -1582,7 +1591,7 @@ The existing `independent-delivery-recovery-contracts`,
 `independent-delivery-recovery-type-fence`, `independent-delivery-recovery` and
 `installed-independent-delivery-recovery` now include the
 [actual write-policy repair](INDEPENDENT_RECOVERY_WRITE_POLICY.md). The
-[selected qualification](qualification/2026-10-22-independent-recovery-policy.json)
+[selected qualification](archive/qualification/2026-10-22-independent-recovery-policy.json)
 passes 31 checks from the 300-check plan. Twenty identical failures reproduce
 against both old source and retained installed packages; all 127 expanded
 recovery/custody laws pass against source and fresh packages. Both full workflows
@@ -1600,7 +1609,7 @@ Both profiles require `physical-catalog-v2-contracts`,
 [five-family file contract](PHYSICAL_ROOM_CATALOG_V2.md) keeps actual immutable
 archive/database/lease ownership and explicit graph read factories, without
 turning file retention or prefix diagnostics into editable room adoption.
-Its [selected qualification](qualification/2026-10-22-physical-catalog-v2.json)
+Its [selected qualification](archive/qualification/2026-10-22-physical-catalog-v2.json)
 passes 33 checks from the 300-check plan, 17 source/installed laws and the full
 480-cohort catalog matrix each. Four installed consumers pin matching archives;
 old catalog/inventory contracts remain intact. Separately reproduced native and
@@ -1614,7 +1623,7 @@ Both profiles require `independent-inventory-contracts`,
 [independent participant contract](INDEPENDENT_PARTICIPANT_INVENTORY.md) admits
 genuine independent local/delivery histories and private graph-restored native
 borrows without inferring delivery bindings or activation permission. Its
-[selected qualification](qualification/2026-10-22-independent-inventory.json)
+[selected qualification](archive/qualification/2026-10-22-independent-inventory.json)
 passes 31 checks from the 296-check functional plan, including 23 source/installed
 laws and the full 480-cohort native matrix each. Eight actual input-snapshot
 failures have unchanged passing assertions. Its earlier 96-cohort five-family
@@ -1626,7 +1635,7 @@ Both profiles require `restored-graph-contracts`, `restored-graph-type-fence`,
 [complete graph](RESTORED_OPERATION_GRAPH.md) preserves actual native history,
 whole uploads, older input-only pixels and exact incoming provenance through
 further editable restores and cold reopens. The
-[selected qualification](qualification/2026-10-22-restored-graph.json) passes 29
+[selected qualification](archive/qualification/2026-10-22-restored-graph.json) passes 29
 checks from the 291-check functional plan. Source/fresh installed packages repeat
 28 focused laws and the byte-identical full 640-policy graph probe each; the four
 existing parent/standalone recovery matrices also pass. The retained disposal
@@ -1637,7 +1646,7 @@ Both profiles require `restored-operation-read-contracts` and
 `installed-restored-operation-read`. The private
 [independent read scope](RESTORED_OPERATION_READ.md) holds actual input/native
 lifetimes under fresh read authorization after writer expiry, without authorizing
-writes. The [selected qualification](qualification/2026-10-22-restored-operation-read.json)
+writes. The [selected qualification](archive/qualification/2026-10-22-restored-operation-read.json)
 passes 13 checks from the 287-check functional plan, 15 source/installed read laws
 and all four normal 640-case parent/standalone source/install recovery matrices.
 The new read laws cover both input kinds and four document/comment history
@@ -1649,7 +1658,7 @@ Both profiles require `restored-participant-contracts`,
 `installed-restored-participant`. The private
 [whole-input participant coordinator](RESTORED_PARTICIPANT.md) retains genuine
 source and upload ownership across interrupted restore and final handoff. The
-[selected qualification](qualification/2026-10-22-restored-participant.json)
+[selected qualification](archive/qualification/2026-10-22-restored-participant.json)
 passes 17 checks from the 285-check functional plan. Source/fresh offline packages
 repeat 29 focused laws and the full 640-policy snapshot-input matrix each;
 flat lineage and pending-only pixels have separate focused coverage. A reproduced
@@ -1746,7 +1755,7 @@ handoffs and mixed-family cohorts. The installed consumer repeats the same 45 la
 with strict public types and reversible module-location changes only. The current
 functional plan at that handoff checkpoint had 250 checks; whole-room activation remains separate work.
 
-The [handoff qualification](qualification/2026-10-21-operation-asset-custody.json)
+The [handoff qualification](archive/qualification/2026-10-21-operation-asset-custody.json)
 records 101 passing selected stages, including fresh native suites and the
 isolated producer-rebuild/install check. It does not execute all 250 plan checks
 or close any V1 gate. Its retained index distinguishes 29 matching archive reports
@@ -1760,7 +1769,7 @@ including exact interrupted-commit adoption, native cold replay, current read-on
 handoff and actual upload-store custody through its final barrier. The functional
 plan at that recovery checkpoint had 247 checks; operational descendants and whole-room activation remain open.
 
-The [recovery qualification](qualification/2026-10-21-independent-delivery-recovery.json)
+The [recovery qualification](archive/qualification/2026-10-21-independent-delivery-recovery.json)
 passes 61 selected stages and 1,897 script tests with three existing skips. Source
 and fresh installed packages each repeat 99 focused laws and 256 recovery cuts,
 including 512 handoffs and exact upload/original-file checks. Fourteen installed
@@ -1778,7 +1787,7 @@ current-policy recovery and real authenticated author/observer continuation.
 Canonical facade tests include the repaired old local-only capture. The current
 functional plan at that checkpoint had 242 checks; whole-room coordination and activation remain open.
 
-The [complete participant checkpoint](qualification/2026-10-21-independent-delivery-participant.json)
+The [complete participant checkpoint](archive/qualification/2026-10-21-independent-delivery-participant.json)
 passes 55 selected stages and 1,797 script tests with three existing skips. Source
 and fresh installed packages each repeat 44 focused laws, 120 local native cases
 and 88 authenticated network cases, with 136 complete network archive restores.
@@ -1798,7 +1807,7 @@ native Undo/Redo. Fresh offline archives repeat the same functional assertions
 and strict public types. The functional plan at that checkpoint had 238 checks; these
 stages do not qualify physical whole-room adoption or V1 readiness.
 
-The [delivery qualification](qualification/2026-10-21-independent-delivery.json)
+The [delivery qualification](archive/qualification/2026-10-21-independent-delivery.json)
 records 51 main stages and two fresh complete native suite stages passing against
 one frozen source. The script suite passes 1,752 tests with three existing skips;
 native suites pass 379 server-enabled and 267 no-server tests/doctests. Each source
@@ -1813,7 +1822,7 @@ explicit document/comment families, absent versus unselected comments, exact
 native histories and lifetime-checked borrowed reads. Root API fences remain
 closed; installed implementation laws load private modules explicitly.
 
-The [captured-history qualification](qualification/2026-10-21-captured-native-histories.json)
+The [captured-history qualification](archive/qualification/2026-10-21-captured-native-histories.json)
 records all 34 selected checks passing in four batches with one frozen source and
 1,719 script passes with three existing skips. Source and installed packages each
 repeat 300 native cases and 47 focused laws; seven installed regression reports
@@ -1828,7 +1837,7 @@ numbers as live source proof. Source and installed packages repeat 300 native
 cases, 300 cold pairs, 900 future history comparisons and 26 focused laws,
 including actual in-flight commit/abort barriers and co-owned version resources.
 See [the lifetime contract](OWNED_CORE_LIFETIME.md) and its
-[qualification](qualification/2026-10-21-owned-core-lifetime.json). The build and
+[qualification](archive/qualification/2026-10-21-owned-core-lifetime.json). The build and
 three isolated regression batches pass all 29 selected checks against one frozen
 source; the script suite passes 1,670 tests with three existing skips. The exact
 final disposed-owner regression fails against the retained old public archive.
@@ -1842,7 +1851,7 @@ configurations, 160 cold pairs, 240 future history comparisons and 30 focused
 laws. The existing independent storage and original/generation recovery checks
 remain mandatory. See [the contract](INDEPENDENT_PARTICIPANT_BACKUP.md).
 
-The [independent participant checkpoint](qualification/2026-10-21-independent-participant-backup.json)
+The [independent participant checkpoint](archive/qualification/2026-10-21-independent-participant-backup.json)
 records all 24 selected stages passing and 1,642 script passes with three existing
 skips. The exact construction regression fails against the preserved pre-key
 package and passes against the repaired source and fresh installed package.
@@ -1912,7 +1921,7 @@ server-recovery suite remains required; no saved format or provider rule changes
 The native log suites also pin exact original frame bytes and all incomplete
 final-frame suffixes, and separately exercise continuation family/sequence/hash
 admission beyond a real full original log. The
-[framing checkpoint](qualification/2026-10-21-log-continuation-framing.json)
+[framing checkpoint](archive/qualification/2026-10-21-log-continuation-framing.json)
 passes fresh server and no-networking suites; core/runtime evidence is carried
 only across unchanged inputs and artifacts. These existing native stages do not
 yet qualify directory rotation, durable physical heads or multi-file recovery.
@@ -1926,7 +1935,7 @@ native cuts, asset references and original rasters without overwriting later
 service work. Same-clock/parallel fixture reservations must preserve cleanup
 custody; tests do not serialize threads to hide collisions. Existing mandatory
 native, public-backup and no-networking stages exercise these laws. The
-[65-check qualification](qualification/2026-10-21-server-native-history-generations.json)
+[65-check qualification](archive/qualification/2026-10-21-server-native-history-generations.json)
 records an explicit architecture selection, not the entire unchanged 176-check
 functional plan, physical crash certification or server-log rotation.
 
@@ -1941,7 +1950,7 @@ contracts, strict public types and a production module graph without workspace
 links, React or synthetic storage. Old source/relay/participant adapters remain
 closed to this new storage family. Native server/log generations and authenticated
 room activation are not implied. The complete functional plan now has 176 checks;
-the [SDK checkpoint](qualification/2026-10-21-independent-history-storage.json)
+the [SDK checkpoint](archive/qualification/2026-10-21-independent-history-storage.json)
 runs an explicitly recorded selection of 36, not that entire plan.
 
 Both profiles require `read-only-history`, `read-only-history-type-fence` and
@@ -2136,7 +2145,7 @@ The installed asset-browser stage now also verifies managed owner inventory of
 two invisible Redo images, exclusion of unrelated store files, immutable returned
 data, copied/foreign refusal and fresh native reads after a real reload. Persisted
 metadata cannot be adopted as source provenance; an intervening Redo invalidates
-the prior read. The [SDK checkpoint](qualification/2026-10-19-retained-asset-references-sdk.json)
+the prior read. The [SDK checkpoint](archive/qualification/2026-10-19-retained-asset-references-sdk.json)
 records one passing frozen 33-check selection, fresh official producer builds,
 separate pinned earlier readers and unchanged complete archive regressions. It
 does not provide room consistency, a generation bridge or V1 approval.
@@ -2146,7 +2155,7 @@ the strict workspace documentation check. The independent native consumer also
 names the public retained-image reference type, observes a Redo-only binding and
 restores exact future history without a direct core dependency. Source copies
 exclude only each crate-root Cargo `target` cache; vendor/source entries with that
-name remain. The [native reference checkpoint](qualification/2026-10-19-native-retained-asset-references.json)
+name remain. The [native reference checkpoint](archive/qualification/2026-10-19-native-retained-asset-references.json)
 records 29 passing selected checks at identical source across an initial 26-stage
 success prefix and a three-stage continuation after locked npm cache recovery.
 That earlier checkpoint additionally executes six canonical integration contracts
@@ -2164,7 +2173,7 @@ source/outputs. It borrows external development dependencies and copies previous
 built default browser/Wasm artifacts and candidate native bindings as explicit
 prerequisites; this is SDK dependency-order qualification, not a full clean native
 bootstrap, npm installation or hosted CI run.
-The [build-order checkpoint](qualification/2026-10-18-clean-sdk-build-order.json)
+The [build-order checkpoint](archive/qualification/2026-10-18-clean-sdk-build-order.json)
 retains that negative reproduction, corrected commands and exact fresh installed
 archive comparisons in a frozen 15-check follow-up.
 
@@ -2183,7 +2192,7 @@ functional cases remain required. The stricter default standalone checker still
 requires the exact pinned earlier/prior SDK pairs; it never silently substitutes
 new binaries or falls back when those references are unavailable. The two scopes
 write separate reports. The
-[local pipeline checkpoint](qualification/2026-10-18-input-rules-candidate-pipeline.json)
+[local pipeline checkpoint](archive/qualification/2026-10-18-input-rules-candidate-pipeline.json)
 retains both scopes, identical current-case counts and unchanged archive bytes.
 It is selected-stage qualification, not hosted CI or a complete profile run.
 
@@ -2196,7 +2205,7 @@ recorded as no earlier-reader evidence, not silently counted as a pass. Installe
 checks verify public types, exact package/runtime bindings, production bundle
 isolation and unchanged functional probes without workspace source links. DOM,
 storage and input fixtures do not establish physical platform qualification.
-The [writing-tools checkpoint](qualification/2026-10-18-writing-tools-browser-installed.json)
+The [writing-tools checkpoint](archive/qualification/2026-10-18-writing-tools-browser-installed.json)
 records the passing selected-stage run, separate pinned-reader proof and exact
 fresh installed archives; it does not claim a complete profile or hosted CI run.
 
@@ -2212,7 +2221,7 @@ placeholder production-page check in one headless Chromium engine: actual DOM
 placement, responsive prose/heading fonts and RTL, automated typing/history,
 readonly transitions, disposal and unchanged default DOM. It is functional
 layout/input evidence, not a physical-input or cross-browser qualification.
-The [placeholder checkpoint](qualification/2026-10-18-placeholder-browser-installed.json)
+The [placeholder checkpoint](archive/qualification/2026-10-18-placeholder-browser-installed.json)
 retains the passing frozen 38-stage selection, exact current/pinned-reader proof,
 fresh installed archive hashes and production-page results. It does not promote
 the whole profile or any V1 gate.
@@ -2220,7 +2229,7 @@ the whole profile or any V1 gate.
 The installed placeholder browser stage also covers rejected startup with a
 focused preexisting input in all six local/shared/document/search factories,
 followed by a successful same-host/writer retry. The
-[rollback repair checkpoint](qualification/2026-10-18-startup-host-rollback.json)
+[rollback repair checkpoint](archive/qualification/2026-10-18-startup-host-rollback.json)
 retains the actual pre-repair failure and passing 18-stage follow-up. The bounded
 guarantee leaves unchanged children connected; restoring a genuinely changed
 host does not promise general focus restoration.
@@ -2233,7 +2242,7 @@ requires `installed-fullscreen-browser`, using a fresh production bundle, actual
 Chromium activation/fullscreen/change events, viewport, typing/history and browser
 storage. Physical Escape, other platforms and the complete V1 gates remain
 separate qualification work. Fullscreen does not widen native document protocols.
-The [fullscreen checkpoint](qualification/2026-10-18-fullscreen-browser-installed.json)
+The [fullscreen checkpoint](archive/qualification/2026-10-18-fullscreen-browser-installed.json)
 retains the passing frozen 25-stage selection, portable and native-browser results,
 exact installed archives and distinct development preflights. It is not a complete
 candidate profile or hosted CI approval.
@@ -2250,7 +2259,7 @@ a page reload. These checks do not qualify complete-room backup, cross-device
 writer fencing, retention/rotation, process crashes or V1 readiness. See the
 [shared archive contract](SHARED_SESSION_BACKUPS.md).
 
-The [shared archive checkpoint](qualification/2026-10-18-shared-session-backups.json)
+The [shared archive checkpoint](archive/qualification/2026-10-18-shared-session-backups.json)
 retains a frozen 23-stage selection, the independently pinned pre-repair installed
 SDK witness and the repaired native-browser reload drill. Its final installed
 stage uses fresh official runtime builders, not the earlier development reuse
@@ -2272,7 +2281,7 @@ separate authority/room-backup limits. An explicit development `--reuse-runtime`
 mode does not qualify the official runtime builder and is selected by neither
 candidate profile.
 
-The [raster archive checkpoint](qualification/2026-10-18-raster-asset-backups.json)
+The [raster archive checkpoint](archive/qualification/2026-10-18-raster-asset-backups.json)
 retains a passing frozen 23-stage selection, the failing pre-repair opaque-receipt
 regression and fresh official-build installed/browser evidence. Its 14 focused
 storage tests and six shared image/history cases are portable fixtures; actual

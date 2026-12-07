@@ -99,7 +99,7 @@ Each reference read has a separate 100000-pair union budget. Exceeding it refuse
 without truncation; it does not change old file admission or native history limits.
 Original/input, packet, native and operational source bounds remain in force.
 
-The [five-family qualification](qualification/2026-10-23-local-input-reference-read.json)
+The [five-family qualification](archive/qualification/2026-10-23-local-input-reference-read.json)
 passes twelve normal selected stages. Source, fresh offline packages and actual
 bundled code each pass the same 243 laws. The prior 197 laws remain, with one
 local status-inspection regression, 43 snapshot/flat reference laws and two

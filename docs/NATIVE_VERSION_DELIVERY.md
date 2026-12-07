@@ -1,6 +1,6 @@
 # Native-held version delivery
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-native-version-delivery.json): 593 direct checks, 98 installed checks, seven strict source type stages and two installed type stages. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-native-version-delivery.json): 593 direct checks, 98 installed checks, seven strict source type stages and two installed type stages. All thirteen V1 gates remain open.
 
 The private version delivery factory borrows an already-open, disconnected
 catalog and its exact constructor-owned source and native recovery context.

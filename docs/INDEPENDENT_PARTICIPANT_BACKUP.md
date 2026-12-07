@@ -143,7 +143,7 @@ assertions and focused corruption/callback/custody laws. Synthetic IndexedDB,
 locks and fixture image decoding qualify local functionality, not physical crash
 durability, cross-device fencing, browser behavior or V1 approval.
 
-The [2026-10-21 qualification](qualification/2026-10-21-independent-participant-backup.json)
+The [2026-10-21 qualification](archive/qualification/2026-10-21-independent-participant-backup.json)
 passes all 24 selected stages and 1,642 script tests, with three existing opt-in
 skips. Source and fresh offline packages each repeat 80 configurations, 160 cold
 pairs, 240 future history comparisons and 30 focused laws. The exact constructor

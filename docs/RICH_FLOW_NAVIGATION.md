@@ -214,7 +214,7 @@ Native contracts are in `rich_flow_navigation.rs` and
 shared tests. Installed consumer scenarios are in
 `experiments/editor-browser/flow-navigation.spec.mjs`. Actual old/current Wasm
 comparisons use `scripts/probe-flow-navigation-compatibility.mjs`. The
-[qualification record](qualification/2026-10-16-flow-navigation.json) binds the
+[qualification record](archive/qualification/2026-10-16-flow-navigation.json) binds the
 completed 408-case SDK matrix and serial 78-case application matrix to the exact
 candidate archives. Its earlier WebKit startup recurrence remains retained;
 the completed rerun does not establish an engine repair.

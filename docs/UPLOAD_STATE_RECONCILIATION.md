@@ -131,7 +131,7 @@ cross-generation Undo/Redo and outstanding offline-edit bridge. V1 is not ready.
 
 ## Functional checkpoint
 
-The [source-bound qualification](qualification/2026-10-19-upload-state-reconciliation.json)
+The [source-bound qualification](archive/qualification/2026-10-19-upload-state-reconciliation.json)
 records transaction/interruption contracts, original native replay families,
 fresh installed packages, and the live assets/comments/version workflow. It
 qualifies this local recovery transition, not whole-room activation or V1 approval.

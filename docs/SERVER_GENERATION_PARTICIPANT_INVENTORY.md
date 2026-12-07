@@ -76,7 +76,7 @@ provider mappings and actual asset bytes, all client journals/outboxes,
 historic-copy disposition and authenticated whole-room activation remain
 required. Existing original-only catalogs are not silently upgraded.
 
-The [qualification](qualification/2026-10-21-server-generation-inventory-sdk.json)
+The [qualification](archive/qualification/2026-10-21-server-generation-inventory-sdk.json)
 pins the native files, complete source and fresh installed archives. Ten native
 profiles include a source beyond 8,192 records and physical-only changes with
 unchanged native counters. Genuine client tests cover 60 cold generation

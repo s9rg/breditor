@@ -164,7 +164,7 @@ remain open.
 
 ## Functional checkpoint
 
-The [source-bound qualification](qualification/2026-10-19-historical-participant-replay.json)
+The [source-bound qualification](archive/qualification/2026-10-19-historical-participant-replay.json)
 records the 27 selected checks, real native replay matrices, before-fix failures
 and fresh installed-package evidence. It qualifies these functional reads, not
 global reconciliation, activation, platform reliability or V1 release approval.

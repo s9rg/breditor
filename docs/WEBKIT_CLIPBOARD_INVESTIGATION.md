@@ -19,7 +19,7 @@ same module bytes; these are same-page repetitions, not fresh-engine launches.
 Fresh native clipboard checklists pass on both desktop browsers. None of these
 passes closes the numerical fault or the historical selection-endpoint fault.
 Safari/WebKit remains experimental. See the
-[consolidation record](qualification/2026-10-01-consolidation.json).
+[consolidation record](archive/qualification/2026-10-01-consolidation.json).
 
 For a second-machine check with no Rust build, debugger or browser settings
 change, run `node scripts/serve-staged-range-qualification.mjs` and open
@@ -42,7 +42,7 @@ cleanup, active aliases, final checks and independent nested reads/updates.
 All 1,378 runtime tests, 170 diagnostic tests, type checks, 159 browser cases
 and 39 demo cases pass without retries. Size budgets are unchanged; application
 gzip is 224,950/225,000 bytes.
-[Exact fix and verification](qualification/2026-10-01-projection-child-ownership.json).
+[Exact fix and verification](archive/qualification/2026-10-01-projection-child-ownership.json).
 The standalone numerical fault and historical selection-endpoint rejection
 remain unresolved. This checkpoint changes adapter ownership, not the engine,
 and does not rerun the standalone numerical probe or native Safari.
@@ -58,7 +58,7 @@ nesting and existing protected-list/cleanup contracts. All 1,365 runtime tests,
 170 diagnostic tests, type checks, 159 browser cases and 39 demo cases pass
 without retries. Reusing equivalent UTF-8 scanners in command admission and
 plain-text export keeps the unchanged gzip limit: 224,911/225,000 bytes.
-[Reproduction and verification](qualification/2026-09-28-descriptor-ownership.json).
+[Reproduction and verification](archive/qualification/2026-09-28-descriptor-ownership.json).
 The numerical and historical selection-endpoint WebKit faults remain open.
 This checkpoint does not rerun the standalone numerical probe or native Safari
 and does not claim an engine fix.
@@ -84,7 +84,7 @@ instrumented editor cases do not reproduce the historical endpoint rejection;
 neither the ownership fix nor these passes establish its cause or resolution.
 No engine binary or installed browser settings were changed. Full release
 verification and native Safari were not rerun in this checkpoint.
-[Exact evidence and artifacts](qualification/2026-09-28-action-state-ownership-and-webkit-recheck.json).
+[Exact evidence and artifacts](archive/qualification/2026-09-28-action-state-ownership-and-webkit-recheck.json).
 
 ### Broader reproducible-issues audit
 
@@ -109,7 +109,7 @@ An additional uninstrumented WebKit run passes all 40 cases with retries off
 and first-failure stopping enabled: 20 repetitions each of 60 formatted
 clipboard cycles and 300 Link/history cycles (1,200 and 6,000 total cycles).
 No counterexample was observed in that run; the historical evidence remains.
-[Audit evidence and remaining issues](qualification/2026-09-28-remaining-issues-audit.json).
+[Audit evidence and remaining issues](archive/qualification/2026-09-28-remaining-issues-audit.json).
 
 ### Independent composition routing/recovery fix
 
@@ -123,7 +123,7 @@ unchanged size budgets and nine targeted browser checks pass across Chromium,
 Firefox and WebKit. Synthetic composition settles once and preserves Undo/Redo;
 native keyboard editing and toolbar history remain working. OS IME testing is
 not claimed.
-[Reproduction and verification record](qualification/2026-09-28-composition-private-lifecycle.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-composition-private-lifecycle.json).
 The separate WebKit numeric fault remains unresolved; native instrumentation
 remained paused.
 
@@ -138,7 +138,7 @@ the unchanged public method delegating to it. All 1,310 runtime tests,
 runtime/test type checks, unchanged size budgets and nine demo browser checks
 pass across Chromium, Firefox and WebKit. Browser checks include real editing,
 formatting, history, persistence/reload and autosave-observation controls.
-[Reproduction and verification record](qualification/2026-09-28-autosave-status-isolation.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-autosave-status-isolation.json).
 The separate WebKit numeric fault remains unresolved; native instrumentation
 remained paused.
 
@@ -153,7 +153,7 @@ All 1,301 runtime tests, runtime/test/browser type checks, unchanged size
 budgets and twelve targeted browser checks pass. Chromium, Firefox and WebKit
 each exercise closure during a native Web Crypto digest, blocked-open closure,
 normal reload and full session backup/restore.
-[Reproduction and verification record](qualification/2026-09-28-store-private-lifecycle.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-store-private-lifecycle.json).
 The separate WebKit numeric fault remains unresolved; native instrumentation
 remained paused.
 
@@ -166,7 +166,7 @@ accessors and cleanup. Seventeen regression/control tests cover these cases,
 independent nested document reads and guard release after metadata rejection.
 All 1,289 runtime tests, runtime/test type checks, unchanged release size
 budgets and all 78 editor checks across Chromium, Firefox and WebKit pass.
-[Reproduction and verification record](qualification/2026-09-28-document-owner-reentry.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-document-owner-reentry.json).
 The earlier checkpoint-only reservation is now shared with document export.
 The separate WebKit numeric fault remains unresolved; native instrumentation
 remained paused.
@@ -181,7 +181,7 @@ capture remain supported. All 1,272 runtime tests, runtime/test type checks,
 unchanged size budgets and nine checkpoint browser checks across Chromium,
 Firefox and WebKit pass. Three identical UTF-8 validators were consolidated
 with twelve direct encoding/limit tests to stay within the existing budget.
-[Reproduction and verification record](qualification/2026-09-28-checkpoint-owner-reentry.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-checkpoint-owner-reentry.json).
 This is a separate reproduced adapter bug, not a fix for the WebKit numeric
 fault. Native engine instrumentation remained paused.
 
@@ -195,7 +195,7 @@ progress/upgrade events. All 1,248 runtime tests, runtime/browser type checks,
 unchanged size budgets, and six real-browser checks pass. Chromium, Firefox and
 WebKit each verify both a genuinely blocked IndexedDB open and normal checkpoint
 save/reload with Undo/Redo. Already-dispatched write semantics are unchanged.
-[Reproduction and verification record](qualification/2026-09-28-checkpoint-store-close.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-checkpoint-store-close.json).
 This does not resolve the separate WebKit numeric fault.
 
 ### Independent queue-construction fix
@@ -206,7 +206,7 @@ including a non-function that failed only after a command executed. The queue
 now captures and validates one value. All 1,244 runtime tests, production/test
 type checks, unchanged size budgets and 12 targeted editing checks across
 Chromium, Firefox and WebKit pass.
-[Reproduction and verification record](qualification/2026-09-28-command-queue-options.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-command-queue-options.json).
 This does not resolve the separate WebKit numeric fault.
 
 ### Independent command-queue lifecycle fixes
@@ -221,7 +221,7 @@ All 1,239 runtime tests, production/test type checks, unchanged size budgets
 (application gzip 224,949 / 225,000 bytes), and all 78 editor checks across
 Chromium, Firefox and WebKit pass. Async callbacks remain unsupported; their
 already-started work cannot be canceled by the queue.
-[Reproduction and verification record](qualification/2026-09-28-command-queue-lifecycle.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-command-queue-lifecycle.json).
 These fixes do not resolve the separate WebKit numeric fault.
 
 ### Independent deferred DOM repair fixes
@@ -241,7 +241,7 @@ Only the verified git-ignored Rust incremental compiler cache was removed
 (41 GB; no source, evidence or compiled outputs), to permit a clean rerun.
 That unchanged-code rerun passed all 78 editor checks across Chromium, Firefox
 and WebKit with retries disabled, including all three failed Firefox scenarios.
-[Verification record](qualification/2026-09-28-router-repair.json).
+[Verification record](archive/qualification/2026-09-28-router-repair.json).
 These fixes are independent of the unresolved WebKit numeric fault.
 
 ### Independent IME async-hook fixes
@@ -255,7 +255,7 @@ throwing getters, successful timer handles and recovery notifications.
 All 1,219 browser-runtime tests, production/test type checks and unchanged size
 budgets pass (application gzip 224,918 / 225,000 bytes). Composition commit,
 Undo and Redo pass three repetitions in each of Chromium, Firefox and WebKit.
-[Reproduction and verification record](qualification/2026-09-28-composition-async-hooks.json).
+[Reproduction and verification record](archive/qualification/2026-09-28-composition-async-hooks.json).
 Native instrumentation remains paused; these fixes do not resolve the engine
 numeric fault below.
 
@@ -268,7 +268,7 @@ reads while leaving real array values intact. Five fresh guarded attempts
 pass without a stop, but the immediately following debugger-free baseline
 fails twice in five attempts (iterations 331 and 991, slot 4). The engine
 issue is therefore **still unresolved**; no engine patch is adopted. See
-[retry inputs and complete failures](qualification/2026-09-28-webkit-pattern-retry.json).
+[retry inputs and complete failures](archive/qualification/2026-09-28-webkit-pattern-retry.json).
 
 An independent composition-controller bug is now reproduced and fixed:
 a custom scheduler can retain a callback before throwing, and the old
@@ -282,7 +282,7 @@ The rebuilt workspace passes all size budgets (application gzip 224,988 /
 225,000 bytes); 165 diagnostic tests also pass. Composition commit/Undo/Redo
 passes three repetitions each in Chromium, Firefox and WebKit (nine total).
 The custom-scheduler failure path itself is unit-tested, not native-IME
-qualification. [Before/after verification record](qualification/2026-09-28-composition-scheduler-revocation.json).
+qualification. [Before/after verification record](archive/qualification/2026-09-28-composition-scheduler-revocation.json).
 This is not claimed to repair or share a cause with the WebKit numeric fault.
 
 ### Original native fragment control — still not fixed
@@ -300,7 +300,7 @@ pass. A fourth run passes one million checks with a four-millisecond sleep
 every ten rounds. This does not exercise the JS interpreter, array allocation
 or browser event loop; it neither clears those paths nor proves a hardware
 fault. Invalid budgets, modes and a non-pinned framework are rejected.
-[Native results, hashes and limits](qualification/2026-09-28-native-original-fragment-controls.json)
+[Native results, hashes and limits](archive/qualification/2026-09-28-native-original-fragment-controls.json)
 are preserved. The remaining guard gap is an input already wrong before
 conversion: a conversion-consistency guard would accept that input. A separate
 post-store pattern guard is being qualified to capture that case as well.
@@ -315,7 +315,7 @@ ten attempts**, so these passes cannot be credited to a conversion fix.
 An entry-stop-only control fails immediately at iteration 8461, slot 4; a
 later ten-attempt entry-stop bracket passes. The samples do not establish
 whether allocation, debugger helper execution, timing or another observer
-effect explains the differences. All [native runs and source hashes are preserved](qualification/2026-09-28-numeric-array-observer-controls.json).
+effect explains the differences. All [native runs and source hashes are preserved](archive/qualification/2026-09-28-numeric-array-observer-controls.json).
 
 The pinned binary's call chain is now verified by static disassembly:
 `llint_op_new_array` → `llint_slow_path_new_array` →
@@ -326,7 +326,7 @@ crediting it as a fix. An earlier batch was interrupted after three recorded
 passes when a controller comment edit tripped source-hash validation; its
 fourth attempt is unqualified and the six remaining attempts were not run.
 The complete ten-attempt repeat used stable inputs. No native candidate is
-adopted. [Branch experiment evidence](qualification/2026-09-28-native-selection-branch-experiment.json)
+adopted. [Branch experiment evidence](archive/qualification/2026-09-28-native-selection-branch-experiment.json)
 retains both batches and the interruption reason.
 
 Playwright 1.63.0 / WebKit 2359 is installed **only in an isolated temporary
@@ -341,7 +341,7 @@ subsequent old-engine bracket passes three and fails twice (4831 and 2361,
 slot 4). All observed JIT options are false. Both builds exhibit the same
 staged-2048/array-zero pattern; upgrading to this stable release does not
 resolve the reproduction. No project dependency changes were made. See
-[complete failures and pinned inputs](qualification/2026-09-28-webkit-build-comparison.json).
+[complete failures and pinned inputs](archive/qualification/2026-09-28-webkit-build-comparison.json).
 
 ### Raw memory confirms the stored zero — not fixed
 
@@ -369,7 +369,7 @@ fails on attempt 3. Both batches stop at the first capture, so their remaining
 new probe changes only the failure payload of the storage-capture variant;
 source-equivalence tests enforce that boundary. No Rust, Wasm or DOM editing
 code is involved in this reproduction, and no production fix is claimed.
-See [raw bytes, complete snapshots, debugger output and hashes](qualification/2026-09-28-numeric-array-cold-native-memory.json).
+See [raw bytes, complete snapshots, debugger output and hashes](archive/qualification/2026-09-28-numeric-array-cold-native-memory.json).
 
 Repeat with `scripts/capture-webkit-array-memory.mjs ROOT ABSOLUTE_MEMORY_PROBE control 1`
 and then `probe 10`, using `DEBUG=pw:browser` and distinct stdout/stderr logs.
@@ -403,7 +403,7 @@ comparison/store instructions. Its passing runs **do not prove a fix** and
 cannot eliminate instrumentation effects. All observed startup options show
 JIT disabled and developer VM enabled. Full native output, deliberate control
 registers, failures, source hashes and cleanup error are preserved in the
-[browser-native guard record](qualification/2026-09-28-numeric-array-browser-native-guards.json).
+[browser-native guard record](archive/qualification/2026-09-28-numeric-array-browser-native-guards.json).
 
 To repeat this bounded investigation, run
 `scripts/debug-webkit-array-repro.mjs ROOT ABSOLUTE_STAGED_PROBE control 1 post-conversion`,
@@ -440,7 +440,7 @@ indexed-store fast path uses explicit branches for integer/double conversion;
 the array initializer uses `FCSEL`. This is a useful path distinction, **not
 proof of which instruction failed**: allocation, timing and code shape also
 change. No production workaround is taken from these variants. See the
-[browser captures, exact failures, module hashes and traces](qualification/2026-09-28-numeric-array-browser-capture.json).
+[browser captures, exact failures, module hashes and traces](archive/qualification/2026-09-28-numeric-array-browser-capture.json).
 
 ### Earlier storage representation controls
 
@@ -479,7 +479,7 @@ of the exact failing instruction: both variants also change timing/code shape,
 and the tagged variant changes allocation. No native array mismatch has been
 captured, and its relationship to the editor's original false upper-bound
 comparison remains unproven. All 134 diagnostic tests and browser typechecking
-pass. See [the complete five-batch comparison, failures and source hashes](qualification/2026-09-28-numeric-array-storage-controls.json).
+pass. See [the complete five-batch comparison, failures and source hashes](archive/qualification/2026-09-28-numeric-array-storage-controls.json).
 
 To repeat, compile the separate tagged/int32 probes with the same TypeScript
 settings as the staged module, then run the existing static-browser config
@@ -521,7 +521,7 @@ not identified which path or tier ran the original editor false upper-bound
 comparison. **Neither symptom has a verified production fix.** All 123
 diagnostic tests and browser-test typechecking pass; the native diagnostic
 builds with warnings treated as errors, and invalid argument/budget controls
-reject as intended. See [independent controls and fresh browser failures](qualification/2026-09-28-numeric-transfer-independent-controls.json).
+reject as intended. See [independent controls and fresh browser failures](archive/qualification/2026-09-28-numeric-transfer-independent-controls.json).
 
 ### Standalone instruction control
 
@@ -577,7 +577,7 @@ and captured load addresses vary. The observations do not distinguish a
 debugger effect from a guard effect, and **no actual native array-conversion
 failure has been captured**. No production fix or installed engine change is
 claimed. All 121 diagnostic tests, browser-test typechecking and whitespace
-checks pass. See the [standalone failure and native-control evidence](qualification/2026-09-28-numeric-transfer-native-capture.json).
+checks pass. See the [standalone failure and native-control evidence](archive/qualification/2026-09-28-numeric-transfer-native-capture.json).
 
 ### Repeating the native array checks
 
@@ -636,7 +636,7 @@ uses `fcsel d0,d0,d1,hi` at `0xf7c130` before storing at `0xf7c13c`. That resemb
 the earlier separate native comparison path; **no failing native execution has
 yet been captured at this new site**. No engine binary or production runtime
 was modified. All 111 diagnostic tests pass. See
-[exact host, tier and staged-run evidence](qualification/2026-09-28-numeric-transfer-host-controls.json).
+[exact host, tier and staged-run evidence](archive/qualification/2026-09-28-numeric-transfer-host-controls.json).
 
 Cold-path source capture reproduces the reduced unexpected-zero case twice in
 ten attempts (eight passes). At iterations 161 and 941, the source index is 1;
@@ -716,7 +716,7 @@ Isolation controls pass 100,000 JavaScript-only selections, 100,000 real Wasm
 restores / 300,000 selection reads, 64,000 blank-page numeric return values, and
 150,000 JavaScript-only format-contract resolutions. These bounded passes do
 not clear the interactive failures. Production artifacts are unchanged by this
-follow-up. See [the run and trace evidence](qualification/2026-09-28-webkit-focused-export-investigation.json).
+follow-up. See [the run and trace evidence](archive/qualification/2026-09-28-webkit-focused-export-investigation.json).
 
 September 28 next follow-up: an ordered, five-pass diagnostic attempt on the
 unchanged lifecycle build passes 141 cases, then fails the formatted clipboard
@@ -746,7 +746,7 @@ All 93 diagnostic tests and browser/runtime typechecks pass. Production size
 checks pass without changing budgets (demo gzip 224,986/225,000 bytes). These
 are bounded results, not resolution of the intermittent failure or a rerun of
 all release gates. The rebuilt production demo also passes all 39 browser cases,
-without retries, skipped cases or flaky results. See [the exact-build record](qualification/2026-09-28-selection-reentry-and-endpoint-rejection.json).
+without retries, skipped cases or flaky results. See [the exact-build record](archive/qualification/2026-09-28-selection-reentry-and-endpoint-rejection.json).
 
 September 28 follow-up: the latest lifecycle-hardening build is **not
 release-qualified**. The full release run passes 14 gates, then reports 152/153
@@ -766,7 +766,7 @@ the initial admission, coordinate validation, catch/cleanup, and final
 generation-liveness branches; provisional default failures are not recorded.
 Three full passes with that expanded instrumentation (153 cases) pass without
 reproducing the fault. Instrumentation changes code shape and timing, so those
-passes do not locate or fix it. See [the checkpoint evidence](qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json).
+passes do not locate or fix it. See [the checkpoint evidence](archive/qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json).
 
 To repeat the ordered investigation after building the packages:
 
@@ -847,7 +847,7 @@ Installed Safari passes another five restore batches and a fresh native
 Copy/Cut/Paste, caret, history and Link checklist. This does not resolve the
 underlying JavaScriptCore defect or certify every platform/input path. See
 [runtime integration](WEBKIT_WASM_NUMBER_REPRO.md#integrated-runtime-qualification)
-and [the separate exact-build evidence](qualification/2026-09-26-boundary-runtime-integration.json).
+and [the separate exact-build evidence](archive/qualification/2026-09-26-boundary-runtime-integration.json).
 Earlier statements that the candidate is test-only describe prior checkpoints.
 All 17 non-publishing release gates pass, including the ordinary 153 browser
 and 39 demo cases. The mitigation is retained; the engine investigation remains
@@ -860,7 +860,7 @@ restores / 450,000 selection reads**. Isolated WebKit conversion overhead is
 measurement. These results support proceeding to scoped runtime integration;
 the candidate is still opt-in, exact production bytes and the full release
 verifier remain to be qualified. See [cost/native stress](WEBKIT_WASM_NUMBER_REPRO.md#conversion-cost-and-extended-native-stress)
-and [full-matrix evidence](qualification/2026-09-26-boundary-full-matrix.json).
+and [full-matrix evidence](archive/qualification/2026-09-26-boundary-full-matrix.json).
 
 Interactive follow-up: the same opt-in boundary candidate passes **84 WebKit,
 21 Chromium and 21 Firefox cases**, using the existing clipboard, DOM selection,
@@ -938,7 +938,7 @@ raw f64 case, so it masks the issue. On the unchanged known-failing property
 fixture, raw f64 fails one of five cases; i32 and two conversion variants each
 pass five. A full-consumer text-round-trip candidate is isolated in an opt-in
 build and does not change runtime sources. See the [controls and candidate](WEBKIT_WASM_NUMBER_REPRO.md#further-reduction-and-transport-controls-september-26)
-and [machine-readable evidence](qualification/2026-09-26-number-transport-controls.json).
+and [machine-readable evidence](archive/qualification/2026-09-26-number-transport-controls.json).
 
 Current staged experiment: selection getters are captured once through one
 generic `Reflect.get` call site, with original validation and cleanup intact.
@@ -973,7 +973,7 @@ the candidate and does not qualify this intermittent selection path.
 Installed **Safari 26.6.2 now reproduces the original production selection
 failure too**, at restore 7,082/read 2 of native batch ten after nine passing
 batches. This is not confined to Playwright's WebKit build. See
-[the native stress observation](qualification/2026-09-25-safari-selection-stress.json).
+[the native stress observation](archive/qualification/2026-09-25-safari-selection-stress.json).
 
 Latest September 25 follow-up: a captured required schema-version rejection
 now has a contract-equivalent positive-u32 predicate mitigation. All 17 release
@@ -1683,7 +1683,7 @@ Copy ×2, Cut ×2, Paste ×2, one insertText event, and no pending/dropped event
 or first fault. This is mixed menu/hardware-key evidence, not physical-device
 or soft-keyboard qualification. The Chrome fixture loaded, but native
 testing stopped when the user switched the active tab; no native Chrome result
-is claimed. See the [exact observations, report, and limits](qualification/2026-09-25-native-clipboard.md).
+is claimed. See the [exact observations, report, and limits](archive/qualification/2026-09-25-native-clipboard.md).
 
 This checkpoint changes documentation/evidence only. It does not claim an
 intermittent-fault fix or physical-iOS certification, and does not rerun or
@@ -1788,7 +1788,7 @@ completed successfully, including independent Copy/Cut sentinel verification,
 caret typing, separate history entries, exact paste, and Link history with
 Highlight preserved. Its operator-confirmed report ends live at revision 38
 with four trusted/settled events and no observed fault. See the
-[Chrome observations and report](qualification/2026-09-25-native-clipboard.md#installed-chrome-bounded-checklist-passed-after-idle-window-confirmation).
+[Chrome observations and report](archive/qualification/2026-09-25-native-clipboard.md#installed-chrome-bounded-checklist-passed-after-idle-window-confirmation).
 This report was captured before rebuilding the selection-u32 candidate.
 
 ### Rejected selection-u32 candidate
@@ -1841,7 +1841,7 @@ Of twenty planned batches, nine passed; batch ten stopped at restore 7,082/read
 case was collapsed at offset 14; the actual rejected fields were not captured.
 The native accessibility tree exposed the failed state, exact error, Safari
 user agent, bundle hash, and stack location; these were saved in the
-[native stress observation](qualification/2026-09-25-safari-selection-stress.json).
+[native stress observation](archive/qualification/2026-09-25-safari-selection-stress.json).
 The earlier native clipboard smoke remains valid for its short checklist but
 does not qualify sustained native Safari reliability.
 
@@ -1872,7 +1872,7 @@ That label identifies `anchor === null || focus === null` after `readPoint`:
 the endpoint scalar parser rejected before tree mapping or owned range
 construction. It does not identify which endpoint or original sub-predicate
 failed. The fixture seed was a forward range at offsets 0/14. See the
-[native branch observation](qualification/2026-09-25-safari-selection-branch.json).
+[native branch observation](archive/qualification/2026-09-25-safari-selection-branch.json).
 
 The rejection-only variant passed all 40 Playwright WebKit repetitions in
 7.7 minutes (`/tmp/breditor-selection-cold-branches-20260925.log`), despite
@@ -1891,7 +1891,7 @@ parser. Its isolated build and staged production source emitted identical JS:
 SHA-256 `816f7c4894a99cb9f89e8a5ee970cd1a1e1b45ff1a7b1441c80ac7cfbd279914`.
 
 - Native Safari passed 20/20 reload batches: 200,000 restores / 600,000 reads.
-  The [native candidate observation](qualification/2026-09-25-safari-selection-record.json)
+  The [native candidate observation](archive/qualification/2026-09-25-safari-selection-record.json)
   is a bounded pass, not the final disposition of this candidate.
 - The expanded Playwright run completed 39 repetitions without a selection
   error, then hit its unchanged eight-minute aggregate guard before the last
@@ -1933,7 +1933,7 @@ and staged production builds matched: JS SHA-256
 Playwright WebKit passed 20/20 repetitions
 (`/tmp/breditor-selection-canonical-candidate-20260925.log`), but installed
 Safari passed only five batches before rejecting restore 5,753/read 1 in
-batch six. See the [native observation](qualification/2026-09-25-safari-selection-canonical.json).
+batch six. See the [native observation](archive/qualification/2026-09-25-safari-selection-canonical.json).
 The release verifier passed stages 1–14 before being deliberately interrupted
 as stage 15 started after the native counterexample; this is **not** a full
 release pass (`/tmp/breditor-selection-canonical-release-20260925.log`).
@@ -1946,7 +1946,7 @@ A rejection-labelled diagnostic of that candidate failed natively at restore
 Its `selection.invalid_wasm_vieJ` identifies **point mapping**, before the
 canonical range constructor. This candidate has eleven adapter sites, so its
 J label differs from the original twelve-site diagnostic's J (`readPoint`).
-See the [mapper-branch observation](qualification/2026-09-25-safari-selection-mapping-branch.json).
+See the [mapper-branch observation](archive/qualification/2026-09-25-safari-selection-mapping-branch.json).
 This corrects the working hypothesis: a canonical numeric predicate failure
 has not been demonstrated in this candidate.
 
@@ -1974,7 +1974,7 @@ kind `text` (string), node index `2` (number), offset `14` (number), and affinit
 lookup returned null while the focus lookup succeeded, using node index `2`
 and offset `0`; order was backward. JS SHA-256:
 `3946d5f61f56ede84c99ee822a5e826775ca0988e9b7d7573e4afb8fa127a1f8`.
-See the [mapper capture](qualification/2026-09-25-safari-selection-mapping-capture.json).
+See the [mapper capture](archive/qualification/2026-09-25-safari-selection-mapping-capture.json).
 
 A second cold-path diagnostic labelled each null return within
 `pathAtPreorderIndex`. It reproduced at restore 6,063/read 1 of batch six,
@@ -1986,7 +1986,7 @@ lookup falling through despite apparently valid captured coordinates; it is
 not the mapper's type guard, a node-kind rejection, or canonical selection
 validation. JS SHA-256:
 `56e31b793298e98ab4d845e7cc8f662441d1c122537cc9279b1a88a286dc4f5f`.
-See the [path capture](qualification/2026-09-25-safari-selection-path-capture.json).
+See the [path capture](archive/qualification/2026-09-25-safari-selection-path-capture.json).
 
 Both diagnostics retain the original getter reads and reject rather than
 retry. Only failure paths record arguments. The long error was rendered in
@@ -2003,7 +2003,7 @@ All 1,277 TypeScript tests passed after the expanded contract coverage
 
 The two-layer numeric candidate passed 20/20 installed Safari reload batches
 (200,000 restores / 600,000 reads), in addition to its first 20/20 automated
-WebKit repetitions. See the [native numeric report](qualification/2026-09-25-safari-selection-numeric.json).
+WebKit repetitions. See the [native numeric report](archive/qualification/2026-09-25-safari-selection-numeric.json).
 Staging the equivalent source produced the exact same JS SHA-256
 `d920748b684d514831a3e10da7570d4f4ca3d023f68d1458988b24662f5ec892`.
 
@@ -2035,7 +2035,7 @@ passed 20/20. These are isolated experiment results, not a source change or
 proof that the getter call shape caused the fault. JS SHA-256:
 `7f619b5583e111dd6b42c3d7a6f84acc7ac443810cb733362b7f84a36d1b88fc`.
 Log: `/tmp/breditor-selection-reflect-candidate-20260925.log`.
-See the [native generic-getter report](qualification/2026-09-25-safari-selection-reflect.json).
+See the [native generic-getter report](archive/qualification/2026-09-25-safari-selection-reflect.json).
 
 The numeric candidate also completed all seventeen ordinary release gates:
 1,277 TypeScript tests, 153 browser cases and 39 demo cases, with ABI and size
@@ -2048,7 +2048,7 @@ the restored source or proof of a WebKit fix.
 
 The generic-getter experiment passed a second independent automated 20/20
 run (`/tmp/breditor-selection-reflect-candidate-second-20260925.log`) and a
-[second native Safari 20/20 run](qualification/2026-09-25-safari-selection-reflect-second.json).
+[second native Safari 20/20 run](archive/qualification/2026-09-25-safari-selection-reflect-second.json).
 Across the two runs in each environment this totals 800,000 restores and
 2,400,000 selection reads. Native runs reload between batches, not between
 browser processes.
@@ -2149,7 +2149,7 @@ Open the trace under `target/playwright-startup-diagnostics-results` with
 file next to the trace. Save the trace, build and mapping before another run,
 because subsequent builds/runs replace their output directories.
 
-The [November 23 projection failure](qualification/2026-11-23-webkit-startup.json)
+The [November 23 projection failure](archive/qualification/2026-11-23-webkit-startup.json)
 rejected the initial document seed before any restore. Its trace contains an
 empty diagnostic record and a map without projection sites. The maintained
 controls force an invalid node count and a valid revision that differs from the
@@ -2223,7 +2223,7 @@ browser tooling typechecking passes. Ordinary browser discovery remains
 153 cases; diagnostic unit files are excluded from Playwright discovery.
 The full seventeen-stage release verifier was not rerun for this test-only
 follow-up. Captured bounded reports and artifact identities are retained in
-[the diagnostic evidence record](qualification/2026-09-25-startup-diagnostic-rejections.json).
+[the diagnostic evidence record](archive/qualification/2026-09-25-startup-diagnostic-rejections.json).
 
 Final tooling smoke checks pass in Chromium, Firefox and WebKit: three ordinary
 uninstrumented 3,000-restore cases and three diagnostic 10,000-restore cases.
@@ -2266,7 +2266,7 @@ fault**. Neither reproduction faulted the owner, and a shared cause has not
 been demonstrated. Preserve the original queue-failure trace and do not treat
 green repetitions as an engine repair or native Safari/iOS qualification.
 Commands, trace hashes and verification results are in the
-[durable-u32 evidence record](qualification/2026-10-02-webkit-durable-u32.json).
+[durable-u32 evidence record](archive/qualification/2026-10-02-webkit-durable-u32.json).
 
 The subsequent ordinary browser matrix was **161 passed / 1 failed**, not green.
 The WebKit selection-restore test rejected bootstrap 9 with
@@ -2312,7 +2312,7 @@ attachments too. An 80-case focused diagnostic attempt passed 17 cases, then
 stalled launching the next browser before the editor loaded. Suite and teardown
 timeouts make that run inconclusive; it is not an editor failure or a pass.
 A smaller 20-case rerun passed. The earlier ordinary failure remains open.
-See the [development and queue evidence](qualification/2026-10-02-webkit-startup-development.json).
+See the [development and queue evidence](archive/qualification/2026-10-02-webkit-startup-development.json).
 
 Three complete suites under the Link/queue diagnostic transform also passed
 162 cases. Neither diagnostic workload captured the first queue rejection.
@@ -2353,7 +2353,7 @@ missing recorder or incomplete manifest fails a diagnostic test that otherwise
 passes, while attachment errors cannot replace the original failure.
 
 Commands, traces and source identities are retained in the
-[queue-only evidence record](qualification/2026-10-02-webkit-queue-only.json).
+[queue-only evidence record](archive/qualification/2026-10-02-webkit-queue-only.json).
 
 The next full startup-diagnostic batch stopped at 118 passed / 1 failed / 151
 unrun in the no-echo clipboard test, cycle 1, during history. This time the
@@ -2401,7 +2401,7 @@ inserted observer does not replace a predicate, result or successful path.
 The first five-suite delivery/catch batch passed all 270 WebKit cases; this is
 not a runtime fix. Only the queue and browser owner are transformed, and the
 boundary adapters remain unchanged. Full commands, source identities and trace
-hashes are in the [delivery evidence record](qualification/2026-10-02-webkit-delivery.json).
+hashes are in the [delivery evidence record](archive/qualification/2026-10-02-webkit-delivery.json).
 
 The stop-only queue variant also passed 270 WebKit cases without reproducing
 the fault. A separate deliberate-failure control now proves that a detached
@@ -2450,7 +2450,7 @@ versus an engine/runtime anomaly. No dependency or shipping editor code was
 patched. The earlier `queueUncertain`, `toolbarDispatchFailed` and startup
 descriptor failures remain open and must not be dismissed as this counter
 transport issue. Exact commands, trace hashes and verification results are in
-the [counter transport evidence record](qualification/2026-10-02-webkit-counter-transport.json).
+the [counter transport evidence record](archive/qualification/2026-10-02-webkit-counter-transport.json).
 
 The subsequent five-suite delivery batch was **not green**: 257 passed, one
 navigation timeout, 12 unrun, and suite/teardown timeout errors. The navigation
@@ -2508,7 +2508,7 @@ but neither is established as the cause of the earlier stall; between-yield
 time is not a direct Rust execution measurement.
 
 Commands, hashes, the exact captured exception and follow-up results are in the
-[projection rejection record](qualification/2026-10-02-webkit-projection-rejection.json).
+[projection rejection record](archive/qualification/2026-10-02-webkit-projection-rejection.json).
 
 The first projection-only follow-up passed 100 no-echo clipboard cases.
 Cross-browser controls passed 42 cases and retained complete seven-module
@@ -2564,7 +2564,7 @@ tests pass as part of the **219-test diagnostic suite**; browser type checking
 also passes.
 
 Exact reproduction details and follow-up results are in the
-[child projection evidence record](qualification/2026-10-02-webkit-projection-child.json).
+[child projection evidence record](archive/qualification/2026-10-02-webkit-projection-child.json).
 No shipping code or acceptance check changed. Both the projection fault and the
 separate live-owner canceled-paste mismatch remain open.
 
@@ -2617,7 +2617,7 @@ numeric metadata, never values or document text. Getters are not invoked.
 The 228 diagnostic unit tests and browser type checking pass, including exact
 source restoration and preservation of the original rejection. No shipping
 validation rule changed. Details are in the
-[required-property evidence record](qualification/2026-10-02-webkit-required-property.json).
+[required-property evidence record](archive/qualification/2026-10-02-webkit-required-property.json).
 
 A deterministic projection-adapter regression now checks all 64 combinations
 of required/optional declarations and supplied property subsets, including
@@ -2667,7 +2667,7 @@ rejections or establish that simulator shutdown will resolve them. Permission
 was requested before shutting down simulators belonging to another project.
 No simulator or unrelated app was stopped and no system setting changed.
 Exact results and trace hashes are in the
-[host-load control record](qualification/2026-10-02-host-load-controls.json).
+[host-load control record](archive/qualification/2026-10-02-host-load-controls.json).
 
 After user approval, all four identified simulators shut down gracefully,
 without erasing data or force-killing processes. A fresh device query showed
@@ -2683,7 +2683,7 @@ Chromium/Firefox/WebKit, compared with the prior Chromium capture's roughly
 600 ms timer and incomplete run. This supports host contention as a contributor
 to the cross-browser stalls, but does not close the earlier required-property
 or semantic-impact rejections. See the
-[post-shutdown evidence record](qualification/2026-10-02-post-simulator-controls.json).
+[post-shutdown evidence record](archive/qualification/2026-10-02-post-simulator-controls.json).
 
 ### Impact rejection localized after host recovery
 
@@ -2755,7 +2755,7 @@ limit prevented WebKit from running in that batch. A separate WebKit invocation
 pass. This is a smaller control, not a reproduction or fix: changed call sites,
 optimization and lifecycle timing mean it cannot clear the full editor fault.
 Commands, identities and results are in the
-[raw impact contract record](qualification/2026-10-02-raw-impact-contract.json).
+[raw impact contract record](archive/qualification/2026-10-02-raw-impact-contract.json).
 
 One final full-editor WebKit attempt timed out **setting up the page**, before
 the application or test body ran. No new metadata rejection was observed.
@@ -2795,7 +2795,7 @@ This creates three levels for future comparison—raw boundary, production
 validators, and full editor—but has not reproduced the prior fault outside
 the full-editor evidence. No production implementation was changed or fix
 claimed. Full commands and log hashes are in the
-[recovered-host validation record](qualification/2026-10-02-recovered-impact-validation.json).
+[recovered-host validation record](archive/qualification/2026-10-02-recovered-impact-validation.json).
 
 ### Mixed workload: Redo Paste faults after expected text appears
 
@@ -2838,7 +2838,7 @@ Both relocated probes passed in all three engines, with all six result
 attachments confirming 900 updates each.
 No shipping implementation, timeout or validation rule was changed. Commands,
 failure trace identities and verification results are in the
-[Redo Paste evidence record](qualification/2026-10-02-redo-paste-evidence.json).
+[Redo Paste evidence record](archive/qualification/2026-10-02-redo-paste-evidence.json).
 
 ### Original exception captured with cold adapter throw sites
 
@@ -2873,7 +2873,7 @@ instrumentation.
 This is a different scenario from the previous no-echo Redo Paste fault; a
 shared root cause is not yet established. The injected observer test is also
 separate from this natural reproduction. No production fix is claimed.
-See the [adapter-throw evidence record](qualification/2026-10-02-webkit-adapter-throw.json).
+See the [adapter-throw evidence record](archive/qualification/2026-10-02-webkit-adapter-throw.json).
 
 ### Required Link property omission captured separately
 
@@ -2931,7 +2931,7 @@ Calling an exposed private function changes its callers and may change engine
 optimization behavior. No production workaround or fix was made.
 
 Commands, hashes and limits are in the
-[validator-control evidence record](qualification/2026-10-02-projection-validator-control.json).
+[validator-control evidence record](archive/qualification/2026-10-02-projection-validator-control.json).
 
 ### Cut/caret/type history through production adapters without DOM
 
@@ -2970,7 +2970,7 @@ retries. This sample does not establish that the source capture suppresses the
 fault. Neither natural failure repeated, and no production fix is claimed.
 
 Commands, calibration details and evidence are in the
-[history-adapter record](qualification/2026-10-02-history-adapter-control.json).
+[history-adapter record](archive/qualification/2026-10-02-history-adapter-control.json).
 
 ### Projection absence sentinel and independently captured selection rejection
 
@@ -3034,7 +3034,7 @@ attachments were inspected. A separate traced WebKit control confirms the
 three operand sites are installed and the recorder stays empty on success.
 
 Commands, artifact hashes and follow-up results are recorded in the
-[explicit-index transport evidence](qualification/2026-10-02-projection-explicit-index.json).
+[explicit-index transport evidence](archive/qualification/2026-10-02-projection-explicit-index.json).
 
 ### Original selection upper-bound failure captured (2026-10-03)
 
@@ -3080,7 +3080,7 @@ projection-validator controls pass in all three engines. A traced WebKit
 clipboard control confirms the updated map includes the three exact operand
 expressions and leaves the recorder empty on success.
 
-See the [upper-bound evidence record](qualification/2026-10-03-selection-upper-bound.json).
+See the [upper-bound evidence record](archive/qualification/2026-10-03-selection-upper-bound.json).
 
 ### Four-paragraph history reduction reproduces faults without DOM editing
 
@@ -3144,7 +3144,7 @@ three-module diagnostic maps verified and empty recorders. All **288 diagnostic
 tests** and browser type checking pass. No green WebKit qualification is claimed.
 
 Commands and bounded follow-up results are in the
-[boundary-history evidence record](qualification/2026-10-03-boundary-history-reduction.json).
+[boundary-history evidence record](archive/qualification/2026-10-03-boundary-history-reduction.json).
 
 ### 2026-10-03: Rust admission disagrees with the captured JS comparison
 
@@ -3232,7 +3232,7 @@ observer modes and bounded records to its trace. Use a distinct output directory
 for every run to preserve evidence. All observations here use the no-DOM fixture;
 no system clipboard access or browser-engine patch is involved.
 
-See the [Rust boundary evidence record](qualification/2026-10-03-rust-selection-boundary.json).
+See the [Rust boundary evidence record](archive/qualification/2026-10-03-rust-selection-boundary.json).
 
 Final validation: **45 native Rust tests**, **25 Wasm boundary tests**,
 **295 diagnostic tests**, browser typechecking, default and all-feature Wasm
@@ -3327,7 +3327,7 @@ were copied to `/tmp/breditor-format-count-baseline.2Ogve3/dist` before rebuildi
 
 All intermediate failures, the equal-value control failure, and the targeted
 passes are retained in the
-[format-count evidence record](qualification/2026-10-03-projection-count-transport.json).
+[format-count evidence record](archive/qualification/2026-10-03-projection-count-transport.json).
 
 The post-fix full-history diagnostic passes **17 cases**, then rejects the valid
 backward selection at cycle 33 (`children,4,0,after` to `text,3,2,before`) with
@@ -3406,7 +3406,7 @@ or an explicitly reviewed ABI transition is still required.
 Formatting, **67 native tests**, **25 Wasm tests**, strict native/Wasm Clippy,
 **300 diagnostic tests**, browser typechecking and the candidate's generated
 binding runtime contract all pass. Production files and ABI 5 remain unchanged.
-The [qualification record](qualification/2026-10-03-bounded-selection-tokens.json)
+The [qualification record](archive/qualification/2026-10-03-bounded-selection-tokens.json)
 retains artifact hashes, allocation observations and both clean comparison
 batches. WebKit is still unqualified; no failure was retried or hidden.
 
@@ -3470,7 +3470,7 @@ selection tokens. The earlier unrelated numeric-comparison contradictions
 remain open, and the prior baseline's 80 passing cases remain part of the
 record. No new native Safari/iOS qualification is implied. Artifact identities,
 the packaging failure and all completed batches are retained in the
-[integer-token evidence](qualification/2026-10-03-selection-token-codes.json).
+[integer-token evidence](archive/qualification/2026-10-03-selection-token-codes.json).
 
 Final workspace build, direct/path-aliased package reproducibility, declaration
 and runtime integrity checks also pass. All freshly rebuilt release size
@@ -3521,7 +3521,7 @@ patterns, 10,000 distributed u32 integers and their fractional neighbors, and
 foreign inputs including revoked proxies. These tests establish sampled
 contract equivalence, not a browser-engine repair. The retained first-failure
 trace and all completed batches are described in the
-[post-token numeric evidence](qualification/2026-10-03-post-token-numeric-checks.json).
+[post-token numeric evidence](archive/qualification/2026-10-03-post-token-numeric-checks.json).
 
 The instrumented bit-guard candidate passes **300 WebKit clipboard cases**
 with zero retries. All 300 retained traces have matching candidate identities
@@ -3559,7 +3559,7 @@ candidate totals **225,136 gzipped bytes**, exceeding the unchanged 225,000-byte
 limit by **136 bytes**. Therefore it remains opt-in; this checkpoint does not
 promote it to production or silently raise the budget. Shipping JS, Wasm and
 demo artifacts remain unchanged. All 322 diagnostic tests and browser
-typechecking pass. See the [logger-free qualification record](qualification/2026-10-03-selection-u32-logger-free.json)
+typechecking pass. See the [logger-free qualification record](archive/qualification/2026-10-03-selection-u32-logger-free.json)
 for commands, source identities, raw timing locations and limitations.
 
 ### 2026-10-03: compact high-word guard promoted and qualified
@@ -3585,7 +3585,7 @@ unchanged 225,000-byte gzip budget at **224,954 bytes**; a small reduction in
 redundant demo copy supplies the necessary headroom. Rust, generated Wasm and
 the public ABI did not change. No package was published. Exact commands,
 artifact identities, isolated cost samples and limitations are in the
-[production qualification record](qualification/2026-10-03-selection-u32-production.json).
+[production qualification record](archive/qualification/2026-10-03-selection-u32-production.json).
 
 After the local fix commit (`5a6e57a`), native Safari 26.6.2 also passed ten
 visible batches using the minified production selection-stress fixture:
@@ -3624,4 +3624,4 @@ matched its saved SHA-256. The original release log still matches
 and records the failure. The timing/cause of the trace becoming unavailable is
 unknown; do not continue claiming that exact trace is currently preserved.
 New attempts use distinct output/report paths. See the
-[candidate browser qualification record](qualification/2026-10-04-candidate-browser-matrix.json).
+[candidate browser qualification record](archive/qualification/2026-10-04-candidate-browser-matrix.json).

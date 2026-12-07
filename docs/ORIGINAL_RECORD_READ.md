@@ -148,7 +148,7 @@ server authority and activation are not covered by an address report.
 
 ## Functional qualification
 
-The [original-record checkpoint](qualification/2026-10-23-original-record-read.json)
+The [original-record checkpoint](archive/qualification/2026-10-23-original-record-read.json)
 passes thirteen selected normal candidate stages. The same 102 functional laws
 pass in source, fresh offline packages and the actual production bundle, including
 74 new reader laws and 28 unchanged compound-storage regressions. Both strict
@@ -156,7 +156,7 @@ type fixtures pass. The source domain covers all three selection scopes,
 reviewed/search combinations, aborted and lost-acknowledgement saves, all five
 paired record formats, real stored-byte changes and callback release.
 
-The [native and retained extension](qualification/2026-10-23-original-retained-record-read.json)
+The [native and retained extension](archive/qualification/2026-10-23-original-retained-record-read.json)
 passes fourteen selected normal stages. The same 487 laws pass in source, fresh
 offline packages and actual bundled code, including 197 new laws and all 290 prior
 record/storage laws. Four strict type fixtures pass in the fresh consumer. Native
@@ -165,7 +165,7 @@ natural/search policies. Version/revision rows also cover reviewed ownership,
 aborted and lost-acknowledgement saves. Existing participant recovery, paired
 backups, retained-version and pending-work reconciliation checks pass.
 
-The [original reference qualification](qualification/2026-10-23-original-record-references.json)
+The [original reference qualification](archive/qualification/2026-10-23-original-record-references.json)
 passes ten selected normal stages. Source, fresh offline packages and actual
 bundled code each pass the same 901 laws: 146 new reference/disposal laws and all
 755 prior original/generation record and storage laws. All six strict consumer
