@@ -907,10 +907,29 @@ mod tests {
 
     #[test]
     fn safe_font_names() {
-        for ok in ["Arial", "Times New Roman", "-apple-system", "Noto Sans 2", "ui-monospace"] {
+        for ok in [
+            "Arial",
+            "Times New Roman",
+            "-apple-system",
+            "Noto Sans 2",
+            "ui-monospace",
+            "Font\u{e9}",
+            "\u{5b8b}\u{4f53}",
+        ] {
             assert!(safe_font_name(ok), "{ok}");
         }
-        for bad in ["", " Arial", "Arial ", "A  B", "1Font", "A;B", "a\"b", "--x", "Font\u{e9}"] {
+        for bad in [
+            "",
+            " Arial",
+            "Arial ",
+            "A  B",
+            "1Font",
+            "A;B",
+            "a\"b",
+            "--x",
+            "Font\u{a0}X",
+            "F\u{200b}o",
+        ] {
             assert!(!safe_font_name(bad), "{bad}");
         }
     }
