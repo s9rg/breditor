@@ -172,10 +172,10 @@ API does not bypass that parent ownership or grant activation.
 
 ## Release boundaries
 
-The [checkpoint qualification](qualification/2026-10-19-operational-participant-recovery.json)
+The [checkpoint qualification](archive/qualification/2026-10-19-operational-participant-recovery.json)
 records the selected functional checks and their exact source and runtime hashes.
 
-The later [handoff boundary qualification](qualification/2026-10-20-original-handoff-boundaries.json)
+The later [handoff boundary qualification](archive/qualification/2026-10-20-original-handoff-boundaries.json)
 passes 68 selected checks, 1,156 script tests and 385 editor tests, with three
 existing opt-in skips. Across all 66 native families, ready and operational
 handoffs refuse authority loss and cancellation after actual coordination
@@ -184,7 +184,7 @@ regressions cold-resume 268 retained participants and compare 536 future documen
 and 244 future review checkpoints against independent native references. Fresh
 installed archives repeat the same assertions.
 
-The later [managed native handoff qualification](qualification/2026-10-20-managed-handoff-boundaries.json)
+The later [managed native handoff qualification](archive/qualification/2026-10-20-managed-handoff-boundaries.json)
 closes the separate native-source retirement fault. Genuine private lifecycle
 checks distinguish live session/core custody from readable history; a storage
 upgrade, retirement, disposal or changed session core cannot admit a handoff.
@@ -198,7 +198,7 @@ across 66 families, retain exact stored records and readable exports, and restor
 at 528 document and 240 review checkpoints. The combined run passes 68 selected
 checks, 1,157 script tests and 385 editor tests, with three existing opt-in skips.
 
-The [retained-owner qualification](qualification/2026-10-20-retained-owner-handoffs.json)
+The [retained-owner qualification](archive/qualification/2026-10-20-retained-owner-handoffs.json)
 repairs the independent retained-store and upload handoffs. Source and fresh
 installed archives each pass 312 upgrade refusals and 180 ordinary save-retry
 handoffs across all 66 native families. Refusals retain exact committed bytes

@@ -108,7 +108,7 @@ are in `experiments/editor-browser/atom-edit.spec.mjs`, including vanilla, React
 selective peer history and restart. `scripts/probe-atom-edit-compatibility.mjs`
 compares real previous/current Wasm, not a JavaScript inverse implementation.
 
-The [qualification record](qualification/2026-10-16-atom-edit.json) binds the
+The [qualification record](archive/qualification/2026-10-16-atom-edit.json) binds the
 477-case SDK and serial 78-case application matrices to the exact installed
 archives. `scripts/probe-atom-input-delivery.mjs` compares a pre-repair build with
 the repaired build. For a selected image, both owners in all three engines

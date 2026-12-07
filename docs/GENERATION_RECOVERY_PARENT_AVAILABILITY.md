@@ -98,7 +98,7 @@ and all thirteen V1 release gates remain open.
 
 ## Qualification checkpoint
 
-The [functional qualification](qualification/2026-10-28-generation-parent-availability.json)
+The [functional qualification](archive/qualification/2026-10-28-generation-parent-availability.json)
 records all 68 source assertions and the same 68 installed and production-bundle
 assertions. Each path covers all forty room configurations, exact cold recovery
 and future Undo/Redo on seven clients. Old physical provider laws and cumulative

@@ -79,7 +79,7 @@ native histories, pending and live state, whole uploads, shared parts and future
 Undo and Redo under expired write authority. Native replay in these checks is a
 data oracle, not qualification of an operational restore coordinator.
 
-The [selected functional qualification](qualification/2026-10-22-independent-operation-lineage.json)
+The [selected functional qualification](archive/qualification/2026-10-22-independent-operation-lineage.json)
 records both passing matrices and exact installed archives. A separate actual
 factory-cleanup regression was retained as open at that checkpoint. The following
 [native lifetime repair](NATIVE_OWNER_LIFETIME.md) prevents rejecting an already

@@ -44,7 +44,7 @@ package distribution files match their producer, without workspace links.
 
 The executed source is
 `916040c4397254a34d7792001b331ccd29fbd129770141a6b72acbe1beeae3d8`.
-The [qualification](qualification/2026-11-03-cold-original-metadata-journals.json)
+The [qualification](archive/qualification/2026-11-03-cold-original-metadata-journals.json)
 points to a bounded compressed proof with read-back verification, including the
 original failure, unchanged reproducer, complete source, package archives,
 Native fixture and public test data. Subsequent qualification documentation is

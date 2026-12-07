@@ -114,7 +114,7 @@ remain separate work. Read-only participant readiness is not a V1 release gate.
 
 ## Selected functional qualification
 
-The [2026-10-22 qualification](qualification/2026-10-22-independent-participant-recovery.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-independent-participant-recovery.json)
 passes 38 selected checks from the 304-check plan. Source and fresh offline
 packages each pass 128 focused laws and all 240 cases in the fixed native matrix.
 Each matrix performs 480 actual source/original/upload handoffs, 240 cold resumes,

@@ -123,7 +123,7 @@ whole-provider/client reconciliation and authenticated activation remain separat
 architectural work. All thirteen V1 gates stay open. This contract does not
 promote a version, freeze the public API, publish a package or approve V1 parity.
 
-The [functional qualification](qualification/2026-10-21-independent-delivery.json)
+The [functional qualification](archive/qualification/2026-10-21-independent-delivery.json)
 passes 53 selected stages, 1,752 script tests with three existing opt-in skips,
 and fresh complete native suites of 379 server-enabled and 267 no-server
 tests/doctests. Source and installed packages each repeat 120 local native and

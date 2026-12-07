@@ -821,7 +821,7 @@ pure read, including in read-only mode; mutation still requires the matching
 publication and write policy. The controller performs one explicit plain edit,
 then shows the loss notice and calls `onPasteLoss(report)`. It never uses a failed
 structured paste to select conversion. Empty or oversized projected text rejects
-without deleting selection. See the [functional checkpoint](../../docs/qualification/2026-10-16-caption-code-text-paste-functional.json).
+without deleting selection. See the [functional checkpoint](../../docs/archive/qualification/2026-10-16-caption-code-text-paste-functional.json).
 
 ### Explicit writer transport V2
 
@@ -835,7 +835,7 @@ sniffs frame versions, or falls back to original digests. Wrong-mode handshakes
 reject before writer allocation. Range and natural-history policies remain
 independent and require their matching native recovery factories.
 
-The [functional checkpoint](../../docs/qualification/2026-10-16-writer-transport-v2-functional.json)
+The [functional checkpoint](../../docs/archive/qualification/2026-10-16-writer-transport-v2-functional.json)
 exercises real release Wasm and a temporary native host, including two offline
 authors, host restart, exact journals and selective Undo/Redo. It is not browser,
 public deployment or final release qualification.

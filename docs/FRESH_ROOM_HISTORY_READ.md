@@ -65,7 +65,7 @@ returns no partial ready report and never truncates user data.
 
 ## Qualification and next dependency
 
-The [qualification](qualification/2026-10-24-fresh-room-history.json) passes fifteen
+The [qualification](archive/qualification/2026-10-24-fresh-room-history.json) passes fifteen
 selected normal candidate stages. Source, fresh offline packages and actual
 production-bundled code each pass the same 1,245 laws, including all 1,230 earlier
 laws and fifteen new room-history laws. Twelve strict consumer fixtures pass.

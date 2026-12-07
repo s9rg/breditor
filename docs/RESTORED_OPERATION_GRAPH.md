@@ -75,7 +75,7 @@ the newer imported input-LIVE in its own instance. CURRENT and PENDING must
 continue both anchors and retain both version sets. A valid historical original
 alone cannot replace the newer input-LIVE. The writer's own journal separately
 checks live source ancestry in the writer instance. The
-[reader-runtime qualification](qualification/2026-10-23-reader-runtime-recovery.json)
+[reader-runtime qualification](archive/qualification/2026-10-23-reader-runtime-recovery.json)
 covers snapshot-v1, lineage-v1 and lineage-v2 inputs without weakening that rule.
 
 The separate [reference read](OPERATION_REFERENCE_READ.md) covers every admitted
@@ -93,7 +93,7 @@ the reader's limit. The separately bounded Rust streaming-digest V1 capability
 is unchanged; larger streaming admission and memory/performance qualification
 remain work.
 
-The [selected qualification](qualification/2026-10-22-restored-graph.json) passes
+The [selected qualification](archive/qualification/2026-10-22-restored-graph.json) passes
 29 checks from the 291-check functional plan. Source and fresh offline installed
 packages repeat the same 28 focused laws, including all four document/comment
 history pairs, two edited graph restores, genuine future Undo/Redo, older

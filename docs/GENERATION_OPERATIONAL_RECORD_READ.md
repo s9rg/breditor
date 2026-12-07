@@ -35,7 +35,7 @@ detached immutable diagnostics while clearing all callbacks.
 
 ## Qualification and remaining work
 
-The [qualification](qualification/2026-10-23-generation-operational-record-read.json)
+The [qualification](archive/qualification/2026-10-23-generation-operational-record-read.json)
 passes thirteen selected normal stages. Source, fresh offline packages and
 actual bundled code each pass the same 1,050 laws: 97 new generation-parent laws
 and all 953 prior record/reference/storage laws. Eight strict consumer type

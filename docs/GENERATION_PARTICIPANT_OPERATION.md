@@ -131,7 +131,7 @@ gates remain open.
 
 ## Functional verification
 
-The later [retained-owner qualification](qualification/2026-10-20-retained-owner-handoffs.json)
+The later [retained-owner qualification](archive/qualification/2026-10-20-retained-owner-handoffs.json)
 passes 71 selected checks, 1,172 script tests and 385 editor tests, with three
 existing opt-in skips. All 341 generation assertions pass against source and
 fresh offline public archives, retaining the earlier 329 and adding twelve
@@ -141,7 +141,7 @@ The same twelve cases fail against the preserved old public archives. Current
 retained files, explicit cleanup and future native histories remain verified;
 no provider closure or physical-browser durability is inferred.
 
-The [2026-10-20 qualification](qualification/2026-10-20-generation-participant-operation.json)
+The [2026-10-20 qualification](archive/qualification/2026-10-20-generation-participant-operation.json)
 passes 62 selected checks, 1,155 script tests and 385 editor tests, with three
 existing opt-in skips. The same 329 recovery assertions pass against source and
 fresh offline public archives. They retain all 86 earlier assertions and add

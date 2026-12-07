@@ -98,7 +98,7 @@ durability, performance budgets or V1 release approval.
 
 ## Functional qualification
 
-The [selected qualification](qualification/2026-10-22-independent-native-origin.json)
+The [selected qualification](archive/qualification/2026-10-22-independent-native-origin.json)
 passes 32 checks from the 254-check functional plan. Source and fresh installed
 packages each pass the same 640-case matrix and 22 native-origin laws. The script
 suite passes 1,952 tests with three existing opt-in skips, and the editor

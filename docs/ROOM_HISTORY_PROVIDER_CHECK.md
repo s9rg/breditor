@@ -84,7 +84,7 @@ fencing, sustainable history and the remaining V1 parity gates stay required.
 
 ## Functional qualification
 
-The [selected qualification](qualification/2026-10-24-held-history-provider.json)
+The [selected qualification](archive/qualification/2026-10-24-held-history-provider.json)
 passes twelve normal candidate stages. Source, fresh offline-installed packages
 and actual production-bundled code each pass the same 1,421 laws, with eighteen
 strict consumer type fixtures and no failures, cancellations or skips. All 1,245

@@ -135,14 +135,14 @@ provider/client reconciliation, historic-copy decisions and authenticated
 whole-room activation remain separate work. The separate local participant reader
 does not promote old recovery formats or provide an all-store activation marker.
 
-The [2026-10-21 SDK/storage qualification](qualification/2026-10-21-independent-history-storage.json)
+The [2026-10-21 SDK/storage qualification](archive/qualification/2026-10-21-independent-history-storage.json)
 passes all 36 selected stages, including the same 576-configuration storage
 matrix and 72-configuration facade matrix in source and fresh public archives.
 Native Rust qualification is carried only across 2,709 unchanged inputs and 12
 unchanged normal runtime artifacts; it is not a fresh native suite/build claim.
 All 13 V1 gates remain open.
 
-The later [independent participant checkpoint](qualification/2026-10-21-independent-participant-backup.json)
+The later [independent participant checkpoint](archive/qualification/2026-10-21-independent-participant-backup.json)
 adds genuine source/asset/whole-upload capture and portable local recovery, with
 the same native history strings and current-policy cold replay. Runtime-only
 constructor keys prevent direct JavaScript construction from registering a source

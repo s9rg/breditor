@@ -134,7 +134,7 @@ not separate writable-generation-author coverage. That focused follow-up was
 kept explicit. Native suites are carried only after all 2,923 native inputs and six
 actual runtime files match the preceding committed qualification byte-for-byte.
 
-The subsequent [writable-author conformance](qualification/2026-10-21-physical-generation-author-conformance.json)
+The subsequent [writable-author conformance](archive/qualification/2026-10-21-physical-generation-author-conformance.json)
 passes eleven selected stages without changing production source or any of the
 three public package archives. In both source and fresh offline packages, six
 additional cohorts cross both native wire transports with local, relay and

@@ -212,7 +212,7 @@ cases for a missing raster and a rolled-back WAL refuse before creating a
 checkpoint directory. The source and independent installed workflows stream the
 surviving cut, verify the new target file against its identity, then activate and
 publish the replacement relay with seven returning clients.
-[Checkpoint qualification](qualification/2026-11-14-streamed-native-activation-checkpoint.json)
+[Checkpoint qualification](archive/qualification/2026-11-14-streamed-native-activation-checkpoint.json)
 
 Operational file recovery passed 504 Rust relay tests. The focused regression
 interrupts a durable marker write, then verifies the reopened room after the
@@ -220,7 +220,7 @@ original active WAL is sealed and a new raster is added. The source and clean
 installed workflows each activate and restart a real relay, including packed
 and offloaded WALs on separate APFS volumes. Each reconnects seven clients,
 delivers work from two outage writers, and recovers six lost replies.
-[Operational qualification](qualification/2026-11-14-disk-backed-operational-recovery.json)
+[Operational qualification](archive/qualification/2026-11-14-disk-backed-operational-recovery.json)
 
 Disk-backed restore checkpoint `f9e24fa1` passes 503 Rust relay tests plus the
 separate mounted-WAL test. The interruption tests swap input modes and compare
@@ -228,7 +228,7 @@ the complete restored archive byte for byte. Source and independent installed
 workflows reopen a disk-backed reservation before authenticated handoff. Both
 restart a real Rust relay, reconnect seven clients, deliver work from two
 outage writers and recover six lost durable replies.
-[Qualification evidence](qualification/2026-11-14-disk-backed-joined-restore.json)
+[Qualification evidence](archive/qualification/2026-11-14-disk-backed-joined-restore.json)
 
 Joined streaming checkpoint `8e4c05c9` passes 110 selected Rust tests, including
 exact byte comparison and restore, destination failures in both sections, and
@@ -309,7 +309,7 @@ Retained packet streaming passed 195 selected Rust tests. The source and
 independently installed workflows verify an image referenced only by a server
 packet, then recover seven clients through a real relay restart. Both use
 packed and offloaded WALs on disposable APFS volumes.
-[Retained packet qualification](qualification/2026-11-14-streamed-retained-packet-references.json)
+[Retained packet qualification](archive/qualification/2026-11-14-streamed-retained-packet-references.json)
 
 ## Remaining release work
 
@@ -341,13 +341,13 @@ power-loss certification. Native restoration adds thirteen actual interruption
 prefixes, all forty independent document/comment family combinations, old offline
 inputs, peer-preserving history and mixed heading/table/caption owned acceptance.
 
-The [storage qualification](qualification/2026-10-21-server-log-generations.json)
+The [storage qualification](archive/qualification/2026-10-21-server-log-generations.json)
 passes 251 relay, 142 no-networking and 1,331 script cases on frozen source, with
 three existing opt-in skips. Four positive before-failure assertions remain
 unchanged. Exact non-relay inputs and normal runtime/package bytes carry the
 prior core qualification; core suites and Wasm producers are not rerun here.
 
-The subsequent [native archive qualification](qualification/2026-10-21-server-log-generation-archives.json)
+The subsequent [native archive qualification](archive/qualification/2026-10-21-server-log-generation-archives.json)
 passes 270 relay, 161 no-networking, 66 candidate-runner and 1,331 script cases on
 one frozen source. Strict linting in both feature configurations and strict
 rustdoc pass. A reproduced descriptor-exhaustion case now passes with its
@@ -356,7 +356,7 @@ the maximum 64-WAL layout. No parent process or Mac limits were changed.
 The unchanged core/runtime qualification is carried explicitly rather than
 reported as a new build or whole-plan run. All thirteen V1 gates remain open.
 
-The subsequent [generation-reader qualification](qualification/2026-10-21-generation-native-readers.json)
+The subsequent [generation-reader qualification](archive/qualification/2026-10-21-generation-native-readers.json)
 passes 286 relay, 176 no-networking, 66 candidate-runner and 1,331 script cases
 on frozen source, with strict linting in both feature configurations and strict
 rustdoc. Public consumers retain genuine offline Undo across exact native
@@ -586,7 +586,7 @@ absolute sequence, digest, receipt, canonical backup and append semantics
 continue across the base. Pending rotation and incomplete tails require their
 existing explicit recovery actions.
 
-The [exact record-ceiling drill](qualification/2026-11-16-full-wal-handoff.json)
+The [exact record-ceiling drill](archive/qualification/2026-11-16-full-wal-handoff.json)
 fills every physical slot and all 4,096 records in the last active WAL.
 When both retained record headroom and available rotation slots reach zero,
 new edit and boundary writes refuse. The room still serves the exact
@@ -607,7 +607,7 @@ Canonical checkpoints remain subject to their 512 MiB encoded budget and
 materialize native state in memory. The log storage lifetime and active
 budgets, raster custody and existing on-disk formats are unchanged.
 
-[November 14 qualification](qualification/2026-11-14-relay-segment-base.json)
+[November 14 qualification](archive/qualification/2026-11-14-relay-segment-base.json)
 records 510 passing relay cases, a separate passing cross-volume restoration,
 and source and installed provider workflows with seven clients returning
 after real process replacement in each run. The full relay rerun used six
@@ -709,7 +709,7 @@ A fresh-host restore can use those portable pieces with the exact raster
 archive and an independently retained whole-room identity. Legacy archive
 readers refuse a linked suffix as a complete backup.
 
-[November 14 qualification](qualification/2026-11-14-writable-relay-segment.json)
+[November 14 qualification](archive/qualification/2026-11-14-writable-relay-segment.json)
 records 512 passing relay tests and the separately run APFS interruption
 test. From both the source SDK and independently installed archives,
 a real 64-WAL relay exits, the handoff is committed in a fresh process,
@@ -717,7 +717,7 @@ and a cold successor accepts offline text and comments using the original
 credentials. A second relay exit preserves Undo, subsequent Redo, and the
 original raster bytes. These are controlled Node client stores.
 
-[Linked segment qualification](qualification/2026-11-14-linked-relay-segments.json)
+[Linked segment qualification](archive/qualification/2026-11-14-linked-relay-segments.json)
 records 513 passing relay cases and the separately passing APFS test.
 Source and independently installed clients each cross two genuine full-WAL
 handoffs, submit document and comment edits queued during both outages,
@@ -949,7 +949,7 @@ lease from the existing deployment epoch authority, with the ordinary
 account and Origin policies. Deployment approval for the exact cut and
 reconciliation of client and provider work remain host operations.
 
-[Portable linked-room restore qualification](qualification/2026-11-14-linked-room-portable-restore.json)
+[Portable linked-room restore qualification](archive/qualification/2026-11-14-linked-room-portable-restore.json)
 records 514 passing relay tests and the separately run APFS interruption
 test. Source and independently installed clients each cross two full-WAL
 handoffs, then deliver offline text and comments to the portable restore
@@ -1038,7 +1038,7 @@ responsible for independent client/provider reconciliation and for selecting
 its traffic cutover. This path handles a reachable live source and the
 process exits after its epoch transition.
 
-[Authenticated linked-room handover qualification](qualification/2026-11-14-linked-room-handover.json)
+[Authenticated linked-room handover qualification](archive/qualification/2026-11-14-linked-room-handover.json)
 records 517 passing relay tests and the separate APFS interruption test.
 Source and freshly installed SDK runs confirmed a live old listener refusing
 requests after the commit, then delivered offline text and comments to the
@@ -1074,7 +1074,7 @@ The report covers accepted server state and original resume identities.
 The host still needs the client journals and provider outboxes to reconcile
 unaccepted offline work and client-only uploads.
 
-[Verified input qualification](qualification/2026-11-14-verified-linked-handover-inputs.json)
+[Verified input qualification](archive/qualification/2026-11-14-verified-linked-handover-inputs.json)
 records 518 passing relay tests and the separately run APFS interruption test.
 Both source and independently installed SDK runs kept the same pending document
 and comment work through takeover. They resumed original credentials, synced
@@ -1128,7 +1128,7 @@ authenticated delivery. A unique upload needs both a free live raster slot
 and enough payload capacity. An exact upload retry can acknowledge existing
 bytes even at capacity.
 
-[Client raster handover qualification](qualification/2026-11-14-linked-handover-client-rasters.json)
+[Client raster handover qualification](archive/qualification/2026-11-14-linked-handover-client-rasters.json)
 records 519 passing relay tests and a separately run APFS interruption test.
 Both source and freshly installed SDK runs restored the whole client upload
 archive and checked that its original pending state and epoch survived. The
@@ -1174,7 +1174,7 @@ writer. Divergent queues for one writer require explicit reconciliation
 before selection. This API retains the upload archives. Select the
 separate journal-aware API below to enroll offline document and review work.
 
-[Writer upload archive qualification](qualification/2026-11-14-linked-handover-client-upload-archives.json)
+[Writer upload archive qualification](archive/qualification/2026-11-14-linked-handover-client-upload-archives.json)
 records 520 passing relay tests and the separately run APFS interruption
 test. Both source and freshly installed SDK runs retained two exact archives
 for the same client-only raster. After cold restart, the pending queue

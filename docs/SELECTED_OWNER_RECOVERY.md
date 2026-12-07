@@ -144,7 +144,7 @@ release closures and child handles for retry;
 [operational read cleanup](OPERATIONAL_READ_CLEANUP.md) defines the retirement and
 unpublished-opening behavior.
 
-The [selected normal qualification](qualification/2026-10-25-selected-owner-recovery.json)
+The [selected normal qualification](archive/qualification/2026-10-25-selected-owner-recovery.json)
 passes twenty stages. Source, fresh offline-installed packages and the actual
 production bundle each pass the same 1,958 cumulative assertions, with 23 strict
 type fixtures and no failures, cancellations or skips. Both fresh source-matched

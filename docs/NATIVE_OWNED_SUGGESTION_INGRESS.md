@@ -1,6 +1,6 @@
 # Native owned-suggestion history ingress
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-native-owned-history.json): 509 direct checks, 16 installed checks, six strict source type stages and installed types. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-native-owned-history.json): 509 direct checks, 16 installed checks, six strict source type stages and installed types. All thirteen V1 gates remain open.
 
 An authenticated server Accept already changes accepted content. The matching original decision can also make that change belong to its accepting writer's native Undo history. A recovery job holding the actual native owner must adopt this history without temporarily enabling ordinary editing or reapplying the accepted command.
 

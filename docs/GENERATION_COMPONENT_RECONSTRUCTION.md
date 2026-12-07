@@ -105,7 +105,7 @@ physical crash durability, native UI behavior or remote serving activation.
 
 ## Functional checkpoint
 
-The [exact-source qualification](qualification/2026-10-28-generation-component-reconstruction.json)
+The [exact-source qualification](archive/qualification/2026-10-28-generation-component-reconstruction.json)
 passes 119 source, 119 freshly installed and 119 actual production-bundle laws,
 with no failures, skips or cancellations. Each preserves the prior 107 laws and
 adds twelve component laws. The fixed mixed case covers seven actual source

@@ -116,7 +116,7 @@ supplied native, paired-session version, catalog, proposal and revision records;
 missing source or an uncached catalog packet remains Pending. It does not turn
 this whole-store byte archive into a room-consistent backup.
 
-The [SDK checkpoint](qualification/2026-10-19-retained-asset-references-sdk.json)
+The [SDK checkpoint](archive/qualification/2026-10-19-retained-asset-references-sdk.json)
 also verifies that a fresh installed managed owner inventories invisible native
 Redo images without including unrelated raster-store files. After a real reload,
 the new owner derives its own read; old serialized provenance remains invalid.
@@ -128,7 +128,7 @@ complete room restore is claimed. History/asset retention and generation rotatio
 remain separate release work. Crash/quota/eviction, long-session memory, supported
 platform and final V1 qualification remain open.
 
-The [verified raster checkpoint](qualification/2026-10-18-raster-asset-backups.json)
+The [verified raster checkpoint](archive/qualification/2026-10-18-raster-asset-backups.json)
 records portable admission/rollback tests, exact shared image-history recovery and
 a fresh installed native-browser reload drill. The approved
 [long-session target](COMPATIBILITY.md#current-bounded-lifetime) preserves Undo/Redo

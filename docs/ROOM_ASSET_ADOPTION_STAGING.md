@@ -124,7 +124,7 @@ required.
 
 ## Functional qualification
 
-The [selected qualification](qualification/2026-10-24-room-asset-adoption-staging.json)
+The [selected qualification](archive/qualification/2026-10-24-room-asset-adoption-staging.json)
 passes eighteen normal candidate stages. Source, fresh offline-installed packages
 and actual production-bundled code each pass the same 161 laws, with five strict
 consumer type fixtures. All 111 prior asset-base/reconciliation laws remain;

@@ -24,7 +24,7 @@ redo, save again, and restore undo with exact list structure and directional
 selection. A stale second editor pauses autosave on conflict; retrying with the
 same stale observation cannot replace the winner. The high-level list editor's
 startup/persistence UI is still being integrated. See
-[V6 persistence qualification](qualification/2026-10-04-flat-list-persistence.json).
+[V6 persistence qualification](archive/qualification/2026-10-04-flat-list-persistence.json).
 
 Profile identifier: `breditor/indexeddb-session-checkpoint`
 

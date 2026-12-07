@@ -215,7 +215,7 @@ The approved [long-session requirement](COMPATIBILITY.md#current-bounded-lifetim
 continues to preserve Undo/Redo and outstanding offline edits across generations;
 the native inventory does not implement that bridge.
 
-The [selected-source checkpoint](qualification/2026-10-19-selected-asset-source-capture.json)
+The [selected-source checkpoint](archive/qualification/2026-10-19-selected-asset-source-capture.json)
 records one frozen 37-check run, 3,243 workspace/shared Rust tests/doctests,
 13 research contracts, 550 script tests and 382 editor tests. Actual Wasm and
 fresh installed packages cover all 18 shared grammar/scope/history configurations,
@@ -226,13 +226,13 @@ startup/live/awaited-save regressions pass after repair. Existing browser archiv
 regressions pass separately, not as browser qualification of this new capture API.
 Three existing script checks remain skipped. All V1 gates remain open.
 
-The [native checkpoint](qualification/2026-10-19-native-retained-asset-references.json)
+The [native checkpoint](archive/qualification/2026-10-19-native-retained-asset-references.json)
 records the full Rust suites, independent native consumer, six research-manifest
 contracts, two reproduced scanner repairs and installed archive regressions.
 Those earlier browser regressions cover the archive API, not the subsequent SDK
 inventory surface. All V1 gates remain open.
 
-The [SDK checkpoint](qualification/2026-10-19-retained-asset-references-sdk.json)
+The [SDK checkpoint](archive/qualification/2026-10-19-retained-asset-references-sdk.json)
 records one frozen 33-check run: full native suites, seven research contracts,
 paired current/pinned-earlier history probes, fresh installed package types and
 workflows, and real installed-browser inventory/asset recovery after reload.

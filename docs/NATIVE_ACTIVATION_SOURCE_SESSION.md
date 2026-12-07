@@ -85,7 +85,7 @@ source bytes remain unchanged. A test setup initially used an accessor as its
 reentry trigger; strict parsing correctly refused it. The final scenario uses a
 Proxy reflection trap and leaves accessor refusal intact.
 
-The [qualification](qualification/2026-11-03-approved-retirement-retry.json)
+The [qualification](archive/qualification/2026-11-03-approved-retirement-retry.json)
 retains failed/repaired runs, exact source, independent packages, Native fixtures
 and public observations in a compressed read-back-verified proof. These checks
 are scoped to retirement cleanup. The earlier full 60-case wrappers were not
@@ -108,7 +108,7 @@ executables before running `npm run test:collaboration:native-joint-source`.
 `npm run test:collaboration:native-joint-source:installed` packs the three SDK
 packages, installs them into an independent consumer without workspace links,
 compares distribution bytes and runs the same tests and strict private types.
-These are component checks, not the full V1 candidate profiles. The [qualification](qualification/2026-11-02-native-activation-source-session.json)
+These are component checks, not the full V1 candidate profiles. The [qualification](archive/qualification/2026-11-02-native-activation-source-session.json)
 records 60 passing cases in each environment, strict declarations and exact
 source/distribution byte comparisons. Earlier failures remain retained.
 
@@ -129,7 +129,7 @@ Undo/Redo. This case uses cold reopening of original namespaces, not replacement
 metadata relocation or a production joint publication API.
 
 `npm run test:collaboration:native-joint-source:unknown:installed` executes the same
-three-case workset from independent packages. The [qualification](qualification/2026-11-02-persistent-source-native-unknown.json)
+three-case workset from independent packages. The [qualification](archive/qualification/2026-11-02-persistent-source-native-unknown.json)
 retains exact source, complete intent data, Native observations and packages.
 The existing `native_activation_sdk_functional` executable is additionally required.
 The SDK/Rust implementation is unchanged from the preceding 60-case component;

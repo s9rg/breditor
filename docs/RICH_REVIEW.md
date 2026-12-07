@@ -5,7 +5,7 @@ document versions to the existing Rust-owned rich editor. These are opt-in revie
 features, not replacements for the canonical AST, ordinary edit history or writer
 transport. Existing constructors and saved protocol families keep their meanings.
 
-The [selected functional goal is complete](qualification/2026-10-17-rich-review-text-rebase-sdk.json):
+The [selected functional goal is complete](archive/qualification/2026-10-17-rich-review-text-rebase-sdk.json):
 comments, suggestions/decisions/revisions and named versions have their native,
 optional Wasm/SDK, durable transport/recovery and borrowed vanilla/React paths.
 The current installed combined acceptance covers two offline authors, changing
@@ -186,7 +186,7 @@ integration below adds explicit transport, recovery and controls without changin
 conservative V1 source witnesses. Granular character-affine rebasing remains
 separate work.
 
-The [native revision checkpoint](qualification/2026-10-17-rich-review-suggestion-revisions-native.json)
+The [native revision checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-revisions-native.json)
 passes 491 canonical native tests, 75 relay/server tests and three compatibility
 contracts, including real I/O/torn-log audits and rehashed-packet source checks.
 Strict native/Wasm, relay and document-suggestion integration-test lint passes.
@@ -259,7 +259,7 @@ committed successors and retained losing drafts, and link the predecessor's
 not-accepted outcome to its successor. Unmount frees only UI subscriptions and
 preview handles; it leaves the source, queues and connection host-owned.
 
-The [revision client checkpoint](qualification/2026-10-17-rich-review-suggestion-revisions-sdk.json)
+The [revision client checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-revisions-sdk.json)
 records native, SDK and clean-installed acceptance. Its focused functional matrix
 covers all six selection/history policies, Reader-only revisions, offline reopen,
 source/outbox/receipt save failures, final-decision races, lost replies, host
@@ -326,7 +326,7 @@ scalars per traversal. Output bytes are counted before repeated marks can be
 cloned into segments. Scalar offsets remain exact UTF-16 boundaries, including
 emoji; neither Unicode normalization nor surrogate-pair slicing is inferred.
 
-The [native range checkpoint](qualification/2026-10-17-rich-review-affine-range-native.json)
+The [native range checkpoint](archive/qualification/2026-10-17-rich-review-affine-range-native.json)
 records pure capture/resolution and exact reopen under all six read-only
 selection/history policies, original V1 conflict preservation, source-loss and
 rehashed-coordinate refusals, protected domains, split/join, empty floors,
@@ -372,7 +372,7 @@ conflict or exhausted budget refuses the whole batch. The current child keeps
 ordinary whole-block guards, so later edits can require another revision.
 Text replacement and its intervening-insertion policy are unchanged.
 
-The [native formatting revision checkpoint](qualification/2026-10-17-rich-review-format-rebase-native.json)
+The [native formatting revision checkpoint](archive/qualification/2026-10-17-rich-review-format-rebase-native.json)
 records the initial native single-command source, conflict, recovery and server
 workflows. The optional client contract below adds batch and repeated-child use.
 
@@ -408,7 +408,7 @@ the proposal's title. Pending/conflict/unsupported results are shown without a
 new child; a captured child remains preview-only until the server commits its
 relation. Preview and Queue Accept remain explicit separate actions.
 
-The [formatting client checkpoint](qualification/2026-10-17-rich-review-format-rebase-sdk.json)
+The [formatting client checkpoint](archive/qualification/2026-10-17-rich-review-format-rebase-sdk.json)
 records focused native, optional capability, durable recovery and installed mixed
 workflow qualification. Direct affine text replacement and final V1 release
 qualification remain separate work.
@@ -501,16 +501,16 @@ visited scalars per traversal. General rich insertion remains bounded to 1,000
 runs and 64 KiB of text. Original source, floor, child and revision budgets are
 checked without returning a partial result.
 
-The [native text-revision checkpoint](qualification/2026-10-17-rich-review-text-rebase-native.json)
+The [native text-revision checkpoint](archive/qualification/2026-10-17-rich-review-text-rebase-native.json)
 records 533 canonical native tests, 80 relay/server tests, the matching 11-case
 compatibility contract, strict lint and six-policy capture/acceptance/recovery.
 
-The [native masked-text checkpoint](qualification/2026-10-17-rich-review-masked-text-native.json)
+The [native masked-text checkpoint](archive/qualification/2026-10-17-rich-review-masked-text-native.json)
 adds the explicit preserving policy, original-character identity assertions,
 offline routing, protected owners, fresh floors and once-only authenticated
 Accept with exact owned-history recovery under all six policies.
 
-The [native sparse-text checkpoint](qualification/2026-10-17-rich-review-sparse-text-native.json)
+The [native sparse-text checkpoint](archive/qualification/2026-10-17-rich-review-sparse-text-native.json)
 adds repeated sparse capture, actual-peer identity checks through committed
 effects, the authenticated pending-child chain, protected-cell floor
 recomputation and unchanged public affine-range limits. A 65,537-character
@@ -559,7 +559,7 @@ JavaScript does not derive masks, copy peer text into runs or reconstruct an
 accepted AST. Fresh namespaces, asset bytes, authentication and production
 hosting remain host responsibilities.
 
-The [text client checkpoint](qualification/2026-10-17-rich-review-text-rebase-sdk.json)
+The [text client checkpoint](archive/qualification/2026-10-17-rich-review-text-rebase-sdk.json)
 records 551 native collaboration tests, 82 relay/server tests, 374 SDK/editor
 tests and 48 runtime/build/fixture guards. Workspace and clean-installed runs
 each pass all six policies, including 12 vanilla/React text-revision cases,
@@ -701,7 +701,7 @@ still cannot reuse retained IDs. Original source atoms and IDs are preserved,
 and the live document is never checked out. Cuts between paired formatting-mark
 atoms reject before reconstruction, even with a valid atom-range digest.
 
-The [native effect-proof checkpoint](qualification/2026-10-17-rich-review-effect-proof-native.json)
+The [native effect-proof checkpoint](archive/qualification/2026-10-17-rich-review-effect-proof-native.json)
 records the source-reconstruction repair, semantic proof workflows and mixed
 selective-inverse comparisons. The recovered owner below adds a separate local
 history contract on top of those proof prerequisites.
@@ -765,7 +765,7 @@ The 1,000-entry and 16 MiB whole-save limits remain; there is no compaction.
 Recovery restores no live permission, author lease or authenticated connection;
 the host must reapply its current runtime policy before exposing the owner.
 
-The [native reviewed-history checkpoint](qualification/2026-10-17-rich-review-owned-history-native.json)
+The [native reviewed-history checkpoint](archive/qualification/2026-10-17-rich-review-owned-history-native.json)
 covers exact recovery across all six policies, local/accepted/local ordering,
 peer text, invisible items, overlapping receipts, once-only adoption, policy
 upgrades, read-only refusal and recreated directional selections. The following
@@ -829,7 +829,7 @@ node scripts/probe-owned-suggestion-sync-sdk.mjs target/promoted-shared-web \
   target/owned-history-relay-native/release/examples/suggestions_functional
 ```
 
-The [owned SDK checkpoint](qualification/2026-10-17-rich-review-owned-history-sdk.json)
+The [owned SDK checkpoint](archive/qualification/2026-10-17-rich-review-owned-history-sdk.json)
 covers all six policies with actual application Wasm and the authenticated Rust
 host. It includes failed source and receipt writes, exact recovery, duplicate
 finality after discarded Redo, another-device refusal and older-source rollback
@@ -970,7 +970,7 @@ checkpoint uses native capture fixtures and actual application-Wasm receivers;
 the subsequent native/Wasm pairing and client queue follow below. Ordinary client Undo/Redo remains selective
 for that client's own edits and does not adopt the imported host effect. Host
 asset admission/retention and public-host isolation remain host responsibilities.
-See the [socket functional record](qualification/2026-10-17-rich-review-suggestion-relay.json)
+See the [socket functional record](archive/qualification/2026-10-17-rich-review-suggestion-relay.json)
 for the exact tested scope and remaining work.
 
 ### Native proposal Wasm and SDK
@@ -1046,7 +1046,7 @@ acceptance. The cache retains at most 256 packets, each at most 1 MiB, under a
 reduction of the host's 1,024-proposal catalog. Explicit eviction does not delete
 a proposal or revoke a finalized server decision.
 
-The [client functional record](qualification/2026-10-17-rich-review-suggestion-client.json)
+The [client functional record](archive/qualification/2026-10-17-rich-review-suggestion-client.json)
 combines actual application Wasm, this exported queue, paired native journals and
 the authenticated durable host. Wire driving and IndexedDB/Web Locks remain
 fixtures. The automatic adapter below shares the existing document author's
@@ -1099,7 +1099,7 @@ silently resumed by a new metadata connection. The separate permanent-observer
 adapter below supports Reader-only proposal/Reject workflows without an author
 lease.
 
-The [automatic client checkpoint](qualification/2026-10-17-rich-review-suggestion-sync-sdk.json)
+The [automatic client checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-sync-sdk.json)
 combines actual application Wasm, exported document/queue/sync adapters and the
 authenticated Rust host across both selection and history policies. It covers
 exact offline reopen, lazy remote packets, source-dependent retry, conflict to
@@ -1161,7 +1161,7 @@ running, as it does for an author connection. Observer disposal leaves the nativ
 source read-only, does not close its storage or release its local lease, and does
 not erase offline proposals. The host still owns credentials, assets and lifetime.
 
-The [observer checkpoint](qualification/2026-10-17-rich-review-suggestion-observer-sdk.json)
+The [observer checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-observer-sdk.json)
 covers all six scope/grouping policies with actual Wasm and an authenticated
 native host. Reader wire assertions prohibit author registration/resume/submit
 and all Accept requests. Exact offline recovery, foreign accepted effects,
@@ -1253,7 +1253,7 @@ Unmount disposes only UI subscriptions and native preview handles. Already
 queued choices, transmitted requests and pending saves remain host-owned; no
 source, lease, network adapter or asset store is silently closed or erased.
 
-The [suggestion-controls checkpoint](qualification/2026-10-17-rich-review-suggestion-controls-sdk.json)
+The [suggestion-controls checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-controls-sdk.json)
 records 340 SDK/editor tests, strict public vanilla/React consumer types and 47
 runtime/build guards. Actual application Wasm exercises all eight stock actions
 under all six scope/grouping policies: capture and preview are pure, offline
@@ -1307,7 +1307,7 @@ Proposed text still stays outside accepted content until authenticated server
 Accept. Partial structures, accepted-effect ownership and ordinary compensating
 Undo/Redo keep the native contracts already described above.
 
-The [protected text checkpoint](qualification/2026-10-17-rich-review-suggestion-range-planner.json)
+The [protected text checkpoint](archive/qualification/2026-10-17-rich-review-suggestion-range-planner.json)
 passes 485 native tests, five research compatibility contracts, 344 SDK/editor
 tests and 48 runtime/build guards. Clean-installed public vanilla/React entries
 exercise all nine actions under six policies, including protected-range native
@@ -1406,7 +1406,7 @@ node scripts/check-review-assets-installed.mjs \
   target/owned-history-relay-native/release/examples/review_assets_functional
 ```
 
-The [combined asset and review checkpoint](qualification/2026-10-17-rich-review-assets-workflow.json)
+The [combined asset and review checkpoint](archive/qualification/2026-10-17-rich-review-assets-workflow.json)
 passes all six editing/history policies both in the workspace and from clean
 offline-installed archives. Each run includes 36 exact author/source/queue/catalog
 reopens, 24 asset-cache reopens, 12 image decisions, six explicit discussion

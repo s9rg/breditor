@@ -156,6 +156,27 @@ TalkBack, switch-control, high-contrast, or real-device IME testing. See
 [`docs/BROWSER_SUPPORT_AND_ACCESSIBILITY.md`](docs/BROWSER_SUPPORT_AND_ACCESSIBILITY.md)
 for the exact claim boundary.
 
+## Local Rust commit checks
+
+PR CI does not run Rust checks, so a git `pre-commit` hook runs them locally.
+`npm install` points git at [`.githooks`](.githooks) (`core.hooksPath`; skipped
+when `CI` or `BREDITOR_NO_GIT_HOOKS=1` is set). For each Cargo workspace the
+staged change touches, [`scripts/rust-commit-checks.mjs`](scripts/rust-commit-checks.mjs)
+runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
+`cargo test`:
+
+| Staged paths | Workspace checked |
+| --- | --- |
+| `crates/breditor-core`, `crates/breditor-wasm`, root `Cargo.toml`/`Cargo.lock` | root workspace |
+| `crates/breditor-collaboration` | `crates/breditor-collaboration` and `experiments/relay` (the relay compiles it) |
+| `crates/breditor-collaboration/tests` | also `experiments/collaboration` (research shims) |
+| `experiments/relay` | `experiments/relay` with `--features server`, skipping the `capacity::` soak test |
+
+Commits touching no `.rs` or Cargo file run nothing. Set
+`BREDITOR_HOOK_SKIP_TESTS=1` to run only fmt and clippy, or bypass the hook with
+`git commit --no-verify`. Candidate qualification still runs the release-mode
+lint stages, the Wasm-target clippy and the relay capacity test.
+
 ## Pull request CI
 
 Every pull request to `main` runs two workflows on the proposed merge. Both
@@ -185,9 +206,10 @@ small additions, or a `Cargo.lock` left stale by a manifest change. To
 reproduce a failure locally, run the same commands. Each job's steps in
 `pr-checks.yml` list them in order.
 
-PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the Playwright browser matrices, the clean-consumer package smoke test, the
+PR CI does **not** run the Rust test suites, clippy, `rustfmt` (the local
+[commit hook](#local-rust-commit-checks) runs those), the Playwright browser matrices, the clean-consumer package smoke test, the
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
 the readiness contracts. Run those locally as listed above. The manual
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
-runs them for a release candidate. Its weekly schedule runs only the browser matrices and the strict CSP stages. Check a saved run with `scripts/check-hosted-candidate-run.mjs` (see [V1 candidate checks](docs/V1_CANDIDATE_CHECKS.md#weekly-hosted-run)). `scripts/pr-readiness-ci.test.mjs` pins the
+runs them for a release candidate. Its weekly schedule runs only the browser matrices and the strict CSP stages. Record a passing run by its run ID in the readiness ledger (see [how evidence is recorded](docs/V1_RELEASE_PLAN.md#how-evidence-is-recorded)). `scripts/pr-readiness-ci.test.mjs` pins the
 coverage of both PR workflows, so narrowing either one fails `readiness-contracts`.

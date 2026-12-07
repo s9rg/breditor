@@ -93,7 +93,7 @@ required. This private prerequisite is not V1 or feature-parity approval.
 
 ## Selected functional qualification
 
-The [2026-10-22 qualification](qualification/2026-10-22-independent-local-native-origin.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-independent-local-native-origin.json)
 passes 39 selected checks from the 308-check plan. Source and fresh offline
 packages each pass 37 focused laws and all 480 native cases. Each matrix performs
 960 editable/read-only cold opens, 1,440 future document/comment history

@@ -83,7 +83,7 @@ existing actual cleanup ledger; returned owners are never automatically drained.
 
 ## Functional evidence
 
-The [2026-10-22 qualification](qualification/2026-10-22-restored-participant.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-restored-participant.json)
 pins 17 selected plan checks, not the entire 285-check plan. Both source and fresh
 offline installed packages repeat 29 focused laws and the normal full 640-policy
 snapshot-input matrix. Focused tests additionally cover flat lineage, pending-only

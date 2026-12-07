@@ -121,7 +121,7 @@ checks. Both candidate profiles require the named source/type/intent/installed
 checks. Synthetic IndexedDB, lock and raster-presentation fixtures are not
 physical browser durability or accessibility qualification.
 
-The [2026-10-21 qualification](qualification/2026-10-21-physical-room-participant-staging.json)
+The [2026-10-21 qualification](archive/qualification/2026-10-21-physical-room-participant-staging.json)
 passes all 29 selected architectural stages and 1,482 script tests, with three
 existing opt-in skips. Fresh source and installed probes each pass the thirty
 native cohorts and both-transport failure cases above. The unchanged 2,923 native

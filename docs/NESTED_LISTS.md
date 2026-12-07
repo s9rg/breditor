@@ -23,10 +23,10 @@ keys, without accepting invalid values, weakening shape checks or retrying
 getters. Installed Node/types and Chromium/Firefox/WebKit checks pass, as do
 2195 browser contract tests, 900 rich grandchild editor cases and 7,383,010
 integer-word getter checks in fresh WebKit 26.5 processes. See the
-[candidate record](qualification/2026-10-13-u32-comparison-candidate.json) for
+[candidate record](archive/qualification/2026-10-13-u32-comparison-candidate.json) for
 exact artifacts and limits: the legacy raw getter still fails in reduced controls,
 and a causal repair of the historical toolbar-owner fault is not established.
-The [focused owner follow-up](qualification/2026-10-13-webkit-owner-route-followup.json)
+The [focused owner follow-up](archive/qualification/2026-10-13-webkit-owner-route-followup.json)
 records 10- and 100-item historical diagnostic workloads; their passing results
 do not cancel the retained failure. The patched private archive
 `target/nested-list-opt-in-f6yF8a` (SHA-256
@@ -39,9 +39,9 @@ Earlier failed automated candidate: `target/nested-list-opt-in-ByyOGo`, archive 
 Its installed Node/types and short Chromium/Firefox/WebKit checks pass. Independent
 packed stress failed during WebKit restore; a separate diagnostic replay failed
 during Undo. Passing subsequent replays do not resolve either retained failure.
-The [live capability admission record](qualification/2026-10-12-live-word-capability-admission.json)
+The [live capability admission record](archive/qualification/2026-10-12-live-word-capability-admission.json)
 separates the deterministic capability fix from these unresolved faults.
-The [release follow-up](qualification/2026-10-12-nested-release-followup.json)
+The [release follow-up](archive/qualification/2026-10-12-nested-release-followup.json)
 records current size and partial keyboard observations. Full native qualification
 has not transferred to this candidate. Standard `npm run verify:release` covers
 the default shipping path; its success alone cannot qualify this opt-in archive.
@@ -49,15 +49,15 @@ the default shipping path; its success alone cannot qualify this opt-in archive.
 Most recent archive with native observations: `target/nested-list-opt-in-Skv8uP`, archive SHA-256
 `2a6e34b69ab028fc8f2e20327b2581baef4e531adc1461a133dbabe1548b3af7`.
 Its installed Node/types and Chromium/Firefox/WebKit checks pass. The
-[current native record](qualification/2026-10-11-current-native-lists.json)
+[current native record](archive/qualification/2026-10-11-current-native-lists.json)
 adds Safari nesting/clipboard and Chrome cross-item cut/undo observations for
 this archive. Older native records still apply only to their identified archive.
-The [source-proof checkpoint](qualification/2026-10-11-nested-capture-source-proof.json)
+The [source-proof checkpoint](archive/qualification/2026-10-11-nested-capture-source-proof.json)
 records the current Rust change and its limits; no latency improvement is claimed.
-The [capture-reuse qualification record](qualification/2026-10-06-nested-list-capture-reuse.json)
+The [capture-reuse qualification record](archive/qualification/2026-10-06-nested-list-capture-reuse.json)
 records the complete Rust suite, generated and installed-package checks across
 three browser engines, and 900 diagnostic WebKit cycles without a new fault.
-The [native-browser record](qualification/2026-10-06-nested-list-vqq3up-native-safari.json)
+The [native-browser record](archive/qualification/2026-10-06-nested-list-vqq3up-native-safari.json)
 records Safari nesting and clipboard checks plus forward/backward cross-item
 Chrome cut/undo with exact DOM and selection restoration. These records do not
 qualify physical IME, spoken VoiceOver, size/latency acceptance, or a fix for the
@@ -646,7 +646,7 @@ The old WebKit fault reproduced on the retained original flat package at 500
 items/repetition 48 during selection synchronization. Queue diagnostics captured
 `TypeError: Wasm projection update is invalid`; router diagnostics show a faulted
 adapter and `command_queue.executor_threw`. The reproduction record is
-`docs/qualification/2026-10-05-webkit-projection-update-reproduction.json`.
+`docs/archive/qualification/2026-10-05-webkit-projection-update-reproduction.json`.
 This identifies the failing boundary, not the root cause or a fix. A disposable
 diagnostic now preserves the validator error before the generic exception.
 
@@ -1153,7 +1153,7 @@ action-state refresh in approximately 60–62% of sampled 500-root edit stacks;
 nested heading/paragraph action evaluation accounts for 35–37% (overlapping
 inclusive stacks). Its executable sections differ from the normal candidate,
 so those names must not be used to relabel earlier unnamed profiles. See
-`qualification/2026-10-06-nested-list-firefox-symbol-profile.json`.
+`archive/qualification/2026-10-06-nested-list-firefox-symbol-profile.json`.
 
 `NestedListTextReplace::capture` now retains the reconstruction just checked by
 its constructor instead of deriving it again during context validation. This
@@ -1170,7 +1170,7 @@ keyboard events and deep backward-selection formatting/history/recovery. Earlier
 native Safari/Chrome evidence does not automatically qualify this new archive.
 The 27-cycle timing run overlapped Rust verification and is correctness evidence,
 not a reliable speed comparison. Full details and remaining gates are in
-`qualification/2026-10-06-nested-list-capture-reuse.json`. Nothing was published;
+`archive/qualification/2026-10-06-nested-list-capture-reuse.json`. Nothing was published;
 shipping artifact trees remain unchanged and WebKit/native/size/latency gates
 remain open.
 
@@ -1288,7 +1288,7 @@ passed 27 correctness cycles per candidate/control. The 500-item edit medians
 were 550 ms for wrapper reuse and 560 ms for the previous bounded-traversal
 candidate, with overlapping ranges. This does not establish a stable latency
 win; allocation sharing is the only improvement directly proved here. The
-[qualification record](qualification/2026-10-11-nested-wrapper-reuse.json)
+[qualification record](archive/qualification/2026-10-11-nested-wrapper-reuse.json)
 binds each report and archive. Performance acceptance and the historical WebKit
 fault remain open.
 
@@ -1320,7 +1320,7 @@ for the historical fault. Ordinary Firefox candidate/control/candidate trials
 passed 27 cycles each, with 500-item edit medians of 331/398/423 ms. The apparent
 first-trial gain did not survive the reversed-order check, so no reliable latency
 improvement or release performance qualification is claimed. The
-[reconstruction record](qualification/2026-10-11-nested-splice-reconstruction.json)
+[reconstruction record](archive/qualification/2026-10-11-nested-splice-reconstruction.json)
 binds the archive and reports. Shipping bundles and public protocols are unchanged.
 
 ### October 11: frame-independent fixture completion
@@ -1340,7 +1340,7 @@ failed reads, and do not rewrite failed evidence. Five watcher/retention tests,
 including ten synthetic exact-byte WebKit replay sessions, pass; the hardened
 two-test watcher regression passes independently. This fixes a demonstrated
 completion-watcher failure class, not an editor or historical WebKit projection
-fault. See the [watcher record](qualification/2026-10-11-fixture-completion.json).
+fault. See the [watcher record](archive/qualification/2026-10-11-fixture-completion.json).
 
 ### October 11: historical package restoration and sleep-interrupted tests
 
@@ -1353,7 +1353,7 @@ and the base consumer smoke. It never rebuilds libraries, overwrites old records
 or claims recovery of the lost historical failed JavaScript bundle. Fresh fixture
 code and the current browser environment are explicit. Restoration passes at
 `target/nested-list-restored-X5oVrw`; see the
-[restoration record](qualification/2026-10-11-restored-historical-pair.json).
+[restoration record](archive/qualification/2026-10-11-restored-historical-pair.json).
 
 The restored libraries passed 90 uninstrumented root edit/history cycles across
 ten fresh WebKit sessions. Higher same-page churn produced timeouts, including
@@ -1377,7 +1377,7 @@ host timestamps, completed-case markers and wall/monotonic clock accounting. All
 34 diagnostic/restoration tests pass, including real Firefox and WebKit positive
 controls. Ordinary fixture code remains uninstrumented; marked runs are not
 release timing evidence. See the
-[sleep-interruption record](qualification/2026-10-11-sleep-interrupted-tests.json).
+[sleep-interruption record](archive/qualification/2026-10-11-sleep-interrupted-tests.json).
 
 Reliable further long-running measurements require a continuously awake host.
 Temporary process-scoped wake prevention has been requested but not authorized;
@@ -1397,7 +1397,7 @@ Clippy pass. Production code, protocols and shipping artifacts are unchanged.
 The feature unit inventory is now 1,199 tests; the completed baseline unit run
 covered 1,197, and the focused run includes the two new tests. The baseline full
 integration/doctest command remains live at this checkpoint and is not claimed
-passed. The [metadata regression record](qualification/2026-10-11-nested-layout-metadata-tests.json)
+passed. The [metadata regression record](archive/qualification/2026-10-11-nested-layout-metadata-tests.json)
 preserves this distinction. Native, performance and historical WebKit gates remain
 open.
 
@@ -1410,7 +1410,7 @@ library/test Clippy also passes for these sources. The separate baseline full
 integration/doctest command remains live; completed harnesses have passed, but
 the whole command is not yet claimed successful. Slow harness startup was sampled
 at the system loader before test execution; no security or power settings were
-changed. The [unit-floor record](qualification/2026-10-11-complete-core-unit-floor.json)
+changed. The [unit-floor record](archive/qualification/2026-10-11-complete-core-unit-floor.json)
 keeps unit completion distinct from integration and release qualification.
 
 ### October 12: complete feature core suite
@@ -1423,7 +1423,7 @@ the only later core diff adds two layout-reuse regression tests, separately
 covered by the complete 1,199-test feature unit run recorded above. The default
 703-test unit floor remains separately qualified.
 
-The [full-suite record](qualification/2026-10-12-complete-feature-core-suite.json)
+The [full-suite record](archive/qualification/2026-10-12-complete-feature-core-suite.json)
 records the terminal result and source-scope distinction. Long wall time is not
 editor performance evidence: several quiet harnesses were sampled at native
 loader startup before Rust tests ran, then passed. No security or power settings
@@ -1436,7 +1436,7 @@ gates. No shipping artifacts, push or publication changes occur.
 The retained historical libraries passed 90 root edit/history/recovery cases in
 one diagnostic session with 30 owners per size, followed by 90 uninstrumented
 cases across ten fresh WebKit sessions. Both commands exit 0; no rejection was
-captured. The [rerun record](qualification/2026-10-12-historical-webkit-reruns.json)
+captured. The [rerun record](archive/qualification/2026-10-12-historical-webkit-reruns.json)
 binds package and measurement hashes and absolute timestamps.
 
 These use current fixture code and WebKit 26.5, not the lost original failed
@@ -1458,7 +1458,7 @@ Five proof regressions, all 61 nested-list-filtered unit tests, the complete
 1,204-test feature unit suite and strict library/test Clippy pass. Generated
 candidate `xov6ZE` and private installed pair `j6nDXM` pass Node/types and checks
 in Chromium, Firefox and WebKit. The
-[checkpoint record](qualification/2026-10-12-nested-reframe-source-proof.json)
+[checkpoint record](archive/qualification/2026-10-12-nested-reframe-source-proof.json)
 binds the artifacts and keeps scope explicit: full integration/doctest testing
 for this new production change, performance comparisons and matching native
 qualification remain outstanding. No latency benefit is claimed. Shipping
@@ -1471,7 +1471,7 @@ editing/history/recovery cases each. Nine 500-item root-edit samples per trial
 yield medians of 272/285/273 ms. The modest improvement survives this ordering
 check, but is only bounded evidence on this Mac, not a general speed guarantee,
 statistical significance claim or release p95 qualification. The
-[comparison record](qualification/2026-10-12-reframe-proof-performance.json)
+[comparison record](archive/qualification/2026-10-12-reframe-proof-performance.json)
 binds the reports and samples. The full feature integration/doctest rerun for the
 new production change started after these measurements and remains pending.
 Historical WebKit, native and explicit size/latency gates remain open.
@@ -1484,7 +1484,7 @@ keyboard checks and exact mixed-history recovery at cursors 4 through 0. Its
 archive SHA-256 is
 `68d8d72df843709df1dd52ed6bbdfdc23c280891edec1243bb0474a2d0093817`;
 compressed size is 958,885 bytes, unpacked size 4,165,809. The
-[archive checkpoint](qualification/2026-10-12-current-reframe-opt-in.json)
+[archive checkpoint](archive/qualification/2026-10-12-current-reframe-opt-in.json)
 binds the evidence. Browser-dispatched keys are not physical IME or spoken
 screen-reader qualification. No native evidence transfers from older archives.
 The full feature integration/doctest rerun remains live; WebKit risk and explicit
@@ -1497,7 +1497,7 @@ retained-pair verification and failure retention pass 51 script checks, with the
 opt-in browser plumbing test initially skipped. Enabling that test explicitly
 passes all three failure-retention tests, including ten fresh WebKit replays of
 an exact retained synthetic fixture after its original directory is removed.
-The [tooling record](qualification/2026-10-12-release-tooling-regression.json)
+The [tooling record](archive/qualification/2026-10-12-release-tooling-regression.json)
 records the commands and scope. This qualifies replay plumbing, not editor
 reliability or resolution of the historical fault. The full Rust rerun remains
 live. No shipping bundles, push or publication changes occur.
@@ -1508,7 +1508,7 @@ The full feature-enabled core command for production checkpoint `dff3ac6`
 completed with exit 0: all 1,204 unit tests, all enabled integration harnesses,
 and doctest batches of 1 and 136 passed. There are no core source changes between
 that checkpoint and this record. The
-[full rerun record](qualification/2026-10-12-current-reframe-full-core-suite.json)
+[full rerun record](archive/qualification/2026-10-12-current-reframe-full-core-suite.json)
 supersedes the pending integration/doctest notes for this source change.
 Long command wall time includes native loader delays and doctest compilation;
 it is not editor performance evidence. Historical WebKit, current-archive native
@@ -1520,7 +1520,7 @@ bundles or system settings changed; nothing was pushed or published.
 The exact installed `j6nDXM` pair passes 90 root editing/history/recovery cases
 across ten fresh WebKit 26.5 sessions with no captured diagnostics. Thirty
 500-item edit samples have median 218.5 ms and nearest-rank sample p95 230 ms.
-The [stress record](qualification/2026-10-12-current-reframe-webkit-stress.json)
+The [stress record](archive/qualification/2026-10-12-current-reframe-webkit-stress.json)
 binds the measurement hash and scope. This does not identify or resolve the
 historical fault, qualify native input, or establish release latency acceptance.
 The unaccepted proposed 100 ms target is not met. No shipping bundles, push or
@@ -1533,7 +1533,7 @@ of a grandchild in a 500-item document: content export became unavailable after
 the owner entered `faulted/queueUncertain`. Eight prior sessions passed 72 cases.
 The exact failed bundle and report are retained as `failure-uasLwJ`; ten exact-byte
 replay sessions then passed without rebuilding or added instrumentation.
-The [failure record](qualification/2026-10-12-current-grandchild-webkit-fault.json)
+The [failure record](archive/qualification/2026-10-12-current-grandchild-webkit-fault.json)
 keeps the original failure distinct from replay success. The first failing branch
 and relationship to the older projection fault remain unidentified. The subsequent
 bounded diagnostic run passed 900 cases across ten sessions with 30 owners per
@@ -1547,7 +1547,7 @@ bounded stack capture cannot replace outcomes or retry commands; hostile getters
 and loggers are contained. All 28 tracing contract tests pass. The exact installed
 candidate also passes 90 deep-child cases with 30 owners in one session and 90
 cases with the original three-owner workload across ten fresh sessions.
-The [tracing record](qualification/2026-10-12-owner-fault-tracing.json) binds both
+The [tracing record](archive/qualification/2026-10-12-owner-fault-tracing.json) binds both
 reports. Neither run reproduced the fault; tracing may affect timing and does not
 prove a fix. Production behavior and shipping bundles remain unchanged.
 
@@ -1557,7 +1557,7 @@ The same current-candidate paragraph-shape rejection now recurs during Undo and
 checkpoint restoration, including an exact-byte replay. Explicit operand tracing
 reports `blockType` and `headingLevel` as undefined while node kind is `element`,
 list metadata is absent, and the index matches the expected text-block index.
-The [recurrent failure record](qualification/2026-10-12-recurrent-webkit-block-kind.json)
+The [recurrent failure record](archive/qualification/2026-10-12-recurrent-webkit-block-kind.json)
 binds three failed reports. A disposable single-call marker distinguishes whether
 the conditional getter was skipped or returned undefined; that distinction and
 the root cause remain unproven. Production validation is unchanged, no fix is
@@ -1590,7 +1590,7 @@ IME, clipboard or VoiceOver qualification.
 Matched local Firefox runs measured 409 ms versus 452 ms median 500-item edit
 latency, not statistically qualified release p95 evidence. The archive consumer's
 combined gzip-9 estimate is 815,089 bytes, including its fixture. Size and latency
-acceptance remain open. The [current follow-up record](qualification/2026-10-12-nested-release-followup.json)
+acceptance remain open. The [current follow-up record](archive/qualification/2026-10-12-nested-release-followup.json)
 binds the candidate, archive, measurements and tests. Default shipping artifacts
 are unchanged; no push or publication occurred.
 

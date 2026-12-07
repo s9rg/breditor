@@ -61,7 +61,7 @@ returning a truncated complete result.
 
 ## Qualification scope
 
-The [qualification record](qualification/2026-11-01-client-server-packet-recovery.json)
+The [qualification record](archive/qualification/2026-11-01-client-server-packet-recovery.json)
 records 33/33 source cases and 33/33 independently installed cases with strict
 public types. Both use the same frozen source, original Wasm and separately
 pinned Native hosts. Both whole-cohort bundles preserve 17 first-server bodies,

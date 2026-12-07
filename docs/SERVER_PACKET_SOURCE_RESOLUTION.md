@@ -130,7 +130,7 @@ Qualification results must name the exact executed source and distinguish the
 source tests from independent installed acceptance. A preview or a saved DATA
 composition check alone is not complete owner or release qualification.
 
-The [main-tree qualification](qualification/2026-11-01-server-packet-source-resolution.json)
+The [main-tree qualification](archive/qualification/2026-11-01-server-packet-source-resolution.json)
 passes all 42 source and 42 independently installed cases without skips or
 cancellations. Both environments use the exact frozen source and strict public
 types. The saved proof reads back every object and compares all compiled SDK

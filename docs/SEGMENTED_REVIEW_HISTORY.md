@@ -7,9 +7,9 @@ retained anchor. It does not replace discussions with their visible projection,
 clear history or change accepted document content.
 
 The native implementation and normal application Wasm pass the
-[functional qualification](qualification/2026-10-20-native-review-generations.json),
+[functional qualification](archive/qualification/2026-10-20-native-review-generations.json),
 including fresh offline public archives. The subsequent
-[SDK/storage qualification](qualification/2026-10-21-independent-history-storage.json)
+[SDK/storage qualification](archive/qualification/2026-10-21-independent-history-storage.json)
 adds an explicit facade and separate atomic client store. The
 [native server checkpoint](SERVER_NATIVE_HISTORY_GENERATIONS.md) adds explicit
 comment retention with a permanently read-only server observer. Relay negotiation,

@@ -131,13 +131,13 @@ support independent client comment generations. Authenticated deployment fencing
 and atomic activation require complete reconciliation, not this point-in-time
 receipt. Resource qualification and all thirteen V1 release gates remain open.
 
-The [2026-10-21 qualification](qualification/2026-10-21-physical-recovery-control.json)
+The [2026-10-21 qualification](archive/qualification/2026-10-21-physical-recovery-control.json)
 passes 28 selected stages, both complete relay suites and 1,566 script tests,
 with three existing opt-in skips. Source and installed probes repeat the same
 assertions; public archives, native inputs and the unchanged shared runtime are
 pinned in that evidence. This is not the full 210-check functional plan.
 
-The [body custody repair](qualification/2026-10-21-physical-control-body-custody.json)
+The [body custody repair](archive/qualification/2026-10-21-physical-control-body-custody.json)
 then reproduces an idle-lock defect with two actual authenticated incomplete HTTP
 bodies. The unchanged test fails on the prior committed production and passes
 after moving native ownership past body admission. Actual cold B reopening,

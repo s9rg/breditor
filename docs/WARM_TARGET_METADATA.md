@@ -32,7 +32,7 @@ cases in each environment. Strict Warm-specific declarations pass; all 2,827
 installed distribution files match, with no workspace links. The exact source,
 Native fixtures, packages, original failing case and close-dispatch compatibility
 regression are retained in the local compressed proof referenced by
-`qualification/2026-11-03-warm-target-metadata.json`.
+`archive/qualification/2026-11-03-warm-target-metadata.json`.
 
 The executed source hash is
 `4bc62f1f8522dd63fb1b5dd4f17b6e8c02ffaed23e114175ebdc3a44484431b2`;

@@ -92,7 +92,7 @@ and provider provenance. Complete seven-family native room adoption, retained-co
 reconciliation, authenticated activation and sustainable native history remain
 separate requirements. Existing history limits are unchanged.
 
-The [selected qualification](qualification/2026-10-22-independent-local-operation-participant.json)
+The [selected qualification](archive/qualification/2026-10-22-independent-local-operation-participant.json)
 pins the tested source and retained logs/archives. Source and fresh packages each
 pass 55 focused laws and all 480 native cases across ten first-publication
 boundaries, with exact future histories, whole uploads and original-only pixels.

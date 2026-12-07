@@ -80,7 +80,7 @@ intrinsics captured at module initialization. Replacing an instance or prototype
 read/guard method cannot substitute an empty binding list for the actual native
 read. This preserves existing native capabilities, packet Pending and saved
 formats; it does not turn arbitrary application/native-module code into a sandbox.
-The [canonical reader qualification](qualification/2026-10-21-canonical-native-source-readers.json)
+The [canonical reader qualification](archive/qualification/2026-10-21-canonical-native-source-readers.json)
 repeats the exact failing/passing real-Wasm probe against source and fresh public
 archives: twenty cases each across original/generation sources, all five native
 grammar/inline profiles and instance/prototype overrides. Real source changes
@@ -158,7 +158,7 @@ authority, and the approved cross-generation Undo/offline bridge remain separate
 work. Neither the conservative native inventory nor this file grants garbage
 collection permission or V1 release approval.
 
-The [selected-byte checkpoint](qualification/2026-10-19-selected-asset-bytes.json)
+The [selected-byte checkpoint](archive/qualification/2026-10-19-selected-asset-bytes.json)
 records the frozen 31-check qualification, actual native/public-package source
 recovery, real three-format raster/reload acceptance and the reproduced limit-key
 validation repair. Its scope remains this selected backup layer, not room-wide

@@ -199,7 +199,7 @@ copy that archive. Large captures and native cold replay still need the complete
 memory/performance qualification described above; the prepared host does not
 change existing storage limits or qualify a production resource envelope.
 
-The [prepared-host qualification](qualification/2026-10-21-prepared-generation-host.json)
+The [prepared-host qualification](archive/qualification/2026-10-21-prepared-generation-host.json)
 records both positive cancellation failures before the repair and the same
 regression passing afterward, including twelve repetitions. The public native
 consumer keeps old offline work, rasters and future peer-preserving Undo/Redo;
@@ -249,7 +249,7 @@ choices and repeat capture/restore after editing. Fourteen controlled filesystem
 interruption prefixes resume without early joined completion. These are not
 physical power-loss certification.
 
-The [operational qualification](qualification/2026-10-21-generation-operational-recovery.json)
+The [operational qualification](archive/qualification/2026-10-21-generation-operational-recovery.json)
 passes 313 relay, 203 no-networking, 66 candidate-runner and 1,331 script cases
 on frozen source, plus strict linting/rustdoc and an independent public Rust
 consumer. Forty independent document/comment families retain old offline input,
@@ -272,7 +272,7 @@ fencing and complete memory/performance qualification remain open. This server
 component does not establish V1/full feature parity or close the thirteen release
 gates.
 
-The earlier [joined qualification](qualification/2026-10-21-joined-generation-server-recovery.json)
+The earlier [joined qualification](archive/qualification/2026-10-21-joined-generation-server-recovery.json)
 passes 304 relay, 194 no-networking, 66 candidate-runner and 1,331 script cases
 on frozen source, plus strict linting/rustdoc and two independent Rust-consumer
 checks. Three existing opt-in script skips remain skips. Both reproduced

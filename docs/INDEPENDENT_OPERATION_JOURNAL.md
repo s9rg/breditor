@@ -159,7 +159,7 @@ latency and physical crash durability still require qualification. Cooperative
 Web Locks are not cross-device author fencing. This private source journal is
 not full V1 or feature-parity approval.
 
-The [selected functional qualification](qualification/2026-10-22-independent-operation-journal.json)
+The [selected functional qualification](archive/qualification/2026-10-22-independent-operation-journal.json)
 passes 21 checks from the 258-check plan, including 50 journal laws and the
 640-case matrix in both source and fresh installed packages. Six independent
 consumers pin matching package archives. The evidence retains an actual failing

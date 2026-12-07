@@ -53,7 +53,7 @@ independently packed/offline-installed component checks. They use the explicitly
 retained `target/activation-retainer-actual-input` fixture; the fixture's immutable
 index and object pins are checked before use.
 
-[The qualification record](qualification/2026-11-04-immutable-activation-capture.json)
+[The qualification record](archive/qualification/2026-11-04-immutable-activation-capture.json)
 identifies the exact executed source, original failures, actual Native capture,
 installed archives and logs. Its local immutable proof index is
 `d06520c8f3ddcd8d0e56b2225f23aa05a71e4d19e335d85b0ed962a72ea6c18b`:

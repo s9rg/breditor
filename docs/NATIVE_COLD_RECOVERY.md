@@ -58,7 +58,7 @@ build, source and installed checks. Evidence laws refuse missing/repeated policy
 pairs, unchanged epochs, missing offline heads or ACKs, populated caches, failed
 comment restoration and accepted expired tokens.
 
-The [qualification record](qualification/2026-11-01-native-cold-recovery.json)
+The [qualification record](archive/qualification/2026-11-01-native-cold-recovery.json)
 retains exact executed source, package archives,
 Native binaries, public snapshots, client/review/metadata/raster archives, actual
 observations and logs in a read-back-verified proof. No shortened acceptance mode

@@ -135,7 +135,7 @@ garbage collection or generation rollover is introduced. The approved
 [long-session requirement](COMPATIBILITY.md#current-bounded-lifetime) continues to
 preserve Undo/Redo and outstanding offline edits across generations.
 
-The [retained-store checkpoint](qualification/2026-10-19-retained-store-backups.json)
+The [retained-store checkpoint](archive/qualification/2026-10-19-retained-store-backups.json)
 records one corrected frozen 26-check selection: 558 script tests, 382 editor
 tests, fresh installed public consumers and the actual-Wasm recovery probe. The
 probe covers 90 restores and 90 reopens across 30 configurations and 120 exact future

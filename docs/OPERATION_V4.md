@@ -108,7 +108,7 @@ restoration. Commit and local-log formats remain separate follow-up work.
 
 ## Reproduction
 
-The [October 3 qualification record](qualification/2026-10-03-heading-operation-v4.json)
+The [October 3 qualification record](archive/qualification/2026-10-03-heading-operation-v4.json)
 records 18 focused tests, 10,000 seeded cases, 1,634 Rust workspace/doc tests,
 697 default-feature unit tests and all 17 release gates passing. The 165 browser
 and 39 demo cases ran with zero retries; production sizes are unchanged from

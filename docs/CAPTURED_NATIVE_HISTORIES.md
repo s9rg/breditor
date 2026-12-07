@@ -79,7 +79,7 @@ document/comment Undo/Redo. Focused laws cover selected/unselected comments,
 generation and typing boundaries, source/native disposal, retired reads,
 public overrides and lightweight repeated guards.
 
-The [qualification record](qualification/2026-10-21-captured-native-histories.json)
+The [qualification record](archive/qualification/2026-10-21-captured-native-histories.json)
 passes all 34 selected checks against one frozen source. Source and fresh installed
 packages each repeat 300 native cases, 300 cold pairs, 900 future history comparisons
 and 47 focused laws. The script suite passes 1,719 tests with three existing skips.

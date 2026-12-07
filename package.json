@@ -11,6 +11,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "prepare": "node scripts/install-git-hooks.mjs",
     "demo:lists": "vite --config vite.lists.config.ts --port 4187 --strictPort",
     "demo:shared:network": "node scripts/demo-shared-relay.mjs",
     "demo:pilot": "node scripts/demo-shared-relay.mjs --pilot",

@@ -143,7 +143,7 @@ Cross-generation Undo/Redo and offline-edit preservation remain required work.
 No persistent format, HTTP route, default policy, package version or dependency
 changes here. The V1 release gates remain open.
 
-The [server recovery qualification](qualification/2026-10-19-server-asset-recovery.json)
+The [server recovery qualification](archive/qualification/2026-10-19-server-asset-recovery.json)
 records the 23 passing selected checks, source and artifact hashes, reproduced
 opaque-ID regression and fresh installed-package evidence. It is not V1 release
 approval.
@@ -154,7 +154,7 @@ paths. All four fail before the ordering repair and pass with identical assertio
 after it. Both candidate profiles require `relay-provider-callback-custody` in
 addition to the existing full native and server-recovery checks.
 
-The [callback ordering qualification](qualification/2026-10-21-provider-callback-source-ordering.json)
+The [callback ordering qualification](archive/qualification/2026-10-21-provider-callback-source-ordering.json)
 retains the failing and passing identical tests and independent caller binaries.
 All 16 selected stages pass, including 345 server-enabled Rust checks, 41 public
 recovery cases, five fresh no-networking public cases and 1,529 script tests with

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installed by `npm install` (scripts/install-git-hooks.mjs). Bypass with `git commit --no-verify`.
+# core.hooksPath is shared by every worktree; branches older than the checker skip it.
+script="$(git rev-parse --show-toplevel)/scripts/rust-commit-checks.mjs"
+[ -f "$script" ] || exit 0
+exec node "$script"

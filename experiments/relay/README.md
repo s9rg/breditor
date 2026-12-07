@@ -459,7 +459,7 @@ checks remain mandatory for every admitted group and every replayed record.
 `scripts/probe-writer-transport-v2.mjs`. It creates only explicitly selected
 standard-layout V3 / transport V2 rooms, uses temporary host-owned fixtures and
 does not restart the existing network demo. See the retained
-[functional evidence](../../docs/qualification/2026-10-16-writer-transport-v2-functional.json).
+[functional evidence](../../docs/archive/qualification/2026-10-16-writer-transport-v2-functional.json).
 
 The contracts exercise simultaneous offline table width/text and image alt/
 caption edits, original server-durable retry receipts, server restart, client

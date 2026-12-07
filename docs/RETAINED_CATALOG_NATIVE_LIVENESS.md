@@ -18,7 +18,7 @@ room test borrows the original catalog, confirms ordinary writes remain blocked,
 releases the loan, retains the complete current cut, and exercises future native
 document/comment Undo and Redo on every participant.
 
-The [qualification](qualification/2026-10-30-retained-catalog-parent.json) records
+The [qualification](archive/qualification/2026-10-30-retained-catalog-parent.json) records
 75 passing native tests, a clean collaboration build and read-back-verified source,
 compiled modules, failure logs and actual native records. This repairs one ownership
 boundary. Complete provider/client/metadata reconciliation and authenticated

@@ -41,7 +41,7 @@ The complete cumulative history domain contains 1,249 cases. Qualification cover
 source, freshly installed archives and an actual production bundle with strict
 public types. Actual Native fixtures cover ten profile/wire combinations, seven
 registered document writers and seven comment actors, with 50 verified public
-files. The [qualification record](qualification/2026-11-01-history-read-grants.json)
+files. The [qualification record](archive/qualification/2026-11-01-history-read-grants.json)
 retains exact executed source, compiled SDK/package comparison, regressions and
 read-back-verified proof.
 

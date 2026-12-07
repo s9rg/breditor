@@ -109,7 +109,7 @@ and actual production-bundled modules. Controlled IndexedDB, locks and raster
 fixtures establish functional laws, not physical crash durability or release
 readiness.
 
-The [2026-10-24 qualification](qualification/2026-10-24-room-asset-approval.json)
+The [2026-10-24 qualification](archive/qualification/2026-10-24-room-asset-approval.json)
 passes sixteen selected normal stages. Source, independent offline packages and
 the actual production bundle each pass 1,554 cumulative assertions, including
 the prior 1,482 laws and 72 new approval scenarios. Twenty strict consumer
