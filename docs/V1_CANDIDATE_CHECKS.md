@@ -2332,7 +2332,8 @@ job builds and what PR CI leaves to this manual qualification.
 
 The manual workflow in
 [GitHub Actions](../.github/workflows/candidate-qualification.yml) defaults to the
-full profile and offers the functional profile explicitly. It has read-only
+full profile and offers the functional profile explicitly; its `tier` input runs a
+whole tier instead (see [Nightly and release-candidate tiers](#nightly-and-release-candidate-tiers)). It has read-only
 repository permissions, exact upstream Action revisions and no retained checkout
 credentials, publishing or deployment step. Profile dispatch uses a validated
 environment value rather than interpolating input into a command.

@@ -162,7 +162,8 @@ what remains, and stale text was corrected.
   pre-V4 rich languages, the first shared V2 and layout journals and the first
   raster archive. An approved V1 API surface, shared input-rule reader evidence
   and shared upgrade and rollback routes remain.
-- **release-ci:** focused profiles, shards, failure retention and hosted
+- **release-ci:** focused profiles, shards, nightly and release-candidate tiers
+  with build-once prerequisites, failure retention and hosted
   artifact checks exist. No successful hosted run covers every stage for one
   exact candidate.
 - **browser-reliability:** the WebKit initial-projection rejection has no

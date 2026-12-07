@@ -187,7 +187,7 @@ reproduce a failure locally, run the same commands. Each job's steps in
 
 PR CI does **not** run the Rust test suites, clippy, `rustfmt`, the Playwright browser matrices, the clean-consumer package smoke test, the
 example apps' own tests, the diagnostics suite or `scripts/*.test.mjs` beyond
-the readiness contracts. Run those locally as listed above. The manual
+the readiness contracts. Run those locally as listed above. The
 [candidate qualification workflow](.github/workflows/candidate-qualification.yml)
-runs them for a release candidate. Its weekly schedule runs only the browser matrices and the strict CSP stages. Check a saved run with `scripts/check-hosted-candidate-run.mjs` (see [V1 candidate checks](docs/V1_CANDIDATE_CHECKS.md#weekly-hosted-run)). `scripts/pr-readiness-ci.test.mjs` pins the
+runs them in two tiers. The `nightly` tier runs daily at 06:00 UTC on `main`: the `native` shard (Rust format, clippy and tests, including the relay suite), the numbered script-contract groups and the browser matrices with the strict CSP stages. The manual `release-candidate` tier runs the whole sharded full profile and every browser profile in one dispatch (`gh workflow run candidate-qualification.yml -f tier=release-candidate`). Check a saved run with `scripts/check-hosted-candidate-run.mjs` (see [V1 candidate checks](docs/V1_CANDIDATE_CHECKS.md#nightly-and-release-candidate-tiers)). `scripts/pr-readiness-ci.test.mjs` pins the
 coverage of both PR workflows, so narrowing either one fails `readiness-contracts`.
