@@ -30,6 +30,7 @@ fn schema(profile: &str) -> Result<CompiledSchema> {
             (4, vec![standard_inline_extension_v1(), footnote_extension_v1(), ruby_extension_v1()])
         }
         "v3" => (3, vec![standard_inline_extension_v1()]),
+        "v5" => (5, vec![standard_inline_extension_v1()]),
         other => return Err(format!("unknown profile {other}").into()),
     };
     let id = SchemaId::new(
@@ -37,10 +38,10 @@ fn schema(profile: &str) -> Result<CompiledSchema> {
         SchemaVersion::try_new(version)?,
     );
     let extensions = ExtensionSet::try_new(extensions, ExtensionLimits::default())?;
-    Ok(if version == 4 {
-        CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions)?
-    } else {
-        CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions)?
+    Ok(match version {
+        5 => CompiledSchema::try_compile_rich_content_profile_v5(id, &extensions)?,
+        4 => CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions)?,
+        _ => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions)?,
     })
 }
 
@@ -71,8 +72,10 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
     );
     let cases = goldens["cases"].as_array().ok_or("cases")?;
     assert!(cases.len() > 500, "the golden corpus lost cases");
-    let schemas: Vec<(&str, CompiledSchema)> =
-        ["v4", "v4-notes", "v3"].into_iter().map(|p| Ok((p, schema(p)?))).collect::<Result<_>>()?;
+    let schemas: Vec<(&str, CompiledSchema)> = ["v4", "v4-notes", "v3", "v5"]
+        .into_iter()
+        .map(|p| Ok((p, schema(p)?)))
+        .collect::<Result<_>>()?;
     let mut failures = String::new();
     let (mut compared, mut fallbacks) = (0, 0);
     for case in cases {
@@ -94,7 +97,9 @@ fn native_exporters_match_the_typescript_goldens_byte_for_byte() -> Result {
                 continue;
             }
         };
-        let options = RichExportOptions { bookmarks: profile != "v3" };
+        // The language's own policy: bookmarks (V4/V5) and the link policy (safeLinkV2 for V5).
+        let options = RichExportOptions::for_schema(schema);
+        assert_eq!(options.bookmarks, profile != "v3");
         for (format, result) in [
             ("html", export_rich_html(&canonical, options)),
             ("markdown", export_rich_markdown(&canonical, options)),

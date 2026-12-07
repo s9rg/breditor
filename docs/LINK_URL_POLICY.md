@@ -282,7 +282,10 @@ percent escapes (`%2f`, `%41`) and raw spaces (write `%20`). A `+` in a
 | Live rendering (inline and image links) | `safeLinkV2` attribute policy, `imageLinkRenderAttributesV2` | `packages/breditor-browser/src/safe_link_href_v2.test.ts`, `packages/breditor-experimental-rich-content/tests/image_link.test.ts` |
 | Link editor (Link control) | `standardInlineControls` → `link` over a V5 presentation | `standard_inline_controls.test.ts` |
 | Static rendering | `renderStaticDocument(..., {linkPolicyVersion: 2})` | `static_document.test.ts` |
-| Browser | real Link control, render and reload; V4 refusal | `experiments/rich-browser/link-policy-v5.spec.mjs` |
+| Browser | real Link control, render and reload; V4 refusal | `experiments/rich-browser/link-policy-v5.spec.mjs`, `experiments/shared-browser/v5-link-policy.spec.mjs` |
+| Foreign HTML/Markdown paste and import, HTML/Markdown export | `createRichInterchange` with an owner whose `linkPolicyVersion()` is `2` (`safeUrl(value, 2)`) | `packages/breditor-interchange/tests/safe_link_href_v2.test.ts` |
+| Native Rust export (and the relay export endpoint) | `RichExportOptions::link_policy` | `crates/breditor-core/tests/rich_export_goldens.rs` (`v5-contact-links`) |
+| Shared replicas, journals and relay rooms | shared V5 materialization under the V5 schema | `crates/breditor-collaboration/tests/shared_v5_contracts.rs`, `experiments/relay/tests/language_v5_room.rs` |
 
 ## Adding a case
 

@@ -16,6 +16,7 @@ import {exportMarkdownRoot,markdownHtml} from "./markdown.js";
 import {resolveMarkdownExport} from "./markdown_contents.js";
 import type {Node} from "./wire.js";
 import {checkValuePolicy} from "./value_policy.js";
+import type {ResolvedInterchangeOptions} from "./safe_url.js";
 import type {MarkdownExportOptions,ClipboardTransfer,InterchangeImportOptions,InterchangeOptions,InterchangeOwner,InterchangeResult,InterchangeLoss,RichInterchange} from "./types.js";
 function nativeInterchange(owner:InterchangeOwner){
   const admit=owner.admitClipboardRoot,validate=owner.validateClipboard;
@@ -29,7 +30,9 @@ function ownerCapabilities(owner:InterchangeOwner){
 /** Separate explicit dependency: importing/mounting the editor never enables foreign clipboard admission. */
 export function createRichInterchange(owner:InterchangeOwner,options:InterchangeOptions={}):RichInterchange {
   checkValuePolicy(options.valuePolicy);
-  const {admit,validate}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
+  // The owner (never host options) selects the link policy: safeLinkV2 for an explicit rich V5 owner.
+  const linkPolicyVersion=owner.linkPolicyVersion?.()===2?2 as const:1 as const;
+  const {admit,validate}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion}),capabilities=ownerCapabilities(owner);
   const htmlLimits=resolveHtmlImportLimits(options?.htmlImportLimits);
   const run=<T>(work:(b:Budget)=>T,importing=false):InterchangeResult<T>=>{
     const b=new Budget(htmlLimits);try{return Object.freeze({ok:true,value:work(b),losses:b.losses()});}catch(error){return failureResult(error,b.losses(),importing);}
@@ -86,7 +89,7 @@ export function exportEmailHtml(owner:InterchangeOwner,clipboardJson:string,opti
     const admitted=validate.call(owner,clipboardJson),record=JSON.parse(admitted.structuredJson) as {document:{root:{children:Node[]}}};
     // The page direction (validated by `htmlPageOpening`) is the base direction of every block.
     const raw=page?.direction,direction=raw==="ltr"||raw==="rtl"||raw==="auto"?raw:undefined;
-    const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{})}),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
+    const body=emailContent(exportEmailRoot(record.document.root.children,budget,Object.freeze({...(exportImage?{exportImage}:{}),linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1} as ResolvedInterchangeOptions),admitted.kind,owner.supportsBookmarks?.()===true,direction??"ltr"),direction);
     const value=page===undefined?body:opening+(layout?emailLayout(layout,body,direction==="rtl"?"right":"left"):body)+"</body></html>";
     if(value.length>limits.outputBytes||bytes(value)>limits.outputBytes)fail("resource-limit");
     // Import depth bound only: the content root and preset tables add element levels, so
@@ -101,7 +104,7 @@ export function importHtmlPage(owner:InterchangeOwner,source:string,
   options:Pick<InterchangeOptions,"resolveImage"|"htmlImportLimits">={}):InterchangeResult<ImportedHtmlPage> {
   const budget=new Budget(resolveHtmlImportLimits(options?.htmlImportLimits));
   try{
-    const {admit}=nativeInterchange(owner),policy=Object.freeze({...options}),capabilities=ownerCapabilities(owner);
+    const {admit}=nativeInterchange(owner),policy:ResolvedInterchangeOptions=Object.freeze({...options,linkPolicyVersion:owner.linkPolicyVersion?.()===2?2:1}),capabilities=ownerCapabilities(owner);
     const nodes=htmlTree(source,budget),email=unwrapEmailPresentation(nodes),metadata=readHtmlPageMetadata(nodes,budget);
     const body=Object.freeze(admit.call(owner,"flow",importHtmlTree(nodes,budget,policy,capabilities).root));
     return Object.freeze({ok:true,value:Object.freeze({metadata,body,...(email?{email}:{})}),losses:budget.losses()});

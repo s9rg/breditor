@@ -49,17 +49,17 @@ fn losses(losses: &[RichExportLoss]) -> Vec<Value> {
         .collect()
 }
 
-/// Export one snapshot. `bookmarks` is the room language's bookmark capability (rich V4).
+/// Export one snapshot under the room language's policy ([`RichExportOptions::for_schema`]: its
+/// bookmark capability (rich V4/V5) and link policy (`safeLinkV2` keeps contact links in rich V5)).
 ///
 /// A document the exporter refuses (an exceeded 1 MiB source or output bound, nesting deeper than
 /// 48) answers `422 export_refused` with the interchange `reason` and the losses counted so far.
 pub(super) fn respond(
     room: &str,
     snapshot: &DocumentSnapshot,
-    bookmarks: bool,
+    options: RichExportOptions,
     format: ExportFormat,
 ) -> Response {
-    let options = RichExportOptions { bookmarks };
     let result = match format {
         ExportFormat::Html => export_rich_html(&snapshot.document, options),
         ExportFormat::Markdown => export_rich_markdown(&snapshot.document, options),

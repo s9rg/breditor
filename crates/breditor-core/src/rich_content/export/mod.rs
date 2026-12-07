@@ -61,6 +61,24 @@ pub struct RichExportOptions {
     /// `id="bm-<name>"` and internal links as fragment links. Without it the original V1–V3 output
     /// is kept.
     pub bookmarks: bool,
+    /// The source language's link URL policy
+    /// ([`crate::schema::CompiledSchema::rich_link_policy`]): `safeLinkV2` (rich V5) keeps canonical
+    /// `mailto:`, `tel:` and `sms:` links (always same-window); the default `safeLinkV1` keeps the
+    /// original output, where they report `unsafe-link`.
+    pub link_policy: crate::rich_content::RichLinkPolicy,
+}
+
+impl RichExportOptions {
+    /// The export policy of one exact compiled language: its bookmark capability and link policy.
+    #[must_use]
+    pub fn for_schema(schema: &crate::schema::CompiledSchema) -> Self {
+        Self {
+            bookmarks: schema.supports_rich_bookmarks(),
+            link_policy: schema
+                .rich_link_policy()
+                .unwrap_or(crate::rich_content::RichLinkPolicy::SafeLinkV1),
+        }
+    }
 }
 
 /// Whether a reported loss dropped information or only changed its spelling.
@@ -210,8 +228,9 @@ fn run(
     export: fn(&[model::Node], &mut Budget, bool) -> Outcome<String>,
 ) -> Result<RichExportOutput, RichExportFailure> {
     let mut budget = Budget::default();
-    let result = source_nodes(document_json)
-        .and_then(|nodes| export(&nodes, &mut budget, options.bookmarks));
+    let result = policy::with_link_policy(options.link_policy, || {
+        source_nodes(document_json).and_then(|nodes| export(&nodes, &mut budget, options.bookmarks))
+    });
     match result {
         Ok(value) => Ok(RichExportOutput { value, losses: budget.losses() }),
         Err(Fail(error)) => Err(RichExportFailure { error, losses: budget.losses() }),

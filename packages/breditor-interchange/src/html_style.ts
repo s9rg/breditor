@@ -2,7 +2,7 @@ import {generate,lexer,parse,type Declaration} from "css-tree";
 import {Budget,boundedBytes} from "./budget.js";
 import {asciiLowercase,attribute,type HtmlElement} from "./html_tree.js";
 import {format,type Literal} from "./wire.js";
-import {safeUrl} from "./safe_url.js";
+import {safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {admitValue,cssColor,cssFontNames,cssPixels,matchFont,type InterchangeValuePolicy} from "./value_policy.js";
 export interface StyleState {formats:Map<string,Literal>;layout:Record<string,unknown>;whiteSpace:"normal"|"pre"|"pre-line"}
 export const initialStyle=():StyleState=>({formats:new Map(),layout:{},whiteSpace:"normal"});
@@ -136,7 +136,7 @@ function policyStyle(policy:InterchangeValuePolicy,name:string,value:string,b:Bu
   if(family===candidate&&!matched?.first)loss("style-approximation");
   return {format:"font-family",properties:{"breditor-inline/family":family}};
 }
-export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>,policy?:InterchangeValuePolicy):StyleState {
+export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>,policy?:InterchangeValuePolicy,linkPolicy:LinkPolicyVersion=1):StyleState {
   const state:StyleState={formats:new Map(parent.formats),layout:{...parent.layout},whiteSpace:parent.whiteSpace};
   const set=(name:string,properties:Record<string,unknown>={})=>{const f=format(name,properties);state.formats.set(f.type,f);};
   const remove=(name:string)=>state.formats.delete(format(name).type);
@@ -161,7 +161,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     const raw=attribute(node,"href");
     // URL length is a truncating limit, reported apart from scheme policy (`unsafe-link`).
     if(raw!==undefined&&boundedBytes(raw,b.html.urlBytes)>b.html.urlBytes){remove("link");b.truncated("urlBytes");}
-    else if(raw!==undefined){const href=safeUrl(raw);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
+    else if(raw!==undefined){const href=safeUrl(raw,linkPolicy);if(href)set("link",{"breditor-inline/href":href,"breditor-inline/new-window":newWindow});else{remove("link");b.loss("unsafe-link");}}
   }
   const rawAlign=attribute(node,"align"),rawDir=asciiLowercase(attribute(node,"dir"));
   if(rawAlign){if(typeof align[rawAlign]==="number")state.layout["breditor/block-align"]=align[rawAlign];else b.loss("unsupported-attribute");}

@@ -5,11 +5,11 @@ use super::{
     policy::{
         BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW, RUBY_FORMAT,
         RubyUnit, escape_attribute as a, escape_text as t, explicit_bullet_marker, footnote_units,
-        has_footnotes, has_ruby, internal_link, is_bookmark_name, is_list_container,
-        is_stored_href, language_direction, mention_units, ruby_units, safe_url,
+        has_footnotes, has_ruby, internal_link, is_bookmark_name, is_emittable_href,
+        is_list_container, is_stored_href, language_direction, mention_units, opens_new_window,
+        ruby_units, safe_url,
     },
 };
-use crate::rich_content::safe_link_href;
 use serde_json::Value;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -199,11 +199,12 @@ impl HtmlWriter {
                 self.budget.loss("unsafe-link");
                 return Ok(value);
             };
-            let target = if f.property(NEW_WINDOW) == Some(&Value::Bool(true)) {
-                " target=\"_blank\" rel=\"noopener noreferrer\""
-            } else {
-                ""
-            };
+            let target =
+                if f.property(NEW_WINDOW) == Some(&Value::Bool(true)) && opens_new_window(href) {
+                    " target=\"_blank\" rel=\"noopener noreferrer\""
+                } else {
+                    ""
+                };
             return Ok(format!("<a href=\"{}\"{target}>{value}</a>", a(href)?));
         }
         if f.kind == RUBY_FORMAT {
@@ -636,11 +637,14 @@ pub(crate) fn image_link(node: &Element, budget: &mut Budget) -> Outcome<Option<
         return fail(RichExportErrorCode::NativeAdmission);
     }
     let href = href.and_then(Value::as_str).unwrap_or_default();
-    if !safe_link_href::is_new_canonical_href(href) {
+    if !is_emittable_href(href) {
         budget.loss("unsafe-link");
         return Ok(None);
     }
-    let target =
-        if new_window.is_some() { " target=\"_blank\" rel=\"noopener noreferrer\"" } else { "" };
+    let target = if new_window.is_some() && opens_new_window(href) {
+        " target=\"_blank\" rel=\"noopener noreferrer\""
+    } else {
+        ""
+    };
     Ok(Some(format!("<a href=\"{}\"{target}>", a(href)?)))
 }

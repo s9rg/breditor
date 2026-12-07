@@ -40,9 +40,10 @@ use super::safe_link_href::{
 };
 
 /// One closed link URL policy of an explicit rich language.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub enum RichLinkPolicy {
     /// Rich V1–V4: absolute credential-free `http:`/`https:` only.
+    #[default]
     SafeLinkV1,
     /// Rich V5: `safeLinkV1` plus canonical `mailto:`, `tel:` and `sms:` targets.
     SafeLinkV2,

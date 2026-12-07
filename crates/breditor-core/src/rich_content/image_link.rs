@@ -46,7 +46,8 @@ pub enum RichImageLinkError {
     Decorative,
 }
 
-/// One admitted canonical, credential-free absolute HTTP(S) link target.
+/// One admitted canonical link target: a credential-free absolute HTTP(S) URL (`safeLinkV1`),
+/// or under rich V5 also a canonical `mailto:`, `tel:` or `sms:` target (`safeLinkV2`).
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct RichImageHref(String);
 

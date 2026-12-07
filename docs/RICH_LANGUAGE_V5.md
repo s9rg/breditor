@@ -82,6 +82,21 @@ rather than misread. The V4 freeze lock (`tests/support/rich_v4_frozen.rs`,
 | new-window flag on a contact link | n/a | stored exactly, rendered in the same window |
 | bookmark `#name` internal links | V4 grammar | unchanged |
 
+## Interchange
+
+`@breditor/interchange` reads the owner's `linkPolicyVersion()` (local and
+shared V5 owners report `2`; an absent or other value means `safeLinkV1`). For
+a V5 owner, HTML import and paste (including Office/Google Docs and Breditor
+clipboard HTML), Markdown import (link destinations and `<…>` autolinks),
+linked-image import, and HTML, email HTML and Markdown export keep canonical
+`mailto:`, `tel:` and `sms:` links instead of dropping them with
+`unsafe-link`; a contact link is written without `target`/`rel`. V1–V4 owners
+keep the original conversion byte for byte. The native Rust exporter mirrors
+this through `RichExportOptions::link_policy` (`RichExportOptions::for_schema`),
+and the relay's export endpoint uses the room language's policy. Not covered:
+DOCX and EPUB keep `safeLinkV1` (contact links are dropped with `unsafe-link`),
+and Markdown autolink literals stay http(s)/`www.` only.
+
 ## Tests
 
 - Rust: `crates/breditor-core/src/rich_content/safe_link_href_v2.rs` (shared

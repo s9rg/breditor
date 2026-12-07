@@ -5,7 +5,15 @@
  * mirrors Rust `rich_content/safe_link_href.rs` (the Rust owner remains authoritative). See
  * `docs/LINK_URL_POLICY.md`.
  */
-import {isNewSafeLinkHrefV1,isSafeLinkHrefV1,MAX_SAFE_LINK_HREF_V1_BYTES} from "./safe_link_href.js";
+import {isNewSafeLinkHrefV1,isNewSafeLinkHrefV2,isSafeLinkHrefV1,isSafeLinkHrefV2,MAX_SAFE_LINK_HREF_V1_BYTES} from "./safe_link_href.js";
+/** Rich V5 (`safeLinkV2`) stored image-link target, or the V1 subset for `linkPolicy` 1. */
+export function isImageLinkHrefFor(value: unknown, linkPolicy: 1|2): value is string {
+  return linkPolicy === 2 ? isSafeLinkHrefV2(value) : isSafeLinkHrefV1(value);
+}
+/** Rich V5 (`safeLinkV2`) emittable image-link target, or the V1 subset for `linkPolicy` 1. */
+export function isEmittableImageLinkHrefFor(value: unknown, linkPolicy: 1|2): value is string {
+  return linkPolicy === 2 ? isNewSafeLinkHrefV2(value) : isNewSafeLinkHrefV1(value);
+}
 export const MAX_IMAGE_LINK_HREF_V1_BYTES = MAX_SAFE_LINK_HREF_V1_BYTES;
 export const imageHrefProperty = "breditor/image-href";
 export const imageLinkNewWindowProperty = "breditor/image-link-new-window";
