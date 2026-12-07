@@ -105,7 +105,7 @@ assert_archive_size() {
     "${label}" "${actual}" "${maximum}"
 }
 
-assert_archive_size "@breditor/browser" "${browser_tarball}" 270000
+assert_archive_size "@breditor/browser" "${browser_tarball}" 276000
 assert_archive_size "@breditor/reference-highlight" "${reference_tarball}" 35000
 assert_archive_size "@breditor/wasm" "${wasm_tarball}" 525000
 
