@@ -45,7 +45,7 @@ group. `npm run check:generated-sdk` refuses missing, stale or changed compiler
 output before a new package qualification; it does not rebuild Wasm.
 
 The qualification record is
-[2026-11-04-metadata-continuation-evidence.json](qualification/2026-11-04-metadata-continuation-evidence.json).
+[2026-11-04-metadata-continuation-evidence.json](archive/qualification/2026-11-04-metadata-continuation-evidence.json).
 The local proof retains 221 references as 169 deduplicated/read-back-verified
 objects plus the executed source archive, totaling 47,010,740 compressed bytes.
 Its immutable index SHA-256 is

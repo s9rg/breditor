@@ -1,6 +1,6 @@
 # Compound metadata preparation under native recovery
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-held-metadata-preparation.json): 676 direct checks, 106 installed checks, eight strict source type stages and two installed type stages. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-held-metadata-preparation.json): 676 direct checks, 106 installed checks, eight strict source type stages and two installed type stages. All thirteen V1 gates remain open.
 
 Preparation opens the original atomic version catalog, suggestion queue and
 revision outbox inside an actual segmented or independently selected source.

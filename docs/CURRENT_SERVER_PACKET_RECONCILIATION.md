@@ -1,7 +1,7 @@
 # Current Native, packet-source and provider reconciliation
 
 This contract supplements the original reconciliation read. Original cache,
-queue and provider meanings do not change. Its [qualification](qualification/2026-11-01-current-server-packet-reconciliation.json)
+queue and provider meanings do not change. Its [qualification](archive/qualification/2026-11-01-current-server-packet-reconciliation.json)
 passes eight source and eight independently installed cases with strict public
 types. Both candidate profiles require these checks; the complete profiles and
 all thirteen V1 gates remain open.

@@ -5,7 +5,7 @@ owner's bindings with the current server inventory. It preserves the older
 selected-delivery diagnostics, which continue to describe local-only source
 comments as unbound. No saved report supplies a new binding or writer admission.
 
-The [qualification](qualification/2026-10-30-local-metadata-reconciliation.json)
+The [qualification](archive/qualification/2026-10-30-local-metadata-reconciliation.json)
 passes 83 staged Native checks and 83 independently installed checks, with strict
 consumer types. Main focused contracts and actual inventory admission pass 20 checks;
 the candidate runner passes 68 checks. The SDK, original native protocols and

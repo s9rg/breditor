@@ -99,7 +99,7 @@ qualification remain later release work.
 
 ## Native foundation checkpoint
 
-The [native qualification](qualification/2026-10-16-block-layout-native.json)
+The [native qualification](archive/qualification/2026-10-16-block-layout-native.json)
 covers the explicit V3 compiler, closed values, named action, native selection
 transaction, strict intent decoder and independent mixed-state read. Local
 conversion, splits, joins, captions, merged source cells, rich clipboard and
@@ -139,7 +139,7 @@ conflicts, selective history, exact explicit/natural restart, writer groups and
 atomic policy/resource/import refusal. The research compatibility manifest runs
 the same test source, not a second implementation.
 
-The [shared native qualification](qualification/2026-10-16-block-layout-shared-native.json)
+The [shared native qualification](archive/qualification/2026-10-16-block-layout-shared-native.json)
 passes all 321 canonical shared tests, all 2,436 native workspace tests, the 18
 same-source compatibility contracts, strict native/optimized-Wasm lint, Rustdoc
 and default JavaScript regressions. It retains the failed attempts separately
@@ -166,7 +166,7 @@ targets. `blockLayoutState` preserves independent mixed and inherited values.
 Lower-level durable shared sessions explicitly select `richLanguage: 3` and
 retain model 13 in both history families.
 
-The [bridge qualification](qualification/2026-10-16-block-layout-wasm-sdk.json)
+The [bridge qualification](archive/qualification/2026-10-16-block-layout-wasm-sdk.json)
 passes 135 native Wasm-boundary tests, 90 SDK units, 19 actual-Wasm package-root
 scenarios and 60 clean-installed browser cases. Fifteen new cases cover V3
 headless editing, offline shared fields, exact restart and durable storage in
@@ -228,7 +228,7 @@ before acknowledgement retain their existing contracts.
 
 ## Installed visual and relay checkpoint
 
-The [visual and relay qualification](qualification/2026-10-16-block-layout-visual-relay.json)
+The [visual and relay qualification](archive/qualification/2026-10-16-block-layout-visual-relay.json)
 passes the complete 618-case installed SDK matrix and the serial 78-case
 application matrix on the same archives in Chromium, Firefox and WebKit.
 Eighty-one new SDK cases cover the visual/React, structural and real-relay V3

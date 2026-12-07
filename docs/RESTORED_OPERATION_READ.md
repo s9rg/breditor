@@ -52,7 +52,7 @@ durable source, pending work or the incoming input.
 
 ## Scope and remaining work
 
-The [2026-10-22 qualification](qualification/2026-10-22-restored-operation-read.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-restored-operation-read.json)
 pins 13 selected checks from the 287-check functional plan. Source and fresh
 offline installed packages repeat the same 15 read laws. The ordinary parent and
 standalone recovery/write matrices each repeat all 640 cases in both source and

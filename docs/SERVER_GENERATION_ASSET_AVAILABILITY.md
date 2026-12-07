@@ -97,7 +97,7 @@ functional laws, not browser, physical-crash or full release qualification.
 
 ## Functional qualification
 
-The [native qualification checkpoint](qualification/2026-10-28-server-generation-asset-availability.json)
+The [native qualification checkpoint](archive/qualification/2026-10-28-server-generation-asset-availability.json)
 records the complete server and no-server relay suites, exported public-consumer
 suites, strict lint/documentation checks and candidate-plan contracts. A separate
 locked offline Cargo caller repeats the unchanged exported example against real

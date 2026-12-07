@@ -107,7 +107,7 @@ format changes here. V1 is not release-ready.
 
 ## Functional checkpoint
 
-The [source-bound qualification](qualification/2026-10-19-retained-version-reconciliation.json)
+The [source-bound qualification](archive/qualification/2026-10-19-retained-version-reconciliation.json)
 records the selected functional checks, native recovery matrices, fresh installed
 packages and before-fix conflict evidence. It qualifies this local retention path,
 not full room reconciliation or V1 release approval.

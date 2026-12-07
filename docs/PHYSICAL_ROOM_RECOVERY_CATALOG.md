@@ -151,7 +151,7 @@ raster presentation; they are not browser durability or activation certification
 Both candidate profiles require these named checks. All thirteen V1 release
 gates remain open; no release, version or public API freeze is promoted here.
 
-The [qualification](qualification/2026-10-21-physical-room-catalog.json) pins
+The [qualification](archive/qualification/2026-10-21-physical-room-catalog.json) pins
 thirty passing architectural stages on frozen source, then the documentation-only
 follow-up. It includes 325 relay, 264 complete no-networking, 666 collaboration
 and three independent-review tests, plus 1,439 script cases and three recorded

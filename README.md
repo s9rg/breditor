@@ -34,8 +34,9 @@ and interchange gaps, compatibility and reliability work remain. The [V1 release
 [capability audit](docs/v1-readiness.json) track feature parity with Tiptap and
 CKEditor, package promotion and explicit release gates. Run `npm run audit:v1`
 to inspect the remaining work; `npm run check:v1` fails while it remains open.
-The [November 20 status](docs/V1_RELEASE_PLAN.md#november-20-parity-status)
-summarizes recent parity work, known defects and the recommended next order.
+The [current state](docs/V1_RELEASE_PLAN.md#current-state) lists the open
+gates and feature gaps; earlier dated rounds are in the
+[archived release journal](docs/archive/V1_RELEASE_PLAN-journal-2026.md).
 [Rich language V4](docs/RICH_LANGUAGE_V4.md) is released alongside V1–V3 and holds
 the newest schema slices (list numbering, text language, image links, collapsible
 sections, mentions, table captions, page breaks, bookmarks). Its grammar and

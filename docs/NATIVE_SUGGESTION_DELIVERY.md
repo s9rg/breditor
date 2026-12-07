@@ -1,6 +1,6 @@
 # Native-held suggestion delivery
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-native-suggestion-delivery.json): 871 direct checks, 299 installed checks and strict source/installed contracts. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-native-suggestion-delivery.json): 871 direct checks, 299 installed checks and strict source/installed contracts. All thirteen V1 gates remain open.
 
 This private execution path borrows the original suggestion queue, its exact
 constructor-owned source, and a genuine native recovery context. It delivers

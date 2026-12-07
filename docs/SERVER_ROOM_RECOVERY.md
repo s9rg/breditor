@@ -176,7 +176,7 @@ and it does not establish V1 readiness. Original router constructors, routes,
 authentication format, native data families, ordinary startup and package versions
 remain unchanged.
 
-The [joined server checkpoint](qualification/2026-10-19-server-room-recovery.json)
+The [joined server checkpoint](archive/qualification/2026-10-19-server-room-recovery.json)
 records the frozen native/script/SDK checks, seven interruption cuts, real private
 host capture and public recovery with fresh account authentication and future
 peer-preserving offline history.
@@ -190,7 +190,7 @@ separate process after stopping the source. Both SDK modes restored queued
 work and verified Undo/Redo. Native joined-restore checks also preserved peer
 edits during selective Undo. The installed SDK reopened the restored sessions
 and raster archives in Chromium, Firefox, and WebKit.
-[Hosted storage evidence](qualification/2026-12-05-hosted-storage-restore.json)
+[Hosted storage evidence](archive/qualification/2026-12-05-hosted-storage-restore.json)
 
 ## Rehearse on selected filesystems
 
@@ -277,21 +277,21 @@ receipt. It restored a 14,962-byte joined archive from `/dev/shm` (device `30`) 
 runner temp storage (device `64512`) after dropping the reservation before
 component copying. The checked-in receipt records the verified ZIP and member
 hashes, including the exact native receipt and fixture log.
-[Hosted two-device restore evidence](qualification/2026-12-05-hosted-storage-filesystems.json)
+[Hosted two-device restore evidence](archive/qualification/2026-12-05-hosted-storage-filesystems.json)
 
 Hosted run `47527803256` attempt 1 passed on `f84a3dc4` with the version-two
 receipt. It restored a 14,973-byte archive from `/dev/shm` (device `27`) to
 runner temp storage (device `66305`). The fixture hit a permission denial during
 raster staging after publishing an 11,086-byte room log. The destination had zero
 completed rasters and no completion record. Resumption reused the same log
-through completion. [Hosted published-log restore evidence](qualification/2026-12-05-hosted-published-log-restore.json)
+through completion. [Hosted published-log restore evidence](archive/qualification/2026-12-05-hosted-published-log-restore.json)
 
 Hosted run `47543557016` attempt 1 passed on `2804b75d` with the version-three
 receipt across runner devices `27` and `2049`. Ordinary restore published the
 11,073-byte room log and first 809-byte raster record before an append to the
 second raster was denied. After permission was restored, public resume completed
 the fixture-seeded 127-byte prefix to 255 bytes on its original inode.
-[Hosted raster prefix restore evidence](qualification/2026-12-05-hosted-raster-prefix-restore.json)
+[Hosted raster prefix restore evidence](archive/qualification/2026-12-05-hosted-raster-prefix-restore.json)
 
 For the coordinated release rehearsal, exercise interruption during component
 copy and verify the target service fence, routing and current provider authority.

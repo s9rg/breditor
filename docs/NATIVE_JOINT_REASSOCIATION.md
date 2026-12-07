@@ -13,7 +13,7 @@ complete handoff; this is not a V1 readiness claim.
 
 ## November 4 controlled functional qualification
 
-The [qualification record](qualification/2026-11-04-native-joint-reassociation-composition.json)
+The [qualification record](archive/qualification/2026-11-04-native-joint-reassociation-composition.json)
 retains the exact source, packages, runtimes, logs and read-back-verified proof.
 The ordinary source workflow passes one committed Native process death. The
 independently installed workflow passes a pending death, complete metadata

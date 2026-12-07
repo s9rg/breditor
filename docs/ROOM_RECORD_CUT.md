@@ -117,7 +117,7 @@ file remains retained data, not a claim that the changed room is current.
 
 ## Functional qualification
 
-The [qualification](qualification/2026-10-24-room-record-cut.json) passes fourteen
+The [qualification](archive/qualification/2026-10-24-room-record-cut.json) passes fourteen
 selected normal candidate stages. Source, fresh offline-installed packages and
 actual production-bundled code each pass the same 1,482 laws, with nineteen
 strict consumer type fixtures and no failures, cancellations or skips. All 1,421

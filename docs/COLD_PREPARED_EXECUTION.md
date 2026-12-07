@@ -87,7 +87,7 @@ comment Undo/Redo for all seven participants.
 
 ## Retained integration evidence
 
-[2026-11-04-prepared-cold-start.json](qualification/2026-11-04-prepared-cold-start.json)
+[2026-11-04-prepared-cold-start.json](archive/qualification/2026-11-04-prepared-cold-start.json)
 records the source/installed scope and limits. The local proof has 111 references
 as 66 deduplicated, read-back-verified objects plus the exact executed main source
 archive (all 8,306 file contents checked), totaling 69,164,465 compressed bytes.

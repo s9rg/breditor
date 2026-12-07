@@ -73,7 +73,7 @@ not expose the harness to a LAN or deploy anything.
 
 ## Recorded native observations
 
-The [October 1 consolidation record](qualification/2026-10-01-consolidation.json)
+The [October 1 consolidation record](archive/qualification/2026-10-01-consolidation.json)
 adds fresh Safari 26.6.2 and running Chrome (user-agent major 152) checklists
 against the release-verified runtime. Each browser independently replaces a
 different scratch clipboard sentinel with Copy and Cut, round-trips cut and
@@ -83,31 +83,31 @@ records. Installed Chrome metadata is 154.0.8037.93; the running process was not
 restarted or relabeled as the installed version. Simulator coverage is partial,
 and native CJK IME/physical-device coverage remains unverified.
 
-The [September 26 integrated-runtime report](qualification/2026-09-26-safari-integrated-clipboard.json)
+The [September 26 integrated-runtime report](archive/qualification/2026-09-26-safari-integrated-clipboard.json)
 repeats all six checks in Safari 26.6.2 on the rebuilt runtime, without the
 candidate transform. The editor stays live through native Copy/Cut/Paste,
 immediate caret movement and typing, separate cut/typing Undo and Redo, and
 Link apply/Undo/Redo with Highlight retained. Its four recorded events include
 one trusted Copy, Cut and Paste each; there is no fault or dropped/pending event.
-The [integration record](qualification/2026-09-26-boundary-runtime-integration.json)
+The [integration record](archive/qualification/2026-09-26-boundary-runtime-integration.json)
 identifies the exact build and native URL. This is a fresh bounded checklist,
 not a relabeling of the earlier candidate run or blanket browser certification.
 Only fixture text was used; the system clipboard was left containing Breditor.
 
-The [September 26 boundary-candidate run](qualification/2026-09-26-clipboard-boundary-qualification.json)
+The [September 26 boundary-candidate run](archive/qualification/2026-09-26-clipboard-boundary-qualification.json)
 adds a bounded **Safari 26.6.2** checklist on the opt-in exact decimal-round-trip
 build. Copy and Cut were verified by pasting the selected fixture prefix into
 the scratch field; Paste inserted once in the editor. Immediate caret movement
 and typing, separate undo/redo of cut and typing, and Link URL undo/redo with
 Highlight preserved were visibly checked. The
-[redacted recorder report](qualification/2026-09-26-safari-normalized-clipboard.json)
+[redacted recorder report](archive/qualification/2026-09-26-safari-normalized-clipboard.json)
 ends live and operator-confirmed, with no fault, pending or dropped event.
 An initial accessibility-selected Copy lacked visible scratch confirmation;
 the later keyboard-selected Copy provided the behavioral proof. Neither event
 was removed from the recorder. This is one candidate run, not native Chrome,
 physical-device, IME or sustained-intermittency qualification.
 
-The [September 25 native run](qualification/2026-09-25-native-clipboard.md)
+The [September 25 native run](archive/qualification/2026-09-25-native-clipboard.md)
 includes operator-confirmed reports from installed Safari 26.6.2, the
 iOS 26.5 Simulator, and installed Chrome (reported major version 152).
 Physical-device qualification remains pending. The record separates verified behaviors, uncompleted checks,
@@ -186,6 +186,6 @@ The October 4 follow-up could not observe VoiceOver command handling even in
 Apple's tutorial. Its final app inventory reported VoiceOver and the temporary
 tutorial not running; the last readable switch was off, but a fresh complete
 settings window became unavailable. See the
-[control follow-up](qualification/2026-10-04-voiceover-control-followup.json)
+[control follow-up](archive/qualification/2026-10-04-voiceover-control-followup.json)
 for exact limits and the isolated human-test preview. Neither IME nor VoiceOver
 is qualified by this attempt.

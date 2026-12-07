@@ -44,10 +44,31 @@ function uniqueRows(rows, label) {
   return seen;
 }
 
+const runFields = ["run", "workflow", "commit", "summary"];
+
+/**
+ * A hosted result is cited as a GitHub Actions run reference. Its artifacts are neither
+ * committed nor authenticated during the alpha; reviewers open the run by ID.
+ */
+function checkRunReference(row, entry, seenRuns) {
+  requireValue(Object.keys(entry).length === runFields.length && runFields.every(field => Object.hasOwn(entry, field)),
+    `${row.id} run evidence must have exactly run, workflow, commit and summary`);
+  requireValue(Number.isSafeInteger(entry.run) && entry.run > 0, `${row.id} run evidence needs a positive GitHub Actions run ID`);
+  requireValue(text(entry.workflow), `${row.id} run ${entry.run} needs a workflow name`);
+  requireValue(typeof entry.commit === "string" && /^[0-9a-f]{40}$/.test(entry.commit), `${row.id} run ${entry.run} needs the full tested commit SHA`);
+  requireValue(text(entry.summary) && entry.summary.length <= 400, `${row.id} run ${entry.run} needs a short result summary`);
+  requireValue(!seenRuns.has(entry.run), `${row.id} cites run ${entry.run} more than once`);
+  seenRuns.add(entry.run);
+}
+
 function checkEvidence(row) {
-  requireValue(Array.isArray(row.evidence) && row.evidence.length > 0, `${row.id} needs local evidence`);
-  const seen = new Set();
+  requireValue(Array.isArray(row.evidence) && row.evidence.length > 0, `${row.id} needs evidence`);
+  const seen = new Set(), seenRuns = new Set();
   for (const path of row.evidence) {
+    if (object(path)) {
+      checkRunReference(row, path, seenRuns);
+      continue;
+    }
     requireValue(text(path) && !isAbsolute(path) && !path.includes("\\") && !path.split("/").includes(".."), `${row.id} has a non-repository evidence path`);
     requireValue(!seen.has(path), `${row.id} has duplicate evidence`);
     seen.add(path);

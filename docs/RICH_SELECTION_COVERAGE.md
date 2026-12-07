@@ -140,7 +140,7 @@ every intended formatted character, unrelated source cells, captions, mixed
 Link patches, keyboard routing, read-only policy, peer editing and exact future
 history after reload. `scripts/probe-selection-formatting-compatibility.mjs`
 compares actual pre-capability and current Wasm. The
-[qualification record](qualification/2026-10-16-selection-formatting.json) binds
+[qualification record](archive/qualification/2026-10-16-selection-formatting.json) binds
 all 522 installed SDK cases and 78 serial application cases to the exact
 archives, alongside 2,418 root Rust tests, 303 canonical shared tests and
 48 cross-version restores with 144 exact future-history comparisons.

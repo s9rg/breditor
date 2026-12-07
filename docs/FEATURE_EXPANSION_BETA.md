@@ -33,11 +33,11 @@ implemented in the **private experimental profile**, not the default shipping
 bundle. The earlier `62b2e90` qualification passed 1,135 core tests, strict workspace
 Clippy, private Wasm/package checks, 165 existing browser cases and 54 list-demo
 cases. A subsequent run passed all 39 React cases on the same candidate, without
-retries. See [exact-source proof qualification](qualification/2026-10-04-flat-list-source-proof-reuse.json)
+retries. See [exact-source proof qualification](archive/qualification/2026-10-04-flat-list-source-proof-reuse.json)
 for the artifact identities, retained failed runs and complete limits.
-The [native comparison follow-up](qualification/2026-10-04-native-retained-bundle-and-latest-react.json)
+The [native comparison follow-up](archive/qualification/2026-10-04-native-retained-bundle-and-latest-react.json)
 records the React run and partial native Safari checks on the latest candidate.
-The [current-source workspace gates](qualification/2026-10-04-current-source-workspace-gates.json)
+The [current-source workspace gates](archive/qualification/2026-10-04-current-source-workspace-gates.json)
 also passed 1,192 Rust unit, 714 integration and 137 documentation tests; 2,293
 JavaScript workspace/diagnostic tests; all 68 script tests; TypeScript checks;
 strict Rust documentation; real wasm32 checks; and the unchanged default ABI.
@@ -46,14 +46,14 @@ These checks preserve shipping bundles and do not constitute the full release ga
 The October 5 IME follow-up adds blur termination to the list composition,
 cancellation and invalid-DOM recovery tests. It also refreshes private packages
 from the fixed browser source, without diagnostic instrumentation. See
-[packaged IME integration evidence](qualification/2026-10-05-ime-packaged-integration.json)
+[packaged IME integration evidence](archive/qualification/2026-10-05-ime-packaged-integration.json)
 for exact artifacts, retained failed test-observation experiments and results.
 
 The current path-reuse candidate passes 1,137 core unit tests, strict core
 all-target/all-feature Clippy, raw Wasm and installed-package checks in three
 engines, and all 63 cases of the full installed opt-in demo. These focused checks
 do not re-run every older workspace gate. See
-[path reuse qualification](qualification/2026-10-05-flat-list-path-reuse.json).
+[path reuse qualification](archive/qualification/2026-10-05-flat-list-path-reuse.json).
 The subsequent wrapper-reuse candidate passes 1,140 core unit tests, strict core
 Clippy, raw Wasm, private installed-package checks and all 63 full opt-in demo
 cases without failures, skips or retries. The latest `lHoc14` candidate now also
@@ -71,17 +71,17 @@ The beta is **not release-qualified**. The remaining gates are:
   heading/list Undo/Redo checks passed. Earlier-candidate native Safari and Chrome
   clipboard checks also passed: single-item copy/cut/paste and cross-item
   copy/cut in both directions, including exact payloads and one-step undo.
-  See [native clipboard/control evidence](qualification/2026-10-04-latest-native-clipboard-and-selection-control.json).
+  See [native clipboard/control evidence](archive/qualification/2026-10-04-latest-native-clipboard-and-selection-control.json).
   Earlier-candidate native reload retained pending Redo in both browsers. Chrome
   backup export/import and Chrome-to-Safari recovery passed, including all five
   heading/list/Link history steps and recovery isolation from main autosave.
-  See [native reload/recovery evidence](qualification/2026-10-04-native-reload-and-cross-browser-recovery.json)
+  See [native reload/recovery evidence](archive/qualification/2026-10-04-native-reload-and-cross-browser-recovery.json)
   for exact scenarios and limits. Physical Japanese–Romaji insertion and selected
   text replacement now pass in native Safari, including blur settlement and
   one-step Undo/Redo after the composition fix. These are bounded checks on the
   recorded diagnostic artifacts, not general IME certification. Physical Escape
   cancellation, broader input-method qualification and spoken VoiceOver remain
-  open. See [physical Japanese evidence](qualification/2026-10-05-native-japanese-composition-fault.json).
+  open. See [physical Japanese evidence](archive/qualification/2026-10-05-native-japanese-composition-fault.json).
 - The retained intermittent WebKit `queueUncertain` fault. Passing reruns and
   improved diagnostics have not identified its cause or demonstrated a fix.
   The original unchanged failing bundle completed three native Safari runs and
@@ -109,15 +109,15 @@ The beta is **not release-qualified**. The remaining gates are:
   unchanged after recovery edits and reload. Human attestation and IME/VoiceOver
   qualification remain open; these are bounded cases, not broad browser certification. Functional
   checks do not approve larger budgets or a release. See
-  [read-only opt-in size audit](qualification/2026-10-05-opt-in-size-audit.json)
+  [read-only opt-in size audit](archive/qualification/2026-10-05-opt-in-size-audit.json)
   for exact archive/unpacked sizes and every emitted demo asset. Proposed
   separate ceilings are awaiting the user's decision; no default limit changed.
   Also see
-  [native opt-in Safari evidence](qualification/2026-10-05-opt-in-native-safari.json),
-  [native opt-in Chrome and recovery evidence](qualification/2026-10-05-opt-in-native-chrome.json),
-  [bidirectional native recovery evidence](qualification/2026-10-05-opt-in-native-cross-browser-recovery.json),
-  [opt-in delivery evidence](qualification/2026-10-05-opt-in-flat-list-package.json)
-  and [installed-demo evidence](qualification/2026-10-05-opt-in-full-demo.json).
+  [native opt-in Safari evidence](archive/qualification/2026-10-05-opt-in-native-safari.json),
+  [native opt-in Chrome and recovery evidence](archive/qualification/2026-10-05-opt-in-native-chrome.json),
+  [bidirectional native recovery evidence](archive/qualification/2026-10-05-opt-in-native-cross-browser-recovery.json),
+  [opt-in delivery evidence](archive/qualification/2026-10-05-opt-in-flat-list-package.json)
+  and [installed-demo evidence](archive/qualification/2026-10-05-opt-in-full-demo.json).
 - Large-list responsiveness and the complete final release gate. Latest local
   repeated 500-item edit medians on the wrapper-reuse candidate are 48.9 ms
   Chromium, 119 ms Firefox and 78 ms WebKit. The Chromium edit gain did not
@@ -224,7 +224,7 @@ formatting and durable text-edit replay. Browser integration remains unfinished.
 No fresh browser, bundle-size or full release qualification is claimed for
 this isolated core checkpoint.
 
-The [first-slice verification record](qualification/2026-10-03-heading-text-block-splice.json)
+The [first-slice verification record](archive/qualification/2026-10-03-heading-text-block-splice.json)
 records nine focused tests, 10,000 seeded Unicode cases, both core unit-suite
 configurations, existing paragraph-splice integration tests and strict linting.
 
@@ -251,7 +251,7 @@ and retained history. V4 remains a closed language: neither text primitive was
 silently added to it. Both new recipes were settled together before introducing
 the next explicit format, rather than issuing a format per command.
 
-See the [typing verification record](qualification/2026-10-03-heading-typing-action.json)
+See the [typing verification record](archive/qualification/2026-10-03-heading-typing-action.json)
 for current evidence. These core checks are not browser feature qualification.
 
 ## Heading deletion actions
@@ -284,7 +284,7 @@ document return their normal disabled states; internal boundaries now join throu
 the structural primitive. This is not a finished editing profile and must not be
 exposed as one.
 
-See [deletion qualification](qualification/2026-10-03-heading-deletion-actions.json)
+See [deletion qualification](archive/qualification/2026-10-03-heading-deletion-actions.json)
 for the reproducible test commands and measured boundary.
 
 ## Atomic structural replacement and Enter
@@ -321,7 +321,7 @@ kind pairs and are now connected to boundary/cross-block editing actions below.
 Formatting and durable session replay are covered below. This does not enable headings
 in the browser or qualify a beta release.
 
-See [structural-break qualification](qualification/2026-10-03-heading-structural-break.json).
+See [structural-break qualification](archive/qualification/2026-10-03-heading-structural-break.json).
 
 ## Cross-block editing checkpoint
 
@@ -347,7 +347,7 @@ stale preparation/redo safety. Seven text-block property tests run 10,000 seeded
 cases each. That checkpoint proved **in-memory** retained-kind and selection
 recovery; the V5 checkpoint below adds persistence. Neither claims browser support.
 
-See [cross-edit qualification](qualification/2026-10-03-heading-cross-edit.json).
+See [cross-edit qualification](archive/qualification/2026-10-03-heading-cross-edit.json).
 
 ## Heading formatting checkpoint
 
@@ -392,7 +392,7 @@ beta release. V5 below adds durable recipes for `TextBlockSplice` and
 the optional structural browser profile and qualify heading editing/reload
 before implementing flat lists.
 
-See [formatting qualification](qualification/2026-10-03-heading-formatting.json).
+See [formatting qualification](archive/qualification/2026-10-03-heading-formatting.json).
 
 ## Durable heading-edit checkpoint (V5)
 
@@ -417,7 +417,7 @@ byte limits match decoding limits. V1–V4 continue rejecting the new text recip
 including if an input's outer version is misleadingly relabelled.
 
 Wire details are in [the structural contract](STRUCTURAL_BLOCKS.md#v5-heading-text-edit-persistence).
-See [V5 qualification](qualification/2026-10-03-heading-edit-v5.json).
+See [V5 qualification](archive/qualification/2026-10-03-heading-edit-v5.json).
 The next gate is the optional browser load/profile boundary, semantic heading
 rendering and toolbar/keyboard integration, followed by real reload/recovery
 tests. Flat lists remain the subsequent feature slice; nesting is deferred.
@@ -457,7 +457,7 @@ remaining integration gates found in the current code are concrete:
 4. Measure optional and unchanged default packages separately, then run the
    release gates. No size ceiling is raised by this core checkpoint.
 
-See [live-engine qualification](qualification/2026-10-03-heading-engine-v5.json).
+See [live-engine qualification](archive/qualification/2026-10-03-heading-engine-v5.json).
 
 ## Heading-aware plain-text insertion
 
@@ -491,7 +491,7 @@ This completes another core prerequisite. The following checkpoint compiles the
 complete text-block action/intent/toolbar profile. The optional Wasm boundary
 and browser renderer remain pending. No browser clipboard qualification is implied.
 
-See [plain-text insertion qualification](qualification/2026-10-03-heading-plain-text.json).
+See [plain-text insertion qualification](archive/qualification/2026-10-03-heading-plain-text.json).
 
 ## Compiled heading command and toolbar profile
 
@@ -535,7 +535,7 @@ Next: optional Wasm build/factories and all related exports, followed by heading
 projection, DOM/selection, toolbar/input and browser reload/recovery. The default
 Wasm/browser remains paragraph-only; lists and desktop qualification still follow.
 
-See [compiled-profile qualification](qualification/2026-10-03-heading-profile.json).
+See [compiled-profile qualification](archive/qualification/2026-10-03-heading-profile.json).
 
 ## Opt-in heading Wasm bridge
 
@@ -560,7 +560,7 @@ wire headings through projection, DOM/selection, toolbar, keyboard, and browser
 reload/recovery. The shipping browser remains paragraph-only. Flat bullet and
 numbered lists follow headings; nested lists remain deferred by user choice.
 
-See [heading Wasm bridge qualification](qualification/2026-10-03-heading-wasm-bridge.json).
+See [heading Wasm bridge qualification](archive/qualification/2026-10-03-heading-wasm-bridge.json).
 
 ## Heading projection and DOM checkpoint
 
@@ -604,7 +604,7 @@ exposing the feature publicly. Next: heading bootstrap and command-adapter input
 routing, toolbar/keyboard, recovery integration and native desktop qualification;
 flat bullet/numbered lists still follow.
 
-See [heading projection qualification](qualification/2026-10-03-heading-projection.json).
+See [heading projection qualification](archive/qualification/2026-10-03-heading-projection.json).
 
 ## Isolated experimental build checkpoint
 
@@ -694,7 +694,7 @@ The test now waits for the public content-export boundary to become available
 before sending another edit, rather than treating visible DOM text as a settled
 commit. This is not OS IME qualification.
 
-See [qualification](qualification/2026-10-03-heading-public-editor.json) for the
+See [qualification](archive/qualification/2026-10-03-heading-public-editor.json) for the
 fresh isolated build, tests, earlier failures and measured limits. The feature
 is still experimental: the default Wasm stays unchanged, the normal demo does
 not load headings yet, and bundle budgets remain red. Next: the optional
@@ -721,7 +721,7 @@ recovery and independent editing of the recovered copy. Automatic accessibility
 and narrow-overflow checks pass, without claiming screen-reader/mobile support.
 
 See [run instructions](../examples/headings/README.md) and
-[verification](qualification/2026-10-03-heading-react-demo.json).
+[verification](archive/qualification/2026-10-03-heading-react-demo.json).
 The optional demo/load boundary is demonstrated, not a published optional
 package. Default declarations and compressed demo JS still exceed their original
 budgets, which have not been increased. Next feature work is the flat-list Rust
@@ -742,7 +742,7 @@ This is not an editable list profile yet. Existing heading/paragraph operations
 remain closed to it. The next implementation is the guarded, selection-preserving
 list reframing operation, then separately named wrap/unwrap actions and their
 runtime inverse/history tests. See the [operation plan](STRUCTURAL_BLOCKS.md#next-operation-and-action-contracts)
-and [verification](qualification/2026-10-03-flat-list-schema.json).
+and [verification](archive/qualification/2026-10-03-flat-list-schema.json).
 
 ## Flat-list runtime operation checkpoint
 
@@ -761,7 +761,7 @@ remain ahead. Existing operation/session wire unions are not widened; the
 shipping build and running heading demo remain unchanged.
 
 See [runtime contract](STRUCTURAL_BLOCKS.md#next-operation-and-action-contracts)
-and [verification](qualification/2026-10-03-flat-list-reframe.json).
+and [verification](archive/qualification/2026-10-03-flat-list-reframe.json).
 
 ## Selection-driven flat-list actions
 
@@ -780,7 +780,7 @@ recovery and native qualification still need to follow. No existing shipping
 profile, wire union or bundle budget changed in this checkpoint.
 
 See [action contract](STRUCTURAL_BLOCKS.md#selection-driven-wrapunwrap-actions)
-and [verification](qualification/2026-10-03-flat-list-actions.json).
+and [verification](archive/qualification/2026-10-03-flat-list-actions.json).
 
 ## Flat-list text and typing checkpoint
 
@@ -797,7 +797,7 @@ partially applied. Next: list-aware structural replacement for Enter/split,
 empty-item exit, boundary deletion and cross-block type-over, followed by inline
 format actions and durable/browser integration. Existing wire unions and shipping
 profiles remain unchanged. See
-[verification](qualification/2026-10-04-flat-list-text.json).
+[verification](archive/qualification/2026-10-04-flat-list-text.json).
 
 ## Structural flat-list replacement checkpoint
 
@@ -817,7 +817,7 @@ integration remain ahead; the running heading demo and shipping profiles are
 unchanged. Flat lists remain the first beta scope; nested lists follow later.
 
 See [contract](STRUCTURAL_BLOCKS.md#structural-flat-list-text-replacement) and
-[verification](qualification/2026-10-04-flat-list-replace.json).
+[verification](archive/qualification/2026-10-04-flat-list-replace.json).
 
 ## Flat-list Enter checkpoint
 
@@ -835,7 +835,7 @@ durable operation/session admission, Wasm/browser controls and reload/recovery.
 The existing shipping and heading-only demo paths remain unchanged.
 
 See [Enter contract](STRUCTURAL_BLOCKS.md#flat-list-enter-action) and
-[verification](qualification/2026-10-04-flat-list-enter.json).
+[verification](archive/qualification/2026-10-04-flat-list-enter.json).
 
 ## Cross-block flat-list typing checkpoint
 
@@ -854,7 +854,7 @@ admission, Wasm/browser controls and native/reload/recovery qualification. The
 shipping/default and heading-demo paths remain unchanged.
 
 See [typing contract](STRUCTURAL_BLOCKS.md#cross-block-flat-list-typing) and
-[verification](qualification/2026-10-04-flat-list-cross-typing.json).
+[verification](archive/qualification/2026-10-04-flat-list-cross-typing.json).
 
 ## Flat-list deletion checkpoint
 
@@ -877,7 +877,7 @@ qualification. These Rust actions do not yet enable list editing in the running
 heading demo or widen existing shipping wire formats.
 
 See [deletion contract](STRUCTURAL_BLOCKS.md#flat-list-deletion-actions) and
-[verification](qualification/2026-10-04-flat-list-deletion.json).
+[verification](archive/qualification/2026-10-04-flat-list-deletion.json).
 
 ## Flat-list formatting checkpoint
 
@@ -899,7 +899,7 @@ cross-browser/native-input and release-size qualification. Nested lists and
 indent/outdent remain deferred. This checkpoint does not complete the beta goal.
 
 See [formatting contract](STRUCTURAL_BLOCKS.md#flat-list-formatting-actions) and
-[verification](qualification/2026-10-04-flat-list-formatting.json).
+[verification](archive/qualification/2026-10-04-flat-list-formatting.json).
 
 ## Flat-list plain-text checkpoint
 
@@ -921,7 +921,7 @@ Native clipboard, three-browser and release-size qualification still remain;
 these Rust tests do not establish that lists are browser-ready.
 
 See [plain-text contract](STRUCTURAL_BLOCKS.md#flat-list-plain-text-insertion) and
-[verification](qualification/2026-10-04-flat-list-plain-text.json).
+[verification](archive/qualification/2026-10-04-flat-list-plain-text.json).
 
 ## Flat-list operation persistence checkpoint
 
@@ -939,7 +939,7 @@ step is explicit V6 session admission with full forward/inverse history proof,
 then the Wasm/browser/demo path. The beta goal remains incomplete.
 
 See [V6 contract](STRUCTURAL_BLOCKS.md#flat-list-operation-persistence-v6) and
-[verification](qualification/2026-10-04-flat-list-operation-v6.json).
+[verification](archive/qualification/2026-10-04-flat-list-operation-v6.json).
 
 ## Complete list-session persistence checkpoint
 
@@ -958,7 +958,7 @@ Cross-browser/native-input and existing size gates are still required before bet
 readiness. No publish, push or shipping-profile change is implied.
 
 See [session contract](STRUCTURAL_BLOCKS.md#complete-flat-list-sessions-v6) and
-[verification](qualification/2026-10-04-flat-list-session-v6.json).
+[verification](archive/qualification/2026-10-04-flat-list-session-v6.json).
 
 ## Flat-list request and commit checkpoint
 
@@ -974,7 +974,7 @@ checks do not qualify browser/native interaction or resolve release size gates.
 Flat lists remain first; nested lists and indent/outdent are deferred.
 
 See [boundary contract](STRUCTURAL_BLOCKS.md#flat-list-transaction-and-commit-boundaries-v6)
-and [verification](qualification/2026-10-04-flat-list-transaction-v6.json).
+and [verification](archive/qualification/2026-10-04-flat-list-transaction-v6.json).
 
 ## Compiled flat-list editor checkpoint
 
@@ -993,7 +993,7 @@ rendering, controls, keyboard and reload/backup recovery. Rust integration tests
 do not establish browser/native readiness or clear the outstanding size gates.
 
 See [compiled profile contract](STRUCTURAL_BLOCKS.md#compiled-flat-list-profile-and-checkpointed-owner)
-and [verification](qualification/2026-10-04-flat-list-profile.json).
+and [verification](archive/qualification/2026-10-04-flat-list-profile.json).
 
 ## Flat-list Wasm boundary checkpoint
 
@@ -1014,7 +1014,7 @@ typing currently uses a conservative full-root impact; the direct-paragraph
 incremental record is not silently widened to nested paths.
 
 See [Wasm contract](STRUCTURAL_BLOCKS.md#opt-in-flat-list-wasm-bridge) and
-[verification](qualification/2026-10-04-flat-list-wasm.json).
+[verification](archive/qualification/2026-10-04-flat-list-wasm.json).
 
 ## Hierarchical list projection checkpoint
 
@@ -1037,7 +1037,7 @@ list demo and is not native-input or general historical-WebKit qualification.
 Flat lists remain first; nesting and indent/outdent follow separately.
 
 See [contract](STRUCTURAL_BLOCKS.md#hierarchical-flat-list-browser-projection) and
-[verification](qualification/2026-10-04-flat-list-browser-projection.json).
+[verification](archive/qualification/2026-10-04-flat-list-browser-projection.json).
 
 ## Flat-list rendering and coordinate checkpoint
 
@@ -1059,7 +1059,7 @@ keyboard/clipboard/IME and release-size/performance gates remain open. The edito
 beta goal is not complete.
 
 See [contract](STRUCTURAL_BLOCKS.md#flat-list-dom-and-selection-coordinates) and
-[verification](qualification/2026-10-04-flat-list-dom.json).
+[verification](archive/qualification/2026-10-04-flat-list-dom.json).
 
 ## Flat-list selection integration checkpoint
 
@@ -1079,7 +1079,7 @@ toolbar/keyboard and the visible demo's reload/backup path. Native editing,
 clipboard/IME and release gates remain incomplete; the full beta goal is active.
 
 See [contract](STRUCTURAL_BLOCKS.md#flat-list-dom-selection-bridge-and-wasm-coordinates)
-and [verification](qualification/2026-10-04-flat-list-selection-bridge.json).
+and [verification](archive/qualification/2026-10-04-flat-list-selection-bridge.json).
 
 ## Flat-list update checkpoint
 
@@ -1098,7 +1098,7 @@ controller or native keyboard/clipboard/IME qualification.
 Next: browser owner/controller profile mode, toolbar/keyboard and visible demo
 reload/backup behavior, followed by native-input and release qualification.
 See [contract](STRUCTURAL_BLOCKS.md#flat-list-projection-updates-and-subtree-reuse)
-and [verification](qualification/2026-10-04-flat-list-updates.json).
+and [verification](archive/qualification/2026-10-04-flat-list-updates.json).
 
 ## Flat-list browser document checkpoint
 
@@ -1117,7 +1117,7 @@ Next prerequisite for the controller: browser Session V6 operation preflight and
 bootstrap V4. Session V6 is explicitly rejected at the browser boundary until that
 work is complete. Toolbar/native editing, visible reload/recovery and release
 qualification remain outstanding; no end-to-end list editor claim is made.
-See [verification](qualification/2026-10-04-flat-list-browser-document.json).
+See [verification](archive/qualification/2026-10-04-flat-list-browser-document.json).
 
 ## Flat-list browser session checkpoint
 
@@ -1135,7 +1135,7 @@ unchanged; nothing is pushed or published.
 
 Next: explicit browser bootstrap V4 and list owner/controller integration, then
 toolbar/keyboard, visible reload/backup and native-input/release qualification.
-See [verification](qualification/2026-10-04-flat-list-browser-session.json).
+See [verification](archive/qualification/2026-10-04-flat-list-browser-session.json).
 
 ## Flat-list browser bootstrap checkpoint
 
@@ -1154,7 +1154,7 @@ artifact hashes are unchanged; nothing is pushed or published.
 Next: list command tokens and owner/controller integration, toolbar/keyboard,
 visible reload/backup and native-input/release qualification. The low-level list
 startup/restore path is verified; the user-facing list editor is not yet complete.
-See [verification](qualification/2026-10-04-flat-list-browser-bootstrap.json).
+See [verification](archive/qualification/2026-10-04-flat-list-browser-bootstrap.json).
 
 ## Flat-list command contract checkpoint
 
@@ -1171,7 +1171,7 @@ editing claim is made by this contract-only checkpoint.
 
 Next: shared queue and Wasm adapter integration for these requests, then normal
 controller/toolbar/keyboard delivery, visible persistence and release gates.
-See [verification](qualification/2026-10-04-flat-list-command-contract.json).
+See [verification](archive/qualification/2026-10-04-flat-list-command-contract.json).
 
 ## Flat-list shared queue checkpoint
 
@@ -1188,7 +1188,7 @@ existing real-Wasm recovery checks. Shipping artifacts are unchanged.
 Next: connect list queue requests to the shared Wasm command adapter and editor
 controller. The queue is ready for that connection, not yet a user-facing editor
 command path. Toolbar/native-input and persistence/release gates remain open.
-See [verification](qualification/2026-10-04-flat-list-command-queue.json).
+See [verification](archive/qualification/2026-10-04-flat-list-command-queue.json).
 
 ## Flat-list adapter cleanup and text-export checkpoint
 
@@ -1210,7 +1210,7 @@ Firefox and WebKit exercise the captured-cleanup handoff with real Wasm views
 and exact list text export, alongside the retained recovery and DOM scenarios.
 Shipping hashes are unchanged. Next is the shared production Wasm command adapter;
 this checkpoint does not claim toolbar, native typing, IME or clipboard integration.
-See [verification](qualification/2026-10-04-flat-list-adapter-content.json).
+See [verification](archive/qualification/2026-10-04-flat-list-adapter-content.json).
 
 ## Flat-list production command adapter checkpoint
 
@@ -1240,7 +1240,7 @@ list composition leases deliberately reject before mutation until their own
 integration is complete; this is an unfinished beta requirement, not a reduced
 product scope. Clipboard, visible persistence, native-input/accessibility and
 release gates also remain open.
-See [verification](qualification/2026-10-04-flat-list-command-adapter.json).
+See [verification](archive/qualification/2026-10-04-flat-list-command-adapter.json).
 
 ## Flat-list ordinary event controller checkpoint
 
@@ -1269,7 +1269,7 @@ Next: high-level owner/router and toolbar integration, then list composition and
 clipboard. These controller checks do not qualify physical typing, OS input
 methods or the complete visible editor. Shipping artifacts remain unchanged;
 nothing is pushed or published.
-See [verification](qualification/2026-10-04-flat-list-event-controller.json).
+See [verification](archive/qualification/2026-10-04-flat-list-event-controller.json).
 
 ## Flat-list toolbar checkpoint
 
@@ -1291,7 +1291,7 @@ return-to-editor restoration. No production focus workaround was introduced.
 Next: high-level list editor owner/router, then composition and supported
 clipboard integration, visible persistence and native-input/release gates.
 Nested lists remain deferred. Shipping hashes are unchanged; nothing was pushed
-or published. See [verification](qualification/2026-10-04-flat-list-toolbar.json).
+or published. See [verification](archive/qualification/2026-10-04-flat-list-toolbar.json).
 
 ## Flat-list composition lease and reconciliation checkpoint
 
@@ -1323,7 +1323,7 @@ This is adapter/renderer protocol qualification, not composition-event schedulin
 or OS IME certification. Next is list composition-controller routing, followed by
 clipboard and full editor owner/router integration, visible reload/backup and
 native/release gates. Shipping artifacts remain unchanged; nothing was pushed or
-published. See [verification](qualification/2026-10-04-flat-list-composition-lease.json).
+published. See [verification](archive/qualification/2026-10-04-flat-list-composition-lease.json).
 
 ## Flat-list composition event controller checkpoint
 
@@ -1352,7 +1352,7 @@ event and restores it immediately; this is not OS-input evidence.
 Next: supported list clipboard flows and the full editor owner/router, then
 visible persistence and physical native-input/accessibility/release gates.
 Shipping artifacts are unchanged. Nothing was pushed or published. See
-[verification](qualification/2026-10-04-flat-list-composition-controller.json).
+[verification](archive/qualification/2026-10-04-flat-list-composition-controller.json).
 
 ## Flat-list clipboard checkpoint — 2026-10-04
 
@@ -1375,7 +1375,7 @@ temporary declaration emission pass. The real-Wasm browser harness adds mixed-ro
 copy, backward emoji and cross-item cut, multiline plain/HTML-only paste, empty
 bullet-item paste, one-use echoes, exact undo and saved redo in a fresh Session V6
 owner. Browser results and fixture corrections are recorded in
-[qualification](qualification/2026-10-04-flat-list-clipboard.json).
+[qualification](archive/qualification/2026-10-04-flat-list-clipboard.json).
 
 Next: wire these controllers into the complete list editor owner/router, then
 visible persistence and physical native-input/accessibility/release gates.
@@ -1403,7 +1403,7 @@ Next: integrate the high-level list editor owner, visible reload/backup and
 autosave, then physical native-input/accessibility and packaging/size/performance
 gates. The router is internal; the shipping entry point and artifacts remain
 unchanged. Nothing was pushed or published. See
-[qualification](qualification/2026-10-04-flat-list-event-router.json).
+[qualification](archive/qualification/2026-10-04-flat-list-event-router.json).
 
 ## Flat-list persistence prerequisite — 2026-10-04
 
@@ -1426,7 +1426,7 @@ separate gate.
 Next remains the shared high-level list editor owner and visible persistence
 UI, now with its storage prerequisite available. Source declarations explicitly
 admit V6; packaged artifacts are unchanged. Nothing was pushed or published. See
-[qualification](qualification/2026-10-04-flat-list-persistence.json).
+[qualification](archive/qualification/2026-10-04-flat-list-persistence.json).
 
 ## Flat-list high-level owner checkpoint — 2026-10-04
 
@@ -1454,7 +1454,7 @@ content and releases the host for a successful retry.
 
 Verification: 1,826 tests in 52 files, strict implementation/test types, temporary
 declarations and five runs each in Chromium, Firefox and WebKit pass. See
-[qualification](qualification/2026-10-04-flat-list-editor-owner.json).
+[qualification](archive/qualification/2026-10-04-flat-list-editor-owner.json).
 Next is the visible list demo with reload/backup/autosave UI, followed by physical
 input/clipboard/IME, accessibility and release size/performance gates. This does
 not establish physical-input support or resolve the historical WebKit fault.
@@ -1482,7 +1482,7 @@ All twelve production list-demo checks pass across Chromium, Firefox and WebKit:
 heading ranks, list conversion/removal, typed Link/size, backup and redo recovery,
 keyboard typing/Enter, automated accessibility and 390px layout. Unit verification
 passes 1,830 browser tests and 34 React tests. The
-[qualification record](qualification/2026-10-04-flat-list-react-demo.json)
+[qualification record](archive/qualification/2026-10-04-flat-list-react-demo.json)
 preserves development failures and distinguishes automated keyboard events from
 physical clipboard, OS IME and screen-reader qualification.
 
@@ -1528,7 +1528,7 @@ Native app control was unavailable because the Mac was locked; an unlock request
 is pending. That does not block package/performance work and is not evidence of
 native-input failure or success. Physical clipboard/IME and assistive-technology,
 performance and complete release qualification remain open. See
-[qualification](qualification/2026-10-04-flat-list-packed-consumer.json).
+[qualification](archive/qualification/2026-10-04-flat-list-packed-consumer.json).
 Nothing was pushed or published.
 
 ## Large-list export and measurement checkpoint — 2026-10-04
@@ -1555,7 +1555,7 @@ Seven tests cover all 49 admitted rank pairings. All 1,837 browser-package unit
 tests pass, as do strict types and fresh packed consumers in all three browsers.
 The uninstrumented candidate completed ten fresh WebKit processes (90 measured
 cases plus ten warm-ups), then the full three-engine fixture (27 measured cases).
-See [the reproduction and verification record](qualification/2026-10-04-flat-list-performance.json).
+See [the reproduction and verification record](archive/qualification/2026-10-04-flat-list-performance.json).
 
 Performance is still an open beta gate. In the final local M1 Pro sample,
 500-item edits took median 127 ms in Chromium, 632 ms in Firefox and 182 ms in
@@ -1596,7 +1596,7 @@ The production A/B/A measurement runs all passed correctness checks. Their
 846/709/706 ms and WebKit 248/210/220 ms. Thus the first apparent improvement was
 partly environmental variation: no reliable overall speedup or release latency
 claim is made. The deterministic result is one fewer derivation per application.
-See [evidence](qualification/2026-10-04-flat-list-derivation-reuse.json).
+See [evidence](archive/qualification/2026-10-04-flat-list-derivation-reuse.json).
 
 Next target: heading-kind actions currently reconstruct every block of a guarded
 list even when only one item changes. Preserve the complete root guards and
@@ -1632,7 +1632,7 @@ The isolated Wasm candidate passes ABI/Node checks and five raw-Wasm plus five
 full list DOM/recovery runs per engine. Fresh private installed-package consumers
 pass in Chromium, Firefox and WebKit, including the ordinary base consumer.
 Shipping outputs remain unchanged. See the retained
-[qualification record](qualification/2026-10-04-flat-list-heading-span.json).
+[qualification record](archive/qualification/2026-10-04-flat-list-heading-span.json).
 
 All 81 production A/B/A correctness cases passed. The 500-item edit medians
 (old/new/old) were Chromium 118/93/86 ms, Firefox 493/456/518 ms and WebKit
@@ -1667,7 +1667,7 @@ correctness cases. Firefox's 500-item edit medians were 349/317/349/319 ms:
 about 9% lower on this machine in both candidate runs. Chromium measured
 82.2/80.5/81.9/76.1 ms; WebKit 122/119/122/122 ms. These are local observations,
 not a general speed guarantee or completed latency gate. See the
-[evidence](qualification/2026-10-04-flat-list-text-preservation.json).
+[evidence](archive/qualification/2026-10-04-flat-list-text-preservation.json).
 
 The Mac was rechecked and remains locked, so physical clipboard, OS IME and
 assistive-technology qualification remain pending. Shipping files are unchanged,
@@ -1702,7 +1702,7 @@ Its initial assertion incorrectly excluded valid routed `blocked` outcomes; that
 harness failure is retained. Corrected preliminary and strengthened final runs
 passed all three engines. The unchanged full-browser fixture also passed all 27
 cases; core-only Chromium CPU profiling passed nine cases and saved a trace.
-See [evidence](qualification/2026-10-04-flat-list-core-measurement.json).
+See [evidence](archive/qualification/2026-10-04-flat-list-core-measurement.json).
 
 Next: resolve the hot Wasm functions to source or measure preparation phases
 directly before changing readiness validation. The current production Wasm has
@@ -1736,7 +1736,7 @@ JSON byte counting (16.2 ms). Caller stacks connect some comparisons and path
 allocation to schema validation, including flat-list root validation. These are
 optimization targets, not an exclusive action-state cost breakdown: the trace
 also contains untimed correctness and recovery work, and optimized stacks may
-be incomplete. See [evidence](qualification/2026-10-04-flat-list-named-profile.json).
+be incomplete. See [evidence](archive/qualification/2026-10-04-flat-list-named-profile.json).
 
 Next: reduce avoidable allocation or repeated work within these validated paths,
 with unchanged errors, resource limits and exact history behavior, then measure
@@ -1780,7 +1780,7 @@ Three additional fresh WebKit candidate runs measured 123/119/117 ms; three
 baseline runs measured 119/118/121 ms, with all 54 cases passing. The original
 130 ms observation did not repeat, and these overlapping ranges do not establish
 an end-to-end WebKit improvement or persistent regression.
-See [evidence](qualification/2026-10-04-node-path-allocation.json).
+See [evidence](archive/qualification/2026-10-04-node-path-allocation.json).
 The Mac remains locked, so native input/accessibility gates remain open.
 Shipping files are unchanged and nothing was pushed/published.
 
@@ -1810,7 +1810,7 @@ snapshot during the full-editor comparison showed a background virtualization
 process consuming 527% CPU. Nothing was stopped or reconfigured. The substantial
 timing drift prevents a reliable percentage or release-latency claim; this
 snapshot also does not prove the cause of earlier browser timeouts. See
-[evidence](qualification/2026-10-04-element-definition-reuse.json).
+[evidence](archive/qualification/2026-10-04-element-definition-reuse.json).
 
 The earlier package-navigation and Firefox completion timeouts remain open;
 neither occurred in this checkpoint's runs. Default shipping trees are unchanged.
@@ -1838,7 +1838,7 @@ and clipboard-only scans passed, IndexedDB-only failed, then no-guard passed.
 API-isolation checks and the unmodified-page accessibility scan are now separate;
 no scanner rules, assertions or deadlines were relaxed. The original trace is
 retained. This does not establish the lower-level scanner/engine cause or
-resolve earlier qualification timeouts. See [evidence](qualification/2026-10-04-list-manual-clipboard.json).
+resolve earlier qualification timeouts. See [evidence](archive/qualification/2026-10-04-list-manual-clipboard.json).
 
 Tests can use a separate validated port without reusing or stopping an existing
 preview. Shipping artifact trees remain unchanged; no push or publication.
@@ -1861,7 +1861,7 @@ step, and using Playwright's generic `Event` for `compositionend`. Explicit nati
 event constructors now test the intended route. A blank-page diagnostic verified
 the event-class mismatch; no product admission or validation was weakened.
 Failed runs and the independent Firefox page-creation timeout remain recorded
-in [evidence](qualification/2026-10-04-list-composition-persistence.json).
+in [evidence](archive/qualification/2026-10-04-list-composition-persistence.json).
 
 The multi-character typing observation warrants a separate undo-grouping
 investigation; these composition tests use one ordinary keystroke to verify
@@ -1893,7 +1893,7 @@ through two reloads and distinct groups after ArrowLeft/ArrowRight returns to
 the same offset. The ordinary paragraph editor passes 78 source-based browser
 cases; the list DOM/controller/recovery harness passes five runs per engine.
 Private installed packages pass the list matrix and existing base consumer.
-Strict TypeScript passes. See [evidence](qualification/2026-10-04-typing-affinity.json).
+Strict TypeScript passes. See [evidence](archive/qualification/2026-10-04-typing-affinity.json).
 
 This is a selection-bookkeeping fix, not a general WebKit or performance fix.
 Native qualification, earlier timeouts, size/delivery decisions and full release
@@ -1914,7 +1914,7 @@ The saved report deliberately remains incomplete: native formatting/conversion,
 forward cut and Chrome checks remain, along with OS IME and screen-reader work.
 CUA-driven native shortcuts are not a human physical-input certification, nor a
 resolution of the earlier intermittent WebKit fault. See the artifact-bound
-[native observations and report](qualification/2026-10-04-list-native-safari.json).
+[native observations and report](archive/qualification/2026-10-04-list-native-safari.json).
 
 A fresh installed-package performance run passed all 27 correctness cases but
 still showed substantial large-list latency, particularly in Firefox. Its exact
@@ -1939,7 +1939,7 @@ using native app controls, not that a human physically entered input or that
 trusted events certify correctness. The original Safari invalid-selection
 attempt remains in the report and is not counted as a passing clipboard case.
 Exact asset hashes, reproduction steps, observations and full report snapshots
-are saved in [native desktop evidence](qualification/2026-10-04-list-native-desktop.json).
+are saved in [native desktop evidence](archive/qualification/2026-10-04-list-native-desktop.json).
 
 This closes the disposable desktop clipboard/formatting checklist for these
 observed runs. It does not close OS IME, screen-reader, native main-demo
@@ -1961,7 +1961,7 @@ Chrome and Safari. Each recovered editor independently undoes/redoes the group
 with autosave off. Undoing the recovered copy and reloading leaves the main
 autosave unchanged. Read-only assertions against the downloaded file confirm
 one history entry containing three splice operations and the exact final caret
-offset/affinity. See [native persistence evidence](qualification/2026-10-04-list-native-persistence.json).
+offset/affinity. See [native persistence evidence](archive/qualification/2026-10-04-list-native-persistence.json).
 
 With explicit user approval, Japanese–Romaji was temporarily installed and
 VoiceOver temporarily enabled. Neither attempt qualified its gate: input-source
@@ -1971,7 +1971,7 @@ The rotor shortcut instead inserted a control character, which was undone.
 No editor or OS cause is established by these observations. Canadian-only input,
 the hidden input menu, original Globe action and English-only dictation language
 were restored; VoiceOver was verified off again. Full observations and limits
-are in [assistive-input evidence](qualification/2026-10-04-list-native-assistive-input.json).
+are in [assistive-input evidence](archive/qualification/2026-10-04-list-native-assistive-input.json).
 These gates remain open. Native structural/formatted-history persistence and Safari export still
 need distinct coverage; this run does not generalize beyond its tested route.
 Performance, delivery/size decisions and full release qualification remain open.
@@ -1989,7 +1989,7 @@ Safari exported the resulting V6 checkpoint, and Chrome imported that exact file
 into an independent recovered editor with autosave off. All four Undo/Redo steps
 worked there without changing Chrome's main document. Read-only assertions on the
 download verify operation kinds, final rank/list layout, URL and exact logical
-selection endpoints/affinities. See [native structural persistence evidence](qualification/2026-10-04-list-native-structural-persistence.json).
+selection endpoints/affinities. See [native structural persistence evidence](archive/qualification/2026-10-04-list-native-structural-persistence.json).
 
 This closes the previously missing Safari export and this Safari-to-Chrome
 structural-history route, not every native persistence scenario. Chrome-native
@@ -2021,7 +2021,7 @@ responsiveness gate: samples are small, WebKit's full-editor ranges overlap,
 background load was not controlled, and large Firefox lists remain slow.
 
 Exact artifacts, report hashes and remaining limits are recorded in
-[cursor qualification](qualification/2026-10-04-validation-path-cursor.json).
+[cursor qualification](archive/qualification/2026-10-04-validation-path-cursor.json).
 Earlier native evidence retains its original artifact identity. This candidate
 does not close IME, screen-reader, size/delivery, prior intermittent fault or full
 release gates. Nothing was pushed or published.
@@ -2046,7 +2046,7 @@ speedup claim or resolution of the prior intermittent faults.
 
 The consumer bundle adds 21 raw bytes and 2 gzip-9 bytes. Existing size ceilings,
 shipping bundles, native-input qualification and release limits remain unchanged.
-See [map comparison evidence](qualification/2026-10-04-flat-list-map-comparison.json)
+See [map comparison evidence](archive/qualification/2026-10-04-flat-list-map-comparison.json)
 for exact artifacts, profile limitations and measurements. Nothing was published
 or pushed.
 
@@ -2070,7 +2070,7 @@ The existing native preview's asset hashes and all shipping artifact trees are
 unchanged. Concurrent qualification runs still need separate scheduling because
 they share the test-only output directory.
 
-See [integrated directional evidence](qualification/2026-10-04-list-directional-integration.json)
+See [integrated directional evidence](archive/qualification/2026-10-04-list-directional-integration.json)
 for the exact candidate, report hash and reproducible command. Scripted selection
 setup does not qualify native input or screen readers. Earlier intermittent
 WebKit faults, responsiveness, delivery/size and full release gates remain open.
@@ -2103,7 +2103,7 @@ Rechecking the October 2 WebKit failure found that its original trace is absent
 from the documented path and no scanned formatted-clipboard ZIP matches its
 recorded hash. The original failure log is still present and hash-verified.
 Historical preservation claims must not be interpreted as current availability.
-See [candidate browser evidence](qualification/2026-10-04-candidate-browser-matrix.json)
+See [candidate browser evidence](archive/qualification/2026-10-04-candidate-browser-matrix.json)
 for retained results and limits. No push or publication was performed.
 
 ## Native control check and human-test preparation — 2026-10-04
@@ -2125,7 +2125,7 @@ engines, including expanded-section accessibility and narrow layout, and strict
 TypeScript passes. The checklist is open in an isolated preview on port 4194;
 the older native preview at 4188 is untouched.
 
-See [native control follow-up](qualification/2026-10-04-voiceover-control-followup.json).
+See [native control follow-up](archive/qualification/2026-10-04-voiceover-control-followup.json).
 Human native-input evidence is still required. No editor runtime or wire change,
 push or publication was made.
 
@@ -2150,7 +2150,7 @@ Host load was not controlled and WebKit ranges overlap in the second pair;
 these results are not a general latency guarantee. Firefox large-list editing
 remains a responsiveness concern.
 
-See [single-pass validation evidence](qualification/2026-10-04-flat-list-single-pass-validation.json)
+See [single-pass validation evidence](archive/qualification/2026-10-04-flat-list-single-pass-validation.json)
 for exact package/report hashes, reproduction commands and the corrected initial
 Vitest working-directory error. Shipping trees remain unchanged. This candidate
 does not qualify native IME/VoiceOver, resolve the historical intermittent WebKit
@@ -2176,7 +2176,7 @@ the profile alone does not identify the browser's internal cause.
 The experiment and its helper-specific tests were removed, with exact source
 equality to the verified `36bf0ab` implementation checked. The private rejected
 package and measurements remain available for comparison, not release use. See
-[selection-read experiment evidence](qualification/2026-10-04-selection-range-read-experiment.json).
+[selection-read experiment evidence](archive/qualification/2026-10-04-selection-range-read-experiment.json).
 Next investigate document-sized rendering/validation work or obtain a rendering
 trace before changing selection reads again. No shipping artifact changed and
 no native-input or historical WebKit gate was cleared. Nothing was pushed or
@@ -2206,7 +2206,7 @@ small and several ranges overlap; these are not general latency guarantees.
 The consumer adds 170 raw JS bytes and 45 gzip-9 bytes. Default ceilings remain
 unchanged and the package is still private/non-publishable.
 
-See [descendant identity evidence](qualification/2026-10-04-renderer-descendant-identity.json)
+See [descendant identity evidence](archive/qualification/2026-10-04-renderer-descendant-identity.json)
 for artifact hashes, commands and limitations. Shipping artifact trees remain
 unchanged. Native-input qualification, delivery policy, larger-list
 responsiveness, historical WebKit issues and complete release qualification
@@ -2232,7 +2232,7 @@ JavaScript 907,272 raw / 236,028 gzip-9 bytes versus 865,000 / 225,000, and Wasm
 2,044,734 raw / 568,462 gzip-9 bytes versus 1,610,000 / 452,000. These are measured
 candidate costs, not approved new ceilings. No size gate is declared passed.
 
-See [React production candidate evidence](qualification/2026-10-04-candidate-react-production.json)
+See [React production candidate evidence](archive/qualification/2026-10-04-candidate-react-production.json)
 for package/output/report hashes and reproducible commands. All shipping trees
 remain unchanged. Delivery/size policy, native input, performance and complete
 release qualification remain open; historical WebKit faults remain unresolved.
@@ -2269,7 +2269,7 @@ runs per browser engine. Its Wasm, JavaScript glue and both declaration files ar
 byte-identical to the earlier qualified `Rq6C5V` candidate. Shipping trees remain
 unchanged. These fixes change no executable editor behavior.
 
-See [workspace verification evidence](qualification/2026-10-04-workspace-release-checks.json).
+See [workspace verification evidence](archive/qualification/2026-10-04-workspace-release-checks.json).
 These are selected verified release checks, not a completed release: size/delivery
 approval, native-input evidence and responsiveness remain open, as do historical
 WebKit faults. Nothing was pushed or published.
@@ -2317,7 +2317,7 @@ still exceeded and not declared qualified. Shipping artifact trees remain
 unchanged. This optimization does not establish a fix for the historical
 intermittent WebKit fault or qualify physical IME/VoiceOver behavior.
 
-See [path reuse evidence](qualification/2026-10-05-flat-list-path-reuse.json)
+See [path reuse evidence](archive/qualification/2026-10-05-flat-list-path-reuse.json)
 for source/artifact identities, all four timing reports and the full-demo report.
 Nothing was pushed or published.
 
@@ -2359,7 +2359,7 @@ Raw Wasm increases by 1,059 bytes (357 gzip-9); the opt-in archive grows by
 Safari/Chrome checks recorded above remain bound to the earlier artifact.
 Physical IME/VoiceOver, historical intermittent WebKit failure and complete
 release qualification remain open. See
-[wrapper reuse evidence](qualification/2026-10-05-flat-list-wrapper-reuse.json).
+[wrapper reuse evidence](archive/qualification/2026-10-05-flat-list-wrapper-reuse.json).
 
 ## Opt-in size measurement, not approval — 2026-10-05
 
@@ -2384,7 +2384,7 @@ bytes (excluding separately installed dependencies). The full demo emits
 900,206 JavaScript bytes / 236,085 gzip-9 and 2,046,937 Wasm bytes / 569,667
 gzip-9. Their gzip total is **805,752 bytes**. Other assets, currently CSS,
 are separate: 9,266 bytes / 2,975 gzip-9. All exact hashes are retained in
-[the size audit](qualification/2026-10-05-opt-in-size-audit.json).
+[the size audit](archive/qualification/2026-10-05-opt-in-size-audit.json).
 
 Proposed separate opt-in ceilings—950,000 archive bytes, 4,000,000 unpacked
 bytes and 850,000 gzip-9 JavaScript+Wasm bytes—are **awaiting user approval**.
@@ -2411,7 +2411,7 @@ script tests pass, including the optional WebKit exception-capture positive
 control. This comparison does **not** reproduce or fix the intermittent fault,
 justify shipping a delay, or qualify physical input. A timer yield is not proof
 that all pending notifications drained, and the diagnostic timings include waits.
-See [selection-ordering evidence](qualification/2026-10-05-webkit-selection-scheduling.json).
+See [selection-ordering evidence](archive/qualification/2026-10-05-webkit-selection-scheduling.json).
 
 The same native-selection diagnostic also passes nine cases on the latest
 `3d7urb` private pair, retaining the `CcQwkF` Wasm identity. This remains
@@ -2425,7 +2425,7 @@ documentation tests**. No failures, ignored tests or filtered tests were reporte
 This closes the integration/doctest gap left by the earlier unit-only run after
 wrapper reuse. It does not rerun other workspace crates or finish the full beta
 release gate. Exact command, toolchain and per-suite results are recorded in
-[full core regression evidence](qualification/2026-10-05-core-full-regression.json).
+[full core regression evidence](archive/qualification/2026-10-05-core-full-regression.json).
 
 ## Latest opt-in native clipboard and formatting — 2026-10-05
 
@@ -2445,7 +2445,7 @@ the fixture's own outcome correctly remains `incomplete`. This is bounded
 agent-operated native evidence, not human, physical IME or spoken VoiceOver
 certification. The subsequent checkpoint below covers native reload/recovery
 on this same artifact.
-See [latest native evidence](qualification/2026-10-05-latest-native-clipboard-formatting.json)
+See [latest native evidence](archive/qualification/2026-10-05-latest-native-clipboard-formatting.json)
 for both redacted reports, exact artifact identities, observed scenarios and
 limitations. No shipping bundle, system setting or unrelated tab changed;
 nothing was pushed or published.
@@ -2466,7 +2466,7 @@ the pre-recovery bytes in both browsers. Chrome produced a separate download;
 Safari reused its download filename, so its result compares the independently
 recorded pre-recovery hash with the file read after re-export.
 
-See [latest reload/recovery evidence](qualification/2026-10-05-latest-native-reload-recovery.json)
+See [latest reload/recovery evidence](archive/qualification/2026-10-05-latest-native-reload-recovery.json)
 for exact identities, hashes and scope. These are bounded agent-operated native
 checks, not human attestation or proof of native anchor/focus direction from AX
 text alone. Physical IME cancellation, spoken VoiceOver, the historical WebKit
@@ -2499,7 +2499,7 @@ against the unchanged installed `lHoc14` package. The failures are not waived:
 must restore the authoritative semantic selection on keyboard return without
 overriding pointer placement, input composition, or unrelated focus transitions.
 No fix or native Safari confirmation is claimed here; the historical intermittent
-fault remains separate. See [exact reports and reproduction](qualification/2026-10-05-toolbar-keyboard-return-repro.json).
+fault remains separate. See [exact reports and reproduction](archive/qualification/2026-10-05-toolbar-keyboard-return-repro.json).
 
 ## Keyboard-return selection fix — 2026-10-05
 
@@ -2538,7 +2538,7 @@ intermittent `queueUncertain` fault. Physical IME cancellation, spoken VoiceOver
 reviewed budgets and the complete release gate remain open. Native qualification
 of other behaviors on older packages is not automatically transferred. Exact
 artifacts and verification are in
-[keyboard-return fix evidence](qualification/2026-10-05-toolbar-keyboard-return-fix.json).
+[keyboard-return fix evidence](archive/qualification/2026-10-05-toolbar-keyboard-return-fix.json).
 
 ## Reliability baseline and stale-tab recovery — 2026-10-05
 
@@ -2567,4 +2567,4 @@ This pass found no new runtime failure. The historical intermittent
 establish release-wide reliability. Runtime source, shipping artifacts and
 system settings are unchanged. Only tests and qualification documentation were
 added; nothing was pushed or published. Exact reports, commands and limits are
-recorded in [reliability evidence](qualification/2026-10-05-reliability-baseline.json).
+recorded in [reliability evidence](archive/qualification/2026-10-05-reliability-baseline.json).

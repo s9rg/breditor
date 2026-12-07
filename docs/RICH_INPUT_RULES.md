@@ -10,7 +10,7 @@ first policy. Vanilla and React browser owners enable it only with
 qualification remains unfinished; paste,
 composition, programmatic commands and recovery never enable it implicitly.
 
-The [browser and installed-package checkpoint](qualification/2026-10-18-input-rules-browser-installed.json)
+The [browser and installed-package checkpoint](archive/qualification/2026-10-18-input-rules-browser-installed.json)
 passes 27 selected checks, including fresh official runtime builds, independent
 installed public imports/types, vanilla/root/React routing, exact reload and
 future history. It also reproduces and repairs the shared whole-run replacement
@@ -619,7 +619,7 @@ deletion/Undo/Redo.
 
 Both official candidate profiles require current-runtime DOM/root/React and
 independent installed input-rule checks. The
-[candidate pipeline checkpoint](qualification/2026-10-18-input-rules-candidate-pipeline.json)
+[candidate pipeline checkpoint](archive/qualification/2026-10-18-input-rules-candidate-pipeline.json)
 records their local execution, 472 passing script contracts and 376 editor tests,
 plus the retained failed runner configurations and same-source continuation.
 Hosted CI and the complete candidate profiles remain unqualified.

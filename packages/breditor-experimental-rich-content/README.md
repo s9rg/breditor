@@ -792,7 +792,7 @@ paste. Controllers submit one guarded text edit, show a formatting-loss status,
 and call optional `onPasteLoss(report)` only after success. No failed rich edit
 is retried as plain text. Empty projected text and text over 64 KiB reject; inline
 fragments keep their existing rich-paste semantics. Projection is a pure native
-read, not editing authority. See the [caption/code functional checkpoint](../../docs/qualification/2026-10-16-caption-code-text-paste-functional.json).
+read, not editing authority. See the [caption/code functional checkpoint](../../docs/archive/qualification/2026-10-16-caption-code-text-paste-functional.json).
 
 The separate optional `supportsClipboardInterchange()` capability exposes pure
 `admitClipboardRoot(kind, rootJson)` and `validateClipboard(clipboardJson)` reads.

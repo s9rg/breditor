@@ -99,7 +99,7 @@ authenticated prepared control; private fixture commands cannot commit its next
 epoch. It obtains the active router and reads actual durable deployment state
 before resuming the stable client endpoint.
 
-The [qualification](qualification/2026-11-02-sdk-native-activation.json) records
+The [qualification](archive/qualification/2026-11-02-sdk-native-activation.json) records
 45 focused cases plus one complete genuine Native workflow from source, and the
 same 46 cases from fresh independent package archives. Source cases used separate
 jobs; the combined source wrapper was not executed. Twenty prior recovery checks

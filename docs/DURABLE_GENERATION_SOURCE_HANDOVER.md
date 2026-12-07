@@ -163,7 +163,7 @@ future Undo/Redo and complete image bytes through cold intent reopen and inactiv
 restore. This is not a new exhaustive Cartesian claim for every history family.
 Fault laws cover partial preparations, actual source changes, unrelated claims,
 immutable-file replacement, abrupt process exits, cancellation and shared reads.
-The [qualification](qualification/2026-10-28-durable-generation-source-handover.json)
+The [qualification](archive/qualification/2026-10-28-durable-generation-source-handover.json)
 records 523 server-feature tests, 273 no-server tests, 186 plan/verifier
 laws, twelve selected native laws and four public laws, all without skips.
 Twenty shared-read stress repetitions complete 4,800 successful statuses. Full

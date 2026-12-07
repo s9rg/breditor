@@ -88,7 +88,7 @@ when reopening or restoring the session.
 
 ## Functional qualification and release boundaries
 
-The [functional qualification](qualification/2026-10-19-segmented-observer-recovery.json)
+The [functional qualification](archive/qualification/2026-10-19-segmented-observer-recovery.json)
 passes 54 selected checks, 653 fresh shared Rust tests, 216 relay tests, 385 editor
 tests and 824 script tests, with three existing opt-in script checks skipped.
 Source and fresh installed archives each pass six selection/history configurations,

@@ -108,7 +108,7 @@ are not a browser or physical-crash qualification.
 
 ## Functional qualification
 
-The [native qualification checkpoint](qualification/2026-10-28-accepted-server-handover.json)
+The [native qualification checkpoint](archive/qualification/2026-10-28-accepted-server-handover.json)
 records 267 server tests, 171 no-server tests, 23 doctests and ten additional
 handover runs. The [public API example](../experiments/relay/examples/server_handover_functional.rs)
 persists the selected archive before sealing, re-admits its bytes from disk and

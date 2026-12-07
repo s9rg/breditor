@@ -48,4 +48,4 @@ Reproducible focused commands are scripts/check-native-room-union-handoff-sdk.mj
 
 ## Functional qualification
 
-The [focused qualification](qualification/2026-10-27-native-room-union-handoff.json) records 131 passing tests each from source, offline-installed packages and an actual production bundle, with 24 strict consumer fixtures. Twenty-two existing execution-asset, native-lifetime and actual actor-route regressions also pass. The native binary is unchanged. Controlled component interruptions and the ordered selected-owner composition do not close any V1 gate or establish authenticated serving activation.
+The [focused qualification](archive/qualification/2026-10-27-native-room-union-handoff.json) records 131 passing tests each from source, offline-installed packages and an actual production bundle, with 24 strict consumer fixtures. Twenty-two existing execution-asset, native-lifetime and actual actor-route regressions also pass. The native binary is unchanged. Controlled component interruptions and the ordered selected-owner composition do not close any V1 gate or establish authenticated serving activation.

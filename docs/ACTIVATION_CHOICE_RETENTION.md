@@ -46,7 +46,7 @@ existing intent laws. Strict private declarations pass, with all 2,829 installed
 distribution files matching and no workspace links. The exact executed source,
 package archives, complete actual corpus and unchanged original failure are
 retained in the local read-back-verified compressed proof referenced by
-`qualification/2026-11-03-activation-choice-retention.json`.
+`archive/qualification/2026-11-03-activation-choice-retention.json`.
 
 The executed source hash is
 `9724352b1a36d0fba4e10e25e16bd6cdeb9fcc598c96e31ae729a70be2d81154`;

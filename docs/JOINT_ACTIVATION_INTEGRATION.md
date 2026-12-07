@@ -1,7 +1,7 @@
 # Joint Native activation and local recovery
 
 The controlled functional checkpoint is qualified below. Release readiness
-remains separate. See [the retained qualification](qualification/2026-11-03-joint-native-activation.json).
+remains separate. See [the retained qualification](archive/qualification/2026-11-03-joint-native-activation.json).
 
 The private joint owner connects four previously separate operations: retain the
 original activation intent, commit the Native service, reconstruct the clients
@@ -487,4 +487,4 @@ Four process tests per environment cover crash recovery. One verifies that
 inspection finds acknowledged work after a crash before the host selects a new
 cut. The complete activation-intent suite passed all twenty-two cases in each
 environment. The record includes the integrated tree, relay executable hash and
-independent package archives. [November 11 qualification](qualification/2026-11-11-sealed-relay-crash-before-snapshot.json)
+independent package archives. [November 11 qualification](archive/qualification/2026-11-11-sealed-relay-crash-before-snapshot.json)

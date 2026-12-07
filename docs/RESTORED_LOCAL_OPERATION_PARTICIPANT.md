@@ -113,7 +113,7 @@ release gates remain open.
 
 ## Selected qualification
 
-The [construction repair qualification](qualification/2026-10-23-snapshot-handoff-construction.json)
+The [construction repair qualification](archive/qualification/2026-10-23-snapshot-handoff-construction.json)
 adds four unchanged before/after laws: all four fail against the old witness and
 pass after the repair. Seventeen selected main stages pass normally, including
 42 source laws, strict types, catalog/incoming source and installed/bundle checks
@@ -124,7 +124,7 @@ non-documentation inputs and the three actual package archives match main.
 Those two full runs are independent-copy executions, not fresh main SDK runs.
 Earlier interrupted SDK failures remain failures in the retained evidence.
 
-The [retained record](qualification/2026-10-22-restored-local-operation-participant.json)
+The [retained record](archive/qualification/2026-10-22-restored-local-operation-participant.json)
 pins 28 passing checks from the 328-check functional plan, not the whole plan.
 Source/fresh packages each pass 37 focused laws, strict declarations and all 480
 native cases, including twelve interrupted publication boundaries 40 times each,

@@ -40,7 +40,7 @@ unchanged. Complete portable operation restore, whole-room reconciliation and
 authenticated activation are separate architectural work. No V1 gate is closed
 by this lifetime repair.
 
-The [selected functional qualification](qualification/2026-10-22-native-owner-lifetime.json)
+The [selected functional qualification](archive/qualification/2026-10-22-native-owner-lifetime.json)
 records 32 passing checks, all five 640-case matrices in source and installed
 packages, seven matching installed archive reports and both retained
 failing/repaired assertions. An initial stale native-fixture refusal is retained;

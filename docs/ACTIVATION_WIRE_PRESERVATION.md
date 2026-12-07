@@ -57,7 +57,7 @@ installed packages. These share twelve original intent laws: twenty-three distin
 cases per environment. Strict private declarations pass, and all 2,885 Main and
 installed distribution files match the qualified output.
 
-The [qualification](qualification/2026-11-04-activation-wire-preservation.json)
+The [qualification](archive/qualification/2026-11-04-activation-wire-preservation.json)
 retains both exact source snapshots, original failures and passing replays, complete
 saved captures, installed packages/locks/assertions and logs in a compressed,
 read-back-verified proof. Original wire formats, canonical fresh encoding, Native

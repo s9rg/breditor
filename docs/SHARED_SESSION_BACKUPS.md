@@ -152,7 +152,7 @@ implementation and tests. Native process-crash,
 quota/eviction, supported-platform and long-session restore drills remain release
 qualification, not guarantees supplied by the codec.
 
-The [functional checkpoint](qualification/2026-10-18-shared-session-backups.json)
+The [functional checkpoint](archive/qualification/2026-10-18-shared-session-backups.json)
 retains exact portable replay and failed-close checks, an independently pinned
 pre-repair SDK reproduction, and native IndexedDB/Web Crypto/Web Locks plus real
 reload acceptance in one installed headless Chromium production artifact.

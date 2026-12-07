@@ -106,6 +106,16 @@ for (const [name, mutate] of [
   ["missing evidence", value => {value.features[0].evidence = ["docs/not-a-real-evidence-file.md"];}],
   ["outside evidence", value => {value.features[0].evidence = ["../other-project/README.md"];}],
   ["absolute evidence", value => {value.features[0].evidence = [auditPath];}],
+  ["run without commit", value => {value.gates[0].evidence = [{run: 1, workflow: "CI", commit: "", summary: "passed"}];}],
+  ["run with short commit", value => {value.gates[0].evidence = [{run: 1, workflow: "CI", commit: "85b21d1", summary: "passed"}];}],
+  ["run with invalid ID", value => {value.gates[0].evidence = [{run: "1", workflow: "CI", commit: "a".repeat(40), summary: "passed"}];}],
+  ["run without workflow", value => {value.gates[0].evidence = [{run: 1, workflow: " ", commit: "a".repeat(40), summary: "passed"}];}],
+  ["run without summary", value => {value.gates[0].evidence = [{run: 1, workflow: "CI", commit: "a".repeat(40), summary: ""}];}],
+  ["run with artifact digest", value => {value.gates[0].evidence = [{run: 1, workflow: "CI", commit: "a".repeat(40), summary: "passed", digest: "sha256:0"}];}],
+  ["duplicate run", value => {
+    const run = {run: 1, workflow: "CI", commit: "a".repeat(40), summary: "passed"};
+    value.gates[0].evidence = [run, {...run}];
+  }],
   ["duplicate gate", value => {value.gates.push(value.gates[0]);}],
   ["unknown gate state", value => {value.gates[0].status = "skipped";}],
 ]) {
@@ -115,6 +125,30 @@ for (const [name, mutate] of [
     assert.throws(() => validateAudit(audit));
   });
 }
+
+test("hosted results are cited as run references without committed artifacts", () => {
+  const audit = load();
+  const runs = [...audit.features, ...audit.gates].flatMap(row => row.evidence.filter(entry => typeof entry === "object"));
+  assert.ok(runs.length > 0);
+  for (const run of runs) assert.deepEqual(Object.keys(run), ["run", "workflow", "commit", "summary"]);
+  audit.gates[0].evidence = [{run: 46741762618, workflow: "Candidate qualification / default-matrix",
+    commit: "775619ca419e53a2f5071beb09756e88970051dc", summary: "Strict CSP stages passed in three engines."}];
+  assert.equal(validateAudit(audit), audit);
+});
+
+test("docs/qualification is frozen to the historical inputs that scripts still read", () => {
+  // New results are recorded as run references in docs/v1-readiness.json, not as committed files.
+  // Earlier records live in docs/archive/qualification/.
+  assert.deepEqual(readdirSync(join(repository, "docs/qualification")).sort(), [
+    "2026-10-18-exclusive-input-rules-sdk.json",
+    "2026-10-18-native-input-rules.json",
+    "2026-10-21-live-history-staging.json",
+    "2026-10-21-physical-room-client-operation.json",
+    "2026-12-04-integrated-native-safari.json",
+    "2026-12-04-integrated-performance-workloads.json",
+    "README.md",
+  ]);
+});
 
 test("complete feature labels cannot hide an open qualification gate", () => {
   const audit = load();

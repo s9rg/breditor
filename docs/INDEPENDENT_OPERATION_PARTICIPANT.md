@@ -121,7 +121,7 @@ remain separate architectural work. Native lifetime ceilings, quota, memory,
 performance and physical crash durability remain unqualified. Cooperative locks
 are not cross-device author fencing. All thirteen V1 gates remain open.
 
-The [selected functional qualification](qualification/2026-10-22-independent-operation-participant.json)
+The [selected functional qualification](archive/qualification/2026-10-22-independent-operation-participant.json)
 passes 19 checks from the 262-check plan. Source and fresh installed packages
 each pass all 28 owner laws and the full 640-case matrix, including 1,920 genuine
 handoffs, 1,280 cold resumes and 1,920 future native history comparisons. Four

@@ -44,7 +44,7 @@ for a host that already owns native factories or other writer handles.
 
 ## Qualification and remaining scope
 
-The [qualification](qualification/2026-10-23-original-operational-record-read.json)
+The [qualification](archive/qualification/2026-10-23-original-operational-record-read.json)
 passes twelve selected normal stages. Source, fresh offline packages and actual
 bundled code each pass the same 953 laws: 52 new parent/reference/lifetime laws
 and all 901 prior record/reference/storage laws. Seven strict consumer type

@@ -117,7 +117,7 @@ offline edit and future document and comment Undo/Redo.
 
 ## Qualification checkpoint
 
-The [functional qualification](qualification/2026-10-28-generation-native-execution.json)
+The [functional qualification](archive/qualification/2026-10-28-generation-native-execution.json)
 records 91 passing source tests and the same 91 passing freshly installed and
 production-bundle tests, with no skipped or cancelled cases in the final run.
 Each path includes 54 generation assertions and 37 unchanged physical input and

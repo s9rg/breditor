@@ -81,7 +81,7 @@ selection and pending-format state, traverses each history through the native
 SDK, and checks refusal by all other language profiles through V4.
 No automatic migration or stable arbitrary-node plugin contract is implied.
 
-The [November 22 archive and reader qualification](qualification/2026-11-22-v1-archive-and-support.json)
+The [November 22 archive and reader qualification](archive/qualification/2026-11-22-v1-archive-and-support.json)
 records separate checks for pre-V4 native checkpoints, frozen V4 inputs,
 default chronological history, and the installed shared V4 journal. The
 reader tests exercise byte-exact restore and explicit mismatched-language
@@ -104,13 +104,13 @@ The installed candidate SDK drove both Wasm modules. The writers exchanged
 frames, reopened their own saved journals byte-for-byte, and replayed selective
 Undo and Redo. Qualification against the exact original shared reader
 closures with input-rule history remains open.
-[Input-rule reader evidence](qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
+[Input-rule reader evidence](archive/qualification/2026-12-04-integrated-input-rule-reader-evidence.json)
 
 The original shared readers came from two October 18 local builds. The
 recovery search found exact JavaScript glue for both readers. The pinned Wasm
 binaries and declarations are still missing, and no original upload was
 identified. The combined qualification needs all four files for each reader.
-[Pinned shared reader recovery audit](qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
+[Pinned shared reader recovery audit](archive/qualification/2026-12-05-pinned-shared-reader-recovery-audit.json)
 
 ### Opt-in rich and shared recovery
 
@@ -170,7 +170,7 @@ and Redo. The two writers exchanged frames directly, converged, retained
 the peer's edit through selective Undo, and reopened their own journals
 byte-for-byte. The older V3 reader refused a current V4 journal, and the
 valid V3 checkpoints still reopened after refusal.
-[Packaged shared reader evidence](qualification/2026-12-05-pinned-shared-sdk-compatibility.json)
+[Packaged shared reader evidence](archive/qualification/2026-12-05-pinned-shared-sdk-compatibility.json)
 
 To replay the qualification, pass the original downloaded ZIP bytes from
 the two hosted editor matrix runs to the Node probe. The probe checks
@@ -192,7 +192,7 @@ before delivery, and converged when exchanging frames with the peer. Selective
 Undo preserved the peer's concurrent text and layout. Both writers' saved
 journals reopened exactly. The case uses direct frame exchange in the original
 V3 room.
-[Offline V3 handoff evidence](qualification/2026-12-05-pinned-shared-v3-offline-handoff.json)
+[Offline V3 handoff evidence](archive/qualification/2026-12-05-pinned-shared-v3-offline-handoff.json)
 
 ```sh
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --offline-v3-handoff
@@ -207,7 +207,7 @@ content into a fresh V3 room as well. Once the V4 writer adds a V4-only page
 break, the older V3 SDK refuses the entire document at schema admission. The
 original V3 journal remains byte-exact with both history branches. The V4 writer
 can still Undo and Redo the page break and reopen the resulting journal.
-[Packaged new-room evidence](qualification/2026-12-05-pinned-shared-profile-reseed.json)
+[Packaged new-room evidence](archive/qualification/2026-12-05-pinned-shared-profile-reseed.json)
 
 ```sh
 node scripts/probe-pinned-shared-sdk-compatibility.mjs /path/to/older-artifact.zip /path/to/current-artifact.zip --profile-reseed
@@ -220,7 +220,7 @@ and both history branches survived the writer handoff in both directions, and
 the older SDK refused the V4 journal. Explicit new-room seeding retained
 compatible visible content and layout. The original shared input-rule reader
 pins remain a separate compatibility requirement.
-[Hosted archive replay evidence](qualification/2026-12-05-hosted-9439d340-shared-sdk-compatibility.json)
+[Hosted archive replay evidence](archive/qualification/2026-12-05-hosted-9439d340-shared-sdk-compatibility.json)
 
 Grammar, schema/profile configuration, selection scope, history policy and writer
 transport are separate choices. Choosing layout language 3 does not enable general
@@ -353,8 +353,8 @@ the last seal. The separate native drill reaches the physical WAL file limit
 with real relay processes, exact reconnect and retained Undo/Redo. These
 workloads provide measured recovery coverage at the stated cuts. Production
 performance and coordinated restore still require evidence on the final
-candidate. [Installed long-session evidence](qualification/2026-11-30-installed-shared-generation-memory.json),
-[full WAL handoff drill](qualification/2026-11-16-full-wal-handoff.json).
+candidate. [Installed long-session evidence](archive/qualification/2026-11-30-installed-shared-generation-memory.json),
+[full WAL handoff drill](archive/qualification/2026-11-16-full-wal-handoff.json).
 
 The separately named [read-only archival lifecycle](READ_ONLY_HISTORY_ARCHIVAL.md)
 allows former authors to retain further peer input without resetting their
@@ -485,7 +485,7 @@ an IndexedDB store and Web Lock namespace. Use a standard Safari window for
 this workflow. In Safari 26.6.2 Private Browsing, the installed autosave
 fixture opened independent drafts in two tabs on the same loopback origin.
 Reloading one private tab preserved its own draft and Undo/Redo.
-[Native Safari storage qualification](qualification/2026-11-30-installed-native-safari-repeated.md)
+[Native Safari storage qualification](archive/qualification/2026-11-30-installed-native-safari-repeated.md)
 
 The editor's accessible `label` is retained verbatim and must be well-formed
 UTF-16 containing at least one non-whitespace character and 1 through 256

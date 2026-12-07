@@ -129,7 +129,7 @@ their journals five times each, and recover the exact checkpoints after each
 cut. The final cut carries an offline edit through recovery, duplicate delivery
 and selective Undo and Redo. The report attaches Chrome process RSS, V8 heap,
 Wasm linear memory and retained journal sizes before and after each cut. See
-the [November 30 installed result](qualification/2026-11-30-installed-shared-generation-memory.json).
+the [November 30 installed result](archive/qualification/2026-11-30-installed-shared-generation-memory.json).
 
 ## Verify continuity without granting authority
 
@@ -149,7 +149,7 @@ These integration and activation obligations remain open V1 gates.
 
 ## Native functional checkpoint
 
-The [native qualification](qualification/2026-10-19-segmented-native-history.json)
+The [native qualification](archive/qualification/2026-10-19-segmented-native-history.json)
 passes 650 shared Rust checks, strict lint and documentation checks, and nine
 existing application-runtime regression stages. The fresh official shared Wasm
 matches the prior runtime across 144 original-family configurations, 288

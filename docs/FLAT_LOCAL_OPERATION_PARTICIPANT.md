@@ -122,7 +122,7 @@ authorized by this checkpoint.
 
 ## Selected qualification
 
-The [retained qualification](qualification/2026-10-22-flat-local-operation-participant.json) passes 35 selected checks from the
+The [retained qualification](archive/qualification/2026-10-22-flat-local-operation-participant.json) passes 35 selected checks from the
 335-check functional plan. The source contract group passes 67 tests, including
 one plan law; the fresh installed consumer passes the same 66 functional tests.
 Each full 480-case flat-family domain completes 1,440 handoffs, 1,440 cold resumes,

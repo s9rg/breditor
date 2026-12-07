@@ -178,14 +178,14 @@ exact-source contract.
 
 ## Whole room and release boundaries
 
-The [handoff boundary qualification](qualification/2026-10-20-original-handoff-boundaries.json)
+The [handoff boundary qualification](archive/qualification/2026-10-20-original-handoff-boundaries.json)
 repeats ready and operational authority/cancellation regressions across 66 actual
 native families in source and fresh installed archives. Late refusals retain
 exact native, pending-work and upload data for explicit cleanup and cold resume.
 The selected run passes 68 checks, 1,156 script tests and 385 editor tests, with
 three existing opt-in skips.
 
-The later [managed native handoff qualification](qualification/2026-10-20-managed-handoff-boundaries.json)
+The later [managed native handoff qualification](archive/qualification/2026-10-20-managed-handoff-boundaries.json)
 refuses a native database-version change or direct retirement during release.
 Actual private session/core lifecycle and original writer-lease checks run
 independently of readable backup capture. Retirement does not become read-only
@@ -195,7 +195,7 @@ and stored records, refuse the retired owners and restore 264 fresh participants
 The combined run passes 68 selected checks, 1,157 script tests and 385 editor
 tests, with three existing opt-in skips.
 
-The [retained-owner qualification](qualification/2026-10-20-retained-owner-handoffs.json)
+The [retained-owner qualification](archive/qualification/2026-10-20-retained-owner-handoffs.json)
 repairs the separate suggestion, revision, version and upload-store retirement
 handoffs. Source and fresh installed archives each pass 312 upgrade refusals
 across 66 native families, 312 separately named fresh recoveries and 180 ordinary

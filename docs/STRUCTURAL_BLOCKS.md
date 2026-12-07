@@ -12,7 +12,7 @@ The disposable clipboard/formatting checklist has now been observed passing in
 native Safari and Chrome app control, including cross-item text, heading/list
 conversion and Link history. This is one agent-operated run per browser, not
 physical human-input, OS IME or screen-reader certification. See the
-[native desktop record](qualification/2026-10-04-list-native-desktop.json);
+[native desktop record](archive/qualification/2026-10-04-list-native-desktop.json);
 release qualification and the earlier intermittent faults remain open.
 
 This document records the next implementation decisions and acceptance gates.
@@ -26,10 +26,10 @@ Prior child-grammar verification: all 1,580 Rust workspace/doc tests passed, inc
 value tests and fourteen child-grammar tests. Workspace Clippy and Rustdoc pass
 with warnings denied; the streaming recognizer additionally passes 10,000
 fixed-seed cases against an independent count/order oracle. The prior value
-checkpoint is recorded in [the foundation record](qualification/2026-10-01-structural-foundation.json).
+checkpoint is recorded in [the foundation record](archive/qualification/2026-10-01-structural-foundation.json).
 That earlier checkpoint passed all 17 release gates, including 25 Wasm
 tests, 162 browser cases and 39 demo cases with zero retries; see the
-[child-grammar verification record](qualification/2026-10-02-structural-child-grammar.json).
+[child-grammar verification record](archive/qualification/2026-10-02-structural-child-grammar.json).
 This does not qualify headings/lists as public browser features.
 
 The subsequent element-property slice passes all 1,593 Rust workspace/doc tests,
@@ -41,7 +41,7 @@ passed. This is **not** an all-green release or evidence that the WebKit fault
 is fixed. The original trace is retained, and no browser workaround is applied.
 One separately recorded full recheck passed 162/162, followed by 39/39 demo
 cases, all with zero retries. See the
-[element-property verification record](qualification/2026-10-02-structural-element-properties.json)
+[element-property verification record](archive/qualification/2026-10-02-structural-element-properties.json)
 for commands, hashes, the preserved failure and the limits of these results.
 
 ## Values implemented first
@@ -343,7 +343,7 @@ is tracked separately in `WEBKIT_CLIPBOARD_INVESTIGATION.md`.
 
 ## Reproduce the block-kind checkpoint
 
-The [October 3 verification record](qualification/2026-10-03-heading-kind-operation.json)
+The [October 3 verification record](archive/qualification/2026-10-03-heading-kind-operation.json)
 records 20 focused tests, 10,000 seeded history cases, 1,616 workspace/doc tests,
 697 default-feature unit tests, and all 17 release gates passing, including
 165 browser and 39 demo cases with zero retries. This qualifies the bounded
@@ -611,9 +611,9 @@ Mixed root/list ranges, boundary deletion, pending formats and stale-preparation
 behavior require explicit tests before UI exposure. Nested lists, multi-block
 items, reversed numbering and per-item number overrides remain deferred.
 
-See [schema qualification](qualification/2026-10-03-flat-list-schema.json).
+See [schema qualification](archive/qualification/2026-10-03-flat-list-schema.json).
 Runtime operation evidence is recorded separately in
-[reframing qualification](qualification/2026-10-03-flat-list-reframe.json).
+[reframing qualification](archive/qualification/2026-10-03-flat-list-reframe.json).
 
 ### Selection-driven wrap/unwrap actions
 
@@ -647,7 +647,7 @@ coverage and declares selection-dependent reads and selection-changing writes.
 
 This milestone does not implement a numbered-list restart action, Enter/exit,
 list typing/deletion/formatting, durable history or browser controls. See
-[action qualification](qualification/2026-10-03-flat-list-actions.json).
+[action qualification](archive/qualification/2026-10-03-flat-list-actions.json).
 
 ### Single-block list text edits and typing
 
@@ -682,7 +682,7 @@ qualified below, as are the subsequent deletion actions. List-aware formatting
 remains separate work. Operation V1–V5 and history containing the new splice in
 Session V5 reject it. This is not a browser or session-reload qualification.
 
-See [text/typing qualification](qualification/2026-10-04-flat-list-text.json).
+See [text/typing qualification](archive/qualification/2026-10-04-flat-list-text.json).
 
 ### Structural flat-list text replacement
 
@@ -726,7 +726,7 @@ Operation V1–V5 and Session V5 history remain closed to the new operation.
 Durable list admission, Wasm/browser controls, reload/recovery and native testing
 remain separate gates. Nested lists are deferred by the user's explicit choice.
 
-See [structural text qualification](qualification/2026-10-04-flat-list-replace.json).
+See [structural text qualification](archive/qualification/2026-10-04-flat-list-replace.json).
 
 ### Flat-list Enter action
 
@@ -766,7 +766,7 @@ This action is not yet exposed through Wasm/browser keyboard controls or durable
 list sessions. Cross-block typing and deletion are qualified below. Inline
 formatting and native qualification remain next work; nested lists/indent-outdent
 remain deferred.
-See [Enter qualification](qualification/2026-10-04-flat-list-enter.json).
+See [Enter qualification](archive/qualification/2026-10-04-flat-list-enter.json).
 
 ### Cross-block flat-list typing
 
@@ -802,7 +802,7 @@ Shared list-text capture remains a separate explicit scope; direct-root-only
 callers are not widened. Existing operation/session wires and browser registries
 are unchanged. List-aware deletion is qualified below; formatting, durable sessions, browser controls
 and native qualification remain outstanding.
-See [cross-block typing qualification](qualification/2026-10-04-flat-list-cross-typing.json).
+See [cross-block typing qualification](archive/qualification/2026-10-04-flat-list-cross-typing.json).
 
 ### Flat-list deletion actions
 
@@ -852,7 +852,7 @@ List-aware formatting is qualified below. Multiline plain-text insertion,
 explicit durable list admission, browser controls and native/recovery tests
 remain outstanding. Heading-only actions do not automatically gain flat-list
 capability.
-See [deletion qualification](qualification/2026-10-04-flat-list-deletion.json).
+See [deletion qualification](archive/qualification/2026-10-04-flat-list-deletion.json).
 
 ### Flat-list formatting actions
 
@@ -900,7 +900,7 @@ rather than inventing a new persistence tag. This is Rust-only qualification:
 multiline input is qualified below; durable lists, Wasm/browser controls and native/recovery
 qualification remain ahead. No list browser or performance claim follows from
 these tests.
-See [formatting qualification](qualification/2026-10-04-flat-list-formatting.json).
+See [formatting qualification](archive/qualification/2026-10-04-flat-list-formatting.json).
 
 ### Flat-list plain-text insertion
 
@@ -946,7 +946,7 @@ The action shares tree-neutral text/format policy with heading paste while
 supplying a flat-list-specific middle-run scan and layout. Qualification is Rust
 action/session only, not native clipboard or browser paste support. Durable
 operation/session admission and browser integration are the next vertical slice.
-See [plain-text qualification](qualification/2026-10-04-flat-list-plain-text.json).
+See [plain-text qualification](archive/qualification/2026-10-04-flat-list-plain-text.json).
 
 ### Flat-list operation persistence (V6)
 
@@ -990,7 +990,7 @@ its explicit schema; session admission must additionally prove chronological
 forward and inverse history. V6 session qualification follows below. Browser
 reload/recovery and Wasm integration remain outstanding. No existing shipping
 format is widened.
-See [operation V6 qualification](qualification/2026-10-04-flat-list-operation-v6.json).
+See [operation V6 qualification](archive/qualification/2026-10-04-flat-list-operation-v6.json).
 
 ### Complete flat-list sessions (V6)
 
@@ -1035,7 +1035,7 @@ exercise complete undo/redo after reload. These are in-memory Rust codec tests,
 not browser autosave, native clipboard, host backup-file recovery or release
 qualification. Request/commit V6 qualification follows below; the Wasm/browser
 bridge remains next.
-See [session V6 qualification](qualification/2026-10-04-flat-list-session-v6.json).
+See [session V6 qualification](archive/qualification/2026-10-04-flat-list-session-v6.json).
 
 ### Flat-list transaction and commit boundaries (V6)
 
@@ -1072,7 +1072,7 @@ Qualification covers Unicode request/commit/inverse replay, independent contexts
 typed formats, state-only commits, malformed records, budget boundaries and
 complete-session interoperability. This closes the Rust wire layer for flat
 lists; it does not expose those lists through the shipping Wasm/browser profile.
-See [request/commit V6 qualification](qualification/2026-10-04-flat-list-transaction-v6.json).
+See [request/commit V6 qualification](archive/qualification/2026-10-04-flat-list-transaction-v6.json).
 
 ### Compiled flat-list profile and checkpointed owner
 
@@ -1120,7 +1120,7 @@ Tests exercise the compiled graph, controls/cache updates, real list item edits,
 typed extensions, partial numbered conversion, exact recovery, maximum extension
 counts and failed checkpoint admission. These are Rust profile/engine tests, not
 Wasm factories, browser list rendering, native input or a shipping-profile change.
-See [profile qualification](qualification/2026-10-04-flat-list-profile.json).
+See [profile qualification](archive/qualification/2026-10-04-flat-list-profile.json).
 
 ### Opt-in flat-list Wasm bridge
 
@@ -1166,7 +1166,7 @@ The qualified candidate is 2,044,484 raw Wasm bytes / 568,550 gzip-9 bytes; this
 not approval of a new release budget. Browser DOM/selection integration, real
 keyboard/clipboard/composition, autosave/backup recovery and size/performance
 gates remain outstanding. The raw-WebKit pass does not prove all historical
-WebKit faults resolved. See [Wasm qualification](qualification/2026-10-04-flat-list-wasm.json).
+WebKit faults resolved. See [Wasm qualification](archive/qualification/2026-10-04-flat-list-wasm.json).
 
 ### Hierarchical flat-list browser projection
 
@@ -1202,7 +1202,7 @@ Reproduce the source-to-real-Wasm checks with
 `node scripts/check-experimental-flat-list-browsers.mjs <candidate-directory> --browser-projection`.
 This runs the existing raw-Wasm scenario and five projection/edit/recovery
 scenarios in each browser. It does not exercise editor DOM, native selection,
-clipboard or IME. See [projection qualification](qualification/2026-10-04-flat-list-browser-projection.json).
+clipboard or IME. See [projection qualification](archive/qualification/2026-10-04-flat-list-browser-projection.json).
 
 ### Flat-list DOM and selection coordinates
 
@@ -1241,7 +1241,7 @@ Selection endpoint tests, in addition to the retained raw-Wasm and projection
 recovery scenarios. These checks cover backward endpoints, emoji boundaries,
 empty items, replacement generations and changed numbering. They do not qualify
 keyboard input, OS clipboard or IME, or resolve every historical WebKit issue.
-See [DOM qualification](qualification/2026-10-04-flat-list-dom.json).
+See [DOM qualification](archive/qualification/2026-10-04-flat-list-dom.json).
 
 ### Flat-list DOM selection bridge and Wasm coordinates
 
@@ -1279,7 +1279,7 @@ the resulting selection after edits/recovery, and exercises native directional
 selection reads/writes and exact affinity receipts. This remains isolated from
 the browser owner/controller; incremental list update admission, toolbar/input,
 composition, clipboard and the user-facing demo are later integration steps.
-See [selection qualification](qualification/2026-10-04-flat-list-selection-bridge.json).
+See [selection qualification](archive/qualification/2026-10-04-flat-list-selection-bridge.json).
 
 ### Flat-list projection updates and subtree reuse
 
@@ -1311,7 +1311,7 @@ The real-browser harness now consumes generated selection, multiline insertion
 and undo updates consecutively, installs each result, and restores its exact
 semantic selection through the list bridge. Browser owner/controller dispatch,
 composition leases and input integrations remain outstanding. See
-[update qualification](qualification/2026-10-04-flat-list-updates.json).
+[update qualification](archive/qualification/2026-10-04-flat-list-updates.json).
 
 ### Flat-list browser document preflight
 
@@ -1332,7 +1332,7 @@ ownership and cleanup apply to V6 document capture.
 The document-only checkpoint kept browser Session V6 admission closed until the
 separate operation preflight below was connected. Bootstrap V4 integration is
 still required before this becomes the normal editor restore path.
-See [document qualification](qualification/2026-10-04-flat-list-browser-document.json).
+See [document qualification](archive/qualification/2026-10-04-flat-list-browser-document.json).
 
 ### Flat-list browser session preflight
 
@@ -1361,7 +1361,7 @@ Five runs each in Chromium, Firefox and WebKit exercise all three generated list
 recipes, a saved redo branch, fresh-owner restore and exact document/selection
 recovery. Controller scheduling, keyboard/clipboard/IME and the visible demo remain
 outside this checkpoint. See
-[session qualification](qualification/2026-10-04-flat-list-browser-session.json).
+[session qualification](archive/qualification/2026-10-04-flat-list-browser-session.json).
 
 ### Explicit flat-list browser bootstrap
 
@@ -1388,7 +1388,7 @@ The real-browser harness now creates a fresh list engine and restores a redo
 checkpoint through this bootstrap, then checks exact document and selection
 recovery after redo. Normal owner/controller scheduling, toolbar and input routing
 remain separate integration work. See
-[bootstrap qualification](qualification/2026-10-04-flat-list-browser-bootstrap.json).
+[bootstrap qualification](archive/qualification/2026-10-04-flat-list-browser-bootstrap.json).
 
 ### Flat-list command capabilities
 
@@ -1413,7 +1413,7 @@ The legacy request/authority/queue paths remain base-only. The list requests are
 not yet wired into an executing queue or the Wasm command adapter. The real-browser
 harness checks native list selection capture into immutable requests and rejects
 stale epoch/render tokens, alongside the existing low-level edit/recovery checks.
-See [command qualification](qualification/2026-10-04-flat-list-command-contract.json).
+See [command qualification](archive/qualification/2026-10-04-flat-list-command-contract.json).
 
 ### Shared flat-list command queue
 
@@ -1437,7 +1437,7 @@ mutation. Unit and browser scenarios prove that a reentrant request can be
 delivered serially and rejected as stale without applying it twice. The harness
 uses a queue-state executor, not a substitute production Wasm adapter. Connecting
 the normal list Wasm adapter/controller remains next. See
-[queue qualification](qualification/2026-10-04-flat-list-command-queue.json).
+[queue qualification](archive/qualification/2026-10-04-flat-list-command-queue.json).
 
 ### Flat-list adapter, ordinary input and toolbar integration
 
@@ -1448,8 +1448,8 @@ projection and semantic-selection publication, action-state reads, bounded plain
 text export, Document V6 reads and Session V6 checkpoints. A post-commit DOM
 failure retains the authoritative Rust state for explicit render reconciliation;
 it never replays the command. See the
-[adapter](qualification/2026-10-04-flat-list-command-adapter.json) and
-[content](qualification/2026-10-04-flat-list-adapter-content.json) checkpoints.
+[adapter](archive/qualification/2026-10-04-flat-list-command-adapter.json) and
+[content](archive/qualification/2026-10-04-flat-list-adapter-content.json) checkpoints.
 
 `BreditorFlatListBrowserEventController` shares ordinary native-event processing
 with the base controller while requiring list queue, bridge, render and delivery
@@ -1457,7 +1457,7 @@ capabilities. Mode-specific text/break/delete actions keep list paths intact;
 formatting uses named intents. Keyboard echo suppression and selection-only
 history behavior remain shared. The explicit list target-range mapper validates
 complete AST paths and scalar UTF-16 boundaries. See
-[ordinary-event qualification](qualification/2026-10-04-flat-list-event-controller.json).
+[ordinary-event qualification](archive/qualification/2026-10-04-flat-list-event-controller.json).
 
 `FLAT_LIST_TOOLBAR_MANIFEST` is a separate, opt-in 14-control manifest: Bold,
 Clear formatting, Paragraph, Heading 1–6, Bullet list, Numbered list, Remove list,
@@ -1490,7 +1490,7 @@ input events, not physical input. High-level list owner/router integration,
 composition, supported clipboard flows, visible reload/backup, native input and
 release size/accessibility qualification remain open. Flat lists come first;
 nested lists and indent/outdent follow in a later feature phase. See
-[toolbar qualification](qualification/2026-10-04-flat-list-toolbar.json).
+[toolbar qualification](archive/qualification/2026-10-04-flat-list-toolbar.json).
 
 ### Flat-list composition ownership and strict DOM reconciliation
 
@@ -1524,4 +1524,4 @@ Unicode/resource refusal, empty items, strict recovery, failed restoration and
 disposal. Real-browser protocol tests use scripted provisional DOM and real Wasm
 commands to prove exact undo/redo and Session V6 recovery, including preserved
 redo after structural cancellation. They do not establish OS IME support. See
-[composition lease qualification](qualification/2026-10-04-flat-list-composition-lease.json).
+[composition lease qualification](archive/qualification/2026-10-04-flat-list-composition-lease.json).

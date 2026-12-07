@@ -176,7 +176,7 @@ under its selected configuration. The installed run charged 614 and 596 WAL byte
 for the two continuation operations, 1,626 and 1,208 WAL bytes for the separate
 Undo operations, and 116 raster payload bytes for the resumed upload. Retrying the
 same upload consumed no further capacity.
-[Exact source and installed samples](qualification/2026-11-24-native-relay-storage-operation-costs.json)
+[Exact source and installed samples](archive/qualification/2026-11-24-native-relay-storage-operation-costs.json)
 
 Segmented byte charges reuse the exact immutable file charges used by
 admission. An active file can reach its own ceiling before the whole archive
@@ -244,7 +244,7 @@ Passing native lifecycle tests does not close a V1 release gate.
 
 ## Functional qualification
 
-The [2026-10-21 checkpoint](qualification/2026-10-21-server-native-history-generations.json)
+The [2026-10-21 checkpoint](archive/qualification/2026-10-21-server-native-history-generations.json)
 passes 65 selected architecture checks, including fresh Rust suites, normal Wasm
 producers, source and fresh offline installed consumers. It preserves the
 pre-repair segmented-suggestion failure and a separate fixture-custody failure

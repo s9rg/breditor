@@ -117,7 +117,7 @@ competing writers, revoked reads, forged tokens and closed owners must refuse.
 The installed probe repeats the same assertions against fresh matching archives;
 only module, runtime and verified native fixture data locations may differ.
 
-The [selected qualification](qualification/2026-10-22-independent-inventory.json)
+The [selected qualification](archive/qualification/2026-10-22-independent-inventory.json)
 passes 31 checks from the 296-check functional plan. Source and fresh offline
 packages each pass 23 focused laws and the full 480 mixed-cohort matrix, alongside
 80 independent cohorts, 160 cold native comparisons and 144 future native

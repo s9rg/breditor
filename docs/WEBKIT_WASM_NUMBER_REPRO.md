@@ -3,7 +3,7 @@
 Later same-day editor qualification is still blocked: the lifecycle-hardening
 build has new Link/clipboard history and selection-restore counterexamples.
 Those are not yet linked to the native FCSEL capture. See
-[the current editor checkpoint](qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json)
+[the current editor checkpoint](archive/qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json)
 and [browser support status](BROWSER_SUPPORT_AND_ACCESSIBILITY.md#webkit-fault-investigation).
 Earlier successful runs below remain evidence for their exact builds and scope,
 not a claim that all WebKit faults are resolved.
@@ -79,7 +79,7 @@ described below.
 
 ## Select isolation and zero hardening
 
-The [machine-readable checkpoint](qualification/2026-09-28-select-conversion-and-boundary-hardening.json)
+The [machine-readable checkpoint](archive/qualification/2026-09-28-select-conversion-and-boundary-hardening.json)
 preserves raw native register captures, injected instruction bytes, per-run
 hashes, outcomes, and browser qualification totals. All native modifications
 below affect newly launched disposable debugger children only. Installed
@@ -145,7 +145,7 @@ from these passing, bounded mitigation checks.
 
 The September 28 investigation returns to the failing original, not the
 normalization candidate. Decisive captures and all replay steps are preserved in
-[the root-cause evidence record](qualification/2026-09-28-native-root-cause.json).
+[the root-cause evidence record](archive/qualification/2026-09-28-native-root-cause.json).
 
 Fresh reproduction in the pinned WebKit 2336 standalone shell:
 
@@ -298,7 +298,7 @@ defect, or connect every historical editor fault to this one. The next useful
 capture is where the left value first differs from its correctly decoded input;
 the always-hit early breakpoint is currently too disruptive. No production
 workaround, validator relaxation or renewed Safari/editor qualification is
-claimed. See [machine-readable evidence](qualification/2026-09-26-native-number-conversion.json).
+claimed. See [machine-readable evidence](archive/qualification/2026-09-26-native-number-conversion.json).
 
 ## Native-only and engine-context follow-up
 
@@ -375,7 +375,7 @@ xcrun clang -O2 -Wall -Wextra -Werror \
 /absolute/temporary/path/conversion branch 100000000
 ```
 
-See [the follow-up evidence](qualification/2026-09-26-native-context-controls.json)
+See [the follow-up evidence](archive/qualification/2026-09-26-native-context-controls.json)
 for hashes and subsequent debugger/comparison outcomes. No engine library,
 production comparison, validation rule or executable signature was patched.
 
@@ -507,7 +507,7 @@ The final failing trace is
 `ac4253f8f2a9a263315eaa6eac7d93da471ea17dfcbe2e6b8b298a9439dae687`.
 Its exact build is preserved at
 `/tmp/breditor-tiny-wasm-fresh-arrays-build-20260926`. The bounded report is
-retained in [the evidence record](qualification/2026-09-26-wasm-number-reproduction.json).
+retained in [the evidence record](archive/qualification/2026-09-26-wasm-number-reproduction.json).
 
 Successful cases each check 20,000 tuples; these are bounded tests, not proof
 of universal correctness in the other engines or modes. The no-JIT pass
@@ -666,7 +666,7 @@ Two five-case WebKit pairs pass on both builds: **10 original and 10 candidate
 cases**, with no timeout, failure or retry. Consequently those pairs are not a
 fresh failing-control demonstration. A further unchanged-build batch and native
 control are recorded with their exact outcomes in
-[the qualification record](qualification/2026-09-26-full-boundary-qualification.json).
+[the qualification record](archive/qualification/2026-09-26-full-boundary-qualification.json).
 The third unchanged-build batch then passes seven cases and fails case eight
 at restore **8351** with `engine_bootstrap.invalid_profile_descriptor`; two
 remaining cases are not run. This is a runtime rejection, not a timeout. The
@@ -730,7 +730,7 @@ harness and the independent manual clipboard page, through
 the original build remains available separately. Both retain identical Wasm
 bytes. These multi-entry bundles differ from the isolated restore fixture;
 all JS hashes and the transformed source hashes are recorded independently in
-[the interactive record](qualification/2026-09-26-clipboard-boundary-qualification.json).
+[the interactive record](archive/qualification/2026-09-26-clipboard-boundary-qualification.json).
 
 `playwright.clipboard-boundary.config.ts` uses the existing 21 clipboard/Link/
 history/manual-fixture cases without changing their assertions. The oracle
@@ -750,7 +750,7 @@ keyboard shortcuts and toolbar controls. Scratch-field inspection verified
 Copy and Cut; editor Paste inserted once. Caret movement and typing stayed live.
 Undo/redo reversed typing and cut separately. Link URL changes and their undo/
 redo kept the form and rendered link target synchronized, with Highlight intact.
-The [native report](qualification/2026-09-26-safari-normalized-clipboard.json)
+The [native report](archive/qualification/2026-09-26-safari-normalized-clipboard.json)
 is operator-confirmed: a live owner, all six checks, two trusted Copy events,
 one Cut and one Paste, and no pending/dropped events or recorded fault.
 The first accessibility-selected Copy lacked visible scratch confirmation;
@@ -807,7 +807,7 @@ shape, engine optimizations and host activity affect the result. In particular,
 Firefox's integer runs vary substantially. The first benchmark run overlapped
 tooling work and is excluded from performance conclusions. All raw pairs from
 the clean run, independent checksums and exact artifact identities are retained
-in [the cost/native evidence](qualification/2026-09-26-boundary-cost-native.json).
+in [the cost/native evidence](archive/qualification/2026-09-26-boundary-cost-native.json).
 The cost is small enough to continue qualification; no Rust redesign or numeric
 contract relaxation is justified by these timings.
 
@@ -851,7 +851,7 @@ Firefox and WebKit**, with no skipped/flaky cases or retries. This includes
 action-state restores, Unicode, controlled composition, persistence, ShadowRoot,
 toolbar accessibility, axe, clipboard, Link/history, raw getters, descriptor
 lifecycles and validated selection restoration. Exact test outcomes and every
-artifact hash are retained in [the full-matrix record](qualification/2026-09-26-boundary-full-matrix.json).
+artifact hash are retained in [the full-matrix record](archive/qualification/2026-09-26-boundary-full-matrix.json).
 
 **Decision:** these results support proceeding to a scoped production integration
 of the four-site mitigation. Keep validation and once-only getter semantics
@@ -954,7 +954,7 @@ original failure evidence. This is not a promise of an engine repair,
 physical-iOS/IME certification, or absence of all intermittent faults.
 No version, publication, push, or commit was created in this checkpoint.
 Exact hashes, counts and remaining limits are in
-[the integration evidence](qualification/2026-09-26-boundary-runtime-integration.json).
+[the integration evidence](archive/qualification/2026-09-26-boundary-runtime-integration.json).
 
 ### Additional preserved evidence
 
@@ -1085,7 +1085,7 @@ fixing a runtime problem.
 
 All 1,320 workspace/diagnostic unit tests pass, including 42 diagnostic tests;
 browser tooling typechecking passes. Full release and native browser gates
-were not rerun. The [evidence record](qualification/2026-09-26-javascript-number-reproduction.json)
+were not rerun. The [evidence record](archive/qualification/2026-09-26-javascript-number-reproduction.json)
 keeps passing, failing and non-reproducing controls separate.
 
 ## Native Safari comparison and preserved cold branch
@@ -1159,7 +1159,7 @@ Stop a differently configured server on port 4202 before running that config.
 The minimal build is preserved in `/tmp/breditor-js-cold-minimal-build-20260926`;
 JS SHA-256 `bb0387bfa73e13eec77611ca9b8cfcb70cbbd51f8f99a18d066ca2ceb88f277b`.
 Failure traces, browser versions and native observations are in
-[the evidence record](qualification/2026-09-26-native-number-and-cold-branch.json).
+[the evidence record](archive/qualification/2026-09-26-native-number-and-cold-branch.json).
 All 1,325 workspace/diagnostic unit tests pass, including 47 diagnostic tests;
 browser tooling typechecking passes. Production sources and validation remain
 unchanged; full release qualification is still open.
@@ -1237,7 +1237,7 @@ See the official [shell implementation](https://github.com/WebKit/WebKit/blob/ma
 and [engine options](https://github.com/WebKit/WebKit/blob/main/Source/JavaScriptCore/runtime/OptionsList.h).
 
 Results, preserved trace hashes and remaining limitations are recorded in
-[the shell/tier evidence](qualification/2026-09-26-jsc-shell-and-tiers.json).
+[the shell/tier evidence](archive/qualification/2026-09-26-jsc-shell-and-tiers.json).
 All 1,331 JavaScript workspace/diagnostic unit tests pass, including 53 diagnostic
 tests; browser typechecking and script syntax checks pass.
 
@@ -1318,7 +1318,7 @@ diagnostic port. Different tiers now use separate ports and output directories.
 These configs are excluded from ordinary product browser tests.
 
 Preserved traces, hashes and captures are in
-[the comparison evidence](qualification/2026-09-26-captured-comparison.json).
+[the comparison evidence](archive/qualification/2026-09-26-captured-comparison.json).
 All 1,335 JavaScript unit tests pass, including 57 diagnostic tests; browser
 tooling typechecking passes. Production sources remain unchanged in this slice.
 
@@ -1370,6 +1370,6 @@ it is not a project-local setting. No policy, privacy preference, signature,
 cached binary, or system protection was changed. Such changes require a separate
 user decision. No existing Safari/demo process was attached.
 
-Evidence is in [the tier/native record](qualification/2026-09-26-captured-tiers-native.json).
+Evidence is in [the tier/native record](archive/qualification/2026-09-26-captured-tiers-native.json).
 All 1,337 JavaScript unit tests pass (59 diagnostic tests), and browser tooling
 typechecking passes. Production behavior and release qualification are unchanged.

@@ -11,7 +11,7 @@ test("arguments default to a dated record and reject malformed options",()=>{
  assert.equal(options.minutes,30);assert.equal(options.sampleSeconds,60);
  assert.equal(options.rendererRss,false);
  assert.equal(options.workload,"standard");assert.equal(options.paragraphBytes,undefined);
- assert.ok(options.out.endsWith("docs/qualification/2026-12-02-installed-chrome-long-session-memory.json"));
+ assert.ok(options.out.endsWith("target/qualification/2026-12-02-installed-chrome-long-session-memory.json"));
  assert.ok(options.receipt.endsWith("target/editor-installed-consumer.json"));
  assert.equal(parseArguments(["--minutes","2","--sample-seconds","10"]).minutes,2);
  assert.throws(()=>parseArguments(["--minutes","0"]),/positive number/);
@@ -33,7 +33,7 @@ test("large paragraph is opt-in and all allowed leaf sizes leave room for the pa
  const options=parseArguments(["--workload","large-paragraph"],"2026-12-02");
  assert.equal(options.paragraphBytes,1_040_384);
  assert.equal(options.minutes,30);assert.equal(options.sampleSeconds,60);
- assert.ok(options.out.endsWith("docs/qualification/2026-12-02-installed-chrome-long-session-memory-large-paragraph.json"));
+ assert.ok(options.out.endsWith("target/qualification/2026-12-02-installed-chrome-long-session-memory-large-paragraph.json"));
  const maximum=textLeafLimitBytes-paste.length;
  assert.equal(parseArguments(["--paragraph-bytes",String(maximum),"--workload","large-paragraph"]).paragraphBytes,maximum);
  for(const invalid of [String(maximum+1),String(textLeafLimitBytes),"0","42.5","1e6","Infinity"]){

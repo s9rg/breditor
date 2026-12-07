@@ -59,7 +59,7 @@ and uploaded receipts keep their existing meanings.
 
 ## Functional qualification and remaining work
 
-The [selected qualification](qualification/2026-10-23-delivery-operation-cohort.json)
+The [selected qualification](archive/qualification/2026-10-23-delivery-operation-cohort.json)
 passes 53 normal main stages. Source contracts pass 41 laws, including the plan
 law; fresh installed packages pass 120 functional laws. Each source, fresh-package
 and actual production-bundle probe passes forty five-writer cohorts: five native

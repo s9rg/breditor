@@ -114,7 +114,7 @@ unchanged. Full feature parity and all thirteen V1 release gates remain open.
 
 ## Qualification checkpoint
 
-The [functional qualification](qualification/2026-10-28-server-generation-recovery-control.json)
+The [functional qualification](archive/qualification/2026-10-28-server-generation-recovery-control.json)
 records full relay suites, repeated safety laws, both old and new SDK wire
 contracts and candidate-plan checks. The exported SDK and fresh installed
 tarballs repeat the real native payload, original-rights and offline-history

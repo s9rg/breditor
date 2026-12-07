@@ -48,7 +48,7 @@ strict private types and no workspace links.
 
 The exact executed source, package archives, Native fixtures, failing source and
 repaired reproducer logs are retained in the compressed local proof referenced
-by `qualification/2026-11-03-cold-target-metadata.json`. The executed source hash
+by `archive/qualification/2026-11-03-cold-target-metadata.json`. The executed source hash
 is `8ee71b6530ca38f7f6333329735c079031ef31e2a222bc8e89459b7af9386da2`;
 subsequent qualification documentation was not part of that test snapshot.
 The corresponding independent warm-target lifetime repair remains separate work.

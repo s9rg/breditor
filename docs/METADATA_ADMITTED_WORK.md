@@ -1,6 +1,6 @@
 # Metadata work admitted per call
 
-Status: [source and independently installed qualification passed](qualification/2026-10-29-admitted-metadata-work.json): 518 direct checks, 25 installed checks, six strict source type stages and installed types. Nine per-call work laws are included. All thirteen V1 gates remain open.
+Status: [source and independently installed qualification passed](archive/qualification/2026-10-29-admitted-metadata-work.json): 518 direct checks, 25 installed checks, six strict source type stages and installed types. Nine per-call work laws are included. All thirteen V1 gates remain open.
 
 An existing ordinary metadata store must remain excluded during native recovery. Changing its default permission or temporarily unlocking Core would also enable reentrant application callbacks. The internal work owner instead accepts explicit admission on a single synchronous staging call or one actual asynchronous job.
 

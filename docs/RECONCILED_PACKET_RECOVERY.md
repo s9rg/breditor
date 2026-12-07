@@ -90,7 +90,7 @@ Reproduce the mandatory worksets with these scripts, in order:
 The separate Native target has a monitored 3 GiB build ceiling and protects
 previous executables and normal Wasm. Both functional and full candidate plans
 require these checks and retain the existing byte-recovery and current-read gates.
-The [qualification record](qualification/2026-11-02-reconciled-packet-recovery.json) retains both completed worksets, exact source, Native binaries, package archives, public recovery data and a read-back-verified proof.
+The [qualification record](archive/qualification/2026-11-02-reconciled-packet-recovery.json) retains both completed worksets, exact source, Native binaries, package archives, public recovery data and a read-back-verified proof.
 
 ## Remaining boundaries
 

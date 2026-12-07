@@ -1,6 +1,6 @@
 # Preparing known version bodies under native custody
 
-[Source and independent installed qualification](qualification/2026-11-03-native-version-materialization.json): both commands pass 83/83, strict declarations and 2,827 matching distribution files. This is a component qualification; all thirteen V1 gates remain open.
+[Source and independent installed qualification](archive/qualification/2026-11-03-native-version-materialization.json): both commands pass 83/83, strict declarations and 2,827 matching distribution files. This is a component qualification; all thirteen V1 gates remain open.
 
 A retained version catalog can know an accepted immutable version without having
 its packet cached. That entry is sufficient for lazy browsing; reconstructing a
