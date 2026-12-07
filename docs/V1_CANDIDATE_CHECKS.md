@@ -75,7 +75,34 @@ job uploads its own `candidate-<commit>-<profile>[-<shard>]-<attempt>` artifact.
 The prepare job's logs go to `candidate-prerequisite-logs-…` and its bundle to
 `candidate-prerequisites` (kept three days); neither is a qualification result.
 
-COSTS_PLACEHOLDER
+Expected cost, from trial run 47894061699 of the nightly tier and earlier
+single-shard runs:
+
+- The nightly `prepare` job builds 28 prerequisite stages in about 57 minutes
+  (about 55 of them in the builds; the native relay hosts take about 6 minutes
+  each). It packs 29,442 outputs (11.8 GB) into a 2.5 GB archive in under a
+  minute. A prepared shard job then spends about 4 to 5 minutes from checkout
+  to its first own stage: about 10 seconds for the toolchain with the cached
+  `wasm-bindgen`, 0.5 to 2.5 minutes to download the archive, about 40 seconds
+  to extract it and under a minute to verify every output and adopt the
+  prerequisite stages. Before this change each script-contract job built the
+  same prerequisites itself, taking about an hour.
+- The numbered script-contract groups took 3h16m to 3h35m each in hosted
+  single-shard runs, about 1.7 times the measured-duration estimate. About an
+  hour of that was setup, so each group now needs about 2.5 hours after
+  `prepare`. `script-contracts-02` also runs the cold joint handover group
+  first (estimated 1.7 hours, nearer 3 at the same factor) because it consumes
+  that group's fixture. At about 6 hours it is at the 6-hour job limit, so it
+  should be repacked.
+- A nightly run therefore takes about 3.5 hours of wall time (about 6 for
+  `script-contracts-02`) and about 17 runner-hours: about 1 for `prepare`, 13
+  to 14 for the four groups, 1 to 1.5 for `native` and 2.5 for the four
+  browser matrices.
+- The release-candidate tier runs 152 jobs. Its `prepare` job builds 31 stages
+  in about an hour. Earlier estimates put the sharded full profile at about
+  450 runner-hours. Building prerequisites once removes roughly 30 to 90 of
+  them, so plan for about 350 to 420 runner-hours. At 20 concurrent jobs that
+  is about 18 to 22 hours of wall time for one dispatch.
 
 A green run is recorded by its run ID, workflow, commit and a one-line summary
 in the readiness ledger. The CSP evidence is the `default-package-release-matrix`
