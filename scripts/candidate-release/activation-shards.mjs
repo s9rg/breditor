@@ -26,7 +26,6 @@ const buildStageIds = [
  "collaboration-build",
  "native-suggestion-room-host",
  "native-handover-activation-host-build",
- "joint-handover-plan-contracts",
  "joint-handover-types",
  "joint-handover-cohort-host",
 ];

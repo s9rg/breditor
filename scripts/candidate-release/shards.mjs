@@ -1,7 +1,7 @@
 /** Qualification ranges and their build dependencies from the full candidate plan. */
 import {nativeColdCaseIds,nativeColdTests} from "../native-cold-restart-plan.mjs";
 import {reconciledPacketCaseIds} from "../reconciled-packet-recovery-plan.mjs";
-import {candidateScriptContractGroups} from "./script-contract-groups.mjs";
+import {candidateScriptContractGroups} from "./plan.mjs";
 import {sealedRestartChoicesStage,sealedRestartChoicesTest} from "./sealed-restart-choices.mjs";
 const activationHostedBuilds = ["native-suggestion-room-host", "native-handover-activation-host-build"];
 const jointHandoverBuilds = [...activationHostedBuilds, "joint-handover-cohort-host"];

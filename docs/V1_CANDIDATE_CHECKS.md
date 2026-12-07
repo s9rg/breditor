@@ -27,9 +27,9 @@ contains the strict CSP checks, `editor-browser-matrix`,
 `rich-browser-matrix` and `shared-browser-matrix`. Each profile is its own job
 with its own artifact. One job failing does not cancel the others.
 
-The schedule does not run the full profile. Its 174 shards take a median of
-143 minutes each, or about 450 runner-hours for one complete run. The full
-profile therefore stays a manual dispatch before a release candidate.
+The schedule does not run the full profile. Its 144 shards take several
+hundred runner-hours for one complete run. The full profile therefore stays
+a manual dispatch before a release candidate.
 
 A green run is recorded by its run ID, workflow, commit and a one-line summary
 in the readiness ledger. The CSP evidence is the `default-package-release-matrix`
@@ -352,11 +352,25 @@ Select the `typescript-workspace` profile to run the TypeScript workspace
 suite independently with its six build prerequisites. For a local plan
 preview, use `node scripts/verify-candidate.mjs --typescript-workspace --dry-run`.
 The `typescript-contracts` shard runs the workspace and diagnostics tests.
-The `script-contracts-*` shards cover
-every script test file in groups of up to 24, with separate jobs for the
-long-running joint recovery checks. The record-cut snapshot shard captures a
-seven-family record cut before running its script tests. Use `none` to run
-the complete plan in one job.
+The `script-contracts-*` shards run every script test file that no dedicated
+stage already runs, so each `scripts/*.test.mjs` file runs once per full or
+functional plan. The long-running joint recovery checks keep separate jobs.
+The remaining files are packed by measured duration into a few numbered
+groups, each estimated at under 2.5 hours with two concurrent files.
+`scripts/candidate-release/script-contract-durations.json` records seconds per
+file from hosted runs; files without a measurement count as the median. The
+record-cut snapshot shard captures a seven-family record cut before running
+its script tests. Use `none` to run the complete plan in one job.
+
+`scripts/fixtures/candidate-plan-snapshot.json` records the plan for review:
+every profile, each stage's command, arguments, environment, artifacts and
+timeout, and the shard map with its prerequisites. Packed group file lists are
+left out because they are derived. `scripts/candidate-plan-snapshot.test.mjs`
+compares the plan with the snapshot. It also checks that each script test runs
+exactly once, that groups stay within their duration target and that installed
+consumers install offline without lifecycle scripts. After an intended plan
+change, run `node scripts/check-candidate-plan-snapshot.mjs --update` and
+review the diff. Run the command without `--update` to list the changed lines.
 
 In the exact clean candidate checkout, run
 `node scripts/check-candidate-coverage.mjs <result.json>...` over downloaded
@@ -1754,7 +1768,7 @@ native suites pass 379 server-enabled and 267 no-server tests/doctests. Each sou
 and installed run repeats 120 local native and 88 authenticated network cases,
 plus 32 focused laws. Twelve installed reports match all package archive hashes.
 
-Both profiles require `native-history-read-plan-contracts`,
+Both profiles require
 `native-history-read-contracts`, `native-history-read-type-fence`,
 `native-history-read` and `installed-native-history-read`. They check the
 [capture-bound native history contract](CAPTURED_NATIVE_HISTORIES.md): genuine
@@ -1769,7 +1783,7 @@ repeat 300 native cases and 47 focused laws; seven installed regression reports
 retain identical package archive hashes. Native-only reads remain distinct from
 the full selected-source check required at recovery boundaries.
 
-Both profiles require `owned-core-cleanup-plan-contracts`,
+Both profiles require
 `owned-core-cleanup-contracts`, `owned-core-cleanup-type-fence`,
 `owned-core-cleanup` and `installed-owned-core-cleanup`. They cover actual SDK
 lease cleanup after prior native disposal without treating cached revision
@@ -1782,7 +1796,7 @@ three isolated regression batches pass all 29 selected checks against one frozen
 source; the script suite passes 1,670 tests with three existing skips. The exact
 final disposed-owner regression fails against the retained old public archive.
 
-Both profiles require `independent-participant-plan-contracts`,
+Both profiles require
 `independent-participant-contracts`, `independent-participant-type-fence`,
 `independent-participant` and `installed-independent-participant`. The new explicit
 local family preserves both native lanes, versions, selected raster bytes and
@@ -1798,7 +1812,7 @@ package and passes against the repaired source and fresh installed package.
 Native Cargo suites are carried only across unchanged native inputs/runtime;
 this is not whole-plan, physical durability, authenticated activation or V1 approval.
 
-Both profiles require `canonical-source-readers-plan-contracts`,
+Both profiles require
 `canonical-source-readers` and `installed-canonical-source-readers`. They run the
 same actual-Wasm binding and mutation assertions against genuine original and
 managed local-generation captures, with instance/prototype facade overrides,
@@ -1808,7 +1822,7 @@ generation-stamp law and broader recovery/script stages remain required.
 The functional plan at that checkpoint had 234 checks; the recorded selections below are
 historical subsets, not whole-plan or V1 approval.
 
-Both profiles also require `physical-recovery-assets-plan-contracts`,
+Both profiles also require
 `relay-physical-recovery-assets-native`, `physical-recovery-assets-contracts`,
 `physical-recovery-assets-type-fence`, `physical-recovery-assets` and
 `installed-physical-recovery-assets`. They add actual retained native image
@@ -1823,7 +1837,7 @@ owned-core lifetime, explicit native-history reads and independent delivery. Sel
 subset or passing functional checks does not grant V1, public-hosting or
 activation approval.
 
-Both profiles require `physical-recovery-control-plan-contracts`,
+Both profiles require
 `relay-physical-recovery-control-native`, `physical-recovery-control-contracts`,
 `physical-recovery-control-type-fence`, `physical-recovery-control` and
 `installed-physical-recovery-control`. These join separately authenticated actual
@@ -1834,7 +1848,7 @@ See the [live control contract](PHYSICAL_RECOVERY_CONTROL.md) for lifetime, Pend
 coverage and the distinct remaining durable coordinator/activation work. This
 adds six stages to the preceding 204-check functional plan, not V1 approval.
 
-Both profiles require `physical-host-plan-contracts`,
+Both profiles require
 `relay-physical-host-native` and `relay-physical-host-public`. These exercise the
 distinct [physical server ancestry contract](PHYSICAL_SERVER_RECOVERY_ANCESTRY.md),
 including all forty independent native history configurations and ten exported
@@ -1842,7 +1856,7 @@ Rust consumer profiles. Full relay and no-networking suites remain mandatory.
 These native checks do not substitute for the combined SDK/server parent,
 complete provider/client closure or authenticated whole-room activation.
 
-Both profiles also require `physical-host-assets-plan-contracts`,
+Both profiles also require
 `relay-physical-host-assets-native` and `relay-physical-host-assets-public`.
 They join genuine same-host A/B/C continuity with actual provider-backed rasters,
 including ten native and ten exported-only grammar/transport modes, stale-cut
@@ -1852,7 +1866,7 @@ Verified and missing-byte Pending. See the
 Existing full-native, ancestry, original-provider and no-networking stages remain
 required; this is not complete client/outbox closure or activation.
 
-Both profiles also require `provider-callback-custody-plan-contracts` and
+Both profiles also require
 `relay-provider-callback-custody`. Four actual public Rust regressions require
 the final source comparison to follow every provider callback before Verified
 or Pending publication, for native-log and raster-manifest changes. The broader
