@@ -98,9 +98,19 @@ export async function saveHostedRun(repository,runId){
  mkdirSync(directory,{recursive:true});
  const api=path=>JSON.parse(gh(["api",`repos/${repository}/${path}`],{encoding:"utf8"}));
  const save=(name,value)=>writeFileSync(join(directory,name),JSON.stringify(value,null,2)+"\n");
- const listing=api(`actions/runs/${runId}/artifacts?per_page=100`);
- assert.ok(listing.total_count<=listing.artifacts.length,`Run ${runId} has more artifacts than one listing page`);
- const candidates=listing.artifacts.map(artifact=>({artifact,attempt:/^candidate-(?!browser-failures-).*-([1-9][0-9]*)$/u.exec(artifact.name)?.[1]}))
+ // A release-candidate tier run holds more than one page of jobs and artifacts.
+ const pages=(path,key)=>{
+  const rows=[];let total;
+  for(let page=1;total===undefined||rows.length<total;page++){
+   const listing=api(`${path}?per_page=100&page=${page}`);
+   total=listing.total_count;rows.push(...listing[key]);
+   assert.ok(listing[key].length||rows.length>=total,`Run ${runId} listing ended before its ${total} ${key}`);
+  }
+  return {total_count:total,[key]:rows};
+ };
+ const listing=pages(`actions/runs/${runId}/artifacts`,"artifacts");
+ // Prerequisite bundles and their build logs feed shard jobs; they are not qualification results.
+ const candidates=listing.artifacts.map(artifact=>({artifact,attempt:/^candidate-(?!browser-failures-|prerequisite).*-([1-9][0-9]*)$/u.exec(artifact.name)?.[1]}))
   .filter(({attempt})=>attempt!==undefined);
  assert.ok(candidates.length>0,`Run ${runId} has no candidate artifact`);
  const inputs=[],attempts=new Set();
@@ -108,7 +118,7 @@ export async function saveHostedRun(repository,runId){
   if(!attempts.has(attempt)){
    attempts.add(attempt);
    save(`run-attempt-${attempt}.json`,api(`actions/runs/${runId}/attempts/${attempt}`));
-   save(`run-attempt-${attempt}-jobs.json`,api(`actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`));
+   save(`run-attempt-${attempt}-jobs.json`,pages(`actions/runs/${runId}/attempts/${attempt}/jobs`,"jobs"));
   }
   const metadata=api(`actions/artifacts/${id}`),archive=join(directory,`artifact-${id}.zip`);
   save(`artifact-${id}.json`,metadata);

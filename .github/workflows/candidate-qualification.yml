@@ -223,7 +223,7 @@
           "if": "${{ always() }}",
           "uses": "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
           "with": {
-            "name": "candidate-${{ github.sha }}-prerequisites-${{ needs.plan.outputs.prerequisites }}-${{ github.run_attempt }}",
+            "name": "candidate-prerequisite-logs-${{ github.sha }}-${{ needs.plan.outputs.prerequisites }}-${{ github.run_attempt }}",
             "path": "target/v1-candidate-runs/",
             "if-no-files-found": "ignore",
             "retention-days": 14,
