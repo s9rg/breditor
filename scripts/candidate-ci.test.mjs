@@ -8,6 +8,7 @@ import {dirname,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidateDispatchMatrix,candidateTierNames} from "./candidate-release/tiers.mjs";
 import {retainCandidateBrowserReports} from "./retain-candidate-browser-reports.mjs";
 import {richBrowserDiscoveryPath,richBrowserRunner} from "./candidate-release/rich-browser-report.mjs";
 import {defaultReleaseBrowserPath} from "./candidate-release/default-release-browser-evidence.mjs";
@@ -24,16 +25,31 @@ const workflow=JSON.parse(readFileSync(new URL("../.github/workflows/candidate-q
 const job=workflow.jobs.qualify,steps=job.steps;
 const named=name=>{const found=steps.filter(step=>step.name===name);assert.equal(found.length,1);return found[0];};
 
-test("candidate qualification is manual or weekly, read-only and does not supersede earlier runs",()=>{
+test("candidate qualification is manual or nightly, read-only and does not supersede earlier runs",()=>{
  assert.deepEqual(Object.keys(workflow.on),["workflow_dispatch","schedule"]);
- // The weekly run covers only the browser matrices and the strict-CSP stages; the 174-shard
- // full profile stays a manual pre-RC dispatch because of its runner cost.
- assert.deepEqual(workflow.on.schedule,[{cron:"0 6 * * 0"}]);
- assert.deepEqual(job.strategy,{"fail-fast":false,matrix:{profile:"${{ fromJSON(github.event_name == 'schedule' && '[\"default-matrix\",\"editor-browser-matrix\",\"rich-browser-matrix\",\"shared-browser-matrix\"]' || format('[\"{0}\"]', inputs.profile)) }}"}});
- assert.deepEqual(Object.keys(workflow.jobs),["qualify"]);
+ // The nightly tier runs on main; the release-candidate tier stays a manual pre-RC dispatch because of its runner cost.
+ assert.deepEqual(workflow.on.schedule,[{cron:"0 6 * * *"}]);
+ assert.deepEqual(Object.keys(workflow.jobs),["plan","prepare","qualify","qualify-prebuilt"]);
  assert.deepEqual(workflow.permissions,{contents:"read"});
- assert.equal(workflow.concurrency,undefined);assert.equal(job.concurrency,undefined);
- assert.deepEqual(job.defaults,{run:{shell:"bash"}});
+ assert.equal(workflow.concurrency,undefined);
+ for(const [name,row] of Object.entries(workflow.jobs)){
+  assert.equal(row.concurrency,undefined,name);assert.deepEqual(row.defaults,{run:{shell:"bash"}},name);
+  assert.equal(row.environment,undefined,name);assert.equal(row.secrets,undefined,name);
+  assert.ok(row.steps.every(step=>step["continue-on-error"]===undefined),name);
+ }
+ // Both qualification jobs share one step list; only their inputs and dependencies differ.
+ const prebuilt=workflow.jobs["qualify-prebuilt"];
+ assert.deepEqual(prebuilt.steps,steps);
+ for(const key of ["name","runs-on","timeout-minutes"])assert.deepEqual(prebuilt[key],job[key]);
+ assert.equal(job.needs,"plan");assert.deepEqual(prebuilt.needs,["plan","prepare"]);
+ assert.equal(workflow.jobs.prepare.needs,"plan");
+ assert.equal(workflow.jobs.prepare.if,"${{ needs.plan.outputs.prerequisites != '' }}");
+ assert.deepEqual(job.strategy,{"fail-fast":false,"max-parallel":6,matrix:{include:"${{ fromJSON(needs.plan.outputs.direct) }}"}});
+ assert.deepEqual(prebuilt.strategy,{"fail-fast":false,"max-parallel":14,matrix:{include:"${{ fromJSON(needs.plan.outputs.prebuilt) }}"}});
+ assert.deepEqual(job.env,{CARGO_TERM_COLOR:"never",BREDITOR_PREBUILT_SHA256:""});
+ assert.deepEqual(prebuilt.env,{CARGO_TERM_COLOR:"never",BREDITOR_PREBUILT_SHA256:"${{ needs.prepare.outputs.prebuilt_sha256 }}"});
+ const tier=workflow.on.workflow_dispatch.inputs.tier;
+ assert.deepEqual({...tier,description:undefined},{description:undefined,required:false,default:"none",type:"choice",options:["none",...candidateTierNames]});
  const profile=workflow.on.workflow_dispatch.inputs.profile;
  assert.equal(profile.required,true);assert.equal(profile.default,"full");
  assert.equal(profile.type,"choice");assert.deepEqual(profile.options,candidateCheckProfiles);
@@ -43,27 +59,81 @@ test("candidate qualification is manual or weekly, read-only and does not supers
  const {description, ...architecture}=workflow.on.workflow_dispatch.inputs.architecture;
  assert.match(description,/unsharded relay-tenant-staging/);
  assert.deepEqual(architecture,{required:false,default:"x64",type:"choice",options:["x64","arm64"]});
- assert.equal(job["runs-on"],"${{ github.event_name == 'workflow_dispatch' && inputs.profile == 'relay-tenant-staging' && (!inputs.shard || inputs.shard == 'none') && inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}");
+ assert.equal(job["runs-on"],"${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}");
+ assert.equal(job.name,"qualify (${{ matrix.profile }}${{ matrix.shard != 'none' && format(', {0}', matrix.shard) || '' }})");
  assert.match(workflow["run-name"],/inputs\.architecture == 'arm64' && ' \/ arm64'/u);
  assert.equal(job["timeout-minutes"],360);
- assert.equal(job.environment,undefined);assert.equal(job.secrets,undefined);
- assert.ok(steps.every(step=>step["continue-on-error"]===undefined));
+});
+
+test("the plan job emits the dispatch matrices from the tier module",()=>{
+ const select=workflow.jobs.plan.steps.find(step=>step.id==="matrix");
+ assert.deepEqual(select.env,{CANDIDATE_TIER:"${{ inputs.tier }}",CANDIDATE_PROFILE:"${{ inputs.profile }}",
+  CANDIDATE_SHARD:"${{ inputs.shard }}",CANDIDATE_ARCHITECTURE:"${{ inputs.architecture }}"});
+ const directory=mkdtempSync(join(tmpdir(),"breditor-ci-plan-"));
+ try{
+  const output=join(directory,"output");
+  const run=(event,inputs)=>{
+   writeFileSync(output,"");
+   const result=spawnSync("bash",["-c",select.run],{cwd:fileURLToPath(new URL("..",import.meta.url)),encoding:"utf8",env:{
+    ...process.env,GITHUB_OUTPUT:output,GITHUB_EVENT_NAME:event,CANDIDATE_TIER:"",CANDIDATE_PROFILE:"",CANDIDATE_SHARD:"",CANDIDATE_ARCHITECTURE:"",...inputs,
+   }});
+   return {status:result.status,stderr:result.stderr,output:Object.fromEntries(readFileSync(output,"utf8").trimEnd().split("\n").filter(Boolean).map(line=>{
+    const at=line.indexOf("=");return [line.slice(0,at),line.slice(at+1)];
+   }))};
+  };
+  const expected=matrix=>({tier:matrix.tier,direct:JSON.stringify(matrix.direct),prebuilt:JSON.stringify(matrix.prebuilt),prerequisites:matrix.prerequisites});
+  assert.deepEqual(run("schedule",{}).output,expected(candidateDispatchMatrix({event:"schedule"})));
+  const single={CANDIDATE_TIER:"none",CANDIDATE_PROFILE:"full",CANDIDATE_SHARD:"native",CANDIDATE_ARCHITECTURE:"x64"};
+  assert.deepEqual(run("workflow_dispatch",single).output,expected(candidateDispatchMatrix({event:"workflow_dispatch",tier:"none",profile:"full",shard:"native"})));
+  const rc=run("workflow_dispatch",{...single,CANDIDATE_TIER:"release-candidate",CANDIDATE_SHARD:"none"});
+  assert.equal(rc.status,0,rc.stderr);assert.equal(rc.output.prerequisites,"release-candidate");
+  const refused=run("workflow_dispatch",{...single,CANDIDATE_TIER:"nightly"});
+  assert.equal(refused.status,2);assert.match(refused.stderr,/leave profile, shard and architecture/u);
+  assert.deepEqual(refused.output,{});
+ }finally{rmSync(directory,{recursive:true,force:true});}
+});
+
+test("the prepare job builds a tier's shard prerequisites once and hands them to the shard jobs by digest",()=>{
+ const prepare=workflow.jobs.prepare,step=name=>prepare.steps.find(row=>row.name===name);
+ assert.deepEqual(prepare.outputs,{prebuilt_sha256:"${{ steps.pack.outputs.prebuilt_sha256 }}"});
+ assert.equal(step("Build the tier's shard prerequisites once").run,"node scripts/verify-candidate.mjs --prerequisites \"$CANDIDATE_PREREQUISITES\"");
+ assert.match(prepare.steps.find(row=>row.id==="pack").run,/prebuilt\.mjs pack .*\ntar --create --zstd --format=posix --null --no-recursion --files-from=target\/candidate-prebuilt\/files\.list/u);
+ const handoff=step("Hand the prepared prerequisites to the shard jobs");
+ assert.equal(handoff.with.name,"candidate-prerequisites");assert.equal(handoff.with.path,"target/candidate-prebuilt/");
+ const download=named("Download the prepared prerequisites"),restore=named("Restore the prepared prerequisite outputs");
+ assert.deepEqual(download.with,{name:handoff.with.name,path:"target/candidate-prebuilt"});
+ for(const row of [download,restore])assert.equal(row.if,"${{ env.BREDITOR_PREBUILT_SHA256 != '' }}");
+ assert.match(restore.run,/^tar --extract --zstd --same-permissions --file target\/candidate-prebuilt\/outputs\.tar\.zst\n/u);
+ assert.ok(steps.indexOf(restore)<steps.indexOf(named("Qualify the selected candidate profile")));
+ assert.match(named("Qualify the selected candidate profile").run,/if \[\[ -n \$\{BREDITOR_PREBUILT_SHA256:-\} \]\]; then\n  args\+=\(--prebuilt target\/candidate-prebuilt\)\nfi/u);
+ // Every job pins tracked source times before building so restored Cargo outputs stay fresh.
+ for(const list of [steps,prepare.steps]){
+  const pin=list.findIndex(row=>row.name==="Pin tracked source times so prepared Cargo outputs stay fresh");
+  assert.equal(list[pin-1].id,"node");
+  assert.match(list[pin].run,/git ls-files -z \| xargs -0 touch --no-dereference --date="@\$committed"$/u);
+ }
 });
 
 test("every external action has an exact upstream commit and checkout retains no credentials",()=>{
  const pinned=[
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
   "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+  "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+  "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+  "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
   "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
  ];
  assert.deepEqual(steps.filter(step=>step.uses).map(step=>step.uses),pinned);
- for(const value of pinned)assert.match(value,/@[0-9a-f]{40}$/);
+ for(const row of Object.values(workflow.jobs))for(const step of row.steps.filter(step=>step.uses)){
+  assert.match(step.uses,/@[0-9a-f]{40}$/u);
+  if(step.uses.startsWith("actions/checkout@"))assert.deepEqual(step.with,{"persist-credentials":false,"fetch-depth":1});
+  if(step.uses.startsWith("actions/setup-node@"))assert.equal(step.with["node-version"],"22.14.0");
+ }
  assert.equal(named("Check out the selected source").with["persist-credentials"],false);
  assert.equal(named("Check out the selected source").with["fetch-depth"],1);
  const node=named("Install the baseline Node toolchain");
- assert.equal(node.with["node-version"],"22.14.0");
- assert.equal(node.with["package-manager-cache"],false);
+ assert.deepEqual(node.with,{"node-version":"22.14.0","package-manager-cache":false,cache:"npm"});
 });
 
 test("CI installs the exact paired Rust and bindgen versions before offline checks",()=>{
@@ -71,8 +141,23 @@ test("CI installs the exact paired Rust and bindgen versions before offline chec
  const release=/^channel = "([^"]+)"$/m.exec(toolchain)?.[1];assert.equal(release,"1.98.0");
  const lock=readFileSync(new URL("../Cargo.lock",import.meta.url),"utf8");
  const bindgen=/name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(lock)?.[1];assert.equal(bindgen,"0.2.127");
- assert.equal(named("Install the paired Rust/Wasm toolchain").run,
-  `rustup toolchain install ${release} --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown\ncargo install wasm-bindgen-cli --version ${bindgen} --locked`);
+ for(const list of [steps,workflow.jobs.prepare.steps]){
+  const rust=list.find(step=>step.id==="rust"),cache=list.find(step=>step.id==="bindgen");
+  assert.equal(list.indexOf(cache)+1,list.indexOf(rust));
+  assert.equal(cache.with.key,`wasm-bindgen-cli-${bindgen}-rust-${release}-\${{ runner.os }}-\${{ runner.arch }}`);
+  assert.deepEqual(rust.env,{WASM_BINDGEN_CACHED:"${{ steps.bindgen.outputs.cache-hit }}"});
+  assert.equal(rust.run,
+   `rustup toolchain install ${release} --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown\n`+
+   `if [[ "$WASM_BINDGEN_CACHED" != true ]] || [[ "$(wasm-bindgen --version)" != "wasm-bindgen ${bindgen}" ]]; then\n`+
+   `  cargo install wasm-bindgen-cli --version ${bindgen} --locked --force\nfi\nwasm-bindgen --version`);
+  const rustCache=list.find(step=>step.uses?.startsWith("Swatinem/rust-cache@"));
+  assert.ok(list.indexOf(rustCache)>list.indexOf(rust));
+  assert.equal(rustCache.with["cache-bin"],false);
+ }
+ // Shard jobs that restore a prepared bundle skip the dependency cache; tier runs refresh it.
+ const rustCache=steps.find(step=>step.uses?.startsWith("Swatinem/rust-cache@"));
+ assert.equal(rustCache.if,"${{ env.BREDITOR_PREBUILT_SHA256 == '' }}");
+ assert.equal(rustCache.with["save-if"],"${{ needs.plan.outputs.tier != 'none' }}");
  assert.deepEqual(named("Install workspace dependencies and prepare the offline fixture cache").run.split("\n").slice(-2),
   ["npm ci --ignore-scripts --no-audit --no-fund","node scripts/prepare-candidate-npm-cache.mjs"]);
  assert.equal(named("Fetch locked Cargo graphs before offline qualification").run,
@@ -124,11 +209,12 @@ test("full qualification installs all engines and the installed generation profi
 
 test("hosted selection validates shards and runner architecture before dependency setup",()=>{
  const selection=named("Validate the selected candidate shard");
- assert.equal(steps[steps.indexOf(selection)-1].id,"node");
- assert.equal(steps[steps.indexOf(selection)+1].id,"rust");
+ assert.equal(steps[steps.indexOf(selection)-2].id,"node");
+ assert.equal(steps[steps.indexOf(selection)-1].name,"Pin tracked source times so prepared Cargo outputs stay fresh");
+ assert.equal(steps[steps.indexOf(selection)+1].id,"bindgen");
  assert.deepEqual(selection.env,{
-  CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ inputs.shard }}",
-  CANDIDATE_ARCHITECTURE:"${{ inputs.architecture }}",
+  CANDIDATE_PROFILE:"${{ matrix.profile }}",CANDIDATE_SHARD:"${{ matrix.shard }}",
+  CANDIDATE_ARCHITECTURE:"${{ matrix.architecture }}",
  });
  const directory=mkdtempSync(join(tmpdir(),"breditor-ci-shard-"));
  try{
@@ -558,7 +644,7 @@ test("failed browser and demo traces have their own bounded artifact",()=>{
  const traces=named("Retain failed browser and demo traces");
  assert.equal(traces.if,"${{ failure() && steps.candidate.outcome == 'failure' }}");
  assert.deepEqual(traces.with,{
-  name:"candidate-browser-failures-${{ github.sha }}-${{ matrix.profile }}-${{ github.run_attempt }}",
+  name:"candidate-browser-failures-${{ github.sha }}-${{ matrix.profile }}${{ matrix.shard != 'none' && format('-{0}', matrix.shard) || '' }}-${{ github.run_attempt }}",
   path:"target/playwright-results/**/trace.zip\ntarget/playwright-demo-results/**/trace.zip\ntarget/rich-browser-results/**/trace.zip\ntarget/editor-browser-results/**/trace.zip\ntarget/shared-browser-results/**/trace.zip\ntarget/shared-application-browser-results/**/trace.zip",
   "if-no-files-found":"ignore",
   "retention-days":14,
@@ -640,7 +726,8 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
 test("a setup failure still has a retained commit and runner outcome report",()=>{
  const row=named("Record qualification setup and stage outcomes");
  const ids=["checkout","node","rust","npm","cargo","browsers","candidate"];
- assert.deepEqual(steps.slice(1,steps.indexOf(row)).filter(step=>step.id!=="selection").map(step=>step.id),ids);
+ // Cache and prepared-bundle steps feed the recorded setup steps; a failure there skips the candidate step.
+ assert.deepEqual(steps.slice(1,steps.indexOf(row)).filter(step=>step.id&&!["selection","bindgen","prebuilt"].includes(step.id)).map(step=>step.id),ids);
  assert.equal(row.if,"${{ always() }}");
  assert.equal(row.env.CANDIDATE_SHARD,"${{ steps.selection.outputs.shard }}");
  const diagnostics=named("Copy structured browser diagnostics after qualification failure");
