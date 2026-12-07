@@ -234,6 +234,59 @@
           "run": "set -euo pipefail\nfor manifest in Cargo.toml crates/breditor-collaboration/Cargo.toml experiments/relay/Cargo.toml experiments/collaboration/Cargo.toml; do\n  echo \"::group::$manifest\"\n  cargo metadata --locked --format-version 1 --manifest-path \"$manifest\" > /dev/null\n  cargo tree --locked --target all --manifest-path \"$manifest\" > /dev/null\n  echo \"::endgroup::\"\ndone"
         }
       ]
+    },
+    "rust-checks": {
+      "name": "Rust fmt, clippy and tests (${{ matrix.workspace }})",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 40,
+      "strategy": {
+        "fail-fast": false,
+        "matrix": {
+          "workspace": [
+            "root",
+            "collaboration",
+            "research-collaboration",
+            "relay"
+          ]
+        }
+      },
+      "env": {
+        "CARGO_TARGET_DIR": "${{ github.workspace }}/target/rust-checks"
+      },
+      "steps": [
+        {
+          "name": "Check out the proposed merge",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 1
+          }
+        },
+        {
+          "name": "Install the baseline Node toolchain",
+          "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
+          "with": {
+            "node-version": "22.14.0"
+          }
+        },
+        {
+          "name": "Install the paired Rust toolchain",
+          "run": "rustup toolchain install 1.98.0 --profile minimal --component clippy --component rustfmt --target wasm32-unknown-unknown"
+        },
+        {
+          "name": "Restore the Cargo registry and test build cache",
+          "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with": {
+            "path": "~/.cargo/registry/index/\n~/.cargo/registry/cache/\n~/.cargo/git/db/\ntarget/rust-checks/",
+            "key": "rust-checks-${{ matrix.workspace }}-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'crates/breditor-collaboration/Cargo.lock', 'experiments/relay/Cargo.lock', 'experiments/collaboration/Cargo.lock', 'rust-toolchain.toml') }}",
+            "restore-keys": "rust-checks-${{ matrix.workspace }}-${{ runner.os }}-"
+          }
+        },
+        {
+          "name": "cargo fmt --check, clippy -D warnings and cargo test (scripts/rust-commit-checks.mjs)",
+          "run": "node scripts/rust-commit-checks.mjs --workspace ${{ matrix.workspace }}"
+        }
+      ]
     }
   }
 }

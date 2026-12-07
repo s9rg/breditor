@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Local Rust gate for commits: fmt, clippy -D warnings and cargo test for each Cargo
-// workspace the staged change touches. PR CI does not run Rust checks, so this hook is
-// where Rust regressions are caught before they reach main.
+// Rust gate: fmt, clippy -D warnings and cargo test for each Cargo workspace.
+// As the pre-commit hook it checks the workspaces the staged change touches; PR CI runs
+// the same commands for one workspace with `--workspace <id>` (.github/workflows/pr-checks.yml).
 // Skip tests only:   BREDITOR_HOOK_SKIP_TESTS=1 git commit ...
 // Skip everything:   git commit --no-verify
 import {execFileSync,spawnSync} from "node:child_process";
@@ -36,9 +36,18 @@ export function commandsFor(workspace,{skipTests=false}={}){
   return commands;
 }
 
+export function selectWorkspaces(argv,stagedFiles){
+  const index=argv.indexOf("--workspace");
+  if(index===-1)return touchedWorkspaces(stagedFiles());
+  const id=argv[index+1];
+  const workspace=rustWorkspaces.find(candidate=>candidate.id===id);
+  if(!workspace)throw new Error(`unknown Rust workspace ${JSON.stringify(id)}; expected one of ${rustWorkspaces.map(w=>w.id).join(", ")}`);
+  return [workspace];
+}
+
 function main(){
-  const staged=execFileSync("git",["diff","--cached","--name-only","--diff-filter=ACMR"],{encoding:"utf8"}).split("\n").filter(Boolean);
-  const workspaces=touchedWorkspaces(staged);
+  const staged=()=>execFileSync("git",["diff","--cached","--name-only","--diff-filter=ACMR"],{encoding:"utf8"}).split("\n").filter(Boolean);
+  const workspaces=selectWorkspaces(process.argv.slice(2),staged);
   if(!workspaces.length)return 0;
   const skipTests=process.env.BREDITOR_HOOK_SKIP_TESTS==="1";
   for(const workspace of workspaces){

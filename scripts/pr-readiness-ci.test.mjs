@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {rustWorkspaces} from "./rust-commit-checks.mjs";
 
 const load = file => JSON.parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8"));
 
@@ -30,7 +31,7 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  const workflow = load("pr-checks.yml");
  assert.deepEqual(workflow.on, {pull_request: {branches: ["main"]}, push: {branches: ["main"]}});
  assert.deepEqual(workflow.permissions, {contents: "read"});
- assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "cargo-lockfiles"]);
+ assert.deepEqual(Object.keys(workflow.jobs), ["typescript-units", "editor-units", "size-budgets", "cargo-lockfiles", "rust-checks"]);
  const candidateSteps = load("candidate-qualification.yml").jobs.qualify.steps;
  const candidateCheckout = candidateSteps.find(step => step.id === "checkout");
  const candidateNode = candidateSteps.find(step => step.id === "node");
@@ -64,6 +65,12 @@ test("PR checks run the unit suites, size gate and lockfile checks without escap
  }
  assert.match(runs("cargo-lockfiles"), /cargo metadata --locked/u);
  assert.match(runs("cargo-lockfiles"), /cargo tree --locked/u);
+ // Rust fmt, clippy and tests run for every Cargo workspace through the same script as the commit hook.
+ const rust = workflow.jobs["rust-checks"];
+ assert.deepEqual(rust.strategy.matrix.workspace, rustWorkspaces.map(workspace => workspace.id));
+ assert.equal(rust.strategy.matrix.include, undefined);
+ assert.match(runs("rust-checks"), /^node scripts\/rust-commit-checks\.mjs --workspace \$\{\{ matrix\.workspace \}\}$/mu);
+ assert.doesNotMatch(JSON.stringify(rust), /BREDITOR_HOOK_SKIP_TESTS/u);
 });
 
 test("PR interchange units validate XML goldens with xmllint instead of skipping", () => {
