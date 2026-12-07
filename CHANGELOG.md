@@ -74,6 +74,12 @@ its durable formats and Wasm transport.
   or discarded with one `POST`. [Document server API](docs/DOCUMENT_SERVER_API.md#webhooks)
 - Check the frozen public API snapshot (`npm run check:api`) in PR CI, so an
   API change without a regenerated `docs/api` snapshot fails the PR.
+- Candidate qualification: one committed plan snapshot
+  (`scripts/fixtures/candidate-plan-snapshot.json`, updated with
+  `node scripts/check-candidate-plan-snapshot.mjs --update`) replaces 138
+  plan-shape test files. Script-contract groups skip tests that a dedicated
+  stage already runs and are packed by measured duration, so the full plan
+  has 13 groups instead of 44.
 
 - Extend the opt-in HTML source view to shared document editors
   (`documentSource()`, `SharedDocumentEditorSession.source()`): Apply is one

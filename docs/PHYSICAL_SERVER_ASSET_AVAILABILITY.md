@@ -70,7 +70,7 @@ scale with retained history; long-session costs are not certified here.
 
 ## Functional laws
 
-Both candidate profiles require `physical-host-assets-plan-contracts`,
+Both candidate profiles require
 `relay-physical-host-assets-native` and `relay-physical-host-assets-public`, in
 addition to existing ancestry, original-provider, full-native and no-networking
 checks.

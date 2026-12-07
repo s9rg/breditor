@@ -5,9 +5,8 @@ import {createHash} from "node:crypto";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {basename,dirname,join,sep} from "node:path";
-import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
+import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
-import {candidateScriptContractGroups} from "./candidate-release/script-contract-groups.mjs";
 import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
 import {retainSealedRestartChoices,sealedRestartChoicesDirectory,sealedRestartChoicesReport,sealedRestartChoicesStage,sealedRestartChoicesTest,sealedRestartChoicesVariable} from "./candidate-release/sealed-restart-choices.mjs";
 import {metadataFixtureStageIds} from "./candidate-release/metadata-fixture-evidence.mjs";
@@ -643,10 +642,15 @@ test("bounded jobs execute every workspace script test after its required produc
   assert.deepEqual(checks[index("typescript-diagnostics-tests")].args,["run","test:diagnostics"]);
   const scriptStages=checks.filter(check=>scriptStageIds.has(check.id));
   assert.equal(scriptStages.length,scriptStageIds.size);
-  assert.deepEqual(scriptStages.flatMap(check=>check.args.slice(2)).sort(),testFiles);
+  // Dedicated stages own their files; the groups run every other workspace test, and nothing runs in both.
+  const grouped=scriptStages.flatMap(check=>check.args.slice(2));
+  const dedicated=dedicatedScriptTests(checks.filter(check=>!scriptStageIds.has(check.id)));
+  assert.equal(new Set(grouped).size,grouped.length);
+  assert.deepEqual(grouped.filter(file=>dedicated.has(file)),[]);
+  assert.deepEqual([...grouped,...dedicated].sort(),testFiles);
   for(const suite of scriptStages){
    assert.deepEqual(suite.args.slice(0,2),["--test","--test-concurrency=2"]);
-   assert.ok(suite.args.length>=3&&suite.args.length<=26,suite.id);
+   assert.ok(suite.args.length>=3,suite.id);
    assert.equal(suite.requiresSharedRuntime,true,suite.id);
    assert.ok(index("typescript-diagnostics-tests")<index(suite.id));
    assert.ok(index(suite.id)<index("readiness-inventory"));

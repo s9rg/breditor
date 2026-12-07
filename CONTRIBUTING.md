@@ -164,7 +164,10 @@ later pull requests.
 
 [`pr-readiness.yml`](.github/workflows/pr-readiness.yml) (`readiness-contracts`)
 runs the release ledger, candidate runner and workflow contract tests. It needs
-no package installation.
+no package installation. It also compares the candidate qualification plan with
+`scripts/fixtures/candidate-plan-snapshot.json`. After an intended change to
+the plan, run `node scripts/check-candidate-plan-snapshot.mjs --update` and
+commit the updated snapshot.
 
 [`pr-checks.yml`](.github/workflows/pr-checks.yml) runs four parallel jobs:
 
