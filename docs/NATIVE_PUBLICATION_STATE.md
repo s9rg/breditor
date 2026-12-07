@@ -50,7 +50,7 @@ run packs fresh offline archives, verifies registry lock identities and reversib
 module-location-only test rewrites, rejects workspace links, and compares its
 compiled SDK files with the producer. Both full and functional candidate
 plans require these qualifications. The qualification record is
-[2026-11-01-native-publication-state.json](qualification/2026-11-01-native-publication-state.json).
+[2026-11-01-native-publication-state.json](archive/qualification/2026-11-01-native-publication-state.json).
 
 ## Remaining work
 

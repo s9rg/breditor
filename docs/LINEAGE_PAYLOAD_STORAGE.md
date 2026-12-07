@@ -25,7 +25,7 @@ retained bytes until old inputs are released. The existing checksum still reads
 a whole part within its original budget; only the copy reads are chunked.
 Large-archive memory behavior remains a separate qualification.
 
-See the [qualification](qualification/2026-11-03-lineage-payload-storage.json)
+See the [qualification](archive/qualification/2026-11-03-lineage-payload-storage.json)
 and its retained source/package/runtime proof. This repair does not establish
 the cause of the older intermittent archive refusal or fix the historical
 WebKit/startup fault. Whole joint publication and all V1 release gates remain open.

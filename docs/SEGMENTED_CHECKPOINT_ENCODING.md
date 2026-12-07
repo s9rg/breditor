@@ -82,7 +82,7 @@ This does not close the archive short-read refusal, full Native restart/client
 reassociation, historical WebKit fault, physical storage durability or V1 gates.
 The old and new recovery workflows remain separate from this qualification.
 
-[The qualification record](qualification/2026-11-04-segmented-checkpoint-encoding.json)
+[The qualification record](archive/qualification/2026-11-04-segmented-checkpoint-encoding.json)
 identifies the exact as-tested source, logs, runtime modules, native test
 executable and installed package archives. Its local proof index is
 `bcb8cf2d7b0fb144abe055d1f37715380e315932f654f9c3ecdd2f00c01bcd1d`.
@@ -117,7 +117,7 @@ Undo/Redo actions that preserve peer text, and another seal. The larger case
 also passes after integrating the script into Main. Seven CLI refusal cases pass.
 
 Five alternating-order samples retain the actual timings and exact input hashes
-in the [workload record](qualification/2026-11-04-segmented-checkpoint-workload.json).
+in the [workload record](archive/qualification/2026-11-04-segmented-checkpoint-workload.json).
 These busy-host measurements include byte comparisons; they are not full recovery
 performance or a supported document-size limit. The candidate Wasm is still
 separate, and the packaged runtime and Native fixtures retain their original

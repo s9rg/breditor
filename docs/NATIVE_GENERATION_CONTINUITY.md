@@ -99,7 +99,7 @@ complete current provider/client reconciliation, historical outbox settlement,
 explicit local-comment adoption, recovered-host original custody and an
 authenticated once-only replacement transition. The original in-memory seal keeps its original scope; its result alone does
 not solve a coordinator crash after fencing. No V1 gate closes on these APIs.
-The [main-tree qualification](qualification/2026-10-28-native-generation-continuity.json)
+The [main-tree qualification](archive/qualification/2026-10-28-native-generation-continuity.json)
 records 509 server-feature tests (334 unit tests, every public integration
 target and 29 doctests), 273 no-server tests and 184 plan/verifier laws,
 all without skips. Both all-target strict Clippy modes, formatting and Rustdoc

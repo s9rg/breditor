@@ -64,7 +64,7 @@ durable reload, concurrent exits and selective history. The native collaboration
 suite separately checks peer text inside the exit-created paragraph. Actual
 old/current Wasm interoperability uses
 `scripts/probe-code-exit-compatibility.mjs`; see the linked
-[qualification record](qualification/2026-10-16-code-exit.json) for exact builds.
+[qualification record](archive/qualification/2026-10-16-code-exit.json) for exact builds.
 
 The multi-page installed consumer retains a dynamic collaboration import.
 With pinned Vite 8.2.2, strict entry signatures alone allowed that import to

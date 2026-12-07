@@ -39,7 +39,7 @@ qualification retains all 113 original tests and adds this workflow for 114
 required tests, with strict consumer types and fresh offline archives. The
 installed run is a separate qualification from the passing source-frozen run.
 
-The [qualification](qualification/2026-10-30-post-ack-cold-recovery.json)
+The [qualification](archive/qualification/2026-10-30-post-ack-cold-recovery.json)
 retains the passing source run and all 114 independently installed tests.
 Its Native server, normal Wasm and SDK source remain pinned. Evidence may be
 stored with gzip compression; each index entry records encoded and decoded

@@ -61,7 +61,7 @@ node --import ./scripts/diagnostics/node22-blob-boundary/preload.mjs \
 The four observer laws pass, including a deliberately incomplete test callback
 that remains incomplete. The instrumented SDK smoke passes twelve cases and
 records 634 complete Native reads. See the
-[observer qualification](qualification/2026-11-04-native-blob-boundary-observer.json)
+[observer qualification](archive/qualification/2026-11-04-native-blob-boundary-observer.json)
 for the exact tested script hashes and retained logs. These results qualify the
 diagnostic, not an archive-reader repair. A separate full run is being used to
 compare Native callback counts with any subsequent SDK length refusal. Neither

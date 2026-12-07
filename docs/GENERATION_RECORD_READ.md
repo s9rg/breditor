@@ -90,7 +90,7 @@ adds fresh independently authorized admission of both protected parent archives
 and an opaque current-source reference child. Its historical parent native and
 packet reference closure remains a separate obligation.
 
-The [generation-record qualification](qualification/2026-10-23-generation-record-read.json)
+The [generation-record qualification](archive/qualification/2026-10-23-generation-record-read.json)
 passes twelve selected normal stages. Source, fresh offline packages and actual
 bundled code each pass the same 290 laws: 188 generation reader laws, 74 original
 reader laws and 28 unchanged compound-storage regressions. All three strict type
@@ -98,7 +98,7 @@ fixtures pass in the fresh consumer. The existing 362-case generation
 asset/recovery domain and local, relay, retained and observer storage regressions
 also pass. Native runtime bytes and existing formats and defaults are unchanged.
 
-The [four-state reference qualification](qualification/2026-10-23-generation-record-references.json)
+The [four-state reference qualification](archive/qualification/2026-10-23-generation-record-references.json)
 passes ten selected normal stages. Source, fresh offline packages and actual
 bundled code each pass the same 755 laws: 268 new reference and disposal laws and
 all 487 prior record/storage laws. Five strict consumer type fixtures pass.

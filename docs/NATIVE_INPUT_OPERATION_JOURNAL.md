@@ -86,7 +86,7 @@ its original private brand and entry points.
 
 ## Selected qualification
 
-The [2026-10-22 record](qualification/2026-10-22-native-input-journal.json)
+The [2026-10-22 record](archive/qualification/2026-10-22-native-input-journal.json)
 retains 31 passing checks from the 331-check functional plan, with exact frozen
 source and packaged archive hashes. Both the existing standalone journal and
 complete parent freshly pass all 480 cases in source and installed packages.
@@ -102,7 +102,7 @@ the full Rust suites are not freshly rerun. That selected record qualifies the
 snapshot extraction; it predates the separate flat-family implementation and
 does not qualify it. All thirteen V1 gates remain open.
 
-The later [flat-family qualification](qualification/2026-10-22-flat-local-operation-participant.json) covers the actual
+The later [flat-family qualification](archive/qualification/2026-10-22-flat-local-operation-participant.json) covers the actual
 second family, four-name opening/upload/final-witness machinery and repeatable
 native capture/restore. All 35 selected stages pass, including fresh existing
 snapshot standalone/parent source/installed domains and 67/66 source/installed
@@ -114,7 +114,7 @@ holds an actual journal read scope while comparing its literal imported input to
 later LIVE native/version history. A new read policy can outlive the writer's
 grant, but cannot transfer that writer or bind local comments to a relay. This
 separate incoming-provenance contract has its own
-[selected qualification](qualification/2026-10-22-native-input-incoming-source.json):
+[selected qualification](archive/qualification/2026-10-22-native-input-incoming-source.json):
 33 selected stages pass, including 16/15 source/installed laws and forty identical
 representative native cases in source, installed archives and the actual bundle.
 It does not qualify the remaining seven-family room integration.

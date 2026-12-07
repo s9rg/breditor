@@ -94,7 +94,7 @@ actual seven-family replacement, three metadata lanes, original acknowledged
 versions/revisions alongside pending records, interrupted writes, reopen and
 future document/comment Undo/Redo. Strict private declarations pass and 2,815
 installed distribution files match their producer. See the
-[retained qualification](qualification/2026-11-03-metadata-namespace-continuation.json).
+[retained qualification](archive/qualification/2026-11-03-metadata-namespace-continuation.json).
 
 An earlier ordinary source run refused a 1 MiB read that returned zero bytes
 before authority callbacks. The later unchanged ordinary run and both diagnostic

@@ -25,7 +25,7 @@ remain separate. Complete portable writable restore, source-owned input
 provenance, whole-room reconciliation and authenticated activation still need
 implementation. All thirteen V1 gates remain open.
 
-The [selected functional qualification](qualification/2026-10-22-bounded-operation-storage.json)
+The [selected functional qualification](archive/qualification/2026-10-22-bounded-operation-storage.json)
 pins 20 passing checks, both complete 640-case journal matrices, matching installed
 archives and the original five failing/passing reproductions. It does not rerun
 all earlier SDK matrices or execute the full 274-check release plan.

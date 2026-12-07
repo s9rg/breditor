@@ -44,6 +44,6 @@ Reproducible focused commands are scripts/check-original-review-native.mjs, scri
 
 ## Focused functional checkpoint
 
-The [original permission checkpoint](qualification/2026-10-28-original-review-authorizations.json) passes 197 functional checks in each source, offline installed-package and actual production-bundle run, with 45 strict consumer type fixtures. Fresh relay suites pass 259 server-enabled and 171 no-networking tests; strict linting in both configurations, strict Rust documentation and formatting also pass. Three actual native HTTP producers were rebuilt for the same frozen source. The normal browser Wasm remains unchanged.
+The [original permission checkpoint](archive/qualification/2026-10-28-original-review-authorizations.json) passes 197 functional checks in each source, offline installed-package and actual production-bundle run, with 45 strict consumer type fixtures. Fresh relay suites pass 259 server-enabled and 171 no-networking tests; strict linting in both configurations, strict Rust documentation and formatting also pass. Three actual native HTTP producers were rebuilt for the same frozen source. The normal browser Wasm remains unchanged.
 
 A before-and-after Rust regression confirms that oversized from and through counters are rejected before aggregate JSON encoding, with no native cut change. The installed harness retains assertion bodies and strict reversible location checks. This checkpoint covers accepted original permissions and private branch preparation, not complete mixed-room reconciliation or serving activation.

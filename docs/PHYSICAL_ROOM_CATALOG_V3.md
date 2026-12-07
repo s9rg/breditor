@@ -86,7 +86,7 @@ locations. The installed probe is byte-identical; an actual production bundle
 repeats its workload with proxies pointing to the same bundle-owned classes and
 registrations. Synthetic storage does not qualify physical durability.
 
-The [functional evidence](qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
+The [functional evidence](archive/qualification/2026-10-23-physical-catalog-v3-functional-evidence.json)
 covers 49 selected domains: 45 normal stage passes and four recovered SDK
 completions with directly observed zero exits, exact inputs and complete reports.
 Their interrupted runner manifests and partial logs remain unchanged; this is
@@ -95,7 +95,7 @@ actual bundle each pass the twenty-case workload with equal results. The full
 480-case flat, snapshot and journal source/installed domains and the five-family
 480-cohort domains also pass. Eight fresh consumers pin matching archives.
 
-A subsequent [snapshot handoff repair](qualification/2026-10-23-snapshot-handoff-construction.json)
+A subsequent [snapshot handoff repair](archive/qualification/2026-10-23-snapshot-handoff-construction.json)
 is integrated and verified separately. Four unchanged regressions reproduce the
 old construction fault; 17 selected main stages and two independent frozen full
 SDK stages pass normally. Matching common inputs and actual archives bind those

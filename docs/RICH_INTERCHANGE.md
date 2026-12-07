@@ -813,7 +813,7 @@ dispatched-event contract in every engine. This is not release qualification.
 
 ## Functional checkpoint
 
-The [native interchange checkpoint](qualification/2026-10-16-clipboard-interchange.json)
+The [native interchange checkpoint](archive/qualification/2026-10-16-clipboard-interchange.json)
 covers the Rust construction/validation bridge through actual paired local and
 shared application Wasm and compiled SDK facades. Its six content shapes are
 mixed inline text, a merged table, an image/caption, a grid fragment, a nested
@@ -825,7 +825,7 @@ The local/shared AST comparison excludes only newly authored merge priority
 words, whose owners differ. That earlier native bridge checkpoint does not
 qualify foreign parsing, system clipboard or release readiness.
 
-The [foreign interchange checkpoint](qualification/2026-10-16-foreign-interchange.json)
+The [foreign interchange checkpoint](archive/qualification/2026-10-16-foreign-interchange.json)
 adds both converter directions through paired application Wasm: 20 scenarios,
 80 foreign content round trips, 48 exact restores and 192 future checkpoint
 comparisons, including both offline authors. Covered merge cells retain their
@@ -833,7 +833,7 @@ distinct content and media. Four grid pastes and four wrong-shape refusals use
 the existing native actions. Conversion-owned IDs are excluded only from foreign
 round-trip comparisons; no checkpoint fields are excluded.
 
-The [browser clipboard checkpoint](qualification/2026-10-16-browser-interchange.json)
+The [browser clipboard checkpoint](archive/qualification/2026-10-16-browser-interchange.json)
 adds compiled managed local/shared SDKs and all four actual React wrappers,
 tested with paired application Wasm and synthetic DOM/clipboard/storage/locks.
 It covers both owner and history families, 44 pastes, 44 exact restores,
@@ -841,7 +841,7 @@ It covers both owner and history families, 44 pastes, 44 exact restores,
 Cuts with dropped formats. Priority, stale guards, queued reports, host-owned
 images and live React callbacks are included.
 
-The subsequent [combined installed checkpoint](qualification/2026-10-16-mixed-workflow-functional.json)
+The subsequent [combined installed checkpoint](archive/qualification/2026-10-16-mixed-workflow-functional.json)
 also passes both history policies with two independent authors: representative
 Word/Docs/Excel paste, code/caption text-with-losses, whole-document rich Copy/Paste,
 offline edits, selective history, exact local/server reopen and actual asset

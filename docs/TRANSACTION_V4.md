@@ -98,6 +98,6 @@ operation tests and shared fixtures. Prefix with
 randomized property test. `npm run verify:release` checks the full release
 boundary; it does not publish anything.
 
-The [qualification record](qualification/2026-10-03-heading-transaction-v4.json)
+The [qualification record](archive/qualification/2026-10-03-heading-transaction-v4.json)
 records the fixed-seed property runs, full release results, unchanged shipping
 sizes and source/log hashes for this checkpoint.

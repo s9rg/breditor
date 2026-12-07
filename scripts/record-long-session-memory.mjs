@@ -7,7 +7,7 @@
  * Runs experiments/editor-browser-long-session (scripted typing, paste and Undo for the given
  * elapsed minutes, sampling heap, backing storage and DOM counters after explicit garbage
  * collection), verifies the resulting text and exact installed bytes, and writes a dated
- * qualification record (default docs/qualification/<today>-installed-chrome-long-session-memory.json,
+ * qualification record (default target/qualification/<today>-installed-chrome-long-session-memory.json,
  * never overwritten). Disrupted sample timing writes an invalid-cadence diagnostic report.
  * Each run retains measurement.json under target/installed-long-session-playwright. If publishing
  * the verified report fails, the recorder retains verified-record.json in the same run directory.
@@ -55,7 +55,7 @@ export function parseArguments(args,today=new Date().toISOString().slice(0,10)){
  options.workload=name;
  options.paragraphBytes=largeParagraph?.initialTextBytes;
  const suffix=(largeParagraph?"-large-paragraph":"")+(options.rendererRss?"-renderer-rss":"");
- options.out=resolve(root,options.out??`docs/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
+ options.out=resolve(root,options.out??`target/qualification/${today}-installed-chrome-long-session-memory${suffix}.json`);
  options.receipt=resolve(options.receipt??join(root,"target/editor-installed-consumer.json"));
  return options;
 }

@@ -31,9 +31,9 @@ first generation retains the original checkpoint as its root. Keep the
 original database available for recovery. The new active segment can be sealed
 after it receives its first journal entry.
 
-The [initial installed Chrome drill](qualification/2026-11-23-installed-chrome-shared-journal-rollover.json)
+The [initial installed Chrome drill](archive/qualification/2026-11-23-installed-chrome-shared-journal-rollover.json)
 reopened both archives and checked history across the original journal
-boundary. The [two-seal regression](qualification/2026-11-23-installed-chrome-journal-two-seals.json)
+boundary. The [two-seal regression](archive/qualification/2026-11-23-installed-chrome-journal-two-seals.json)
 keeps a pre-cut Undo and two Redo items from that
 original cut and adds two explicit seals per writer. After a byte-exact
 cold reopen, the peers resend the exact pre-cut frame and verify that its
@@ -41,7 +41,7 @@ second delivery leaves the full checkpoint unchanged. The drill traverses
 all three pre-cut history items, including a Redo item that stayed untouched
 through both seals, while preserving the other writer's work.
 
-The [portable recovery drill](qualification/2026-11-24-installed-chrome-portable-history-restore.json)
+The [portable recovery drill](archive/qualification/2026-11-24-installed-chrome-portable-history-restore.json)
 exports both segmented cuts after the second seal
 and restores each into a fresh IndexedDB database after its writer closes. It
 checks that live writers and occupied destinations refuse recovery before native
@@ -51,7 +51,7 @@ offline frame. Storage-lifecycle qualification still requires coordinated room
 and relay cutover, coordinated backup restoration, and asset retention under
 release operating limits.
 
-The [phase-timed installed Chrome run](qualification/2026-11-24-installed-chrome-journal-rollover-progress.json)
+The [phase-timed installed Chrome run](archive/qualification/2026-11-24-installed-chrome-journal-rollover-progress.json)
 completed all 115 rounds. The initial 105 rounds took 70.1 seconds, both
 portable destinations opened by 113.3 seconds, and the exact source reopens
 finished at 202.1 seconds. Playwright logs the most recent verified milestone
@@ -200,7 +200,7 @@ history storage is not complete provider or participant recovery.
 
 ## Functional qualification
 
-The [qualification record](qualification/2026-10-19-segmented-session-recovery.json)
+The [qualification record](archive/qualification/2026-10-19-segmented-session-recovery.json)
 covers 45 selected checks, including 650 shared-core and 216 relay Rust tests,
 385 editor tests, storage-failure contracts and fresh installed consumers. The
 same 216-configuration matrix passes through the workspace and public package

@@ -76,7 +76,7 @@ local capture. Five-family room adoption, complete historic-copy/provider/client
 reconciliation, authenticated activation, sustainable native history and the full
 V1 parity/release gates remain required.
 
-The [selected qualification](qualification/2026-10-22-restored-local-operation-journal.json)
+The [selected qualification](archive/qualification/2026-10-22-restored-local-operation-journal.json)
 pins tested source and retained artifacts. Source and fresh packages each pass 33
 focused laws and all 480 native cases, with six interrupted-publication boundaries
 and exact future document/comment histories. All 24 selected checks pass; the

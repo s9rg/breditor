@@ -62,16 +62,16 @@ cold reopen and explicit discard preserve the same ownership distinction.
 
 The probes are functional storage tests, not physical crash-durability,
 cross-device fencing, browser/accessibility or whole-room activation approval.
-The [functional qualification](qualification/2026-10-21-managed-core-binding.json)
+The [functional qualification](archive/qualification/2026-10-21-managed-core-binding.json)
 records the actual failing old SDK, the repaired source and fresh installed
 matrices, and unchanged native build inputs and public persistence declarations.
 
-The subsequent [native architecture qualification](qualification/2026-10-21-read-only-history-architecture.json)
+The subsequent [native architecture qualification](archive/qualification/2026-10-21-read-only-history-architecture.json)
 adds 36 direct relay configurations: 72 shadow-binding refusals with no getter
 calls or changed native cuts, plus 36 ordinary seals and exact cold reopens.
 The genuine earlier relay wrapper reproduces the invalid getter/advance behavior.
 
-The [independent-history qualification](qualification/2026-10-21-independent-history-storage.json)
+The [independent-history qualification](archive/qualification/2026-10-21-independent-history-storage.json)
 adds 576 source and installed configurations with 1,152 binding refusals and no
 getter invocation per consumer. Its focused contracts also distinguish readable
 retired native history from live custody for version-catalog mutation. A version

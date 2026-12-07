@@ -91,7 +91,7 @@ This native-only report grants no editing or activation permission. It does not
 prove complete provider references, historical-copy reconciliation, fresh server
 currentness or cross-device exclusivity. Those are separate required contracts.
 
-The [native-read qualification](qualification/2026-10-23-operational-native-read.json)
+The [native-read qualification](archive/qualification/2026-10-23-operational-native-read.json)
 passes the same 53 assertions in source, fresh offline packages and actual bundled
 code. It includes forty seven-writer/history rooms, exact committed storage
 comparisons, repeated reads, subsequent handoff and actual original/generation
@@ -128,7 +128,7 @@ available after authority or cancellation ends.
 
 ## Functional qualification and release work
 
-The [selected qualification](qualification/2026-10-23-physical-operation-v3.json)
+The [selected qualification](archive/qualification/2026-10-23-physical-operation-v3.json)
 passes twelve normal main stages. The common-cohort contracts pass 56 assertions;
 the room contracts pass 54, including their candidate-plan law. Fresh source SDK,
 installed packages and actual bundled code each pass the same 53 functional
@@ -140,7 +140,7 @@ two-writer local/graph room. It exercises lost acknowledgements at three commit
 points, missing completed sources, occupied destinations and cancellation/cleanup
 boundaries.
 
-The subsequent [actual seven-writer qualification](qualification/2026-10-23-actual-seven-room.json)
+The subsequent [actual seven-writer qualification](archive/qualification/2026-10-23-actual-seven-room.json)
 passes thirteen selected normal main stages from the 364-stage functional plan.
 Source, fresh offline installed packages and the actual production bundle each
 pass the same forty room cases: ten native profile/wire combinations times four

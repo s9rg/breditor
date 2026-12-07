@@ -158,7 +158,7 @@ shared toolbar's two-row RTL layout in an external host container. It checks
 host Tab order, directional movement across rows, native Link field editing,
 focus return after Escape and a shared command, and writer-local Undo with
 matching peer state. All three engines passed the focused batch using the
-archived `f715175` SDK. [Installed shared RTL toolbar evidence](qualification/2026-12-05-installed-shared-rtl-toolbar.json)
+archived `f715175` SDK. [Installed shared RTL toolbar evidence](archive/qualification/2026-12-05-installed-shared-rtl-toolbar.json)
 
 Run only this case against an existing installed editor consumer with the
 focused configuration.

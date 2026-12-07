@@ -62,7 +62,7 @@ author policy, document/comment Undo/Redo and subsequent handoff remain intact.
 
 ## Qualification and remaining integration
 
-The [qualification](qualification/2026-10-24-fresh-delivery-history.json) passes
+The [qualification](archive/qualification/2026-10-24-fresh-delivery-history.json) passes
 eighteen selected normal candidate stages. Source, fresh offline packages and
 actual production-bundled code each pass 1,230 cumulative laws, including 31 new
 family/lifetime laws. Eleven strict consumer fixtures pass. All five existing

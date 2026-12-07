@@ -127,7 +127,7 @@ server restart, saved Redo and failed receipt saves. Storage fixtures also cover
 lost acknowledgements, concurrent drafts, retirement, family refusal and large
 native writer IDs. Synthetic storage is not browser power-loss certification.
 
-The [functional qualification](qualification/2026-10-19-segmented-retained-recovery.json)
+The [functional qualification](archive/qualification/2026-10-19-segmented-retained-recovery.json)
 passes 46 selected checks. Source and fresh installed archives each pass six
 author-side delivery configurations, 12 cold reopens, six native server restarts
 and 18 future selective-history steps. The storage suite adds 28 contracts,

@@ -97,7 +97,7 @@ remaining feature parity and all thirteen V1 release gates remain open.
 
 ## Functional qualification
 
-The [selected qualification](qualification/2026-10-24-reconciled-asset-base.json)
+The [selected qualification](archive/qualification/2026-10-24-reconciled-asset-base.json)
 passes fourteen normal candidate stages. Source, fresh offline-installed packages
 and the actual production bundle each pass the same 111 laws, with four strict
 consumer type fixtures. This includes all 67 earlier held-reconciliation laws,

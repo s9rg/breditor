@@ -1558,7 +1558,7 @@ its durable formats and Wasm transport.
   equivalent high-word check. Production WebKit stress, native Safari selection
   stress and all 17 release gates passed at the shipping checkpoint. This is a
   targeted compatibility fix; native system-clipboard/iOS checks remain scoped
-  separately. See `docs/qualification/2026-10-03-selection-u32-production.json`.
+  separately. See `docs/archive/qualification/2026-10-03-selection-u32-production.json`.
 
 - Transport optional projection-update indexes as explicit JavaScript numbers
   or `undefined`, removing generated floating-point absence-sentinel decoding.

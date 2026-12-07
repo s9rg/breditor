@@ -144,7 +144,7 @@ continues accepting Undo and Redo. The opt-in installed browser case uses
 “installed local history respects the live and checkpoint entry limits.”
 It verifies exact reopen at 1,000 entries and live traversal after reaching
 10,000.
-[Installed browser case](../experiments/editor-browser/local-typing-history.spec.mjs) [Qualification receipt](qualification/2026-12-05-installed-local-history-limits.json)
+[Installed browser case](../experiments/editor-browser/local-typing-history.spec.mjs) [Qualification receipt](archive/qualification/2026-12-05-installed-local-history-limits.json)
 
 When full branch records would exceed the checkpoint byte budget, the local
 writer can encode the exact history as compact V2 branch changes. The V2

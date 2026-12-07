@@ -620,7 +620,7 @@ and one-time late echoes. Its input is synthetic and its provisional DOM is
 scripted; WebKit requires a temporary target-range method fixture because its
 synthetic constructor drops those ranges. Full editor routing, OS IME and physical
 clipboard qualification remain separate gates. See
-[composition controller qualification](qualification/2026-10-04-flat-list-composition-controller.json).
+[composition controller qualification](archive/qualification/2026-10-04-flat-list-composition-controller.json).
 
 ## Experimental flat-list clipboard controller
 
@@ -652,7 +652,7 @@ objects and in-memory transfers, not the OS clipboard. Firefox does not adopt
 the supplied transfer in its synthetic constructor; the harness seeds and reads
 the event's actual native transfer instead, without replacing native getters.
 Physical clipboard actions and the complete editor owner/router remain separate
-gates. See [clipboard qualification](qualification/2026-10-04-flat-list-clipboard.json).
+gates. See [clipboard qualification](archive/qualification/2026-10-04-flat-list-clipboard.json).
 
 ## Experimental flat-list native event router
 
@@ -681,4 +681,4 @@ echoes, cut/paste, composition settlement and its late echo, transient compositi
 selectionchange, deferred DOM repair and disposed late callbacks. Saved undo/redo
 state is checked through a fresh Session V6 owner. These remain synthetic-event
 tests, not physical input or the complete high-level editor owner. See
-[router qualification](qualification/2026-10-04-flat-list-event-router.json).
+[router qualification](archive/qualification/2026-10-04-flat-list-event-router.json).

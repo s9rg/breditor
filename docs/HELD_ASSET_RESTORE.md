@@ -47,7 +47,7 @@ offline installed packages also repeat 58 unchanged backup/reconciliation/custod
 laws and a strict public type fence. These are controlled IndexedDB/lock/raster
 fixtures, not physical durability, browser, memory/latency or V1 qualification.
 
-The [selected functional qualification](qualification/2026-10-22-held-asset-restore.json)
+The [selected functional qualification](archive/qualification/2026-10-22-held-asset-restore.json)
 pins 21 passing checks, matching archives from three fresh consumers and both
 complete 640-case journal matrices. It does not execute the entire 277-check plan
 or qualify the still-unimplemented portable operation restore coordinator.

@@ -54,7 +54,7 @@ receipts, outboxes, grants, editor heads or undo stacks are updated.
 
 ## Qualification and remaining integration
 
-The [qualification record](qualification/2026-11-01-server-native-dependencies.json)
+The [qualification record](archive/qualification/2026-11-01-server-native-dependencies.json)
 records 30 passing source cases and the same 30 cases from independently
 installed offline package archives, with strict public types. The complete Rust
 server suite passed 417 cases. After a test-only helper split for the lint line

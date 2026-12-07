@@ -77,7 +77,7 @@ this participant-baseline boundary. Room-level adoption remains explicit work.
 
 ## Functional qualification
 
-The [2026-10-24 qualification](qualification/2026-10-24-held-asset-reconciliation.json)
+The [2026-10-24 qualification](archive/qualification/2026-10-24-held-asset-reconciliation.json)
 passes fifteen selected normal candidate stages. Source, fresh offline packages
 and the actual production bundle each pass the same 67 laws: 26 new held laws,
 37 existing custody/reconciliation laws and four native integration cases.

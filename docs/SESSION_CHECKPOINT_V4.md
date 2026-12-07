@@ -92,6 +92,6 @@ randomized history traversal. The filter `session_checkpoint` also runs the old
 session contracts. `npm run verify:release` checks the complete local release
 boundary without publishing.
 
-The [qualification record](qualification/2026-10-03-heading-session-v4.json)
+The [qualification record](archive/qualification/2026-10-03-heading-session-v4.json)
 contains source/log hashes, exact test results, unchanged shipping sizes and
 the unexplained first-run interruption followed by a successful full rerun.

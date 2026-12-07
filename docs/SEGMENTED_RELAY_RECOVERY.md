@@ -144,7 +144,7 @@ contracts additionally cover uncertain commit acknowledgement, native receipt
 refusal, wrong families, current read-only recovery and lifecycle retirement.
 Synthetic IndexedDB and Web Locks are not browser eviction or power-loss proof.
 
-The [functional qualification](qualification/2026-10-19-segmented-relay-recovery.json)
+The [functional qualification](archive/qualification/2026-10-19-segmented-relay-recovery.json)
 passes 39 selected checks. Source and fresh public archives each pass the same
 ten-case relay matrix with 30 cold reopens; a separate maximal atomic-V2 case
 also verifies failed acknowledgement saves and server rollback in both forms.

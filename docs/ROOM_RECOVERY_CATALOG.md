@@ -84,7 +84,7 @@ This internal binding is not inferred from function properties, saved metadata
 or a caller-supplied wrapper. An already initialized or observed native owner
 still refuses admission.
 
-The [native factory qualification](qualification/2026-10-19-catalog-native-factory-composition.json)
+The [native factory qualification](archive/qualification/2026-10-19-catalog-native-factory-composition.json)
 covers catalog staging combined with participant operational admission and reopening.
 
 The catalog checks exact document, review, declared retained-store and upload
@@ -128,7 +128,7 @@ progress. Missing inspection aborts creation, and foreign schemas, versions,
 extra keys and occupied destinations refuse without upgrade or overwrite.
 
 Stores with foreign indexes, inline keys or auto-increment keys reject promptly
-without changing their records. The [schema regression qualification](qualification/2026-10-19-catalog-schema-settlement.json)
+without changing their records. The [schema regression qualification](archive/qualification/2026-10-19-catalog-schema-settlement.json)
 covers both catalog stores, including the installed package.
 
 `retained`, `staging` and `checked` are past control-flow markers, not persisted

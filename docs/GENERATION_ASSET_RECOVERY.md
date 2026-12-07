@@ -56,7 +56,7 @@ facade intrinsics rather than resolving mutable public methods during capture.
 The genuine private session change stamp remains the history guard: repeated
 checks do not serialize complete checkpoints, and original refusal ordering and
 record families stay unchanged. The
-[canonical reader qualification](qualification/2026-10-21-canonical-native-source-readers.json)
+[canonical reader qualification](archive/qualification/2026-10-21-canonical-native-source-readers.json)
 passes twenty actual-Wasm original/generation instance/prototype cases each in
 source and fresh installed packages, plus the existing 1,000-check guard law.
 Native inputs and the shared runtime remain unchanged; no saved format is widened.
@@ -184,7 +184,7 @@ release work. All 13 V1 gates remain open.
 
 ## Functional verification
 
-The [2026-10-20 qualification](qualification/2026-10-20-generation-asset-recovery.json)
+The [2026-10-20 qualification](archive/qualification/2026-10-20-generation-asset-recovery.json)
 passes 59 selected checks, 911 script tests and 385 editor tests, with three
 existing opt-in script checks skipped. The installed-backup check rebuilds the
 runtime pair; its hashes match the qualified binaries. The unchanged Rust inputs

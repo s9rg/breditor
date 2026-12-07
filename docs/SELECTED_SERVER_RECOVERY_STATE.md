@@ -82,8 +82,8 @@ native fixture producer also requires a complete check and recheck after origina
 restore across all ten existing compiler/transport combinations, retaining its
 earlier registration, fresh-authentication and no-exported-secret assertions.
 
-The [focused qualification](qualification/2026-10-19-selected-server-recovery-state.json)
+The [focused qualification](archive/qualification/2026-10-19-selected-server-recovery-state.json)
 retains the source-bound results and scope. They supplement the
-previous [catalog qualification](qualification/2026-10-19-room-recovery-catalog.json);
+previous [catalog qualification](archive/qualification/2026-10-19-room-recovery-catalog.json);
 they do not rerun or replace its complete installed-consumer qualification.
 All 13 V1 readiness gates remain open.

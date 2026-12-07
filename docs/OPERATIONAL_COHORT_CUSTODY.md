@@ -108,7 +108,7 @@ the last synchronous callback dispatches the fixture event on that actual
 connection. Every earlier assertion, stored-byte comparison and cold-history
 check remains required. These triggers are storage fixtures, not physical OS events.
 
-The [selected qualification](qualification/2026-10-21-operation-asset-custody.json)
+The [selected qualification](archive/qualification/2026-10-21-operation-asset-custody.json)
 retains the exact pre-fix upload and native-guard failures, source/installed laws,
 native future-history probes and the retirement-fixture assertion audit. The
 earlier 323 assertion trees remain present; the changed retirement triggers do

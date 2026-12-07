@@ -6,22 +6,22 @@ reopen, keyboard Undo and Redo, and a second reload. One closed the writer
 while the fixture held a save before IndexedDB put. The next tab reopened
 the last committed checkpoint with both history stacks intact and verified
 keyboard Undo, Redo and a fresh reload.
-[Native Chrome autosave evidence for 9439d340](qualification/2026-12-05-installed-native-chrome-autosave-9439.json)
+[Native Chrome autosave evidence for 9439d340](archive/qualification/2026-12-05-installed-native-chrome-autosave-9439.json)
 
 On December 5, headed Google Chrome 158 passed three trusted typing and
 keyboard Undo/Redo trials in an isolated profile. Each trial excluded a
 competing tab and preserved the exact IndexedDB checkpoint through writer
 close, takeover, and a second reload. The installed SDK archive digests and
 local Wasm match the authenticated `908cabc6` installed editor run.
-[Native Chrome autosave evidence](qualification/2026-12-05-installed-native-chrome-autosave.json)
+[Native Chrome autosave evidence](archive/qualification/2026-12-05-installed-native-chrome-autosave.json)
 
-The [November 30 installed Safari trials](qualification/2026-11-30-installed-native-safari-repeated.md)
+The [November 30 installed Safari trials](archive/qualification/2026-11-30-installed-native-safari-repeated.md)
 repeated native Copy, Cut, Paste, save, reload and Undo/Redo in three tabs.
 A standard Safari window preserved the draft and writer exclusion across
 tabs. In Private Browsing each tested tab opened its own draft. A reload of
 the same private tab preserved its draft and history.
 
-The [November 24 installed Safari check](qualification/2026-11-24-installed-native-safari-typing-cycle.md)
+The [November 24 installed Safari check](archive/qualification/2026-11-24-installed-native-safari-typing-cycle.md)
 verified keyboard focus, system paste, repeated Undo and Redo, and retained
 typing history after saving and reloading the exact installed vanilla editor.
 
@@ -31,7 +31,7 @@ gates, including 165 browser and 39 demo cases. The reproduced selection-u32
 upper-bound rejection now has a targeted compatibility fix: 300 production
 WebKit clipboard cases and 400,000 restores pass, as do 100,000 additional
 restores in native Safari 26.6.2. See the
-[production selection qualification](qualification/2026-10-03-selection-u32-production.json).
+[production selection qualification](archive/qualification/2026-10-03-selection-u32-production.json).
 Safari/WebKit remains **experimental** beyond this bounded evidence. The
 historical JavaScript-only engine counterexamples are not repaired by changing
 one application predicate; fresh native system-clipboard and iOS checks remain
@@ -61,7 +61,7 @@ and recursive recovery. This is a bounded pass for that reported regression,
 not complete CJK/IME certification or a new shipping qualification. Replacement,
 cancellation, other IMEs and the separate historical WebKit engine fault remain
 outside this physical check. See the
-[native Japanese fix verification](qualification/2026-10-05-native-japanese-composition-fault.json).
+[native Japanese fix verification](archive/qualification/2026-10-05-native-japanese-composition-fault.json).
 
 A subsequent physical check on the same runtime, with the expanded `5c823b1`
 diagnostic fixture, also passes forward-selected word replacement: `Write`
@@ -70,7 +70,7 @@ Undo/Redo restores each exact visible-text state. No fault or dropped diagnostic
 was recorded. Physical Escape-cancellation and backward-selection checks remain
 pending; this does not expand the published support boundary.
 
-A [later simulator follow-up](qualification/2026-10-01-structural-foundation.json)
+A [later simulator follow-up](archive/qualification/2026-10-01-structural-foundation.json)
 independently verifies whole-sample Copy/Cut, native typing history and single
 Paste using explicit focus checks and simulated hardware keys. It remains a
 partial result: Link history, touch selection and the soft keyboard are not
@@ -78,7 +78,7 @@ qualified by that follow-up.
 
 The entries below are historical checkpoints, not cumulative claims that every
 listed build is currently supported. See the
-[October 1 consolidation evidence](qualification/2026-10-01-consolidation.json)
+[October 1 consolidation evidence](archive/qualification/2026-10-01-consolidation.json)
 for exact scope and remaining work.
 
 ## WebKit fault investigation
@@ -87,7 +87,7 @@ October 1 checkpoint: a reproduced projection-update child double-consumption
 bug is fixed. All 1,378 runtime tests, 170 diagnostic tests, 159 browser cases
 and 39 demo cases pass, with application gzip at 224,950/225,000 bytes under
 unchanged limits. This does not establish a fix for either historical WebKit
-fault. See [the child-ownership record](qualification/2026-10-01-projection-child-ownership.json).
+fault. See [the child-ownership record](archive/qualification/2026-10-01-projection-child-ownership.json).
 
 Latest descriptor checkpoint: overlapping profile-descriptor reads and
 premature inspection of protected views are fixed, with 1,365 runtime tests,
@@ -95,7 +95,7 @@ premature inspection of protected views are fixed, with 1,365 runtime tests,
 unchanged application gzip limit now has 89 bytes of headroom
 (224,911/225,000). These fixes do not resolve the separately tracked WebKit
 numerical or selection-endpoint faults. See
-[the descriptor ownership record](qualification/2026-09-28-descriptor-ownership.json).
+[the descriptor ownership record](archive/qualification/2026-09-28-descriptor-ownership.json).
 
 Latest September 28 checkpoint: action-state reentrant ownership and diagnostic
 Vite entry discovery are fixed. All 1,345 runtime tests, 170 diagnostic tests,
@@ -104,7 +104,7 @@ The standalone numerical fault still fails twice in five debugger-free no-JIT
 runs. The historical endpoint rejection remains unproven and unresolved, not
 cleared by successful editor tests. Current application gzip is
 224,989/225,000 bytes; no limit changed. See
-[the ownership and WebKit recheck](qualification/2026-09-28-action-state-ownership-and-webkit-recheck.json).
+[the ownership and WebKit recheck](archive/qualification/2026-09-28-action-state-ownership-and-webkit-recheck.json).
 
 September 28 broader audit: all 17 non-publishing release checks pass after the
 executor-binding fix, including 159 browser and 39 demo cases. The subsequent
@@ -113,7 +113,7 @@ and a fresh 159-case browser run without the prior dependency-scan error.
 Current application gzip is 224,936/225,000 bytes; limits are unchanged.
 The historical WebKit numeric fault and intermittent selection-endpoint
 rejection remain open; neither is cleared by a passing matrix. See
-[the broader audit](qualification/2026-09-28-remaining-issues-audit.json).
+[the broader audit](archive/qualification/2026-09-28-remaining-issues-audit.json).
 
 September 28 selection-ownership follow-up: a deterministic same-view reentry
 bug is fixed, with nine new regressions, 1,208 passing runtime tests and all 153
@@ -124,7 +124,7 @@ endpoint validation rejects during formatted clipboard Link Undo/Redo. Its
 precise failure-return site is now known, but the cause remains unresolved.
 Five further instrumented WebKit passes (255 cases) do not reproduce it and do
 not establish a fix. The full release verifier and native Safari were not
-rerun for this checkpoint. See [the checkpoint evidence](qualification/2026-09-28-selection-reentry-and-endpoint-rejection.json).
+rerun for this checkpoint. See [the checkpoint evidence](archive/qualification/2026-09-28-selection-reentry-and-endpoint-rejection.json).
 
 September 28 lifecycle checkpoint: seven regressions now reject reads whose
 profile generation becomes invalid during reading or cleanup. Native Safari
@@ -133,7 +133,7 @@ stops at **152/153 browser cases**: the warm Link fixture faults on its first
 Undo with `toolbarDispatchFailed`. Twenty isolated repetitions subsequently
 pass; they do not erase the original failure. An ordered diagnostic run also
 faults in clipboard Undo/history, and a longer series rejects selection restore
-at iteration 9 after 101 passing cases. See [the exact checkpoint record](qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json).
+at iteration 9 after 101 passing cases. See [the exact checkpoint record](archive/qualification/2026-09-28-generation-lifecycle-and-webkit-followup.json).
 This checkpoint is **not release-qualified**;
 the first trace is preserved and test-only exception-site diagnostics are being
 used to identify the precise failing boundary. No retry or assertion relaxation
@@ -149,7 +149,7 @@ The rebuilt, uninstrumented minified fixtures pass 153 browser cases and
 50,000 automated WebKit restores, while native Safari passes 50,000 restores
 and a fresh clipboard/caret/history/Link checklist. The JavaScriptCore fault
 itself is still unresolved; these are bounded results on the recorded builds.
-See [integrated runtime evidence](qualification/2026-09-26-boundary-runtime-integration.json).
+See [integrated runtime evidence](archive/qualification/2026-09-26-boundary-runtime-integration.json).
 Historical opt-in-only descriptions below no longer describe the current source.
 All 17 non-publishing release checks pass for this integration, including the
 ordinary 153 browser and 39 demo cases. This qualifies the recorded desktop
@@ -162,21 +162,21 @@ the three engines, after correcting two fixture packaging failures. A further
 15 native Safari batches also pass. The local isolated cost is small enough to
 continue to scoped runtime integration, but this is not qualification of a
 rebuilt production runtime or a complete engine repair. See
-[the exact artifacts and outcomes](qualification/2026-09-26-boundary-full-matrix.json).
+[the exact artifacts and outcomes](archive/qualification/2026-09-26-boundary-full-matrix.json).
 
 The opt-in boundary candidate now also passes 84 interactive WebKit cases,
 21 each Chromium/Firefox cases, and one native Safari 26.6.2 clipboard/caret/
 history/Link checklist. No retry or assertion relaxation was used. The original
 interactive control passes too, so these results expand coverage without proving
 an interactive repair. Production adoption and the release gate remain pending.
-See [interactive evidence](qualification/2026-09-26-clipboard-boundary-qualification.json).
+See [interactive evidence](archive/qualification/2026-09-26-clipboard-boundary-qualification.json).
 
 Full-consumer candidate qualification now includes native Safari and the
 existing malformed-input/ownership test suite. A fresh unchanged-build profile
 rejection is preserved; the immediate candidate rerun passes. This strengthens
 the candidate but does not close the release gate. That restore-only suite does
 not exercise clipboard behavior; the separate bounded run above does.
-See [full-consumer evidence](qualification/2026-09-26-full-boundary-qualification.json).
+See [full-consumer evidence](archive/qualification/2026-09-26-full-boundary-qualification.json).
 
 Native-only controls pass, but the JS reduction still fails with concurrent GC
 or Mach exception handling disabled. A reduced SameValue candidate passes five
@@ -207,7 +207,7 @@ installed Safari passes twenty validator-free DataView batches and ten smaller
 standalone batches; Playwright WebKit still reproduces both, including through
 the same visible click/reload runner. These engine builds are not interchangeable
 and the earlier native editor selection failure remains unresolved. See the
-[native and cold-branch evidence](qualification/2026-09-26-native-number-and-cold-branch.json).
+[native and cold-branch evidence](archive/qualification/2026-09-26-native-number-and-cold-branch.json).
 
 Latest narrowing: a JavaScript `DataView` control reproduces the same comparison
 failure **without executing Wasm**, including after removing our private
@@ -252,7 +252,7 @@ Installed Safari 26.6.2 subsequently reproduced the unchanged production
 consumer failure at restore 7,082/read 2 of native batch ten, after nine
 passing batches. Sustained native Safari reliability is therefore also an
 open release blocker, not merely a Playwright-engine concern. See the
-[native stress result](qualification/2026-09-25-safari-selection-stress.json).
+[native stress result](archive/qualification/2026-09-25-safari-selection-stress.json).
 
 A fresh, byte-identical baseline control after the candidate runs reproduced
 the same restore 113/read 1 selection rejection, this time in case nineteen
@@ -289,7 +289,7 @@ and sticky owner faults without the synthetic target-range shim or automatic
 clipboard access. See [the manual protocol and evidence limits](MANUAL_CLIPBOARD_QUALIFICATION.md).
 No manual Safari/iOS qualification result is implied by its automated checks.
 
-A subsequent [native UI run](qualification/2026-09-25-native-clipboard.md)
+A subsequent [native UI run](archive/qualification/2026-09-25-native-clipboard.md)
 passes the bounded clipboard/caret/history/Link checklist in installed Safari
 26.6.2, with a saved redacted report and no observed owner fault. Safari in the
 iOS 26.5 Simulator also completes the bounded checklist using native menus and
@@ -587,7 +587,7 @@ For each page and engine it checks:
   control has an accessible name. A toolbar the host left empty is neither
   announced nor drawn.
 
-The [rendered merged-header review](qualification/2026-12-04-installed-default-merged-header-contrast.json)
+The [rendered merged-header review](archive/qualification/2026-12-04-installed-default-merged-header-contrast.json)
 covers the default cells flagged by axe in the layout, React layout,
 selection-formatting and general-range fixtures on `f715175`. All 756 native
 hit tests reached the reported text across Chromium, Firefox and WebKit.
@@ -614,7 +614,7 @@ and Shift+Tab returns to its active stop. A fourth case on the vanilla
 fixture checks native number-field and text-caret keys, Enter submission
 and focus return to the editor. All four cases passed in each of Chromium,
 Firefox and WebKit on candidate `f715175`.
-[Installed default-toolbar evidence](qualification/2026-12-05-installed-flat-toolbar-qualification.json)
+[Installed default-toolbar evidence](archive/qualification/2026-12-05-installed-flat-toolbar-qualification.json)
 
 This is automated rule and structure coverage. It is not a screen-reader or
 WCAG conformance claim.
@@ -633,7 +633,7 @@ All 207 selected hosted accessibility cases passed on the first attempt,
 and viewport cases. One additional case checks bidirectional peer-highlight
 geometry. The evidence lists each case, the installed archive hashes and the
 separate open-surface and rendered-contrast reports.
-[Automated V1 candidate evidence](qualification/2026-12-04-integrated-automated-accessibility-evidence.json)
+[Automated V1 candidate evidence](archive/qualification/2026-12-04-integrated-automated-accessibility-evidence.json)
 
 Three native Safari 26.6.2 trials verified trusted copy, paste and cut,
 exact checkpoint reload, and Undo and Redo. A two-tab autosave check
@@ -645,18 +645,18 @@ Installed Google Chrome 158.0.8127.108 ran headless against the same SDK on
 loopback. Three separate browser contexts used keyboard copy, paste and cut
 with clipboard access granted to the fixture origin. Each trial recorded
 trusted events and verified exact checkpoint reload and Undo and Redo.
-[Chrome clipboard evidence](qualification/2026-12-04-integrated-native-chrome-clipboard.json)
+[Chrome clipboard evidence](archive/qualification/2026-12-04-integrated-native-chrome-clipboard.json)
 
 In the local autosave fixture, a per-origin quota override triggered a trusted
 IndexedDB `QuotaExceededError`. Closing and restarting Chrome with the same
 temporary profile restored the last committed checkpoint and its Undo and Redo
 history. A subsequent save committed after restart.
-[Chrome quota and restart evidence](qualification/2026-12-04-integrated-native-chrome-quota.json)
+[Chrome quota and restart evidence](archive/qualification/2026-12-04-integrated-native-chrome-quota.json)
 
 The Arabic shared-editor textbox, open Edit menu and shortcuts dialog passed
 axe and accessibility-tree checks in Chromium, Firefox and WebKit. The
 observations include right-to-left keyboard navigation, modal focus
-trapping and focus return. [Open-surface evidence](qualification/2026-12-04-integrated-open-editor-accessibility.json)
+trapping and focus return. [Open-surface evidence](archive/qualification/2026-12-04-integrated-open-editor-accessibility.json)
 
 ### December 5 installed accessibility evidence
 
@@ -668,7 +668,7 @@ two-row configured shared RTL toolbar, focus return after a shortcuts opener
 becomes unavailable, modal Tab cycling inside a shadow root, and visible
 keyboard focus in the open Format menu after a landscape resize. The same
 automated workset still needs to pass on the final integrated release candidate.
-[Case IDs and hosted artifact digests](qualification/2026-12-05-hosted-9439d340-installed-accessibility.json)
+[Case IDs and hosted artifact digests](archive/qualification/2026-12-05-hosted-9439d340-installed-accessibility.json)
 
 ## Synthetic IME composition and emulated mobile layout
 

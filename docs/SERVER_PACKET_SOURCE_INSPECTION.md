@@ -37,6 +37,6 @@ These checks do not complete local occurrence traversal, exact archived client c
 
 ## Verified checkpoint
 
-The [qualification](qualification/2026-11-01-server-packet-source-inspection.json) passes 34 source and 34 independently installed cases with strict public types. The whole-cohort observation compares 13 Native packet sources, 15 Native references and all 17 original server packet strings while preserving 82 local occurrences and four raster payloads. All seven original document/review Undo/Redo checks continue afterward.
+The [qualification](archive/qualification/2026-11-01-server-packet-source-inspection.json) passes 34 source and 34 independently installed cases with strict public types. The whole-cohort observation compares 13 Native packet sources, 15 Native references and all 17 original server packet strings while preserving 82 local occurrences and four raster payloads. All seven original document/review Undo/Redo checks continue afterward.
 
 The complete Rust suite passed 421 cases. After boxing the nested preparation future and correcting the fixture provider lifetime, all four affected tests, including forty Native history modes, and both all-target release lint modes pass. The exact executed source archive and retained compressed proof were fully read back and hashed. Complete source-owned portable client inspection and all thirteen V1 gates remain open.

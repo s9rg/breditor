@@ -125,7 +125,7 @@ fixture's host mapping callback are synthetic. This is not physical crash
 durability, whole-provider reconciliation, room activation or V1 approval.
 All thirteen V1 gates remain open.
 
-The [selected qualification](qualification/2026-10-21-independent-delivery-participant.json)
+The [selected qualification](archive/qualification/2026-10-21-independent-delivery-participant.json)
 passes 55 stages and 1,797 script tests, with three existing opt-in skips. Source
 and fresh offline installed packages each repeat 120 local native configurations,
 240 cold pairs, 360 future native-history comparisons, 88 authenticated network

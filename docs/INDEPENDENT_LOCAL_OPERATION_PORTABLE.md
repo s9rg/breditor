@@ -69,7 +69,7 @@ Its result distinguishes native dependency readiness from byte availability.
 journal epoch and native lifetime without host authorization callbacks.
 
 The [reference-read contract](OPERATION_REFERENCE_READ.md) and
-[three-family qualification](qualification/2026-10-23-local-operation-reference-read.json)
+[three-family qualification](archive/qualification/2026-10-23-local-operation-reference-read.json)
 cover this separate private API. It does not transfer source owners, restore
 write permission, or authorize activation.
 
@@ -95,7 +95,7 @@ Five-family room adoption, every historic-copy/provider/client reconciliation,
 fresh authenticated activation, sustainable native history and V1 qualification
 remain separate requirements. Existing native and archive limits stay unchanged.
 
-The [selected qualification](qualification/2026-10-22-independent-local-operation-portable.json)
+The [selected qualification](archive/qualification/2026-10-22-independent-local-operation-portable.json)
 pins the tested source and exact retained artifacts. Source and fresh installed
 packages each pass 40 focused laws and all 480 native cases, including 1,440
 future native-payload history comparisons. All 26 selected checks pass; the entire

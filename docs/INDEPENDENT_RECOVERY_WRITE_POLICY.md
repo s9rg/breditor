@@ -87,7 +87,7 @@ activation, sustainable Undo retention and V1 qualification remain separate.
 
 ## Selected functional qualification
 
-The [2026-10-22 qualification](qualification/2026-10-22-independent-recovery-policy.json)
+The [2026-10-22 qualification](archive/qualification/2026-10-22-independent-recovery-policy.json)
 passes 31 selected checks from the 300-check plan. Both the unchanged source
 implementation and actual retained pre-repair packages fail the same twenty
 added laws; all 127 recovery/custody laws pass against the repair in source and
@@ -112,7 +112,7 @@ pass 2,647, editor tests 385 and script tests 2,349, with three existing opt-in
 browser skips. This is functional repair evidence, not platform durability,
 browser qualification, unlimited history, whole-room activation or V1 readiness.
 
-The subsequent [complete local qualification](qualification/2026-10-22-independent-participant-recovery.json)
+The subsequent [complete local qualification](archive/qualification/2026-10-22-independent-participant-recovery.json)
 separately closes the late-cancellation gap between the last successful native
 head request and commit. That signal subscription was not part of the first
 127-law checkpoint above. Its four unchanged failures now pass; restoring the

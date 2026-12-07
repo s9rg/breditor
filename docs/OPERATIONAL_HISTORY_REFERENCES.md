@@ -44,7 +44,7 @@ detached immutable metadata remains readable without retaining read permission.
 
 ## Qualification and remaining architecture
 
-The [qualification](qualification/2026-10-23-operational-history-reference.json)
+The [qualification](archive/qualification/2026-10-23-operational-history-reference.json)
 passes thirteen selected normal stages. Source, fresh offline packages and actual
 bundled code each pass the same 1,181 laws: 131 new history/lifetime laws and all
 1,050 prior record/reference/storage laws. Nine strict consumer type fixtures

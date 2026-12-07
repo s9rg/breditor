@@ -164,7 +164,7 @@ deleted text and original upload metadata and must be kept private.
 
 ## Verification checkpoint
 
-The [selected qualification](qualification/2026-10-21-independent-delivery-recovery.json)
+The [selected qualification](archive/qualification/2026-10-21-independent-delivery-recovery.json)
 passes 61 stages and 1,897 script tests, with three existing opt-in skips.
 Source and fresh offline packages each pass 99 focused laws and 256 recovery cuts,
 including 512 handoffs, exact whole-upload/original-file comparisons and 1,024

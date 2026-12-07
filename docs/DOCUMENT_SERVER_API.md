@@ -915,8 +915,8 @@ deployment qualification remain open.
 The confinement evidence covers built-in worker process limits and
 filesystem, descriptor and network denials in an AArch64 Linux container.
 The hosted x86-64 and native ARM64 receipts cover supervised raster admission
-and restart in the two-tenant loopback staging profile. [Linux worker confinement](qualification/2026-12-04-linux-worker-confinement.json)
-[Native ARM64 staging](qualification/2026-12-04-native-arm64-relay-tenant-staging.json)
+and restart in the two-tenant loopback staging profile. [Linux worker confinement](archive/qualification/2026-12-04-linux-worker-confinement.json)
+[Native ARM64 staging](archive/qualification/2026-12-04-native-arm64-relay-tenant-staging.json)
 
 A server with `isolation.decode` shares `limits.concurrentOperations`
 child slots across create, inject and raster. The detached worker task holds

@@ -11,7 +11,7 @@ Custody, cancellation, native admission, current source and host policy checks
 still execute. No permission or previous guard result is cached. Existing capture
 and stored-head bytes, original protocols and public exports remain unchanged.
 
-The [qualification](qualification/2026-10-30-retained-snapshot-cache.json) passes
+The [qualification](archive/qualification/2026-10-30-retained-snapshot-cache.json) passes
 30 Native storage checks, 75 Native publication/ownership/history checks and 113
 independently installed checks with strict consumer types; 77 candidate/plan checks
 pass. A serialization-only benchmark over 22780 actual record bytes returned

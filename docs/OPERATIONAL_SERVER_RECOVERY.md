@@ -115,4 +115,4 @@ interrupted marker publication, valid forks and retained files. Public workflows
 also exercise native selective Undo/Redo and a saved Redo branch across two
 operational reopens, preserve peer edits, and stop/restart real HTTP asset service
 with fresh account tokens. Installed SDK regression scope is recorded separately
-in the [operational qualification](qualification/2026-10-19-operational-server-recovery.json).
+in the [operational qualification](archive/qualification/2026-10-19-operational-server-recovery.json).

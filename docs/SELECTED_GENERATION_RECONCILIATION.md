@@ -102,7 +102,7 @@ parity objective and all thirteen V1 release gates remain open.
 
 ## Qualification checkpoint
 
-The [functional qualification](qualification/2026-10-28-selected-generation-native.json)
+The [functional qualification](archive/qualification/2026-10-28-selected-generation-native.json)
 records 192 passing source tests and the same 192 passing offline-installed and
 actual production-bundle tests, with no skipped or cancelled cases. Each path
 covers forty selected seven-family cold recoveries and future Undo/Redo. Five
