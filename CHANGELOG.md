@@ -6,6 +6,18 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Open the opt-in HTML source view on ordinary (original-selection) editors,
+  local and shared (`documentSource()`, `LocalEditor.source()`,
+  `SharedEditorSession.source()`, `createSourceViewControl<"original">`,
+  `createSharedSourceViewControl<"original">`). Opening it never selects the
+  document, and Apply is a new native whole-document replacement: one Undo
+  step that restores the previous text and caret (local
+  `replaceDocumentClipboard` and `copyWholeDocument`, shared
+  `replace_document_clipboard` and `copy_whole_document_clipboard`, flagged by
+  `documentReplaceVersion` / `document_replace_version`). Shared, it is
+  lowered to the original flow paste and block deletion commands, so no
+  journal or checkpoint family changes; peers converge on ordinary writer
+  groups. [HTML source view](docs/HTML_SOURCE_VIEW.md#ordinary-editors)
 - Add rich language V5: exactly V4's grammar, slices and rules, with links
   (inline links and image links) admitted by the new `safeLinkV2` URL policy,
   which adds canonical `mailto:`, `tel:` and `sms:` targets to the http(s)

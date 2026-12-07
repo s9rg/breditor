@@ -41,19 +41,24 @@ export interface RichDocumentSourcePreview {
  /** Export losses from the read this preview was made against. */
  readonly exportLosses:readonly RichInterchangeNotice[];
 }
-/** Implemented by the explicit document-selection DOM coordinator (`RichDomEditor<"document-v1">.documentSource()`). */
+/**
+ * Implemented by the local and shared DOM coordinators (`documentSource()`). Document-selection editors apply
+ * as the native whole-document paste over a document selection; ordinary (original selection family) editors
+ * apply as the native whole-document replacement, which neither needs nor creates a document selection.
+ */
 export interface RichDocumentSourceHost {
  readonly surface:HTMLElement;
  sourceState():RichDocumentSourceHostState;
  /** Presentation notifications after publication, policy or disposal changes. Listeners must not publish. */
  subscribeSource(listener:()=>void):()=>void;
  /**
-  * Selects the whole document (a selection-only publication when it was not already selected) and exports it.
+  * Exports the whole document. A document-selection editor first selects the whole document (a selection-only
+  * publication when it was not already selected); an ordinary editor leaves its selection unchanged.
   * The returned revision is the guard for every later preview and apply.
   */
  readDocumentSource():RichDocumentSourceRead;
  /** Import `source` through the bounded adapter and native admission without mutating the document. */
  previewDocumentSource(source:string,read:RichDocumentSourceRead):RichDocumentSourcePreview;
- /** One guarded whole-document rich paste (one Undo step). Refuses stale, read-only, foreign or reused previews. */
+ /** One guarded whole-document rich paste or replacement (one Undo step). Refuses stale, read-only, foreign or reused previews. */
  applyDocumentSource(preview:RichDocumentSourcePreview):RichCommandOutcome|"queued";
 }

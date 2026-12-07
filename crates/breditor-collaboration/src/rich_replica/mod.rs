@@ -92,6 +92,7 @@ mod reconcile_retained_branch;
 mod recovery_origin;
 mod replace_atom_plain_text;
 mod replace_atom_typing_text;
+mod replace_document_clipboard;
 mod replace_document_plain_text;
 mod replace_document_typing_text;
 mod replace_general_range_plain_text;

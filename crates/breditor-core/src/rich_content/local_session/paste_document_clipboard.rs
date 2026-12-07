@@ -27,6 +27,33 @@ impl RichLocalSession {
         ) {
             return Err(RichSelectionError::TargetKind.into());
         }
+        self.replace_whole_document(snapshot, clipboard, allocator)
+    }
+    /// Replace the whole document's content with text/flow/grid under fresh typed identities,
+    /// independently of the current selection. No document selection is required or created: the
+    /// result is a collapsed caret at the insertion end, and Undo restores the exact previous
+    /// content with whatever text/node/grid (or absent) selection was current, so the original
+    /// selection family can represent every before and after state. One explicit history unit, no
+    /// intermediate publication; pending formats are cleared and natural typing is isolated.
+    /// # Errors
+    /// Stale/read-only guards precede allocation; reused IDs, clipboard/schema, resource or final
+    /// selection failures retain content, selection, pending formats and both history stacks.
+    pub fn replace_document_clipboard(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        clipboard: &RichClipboardFragment,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
+        self.check(snapshot)?;
+        self.require_writable()?;
+        self.replace_whole_document(snapshot, clipboard, allocator)
+    }
+    fn replace_whole_document(
+        &mut self,
+        snapshot: &RichLocalSnapshot,
+        clipboard: &RichClipboardFragment,
+        allocator: &mut dyn RichClipboardIdAllocator,
+    ) -> Result<RichLocalOutcome, RichLocalSessionError> {
         let plan = RichDocumentClipboardPlan::capture(
             &self.context,
             &self.state.document,

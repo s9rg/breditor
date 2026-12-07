@@ -105,6 +105,9 @@ export interface LocalEditor {
  closeTypingGroup(revision?:string):boolean;
  /** Borrow queued search/navigation UI; disposing its panel never disposes this owner. */
  search():RichSearchHost;
+ /** Opt-in HTML source port (docs/HTML_SOURCE_VIEW.md); usable only when a clipboard interchange factory was supplied.
+  * Export leaves the selection alone, and Apply is one native whole-document replacement (one Undo step). */
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost;
  insertImageFiles(store:RichAssetStore,files:readonly File[],position:FlowPosition):Promise<readonly AssetInfo[]>;
  /**
   * Load one image URL through the configured `imageUrl` policy and insert it at `position` as one Undo step.
@@ -137,7 +140,7 @@ export async function createLocalProfileV5(bootstrapJson=profileBootstrapJsonV5,
 }
 class LocalEditorOwner implements LocalEditor {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
- #dom:RichDomEditor;#release:()=>void;#render:RenderOptions;#disposed=false;#imageUrl:LocalImageUrl|undefined;
+ #dom:RichDomEditor;#release:()=>void;#render:RenderOptions;#disposed=false;#imageUrl:LocalImageUrl|undefined;#source:import("@breditor/experimental-rich-content").RichDocumentSourceHost|undefined;
  constructor(dom:RichDomEditor,release:()=>void,render:RenderOptions,imageUrl?:LocalImageUrl){this.#dom=dom;this.#release=release;this.#render=render;this.#imageUrl=imageUrl;this.surface=dom.surface;this.toolbar=dom.toolbar;this.status=dom.status;}
  execute(command:RichCommand,focus=true,revision?:string):RichCommandOutcome|"queued"{return this.#dom.execute(command,focus,revision);}
  supportsTriggerComposite():boolean{return this.#dom.supportsTriggerComposite();}
@@ -153,6 +156,7 @@ class LocalEditorOwner implements LocalEditor {
  navigateRestrictedRegion(direction:"next"|"previous",revision?:string):RichCommandOutcome|"queued"{return this.#dom.navigateRestrictedRegion(direction,revision);}
  closeTypingGroup(revision?:string):boolean{return this.#dom.closeTypingGroup(revision);}
  search():RichSearchHost{this.#dom.view();return this.#dom;}
+ source():import("@breditor/experimental-rich-content").RichDocumentSourceHost{this.#dom.view();return this.#source??=this.#dom.documentSource();}
  writing():import("@breditor/experimental-rich-content").RichWritingToolsHost{this.#dom.view();return this.#dom;}
  fullscreen():import("@breditor/experimental-rich-content").RichFullscreenHost{this.#dom.view();return this.#dom;}
  contextUi():import("@breditor/experimental-rich-content").RichContextUiHost{this.#dom.view();return this.#dom;}

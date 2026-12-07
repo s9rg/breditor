@@ -32,6 +32,7 @@ function fixture({natural=false,selected=true,plain="native text",original=false
  const raw={descriptor_json:()=>JSON.stringify({format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:11,journalVersion:12}),observe:observation,free:vi.fn(),
   document_selection_version:()=>"1",document_typing_version:()=>"1",document_selection_enabled:()=>mode,enable_document_selection:()=>{mode=true;revision++;return true;},observe_document:observation,document_view_json:()=>JSON.stringify(view()),
   document_clipboard_version:()=>"1",document_navigation_version:()=>"1",document_tools_version:()=>"1",document_selection_coverage_json:()=>"{}",document_selection_format_state_json:()=>"{}",document_block_layout_state_json:()=>"{}",change_document_selection_formats:()=>false,change_document_selection_layout:()=>false,select_document:()=>{selection={kind:"document"};revision++;return true;},collapse_document_selection:(_o:unknown,side:string)=>{calls.push({kind:"collapse",data:{side}});selection=null;revision++;return true;},
+  document_replace_version:()=>"1",copy_whole_document_clipboard:()=>{calls.push({kind:"copyWhole",data:{}});return JSON.stringify({richJson:"opaque whole native tree",plainText:plain});},replace_document_clipboard:(_o:unknown,input:string)=>{if(JSON.parse(input).clipboardJson==="bad")throw Error("native replacement admission");return edit("replace",input);},
   copy_document_clipboard:()=>JSON.stringify({richJson:"opaque complete native tree",plainText:plain}),replace_document_plain_text:(_o:unknown,input:string)=>edit("plain",input),replace_document_typing_text:(_o:unknown,input:string)=>edit("typing",input),paste_document_clipboard:(_o:unknown,input:string)=>{if(JSON.parse(input).clipboardJson==="bad")throw Error("native rich admission");return edit("paste",input);},document_checkpoint:()=>JSON.stringify(view()),document_typing_checkpoint:()=>JSON.stringify(view()),
   general_range_version:()=>"1",enable_general_ranges:()=>false,replace_general_range_text:()=>true,replace_general_range_plain_text:()=>true,replace_general_range_typing_text:()=>true,general_checkpoint:()=>"wrong family",general_typing_checkpoint:()=>"wrong family",general_copy_version:()=>"1",copy_general_clipboard:()=>JSON.stringify(null),general_inline_paste_version:()=>"1",paste_general_inline_clipboard:()=>true,general_flow_paste_version:()=>"1",paste_general_flow_clipboard:()=>true,general_paragraph_version:()=>"1",insert_general_paragraph:()=>true,
   typing_history_version:()=>"1",enable_typing_history:()=>false,close_typing_group:()=>false,insert_typing_text:()=>true,delete_typing_range:()=>true,typing_checkpoint:()=>"wrong family",read_only_version:()=>"1",clipboard_interchange_version:()=>"1",admit_clipboard_root:(_kind:string,root:string)=>JSON.stringify({format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:root,plainText:""}),validate_clipboard:(json:string)=>JSON.stringify({format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:json,plainText:""}),set_read_only:(_o:unknown,value:boolean)=>{readOnly=value;revision++;return true;},
@@ -46,6 +47,7 @@ function fixture({natural=false,selected=true,plain="native text",original=false
 const q=<T extends Element>(root:ParentNode,selector:string)=>root.querySelector<T>(selector)!;
 const action=(root:ParentNode,name:string)=>q<HTMLButtonElement>(root,`[data-source-action=${name}]`);
 const pastes=(calls:{kind:string;data:Record<string,unknown>}[])=>calls.filter(call=>call.kind==="paste");
+const replacements=(calls:{kind:string;data:Record<string,unknown>}[])=>calls.filter(call=>call.kind==="replace");
 afterEach(()=>{document.getSelection()?.removeAllRanges();document.body.replaceChildren();vi.restoreAllMocks();});
 
 describe("shared document HTML source view",()=>{
@@ -151,6 +153,69 @@ describe("shared document HTML source view",()=>{
    container.dispatchEvent(new Event("toggle"));
    expect(q(container,"[data-source-status]").textContent).toBe("Source edits discarded.");
    expect(pastes(t.calls)).toHaveLength(1);
+  }finally{t.dispose();}
+ });
+});
+
+describe("shared ordinary (original selection) HTML source view",()=>{
+ it("exports without a document selection and applies as one native whole-document replacement",()=>{
+  const t=fixture({original:true});
+  try{
+   const panelRoot=document.createElement("div");document.body.append(panelRoot);
+   const onApply=vi.fn(),view=mountRichSourceView(panelRoot,t.dom.documentSource(),{onApply});
+   const revision=t.dom.view().revision;
+   view.open();
+   // The export is a pure read: no selection publication, no document scope.
+   expect(t.dom.view().revision).toBe(revision);expect(t.dom.view().selection).toBeNull();
+   expect(t.calls.map(c=>c.kind)).toEqual(["copyWhole"]);
+   expect(view.source()).toBe("<p>Seed</p>");
+   view.setSource("<h2>Title</h2><p>Body</p>");
+   expect(view.review()).toMatchObject({applicable:true,kind:"flow"});expect(replacements(t.calls)).toEqual([]);
+   expect(view.apply()).toBe("content");
+   expect(replacements(t.calls)).toEqual([{kind:"replace",data:{clipboardJson:"admitted:<h2>Title</h2><p>Body</p>",prefix:expect.any(String)}}]);
+   expect(pastes(t.calls)).toEqual([]);expect(Number(t.dom.view().revision)).toBe(Number(revision)+1);
+   expect(onApply).toHaveBeenCalledWith("content");expect(view.state().open).toBe(false);
+   view.dispose();
+  }finally{t.dispose();}
+ });
+ it("refuses a native replacement failure without changing the document",()=>{
+  const t=fixture({original:true});
+  try{
+   const source=t.dom.documentSource(),read=source.readDocumentSource(),preview=source.previewDocumentSource("bad",read);
+   t.raw.replace_document_clipboard=()=>{throw Error("native replacement admission");};
+   const revision=t.dom.view().revision;
+   expect(()=>source.applyDocumentSource(preview)).toThrow("native replacement admission");
+   expect(t.dom.view().revision).toBe(revision);
+  }finally{t.dispose();}
+ });
+ it("is view-only while read-only and stale after a peer change",()=>{
+  const t=fixture({original:true});
+  try{
+   const source=t.dom.documentSource(),read=source.readDocumentSource(),preview=source.previewDocumentSource("<p>Mine</p>",read);
+   t.core.receiveFrame("peer frame");
+   expect(()=>source.applyDocumentSource(preview)).toThrow(/changed after the source view opened/);
+   t.core.setReadOnly(true);
+   const again=source.readDocumentSource();expect(again.readOnly).toBe(true);
+   expect(()=>source.previewDocumentSource("<p>x</p>",again)).toThrow("This document is read-only; its source can be viewed but not applied");
+   expect(replacements(t.calls)).toEqual([]);
+  }finally{t.dispose();}
+ });
+ it("needs a native owner with whole-document replacement",()=>{
+  const t=fixture({original:true});
+  try{
+   delete (t.raw as Partial<typeof t.raw>).document_replace_version;
+   expect(()=>t.dom.documentSource()).toThrow("whole-document replacement");
+  }finally{t.dispose();}
+ });
+ it("toggles from the toolbar with the original-family control",()=>{
+  const t=fixture({original:true,controls:(dom=>[createSharedSourceViewControl<"original">(()=>dom().documentSource())]) as never});
+  try{
+   const container=q<HTMLDetailsElement>(t.dom.toolbar,'[data-shared-control="breditor-source-view"]');
+   container.open=true;container.dispatchEvent(new Event("toggle"));
+   const text=q<HTMLTextAreaElement>(container,"[data-source-text]");expect(text.value).toBe("<p>Seed</p>");
+   text.value="<p>Changed</p>";text.dispatchEvent(new Event("input",{bubbles:true}));
+   action(container,"review").click();action(container,"apply").click();
+   expect(replacements(t.calls)).toHaveLength(1);expect(container.open).toBe(false);
   }finally{t.dispose();}
  });
 });

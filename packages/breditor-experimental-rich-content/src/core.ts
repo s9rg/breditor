@@ -227,6 +227,14 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   /** Select the next/previous editable region; `unchanged` when none remains. */
   navigateRestrictedRegion?(forward:boolean,expectedRevision?:string):RichCommandOutcome;
   caretFormats?():readonly import("./commands.js").FormatLiteral[];
+  /** Native whole-document replacement that neither requires nor creates a document selection
+   * (`copyWholeDocument`, `replaceDocumentClipboard`); an older owner may omit it. */
+  supportsDocumentReplace?():boolean;
+  /** The whole document as a semantic clipboard transfer, whatever the selection; `null` when empty. */
+  copyWholeDocument?():{format:"breditor/rich-clipboard-transfer";formatVersion:1;kind:"text"|"flow"|"grid";structuredJson:string;plainText:string} | null;
+  /** Replace the whole document with native clipboard JSON as one Undo step, ending in a caret; Undo
+   * restores the previous content and selection. Prefix must be permanently reserved, including failed and undone attempts. */
+  replaceDocumentClipboard?(clipboardJson:string,prefix:string,expectedRevision?:string):RichCommandOutcome;
   execute(command: string | RichCommand, expectedRevision?: string): RichCommandOutcome;
   view(): RichEditorView<P>;
   documentJson(): string;

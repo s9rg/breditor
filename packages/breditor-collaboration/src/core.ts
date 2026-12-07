@@ -605,6 +605,17 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsDocumentClipboard():boolean{const raw=this.#live();return this.supportsDocumentSelection()&&raw.document_clipboard_version?.()==="1"&&typeof raw.paste_document_clipboard==="function";}
  /** Prefix must be permanently reserved on success, refusal and Undo. No plain-text fallback. */
  pasteDocumentClipboard(this:SharedRichEditor<"document-v1">,clipboardJson:string,prefix:string,revision?:string):boolean{return this.#run("local",(_raw,o)=>{const raw=this.#documentOwner();if(!this.supportsDocumentClipboard())throw new SharedEditorError("document_clipboard_unavailable","Use matching native whole-document rich paste");return raw.paste_document_clipboard!(o,JSON.stringify({clipboardJson,prefix}));},revision);}
+ /** Whole-document Copy and replacement that need no document selection (any selection family); an older runtime may lack it. */
+ supportsDocumentReplace():boolean{const raw=this.#live();return raw.document_replace_version?.()==="1"&&typeof raw.copy_whole_document_clipboard==="function"&&typeof raw.replace_document_clipboard==="function";}
+ /** The whole document as a semantic clipboard, whatever the selection; `null` when empty. A pure read. */
+ copyWholeDocument():ClipboardContent|null{const raw=this.#live();if(!this.supportsDocumentReplace())throw new SharedEditorError("document_replace_unavailable","Use matching native whole-document replacement");return JSON.parse(raw.copy_whole_document_clipboard!(this.#observation)) as ClipboardContent|null;}
+ /**
+  * Replace the whole document with native clipboard JSON as one writer-local Undo step ending in a caret, lowered to
+  * ordinary flow paste and block deletions peers converge on; Undo restores the previous content and selection.
+  * Prefix must be permanently reserved on success, refusal and Undo. Refused when the group would exceed 64 steps
+  * (observed root blocks plus one per 64 pasted root blocks).
+  */
+ replaceDocumentClipboard(clipboardJson:string,prefix:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsDocumentReplace())throw new SharedEditorError("document_replace_unavailable","Use matching native whole-document replacement");return raw.replace_document_clipboard!(o,JSON.stringify({clipboardJson,prefix}));},revision);}
  descriptor():SharedOwnerDescriptor{this.#live();return JSON.parse(this.#descriptor) as SharedOwnerDescriptor;}
  richLanguageVersion():1|2|3|4|5{const language=sharedProtocolLanguage(this.descriptor());if(language===undefined)throw new SharedEditorError("owner_abi","Unsupported shared native language");return language;}
  /** Link URL policy: 2 (safeLinkV2: http/https plus canonical mailto/tel/sms) for a shared V5 owner, else 1. */

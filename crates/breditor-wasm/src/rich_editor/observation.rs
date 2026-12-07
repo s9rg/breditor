@@ -70,6 +70,17 @@ impl BreditorRichObservation {
             Err(error) => BreditorStringResult::from_error(error),
         }
     }
+    /// Whole-document general Copy from this frozen observation, whatever the current selection.
+    /// No document selection is required, read or created; an empty document is absent.
+    #[must_use]
+    #[wasm_bindgen(js_name=wholeDocumentClipboardJson)]
+    pub fn whole_document_clipboard_json(&self) -> BreditorStringResult {
+        match super::clipboard::encode_whole_document(self) {
+            Ok(Some(value)) => BreditorStringResult::from_value(value),
+            Ok(None) => BreditorStringResult::absent(),
+            Err(error) => BreditorStringResult::from_error(error),
+        }
+    }
     /// Exact publication revision as canonical decimal, never a floating-point bridge value.
     #[must_use]
     #[wasm_bindgen(getter)]

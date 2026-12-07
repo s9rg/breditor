@@ -3,7 +3,9 @@ use super::{BreditorRichObservation, error};
 use crate::BreditorError;
 use breditor_core::{
     codec::RichClipboardJsonCodec,
-    rich_content::{RichClipboardFragment, RichClipboardKind},
+    rich_content::{
+        RichClipboardFragment, RichClipboardKind, RichDocument, RichSelection, RichSelectionKind,
+    },
 };
 pub(super) fn encode(
     observation: &BreditorRichObservation,
@@ -15,6 +17,15 @@ pub(super) fn encode_general(
 ) -> Result<Option<String>, BreditorError> {
     encode_with_policy(observation, true)
 }
+/// Whole-document general Copy that neither reads nor changes the current selection.
+pub(super) fn encode_whole_document(
+    observation: &BreditorRichObservation,
+) -> Result<Option<String>, BreditorError> {
+    let state = observation.inner.state();
+    let selection = RichSelection::try_new(state.document(), RichSelectionKind::Document)
+        .map_err(|_| error::rejected("breditor_rich.clipboard_read"))?;
+    encode_fragment(observation, state.document(), &selection, true)
+}
 fn encode_with_policy(
     observation: &BreditorRichObservation,
     general: bool,
@@ -23,12 +34,20 @@ fn encode_with_policy(
     let Some(selection) = state.selection() else {
         return Ok(None);
     };
+    encode_fragment(observation, state.document(), selection, general)
+}
+fn encode_fragment(
+    observation: &BreditorRichObservation,
+    document: &RichDocument,
+    selection: &RichSelection,
+    general: bool,
+) -> Result<Option<String>, BreditorError> {
     let capture = if general {
         RichClipboardFragment::copy_general_selection
     } else {
         RichClipboardFragment::copy_selection
     };
-    let fragment = capture(&observation.context, state.document(), selection)
+    let fragment = capture(&observation.context, document, selection)
         .map_err(|_| error::rejected("breditor_rich.clipboard_read"))?;
     let Some(fragment) = fragment else {
         return Ok(None);

@@ -21,6 +21,18 @@ impl RichReplica {
         if !self.document_selected() {
             return self.copy_general_clipboard_guarded(observation);
         }
+        self.copy_whole_document_clipboard_guarded(observation)
+    }
+    /// Copy the complete document, whatever the current selection and selection family, as a pure
+    /// read. No document selection is required, read or created; an empty document is absent.
+    /// # Errors
+    /// Stale/foreign guards, native selection/schema, clipboard or encoding budgets reject.
+    /// Read-only owners may copy; the original rich clipboard V1 envelope is not widened.
+    pub fn copy_whole_document_clipboard_guarded(
+        &self,
+        observation: &SharedObservation,
+    ) -> Result<Option<ClipboardContent>, Error> {
+        self.check(observation)?;
         let context = super::paragraphs::context(&self.codec);
         let selection = RichSelection::try_new(&self.document, RichSelectionKind::Document)
             .map_err(|_| Error::Contract("document copy scope"))?;
