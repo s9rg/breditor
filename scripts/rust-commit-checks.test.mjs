@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {commandsFor,touchedWorkspaces} from "./rust-commit-checks.mjs";
+import {commandsFor,rustWorkspaces,selectWorkspaces,touchedWorkspaces} from "./rust-commit-checks.mjs";
 
 const ids=files=>touchedWorkspaces(files).map(workspace=>workspace.id);
 
@@ -25,5 +25,18 @@ test("commands gate fmt, clippy with denied warnings and tests",()=>{
   assert.match(commands[2],/^test --manifest-path Cargo.toml --locked --workspace$/);
   assert.equal(commandsFor(root,{skipTests:true}).length,2);
   const [relay]=touchedWorkspaces(["experiments/relay/src/main.rs"]);
-  assert.match(commandsFor(relay)[2][1].join(" "),/-- --skip capacity::$/);
+  // --all would reach the vendored loro crates through the collaboration path dependency.
+  assert.equal(commandsFor(relay)[0][1].join(" "),"fmt --manifest-path experiments/relay/Cargo.toml -- --check");
+  assert.match(commandsFor(relay)[2][1].join(" "),/--release -- --skip capacity::$/);
+  for(const id of ["collaboration","research-collaboration","relay"]){
+    const workspace=rustWorkspaces.find(w=>w.id===id);
+    assert.ok(commandsFor(workspace)[2][1].includes("--release"),`${id} tests loro optimized`);
+  }
+});
+
+test("CI selects one workspace by id and ignores staged files",()=>{
+  const neverStaged=()=>{throw new Error("staged files must not be read");};
+  for(const {id} of rustWorkspaces)assert.deepEqual(selectWorkspaces(["--workspace",id],neverStaged).map(w=>w.id),[id]);
+  assert.throws(()=>selectWorkspaces(["--workspace","nope"],neverStaged),/unknown Rust workspace "nope"/);
+  assert.deepEqual(selectWorkspaces([],()=>["experiments/relay/src/main.rs"]).map(w=>w.id),["relay"]);
 });
