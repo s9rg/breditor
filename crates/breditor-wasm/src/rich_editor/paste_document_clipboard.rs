@@ -34,6 +34,37 @@ impl BreditorRichEditor {
         observation: &BreditorRichObservation,
         input: &str,
     ) -> BreditorRichCommandResult {
+        self.whole_document_clipboard(observation, input, false)
+    }
+
+    /// String1 declares native whole-document replacement that neither requires nor creates a
+    /// document selection, so original selection-family views and checkpoints represent it.
+    #[allow(clippy::unused_self)]
+    #[must_use]
+    #[wasm_bindgen(js_name = documentReplaceVersion)]
+    pub fn document_replace_version(&self) -> String {
+        "1".into()
+    }
+
+    /// Replace the whole document with native text/flow/grid in one Undo group, whatever the
+    /// current selection. Undo restores the previous content and selection; the result is a caret.
+    /// The same request, budgets and permanently consumed namespace as `pasteDocumentClipboard`.
+    #[must_use]
+    #[wasm_bindgen(js_name = replaceDocumentClipboard)]
+    pub fn replace_document_clipboard(
+        &mut self,
+        observation: &BreditorRichObservation,
+        input: &str,
+    ) -> BreditorRichCommandResult {
+        self.whole_document_clipboard(observation, input, true)
+    }
+
+    fn whole_document_clipboard(
+        &mut self,
+        observation: &BreditorRichObservation,
+        input: &str,
+        replace: bool,
+    ) -> BreditorRichCommandResult {
         let run = |owner: &mut Self| -> Result<RichLocalOutcome, BreditorError> {
             owner.inner.validate_observation(&observation.inner).map_err(|e| error::session(&e))?;
             if owner.inner.is_read_only() {
@@ -50,10 +81,12 @@ impl BreditorRichEditor {
                 .map_err(|e| error::limit_or(&e, "breditor_rich.document_clipboard_admission"))?;
             let mut ids = RichClipboardNamespace::try_new(&r.prefix)
                 .map_err(|_| error::rejected("breditor_rich.document_clipboard_namespace"))?;
-            owner
-                .inner
-                .paste_document_clipboard(&observation.inner, &clipboard, &mut ids)
-                .map_err(|e| error::session(&e))
+            if replace {
+                owner.inner.replace_document_clipboard(&observation.inner, &clipboard, &mut ids)
+            } else {
+                owner.inner.paste_document_clipboard(&observation.inner, &clipboard, &mut ids)
+            }
+            .map_err(|e| error::session(&e))
         };
         match run(self) {
             Ok(outcome) => BreditorRichCommandResult::success(outcome, self.observe()),

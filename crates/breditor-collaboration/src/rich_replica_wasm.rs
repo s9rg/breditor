@@ -5,6 +5,7 @@ mod case_change;
 mod clipboard_interchange;
 mod clipboard_text_projection;
 mod copy_general_clipboard;
+mod document_replace;
 mod document_selection;
 mod document_versions;
 mod drop_general_text;
