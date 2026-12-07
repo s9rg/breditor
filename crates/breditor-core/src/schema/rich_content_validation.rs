@@ -64,7 +64,7 @@ impl ValidationState<'_> {
         }
         if self.schema.supports_rich_image_links()
             && crate::rich_content::image_link::supports_kind(kind)
-            && let Err(reason) = crate::rich_content::image_link::validate(element)
+            && let Err(reason) = crate::rich_content::image_link::validate(element, self.schema)
         {
             self.rich_issue(ValidationCode::RichContentContract, path, reason);
         }
@@ -197,24 +197,34 @@ impl ValidationState<'_> {
         path: &NodePathCursor,
         index: usize,
     ) {
-        use crate::rich_content::safe_link_href::is_canonical_href;
+        use crate::rich_content::RichLinkPolicy;
         if format.kind().as_str() != "breditor-inline/link" {
             return;
         }
+        // Rich V5 admits `safeLinkV2`; every other profile keeps the frozen `safeLinkV1`.
+        let policy = self.schema.rich_link_policy().unwrap_or(RichLinkPolicy::SafeLinkV1);
         let href = QualifiedName::from_known_static("breditor-inline/href");
         let Some(value) = format.properties().get(&href).and_then(PropertyValue::as_string) else {
             return;
         };
         let internal = self.schema.supports_rich_bookmarks()
             && value.starts_with(crate::rich_content::RICH_INTERNAL_LINK_PREFIX);
-        if !internal && !is_canonical_href(value) {
+        if !internal && !policy.admits_stored(value) {
+            let reason = match policy {
+                RichLinkPolicy::SafeLinkV1 => {
+                    "link target is not a canonical safe http(s) URL (safeLinkV1)"
+                }
+                RichLinkPolicy::SafeLinkV2 => {
+                    "link target is not a canonical safe http(s), mailto, tel or sms URL (safeLinkV2)"
+                }
+            };
             self.format_property_issue(
                 ValidationCode::RichContentContract,
                 path,
                 index,
                 &href,
                 ValidationDetail::None,
-                "link target is not a canonical safe http(s) URL (safeLinkV1)".to_owned(),
+                reason.to_owned(),
             );
         }
     }

@@ -22,13 +22,19 @@ export const standardInlineStylesV1=`.breditor-inline-font-family[data-breditor-
 function catalogDeclares(catalogJson:string,kind:string):boolean{
  try{const formats=(JSON.parse(catalogJson) as {formats?:unknown})?.formats;return Array.isArray(formats)&&formats.some(format=>typeof format==="object"&&format!==null&&(format as {kind?:unknown}).kind===kind);}catch{return false;}
 }
-export function createStandardRichInlinePresentationV1(catalogJson:string,additional?:unknown):RichInlinePresentation {
+/**
+ * `linkPolicyVersion` selects the Link recipe's URL policy: 1 (`safeLinkV1`, the default and every
+ * V1–V4 owner) or 2 (`safeLinkV2`, an explicit rich V5 owner: http/https plus canonical
+ * mailto/tel/sms). Rust admission stays authoritative either way.
+ */
+export function createStandardRichInlinePresentationV1(catalogJson:string,additional?:unknown,linkPolicyVersion:1|2=1):RichInlinePresentation {
+ if(linkPolicyVersion!==1&&linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
  const k=standardInlineKindsV1,p=standardInlinePropertiesV1;
  const declared=additional===undefined?[]:createInlineFormatRenderManifest(additional).recipes;
  const extra=catalogDeclares(catalogJson,richTextLanguageFormat)&&!declared.some(recipe=>recipe.formatKind===richTextLanguageFormat)?[...declared,richTextLanguageRecipeV4]:declared;
  const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[k.strong,"strong"],[k.italic,"em"],[k.underline,"u"],[k.strike,"s"],[k.code,"code"],[k.subscript,"sub"],[k.superscript,"sup"]];
  const recipes:unknown[]=[...free.map(([formatKind,element])=>({formatKind,element})),
-  {formatKind:k.link,element:"a",classes:["breditor-link"],before:[...Object.values(k).filter(kind=>kind!==k.link),...extra.map(recipe=>recipe.formatKind)],attributes:{kind:"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow}},
+  {formatKind:k.link,element:"a",classes:["breditor-link"],before:[...Object.values(k).filter(kind=>kind!==k.link),...extra.map(recipe=>recipe.formatKind)],attributes:{kind:linkPolicyVersion===2?"safeLinkV2":"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow}},
   {formatKind:k.textColor,element:"span",classes:["breditor-inline-text-color"],attributes:{kind:"safeRgb24V1",propertyName:p.rgb24,channel:"text"}},
   {formatKind:k.backgroundColor,element:"span",classes:["breditor-inline-background-color"],attributes:{kind:"safeRgb24V1",propertyName:p.rgb24,channel:"background"}},
   {formatKind:k.textSize,element:"span",classes:["breditor-inline-text-size"],attributes:{kind:"safeTextSizeV1",propertyName:p.pixels}},
@@ -36,4 +42,8 @@ export function createStandardRichInlinePresentationV1(catalogJson:string,additi
  const presentation=createRichInlinePresentation(catalogJson,{recipes});
  for(const kind of Object.values(k))if(richInlineFormatDescriptor(presentation,kind)?.revision!==1)throw new TypeError("Standard inline V1 requires every exact revision-one format");
  return presentation;
+}
+/** The link URL policy a presentation's standard Link recipe renders with: 2 for `safeLinkV2`, else 1. */
+export function richLinkPolicyVersionOfPresentation(presentation:RichInlinePresentation|undefined):1|2{
+ return presentation?.recipesOuterToInner.find(recipe=>recipe.formatKind===standardInlineKindsV1.link)?.attributes?.kind==="safeLinkV2"?2:1;
 }

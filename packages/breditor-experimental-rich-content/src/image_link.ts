@@ -1,9 +1,10 @@
 /** Rich V4 image links: read, intent encoding, inert editing render and toolbar controls. */
-import {canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV1} from "@breditor/browser/presentation";
+import {canonicalImageLinkHrefV1,canonicalImageLinkHrefV2,imageLinkRenderAttributesV1,imageLinkRenderAttributesV2,isImageLinkHrefV1,isImageLinkHrefV2} from "@breditor/browser/presentation";
 import type {RichImageLinkIntent,RichSelectionPolicy} from "./core.js";
 import {property,selectedImage,type ElementNode,type RichPresentationModel} from "./model.js";
 import type {ActionContext} from "./actions.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
+import {isRichV4Family,richLinkPolicyVersionOf} from "./rich_language.js";
 
 /** Native V4 AST properties of `breditor/image` (Rust `image_link.rs`). */
 export const richImageHrefProperty="breditor/image-href";
@@ -13,13 +14,14 @@ export const richImageLinkNewWindowProperty="breditor/image-link-new-window";
 export interface RichImageLinkRead {readonly href:string;readonly newWindow:boolean}
 
 /** The exact admitted link of one image node, or `undefined` when it is not linked. */
-export function imageLinkOf(node:ElementNode):RichImageLinkRead|undefined{
+/** `linkPolicy` 2 is the rich V5 safeLinkV2 policy (contact links); 1, the default, is safeLinkV1. */
+export function imageLinkOf(node:ElementNode,linkPolicy:1|2=1):RichImageLinkRead|undefined{
  if(node.type!=="breditor/image")return undefined;
  const href=property(node,"image-href");
- return isImageLinkHrefV1(href)?Object.freeze({href,newWindow:property(node,"image-link-new-window")===true}):undefined;
+ return typeof href==="string"&&(linkPolicy===2?isImageLinkHrefV2(href):isImageLinkHrefV1(href))?Object.freeze({href,newWindow:property(node,"image-link-new-window")===true}):undefined;
 }
 /** Canonical admitted target for user input, or `null` (Rust admission stays authoritative). */
-export function canonicalImageLinkHref(value:unknown):string|null{return canonicalImageLinkHrefV1(value);}
+export function canonicalImageLinkHref(value:unknown,linkPolicy:1|2=1):string|null{return linkPolicy===2?canonicalImageLinkHrefV2(value):canonicalImageLinkHrefV1(value);}
 
 /**
  * Wrap one rendered `<img>` in the link's `<a>`, using the inline `safeLinkV1` attribute set
@@ -27,9 +29,9 @@ export function canonicalImageLinkHref(value:unknown):string|null{return canonic
  * wraps the image only, never its caption. An unlinked or non-canonical value leaves the image
  * unwrapped. Live editing keeps the anchor inert (see `applyEditingPolicy`).
  */
-export function wrapImageLink(bitmap:HTMLImageElement,node:ElementNode):HTMLElement{
- const link=imageLinkOf(node);if(!link)return bitmap;
- const attributes=imageLinkRenderAttributesV1(link.href,link.newWindow);
+export function wrapImageLink(bitmap:HTMLImageElement,node:ElementNode,linkPolicy:1|2=1):HTMLElement{
+ const link=imageLinkOf(node,linkPolicy);if(!link)return bitmap;
+ const attributes=linkPolicy===2?imageLinkRenderAttributesV2(link.href,link.newWindow):imageLinkRenderAttributesV1(link.href,link.newWindow);
  if(attributes[0]?.name!=="href"||attributes[0].value!==link.href)return bitmap;
  const anchor=bitmap.ownerDocument.createElement("a");anchor.dataset["richImageLink"]="";anchor.className="breditor-image-link";anchor.draggable=false;
  for(const attribute of attributes)anchor.setAttribute(attribute.name,attribute.value);
@@ -49,7 +51,7 @@ export function encodeImageLinkIntent(input:unknown):RichImageLinkIntent{
  return newWindow===undefined?{image,href}:{image,href,newWindow};
 }
 
-interface ImageLinkReader {richLanguageVersion?():1|2|3|4;supportsImageLinks?():boolean}
+interface ImageLinkReader {richLanguageVersion?():1|2|3|4|5;linkPolicyVersion?():1|2;supportsImageLinks?():boolean}
 export interface ImageLinkControl {
  readonly id:string;readonly label:string;readonly fields?:readonly RichToolbarField[];readonly mixedHint?:string;
  read(model:RichPresentationModel):RichToolbarReading;
@@ -65,8 +67,8 @@ export interface ImageLinkControl {
  * explains that a link needs alternative text instead of sending a refused command.
  */
 export function imageLinkControls(core:ImageLinkReader):readonly ImageLinkControl[]{
- if(core.richLanguageVersion?.()!==4||core.supportsImageLinks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
- const image=(model:RichPresentationModel)=>selectedImage(model);
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsImageLinks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ const image=(model:RichPresentationModel)=>selectedImage(model),policy=richLinkPolicyVersionOf(core);
  return Object.freeze([
   Object.freeze({id:"image-link",label:"Image link",fields:Object.freeze([
    {id:"href",label:"Image link URL",type:"text",maxLength:2048,placeholder:"https://…"},
@@ -74,7 +76,7 @@ export function imageLinkControls(core:ImageLinkReader):readonly ImageLinkContro
   ] satisfies RichToolbarField[]),mixedHint:"The link wraps the selected image only, not its caption.",
   read(model:RichPresentationModel):RichToolbarReading{
    const node=image(model);if(!node)return {kind:"unavailable"};
-   const link=imageLinkOf(node);
+   const link=imageLinkOf(node,policy);
    return link?{kind:"uniform",values:{href:link.href,target:link.newWindow?"new":"same"}}:{kind:"unset",values:{href:"",target:"same"}};
   },
   enabled(model:RichPresentationModel):boolean{return image(model)!==undefined;},
@@ -83,19 +85,19 @@ export function imageLinkControls(core:ImageLinkReader):readonly ImageLinkContro
    if(property(node,"decorative")===true)throw Error("A decorative image cannot be a link. Describe the image first: its alternative text names the link");
    const input=(fields["href"]??"").trim(),target=fields["target"]||"same";
    if(target!=="same"&&target!=="new")throw new TypeError("Unknown link target");
-   const current=imageLinkOf(node);
+   const current=imageLinkOf(node,policy);
    if(!input){if(!current)throw Error("Enter an image link URL, or use Remove image link");}
-   const href=input?canonicalImageLinkHref(input):current!.href;
-   if(href===null)throw Error("Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
+   const href=input?canonicalImageLinkHref(input,policy):current!.href;
+   if(href===null)throw Error(policy===2?"Enter an absolute http:// or https:// URL, a mailto:name@example.com address (spaces as %20), or a tel:/sms: number starting with + (digits and - . ( ) only)":"Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
    const newWindow=target==="new";
    if(current&&current.href===href&&current.newWindow===newWindow)return null;
    const imageId=String(property(node,"image-id"));
    return newWindow?{image:imageId,href,newWindow:true}:{image:imageId,href};
   }}),
   Object.freeze({id:"reset-image-link",label:"Remove image link",
-  read(model:RichPresentationModel):RichToolbarReading{const node=image(model);return node?{kind:imageLinkOf(node)?"uniform":"unset"}:{kind:"unavailable"};},
-  enabled(model:RichPresentationModel):boolean{const node=image(model);return node!==undefined&&imageLinkOf(node)!==undefined;},
-  intent(model:RichPresentationModel):RichImageLinkIntent|null{const node=image(model);return node&&imageLinkOf(node)?{image:String(property(node,"image-id")),href:null}:null;}}),
+  read(model:RichPresentationModel):RichToolbarReading{const node=image(model);return node?{kind:imageLinkOf(node,policy)?"uniform":"unset"}:{kind:"unavailable"};},
+  enabled(model:RichPresentationModel):boolean{const node=image(model);return node!==undefined&&imageLinkOf(node,policy)!==undefined;},
+  intent(model:RichPresentationModel):RichImageLinkIntent|null{const node=image(model);return node&&imageLinkOf(node,policy)?{image:String(property(node,"image-id")),href:null}:null;}}),
  ]);
 }
 /** Toolbar adapters: native `setImageLink` commands only, bound to the owner they were built for. */

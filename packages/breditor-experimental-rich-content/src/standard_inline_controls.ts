@@ -2,7 +2,7 @@
 import {resolveInlineFormatRenderAttributes} from "@breditor/browser/presentation";
 import type {FormatLiteral,RichInlineFormatState,RichInlineFormatStateRead,RichSelectionFormatStateRead,RichSelectionFormatChange,RichStandardScriptState,RichStandardScriptStateRead} from "./core.js";
 import {requireRichInlinePresentation,richInlineFormatDescriptor,type RichInlinePresentation} from "./inline_presentation.js";
-import {createStandardRichInlinePresentationV1,standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
+import {createStandardRichInlinePresentationV1,richLinkPolicyVersionOfPresentation,standardInlineKindsV1 as k,standardInlinePropertiesV1 as p} from "./standard_inline_v1.js";
 import {richTextLanguageFormat} from "./text_language.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {createStandardInlineValuePolicyV1,type StandardInlineValuePolicyV1} from "./standard_inline_value_policy.js";
@@ -29,6 +29,9 @@ export interface StandardInlineControlOptions {
   */
  readonly valuePolicy?:StandardInlineValuePolicyV1;
 }
+const linkPolicyV1Hint="Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form";
+/** Rich V5 (safeLinkV2) refusal text; the exact accepted forms are in docs/LINK_URL_POLICY.md. */
+const linkPolicyV2Hint="Enter an absolute http:// or https:// URL, a mailto:name@example.com address (spaces as %20), or a tel:/sms: number starting with + (digits and - . ( ) only)";
 /** The default highlight: the same yellow an imported HTML `<mark>` carries. */
 export const standardDefaultHighlightColor="#ffff00";
 const hex=/^#[0-9a-fA-F]{6}$/;
@@ -96,7 +99,8 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
  requireRichInlinePresentation(presentation,presentation.schema);
  const names=new Set<string>(Object.values(k)),all=presentation.recipesOuterToInner.map(recipe=>richInlineFormatDescriptor(presentation,recipe.formatKind)!).sort((a,b)=>a.kind<b.kind?-1:1),extra=presentation.recipesOuterToInner.filter(recipe=>!names.has(recipe.formatKind)&&recipe.formatKind!==richTextLanguageFormat);
  // Reuse the versioned compiler's exact native-domain checks, not a second schema.
- createStandardRichInlinePresentationV1(JSON.stringify({format:"breditor/inline-format-catalog",formatVersion:1,schema:presentation.schema,formats:all}),extra.length?{recipes:extra}:undefined);
+ const linkPolicy=richLinkPolicyVersionOfPresentation(presentation);
+ createStandardRichInlinePresentationV1(JSON.stringify({format:"breditor/inline-format-catalog",formatVersion:1,schema:presentation.schema,formats:all}),extra.length?{recipes:extra}:undefined,linkPolicy);
  const state=(kind:string):RichInlineFormatState=>{const r=core.inlineFormatState(kind),s=presentation.schema;if(r.format!==expected||r.formatVersion!==1||r.formatKind!==kind||r.schema.name!==s.name||r.schema.version!==s.version||r.schema.fingerprint!==s.fingerprint)throw Error("Toolbar and Rust schema bindings differ");return r.state;};state(k.strong);
  const literal=(type:string,properties:Readonly<Record<string,unknown>>={}):FormatLiteral=>({type,properties});
  const set=(format:FormatLiteral):StandardInlineChange=>({kind:"set",format});
@@ -147,9 +151,10 @@ function compileControls(core:Omit<StandardInlineReader,"inlineFormatState">&{in
   if(target!==""&&target!=="same"&&target!=="new")throw Error("Choose a Link target");
   if(!href&&!target)throw Error("Enter a Link URL or choose a target");
   // The one shared link URL policy (docs/LINK_URL_POLICY.md) decides the target, and the link stores its canonical form.
-  const attributes=resolveInlineFormatRenderAttributes({kind:"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow},[{name:p.href,value:href||"https://example.invalid/"},{name:p.newWindow,value:false}]);
+  // A rich V5 owner's presentation renders with safeLinkV2, which also admits canonical mailto:, tel: and sms:.
+  const attributes=resolveInlineFormatRenderAttributes({kind:linkPolicy===2?"safeLinkV2":"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow},[{name:p.href,value:href||"https://example.invalid/"},{name:p.newWindow,value:false}]);
   const canonical=attributes.find(a=>a.name==="href")?.value;
-  if(href&&canonical===undefined)throw Error("Enter an absolute http:// or https:// URL with no credentials, spaces or IPv6 address; write a Unicode host name in its xn-- form");
+  if(href&&canonical===undefined)throw Error(linkPolicy===2?linkPolicyV2Hint:linkPolicyV1Hint);
   const format=literal(k.link,{[p.href]:href?canonical!:"https://example.invalid/",[p.newWindow]:target==="new"});
   if(href&&target)return [set(format)];
   if(s.kind!=="uniform"&&!(s.kind==="mixed"&&s.presentEverywhere))throw Error("Partial Link edits require every selected character to be linked; supply both fields to create links");

@@ -87,7 +87,7 @@ describe("candidate rich V4 numbering intent and toolbar",()=>{
   expect(()=>createRichToolbarV4(owner(4,false),presentation)).toThrow("rich V4 owner");
   expect(()=>createLayoutRichToolbarV3(owner(4),presentation)).toThrow("V3 owner");
   expect(createLayoutRichToolbarV3(owner(3),presentation).some(c=>c.id==="list-numbering")).toBe(false);
-  expect(blockLayoutControls(owner(4))).toHaveLength(5);expect(isStructuralRichLanguage(4)).toBe(true);expect(isStructuralRichLanguage(5)).toBe(false);
+  expect(blockLayoutControls(owner(4))).toHaveLength(5);expect(isStructuralRichLanguage(4)).toBe(true);expect(isStructuralRichLanguage(5)).toBe(true);expect(isStructuralRichLanguage(6)).toBe(false);
  });
 });
 

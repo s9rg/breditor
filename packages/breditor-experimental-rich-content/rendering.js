@@ -36,7 +36,7 @@ export {requireMarkdownPaste,isPastePlainChord,MarkdownPasteSession} from "./dis
 export {resolveRichBlockMove,resolveRichBlockStep,resolveRichBlockRangeMove,resolveRichBlockRangeStep,richBlockDropTargets,richBlockRangeDropTargets,richHandleBlock,richHandleBlocks,richSelectionBlock,richSelectionBlocks,isMovableBlock,RICH_BLOCK_RANGE_MAX} from "./dist/browser/block_move.js";
 export {mountRichTextDragPort,resolveRichTextDrop,isRichMultiBlockTextDrop,richTextDropRuns,richMentionUnits,snapRichTextDropSource,snapRichTextDropTarget,richTextDropPoint,richTextDropEffect,richTextDragStyles} from "./dist/browser/text_drag.js";
 // Profile-independent inline presentation helpers, re-exported so DOM-free renderers depend only on this package.
-export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1} from "@breditor/browser/presentation";
+export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,canonicalImageLinkHrefV2,imageLinkRenderAttributesV2,canonicalSafeLinkHrefV2,isContactHrefV2} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";

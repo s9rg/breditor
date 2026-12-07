@@ -26,6 +26,11 @@
  * and every render goes through ({@link canonicalSafeLinkHrefV1} uses it), so a
  * stored value that passes only the first check loads but renders inert.
  *
+ * Rich V5 selects `safeLinkV2` instead ({@link canonicalSafeLinkHrefV2},
+ * mirroring Rust `safe_link_href_v2.rs` and run by
+ * `safe_link_href_v2_cases.json`): exactly this policy for http(s), plus
+ * canonical `mailto:`, `tel:` and `sms:` targets. V1–V4 never use it.
+ *
  * This module is self-contained (no imports) so the interchange copy stays
  * byte-identical, and it captures `URL` and its getters at load time.
  */
@@ -242,6 +247,118 @@ export function isSafeLinkHrefV1(value: unknown): value is string {
   return path.split("/").every(validSegment) &&
     (query === null || validChars(query, c => c !== "'" && isQueryChar(c))) &&
     (fragment === null || validChars(fragment, isQueryChar));
+}
+
+/** Inclusive UTF-8 ceiling of a `safeLinkV2` target (identical to `safeLinkV1`). */
+export const MAX_SAFE_LINK_HREF_V2_BYTES = MAX_SAFE_LINK_HREF_V1_BYTES;
+
+/**
+ * Rich V5 `safeLinkV2` (Rust `safe_link_href_v2.rs`): `safeLinkV1` plus
+ * canonical `mailto:`, `tel:` and `sms:` targets. An `http:`/`https:` input
+ * goes through {@link canonicalSafeLinkHrefV1} unchanged. A contact input only
+ * has its ASCII scheme lowercased (`MAILTO:` becomes `mailto:`); everything
+ * after the colon must already be canonical (no other repair), so the result
+ * is admitted by {@link isNewSafeLinkHrefV2} and by the Rust owner byte for
+ * byte. Every other scheme and every relative form is `null`.
+ */
+export function canonicalSafeLinkHrefV2(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const colon = value.indexOf(":");
+  const scheme = colon > 0 && /^[A-Za-z]+$/u.test(value.slice(0, colon)) ? value.slice(0, colon).toLowerCase() : "";
+  if (scheme === "mailto" || scheme === "tel" || scheme === "sms") {
+    const candidate = scheme + value.slice(colon);
+    return isContactHrefV2(candidate) ? candidate : null;
+  }
+  return canonicalSafeLinkHrefV1(value);
+}
+
+/** Stored-value `safeLinkV2` admission (Rust `RichLinkPolicy::SafeLinkV2.admits_stored`). */
+export function isSafeLinkHrefV2(value: unknown): value is string {
+  return isSafeLinkHrefV1(value) || isContactHrefV2(value);
+}
+
+/** New-input `safeLinkV2` admission (Rust `RichLinkPolicy::SafeLinkV2.admits_new`). */
+export function isNewSafeLinkHrefV2(value: unknown): value is string {
+  return isNewSafeLinkHrefV1(value) || isContactHrefV2(value);
+}
+
+/**
+ * Whether `value` is a canonical `safeLinkV2` contact target (Rust
+ * `is_canonical_contact_href`): `mailto:` address lists with optional
+ * `subject`/`body`/`cc`/`bcc` fields, or `tel:`/`sms:` global numbers (`sms:`
+ * with an optional `?body=`). See `docs/LINK_URL_POLICY.md`, "safeLinkV2".
+ */
+export function isContactHrefV2(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_SAFE_LINK_HREF_V2_BYTES) return false;
+  for (let index = 0; index < value.length; index += 1) if (value.charCodeAt(index) > 0x7f) return false;
+  if (value.startsWith("mailto:")) return contactMailto(value.slice(7));
+  if (value.startsWith("tel:")) return contactGlobalNumber(value.slice(4));
+  if (value.startsWith("sms:")) {
+    const rest = value.slice(4), question = rest.indexOf("?");
+    if (question < 0) return contactGlobalNumber(rest);
+    const query = rest.slice(question + 1);
+    return contactGlobalNumber(rest.slice(0, question)) && query.startsWith("body=") && contactTextValue(query.slice(5));
+  }
+  return false;
+}
+
+function contactMailto(rest: string): boolean {
+  const question = rest.indexOf("?");
+  if (!contactAddressList(question < 0 ? rest : rest.slice(0, question))) return false;
+  if (question < 0) return true;
+  const seen = new Set<string>();
+  return rest.slice(question + 1).split("&").every(field => {
+    const equals = field.indexOf("=");
+    if (equals < 0) return false;
+    const name = field.slice(0, equals), value = field.slice(equals + 1);
+    let valid: boolean;
+    if (name === "subject" || name === "body") valid = contactTextValue(value);
+    else if (name === "cc" || name === "bcc") valid = contactAddressList(value);
+    else return false;
+    if (!valid || seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+}
+
+function contactAddressList(value: string): boolean {
+  return value.split(",").every(address => {
+    const at = address.indexOf("@");
+    if (at < 0) return false;
+    const local = address.slice(0, at), domain = address.slice(at + 1);
+    return local.length >= 1 && local.length <= 64 &&
+      local.split(".").every(atom => /^[A-Za-z0-9!$'*+_~-]+$/u.test(atom)) &&
+      contactDomain(domain);
+  });
+}
+
+function contactDomain(domain: string): boolean {
+  if (domain.length === 0 || domain.length > 253) return false;
+  const labels = domain.split(".");
+  return labels.length >= 2 &&
+    labels.every(label => /^[a-z0-9-]{1,63}$/u.test(label) && !label.startsWith("-") && !label.endsWith("-") &&
+      (!label.startsWith("xn--") || validPunycode(label.slice(4)))) &&
+    !/^[0-9]+$/u.test(labels[labels.length - 1]!);
+}
+
+function contactGlobalNumber(value: string): boolean {
+  if (!/^\+[0-9][0-9().-]*$/u.test(value) || !/[0-9]$/u.test(value)) return false;
+  const digits = value.replace(/[^0-9]/gu, "").length;
+  return digits >= 3 && digits <= 15;
+}
+
+/** `subject`/`body` text: uppercase escapes that never encode an unreserved byte. */
+function contactTextValue(value: string): boolean {
+  for (let index = 0; index < value.length;) {
+    const c = value[index]!;
+    if (c === "%") {
+      const pair = value.slice(index + 1, index + 3);
+      if (!/^[0-9A-F]{2}$/u.test(pair) || /^[A-Za-z0-9._~-]$/u.test(String.fromCharCode(Number.parseInt(pair, 16)))) return false;
+      index += 3;
+    } else if (/^[A-Za-z0-9._~!$'()*+,;:@/?-]$/u.test(c)) index += 1;
+    else return false;
+  }
+  return true;
 }
 
 /**

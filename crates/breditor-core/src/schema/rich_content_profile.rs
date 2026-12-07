@@ -99,6 +99,11 @@ pub(in crate::schema) fn rich_content_revision(
         &super::rich_content_profile_v4::specification(base_spec()),
     ) {
         Some(4)
+    } else if super::text_block_profile::supports_structural_profile(
+        definition,
+        &super::rich_content_profile_v5::specification(base_spec()),
+    ) {
+        Some(5)
     } else {
         None
     }
@@ -138,6 +143,25 @@ pub(in crate::schema) fn compile_rich_content_profile_v4(
         return Err(SchemaCompilationError::TooManyInlineFormats { actual, maximum });
     }
     let spec = super::rich_content_profile_v4::specification(base_text_profile_spec(
+        schema_id, extensions,
+    )?);
+    compile(spec, CompilerLimits::default()).map_err(|_| SchemaCompilationError::InternalInvariant)
+}
+
+pub(in crate::schema) fn compile_rich_content_profile_v5(
+    schema_id: SchemaId,
+    extensions: &ExtensionSet,
+) -> Result<CompiledSchema, SchemaCompilationError> {
+    // V5 has exactly V4's native formats, so the same extension share of the ceiling.
+    let maximum = super::MAX_BASE_TEXT_EXTENSION_INLINE_FORMATS
+        - super::rich_content_profile_v4::NATIVE_INLINE_FORMATS;
+    let actual = extensions.manifests().fold(0_u32, |total, manifest| {
+        total.saturating_add(u32::try_from(manifest.inline_formats().len()).unwrap_or(u32::MAX))
+    });
+    if actual > maximum {
+        return Err(SchemaCompilationError::TooManyInlineFormats { actual, maximum });
+    }
+    let spec = super::rich_content_profile_v5::specification(base_text_profile_spec(
         schema_id, extensions,
     )?);
     compile(spec, CompilerLimits::default()).map_err(|_| SchemaCompilationError::InternalInvariant)

@@ -11,7 +11,9 @@
  */
 import {
   canonicalSafeLinkHrefV1,
+  canonicalSafeLinkHrefV2,
   isSafeLinkHrefV1,
+  isSafeLinkHrefV2,
   MAX_SAFE_LINK_HREF_V1_BYTES,
 } from "./safe_link_href.js";
 import {
@@ -49,4 +51,25 @@ export function canonicalImageLinkHrefV1(value: unknown): string | null {
  */
 export function imageLinkRenderAttributesV1(href: string, newWindow: boolean): readonly InlineFormatRenderAttribute[] {
   return resolveInlineFormatRenderAttributes(POLICY, [{ name: HREF, value: href }, { name: NEW_WINDOW, value: newWindow }]);
+}
+
+const POLICY_V2 = Object.freeze({ kind: "safeLinkV2" as const, hrefProperty: HREF, openInNewWindowProperty: NEW_WINDOW });
+
+/** Rich V5 stored image-link target (`safeLinkV2`: `safeLinkV1` plus canonical mailto/tel/sms). */
+export function isImageLinkHrefV2(value: unknown): value is string {
+  return isSafeLinkHrefV2(value);
+}
+
+/** Rich V5 canonical image-link target for user or imported input, or `null`. */
+export function canonicalImageLinkHrefV2(value: unknown): string | null {
+  return canonicalSafeLinkHrefV2(value);
+}
+
+/**
+ * Rich V5 `<a>` attributes for one image link (`safeLinkV2` attribute policy):
+ * as {@link imageLinkRenderAttributesV1}, but a contact target (mailto/tel/sms)
+ * always renders as a same-window `href` only.
+ */
+export function imageLinkRenderAttributesV2(href: string, newWindow: boolean): readonly InlineFormatRenderAttribute[] {
+  return resolveInlineFormatRenderAttributes(POLICY_V2, [{ name: HREF, value: href }, { name: NEW_WINDOW, value: newWindow }]);
 }

@@ -75,6 +75,10 @@ export {createLayoutRichToolbarV3} from "./dist/browser/index.js";
 /** Bootstrap V9 selects the unreleased candidate rich V4 (V3 plus ordered-list numbering, text-run language and image links). */
 export function compileRichProfileV4(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
 export function compileStandardRichProfileV4(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+/** Bootstrap V10 selects rich V5: exactly V4 with the safeLinkV2 link URL policy (http/https plus canonical mailto/tel/sms). */
+export function compileRichProfileV5(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+export function compileStandardRichProfileV5(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+export {createRichToolbarV5} from "./dist/browser/index.js";
 export {createRichToolbarV4,listNumberingControl,selectedOrderedList,type ListNumberingControl} from "./dist/browser/index.js";
 export {imageLinkControls,imageLinkOf,canonicalImageLinkHref,richImageHrefProperty,richImageLinkNewWindowProperty,type ImageLinkControl,type RichImageLinkRead} from "./dist/browser/index.js";
 export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richDetailsKind,richDetailsSummaryKind,richDetailsOpenProperty} from "./dist/browser/index.js";

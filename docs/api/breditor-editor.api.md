@@ -260,7 +260,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createLayoutRichToolbarV3
 - createLocalProfile
 - createLocalProfileV4
+- createLocalProfileV5
 - createRichToolbarV4
+- createRichToolbarV5
 - createSelectionRichToolbarV1
 - createSlashCommands (= createRichSlashCommands)
 - createSourceViewControl (= createRichSourceViewControl)
@@ -314,6 +316,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - prepareRichRasterRendition
 - prepareRichRasterUrl
 - profileBootstrapJsonV4
+- profileBootstrapJsonV5
 - readRichAssetBackup
 - renderStaticDocument
 - renderStaticDocumentTrustedContents
@@ -3464,7 +3467,7 @@ interface LocalEditorOptions extends Omit<RichEditorOptions, "core" | "toolbar" 
     initial?: LocalInitial;
     profileBootstrapJson?: string;
     additionalInlinePresentation?: unknown;
-    richLanguage?: 1 | 2 | 3 | 4;
+    richLanguage?: 1 | 2 | 3 | 4 | 5;
     readOnly?: boolean;
     restrictedEditing?: {
         readonly policy: import("@breditor/experimental-rich-content").RichRestrictedPolicy;
@@ -5982,7 +5985,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     validateClipboard?(clipboardJson: string): RichClipboardTransfer;
     selectionPolicy?(): P;
     supportsDocumentSelection?(): boolean;
-    richLanguageVersion?(): 1 | 2 | 3 | 4;
+    richLanguageVersion?(): 1 | 2 | 3 | 4 | 5;
+    linkPolicyVersion?(): 1 | 2;
     supportsStandardInlineControls?(): boolean;
     supportsInlinePropertyPatches?(): boolean;
     supportsReadOnly?(): boolean;
@@ -6102,7 +6106,7 @@ class RichDocumentSessionStore {
     private constructor();
     static open(name: string, options: RichDocumentSessionStoreOptions): Promise<RichDocumentSessionStore>;
     historyPolicy(): RichHistoryPolicy;
-    richLanguageVersion(): 1 | 2 | 3 | 4;
+    richLanguageVersion(): 1 | 2 | 3 | 4 | 5;
     schemaFingerprint(): string | null;
     load(): Promise<string | null>;
     loadLegacy(): Promise<string | null>;
@@ -6121,7 +6125,7 @@ type RichDocumentSessionStoreOptions = {
     maxBytes?: number;
     schemaFingerprint?: never;
 } | {
-    richLanguage: 4;
+    richLanguage: 4 | 5;
     schemaFingerprint: string;
     history?: RichHistoryPolicy;
     maxBytes?: number;
@@ -18262,6 +18266,7 @@ interface StaticRenderOptions {
     codeHighlighting?: boolean;
     nonce?: string;
     mentionPresentation?: RichMentionRenderer;
+    linkPolicyVersion?: 1 | 2;
 }
 ```
 
@@ -18627,6 +18632,12 @@ function createLocalProfile(bootstrapJson?: string, runtimeInput?: RuntimeInput)
 function createLocalProfileV4(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
 ```
 
+### createLocalProfileV5
+
+```ts
+function createLocalProfileV5(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
+```
+
 ### createRichEmojiCatalog
 
 ```ts
@@ -18673,6 +18684,12 @@ function createRichSourceViewControl(source: () => RichDocumentSourceHost, optio
 
 ```ts
 function createRichToolbarV4<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
+```
+
+### createRichToolbarV5
+
+```ts
+function createRichToolbarV5<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
 ```
 
 ### createSelectionRichToolbarV1
@@ -18818,7 +18835,7 @@ function createSpecialCharacterCatalog(options?: RichSpecialCharacterOptions): R
 ### createStandardRichInlinePresentationV1
 
 ```ts
-function createStandardRichInlinePresentationV1(catalogJson: string, additional?: unknown): RichInlinePresentation;
+function createStandardRichInlinePresentationV1(catalogJson: string, additional?: unknown, linkPolicyVersion?: 1 | 2): RichInlinePresentation;
 ```
 
 ### createStandardRichToolbarV1
@@ -19492,6 +19509,12 @@ function previewRecoveredContinuedRoomCatchUp(input: RecoveredContinuedRoomRecon
 
 ```ts
 const profileBootstrapJsonV4: string;
+```
+
+### profileBootstrapJsonV5
+
+```ts
+const profileBootstrapJsonV5: string;
 ```
 
 ### publishContinuedRoom
@@ -24620,7 +24643,7 @@ interface RichProfileDescriptor {
         version: number;
     };
     schemaFingerprint: string;
-    richLanguageVersion?: 2 | 3 | 4;
+    richLanguageVersion?: 2 | 3 | 4 | 5;
     taskStructureVersion?: 1;
     blockLayoutVersion?: 1;
     listNumberingVersion?: 1;
@@ -24631,6 +24654,7 @@ interface RichProfileDescriptor {
     tableCaptionVersion?: 1;
     pageBreakVersion?: 1;
     bookmarkVersion?: 1;
+    linkPolicyVersion?: 2;
 }
 ```
 
@@ -25054,6 +25078,8 @@ interface RichWasmModule {
         fromStandardLayoutBootstrapJsonV3?(input: string): unknown;
         fromBootstrapJsonV4?(input: string): unknown;
         fromStandardBootstrapJsonV4?(input: string): unknown;
+        fromBootstrapJsonV5?(input: string): unknown;
+        fromStandardBootstrapJsonV5?(input: string): unknown;
     };
 }
 ```
