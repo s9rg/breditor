@@ -16,7 +16,7 @@
  */
 import {publishedStyleNonce,trustStaticRendererHtml,type StaticTrustedHtml} from "./static_trusted_html.js";
 import {
- compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,isCanonicalLanguageTagV1,isImageLinkHrefV1,imageLinkRenderAttributesV1,
+ compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,isCanonicalLanguageTagV1,isImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,imageLinkRenderAttributesV2,
  type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute,
 } from "@breditor/experimental-rich-content/rendering";
 import {groupMentionRuns,mentionOf,richMentionFormat,richMentionIdProperty,richMentionKindProperty,richMentionLabelProperty} from "@breditor/experimental-rich-content/rendering";
@@ -112,6 +112,12 @@ export interface StaticRenderOptions {
   * A hook that throws or returns an invalid value leaves that chip at its default output.
   */
  mentionPresentation?:RichMentionRenderer;
+ /**
+  * Link URL policy of the rendered document's rich language: 1 (default, `safeLinkV1`, rich V1–V4;
+  * output unchanged) or 2 (`safeLinkV2`, rich V5): canonical `mailto:`, `tel:` and `sms:` inline and
+  * image links then render as same-window `<a href>` instead of inert anchors (docs/LINK_URL_POLICY.md).
+  */
+ linkPolicyVersion?:1|2;
 }
 
 export type StaticImageState="ready"|"unresolved"|"rejected"|"error";
@@ -431,7 +437,7 @@ class Renderer {
  #nodes=0;#textBytes=0;#detailsDepth=0;
  /** V4 bookmark names seen during admission (unique per document). */
  readonly #bookmarks=new Set<string>();
- readonly #legal:boolean;#markers:ReadonlyMap<Element,string>=new Map();
+ readonly #linkPolicy:1|2;readonly #legal:boolean;#markers:ReadonlyMap<Element,string>=new Map();
  readonly #contentsOptions:Readonly<StaticTableOfContentsOptions>|undefined;
  readonly #contentsHeadings=new Map<string,ContentsHeading>();
  #contentsScope:string|undefined;
@@ -448,6 +454,8 @@ class Renderer {
   if(options.unknown!==undefined&&options.unknown!=="error"&&options.unknown!=="skip")throw new TypeError("unknown must be \"error\" or \"skip\"");
   if(options.resolveAsset!==undefined&&typeof options.resolveAsset!=="function")throw new TypeError("resolveAsset must be a function");
   this.#skip=options.unknown==="skip";this.#ids=options.blockIds!==false;this.#resolve=options.resolveAsset;
+  if(options.linkPolicyVersion!==undefined&&options.linkPolicyVersion!==1&&options.linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
+  this.#linkPolicy=options.linkPolicyVersion??1;
   const label=options.pageBreakLabel??richUiStringsEn.pageBreakLabel;
   if(typeof label!=="string"||!label.trim()||label.length>512||/[\u0000-\u001F\u007F]/.test(label))throw new TypeError("pageBreakLabel must be a nonempty string of at most 512 characters without control characters");
   this.#pageBreak=label;
@@ -608,7 +616,7 @@ class Renderer {
     // V4 image link (Rust `image_link.rs`): one canonical admitted target, `true`-only
     // new-window flag that needs a target, and never on a decorative image.
     if(Object.hasOwn(result,"image-href")){
-     if(!isImageLinkHrefV1(result["image-href"]))this.#fail("property","Invalid image link target",at("image-href"));
+     if(!(this.#linkPolicy===2?isImageLinkHrefV2(result["image-href"]):isImageLinkHrefV1(result["image-href"])))this.#fail("property","Invalid image link target",at("image-href"));
      if(result["decorative"]===true)this.#fail("property","A decorative image cannot carry a link",at("image-href"));
     }
     if(Object.hasOwn(result,"image-link-new-window")&&(result["image-link-new-window"]!==true||!Object.hasOwn(result,"image-href")))this.#fail("property","Image link window flag is only canonical as true with a target",at("image-link-new-window"));
@@ -715,7 +723,9 @@ class Renderer {
   const recipes=staticInlineRecipesV4.filter(recipe=>selected.has(recipe.formatKind));
   for(const recipe of [...recipes].reverse()){
    const literal=selected.get(recipe.formatKind)!;
-   const attributes:readonly InlineFormatRenderAttribute[]=recipe.attributes?resolveInlineFormatRenderAttributes(recipe.attributes,Object.entries(literal.properties).map(([name,value])=>({name,value:value as string|number|boolean}))):[];
+   // Rich V5 (`linkPolicyVersion: 2`): the Link recipe resolves with safeLinkV2 (contact links).
+   const policy=recipe.formatKind===K.link&&this.#linkPolicy===2&&recipe.attributes?.kind==="safeLinkV1"?{...recipe.attributes,kind:"safeLinkV2" as const}:recipe.attributes;
+   const attributes:readonly InlineFormatRenderAttribute[]=policy?resolveInlineFormatRenderAttributes(policy,Object.entries(literal.properties).map(([name,value])=>({name,value:value as string|number|boolean}))):[];
    let open=`<${recipe.element} data-rich-format="${escapeHtmlAttribute(recipe.formatKind)}"`;
    if(recipe.classes.length)open+=` class="${escapeHtmlAttribute(recipe.classes.join(" "))}"`;
    for(const attribute of attributes)open+=` ${attribute.name}="${escapeHtmlAttribute(attribute.value)}"`;
@@ -826,7 +836,7 @@ class Renderer {
  /** V4: the link wraps the image only, with the inline `safeLinkV1` attribute set. */
  #imageLink(p:Readonly<Record<string,unknown>>,image:string):string {
   const href=p["image-href"];if(typeof href!=="string")return image;
-  const attributes=imageLinkRenderAttributesV1(href,p["image-link-new-window"]===true);
+  const attributes=this.#linkPolicy===2?imageLinkRenderAttributesV2(href,p["image-link-new-window"]===true):imageLinkRenderAttributesV1(href,p["image-link-new-window"]===true);
   if(attributes[0]?.name!=="href"||attributes[0].value!==href)return image;
   return `<a data-rich-image-link="" class="breditor-image-link"${attributes.map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}>${image}</a>`;
  }

@@ -260,7 +260,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createLayoutRichToolbarV3
 - createLocalProfile
 - createLocalProfileV4
+- createLocalProfileV5
 - createRichToolbarV4
+- createRichToolbarV5
 - createSelectionRichToolbarV1
 - createSlashCommands (= createRichSlashCommands)
 - createSourceViewControl (= createRichSourceViewControl)
@@ -314,6 +316,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - prepareRichRasterRendition
 - prepareRichRasterUrl
 - profileBootstrapJsonV4
+- profileBootstrapJsonV5
 - readRichAssetBackup
 - renderStaticDocument
 - renderStaticDocumentTrustedContents
@@ -1018,6 +1021,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedProfileConfigurationV2
 - SharedProfileConfigurationV3
 - SharedProfileConfigurationV4
+- SharedProfileConfigurationV5
 - SharedProfileDescriptor
 - SharedProfileLimits
 - SharedProfileModule
@@ -1380,9 +1384,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - commitContinuedRoomActivation
 - compileLayoutSharedProfileV3
 - compileRichSharedProfileV4
+- compileRichSharedProfileV5
 - compileSharedProfile
 - compileStandardLayoutSharedProfileV3
 - compileStandardRichSharedProfileV4
+- compileStandardRichSharedProfileV5
 - compileStandardSharedProfileV1
 - compileStandardStructuralSharedProfileV2
 - compileStructuralSharedProfileV2
@@ -1391,7 +1397,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createLayoutSharedProfileV3
 - createLayoutSharedToolbarV3
 - createRichSharedProfileV4
+- createRichSharedProfileV5
 - createRichSharedToolbarV4
+- createRichSharedToolbarV5
 - createSelectionSharedToolbarV1
 - createSharedAgentTools
 - createSharedContinuedRelaySync
@@ -1547,6 +1555,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - richMenuBarDefaults
 - richSelectionToolbarDefaults
 - richSharedProfileConfigurationV4
+- richSharedProfileConfigurationV5
 - rubySharedProfileConfigurationV4
 - scaleRichImageSize
 - sharedAgentCommands
@@ -3465,7 +3474,7 @@ interface LocalEditorOptions extends Omit<RichEditorOptions, "core" | "toolbar" 
     initial?: LocalInitial;
     profileBootstrapJson?: string;
     additionalInlinePresentation?: unknown;
-    richLanguage?: 1 | 2 | 3 | 4;
+    richLanguage?: 1 | 2 | 3 | 4 | 5;
     readOnly?: boolean;
     restrictedEditing?: {
         readonly policy: import("@breditor/experimental-rich-content").RichRestrictedPolicy;
@@ -5983,7 +5992,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     validateClipboard?(clipboardJson: string): RichClipboardTransfer;
     selectionPolicy?(): P;
     supportsDocumentSelection?(): boolean;
-    richLanguageVersion?(): 1 | 2 | 3 | 4;
+    richLanguageVersion?(): 1 | 2 | 3 | 4 | 5;
+    linkPolicyVersion?(): 1 | 2;
     supportsStandardInlineControls?(): boolean;
     supportsInlinePropertyPatches?(): boolean;
     supportsReadOnly?(): boolean;
@@ -6112,7 +6122,7 @@ class RichDocumentSessionStore {
     private constructor();
     static open(name: string, options: RichDocumentSessionStoreOptions): Promise<RichDocumentSessionStore>;
     historyPolicy(): RichHistoryPolicy;
-    richLanguageVersion(): 1 | 2 | 3 | 4;
+    richLanguageVersion(): 1 | 2 | 3 | 4 | 5;
     schemaFingerprint(): string | null;
     load(): Promise<string | null>;
     loadLegacy(): Promise<string | null>;
@@ -6131,7 +6141,7 @@ type RichDocumentSessionStoreOptions = {
     maxBytes?: number;
     schemaFingerprint?: never;
 } | {
-    richLanguage: 4;
+    richLanguage: 4 | 5;
     schemaFingerprint: string;
     history?: RichHistoryPolicy;
     maxBytes?: number;
@@ -9295,7 +9305,7 @@ interface SharedAssetStore {
 interface SharedBackupIdentity {
     room: string;
     writer: string;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
@@ -10049,7 +10059,7 @@ interface SharedDispatch {
 
 ```ts
 interface SharedDocumentBackupOptions extends Omit<SharedDocumentSessionOptions, "create" | "restore" | "richLanguage" | "history" | "rangeEditing">, SharedBackupRecovery {
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     history: SharedHistoryPolicy;
     rangeEditing: "general-v1";
 }
@@ -10186,7 +10196,7 @@ type SharedDocumentRelayOptions = SharedRelayOptions<"document-v1"> & {
 interface SharedDocumentSearchEditorSessionOptions extends Omit<SharedDocumentEditorSessionOptions, "initial" | "history" | "richLanguage"> {
     initial?: SharedSearchInitial;
     history: "explicit" | "typing-v1";
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
 }
 ```
 
@@ -10747,9 +10757,9 @@ interface SharedEditorSessionOptions extends Omit<SharedDomOptions, "core" | "co
     room: string;
     writer: string;
     initial?: SharedInitial;
-    configuration?: SharedProfileConfiguration | SharedProfileConfigurationV2 | SharedProfileConfigurationV3 | SharedProfileConfigurationV4;
+    configuration?: SharedProfileConfiguration | SharedProfileConfigurationV2 | SharedProfileConfigurationV3 | SharedProfileConfigurationV4 | SharedProfileConfigurationV5;
     additionalInlinePresentation?: unknown;
-    richLanguage?: 1 | 2 | 3 | 4;
+    richLanguage?: 1 | 2 | 3 | 4 | 5;
     readOnly?: boolean;
     restrictedEditing?: SharedRestrictedEditingOptions;
     history?: "explicit" | "typing-v1";
@@ -13461,6 +13471,14 @@ type SharedProfileConfigurationV4 = Omit<SharedProfileConfiguration, "formatVers
 };
 ```
 
+### SharedProfileConfigurationV5
+
+```ts
+type SharedProfileConfigurationV5 = Omit<SharedProfileConfiguration, "formatVersion"> & {
+    formatVersion: 5;
+};
+```
+
 ### SharedProfileDescriptor
 
 ```ts
@@ -13503,6 +13521,8 @@ interface SharedProfileModule {
         from_standard_configuration_json_v3?(input: string): SharedRustProfile;
         from_configuration_json_v4?(input: string): SharedRustProfile;
         from_standard_configuration_json_v4?(input: string): SharedRustProfile;
+        from_configuration_json_v5?(input: string): SharedRustProfile;
+        from_standard_configuration_json_v5?(input: string): SharedRustProfile;
     };
 }
 ```
@@ -14591,7 +14611,7 @@ interface SharedReviewSessionPolicy<P extends SharedSelectionPolicy = SharedSele
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: P;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
 }
 ```
 
@@ -14910,7 +14930,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     copyWholeDocument(): ClipboardContent | null;
     replaceDocumentClipboard(clipboardJson: string, prefix: string, revision?: string): boolean;
     descriptor(): SharedOwnerDescriptor;
-    richLanguageVersion(): 1 | 2 | 3 | 4;
+    richLanguageVersion(): 1 | 2 | 3 | 4 | 5;
+    linkPolicyVersion(): 1 | 2;
     documentJson(): string;
     supportsInlineFormatState(): boolean;
     supportsStandardInlineControls(): boolean;
@@ -15080,7 +15101,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
 ### SharedRichLanguage
 
 ```ts
-type SharedRichLanguage = 1 | 2 | 3 | 4;
+type SharedRichLanguage = 1 | 2 | 3 | 4 | 5;
 ```
 
 ### SharedRoomBackupCut
@@ -15394,7 +15415,7 @@ interface SharedRoomParticipantInventoryMetadata {
     readonly formatVersion: 1;
     readonly room: SharedRoomBackupCut;
     readonly schemaFingerprint: string;
-    readonly richLanguage: 1 | 2 | 3 | 4;
+    readonly richLanguage: 1 | 2 | 3 | 4 | 5;
     readonly accounts: readonly Readonly<{
         principal: string;
         owner: boolean;
@@ -15955,6 +15976,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     change_selection_formats?(observation: unknown, input: string): boolean;
     block_layout_version?(): string;
     rich_language_version?(): string;
+    link_policy_version?(): string;
     list_numbering_version?(): string;
     text_language_version?(): string;
     image_link_version?(): string;
@@ -16068,7 +16090,7 @@ interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptio
     initial?: SharedSearchInitial;
     history: "explicit" | "typing-v1";
     rangeEditing: SharedRangePolicy;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
 }
 ```
 
@@ -16119,7 +16141,7 @@ interface SharedSearchSessionOptions<P extends SharedSelectionPolicy = SharedSel
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: P;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     restoreSearch: (checkpoint: string) => SharedRustOwner | Promise<SharedRustOwner>;
     editor?: Omit<SharedEditorOptions<"document-v1">, "selectionEditing" | "searchHistory">;
 }
@@ -16958,7 +16980,7 @@ interface SharedSessionBackup {
 
 ```ts
 interface SharedSessionBackupOptions extends Omit<SharedSessionOptions, "create" | "richLanguage" | "history" | "rangeEditing">, SharedBackupRecovery {
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
 }
@@ -16971,7 +16993,7 @@ interface SharedSessionOptions {
     database: string;
     room: string;
     writer: string;
-    richLanguage?: 1 | 2 | 3 | 4;
+    richLanguage?: 1 | 2 | 3 | 4 | 5;
     history?: SharedHistoryPolicy;
     rangeEditing?: SharedRangePolicy;
     create: () => SharedRustOwner | Promise<SharedRustOwner>;
@@ -18279,6 +18301,7 @@ interface StaticRenderOptions {
     codeHighlighting?: boolean;
     nonce?: string;
     mentionPresentation?: RichMentionRenderer;
+    linkPolicyVersion?: 1 | 2;
 }
 ```
 
@@ -18552,6 +18575,12 @@ function compileLayoutSharedProfileV3(wasm: SharedProfileModule, configuration: 
 function compileRichSharedProfileV4(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV4): SharedRustProfile;
 ```
 
+### compileRichSharedProfileV5
+
+```ts
+function compileRichSharedProfileV5(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV5): SharedRustProfile;
+```
+
 ### compileSharedProfile
 
 ```ts
@@ -18568,6 +18597,12 @@ function compileStandardLayoutSharedProfileV3(wasm: SharedProfileModule, configu
 
 ```ts
 function compileStandardRichSharedProfileV4(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV4): SharedRustProfile;
+```
+
+### compileStandardRichSharedProfileV5
+
+```ts
+function compileStandardRichSharedProfileV5(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV5): SharedRustProfile;
 ```
 
 ### compileStandardSharedProfileV1
@@ -18644,6 +18679,12 @@ function createLocalProfile(bootstrapJson?: string, runtimeInput?: RuntimeInput)
 function createLocalProfileV4(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
 ```
 
+### createLocalProfileV5
+
+```ts
+function createLocalProfileV5(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
+```
+
 ### createRichEmojiCatalog
 
 ```ts
@@ -18668,10 +18709,22 @@ function createRichFullscreen(host: RichFullscreenHost, options?: RichFullscreen
 function createRichSharedProfileV4(configuration?: SharedProfileConfigurationV4, input?: RuntimeInput): Promise<SharedRustProfile>;
 ```
 
+### createRichSharedProfileV5
+
+```ts
+function createRichSharedProfileV5(configuration?: SharedProfileConfigurationV5, input?: RuntimeInput): Promise<SharedRustProfile>;
+```
+
 ### createRichSharedToolbarV4
 
 ```ts
 function createRichSharedToolbarV4<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+```
+
+### createRichSharedToolbarV5
+
+```ts
+function createRichSharedToolbarV5<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
 ```
 
 ### createRichSlashCommands
@@ -18690,6 +18743,12 @@ function createRichSourceViewControl<P extends RichSelectionPolicy = "document-v
 
 ```ts
 function createRichToolbarV4<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
+```
+
+### createRichToolbarV5
+
+```ts
+function createRichToolbarV5<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
 ```
 
 ### createSelectionRichToolbarV1
@@ -18835,7 +18894,7 @@ function createSpecialCharacterCatalog(options?: RichSpecialCharacterOptions): R
 ### createStandardRichInlinePresentationV1
 
 ```ts
-function createStandardRichInlinePresentationV1(catalogJson: string, additional?: unknown): RichInlinePresentation;
+function createStandardRichInlinePresentationV1(catalogJson: string, additional?: unknown, linkPolicyVersion?: 1 | 2): RichInlinePresentation;
 ```
 
 ### createStandardRichToolbarV1
@@ -19511,6 +19570,12 @@ function previewRecoveredContinuedRoomCatchUp(input: RecoveredContinuedRoomRecon
 const profileBootstrapJsonV4: string;
 ```
 
+### profileBootstrapJsonV5
+
+```ts
+const profileBootstrapJsonV5: string;
+```
+
 ### publishContinuedRoom
 
 ```ts
@@ -19890,6 +19955,12 @@ const richSelectionToolbarDefaults: readonly string[];
 const richSharedProfileConfigurationV4: SharedProfileConfigurationV4;
 ```
 
+### richSharedProfileConfigurationV5
+
+```ts
+const richSharedProfileConfigurationV5: SharedProfileConfigurationV5;
+```
+
 ### richSpecialCharacterCategories
 
 ```ts
@@ -20030,7 +20101,7 @@ function sharedInlineControlsV4<P extends SharedSelectionPolicy>(core: SharedRic
 ### sharedJournalVersion
 
 ```ts
-function sharedJournalVersion(language: SharedRichLanguage): 12 | 13 | 14 | 15;
+function sharedJournalVersion(language: SharedRichLanguage): 12 | 13 | 14 | 15 | 16;
 ```
 
 ### sharedListNumberingCommands
@@ -20048,7 +20119,7 @@ function sharedMentionInput(selection: unknown, mention: unknown): string;
 ### sharedModelVersion
 
 ```ts
-function sharedModelVersion(language: SharedRichLanguage): 11 | 12 | 13 | 14;
+function sharedModelVersion(language: SharedRichLanguage): 11 | 12 | 13 | 14 | 15;
 ```
 
 ### sharedPageBreakBefore
@@ -23404,7 +23475,7 @@ interface ReviewCheckpointRecord {
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     reviewActor: string;
     principal: string;
     documentCheckpointJson: string;
@@ -24637,7 +24708,7 @@ interface RichProfileDescriptor {
         version: number;
     };
     schemaFingerprint: string;
-    richLanguageVersion?: 2 | 3 | 4;
+    richLanguageVersion?: 2 | 3 | 4 | 5;
     taskStructureVersion?: 1;
     blockLayoutVersion?: 1;
     listNumberingVersion?: 1;
@@ -24648,6 +24719,7 @@ interface RichProfileDescriptor {
     tableCaptionVersion?: 1;
     pageBreakVersion?: 1;
     bookmarkVersion?: 1;
+    linkPolicyVersion?: 2;
 }
 ```
 
@@ -25071,6 +25143,8 @@ interface RichWasmModule {
         fromStandardLayoutBootstrapJsonV3?(input: string): unknown;
         fromBootstrapJsonV4?(input: string): unknown;
         fromStandardBootstrapJsonV4?(input: string): unknown;
+        fromBootstrapJsonV5?(input: string): unknown;
+        fromStandardBootstrapJsonV5?(input: string): unknown;
     };
 }
 ```
@@ -25162,7 +25236,7 @@ type SegmentedRetainedKind = keyof SegmentedRetainedRecords;
 interface SegmentedSessionIdentity {
     room: string;
     writer: string;
-    richLanguage: 1 | 2 | 3 | 4;
+    richLanguage: 1 | 2 | 3 | 4 | 5;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
@@ -25462,6 +25536,16 @@ type SharedProtocolBinding = {
     journalVersion: 15;
     richLanguageVersion: 4;
     blockLayoutVersion: 1;
+    linkPolicyVersion?: never;
+} & {
+    readonly [K in SharedV4SliceVersion]: 1;
+}) | ({
+    abiVersion: 1;
+    modelVersion: 15;
+    journalVersion: 16;
+    richLanguageVersion: 5;
+    blockLayoutVersion: 1;
+    linkPolicyVersion: 2;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -25985,7 +26069,7 @@ function prepareIndependentRecovery<P extends SharedSelectionPolicy>(base: Retur
     factory: {
         room: string;
         writer: string;
-        richLanguage: 1 | 2 | 3 | 4;
+        richLanguage: 1 | 2 | 3 | 4 | 5;
         history: import("<package>").SharedHistoryPolicy;
         rangeEditing: import("<package>").SharedRangePolicy;
         searchHistory: "search-v1" | null;

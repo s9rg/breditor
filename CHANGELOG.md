@@ -18,6 +18,36 @@ its durable formats and Wasm transport.
   lowered to the original flow paste and block deletion commands, so no
   journal or checkpoint family changes; peers converge on ordinary writer
   groups. [HTML source view](docs/HTML_SOURCE_VIEW.md#ordinary-editors)
+- Add rich language V5: exactly V4's grammar, slices and rules, with links
+  (inline links and image links) admitted by the new `safeLinkV2` URL policy,
+  which adds canonical `mailto:`, `tel:` and `sms:` targets to the http(s)
+  subset, as Quill and Lexical allow by default. Select it explicitly with
+  `richLanguage: 5` (local openings and React components),
+  `compileStandardRichProfileV5` / `createLocalProfileV5` (bootstrap format 10,
+  `profileBootstrapJsonV5`) and `createRichToolbarV5`; the Link and Image link
+  controls of a V5 editor accept contact links, which always render in the
+  same window. V5 records persist in `RichDocumentSessionStore` bound to the
+  V5 fingerprint (record V2). V1–V4, their fingerprints and the default
+  (language 1) are unchanged, and they keep refusing contact links.
+  [Rich language V5](docs/RICH_LANGUAGE_V5.md),
+  [Link URL policy](docs/LINK_URL_POLICY.md#safelinkv2-rich-v5)
+
+- Collaborate in rich language V5: shared configuration format 5, causal
+  model 15 and journal 16 reuse the local V5 grammar and every V4 conflict
+  policy, so contact links replicate, persist and replay exactly. Select it
+  with `richLanguage: 5` in the shared openings and React components,
+  `compileStandardRichSharedProfileV5` / `createRichSharedProfileV5` and
+  `createRichSharedToolbarV5`; the reference relay has explicit V5 rooms
+  (`init-v5`, `init-standard-v5`, document server `languageVersion: 5`). V4
+  rooms, journals and peers never accept V5 data.
+  [Shared V5](docs/RICH_LANGUAGE_V5.md#shared-v5)
+
+- Keep `mailto:`, `tel:` and `sms:` links when pasting, importing or exporting
+  HTML and Markdown in a rich V5 editor (`@breditor/interchange` reads the
+  owner's `linkPolicyVersion()`), in the native Rust exporter
+  (`RichExportOptions::link_policy`, `RichExportOptions::for_schema`) and in
+  the relay's export endpoint for V5 rooms. V1–V4 conversions are unchanged.
+  [Rich V5 interchange](docs/RICH_LANGUAGE_V5.md#interchange)
 
 - Export a room's current document as HTML or Markdown from the reference
   document server: `GET /documents/v1/rooms/{room}?format=html|markdown`

@@ -13,8 +13,8 @@
 //! A linked image needs an accessible name, so a decorative image (empty alt)
 //! can never carry a link.
 use super::{
-    ImageId, RichDocument,
-    safe_link_href::{SAFE_LINK_HREF_MAX_BYTES, is_canonical_href},
+    ImageId, RichDocument, safe_link_href::SAFE_LINK_HREF_MAX_BYTES,
+    safe_link_href_v2::RichLinkPolicy,
 };
 use crate::{
     document::{ElementNode, PropertyValue},
@@ -46,7 +46,8 @@ pub enum RichImageLinkError {
     Decorative,
 }
 
-/// One admitted canonical, credential-free absolute HTTP(S) link target.
+/// One admitted canonical link target: a credential-free absolute HTTP(S) URL (`safeLinkV1`),
+/// or under rich V5 also a canonical `mailto:`, `tel:` or `sms:` target (`safeLinkV2`).
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct RichImageHref(String);
 
@@ -59,8 +60,22 @@ impl RichImageHref {
     /// # Errors
     /// Returns [`RichImageLinkError::Value`] for anything outside the canonical subset.
     pub fn try_new(value: impl Into<String>) -> Result<Self, RichImageLinkError> {
+        Self::try_new_with_policy(value, RichLinkPolicy::SafeLinkV1)
+    }
+    /// Admit one already canonical target under an explicit link URL policy.
+    ///
+    /// `safeLinkV1` is exactly [`Self::try_new`]; `safeLinkV2` (rich V5) also admits
+    /// canonical `mailto:`, `tel:` and `sms:` targets. Use the owner's
+    /// [`crate::schema::CompiledSchema::rich_link_policy`]: document admission of a
+    /// V1–V4 owner still refuses a contact target.
+    /// # Errors
+    /// Returns [`RichImageLinkError::Value`] for anything the policy does not store.
+    pub fn try_new_with_policy(
+        value: impl Into<String>,
+        policy: RichLinkPolicy,
+    ) -> Result<Self, RichImageLinkError> {
         let value = value.into();
-        if is_canonical_href(&value) { Ok(Self(value)) } else { Err(RichImageLinkError::Value) }
+        if policy.admits_stored(&value) { Ok(Self(value)) } else { Err(RichImageLinkError::Value) }
     }
     /// Exact canonical target.
     #[must_use]
@@ -93,7 +108,10 @@ impl RichImageLink {
         self.new_window
     }
     /// Read one image's exact link; `None` means the image is not linked.
-    pub(crate) fn from_node(node: &ElementNode) -> Result<Option<Self>, RichImageLinkError> {
+    pub(crate) fn from_node(
+        node: &ElementNode,
+        policy: RichLinkPolicy,
+    ) -> Result<Option<Self>, RichImageLinkError> {
         if !supports_kind(node.kind().as_str()) {
             return Err(RichImageLinkError::Target);
         }
@@ -105,7 +123,10 @@ impl RichImageLink {
         let Some(value) = super::ast_properties::property(node, HREF) else {
             return if new_window { Err(RichImageLinkError::Value) } else { Ok(None) };
         };
-        let href = RichImageHref::try_new(value.as_string().ok_or(RichImageLinkError::Value)?)?;
+        let href = RichImageHref::try_new_with_policy(
+            value.as_string().ok_or(RichImageLinkError::Value)?,
+            policy,
+        )?;
         if super::ast_properties::property(node, "decorative").and_then(PropertyValue::as_boolean)
             != Some(false)
         {
@@ -128,7 +149,8 @@ impl RichImageLink {
         }
         let path = document.image_path(image).ok_or(RichImageLinkError::Target)?;
         let node = document.document().node_at(path).map_err(|_| RichImageLinkError::Target)?;
-        Self::from_node(node.as_element().ok_or(RichImageLinkError::Target)?)
+        let policy = context.schema().rich_link_policy().unwrap_or(RichLinkPolicy::SafeLinkV1);
+        Self::from_node(node.as_element().ok_or(RichImageLinkError::Target)?, policy)
     }
     /// Complete replacement properties; `None` removes both link properties.
     pub(crate) fn properties(link: Option<&Self>) -> [(&'static str, Option<PropertyValue>); 2] {
@@ -149,9 +171,14 @@ pub(crate) fn allows_property(kind: &str, name: &QualifiedName) -> bool {
         && matches!(name.local_name(), HREF | NEW_WINDOW)
 }
 
-/// Complete-tree value law for V4 link properties on one image.
-pub(crate) fn validate(node: &ElementNode) -> Result<(), &'static str> {
-    match RichImageLink::from_node(node) {
+/// Complete-tree value law for V4 link properties on one image. The link URL policy is the
+/// exact rich language's (`safeLinkV2` for rich V5, `safeLinkV1` otherwise).
+pub(crate) fn validate(
+    node: &ElementNode,
+    schema: &crate::schema::CompiledSchema,
+) -> Result<(), &'static str> {
+    let policy = schema.rich_link_policy().unwrap_or(RichLinkPolicy::SafeLinkV1);
+    match RichImageLink::from_node(node, policy) {
         Ok(_) => Ok(()),
         Err(RichImageLinkError::Decorative) => Err("a decorative image cannot carry a link"),
         Err(_) => Err("invalid bounded image link value"),

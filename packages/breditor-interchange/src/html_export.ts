@@ -1,10 +1,11 @@
 import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
-import {escapeAttribute as a,escapeText as t,safeUrl} from "./safe_url.js";
+import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
+import {isContactHrefV2} from "./safe_link_href.js";
 import {nodeText,property,stringProperty,type Element,type Literal,type Node} from "./wire.js";
 import type {ImportedAsset,InterchangeOptions} from "./types.js";
 import {languageTagDirectionV1} from "./language_tag.js";
-import {isEmittableImageLinkHrefV1,isImageLinkHrefV1} from "./image_link_href.js";
+import {isEmittableImageLinkHrefFor,isImageLinkHrefFor} from "./image_link_href.js";
 import {mentionUnits} from "./mention.js";
 import {rubyFormat,rubyUnits} from "./ruby.js";
 import {footnoteNoteId,footnoteRefId,footnoteUnits,hasFootnotes,type Footnote} from "./footnote.js";
@@ -85,10 +86,11 @@ export class HtmlExport {
     const internal=this.bookmarks?internalLinkOf(f):undefined;
     if(internal!==undefined)return `<a href="#${bookmarkIdPrefix}${a(internal)}"${linkStyle}>${value}</a>`;
     if(f.type==="breditor-inline/link"){
-      const source=p["breditor-inline/href"],href=typeof source==="string"?safeUrl(source):null;
+      // Rich V5 owners export with safeLinkV2; a contact link (mailto/tel/sms) always opens in the same window.
+      const source=p["breditor-inline/href"],href=typeof source==="string"?safeUrl(source,linkPolicyOf(this.options)):null;
       if(!href){this.b.loss("unsafe-link");return value;}
       if(href!==source)this.b.loss("style-approximation");
-      return `<a href="${a(href)}"${p["breditor-inline/new-window"]===true?' target="_blank" rel="noopener noreferrer"':""}${linkStyle}>${value}</a>`;
+      return `<a href="${a(href)}"${p["breditor-inline/new-window"]===true&&!isContactHrefV2(href)?' target="_blank" rel="noopener noreferrer"':""}${linkStyle}>${value}</a>`;
     }
     // V4 text language: only an admitted canonical tag becomes an inert `lang` attribute plus its derived `dir`
     // (docs/RICH_LANGUAGE_V4.md, "Inline direction"); import re-derives `dir`, so V4 HTML round trips exactly.
@@ -171,7 +173,7 @@ export class HtmlExport {
   }
   #image(node:Element,depth:number):string {
     const src=this.imageUrl(node),alt=stringProperty(node,"alt-text"),caption=node.children.length?this.#compactly(()=>this.blocks(node.children,depth+1)):"";
-    const link=imageLink(node,this.b);
+    const link=imageLink(node,this.b,linkPolicyOf(this.options));
     if(!src)return `<p${this.#style("p",["white-space:pre-wrap"],this.#compact?1:0)}>${link?`${link.open}${t(alt)}</a>`:t(alt)}</p>${caption}`;
     const width=property(node,"width"),height=property(node,"height"),size=typeof width==="number"&&typeof height==="number"&&Number.isInteger(width)&&Number.isInteger(height)&&width>=1&&height>=1&&width<=4096&&height<=4096?` width="${width}" height="${height}"`:"";
     const image=`<img src="${a(src)}" alt="${a(alt)}"${size}${this.#style("img")}>`;
@@ -218,12 +220,12 @@ export function cellAlignment(cells:readonly Element[]):string|undefined {
 /** V4 image link: the opening `<a>` from admitted canonical values only (link wraps the image, not the caption).
  * A stored target admitted only by the frozen document subset (e.g. an `xn--` label that is not real
  * punycode) renders inert, so it is exported without the link and reported as `unsafe-link`. */
-export function imageLink(node:Element,b?:Budget):{href:string;newWindow:boolean;open:string}|undefined {
+export function imageLink(node:Element,b?:Budget,linkPolicy:LinkPolicyVersion=1):{href:string;newWindow:boolean;open:string}|undefined {
   const href=property(node,"image-href"),newWindow=property(node,"image-link-new-window");
   if(href===undefined&&newWindow===undefined)return undefined;
-  if(!isImageLinkHrefV1(href)||newWindow!==undefined&&newWindow!==true||property(node,"decorative")!==false)fail("native-admission");
-  if(!isEmittableImageLinkHrefV1(href)){b?.loss("unsafe-link");return undefined;}
-  return {href,newWindow:newWindow===true,open:`<a href="${a(href)}"${newWindow===true?' target="_blank" rel="noopener noreferrer"':""}>`};
+  if(!isImageLinkHrefFor(href,linkPolicy)||newWindow!==undefined&&newWindow!==true||property(node,"decorative")!==false)fail("native-admission");
+  if(!isEmittableImageLinkHrefFor(href,linkPolicy)){b?.loss("unsafe-link");return undefined;}
+  return {href,newWindow:newWindow===true,open:`<a href="${a(href)}"${newWindow===true&&!isContactHrefV2(href)?' target="_blank" rel="noopener noreferrer"':""}>`};
 }
 export function imageBinding(node:Element):ImportedAsset {
   return Object.freeze({asset:stringProperty(node,"asset-id"),generation:stringProperty(node,"asset-generation")});

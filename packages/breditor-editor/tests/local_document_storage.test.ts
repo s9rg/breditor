@@ -65,7 +65,7 @@ function olderRuntimeAccepts(value:unknown,language:1|2|3,history:"explicit"|"ty
 }
 describe("frozen rich language 4 local document storage",()=>{
  it("accepts language 4 only bound to one exact schema fingerprint, and V1–V3 never bind one",async()=>{
-  for(const options of [{richLanguage:4},{richLanguage:4,schemaFingerprint:""},{richLanguage:4,schemaFingerprint:v4.toUpperCase()},{richLanguage:4,schemaFingerprint:`${v4} `},{richLanguage:3,schemaFingerprint:v4},{richLanguage:5,schemaFingerprint:v4},{richLanguage:"4",schemaFingerprint:v4}])
+  for(const options of [{richLanguage:4},{richLanguage:4,schemaFingerprint:""},{richLanguage:4,schemaFingerprint:v4.toUpperCase()},{richLanguage:4,schemaFingerprint:`${v4} `},{richLanguage:3,schemaFingerprint:v4},{richLanguage:6,schemaFingerprint:v4},{richLanguage:5},{richLanguage:"4",schemaFingerprint:v4}])
    await expect(RichDocumentSessionStore.open("v4-options",options as never)).rejects.toThrow();
   const store=await RichDocumentSessionStore.open("v4-options",{richLanguage:4,schemaFingerprint:v4});
   try{expect(store.richLanguageVersion()).toBe(4);expect(store.schemaFingerprint()).toBe(v4);expect(store.historyPolicy()).toBe("explicit");}finally{store.close();}
@@ -114,5 +114,29 @@ describe("frozen rich language 4 local document storage",()=>{
   }
   // The original string family is language-neutral: V4 bytes stay exact and only a matching native profile restores them.
   const original=await RichLocalSessionStore.open("v4-original");try{await original.save(v4Explicit());expect(await original.load()).toBe(v4Explicit());}finally{original.close();}
+ });
+});
+describe("rich language 5 local document storage (record V2 like V4)",()=>{
+ // Any distinct V5 fingerprint: the store binds whatever the matching native V5 profile reports.
+ const v5=`sha256:${"5a".repeat(32)}`;
+ const v5Explicit=(fingerprint=v5)=>JSON.stringify({format:"breditor/rich-document-session",formatVersion:1,baseDocument:{format:"breditor/document",formatVersion:2,schema:{name:"breditor-editor/standard",version:5},schemaFingerprint:fingerprint}});
+ it("binds language 5 to one exact fingerprint in record V2 and round-trips exact bytes",async()=>{
+  await expect(RichDocumentSessionStore.open("v5-unbound",{richLanguage:5} as never)).rejects.toThrow("Rich language 5 storage requires the exact native schema fingerprint");
+  const store=await RichDocumentSessionStore.open("v5",{richLanguage:5,schemaFingerprint:v5});
+  try{expect(store.richLanguageVersion()).toBe(5);expect(store.schemaFingerprint()).toBe(v5);await store.save(v5Explicit());await store.flush();}finally{store.close();}
+  expect(await stored("v5")).toEqual({format:"breditor/local-document-checkpoint-record",formatVersion:2,history:"explicit",richLanguage:5,schemaFingerprint:v5,checkpointJson:v5Explicit()});
+  const reader=await RichDocumentSessionStore.open("v5",{richLanguage:5,schemaFingerprint:v5});try{expect(await reader.load()).toBe(v5Explicit());}finally{reader.close();}
+ });
+ it("never reads a V5 record as V4 (or a V4 record as V5), and refuses a checkpoint bound elsewhere",async()=>{
+  const store=await RichDocumentSessionStore.open("v5-cross",{richLanguage:5,schemaFingerprint:v5});
+  try{for(const bytes of [v4Explicit(),v5Explicit(other),explicit])expect(()=>store.save(bytes)).toThrow();await store.save(v5Explicit());await store.flush();}finally{store.close();}
+  for(const options of [{richLanguage:4,schemaFingerprint:v5},{richLanguage:4,schemaFingerprint:v4},{richLanguage:3}] as const){
+   const reader=await RichDocumentSessionStore.open("v5-cross",options);try{await expect(reader.load()).rejects.toThrow();}finally{reader.close();}
+  }
+  const v4Store=await RichDocumentSessionStore.open("v4-cross",{richLanguage:4,schemaFingerprint:v4});
+  try{await v4Store.save(v4Explicit());await v4Store.flush();}finally{v4Store.close();}
+  const v5Reader=await RichDocumentSessionStore.open("v4-cross",{richLanguage:5,schemaFingerprint:v4});
+  try{await expect(v5Reader.load()).rejects.toThrow("does not match");}finally{v5Reader.close();}
+  for(const language of [1,2,3] as const)expect(olderRuntimeAccepts(await stored("v5-cross"),language,"explicit")).toBe(false);
  });
 });

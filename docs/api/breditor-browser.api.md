@@ -68,6 +68,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - InlineFormatRenderSafeIntegerTokenV1Entry
 - InlineFormatRenderSafeIntegerTokenV1Policy
 - InlineFormatRenderSafeLinkV1Policy
+- InlineFormatRenderSafeLinkV2Policy
 - InlineFormatRenderSafeRgb24V1Policy
 - InlineFormatRenderSafeTextColorV1Policy
 - InlineFormatRenderSafeTextSizeV1Policy
@@ -363,6 +364,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - InlineFormatRenderSafeIntegerTokenV1Entry
 - InlineFormatRenderSafeIntegerTokenV1Policy
 - InlineFormatRenderSafeLinkV1Policy
+- InlineFormatRenderSafeLinkV2Policy
 - InlineFormatRenderSafeRgb24V1Policy
 - InlineFormatRenderSafeTextColorV1Policy
 - InlineFormatRenderSafeTextSizeV1Policy
@@ -598,6 +600,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - inlineFormatRenderAttributesAreCanonicalForPolicy
 - inlineFormatRenderAttributesAreCanonicalSafeIntegerTokenV1
 - inlineFormatRenderAttributesAreCanonicalSafeLinkV1
+- inlineFormatRenderAttributesAreCanonicalSafeLinkV2
 - inlineFormatRenderAttributesAreCanonicalSafeTextColorV1
 - isEditorCommandRequest
 - isEngineCommand
@@ -673,14 +676,22 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - LanguageTagDirectionV1
 - MAX_IMAGE_LINK_HREF_V1_BYTES
 - MAX_LANGUAGE_TAG_V1_BYTES
+- MAX_SAFE_LINK_HREF_V2_BYTES
 - MIN_LANGUAGE_TAG_V1_BYTES
 - canonicalImageLinkHrefV1
+- canonicalImageLinkHrefV2
 - canonicalLanguageTagV1
+- canonicalSafeLinkHrefV2
 - compileInlineFormatRecipes
 - createInlineFormatRenderManifest
 - imageLinkRenderAttributesV1
+- imageLinkRenderAttributesV2
 - isCanonicalLanguageTagV1
+- isContactHrefV2
 - isImageLinkHrefV1
+- isImageLinkHrefV2
+- isNewSafeLinkHrefV2
+- isSafeLinkHrefV2
 - languageTagDirectionV1
 - resolveInlineFormatRenderAttributes
 
@@ -2922,7 +2933,7 @@ interface InlineFormatRenderAttribute {
 ### InlineFormatRenderAttributePolicy
 
 ```ts
-type InlineFormatRenderAttributePolicy = InlineFormatRenderSafeLinkV1Policy | InlineFormatRenderSafeTextColorV1Policy | InlineFormatRenderSafeRgb24V1Policy | InlineFormatRenderSafeTextSizeV1Policy | InlineFormatRenderSafeIntegerTokenV1Policy | InlineFormatRenderSafeLanguageTagV1Policy;
+type InlineFormatRenderAttributePolicy = InlineFormatRenderSafeLinkV1Policy | InlineFormatRenderSafeLinkV2Policy | InlineFormatRenderSafeTextColorV1Policy | InlineFormatRenderSafeRgb24V1Policy | InlineFormatRenderSafeTextSizeV1Policy | InlineFormatRenderSafeIntegerTokenV1Policy | InlineFormatRenderSafeLanguageTagV1Policy;
 ```
 
 ### InlineFormatRenderElement
@@ -2985,6 +2996,16 @@ interface InlineFormatRenderSafeLanguageTagV1Policy {
 ```ts
 interface InlineFormatRenderSafeLinkV1Policy {
     readonly kind: "safeLinkV1";
+    readonly hrefProperty: string;
+    readonly openInNewWindowProperty: string;
+}
+```
+
+### InlineFormatRenderSafeLinkV2Policy
+
+```ts
+interface InlineFormatRenderSafeLinkV2Policy {
+    readonly kind: "safeLinkV2";
     readonly hrefProperty: string;
     readonly openInNewWindowProperty: string;
 }
@@ -3390,6 +3411,12 @@ const MAX_LANGUAGE_TAG_V1_BYTES = 35;
 
 ```ts
 const MAX_RENDERED_PROJECTION_DOM_NODES = 262144;
+```
+
+### MAX_SAFE_LINK_HREF_V2_BYTES
+
+```ts
+const MAX_SAFE_LINK_HREF_V2_BYTES = 2048;
 ```
 
 ### MAX_SESSION_CHECKPOINT_AUTOSAVE_DELAY_MS
@@ -4931,10 +4958,22 @@ function browserPresentationRecipeForFormat(presentation: BrowserCompiledPresent
 function canonicalImageLinkHrefV1(value: unknown): string | null;
 ```
 
+### canonicalImageLinkHrefV2
+
+```ts
+function canonicalImageLinkHrefV2(value: unknown): string | null;
+```
+
 ### canonicalLanguageTagV1
 
 ```ts
 function canonicalLanguageTagV1(value: unknown): string | null;
+```
+
+### canonicalSafeLinkHrefV2
+
+```ts
+function canonicalSafeLinkHrefV2(value: unknown): string | null;
 ```
 
 ### closeHistoryGroupRequest
@@ -5099,6 +5138,12 @@ function historyRequest(delivery: EditorDeliveryToken, selection: EditorSelectio
 function imageLinkRenderAttributesV1(href: string, newWindow: boolean): readonly InlineFormatRenderAttribute[];
 ```
 
+### imageLinkRenderAttributesV2
+
+```ts
+function imageLinkRenderAttributesV2(href: string, newWindow: boolean): readonly InlineFormatRenderAttribute[];
+```
+
 ### inlineFormatRenderAttributePolicyMatchesFormatDescriptor
 
 ```ts
@@ -5123,6 +5168,12 @@ function inlineFormatRenderAttributesAreCanonicalSafeIntegerTokenV1(policy: Inli
 function inlineFormatRenderAttributesAreCanonicalSafeLinkV1(value: unknown): value is readonly InlineFormatRenderAttribute[];
 ```
 
+### inlineFormatRenderAttributesAreCanonicalSafeLinkV2
+
+```ts
+function inlineFormatRenderAttributesAreCanonicalSafeLinkV2(value: unknown): value is readonly InlineFormatRenderAttribute[];
+```
+
 ### inlineFormatRenderAttributesAreCanonicalSafeTextColorV1
 
 ```ts
@@ -5133,6 +5184,12 @@ function inlineFormatRenderAttributesAreCanonicalSafeTextColorV1(value: unknown)
 
 ```ts
 function isCanonicalLanguageTagV1(value: unknown): value is string;
+```
+
+### isContactHrefV2
+
+```ts
+function isContactHrefV2(value: unknown): value is string;
 ```
 
 ### isEditorCommandRequest
@@ -5158,6 +5215,18 @@ function isEngineCommandRequest(request: EditorCommandRequest): request is Engin
 
 ```ts
 function isImageLinkHrefV1(value: unknown): value is string;
+```
+
+### isImageLinkHrefV2
+
+```ts
+function isImageLinkHrefV2(value: unknown): value is string;
+```
+
+### isNewSafeLinkHrefV2
+
+```ts
+function isNewSafeLinkHrefV2(value: unknown): value is string;
 ```
 
 ### isOwnedBrowserCompiledKeyboardShortcuts
@@ -5206,6 +5275,12 @@ function isOwnedInlineFormatRenderManifest(value: unknown): value is InlineForma
 
 ```ts
 function isOwnedKeyboardShortcutManifest(value: unknown): value is KeyboardShortcutManifest;
+```
+
+### isSafeLinkHrefV2
+
+```ts
+function isSafeLinkHrefV2(value: unknown): value is string;
 ```
 
 ### jsonActionRequest

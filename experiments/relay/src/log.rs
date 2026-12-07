@@ -71,6 +71,15 @@ pub(crate) enum Event {
         owner: String,
         journal: String,
     },
+    /// Explicit rich-language V5 room (configuration 5, model 15, journal 16): V4 with the
+    /// safeLinkV2 link policy. A separate tag: older relays cannot parse it and refuse the room.
+    SeedLanguageV5 {
+        configuration: String,
+        standard_inline_v1: bool,
+        room: String,
+        owner: String,
+        journal: String,
+    },
     Grant {
         actor: String,
         principal: String,

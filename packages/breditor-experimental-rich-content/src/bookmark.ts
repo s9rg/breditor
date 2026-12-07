@@ -6,6 +6,7 @@ import type {RichCommand} from "./commands.js";
 import type {ActionContext,ToolbarControl} from "./actions.js";
 import {id,property,textTargets,type AstNode,type ElementNode,type RichPresentationModel} from "./model.js";
 import type {RichToolbarReading} from "./toolbar_control_view.js";
+import {isRichV4Family} from "./rich_language.js";
 
 /** AST property (`breditor/bookmark`) of the optional bookmark name on a paragraph, heading or code block. */
 export const richBookmarkProperty="breditor/bookmark";
@@ -109,7 +110,7 @@ export function internalLinkFormat(name:string):FormatLiteral{
  * bookmarks, applied to the selected text as a same-window link `#name`).
  */
 export function bookmarkToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&BookmarkOwner):readonly ToolbarControl<P>[]{
- if(core.richLanguageVersion?.()!==4||core.supportsBookmarks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsBookmarks?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Bookmark control belongs to a different Rust owner");};
  const linkable=(model:RichPresentationModel):boolean=>{const s=model.view.selection;return s?.kind==="text"&&textTargets(model).length>0&&bookmarkNames(model.root).length>0;};
  return Object.freeze([

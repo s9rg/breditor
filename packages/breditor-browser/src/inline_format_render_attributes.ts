@@ -10,6 +10,8 @@ import {
 import {
   MAX_SAFE_LINK_HREF_V1_BYTES,
   canonicalSafeLinkHrefV1 as canonicalSafeLinkHref,
+  canonicalSafeLinkHrefV2,
+  isContactHrefV2,
 } from "./safe_link_href.js";
 import {
   MAX_LANGUAGE_TAG_V1_BYTES,
@@ -48,6 +50,19 @@ export const INLINE_FORMAT_SAFE_INTEGER_TOKEN_V1_ATTRIBUTE =
 /** Closed attribute policy for one schema-declared link format. */
 export interface InlineFormatRenderSafeLinkV1Policy {
   readonly kind: "safeLinkV1";
+  readonly hrefProperty: string;
+  readonly openInNewWindowProperty: string;
+}
+
+/**
+ * Rich V5 link attribute policy: the same closed two-property contract as
+ * `safeLinkV1`, resolved by the `safeLinkV2` URL policy (`canonicalSafeLinkHrefV2`:
+ * http/https plus canonical `mailto:`, `tel:` and `sms:`). A contact target
+ * always opens in the same window: the stored new-window flag is kept but emits
+ * no `rel`/`target` (see `docs/LINK_URL_POLICY.md`, "safeLinkV2").
+ */
+export interface InlineFormatRenderSafeLinkV2Policy {
+  readonly kind: "safeLinkV2";
   readonly hrefProperty: string;
   readonly openInNewWindowProperty: string;
 }
@@ -94,6 +109,7 @@ export interface InlineFormatRenderSafeIntegerTokenV1Policy {
 /** Closed browser-owned attribute policies admitted by render recipes. */
 export type InlineFormatRenderAttributePolicy =
   | InlineFormatRenderSafeLinkV1Policy
+  | InlineFormatRenderSafeLinkV2Policy
   | InlineFormatRenderSafeTextColorV1Policy
   | InlineFormatRenderSafeRgb24V1Policy
   | InlineFormatRenderSafeTextSizeV1Policy
@@ -206,7 +222,7 @@ export function createInlineFormatRenderAttributePolicy(
   const kind = record["kind"];
   const hrefProperty = record["hrefProperty"];
   const openInNewWindowProperty = record["openInNewWindowProperty"];
-  if (kind !== "safeLinkV1") {
+  if (kind !== "safeLinkV1" && kind !== "safeLinkV2") {
     throw new TypeError("inline-format render attribute policy kind is invalid");
   }
   if (
@@ -393,13 +409,17 @@ export function resolveInlineFormatRenderAttributes(
     ) {
       return EMPTY_ATTRIBUTES;
     }
-    const href = canonicalSafeLinkHref(hrefValue);
+    const href = fields.version === 2
+      ? canonicalSafeLinkHrefV2(hrefValue)
+      : canonicalSafeLinkHref(hrefValue);
     if (href === null) return EMPTY_ATTRIBUTES;
 
     const attributes: InlineFormatRenderAttribute[] = [
       Object.freeze({ name: "href", value: href }),
     ];
-    if (openValue) {
+    // A safeLinkV2 contact target hands off to a mail/phone/SMS app and always
+    // stays in the same window (an emptied blank tab would be left behind).
+    if (openValue && !(fields.version === 2 && isContactHrefV2(href))) {
       attributes.push(
         Object.freeze({ name: "rel", value: "noopener noreferrer" }),
         Object.freeze({ name: "target", value: "_blank" }),
@@ -443,6 +463,25 @@ export function inlineFormatRenderAttributesAreCanonicalSafeLinkV1(
       rel.value === "noopener noreferrer" &&
       target?.name === "target" &&
       target.value === "_blank";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks an exact attribute list against the complete `safeLinkV2` output set:
+ * every `safeLinkV1` output, or one canonical same-window contact href.
+ * @internal
+ */
+export function inlineFormatRenderAttributesAreCanonicalSafeLinkV2(
+  value: unknown,
+): value is readonly InlineFormatRenderAttribute[] {
+  try {
+    if (inlineFormatRenderAttributesAreCanonicalSafeLinkV1(value)) return true;
+    if (exactDenseArrayLength(value, 1) !== 1) return false;
+    const href = readExactRenderAttribute(ownArrayValue(value, 0));
+    return href !== null && href.name === "href" && isContactHrefV2(href.value) &&
+      canonicalSafeLinkHrefV2(href.value) === href.value;
   } catch {
     return false;
   }
@@ -505,14 +544,17 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
         value,
       );
     }
-    return safeLinkPolicyFields(policy) !== null &&
-      inlineFormatRenderAttributesAreCanonicalSafeLinkV1(value);
+    const link = safeLinkPolicyFields(policy);
+    return link !== null && (link.version === 2
+      ? inlineFormatRenderAttributesAreCanonicalSafeLinkV2(value)
+      : inlineFormatRenderAttributesAreCanonicalSafeLinkV1(value));
   } catch {
     return false;
   }
 }
 
 interface SafeLinkPolicyFields {
+  readonly version: 1 | 2;
   readonly hrefProperty: string;
   readonly openInNewWindowProperty: string;
 }
@@ -566,7 +608,8 @@ const ABSENT_OR_DUPLICATE = Symbol("absent or duplicate property");
 function safeLinkPolicyFields(
   policy: InlineFormatRenderAttributePolicy,
 ): SafeLinkPolicyFields | null {
-  if (ownDataValue(policy, "kind") !== "safeLinkV1") return null;
+  const kind = ownDataValue(policy, "kind");
+  if (kind !== "safeLinkV1" && kind !== "safeLinkV2") return null;
   const hrefProperty = ownDataValue(policy, "hrefProperty");
   const openInNewWindowProperty = ownDataValue(
     policy,
@@ -575,7 +618,7 @@ function safeLinkPolicyFields(
   return isQualifiedName(hrefProperty) &&
       isQualifiedName(openInNewWindowProperty) &&
       hrefProperty !== openInNewWindowProperty
-    ? { hrefProperty, openInNewWindowProperty }
+    ? { version: kind === "safeLinkV2" ? 2 : 1, hrefProperty, openInNewWindowProperty }
     : null;
 }
 

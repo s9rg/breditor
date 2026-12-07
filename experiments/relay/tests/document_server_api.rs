@@ -1357,7 +1357,7 @@ async fn readers_export_the_current_document_as_native_html_and_markdown() -> Re
             "content":expected_html,"losses":[]})
     );
     // Exactly what the library returns for the snapshot's canonical JSON.
-    let options = RichExportOptions { bookmarks: true };
+    let options = RichExportOptions { bookmarks: true, ..RichExportOptions::default() };
     assert_eq!(html["content"], json!(export_rich_html(&document, options)?.value));
 
     let (status, markdown) = client

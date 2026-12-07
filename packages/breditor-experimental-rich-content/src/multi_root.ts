@@ -150,7 +150,7 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   if(property==="view")return ()=>{const view=target.view() as RichEditorView<any>,state=set.state();return {...view,undoDepth:state.undoDepth,redoDepth:state.redoDepth};};
   // Unmounting a detached root disposes its DOM editor but keeps the owner for Undo.
   if(property==="dispose")return ()=>{if(!lifetime.keepCore)target.dispose();};
-  if(typeof property!=="string"||property.startsWith("supports")||property==="selectionPolicy"||property==="richLanguageVersion")return method.bind(target);
+  if(typeof property!=="string"||property.startsWith("supports")||property==="selectionPolicy"||property==="richLanguageVersion"||property==="linkPolicyVersion")return method.bind(target);
   return (...args:unknown[])=>{try{return method.apply(target,args);}finally{reconcile(id,target);}};
  }});
  const mount=(definition:RichMultiRootDefinition,index?:number):Mounted=>{

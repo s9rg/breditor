@@ -208,6 +208,8 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_formats?(observation:unknown,input:string):boolean;
  block_layout_version?():string;
  rich_language_version?():string;
+ /** "2" (safeLinkV2) for a shared V5 owner, "1" otherwise. */
+ link_policy_version?():string;
  list_numbering_version?():string;
  text_language_version?():string;
  image_link_version?():string;

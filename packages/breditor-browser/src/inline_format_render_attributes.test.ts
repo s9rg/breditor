@@ -68,7 +68,7 @@ describe("inline-format render attributes", () => {
       null,
       [],
       {
-        kind: "safeLinkV2",
+        kind: "safeLinkV3",
         hrefProperty: "example/href",
         openInNewWindowProperty: "example/open",
       },

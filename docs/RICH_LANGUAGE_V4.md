@@ -54,8 +54,10 @@ reinterprets an older document, and older profiles reject every V4 property.
 Each factory checks its exact descriptor tuple. A V3 factory refuses a V9
 bootstrap and a V4 factory refuses a V8 bootstrap. `createRichToolbarV4`
 rejects V1–V3 owners and `createLayoutRichToolbarV3` rejects a V4 owner. An
-omitted `richLanguage` still selects language 1; unknown values (5 and above)
-are rejected, never mapped to an older language.
+omitted `richLanguage` still selects language 1; unknown values (6 and above)
+are rejected, never mapped to an older language. Language 5 is
+[rich V5](RICH_LANGUAGE_V5.md): V4 with the `safeLinkV2` link policy; V4
+itself keeps `safeLinkV1` and refuses V5 bootstraps, documents and records.
 
 ### Shared V4
 

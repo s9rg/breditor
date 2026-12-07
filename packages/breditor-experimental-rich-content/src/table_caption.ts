@@ -3,6 +3,7 @@
 import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import type {ActionContext,ToolbarControl} from "./actions.js";
 import {id,property,selectedTable,type ElementNode,type RichPresentationModel} from "./model.js";
+import {isRichV4Family} from "./rich_language.js";
 
 /**
  * A V4 table's children are its rows followed by at most one `breditor/paragraph`: the caption.
@@ -28,7 +29,7 @@ type CaptionOwner={richLanguageVersion?():number;supportsTableCaptions?():boolea
  * empty caption and moves the caret into it, or removes the caption (one Undo step either way).
  */
 export function tableCaptionToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&CaptionOwner):readonly ToolbarControl<P>[]{
- if(core.richLanguageVersion?.()!==4||core.supportsTableCaptions?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsTableCaptions?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Table caption control belongs to a different Rust owner");};
  return Object.freeze([
   {id:"table-caption",label:"Table caption",owner:core,enabled:c=>selectedTable(c.model)!==undefined,

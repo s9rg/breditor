@@ -90,7 +90,7 @@ export {createStandardRichToolbarV1,standardDefaultHighlightColor} from "./dist/
 export {createStandardInlineValuePolicyV1,standardInlineValuePolicySchemaDefaultV1,standardInlineStylesForPolicyV1,admitStandardInlineFormats,standardInlineCarriedValues,applyStandardInlineValuePolicyToSharedDispatch,applyStandardInlineValuePolicyToCommand,standardInlineValueKindOf,StandardInlineValuePolicyError,StandardInlineValueRejectedError,StandardInlineValueError,admitStandardInlineClipboard,standardInlineValueKey,standardInlineValueCommandMaxDepth,standardInlineValuePolicyFormatV1,standardInlineValuePolicyLimitsV1} from "./dist/browser/index.js";
 export {createStructuralRichToolbarV2} from "./dist/browser/index.js";
 export {createLayoutRichToolbarV3} from "./dist/browser/index.js";
-export {createRichToolbarV4,listNumberingControl,selectedOrderedList} from "./dist/browser/index.js";
+export {createRichToolbarV4,createRichToolbarV5,listNumberingControl,selectedOrderedList} from "./dist/browser/index.js";
 export {imageLinkControls,imageLinkOf,canonicalImageLinkHref,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/index.js";
 export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richDetailsKind,richDetailsSummaryKind,richDetailsOpenProperty} from "./dist/browser/index.js";
 export {tableCaptionToolbarControls,tableCaptionOf,isTableCaption,selectedTableCaption,richTableCaptionKind} from "./dist/browser/index.js";
@@ -155,19 +155,21 @@ function compiledProfile(result,language=1) {
   const raw = transfer(result, "profile", "takeProfile");
   try {
     const descriptor = JSON.parse(read(raw.descriptorJson()));
-    if (descriptor.kind !== "rich" || descriptor.abiVersion !== 1 || (language===1?descriptor.richLanguageVersion!==undefined:descriptor.richLanguageVersion!==language) || ![1,2,3,4].includes(language)) {
+    if (descriptor.kind !== "rich" || descriptor.abiVersion !== 1 || (language===1?descriptor.richLanguageVersion!==undefined:descriptor.richLanguageVersion!==language) || ![1,2,3,4,5].includes(language)) {
       throw new RichCommandError("breditor_rich.abi", "Unsupported rich owner ABI");
     }
-    if((language===2||language===3||language===4)&&descriptor.taskStructureVersion!==1)throw new RichCommandError("breditor_rich.structural_runtime","Use matching structural Wasm with task structure V1 support");
-    if(language===3||language===4?descriptor.blockLayoutVersion!==1:descriptor.blockLayoutVersion!==undefined)throw new RichCommandError("breditor_rich.layout_runtime","Use the matching explicitly selected layout profile");
-    if(language===4?descriptor.listNumberingVersion!==1:descriptor.listNumberingVersion!==undefined)throw new RichCommandError("breditor_rich.list_numbering_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.textLanguageVersion!==1:descriptor.textLanguageVersion!==undefined)throw new RichCommandError("breditor_rich.text_language_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.imageLinkVersion!==1:descriptor.imageLinkVersion!==undefined)throw new RichCommandError("breditor_rich.image_link_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.detailsVersion!==1:descriptor.detailsVersion!==undefined)throw new RichCommandError("breditor_rich.details_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.mentionVersion!==1:descriptor.mentionVersion!==undefined)throw new RichCommandError("breditor_rich.mention_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.tableCaptionVersion!==1:descriptor.tableCaptionVersion!==undefined)throw new RichCommandError("breditor_rich.table_caption_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.pageBreakVersion!==1:descriptor.pageBreakVersion!==undefined)throw new RichCommandError("breditor_rich.page_break_runtime","Use the matching explicitly selected rich V4 profile");
-    if(language===4?descriptor.bookmarkVersion!==1:descriptor.bookmarkVersion!==undefined)throw new RichCommandError("breditor_rich.bookmark_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===2||language===3||language===4||language===5)&&descriptor.taskStructureVersion!==1)throw new RichCommandError("breditor_rich.structural_runtime","Use matching structural Wasm with task structure V1 support");
+    if(language===3||language===4||language===5?descriptor.blockLayoutVersion!==1:descriptor.blockLayoutVersion!==undefined)throw new RichCommandError("breditor_rich.layout_runtime","Use the matching explicitly selected layout profile");
+    if((language===4||language===5)?descriptor.listNumberingVersion!==1:descriptor.listNumberingVersion!==undefined)throw new RichCommandError("breditor_rich.list_numbering_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.textLanguageVersion!==1:descriptor.textLanguageVersion!==undefined)throw new RichCommandError("breditor_rich.text_language_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.imageLinkVersion!==1:descriptor.imageLinkVersion!==undefined)throw new RichCommandError("breditor_rich.image_link_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.detailsVersion!==1:descriptor.detailsVersion!==undefined)throw new RichCommandError("breditor_rich.details_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.mentionVersion!==1:descriptor.mentionVersion!==undefined)throw new RichCommandError("breditor_rich.mention_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.tableCaptionVersion!==1:descriptor.tableCaptionVersion!==undefined)throw new RichCommandError("breditor_rich.table_caption_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.pageBreakVersion!==1:descriptor.pageBreakVersion!==undefined)throw new RichCommandError("breditor_rich.page_break_runtime","Use the matching explicitly selected rich V4 profile");
+    if((language===4||language===5)?descriptor.bookmarkVersion!==1:descriptor.bookmarkVersion!==undefined)throw new RichCommandError("breditor_rich.bookmark_runtime","Use the matching explicitly selected rich V4 profile");
+    // Rich V5 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
+    if(language===5?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
   } catch (error) { raw.free(); throw error; }
 }
@@ -200,6 +202,16 @@ export function compileRichProfileV4(wasm,bootstrapJson){
 export function compileStandardRichProfileV4(wasm,bootstrapJson){
  if(typeof wasm?.BreditorRichProfile?.fromStandardBootstrapJsonV4!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with standard rich V4 support");
  return compiledProfile(wasm.BreditorRichProfile.fromStandardBootstrapJsonV4(bootstrapJson),4);
+}
+/** Bootstrap V10 selects rich V5: exactly V4 with the safeLinkV2 link URL policy (http/https plus
+ * canonical mailto/tel/sms). V1–V4 factories and the defaults stay strict. */
+export function compileRichProfileV5(wasm,bootstrapJson){
+ if(typeof wasm?.BreditorRichProfile?.fromBootstrapJsonV5!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with rich V5 support");
+ return compiledProfile(wasm.BreditorRichProfile.fromBootstrapJsonV5(bootstrapJson),5);
+}
+export function compileStandardRichProfileV5(wasm,bootstrapJson){
+ if(typeof wasm?.BreditorRichProfile?.fromStandardBootstrapJsonV5!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with standard rich V5 support");
+ return compiledProfile(wasm.BreditorRichProfile.fromStandardBootstrapJsonV5(bootstrapJson),5);
 }
 
 class RichCoreProfile {
@@ -290,8 +302,10 @@ class RichCoreEditor {
   #raw; #observation; #language; #selectionPolicy; #viewSnapshot;
   #assetReferences=new RichRetainedAssetReferenceRegistry();
   #searches=new Set();
-  constructor(raw,descriptor,selectionPolicy="original") { this.#raw = raw;rootOwners.set(this,()=>this.#live());this.#selectionPolicy=selectionPolicy;try{this.#language=JSON.parse(descriptor).richLanguageVersion??1;this.#observation = raw.observe();if((this.#language===3||this.#language===4)&&!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_runtime","Use matching native layout V3 commands and reads");if(this.#language===4&&!this.supportsListNumbering())throw new RichCommandError("breditor_rich.list_numbering_runtime","Use matching native rich V4 list numbering commands");if(this.#language===4&&!this.supportsTextLanguage())throw new RichCommandError("breditor_rich.text_language_runtime","Use matching native rich V4 text language commands");if(this.#language===4&&!this.supportsImageLinks())throw new RichCommandError("breditor_rich.image_link_runtime","Use matching native rich V4 image link commands");if(this.#language===4&&!this.supportsDetails())throw new RichCommandError("breditor_rich.details_runtime","Use matching native rich V4 collapsible section commands");if(this.#language===4&&!this.supportsMentions())throw new RichCommandError("breditor_rich.mention_runtime","Use matching native rich V4 mention commands");if(this.#language===4&&!this.supportsTableCaptions())throw new RichCommandError("breditor_rich.table_caption_runtime","Use matching native rich V4 table caption commands");if(this.#language===4&&!this.supportsPageBreaks())throw new RichCommandError("breditor_rich.page_break_runtime","Use matching native rich V4 page break commands");if(this.#language===4&&!this.supportsBookmarks())throw new RichCommandError("breditor_rich.bookmark_runtime","Use matching native rich V4 bookmark commands");if(selectionPolicy==="document-v1"&&!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use complete matching native document-selection capabilities");}catch(error){this.#observation?.free();raw.free();this.#raw=undefined;throw error;} }
+  constructor(raw,descriptor,selectionPolicy="original") { this.#raw = raw;rootOwners.set(this,()=>this.#live());this.#selectionPolicy=selectionPolicy;try{this.#language=JSON.parse(descriptor).richLanguageVersion??1;this.#observation = raw.observe();if((this.#language===3||this.#language===4||this.#language===5)&&!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_runtime","Use matching native layout V3 commands and reads");if((this.#language===4||this.#language===5)&&!this.supportsListNumbering())throw new RichCommandError("breditor_rich.list_numbering_runtime","Use matching native rich V4 list numbering commands");if((this.#language===4||this.#language===5)&&!this.supportsTextLanguage())throw new RichCommandError("breditor_rich.text_language_runtime","Use matching native rich V4 text language commands");if((this.#language===4||this.#language===5)&&!this.supportsImageLinks())throw new RichCommandError("breditor_rich.image_link_runtime","Use matching native rich V4 image link commands");if((this.#language===4||this.#language===5)&&!this.supportsDetails())throw new RichCommandError("breditor_rich.details_runtime","Use matching native rich V4 collapsible section commands");if((this.#language===4||this.#language===5)&&!this.supportsMentions())throw new RichCommandError("breditor_rich.mention_runtime","Use matching native rich V4 mention commands");if((this.#language===4||this.#language===5)&&!this.supportsTableCaptions())throw new RichCommandError("breditor_rich.table_caption_runtime","Use matching native rich V4 table caption commands");if((this.#language===4||this.#language===5)&&!this.supportsPageBreaks())throw new RichCommandError("breditor_rich.page_break_runtime","Use matching native rich V4 page break commands");if((this.#language===4||this.#language===5)&&!this.supportsBookmarks())throw new RichCommandError("breditor_rich.bookmark_runtime","Use matching native rich V4 bookmark commands");if(selectionPolicy==="document-v1"&&!this.supportsDocumentSelection())throw new RichCommandError("breditor_rich.document_selection_unavailable","Use complete matching native document-selection capabilities");}catch(error){this.#observation?.free();raw.free();this.#raw=undefined;throw error;} }
   richLanguageVersion(){this.#live();return this.#language;}
+  /** The link URL policy of this owner: 2 (safeLinkV2, contact links) for rich V5, else 1. */
+  linkPolicyVersion(){this.#live();return this.#language===5?2:1;}
   supportsRetainedAssetReferences(){const raw=this.#live();return raw.retainedAssetReferencesVersion?.()==="1"&&typeof raw.retainedAssetReferencesJson==="function";}
   retainedAssetReferences(revision){const raw=this.#live(),current=this.#observation.revision;if(revision!==undefined&&revision!==current)throw new RichCommandError("breditor_rich.stale_observation","The asset read was prepared from an older rich publication");if(!this.supportsRetainedAssetReferences())throw new RichCommandError("breditor_rich.asset_references_unavailable","Use complete matching native retained asset reads");return this.#assetReferences.retain(read(raw.retainedAssetReferencesJson(this.#observation)),current,"local-history",this.view().documentJson);}
   checkRetainedAssetReferences(value,revision){this.#live();const current=this.#observation.revision;if(revision!==undefined&&revision!==current)throw new RichCommandError("breditor_rich.stale_observation","The asset read was prepared from an older rich publication");this.#assetReferences.check(value,current);}
@@ -411,23 +425,23 @@ class RichCoreEditor {
   supportsClipboardTextPolicy(){const raw=this.#live();return typeof raw.clipboardTextPolicyVersion==="function"&&raw.clipboardTextPolicyVersion()==="1"&&typeof this.#observation.projectClipboardText==="function";}
   projectClipboardText(selection,clipboardJson,revision){this.#live();if(revision!==undefined&&revision!==this.#observation.revision)throw new RichCommandError("breditor_rich.stale_observation","The clipboard projection was prepared from an older rich view");if(!this.supportsClipboardTextPolicy())throw new RichCommandError("breditor_rich.clipboard_text_policy_unavailable","Use matching native clipboard text policy");return JSON.parse(read(this.#observation.projectClipboardText(JSON.stringify({selection,clipboardJson}))));}
   supportsSelectionFormatting(){const raw=this.#live();return typeof raw.selectionFormattingVersion==="function"&&raw.selectionFormattingVersion()==="1"&&typeof this.#observation.selectionCoverageJson==="function"&&typeof this.#observation.selectionFormatStateJson==="function";}
-  supportsBlockLayout(){const raw=this.#live();return (this.#language===3||this.#language===4)&&typeof raw.blockLayoutVersion==="function"&&raw.blockLayoutVersion()==="1"&&typeof this.#observation.blockLayoutStateJson==="function";}
-  supportsListNumbering(){const raw=this.#live();return this.#language===4&&typeof raw.listNumberingVersion==="function"&&raw.listNumberingVersion()==="1";}
+  supportsBlockLayout(){const raw=this.#live();return (this.#language===3||this.#language===4||this.#language===5)&&typeof raw.blockLayoutVersion==="function"&&raw.blockLayoutVersion()==="1"&&typeof this.#observation.blockLayoutStateJson==="function";}
+  supportsListNumbering(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.listNumberingVersion==="function"&&raw.listNumberingVersion()==="1";}
   supportsCaseChange(){const raw=this.#live();return typeof raw.caseChangeVersion==="function"&&raw.caseChangeVersion()==="1";}
-  supportsTextLanguage(){const raw=this.#live();return this.#language===4&&typeof raw.textLanguageVersion==="function"&&raw.textLanguageVersion()==="1";}
-  supportsImageLinks(){const raw=this.#live();return this.#language===4&&typeof raw.imageLinkVersion==="function"&&raw.imageLinkVersion()==="1";}
-  supportsDetails(){const raw=this.#live();return this.#language===4&&typeof raw.detailsVersion==="function"&&raw.detailsVersion()==="1";}
+  supportsTextLanguage(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.textLanguageVersion==="function"&&raw.textLanguageVersion()==="1";}
+  supportsImageLinks(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.imageLinkVersion==="function"&&raw.imageLinkVersion()==="1";}
+  supportsDetails(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.detailsVersion==="function"&&raw.detailsVersion()==="1";}
   /** The owner's profile includes the opt-in ruby V1 extension (`breditor-ruby/ruby`). */
   supportsRubyAnnotations(){this.#live();return rubyOwners.has(this);}
   /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`). */
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
-  supportsMentions(){const raw=this.#live();return this.#language===4&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
+  supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}
-  supportsTableCaptions(){const raw=this.#live();return this.#language===4&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}
-  supportsBookmarks(){const raw=this.#live();return this.#language===4&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
+  supportsTableCaptions(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}
+  supportsBookmarks(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.bookmarkVersion==="function"&&raw.bookmarkVersion()==="1";}
   bookmarkIndex(){this.#live();if(!this.supportsBookmarks()||typeof this.#observation.bookmarkIndexJson!=="function")throw new RichCommandError("breditor_rich.bookmark_unavailable","Use an explicitly selected matching rich V4 owner");return JSON.parse(read(this.#observation.bookmarkIndexJson()));}
-  supportsPageBreaks(){const raw=this.#live();return this.#language===4&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}
+  supportsPageBreaks(){const raw=this.#live();return (this.#language===4||this.#language===5)&&typeof raw.pageBreakVersion==="function"&&raw.pageBreakVersion()==="1";}
   blockLayoutState(){this.#live();if(!this.supportsBlockLayout())throw new RichCommandError("breditor_rich.layout_unavailable","Use an explicitly selected matching native layout V3 owner");return JSON.parse(read(this.#observation.blockLayoutStateJson()));}
   selectionCoverage(scope="selection"){this.#live();if(!this.supportsSelectionFormatting())throw new RichCommandError("breditor_rich.selection_formatting_unavailable","Use a matching native selection-formatting owner");return JSON.parse(read(this.#observation.selectionCoverageJson(scope)));}
   selectionFormatState(kind){this.#live();if(!this.supportsSelectionFormatting())throw new RichCommandError("breditor_rich.selection_formatting_unavailable","Use a matching native selection-formatting owner");return JSON.parse(read(this.#observation.selectionFormatStateJson(kind)));}

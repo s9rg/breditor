@@ -352,6 +352,17 @@ their compilers, wrong-version creation fails before a log exists, and V3 writer
 groups are refused by V4 rooms (and V4 groups by V3 rooms) without touching the
 log. See `docs/SHARED_RICH_V4.md`.
 
+### Explicit rich language V5 rooms
+
+`Room::create_language_v5` (`init-v5`) selects configuration 5/model 15/journal
+16: rich V5, the V4 grammar with the `safeLinkV2` link policy (links may also be
+canonical `mailto:`, `tel:` or `sms:`). `create_standard_language_v5`
+(`init-standard-v5`) also composes standard inline V1, matching the SDK's
+`breditor-editor/standard@5` preset. The `seedLanguageV5` durable record (and the
+`languageV5` atomic transport profile) retains the exact configuration and preset
+choice; older relays cannot parse it and refuse the room, and V4 and V5 writer
+groups refuse each other's rooms. See `docs/RICH_LANGUAGE_V5.md`.
+
 ### Explicit layout V3 rooms
 
 `Room::create_layout_v3` (`init-v3`) selects configuration 3/model 13/journal 14.

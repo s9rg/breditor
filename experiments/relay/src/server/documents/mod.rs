@@ -806,16 +806,18 @@ async fn snapshot(
         },
     };
     let entry = room!(server, name);
-    let (snapshot, bookmarks) = ran!(
+    // The room language selects the export policy: bookmarks (V4/V5) and the link policy (V5).
+    let (snapshot, options) = ran!(
         server
             .run(&entry.host, &permit, move |room| {
                 let snapshot = room.document_snapshot(&principal)?;
-                Ok((snapshot, room.shared_profile().schema().supports_rich_bookmarks()))
+                let schema = room.shared_profile().schema();
+                Ok((snapshot, breditor_core::rich_content::RichExportOptions::for_schema(schema)))
             })
             .await
     );
     if let Some(format) = export {
-        return export::respond(&name, &snapshot, bookmarks, format);
+        return export::respond(&name, &snapshot, options, format);
     }
     let document: Value = match serde_json::from_str(&snapshot.document) {
         Ok(document) => document,
@@ -853,6 +855,8 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
         (3, true) => Room::create_standard_layout_v3(path, c, d, owner),
         (4, false) => Room::create_language_v4(path, c, d, owner),
         (4, true) => Room::create_standard_language_v4(path, c, d, owner),
+        (5, false) => Room::create_language_v5(path, c, d, owner),
+        (5, true) => Room::create_standard_language_v5(path, c, d, owner),
         _ => Err(Error::Contract("rich language version")),
     }
 }

@@ -117,6 +117,38 @@ impl SharedRichProfile {
         let (schema, limits) = configuration::compile_revision(input, true, 4)?;
         Self::from_schema_v4(schema, limits)
     }
+    /// Explicit rich-language V5 profile (V4 plus the `safeLinkV2` link policy), causal
+    /// model 15 and journal 16.
+    ///
+    /// The grammar is exactly the local V5 grammar (same compiler entry, rule revision and
+    /// fingerprint); every V4 conflict policy and merge repair applies unchanged. Old
+    /// constructors never select or migrate to it.
+    /// # Errors
+    /// Rejects non-V5 schema and budgets that widen native defaults.
+    pub fn from_schema_v5(schema: CompiledSchema, limits: DocumentLimits) -> Result<Self, Error> {
+        if schema.rich_content_revision() != Some(5) {
+            return Err(Error::Contract("shared model 15 requires rich-language V5"));
+        }
+        limits::validate(&limits)?;
+        Ok(Self {
+            codec: DocumentJsonCodecV2::new(schema).with_limits(limits),
+            protocol: super::protocol::Protocol::LanguageV5,
+        })
+    }
+    /// Compile explicit configuration format 5 without adding inline declarations.
+    /// # Errors
+    /// Rejects old/unknown configurations and invalid declarations or budgets.
+    pub fn from_configuration_json_v5(input: &str) -> Result<Self, Error> {
+        let (schema, limits) = configuration::compile_revision(input, false, 5)?;
+        Self::from_schema_v5(schema, limits)
+    }
+    /// Compose the original standard inline declarations with rich V5.
+    /// # Errors
+    /// Rejects conflicting declarations and configurations other than format 5.
+    pub fn from_standard_configuration_json_v5(input: &str) -> Result<Self, Error> {
+        let (schema, limits) = configuration::compile_revision(input, true, 5)?;
+        Self::from_schema_v5(schema, limits)
+    }
     /// Compile bounded configuration format 2 without automatically adding inline formats.
     /// # Errors
     /// Rejects V1 configuration, unknown fields and invalid declarations or budgets.

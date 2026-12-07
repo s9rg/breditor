@@ -1,8 +1,11 @@
-# Link URL policy (`safeLinkV1`)
+# Link URL policy (`safeLinkV1`, `safeLinkV2`)
 
 Breditor has one link URL policy. Every path that turns a string into a
 navigable link target uses it, and each path runs the same case table, so the
 paths cannot disagree about whether a URL is safe or how it is spelled.
+Rich languages V1–V4 use `safeLinkV1` (absolute http(s) only, described
+first). Rich V5 uses [`safeLinkV2`](#safelinkv2-rich-v5): `safeLinkV1` plus
+canonical `mailto:`, `tel:` and `sms:` targets.
 
 ## Owners
 
@@ -197,9 +200,99 @@ is rejected, exactly as it is in the link editor and in HTML paste.
   browser parser first, so such a value is never admitted at an input boundary
   or rendered as a link. Rust typed autolink alone does not run UTS #46.
 
+## safeLinkV2 (rich V5)
+
+Rich language V5 ([RICH_LANGUAGE_V5.md](RICH_LANGUAGE_V5.md)) is V4 with one
+change: its links use `safeLinkV2`. `safeLinkV2` admits exactly what
+`safeLinkV1` admits for `http:` and `https:` (both levels, unchanged) and adds
+the three contact schemes the common editors allow by default: `mailto:`,
+`tel:` and `sms:` (Quill and Lexical allow exactly these five schemes; Tiptap
+allows a superset; CKEditor 5 allows http, https, ftp and mailto). Rich V1–V4
+keep `safeLinkV1` everywhere, so a V1–V4 document, journal or peer can never
+store a contact link.
+
+| Layer | Module | Role |
+| --- | --- | --- |
+| Rust core | `crates/breditor-core/src/rich_content/safe_link_href_v2.rs` (`RichLinkPolicy`, `is_canonical_contact_href`) | **Authoritative.** `RichLinkPolicy::SafeLinkV2.admits_stored` / `admits_new`; `CompiledSchema::rich_link_policy()` picks the policy of an exact rich language (`rich_link_policy_version()` is `1` for V1–V4, `2` for V5). |
+| TypeScript | `canonicalSafeLinkHrefV2`, `isSafeLinkHrefV2`, `isNewSafeLinkHrefV2`, `isContactHrefV2` in the same `safe_link_href.ts` (and its interchange copy) | Mirror. |
+| Shared table | `crates/breditor-core/src/rich_content/safe_link_href_v2_cases.json` | Expected results for Rust admission and every TypeScript V2 path. |
+
+### Contact grammar
+
+A contact target is ASCII, at most 2,048 UTF-8 bytes (the whole value), and
+already canonical: there is no repair except that the TypeScript
+canonicalizer lowercases an ASCII scheme (`MAILTO:` becomes `mailto:`). It
+never contains whitespace, controls, backslashes, a fragment (`#`) or raw
+`"<>[]^{|}` or a backtick. Each admitted value is its own WHATWG URL
+serialization, so a browser never rewrites it. Contact targets have one
+admission level: the stored and the new-input check are identical.
+
+```text
+mailto-href   = "mailto:" addr-list ["?" hfield *("&" hfield)]
+addr-list     = addr *("," addr)
+addr          = local "@" domain
+local         = atom *("." atom)                  ; 1-64 bytes
+atom          = 1*(ALPHA / DIGIT / "!" / "$" / "'" / "*" / "+" / "-" / "_" / "~")
+domain        = label 1*("." label)               ; at most 253 bytes, at least two labels
+label         = 1-63 of (a-z / 0-9 / "-"), not starting or ending with "-";
+                an "xn--" label must be real punycode; the final label is not all digits
+hfield        = ("subject" / "body") "=" *text-char
+              / ("cc" / "bcc") "=" addr-list     ; each name at most once, in any order
+tel-href      = "tel:" global-number
+sms-href      = "sms:" global-number ["?body=" *text-char]
+global-number = "+" DIGIT *(DIGIT / "-" / "." / "(" / ")")
+                                                  ; 3-15 digits in all, ends with a DIGIT
+text-char     = ALPHA / DIGIT / "-" / "." / "_" / "~"
+              / "!" / "$" / "'" / "(" / ")" / "*" / "+" / "," / ";" / ":" / "@" / "/" / "?"
+              / "%" HEXUP HEXUP                   ; uppercase hex, never an unreserved byte
+```
+
+This is a closed subset of RFC 6068 (`mailto`), RFC 3966 (`tel` global
+numbers) and RFC 5724 (`sms`). It deliberately leaves out: quoted or escaped
+local parts and local-part characters that RFC 6068 requires to be
+percent-encoded (`#%&/=?^` and friends), address literals and single-label
+domains, `to=` and other header fields, local numbers and `tel` parameters
+(`;ext=`, `;phone-context=`), `sms` recipient lists, lower-case or redundant
+percent escapes (`%2f`, `%41`) and raw spaces (write `%20`). A `+` in a
+`subject` or `body` is a literal plus. Escaped bytes are not interpreted.
+
+### Rendering, editing and new-window flag
+
+- **Rendering.** A V5 owner's standard inline presentation
+  (`createStandardRichInlinePresentationV1(catalog, extra, 2)`) renders its
+  Link recipe with the `safeLinkV2` attribute policy, and V5 image links use
+  `imageLinkRenderAttributesV2`. A contact link renders as `<a href>`; a
+  scheme outside the policy never renders an href (the anchor stays inert).
+  The static renderer does the same with `linkPolicyVersion: 2`.
+- **New window.** The stored `new-window` flag of a contact link is kept
+  exactly (it is document data), but a contact link always renders in the
+  same window: no `target="_blank"`, no `rel`. A mail, phone or SMS handler
+  opens outside the page, and a new tab would be left blank (Quill, Lexical
+  and Google Docs also open `mailto:` in the same window). http(s) links keep
+  their new-window attributes.
+- **Link editor.** The Link and Image link controls of a V5 owner canonicalize
+  with `canonicalSafeLinkHrefV2`; V1–V4 owners keep `canonicalSafeLinkHrefV1`.
+  Typed autolink is unchanged (http(s) and `www.` only) in every language.
+
+### Consumer paths (V2)
+
+| Path | Code | Test |
+| --- | --- | --- |
+| Native admission (inline and image links) | `validate_safe_inline_link_href`, `image_link::validate` with `CompiledSchema::rich_link_policy()` | `safe_link_href_v2.rs` `native_v2_admission_matches_the_shared_v2_table`; `crates/breditor-core/tests/rich_link_policy_v5.rs`; `crates/breditor-wasm/tests/rich_link_policy_v5.rs` |
+| Live rendering (inline and image links) | `safeLinkV2` attribute policy, `imageLinkRenderAttributesV2` | `packages/breditor-browser/src/safe_link_href_v2.test.ts`, `packages/breditor-experimental-rich-content/tests/image_link.test.ts` |
+| Link editor (Link control) | `standardInlineControls` → `link` over a V5 presentation | `standard_inline_controls.test.ts` |
+| Static rendering | `renderStaticDocument(..., {linkPolicyVersion: 2})` | `static_document.test.ts` |
+| Browser | real Link control, render and reload; V4 refusal | `experiments/rich-browser/link-policy-v5.spec.mjs`, `experiments/shared-browser/v5-link-policy.spec.mjs` |
+| Foreign HTML/Markdown paste and import, HTML/Markdown export | `createRichInterchange` with an owner whose `linkPolicyVersion()` is `2` (`safeUrl(value, 2)`) | `packages/breditor-interchange/tests/safe_link_href_v2.test.ts` |
+| Native Rust export (and the relay export endpoint) | `RichExportOptions::link_policy` | `crates/breditor-core/tests/rich_export_goldens.rs` (`v5-contact-links`) |
+| Shared replicas, journals and relay rooms | shared V5 materialization under the V5 schema | `crates/breditor-collaboration/tests/shared_v5_contracts.rs`, `experiments/relay/tests/language_v5_room.rs` |
+
 ## Adding a case
 
-Add a row to `safe_link_href_v1_cases.json`:
+Add a `safeLinkV2` row to `safe_link_href_v2_cases.json` with the same
+`group`, `input`, `admitted`, optional `stored` and `note` fields (there is no
+`autolink` field: autolink is unchanged). Add a `safeLinkV1` row to
+`safe_link_href_v1_cases.json`:
 
 | Field | Meaning |
 | --- | --- |

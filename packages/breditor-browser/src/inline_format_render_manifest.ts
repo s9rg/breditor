@@ -146,10 +146,10 @@ export function createInlineFormatRenderManifest(
     const attributes = HAS_OWN(record, "attributes")
       ? createInlineFormatRenderAttributePolicy(record["attributes"])
       : undefined;
-    const safeLink = attributes?.kind === "safeLinkV1";
+    const safeLink = attributes?.kind === "safeLinkV1" || attributes?.kind === "safeLinkV2";
     if (safeLink && element !== "a") {
       throw new TypeError(
-        "inline-format render safeLinkV1 attributes are allowed only on link recipes",
+        "inline-format render safeLinkV1/safeLinkV2 attributes are allowed only on link recipes",
       );
     }
     if (element === "a") {
@@ -160,7 +160,7 @@ export function createInlineFormatRenderManifest(
         classes[0] !== "breditor-link"
       ) {
         throw new TypeError(
-          "inline-format link recipe requires safeLinkV1 attributes and the canonical class",
+          "inline-format link recipe requires safeLinkV1 or safeLinkV2 attributes and the canonical class",
         );
       }
     } else {

@@ -4,6 +4,7 @@ import type {RichCoreEditor,RichSelectionPolicy} from "./core.js";
 import type {ActionContext,ToolbarControl} from "./actions.js";
 import {id,property,type ElementNode,type RichPresentationModel} from "./model.js";
 import {structuralIntervalV2} from "./structural_context_v2.js";
+import {isRichV4Family} from "./rich_language.js";
 
 export const richDetailsKind="breditor/details";
 export const richDetailsSummaryKind="breditor/details-summary";
@@ -33,7 +34,7 @@ type DetailsOwner={richLanguageVersion?():number;supportsDetails?():boolean};
  * a section opens or closes while editing (clicking a summary never toggles natively).
  */
 export function detailsToolbarControls<P extends RichSelectionPolicy>(core:RichCoreEditor<P>&DetailsOwner):readonly ToolbarControl<P>[]{
- if(core.richLanguageVersion?.()!==4||core.supportsDetails?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
+ if(!isRichV4Family(core.richLanguageVersion?.())||core.supportsDetails?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner");
  const bound=(c:ActionContext<P>):void=>{if(c.core!==core)throw Error("Collapsible section control belongs to a different Rust owner");};
  return Object.freeze([
   {id:"details",label:"Collapsible section",owner:core,enabled:c=>detailsInterval(c.model)!==undefined,

@@ -6,7 +6,8 @@ import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
 import {Stylesheets} from "./html_stylesheet.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
-import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "./image_link_href.js";
+import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "./image_link_href.js";
+import {linkPolicyOf} from "./safe_url.js";
 import {mentionFormat,mentionFromSpan} from "./mention.js";
 import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
@@ -163,7 +164,7 @@ export class HtmlConversion {
     const listStyle=this.#listStyleConsumed.has(node),checklist=this.#checklistLayout.has(node);
     // V4: `href="#name"` (or `#bm-name`) is an internal link; the external link policy never sees it.
     const internal=this.#internalHref(node),source=internal===undefined?node:{...node,attrs:node.attrs.filter(attr=>attr.name!=="href")};
-    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy);
+    const state=styleFor(source,parent,this.b,consumed||listStyle||checklist?new Map([...css].filter(([name])=>!consumed?.has(name)&&!(listStyle&&name==="list-style-type")&&!(checklist&&checklistLayoutProperties.has(name)))):css,this.options.valuePolicy,linkPolicyOf(this.options));
     if(internal!==undefined){state.formats.set("breditor-inline/link",internalLinkFormat(internal));if(attribute(node,"target")?.toLowerCase()==="_blank")this.b.loss("unsupported-attribute");}
     if(this.capabilities.textLanguage)this.#language(node,state);
     return state;
@@ -507,7 +508,7 @@ export class HtmlConversion {
   #imageLink(props:Record<string,unknown>,state:StyleState):void {
     const link=state.formats.get("breditor-inline/link");if(!link)return;
     const href=link.properties["breditor-inline/href"];
-    if(!isImageLinkHrefV1(href)){this.b.loss("unsafe-link");return;}
+    if(!isImageLinkHrefFor(href,linkPolicyOf(this.options))){this.b.loss("unsafe-link");return;}
     if(props["breditor/decorative"]===true){this.b.loss("image-alt");return;}
     props[imageHrefProperty]=href;if(link.properties["breditor-inline/new-window"]===true)props[imageLinkNewWindowProperty]=true;
   }

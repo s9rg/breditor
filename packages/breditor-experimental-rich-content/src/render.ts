@@ -15,6 +15,7 @@ import {bookmarkAttributes,bookmarkNames,bookmarkOf,internalLinkAttributes,inter
 import {resolveRichUi,type RichUiLocale,type RichUiOptions} from "./ui_locale.js";
 import {richTaskCheckLabel} from "./task_check_label.js";
 import {isLongPlainAsciiToken,longTokenAttribute} from "./plain_text_render.js";
+import {richLinkPolicyVersionOfPresentation} from "./standard_inline_v1.js";
 export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{white-space:pre-wrap;min-height:1em}
 [data-breditor-rich] p[${longTokenAttribute}]{font-kerning:none}
 [data-breditor-rich] blockquote{border-left:3px solid #9dbbb0;margin:12px 0;padding:1px 16px}
@@ -247,7 +248,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   const width=property(node,"width"),height=property(node,"height");if(typeof width==="number"&&typeof height==="number"){bitmap.width=width;bitmap.height=height;}
   const binding={image:String(property(node,"image-id")),asset:String(property(node,"asset-id")),generation:String(property(node,"asset-generation"))};
   assetBindings.set(figure,{bitmap,binding,attempt:0});resolveImage(figure,options);
-  figure.append(wrapImageLink(bitmap,node));
+  figure.append(wrapImageLink(bitmap,node,richLinkPolicyVersionOfPresentation(options.inlinePresentation)));
   const pick=document.createElement("button");pick.type="button";pick.dataset["selectNode"]=id(node);pick.textContent="Select image";figure.append(pick);
   if(node.children.length){const caption=document.createElement("figcaption");caption.contentEditable="true";for(const child of node.children)caption.append(flow(child));figure.append(caption);}
   return figure;
