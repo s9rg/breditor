@@ -46,6 +46,10 @@ export interface InterchangeOwner {
    * language) admit standard footnote markup (`<sup><a href="#id">` plus a notes list) and Markdown
    * `[^label]` references as footnotes. Absent or false keeps the original conversion. */
   supportsFootnotes?():boolean;
+  /** Link URL policy of the owner's rich language: `2` (`safeLinkV2`, rich V5) imports and exports
+   * canonical `mailto:`, `tel:` and `sms:` links in addition to http(s); absent or `1` keeps the
+   * original `safeLinkV1` conversion (contact links report `unsafe-link`). See docs/LINK_URL_POLICY.md. */
+  linkPolicyVersion?():number;
 }
 export type InterchangeLossCode = "html-repaired"|"removed-content"|"unsupported-element"|"unsupported-attribute"|"unsupported-style"|"style-approximation"|"unsafe-link"|"image-reference"|"image-alt"|"image-size"|"block-structure"|"table-geometry"|"table-width"|"table-cell-style"|"list-numbering"|"markdown-feature"|TruncatingLimitLossCode;
 /**

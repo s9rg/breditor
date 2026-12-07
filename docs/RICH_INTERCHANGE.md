@@ -573,7 +573,11 @@ options over that document's root as `flow` content: the same bytes, the same
 aggregated losses, or the same failure code. `RichExportOptions::bookmarks` is
 the source language's bookmark capability
 (`CompiledSchema::supports_rich_bookmarks`, rich V4), as the TypeScript owner's
-`supportsBookmarks()`. The reference relay serves it as
+`supportsBookmarks()`. `RichExportOptions::link_policy` is its link URL
+policy (`CompiledSchema::rich_link_policy`): `SafeLinkV2` for rich V5 keeps
+canonical `mailto:`, `tel:` and `sms:` links, as the TypeScript owner's
+`linkPolicyVersion()` of `2` does. `RichExportOptions::for_schema` derives both
+from a compiled language. The reference relay serves it as
 `GET /documents/v1/rooms/{room}?format=html|markdown`
 ([Document server API](DOCUMENT_SERVER_API.md#rest-endpoints)).
 
@@ -589,7 +593,8 @@ Not ported: importers, email HTML, complete pages, DOCX, EPUB and the
 Markdown contents section. There is no `exportImage` host callback, so every
 image is written as its alternative text with an `image-reference` loss, as
 TypeScript does without that option. Link targets use the native `safeLinkV1`
-check. For an admitted document this matches the TypeScript canonicalizer, with
+check (`safeLinkV2` for a V5 source, where a contact link is always written
+without `target`/`rel`). For an admitted document this matches the TypeScript canonicalizer, with
 one exception: an `xn--` host label that is real punycode under the native
 check but that a WHATWG URL parser's UTS #46 validation rejects. TypeScript
 drops that link with `unsafe-link`; Rust keeps it.

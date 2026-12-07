@@ -487,6 +487,7 @@ interface InterchangeOwner {
     supportsBookmarks?(): boolean;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
+    linkPolicyVersion?(): number;
 }
 ```
 

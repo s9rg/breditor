@@ -4,9 +4,11 @@ import {HtmlExport,imageLink} from "./html_export.js";
 import {htmlTree,isElement,plainText,type HtmlNode} from "./html_tree.js";
 import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
-import {safeUrl} from "./safe_url.js";
+import {linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
-import {isImageLinkHrefV1} from "./image_link_href.js";
+import {isImageLinkHrefFor} from "./image_link_href.js";
+/** Link policy of the one synchronous Markdown export in progress (`safeLinkV2` for a rich V5 owner). */
+let exportLinkPolicy:LinkPolicyVersion=1;
 import type {InterchangeOptions} from "./types.js";
 import {footnoteFormat,footnoteOf,type Footnote} from "./footnote.js";
 import {GithubSlugger,markdownContentsLabel,markdownContentsLimits,type ResolvedMarkdownContents} from "./markdown_contents.js";
@@ -180,7 +182,7 @@ const escape=(value:string)=>{if(value.includes("\u0000"))fail("unsupported-cont
 const verifier=new MarkdownIt({html:false,linkify:false,typographer:false,breaks:false});
 /** `<href>` must re-parse as one link to `href` with exactly that text (no percent-decoding or IDN display). */
 function autolinkForm(href:string):boolean {
-  if(!isImageLinkHrefV1(href)||safeUrl(href)!==href)return false;
+  if(!isImageLinkHrefFor(href,exportLinkPolicy)||safeUrl(href,exportLinkPolicy)!==href)return false;
   let tokens:Token[];try{tokens=verifier.parseInline(`<${href}>`,{})[0]?.children??[];}catch{return false;}
   return tokens.length===3&&tokens[0]?.type==="link_open"&&tokens[0].attrGet("href")===href&&tokens[1]?.type==="text"&&tokens[1].content===href&&tokens[2]?.type==="link_close";
 }
@@ -198,7 +200,7 @@ function inlineRoundTrips(nodes:readonly Node[],markdown:string):boolean {
   const expected:Segment[]=[];
   for(const n of nodes){
     if(n.kind!=="text")return false;
-    const keys=n.formats.filter(f=>f.type!==footnoteFormat).filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"])!==null)).map(f=>f.type).sort().join("+");
+    const keys=n.formats.filter(f=>f.type!==footnoteFormat).filter(f=>f.type!=="breditor-inline/link"||(typeof f.properties["breditor-inline/href"]==="string"&&safeUrl(f.properties["breditor-inline/href"],exportLinkPolicy)!==null)).map(f=>f.type).sort().join("+");
     pushSegment(expected,n.text,keys);
   }
   let tokens:Token[];
@@ -256,7 +258,7 @@ function markdownRun(n:Node,b:Budget):string {
       else if(f.type==="breditor-inline/strike")value=`~~${value}~~`;
       else if(f.type==="breditor-inline/code"){const tick="`".repeat(Math.max(1,...[...n.text.matchAll(/`+/g)].map(m=>m[0].length+1)));value=`${tick}${n.text.includes("`")?" ":""}${n.text}${n.text.includes("`")?" ":""}${tick}`;}
       else if(f.type==="breditor-inline/link"){
-        const source=f.properties["breditor-inline/href"],href=typeof source==="string"?safeUrl(source):null;
+        const source=f.properties["breditor-inline/href"],href=typeof source==="string"?safeUrl(source,exportLinkPolicy):null;
         if(href){if(href!==source)b.loss("style-approximation");if(f.properties["breditor-inline/new-window"]===true)b.loss("markdown-feature");value=`[${value}](${destination(href)})`;}else b.loss("unsafe-link");
       }
     }
@@ -319,6 +321,10 @@ function contentsSection(nodes:readonly Node[],headings:GithubHeadings,options:R
   return lines.length?`${escape(options.title)}\n\n${lines.join("\n")}`:"";
 }
 export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks=false,contents?:ResolvedMarkdownContents):string {
+  const previous=exportLinkPolicy;exportLinkPolicy=linkPolicyOf(options);
+  try{return exportMarkdownWith(nodes,b,options,bookmarks,contents);}finally{exportLinkPolicy=previous;}
+}
+function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,bookmarks:boolean,contents?:ResolvedMarkdownContents):string {
   const html=new HtmlExport(b,options,bookmarks);
   // Opt-in footnotes share one numbering with markers in HTML fallback blocks.
   // GitHub renders a Markdown reference with its own number, counted over Markdown references only in
@@ -395,7 +401,7 @@ export function exportMarkdownRoot(nodes:Node[],b:Budget,options:InterchangeOpti
       const alt=property(n,"alt-text");
       if(n.children.length||Object.keys(n.properties).some(k=>!imageKeys.has(k))||typeof alt!=="string"||property(n,"decorative")!==(alt==="")||alt!==""&&!alt.trim())return fallback();
       const src=new HtmlExport(new Budget(),options).imageUrl(n);if(!src)return fallback();
-      const link=imageLink(n,b),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
+      const link=imageLink(n,b,exportLinkPolicy),image=`![${escape(alt)}](${destination(src)})`,markdown=link?`[${image}](${destination(link.href)})`:image;
       return imageRoundTrips(markdown,src,alt,link?.href)?markdown:fallback();
     }
     return fallback();

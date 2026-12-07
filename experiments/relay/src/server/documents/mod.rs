@@ -806,16 +806,18 @@ async fn snapshot(
         },
     };
     let entry = room!(server, name);
-    let (snapshot, bookmarks) = ran!(
+    // The room language selects the export policy: bookmarks (V4/V5) and the link policy (V5).
+    let (snapshot, options) = ran!(
         server
             .run(&entry.host, &permit, move |room| {
                 let snapshot = room.document_snapshot(&principal)?;
-                Ok((snapshot, room.shared_profile().schema().supports_rich_bookmarks()))
+                let schema = room.shared_profile().schema();
+                Ok((snapshot, breditor_core::rich_content::RichExportOptions::for_schema(schema)))
             })
             .await
     );
     if let Some(format) = export {
-        return export::respond(&name, &snapshot, bookmarks, format);
+        return export::respond(&name, &snapshot, options, format);
     }
     let document: Value = match serde_json::from_str(&snapshot.document) {
         Ok(document) => document,

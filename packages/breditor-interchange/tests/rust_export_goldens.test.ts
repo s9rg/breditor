@@ -21,8 +21,9 @@ interface Literal {type:string;properties:Json}
 interface Text {kind:"text";text:string;formats:Literal[]}
 interface Element {kind:"element";type:string;entityId:null;properties:Json;children:Node[]}
 type Node=Text|Element;
-/** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3. */
-type Profile="v4"|"v4-notes"|"v3";
+/** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3.
+ * `v5`: standard@5 (V4 plus the safeLinkV2 link policy: mailto/tel/sms links). */
+type Profile="v4"|"v4-notes"|"v3"|"v5";
 interface Case {name:string;profile:Profile;root:Element}
 
 // ---- canonical document builders -------------------------------------------------------------
@@ -119,6 +120,7 @@ function curated():Case[] {
     c("footnotes",doc(p([t("Claim"),t("1",note("n1","First note & <source>")),t(" and "),t("another",note("n2","Second note")),t(".")]),h(2,[t("Heading"),t("*",note("n3","Heading note"))]),table([["Head"],[{blocks:[p([t("cell"),t("ref",note("n4","Cell note"))])]}]],{headerRow:true}),p([t("split",note("n5","Same")),t("bold",note("n5","Same"),strong)]),ul(li(p([t("item"),t("n",note("n6","List note"))])))),"v4-notes"),
     c("footnotes-in-fallback",doc(p([t("lang",lang("fr")),t("x",note("n1","Fallback note"))]),p([t("after"),t("y",note("n2","Markdown note"))])),"v4-notes"),
     c("ruby",doc(p([t("漢字",ruby("かんじ")),t(" and "),t("東",ruby("ひがし"),strong),t("京",ruby("きょう")),t(" plain")]),p([t("a",ruby("x")),t("b",ruby("y"))])),"v4-notes"),
+    c("v5-contact-links",doc(p([t("Write "),t("Jane",link("mailto:jane@example.com?subject=Hello%20there")),t(", call "),t("us",link("tel:+1-555-555-0100",true)),t(" or "),t("text",link("sms:+15555550100?body=On%20my%20way")),t(".")]),p([t("mailto:jane@example.com",link("mailto:jane@example.com"))]),p([t("web",link("https://example.com/",true)),t(" "),t("cc",link("mailto:a@example.com,b@example.org?cc=c@example.net&body=a/b?c:d@e!$'()*+,;"))]),image({"alt-text":"Phone","decorative":false,"image-href":"tel:+15555550100","image-link-new-window":true}),image({"alt-text":"Mail","decorative":false,"image-href":"mailto:jane@example.com"})),"v5"),
     c("v3-bookmarkless",doc(h(1,"Title"),p([t("link",link("https://example.com/"))]),ul(li(p("one"))),table([["A"],["b"]],{headerRow:true})),"v3"),
     c("unicode-and-astral",doc(p("emoji 😀 👩‍👩‍👧 flags 🇳🇱 math 𝔸 cjk 漢字 rtl שלום"),p([t("😀",strong),t("𝔸",em)]),h(2,"Emoji 🎉 heading"))),
     c("html-specials-everywhere",doc(h(2,"<h2> & \"quotes\" 'single'"),p([t("<a href=\"x\">",strong)]),pre("</code></pre><p>\n"),table([["<td>"],["&nbsp;"]],{headerRow:true}),details("<summary>",[p("&lt;")]))),
@@ -126,9 +128,9 @@ function curated():Case[] {
 }
 
 // ---- imported corpora ---------------------------------------------------------------------------
-function stagingOwner(bookmarks:boolean):InterchangeOwner {
+function stagingOwner(bookmarks:boolean,linkPolicy:1|2=1):InterchangeOwner {
   const on=()=>true;
-  return {supportsClipboardInterchange:on,supportsBookmarks:()=>bookmarks,supportsListNumbering:on,supportsTextLanguage:on,supportsImageLinks:on,supportsDetails:on,supportsMentions:on,supportsTableCaptions:on,supportsPageBreaks:on,
+  return {supportsClipboardInterchange:on,supportsBookmarks:()=>bookmarks,linkPolicyVersion:()=>linkPolicy,supportsListNumbering:on,supportsTextLanguage:on,supportsImageLinks:on,supportsDetails:on,supportsMentions:on,supportsTableCaptions:on,supportsPageBreaks:on,
     admitClipboardRoot(kind,root){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind,structuredJson:JSON.stringify({kind,document:{root:JSON.parse(root)}}),plainText:""};},
     validateClipboard(source){return{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"flow",structuredJson:source,plainText:""};}};
 }
@@ -204,7 +206,7 @@ function goldens():string {
   ids=0;
   const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250)];
   const lines=cases.map(c=>{
-    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3")),source=JSON.stringify({document:{root:c.root}});
+    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3",c.profile==="v5"?2:1)),source=JSON.stringify({document:{root:c.root}});
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source))});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});

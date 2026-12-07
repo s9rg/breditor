@@ -30,6 +30,13 @@ its durable formats and Wasm transport.
   rooms, journals and peers never accept V5 data.
   [Shared V5](docs/RICH_LANGUAGE_V5.md#shared-v5)
 
+- Keep `mailto:`, `tel:` and `sms:` links when pasting, importing or exporting
+  HTML and Markdown in a rich V5 editor (`@breditor/interchange` reads the
+  owner's `linkPolicyVersion()`), in the native Rust exporter
+  (`RichExportOptions::link_policy`, `RichExportOptions::for_schema`) and in
+  the relay's export endpoint for V5 rooms. V1–V4 conversions are unchanged.
+  [Rich V5 interchange](docs/RICH_LANGUAGE_V5.md#interchange)
+
 - Export a room's current document as HTML or Markdown from the reference
   document server: `GET /documents/v1/rooms/{room}?format=html|markdown`
   (Reader access) answers the content with its exact `revision`, interchange

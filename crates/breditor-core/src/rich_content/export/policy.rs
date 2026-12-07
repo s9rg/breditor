@@ -4,8 +4,9 @@ use super::{
     Outcome, RichExportErrorCode, fail,
     model::{Literal, Node, Run},
 };
-use crate::rich_content::{bookmark, safe_link_href, text_language};
+use crate::rich_content::{RichLinkPolicy, bookmark, text_language};
 use serde_json::Value;
+use std::cell::Cell;
 
 pub(crate) const MENTION_FORMAT: &str = "breditor/mention";
 pub(crate) const FOOTNOTE_FORMAT: &str = "breditor-footnote/footnote";
@@ -38,16 +39,45 @@ pub(crate) fn escape_attribute(value: &str) -> Outcome<String> {
     Ok(escape_text(value)?.replace('"', "&quot;").replace('\'', "&#39;"))
 }
 
-/// `safeUrl` (`canonicalSafeLinkHrefV1`) for a stored value: an admitted document only holds
-/// targets that are their own canonical form, so the target is kept exactly when the native
-/// new-input check admits it.
-pub(crate) fn safe_url(value: &str) -> Option<&str> {
-    safe_link_href::is_new_canonical_href(value).then_some(value)
+thread_local! {
+    /// Link URL policy of the one synchronous conversion in progress on this thread (the
+    /// TypeScript exporters read the owner's `linkPolicyVersion` the same way).
+    static LINK_POLICY: Cell<RichLinkPolicy> = const { Cell::new(RichLinkPolicy::SafeLinkV1) };
 }
 
-/// `isImageLinkHrefV1`: the frozen stored-value subset.
+/// Run one conversion under `policy`, restoring the previous policy afterwards.
+pub(crate) fn with_link_policy<T>(policy: RichLinkPolicy, convert: impl FnOnce() -> T) -> T {
+    let previous = LINK_POLICY.replace(policy);
+    let result = convert();
+    LINK_POLICY.set(previous);
+    result
+}
+
+fn link_policy() -> RichLinkPolicy {
+    LINK_POLICY.get()
+}
+
+/// `safeUrl` (`canonicalSafeLinkHrefV1`, or `canonicalSafeLinkHrefV2` for a rich V5 source) for a
+/// stored value: an admitted document only holds targets that are their own canonical form, so the
+/// target is kept exactly when the native new-input check admits it.
+pub(crate) fn safe_url(value: &str) -> Option<&str> {
+    link_policy().admits_new(value).then_some(value)
+}
+
+/// Whether an emitted link target may open a new window: a `safeLinkV2` contact link (mailto, tel,
+/// sms) always stays in the same window, as it renders.
+pub(crate) fn opens_new_window(href: &str) -> bool {
+    !crate::rich_content::is_canonical_contact_href(href)
+}
+
+/// `isImageLinkHrefFor`: the frozen stored-value subset of the source's link policy.
 pub(crate) fn is_stored_href(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_str).is_some_and(safe_link_href::is_canonical_href)
+    value.and_then(Value::as_str).is_some_and(|href| link_policy().admits_stored(href))
+}
+
+/// `isEmittableImageLinkHrefFor`: the new-input subset of the source's link policy.
+pub(crate) fn is_emittable_href(href: &str) -> bool {
+    link_policy().admits_new(href)
 }
 
 pub(crate) fn is_bookmark_name(value: Option<&Value>) -> bool {
