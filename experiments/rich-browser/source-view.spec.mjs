@@ -27,6 +27,27 @@ async function mount(page,{readOnly=false}={}){
   window.sourceTest={editor,view,core,max:rich.RICH_DOCUMENT_SOURCE_MAX_BYTES};
  },readOnly);
 }
+// Ordinary (original selection family) owner: the export never selects the document, and Apply is one native
+// whole-document replacement whose Undo restores the previous text and caret.
+async function mountOriginal(page,{readOnly=false}={}){
+ await page.route("**/interchange.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:interchange}));
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ await page.evaluate(async readOnly=>{
+  const rich=await import("/rich.js"),{createRichInterchange}=await import("/interchange.js");
+  const profile=rich.compileStandardLayoutRichProfileV3(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:8,schema:{name:"example/source-view",version:1},extensions:[]}));
+  const binding=profile.descriptor(),canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+  const element=(type,id,children=[])=>({kind:"element",type:`breditor/${type}`,entityId:null,properties:{"breditor/block-id":id},children});
+  const paragraph=(id,text)=>element("paragraph",id,[{kind:"text",text,formats:[]}]);
+  const heading=element("heading","title",[{kind:"text",text:"Original title",formats:[]}]);heading.properties["breditor/level"]=2;
+  const root=element("document","unused",[heading,paragraph("body","Original body")]);root.properties={"breditor/document-id":"room"};
+  const core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root:canonical(root)}));
+  profile.dispose();if(readOnly)core.setReadOnly(true);
+  document.body.insertAdjacentHTML("beforeend",'<main id="editor"></main><aside id="source"></aside>');
+  const editor=rich.mountRichEditor(document.getElementById("editor"),{core,clipboardInterchange:createRichInterchange(core)});
+  const view=rich.mountRichSourceView(document.getElementById("source"),editor.documentSource());
+  window.sourceTest={editor,view,core,max:rich.RICH_DOCUMENT_SOURCE_MAX_BYTES};
+ },readOnly);
+}
 const state=page=>page.evaluate(()=>{const v=window.sourceTest.editor.view();return{revision:v.revision,undo:v.undoDepth,documentJson:v.documentJson};});
 const source=page=>page.locator("[data-breditor-source]");
 
@@ -102,4 +123,50 @@ test("read-only editors get a view-only source and the size bound refuses before
  await panel.getByRole("button",{name:"Review changes"}).click();
  await expect(panel.locator("[data-source-status]")).toHaveText("Nothing can be applied: the source is larger than 1,048,576 UTF-8 bytes.");
  await expect(panel.getByRole("button",{name:"Apply"})).toBeDisabled();expect(await state(page)).toEqual(before);
+});
+
+test("ordinary editor: export keeps the caret, Apply is one Undo step and Undo restores text and caret",async({page})=>{
+ await mountOriginal(page);const panel=source(page),text=panel.locator("textarea[data-source-text]");
+ const surface=page.locator(".breditor-rich-surface");
+ await surface.getByText("Original body").click();await page.keyboard.press("End");await page.keyboard.type("!");
+ await expect(surface).toContainText("Original body!");
+ const before=await state(page),caret=await page.evaluate(()=>window.sourceTest.editor.view().selection);
+ expect(caret).toMatchObject({kind:"text",anchor:{block:"body",offset:"14"}});
+ await panel.getByRole("button",{name:"Edit HTML source"}).click();
+ await expect(text).toBeFocused();await expect(text).toHaveValue(/<h2[^>]*>Original title<\/h2>.*<p[^>]*>Original body!<\/p>/s);
+ // A pure export: no selection publication, so the revision and caret are unchanged.
+ expect(await state(page)).toEqual(before);expect(await page.evaluate(()=>window.sourceTest.editor.view().selection)).toEqual(caret);
+ await text.fill(`<h1 onclick="window.pwned=1">Edited <em>title</em></h1><script>window.pwned=2</script><p>Edited body</p>`);
+ await panel.getByRole("button",{name:"Review changes"}).click();
+ await expect(panel.locator("[data-source-report] [data-source-loss=removed-content]")).toBeVisible();
+ expect((await state(page)).revision).toBe(before.revision);
+ await panel.getByRole("button",{name:"Apply"}).click();
+ await expect(panel.locator("[data-source-status]")).toContainText("Applied as one change");
+ const after=await state(page);expect(after.undo).toBe(before.undo+1);
+ for(const forbidden of ["pwned","onclick","script"])expect(after.documentJson).not.toContain(forbidden);
+ await expect(surface.locator("h1")).toHaveText("Edited title");await expect(surface).not.toContainText("Original body");
+ expect(await page.evaluate(()=>window.pwned)).toBeUndefined();
+ const pasted=await page.evaluate(()=>window.sourceTest.editor.view().selection);
+ expect(pasted.kind).toBe("text");expect(pasted.anchor).toEqual(pasted.focus);
+ await surface.focus();await page.keyboard.press(process.platform==="darwin"?"Meta+z":"Control+z");
+ await expect(surface).toContainText("Original body!");await expect(surface.locator("h2")).toHaveText("Original title");
+ const undone=await state(page);expect(undone.documentJson).toBe(before.documentJson);expect(undone.undo).toBe(before.undo);
+ expect(await page.evaluate(()=>window.sourceTest.editor.view().selection)).toEqual(caret);
+ await page.evaluate(()=>window.sourceTest.editor.execute({kind:"redo"}));
+ expect((await state(page)).documentJson).toBe(after.documentJson);
+ expect(await page.evaluate(()=>window.sourceTest.editor.view().selection)).toEqual(pasted);
+});
+
+test("ordinary editor: read-only view refuses apply and a change after opening is stale",async({page})=>{
+ await mountOriginal(page,{readOnly:true});const panel=source(page),text=panel.locator("textarea[data-source-text]");
+ await panel.getByRole("button",{name:"View HTML source"}).click();await expect(text).toHaveJSProperty("readOnly",true);await expect(text).toHaveValue(/Original body/);
+ await expect(panel.getByRole("button",{name:"Apply"})).toBeHidden();await expect(panel.getByRole("button",{name:"Review changes"})).toBeHidden();
+ const host=await page.evaluate(()=>{const host=window.sourceTest.editor.documentSource(),read=host.readDocumentSource();try{host.previewDocumentSource("<p>x</p>",read);return "previewed";}catch(error){return error.message;}});
+ expect(host).toBe("This document is read-only; its source can be viewed but not applied");
+ await page.evaluate(()=>window.sourceTest.editor.setReadOnly(false));await panel.getByRole("button",{name:"Close"}).click();
+ await panel.getByRole("button",{name:"Edit HTML source"}).click();await text.fill("<p>Mine</p>");await panel.getByRole("button",{name:"Review changes"}).click();
+ await page.locator(".breditor-rich-surface").getByText("Original body").click();await page.keyboard.type("X");
+ await expect(panel.locator("[data-source-status]")).toContainText("The document changed after the source view opened");
+ await expect(panel.getByRole("button",{name:"Apply"})).toBeDisabled();
+ await expect(page.locator(".breditor-rich-surface")).toContainText("X");await expect(page.locator(".breditor-rich-surface")).not.toContainText("Mine");
 });

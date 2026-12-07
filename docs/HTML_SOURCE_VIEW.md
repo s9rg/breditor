@@ -20,8 +20,9 @@ that document. It never becomes a second source of truth.
   with `innerHTML`.
 - An import path that runs the edited text through the same bounded HTML import
   and Rust clipboard admission as rich paste. It shows a loss report before
-  anything changes, and it applies the result as one existing whole-document
-  rich paste.
+  anything changes, and it applies the result as one native whole-document
+  change (a rich paste over the document selection, or a whole-document
+  replacement for ordinary editors).
 
 ### What the source view is not
 
@@ -43,14 +44,16 @@ as one input to its own renderer.
 
 ## Opt-in source view
 
-The source view is available for explicit document-selection editors
-(`selectionEditing: "document-v1"`) mounted with an explicit
-`clipboardInterchange` adapter, both local and shared: only that family has the
-native whole-document rich paste command. Ordinary editors (the original
-selection family, local or shared) don't have a source view: the native
-whole-document paste requires a document selection, and Undo of it restores
-that selection, which the original family's views and checkpoints cannot
-represent. Supporting them needs a native change, not a host workaround.
+The source view is available for every editor mounted with an explicit
+`clipboardInterchange` adapter, local and shared:
+
+- Explicit document-selection editors (`selectionEditing: "document-v1"`)
+  apply with the native whole-document rich paste over a document selection.
+- Ordinary editors (the original selection family) apply with the native
+  whole-document replacement (`replaceDocumentClipboard`). It neither requires
+  nor creates a document selection, so the original family's views and
+  checkpoints represent every state before and after it. See
+  [Ordinary editors](#ordinary-editors).
 
 Nothing changes for editors that don't opt in. The demo pages don't mount it.
 
@@ -78,6 +81,55 @@ import {BreditorSourceView} from "@breditor/editor/react";
 
 <BreditorSourceView editor={editor.source()} onApply={outcome => …} onError={error => …}/>
 ```
+
+### Ordinary editors
+
+`RichDomEditor.documentSource()` (from `mountRichEditor`), the SDK's
+`LocalEditor.source()`, `SharedDomEditor.documentSource()` (from
+`mountSharedEditor`) and `SharedEditorSession.source()` return the same host
+contract for ordinary editors:
+
+```ts
+import {openLocalEditor,mountSourceView,createSourceViewControl} from "@breditor/editor";
+
+const editor = await openLocalEditor({host, clipboardInterchange: core => createRichInterchange(core),
+ toolbar: (_core, standard) => [...standard, createSourceViewControl<"original">(() => editor.source())]});
+const source = mountSourceView(panelHost, editor.source());
+```
+
+The toolbar controls take the selection family as a type parameter
+(`createSourceViewControl<"original">`, `createSharedSourceViewControl<"original">`);
+it defaults to `"document-v1"`.
+
+The behavior differs from document-selection editors in two places:
+
+- **Export** never selects the document. `readDocumentSource()` reads the whole
+  document with the native whole-document copy (`copyWholeDocument`) and leaves
+  the selection and the revision unchanged.
+- **Apply** is the native whole-document replacement: one Undo step, no
+  intermediate publication, pending formats cleared, and a collapsed caret at
+  the end of the inserted content. Undo restores the exact previous content and
+  the previous text, node or grid selection (or none); Redo re-applies it with
+  the same caret. A refusal keeps the content, the selection, pending formats
+  and both history stacks.
+
+Locally, the replacement is the same native plan as the document-selection
+paste (`RichDocumentClipboardPlan`), so identities, the trailing paragraph and
+the absence of a 64-block limit are the same. Shared, it is lowered to the
+original flow paste and block deletion commands, so the original, typing and
+general journals and checkpoints are not widened: fresh root blocks are pasted
+before the first observed root, every observed root is deleted, and peers
+converge on ordinary writer groups. A root a peer adds concurrently is not
+observed and survives the replacement and its Undo. That lowering keeps the
+existing 64-step group budget: the number of observed root blocks plus one step
+per 64 pasted root blocks must not exceed 64, otherwise Apply is refused before
+any change. Shared ordinary flow paste admits only active table geometry; HTML
+import never produces anything else.
+
+Native capability: local owners report `documentReplaceVersion() === "1"`
+(`RichCoreEditor.supportsDocumentReplace()`); shared owners report
+`document_replace_version() === "1"` (`SharedRichEditor.supportsDocumentReplace()`).
+`documentSource()` on an ordinary editor throws when the native owner lacks it.
 
 ### Shared document editors
 
@@ -121,10 +173,11 @@ releases only the panel. It never disposes the editor.
 
 ### Open and export
 
-`readDocumentSource()` selects the whole document if it isn't already selected.
-This is a selection-only publication, not a content change and not an Undo step.
-It then reads `copyDocument()` and passes the native clipboard JSON to the
-adapter's `exportHtml`. The result is a frozen read with:
+On a document-selection editor, `readDocumentSource()` selects the whole
+document if it isn't already selected. This is a selection-only publication, not
+a content change and not an Undo step. It then reads `copyDocument()` and passes
+the native clipboard JSON to the adapter's `exportHtml`. On an ordinary editor
+it reads `copyWholeDocument()` instead and changes nothing. The result is a frozen read with:
 
 - `revision`: the guard for everything that follows,
 - `html`: the sanitized semantic HTML, which the panel puts into the textarea as
@@ -177,11 +230,13 @@ The panel also notices the change through `subscribeSource`. It disables
 **Apply**, shows the message and offers **Reload source**, which discards the
 edits and exports the current document.
 
-When the checks pass, the host calls the coordinator's existing
-`pasteDocumentClipboard(clipboardJson, revision)`. That is the same guarded
-whole-document rich paste that a paste over a document selection uses. Rust
-validates the observation, re-keys every identity under a fresh reserved
-namespace, replaces the document, and records it as one Undo group.
+When the checks pass, a document-selection editor calls the coordinator's
+existing `pasteDocumentClipboard(clipboardJson, revision)`. That is the same
+guarded whole-document rich paste that a paste over a document selection uses.
+An ordinary editor calls the native `replaceDocumentClipboard` with the same
+clipboard JSON, revision guard and fresh reserved namespace. Either way Rust
+validates the observation, re-keys every identity under the fresh namespace,
+replaces the document, and records it as one Undo group.
 
 Whole-document flow paste always appends one fresh empty paragraph, and the
 export shows its canonical HTML. To keep export, edit and apply stable, the
@@ -207,7 +262,10 @@ read-only enforcement still refuses the paste on its own.
 - Any revision change after the view opens makes it stale. That includes a
   selection change in the editor and a read-only toggle. This is conservative on
   purpose: the native guard is the publication revision.
-- Opening the view selects the whole document.
+- Opening the view on a document-selection editor selects the whole document.
+  On an ordinary editor it changes nothing.
+- A shared ordinary editor refuses Apply when the observed root blocks plus one
+  step per 64 pasted root blocks exceed the 64-step group budget.
 - Images need the adapter's `resolveImage` and `exportImage` host hooks.
   Without them, exported images are reported as `image-reference` and come back
   as text.
@@ -231,9 +289,25 @@ read-only enforcement still refuses the paste on its own.
   the admitted clipboard JSON, a refused import that keeps the document and the
   draft, a native paste refusal, the read-only view, a stale preview after a
   peer frame, no adapter, and the toolbar toggle (open exports, Apply closes,
-  Escape cancels). Peer convergence of the pasted writer groups is the shared
-  paste's existing contract; no release-Wasm or browser run covers the shared
-  source view yet.
+  Escape cancels). Release-Wasm peer convergence is covered by the
+  shared-browser specs below.
+- `packages/breditor-editor/tests/source_view_original.test.ts` (jsdom): an
+  ordinary local editor with the real sanitizer over a stubbed native owner.
+  It covers an export that keeps the caret and revision, one replacement and
+  one Undo step that restores the caret, executable content stripped before any
+  mutation, a stale refusal, the read-only view, a native refusal that keeps the
+  document and draft, the adapter and native capability requirements, and the
+  `createRichSourceViewControl<"original">` toggle.
+  `shared_source_view.test.ts` covers the same for ordinary shared editors.
+- `crates/breditor-core/tests/rich_document_replace.rs`,
+  `crates/breditor-wasm/tests/rich_document_replace.rs` and
+  `crates/breditor-collaboration/tests/document_replace_contracts.rs`: the
+  native replacement for original-family local and shared owners. They cover
+  exact Undo/Redo of content and the previous selection, original-family
+  checkpoint restore and replay, isolated natural typing, cleared pending
+  formats, stale, read-only, request and identity refusals that keep
+  everything, shared convergence across a concurrent peer edit, and the shared
+  64-step budget.
 - `source_view.test.ts` also covers the local toolbar toggle (one paste, one
   Undo step, close) and the closed-and-reported export refusal.
 - `packages/breditor-editor/tests/source_view_react.test.tsx`: the React wrapper
@@ -241,4 +315,13 @@ read-only enforcement still refuses the paste on its own.
 - `experiments/rich-browser/source-view.spec.mjs` (Chromium, Firefox, WebKit):
   release Wasm document owner, real bounded adapter, real input. It covers
   executable content that never runs or persists, one Undo step, a stable
-  re-apply, a stale refusal, the read-only view and the size limit.
+  re-apply, a stale refusal, the read-only view and the size limit. It also
+  covers an ordinary editor: an export that keeps the caret, Apply as one Undo
+  step, keyboard Undo that restores the previous text and caret, Redo, a stale
+  refusal after typing, and the read-only view.
+- `experiments/shared-browser/source-view.spec.mjs` and
+  `source-view-original.spec.mjs` (Chromium, Firefox, WebKit): release Wasm
+  shared document and ordinary writers with a joined peer. They cover the
+  toolbar toggle, Apply as one writer-local Undo step the peer converges on
+  (also across a concurrent peer edit), keyboard Undo that restores the
+  previous text and caret, and the read-only view.
