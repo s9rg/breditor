@@ -27,7 +27,11 @@ test("commands gate fmt, clippy with denied warnings and tests",()=>{
   const [relay]=touchedWorkspaces(["experiments/relay/src/main.rs"]);
   // --all would reach the vendored loro crates through the collaboration path dependency.
   assert.equal(commandsFor(relay)[0][1].join(" "),"fmt --manifest-path experiments/relay/Cargo.toml -- --check");
-  assert.match(commandsFor(relay)[2][1].join(" "),/-- --skip capacity::$/);
+  assert.match(commandsFor(relay)[2][1].join(" "),/--release -- --skip capacity::$/);
+  for(const id of ["collaboration","research-collaboration","relay"]){
+    const workspace=rustWorkspaces.find(w=>w.id===id);
+    assert.ok(commandsFor(workspace)[2][1].includes("--release"),`${id} tests loro optimized`);
+  }
 });
 
 test("CI selects one workspace by id and ignores staged files",()=>{

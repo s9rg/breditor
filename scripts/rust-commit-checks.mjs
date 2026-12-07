@@ -10,16 +10,18 @@ import {pathToFileURL} from "node:url";
 // Each entry is an independent Cargo workspace with its own lockfile. Only the root uses
 // `cargo fmt --all`: elsewhere it would also check the vendored loro path dependencies,
 // which keep their upstream formatting (candidate qualification formats them the same way).
+// Workspaces that compile loro test with --release, as candidate qualification does: debug
+// loro made the collaboration suite take ~38 minutes in CI.
 export const rustWorkspaces=[
   {id:"root",prefixes:["crates/breditor-core/","crates/breditor-wasm/","Cargo.toml","Cargo.lock","rust-toolchain.toml"],manifest:"Cargo.toml",fmtAll:true,
     clippy:["--workspace","--all-targets","--all-features"],test:["--workspace"]},
   {id:"collaboration",prefixes:["crates/breditor-collaboration/"],manifest:"crates/breditor-collaboration/Cargo.toml",
-    clippy:["--all-targets"],test:[]},
+    clippy:["--all-targets"],test:["--release"]},
   {id:"research-collaboration",prefixes:["experiments/collaboration/","crates/breditor-collaboration/tests/"],manifest:"experiments/collaboration/Cargo.toml",
-    clippy:["--all-targets"],test:[]},
+    clippy:["--all-targets"],test:["--release"]},
   // The ~20 minute capacity soak stays in candidate qualification.
   {id:"relay",prefixes:["experiments/relay/","crates/breditor-collaboration/"],manifest:"experiments/relay/Cargo.toml",
-    clippy:["--features","server","--all-targets"],test:["--features","server"],testArgs:["--skip","capacity::"]},
+    clippy:["--features","server","--all-targets"],test:["--features","server","--release"],testArgs:["--skip","capacity::"]},
 ];
 
 export function touchedWorkspaces(files){
