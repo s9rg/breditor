@@ -231,7 +231,10 @@ export function candidatePrerequisitePlan(plan, ids) {
  if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !candidateShardIds.includes(id))) {
   throw Error("Choose known, distinct shards of the full candidate profile");
  }
- const needed = new Set(ids.flatMap(id => candidateShardPlan(plan, id).shard.prerequisites));
+ // A prerequisite that is itself a qualification job (a script-contract group whose run leaves a
+ // fixture) stays with the one shard that consumes it, so it never serializes the whole fan-out.
+ const needed = new Set(ids.flatMap(id => candidateShardPlan(plan, id).shard.prerequisites)
+  .filter(stage => !candidateShardIds.includes(stage)));
  if (!needed.size) throw Error("The selected shards have no build prerequisites to prepare");
  const checks = plan.checks.filter(check => needed.has(check.id));
  return {

@@ -72,7 +72,10 @@ test("the prerequisite plan builds each selected shard's setup once in full-plan
  const ids=plan.checks.map(check=>check.id);
  const order=new Map(full.checks.map((check,index)=>[check.id,index]));
  assert.deepEqual(ids,[...ids].sort((a,b)=>order.get(a)-order.get(b)));
- assert.deepEqual(new Set(ids),new Set(shards.flatMap(id=>candidateShardPlan(full,id).shard.prerequisites)));
+ const setup=shards.flatMap(id=>candidateShardPlan(full,id).shard.prerequisites);
+ // A qualification job that leaves a fixture (the cold joint handover group) stays with its consumer shard.
+ assert.ok(setup.includes("script-contracts-cold-joint-handover"));
+ assert.deepEqual(new Set(ids),new Set(setup.filter(id=>!candidateShardIds.includes(id))));
  assert.deepEqual(plan.prerequisites,{shards,stages:ids});
  assert.equal(plan.shard,undefined);
  assert.throws(()=>candidatePrerequisitePlan(full,["native"]),/no build prerequisites/);
