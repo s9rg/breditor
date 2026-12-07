@@ -25,6 +25,8 @@ test("commands gate fmt, clippy with denied warnings and tests",()=>{
   assert.match(commands[2],/^test --manifest-path Cargo.toml --locked --workspace$/);
   assert.equal(commandsFor(root,{skipTests:true}).length,2);
   const [relay]=touchedWorkspaces(["experiments/relay/src/main.rs"]);
+  // --all would reach the vendored loro crates through the collaboration path dependency.
+  assert.equal(commandsFor(relay)[0][1].join(" "),"fmt --manifest-path experiments/relay/Cargo.toml -- --check");
   assert.match(commandsFor(relay)[2][1].join(" "),/-- --skip capacity::$/);
 });
 

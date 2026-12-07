@@ -7,9 +7,11 @@
 import {execFileSync,spawnSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 
-// Each entry is an independent Cargo workspace with its own lockfile.
+// Each entry is an independent Cargo workspace with its own lockfile. Only the root uses
+// `cargo fmt --all`: elsewhere it would also check the vendored loro path dependencies,
+// which keep their upstream formatting (candidate qualification formats them the same way).
 export const rustWorkspaces=[
-  {id:"root",prefixes:["crates/breditor-core/","crates/breditor-wasm/","Cargo.toml","Cargo.lock","rust-toolchain.toml"],manifest:"Cargo.toml",
+  {id:"root",prefixes:["crates/breditor-core/","crates/breditor-wasm/","Cargo.toml","Cargo.lock","rust-toolchain.toml"],manifest:"Cargo.toml",fmtAll:true,
     clippy:["--workspace","--all-targets","--all-features"],test:["--workspace"]},
   {id:"collaboration",prefixes:["crates/breditor-collaboration/"],manifest:"crates/breditor-collaboration/Cargo.toml",
     clippy:["--all-targets"],test:[]},
@@ -29,7 +31,7 @@ export function touchedWorkspaces(files){
 export function commandsFor(workspace,{skipTests=false}={}){
   const manifest=["--manifest-path",workspace.manifest];
   const commands=[
-    ["cargo",["fmt",...manifest,"--all","--","--check"]],
+    ["cargo",["fmt",...manifest,...(workspace.fmtAll?["--all"]:[]),"--","--check"]],
     ["cargo",["clippy",...manifest,"--locked",...workspace.clippy,"--","-D","warnings"]],
   ];
   if(!skipTests)commands.push(["cargo",["test",...manifest,"--locked",...workspace.test,...(workspace.testArgs?["--",...workspace.testArgs]:[])]]);
