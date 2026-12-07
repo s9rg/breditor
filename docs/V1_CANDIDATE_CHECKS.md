@@ -87,17 +87,20 @@ single-shard runs:
   to extract it and under a minute to verify every output and adopt the
   prerequisite stages. Before this change each script-contract job built the
   same prerequisites itself, taking about an hour.
-- The numbered script-contract groups took 3h16m to 3h35m each in hosted
-  single-shard runs, about 1.7 times the measured-duration estimate. About an
-  hour of that was setup, so each group now needs about 2.5 hours after
-  `prepare`. `script-contracts-02` also runs the cold joint handover group
-  first (estimated 1.7 hours, nearer 3 at the same factor) because it consumes
-  that group's fixture. At about 6 hours it is at the 6-hour job limit, so it
-  should be repacked.
-- A nightly run therefore takes about 3.5 hours of wall time (about 6 for
-  `script-contracts-02`) and about 17 runner-hours: about 1 for `prepare`, 13
-  to 14 for the four groups, 1 to 1.5 for `native` and 2.5 for the four
-  browser matrices.
+- The numbered script-contract groups took 3h16m and 3h35m in hosted
+  single-shard runs 47861173365 and 47861167202. About an hour of each was
+  prerequisite setup. Their test stages took 8,540 and 8,867 seconds against
+  6,997 estimated, so the duration record carries a hosted scale of 1.25 and
+  the packing targets 12,600 expected hosted seconds (3.5 hours) per group.
+  The group holding the sealed-choice consumer first runs the cold joint
+  handover group that writes its fixture (about 2.1 hours expected), and the
+  packing counts that time, so it holds fewer files of its own. Each of the
+  four groups is now expected at about 3 hours, about 3.1 hours per job with
+  prepared setup.
+- A nightly run therefore takes about 4 hours of wall time (`prepare`, then
+  the groups) and about 16 runner-hours: about 1 for `prepare`, 12 to 13 for
+  the four groups, 1 to 1.5 for `native` and 2.5 for the four browser
+  matrices.
 - The release-candidate tier runs 152 jobs. Its `prepare` job builds 31 stages
   in about an hour. Earlier estimates put the sharded full profile at about
   450 runner-hours. Building prerequisites once removes roughly 30 to 90 of

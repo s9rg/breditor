@@ -2,6 +2,8 @@
  "format": "breditor/script-contract-durations",
  "formatVersion": 1,
  "measuredFrom": "Hosted full-profile script-contract shards of f715175d97f20d5fa1048f8303c7199215038d81 (2026-12-05): summed top-level node:test durations per file plus one second of process start, rounded to whole seconds.",
+ "hostedScale": 1.25,
+ "hostedScaleFrom": "Hosted script-contracts-01 and -04 stages of 4e64ad24 (runs 47861167202 and 47861173365) took 8867 s and 8540 s against 6997 s estimated each from these seconds (1.27 and 1.22). Their jobs' further hour was prerequisite setup, which the prepare job now builds once.",
  "seconds": {
   "accepted-native-contracts.test.mjs": 1,
   "accepted-native-transfer-sdk.test.mjs": 325,
