@@ -179,10 +179,10 @@ is off by default; see [Isolated decode](#isolated-decode).
 Per-room WebSockets and assets keep their original protocol under
 `/rooms/{room}/ws` and `/rooms/{room}/assets/{sha256:…}`.
 
-**Create** body: `{ "room", "languageVersion": 1|2|3|4, "standard": bool,
+**Create** body: `{ "room", "languageVersion": 1|2|3|4|5, "standard": bool,
 "configuration": <shared-rich-profile>, "document": <Document V2>,
 "serviceAccess": bool }`. It calls the same explicit `Room::create*`
-constructors as `init`/`init-v2`/`init-v3`/`init-v4` (no grammar inference, no
+constructors as `init`/`init-v2`/`init-v3`/`init-v4`/`init-v5` (no grammar inference, no
 overwrite). `serviceAccess: true` records an ordinary owner-authored durable
 grant of Editor to the service principal; nothing is granted implicitly.
 

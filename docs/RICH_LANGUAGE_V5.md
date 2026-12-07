@@ -34,6 +34,26 @@ above) are rejected, never mapped to an older language.
 | Persistence | `RichDocumentSessionStore.open(name, {richLanguage: 5, schemaFingerprint})` writes record V2 bound to the exact V5 fingerprint, like V4 |
 | Static rendering | `renderStaticDocument(document, {linkPolicyVersion: 2})` renders contact links of a V5 document |
 
+### Shared V5
+
+Shared editing supports V5 explicitly with the same compiled grammar and
+fingerprint as local V5:
+
+| Layer | Shared V5 selector |
+| --- | --- |
+| Rust | `SharedRichProfile::from_schema_v5`, `from_configuration_json_v5`, `from_standard_configuration_json_v5`; shared configuration **format 5**, causal model **15**, journal **16**; profile and owner descriptors are V4's with `richLanguageVersion: 5` and `linkPolicyVersion: 2` |
+| Wasm | `SharedRichProfile.from_configuration_json_v5` / `from_standard_configuration_json_v5`; owner `rich_language_version() === "5"`, `link_policy_version() === "2"` and every V4 slice version `"1"` |
+| JavaScript | `compileRichSharedProfileV5`, `compileStandardRichSharedProfileV5`, `SharedProfileConfigurationV5`, `createRichSharedToolbarV5` (`@breditor/collaboration`); `SharedRichEditor.linkPolicyVersion()`; `createRichSharedProfileV5`, `richSharedProfileConfigurationV5` (`@breditor/editor/collaboration`, schema `breditor-editor/standard@5`) |
+| SDK openings | `openSharedEditor`, `openSharedSearchEditor`, `openSharedDocumentEditor`, `openSharedDocumentSearchEditor` and the shared React components with `richLanguage: 5`; durable shared records bind language 5 and journal 16 |
+| Relay | explicit V5 rooms: `Room::create_language_v5` / `create_standard_language_v5`, the durable `SeedLanguageV5` seed tag, atomic transport V2 `LanguageV5`, document server `languageVersion: 5`, and the `init-v5` / `init-standard-v5` commands |
+
+Every V4 replica encoding, conflict policy and merge repair applies unchanged
+(see [SHARED_RICH_V4.md](SHARED_RICH_V4.md)); the only difference is that the
+materialized document is admitted under `safeLinkV2`, so a contact link
+replicates, persists and replays exactly, and a V4 peer, journal, seed frame
+or room never accepts one. V4 profiles refuse V5 journals and frames and vice
+versa.
+
 Each factory checks its exact descriptor tuple. A V4 factory refuses a
 format 10 bootstrap and a V5 factory refuses formats 6–9 and 11. A V5
 descriptor without `linkPolicyVersion: 2`, or a V1–V4 descriptor with one, is

@@ -20,6 +20,16 @@ its durable formats and Wasm transport.
   [Rich language V5](docs/RICH_LANGUAGE_V5.md),
   [Link URL policy](docs/LINK_URL_POLICY.md#safelinkv2-rich-v5)
 
+- Collaborate in rich language V5: shared configuration format 5, causal
+  model 15 and journal 16 reuse the local V5 grammar and every V4 conflict
+  policy, so contact links replicate, persist and replay exactly. Select it
+  with `richLanguage: 5` in the shared openings and React components,
+  `compileStandardRichSharedProfileV5` / `createRichSharedProfileV5` and
+  `createRichSharedToolbarV5`; the reference relay has explicit V5 rooms
+  (`init-v5`, `init-standard-v5`, document server `languageVersion: 5`). V4
+  rooms, journals and peers never accept V5 data.
+  [Shared V5](docs/RICH_LANGUAGE_V5.md#shared-v5)
+
 - Export a room's current document as HTML or Markdown from the reference
   document server: `GET /documents/v1/rooms/{room}?format=html|markdown`
   (Reader access) answers the content with its exact `revision`, interchange

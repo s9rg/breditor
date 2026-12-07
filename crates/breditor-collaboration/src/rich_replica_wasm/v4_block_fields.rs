@@ -11,7 +11,7 @@ impl RichReplicaProbe {
     /// section-open commands; "0" for V1–V3 owners.
     #[must_use]
     pub fn v4_block_fields_version(&self) -> String {
-        if self.inner.rich_language_version() == 4 { "1" } else { "0" }.into()
+        if matches!(self.inner.rich_language_version(), 4 | 5) { "1" } else { "0" }.into()
     }
     /// Expand or collapse one section; collapsing moves a hidden selection to the summary end.
     pub fn set_details_open(

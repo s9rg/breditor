@@ -11,6 +11,8 @@ an isolated generated module with private ABI 1. Rich language 1 uses model 11 /
 journal 12, structural language 2 uses model 12 / journal 13, layout language
 3 uses model 13 / journal 14, and the released, frozen rich language 4 uses
 model 14 / journal 15 (local bootstrap format 9, shared configuration format 4).
+Rich language 5 (V4 plus the `safeLinkV2` link policy, not frozen yet) uses
+model 15 / journal 16 (local bootstrap format 10, shared configuration format 5).
 These explicit bindings must not be confused with
 the default ABI 5 or the older document/session wire families.
 
@@ -64,7 +66,8 @@ Rich languages 1–4 are all supported, explicitly selected languages. Each is
 frozen once released: its grammar, sealed rule revision and schema fingerprints
 never change, so its saved documents, checkpoints and journals keep restoring
 exactly; any grammar change is a new language with its own selector,
-bootstrap/configuration format, causal model and fingerprint (the next is V5).
+bootstrap/configuration format, causal model and fingerprint (V5, which widens
+the link policy, is the first such language: [RICH_LANGUAGE_V5.md](RICH_LANGUAGE_V5.md)).
 No language migrates another's data, and an unknown language number is refused,
 never mapped to an older one. Releasing a language does not change defaults: an
 omitted `richLanguage` selects language 1 in every local and shared API. V4's

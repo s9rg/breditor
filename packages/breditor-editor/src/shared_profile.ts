@@ -1,4 +1,4 @@
-import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedRustProfile,type SharedProfileModule} from "@breditor/collaboration";
+import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedRustProfile,type SharedProfileModule} from "@breditor/collaboration";
 import {withRichRubySharedConfigurationV1,withRichFootnoteSharedConfigurationV1} from "@breditor/experimental-rich-content/rendering";
 import {runtimeLoader,type RuntimeInput} from "./runtime_loader.js";
 
@@ -8,6 +8,8 @@ export const structuralSharedProfileConfigurationV2:SharedProfileConfigurationV2
 export const layoutSharedProfileConfigurationV3:SharedProfileConfigurationV3=Object.freeze({format:"breditor/shared-rich-profile",formatVersion:3,schema:Object.freeze({name:"breditor-editor/standard",version:3}),extensions:Object.freeze([])});
 /** Stock shared V4: schema `breditor-editor/standard@4`, the same frozen fingerprint as local V4. */
 export const richSharedProfileConfigurationV4:SharedProfileConfigurationV4=Object.freeze({format:"breditor/shared-rich-profile",formatVersion:4,schema:Object.freeze({name:"breditor-editor/standard",version:4}),extensions:Object.freeze([])});
+/** Stock shared V5 (V4 plus the safeLinkV2 link policy): schema `breditor-editor/standard@5`, the same fingerprint as local V5. */
+export const richSharedProfileConfigurationV5:SharedProfileConfigurationV5=Object.freeze({format:"breditor/shared-rich-profile",formatVersion:5,schema:Object.freeze({name:"breditor-editor/standard",version:5}),extensions:Object.freeze([])});
 /** Opt-in ruby (furigana): the stock shared V4 configuration plus the `breditor-ruby/ruby` extension; the same
  * fingerprint as `rubyProfileBootstrapJsonV4` (docs/RUBY_ANNOTATIONS.md). */
 export const rubySharedProfileConfigurationV4:SharedProfileConfigurationV4=Object.freeze(withRichRubySharedConfigurationV1(richSharedProfileConfigurationV4));
@@ -33,4 +35,9 @@ export async function createLayoutSharedProfileV3(configuration:SharedProfileCon
 export async function createRichSharedProfileV4(configuration:SharedProfileConfigurationV4=richSharedProfileConfigurationV4,input?:RuntimeInput):Promise<SharedRustProfile>{
  const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV4;
  return compileStandardRichSharedProfileV4(await initializeSharedRuntime(input),snapshot);
+}
+/** Explicit rich V5 factory (V4 plus safeLinkV2), causal model15/journal16; requires the host's exclusive writer lease. */
+export async function createRichSharedProfileV5(configuration:SharedProfileConfigurationV5=richSharedProfileConfigurationV5,input?:RuntimeInput):Promise<SharedRustProfile>{
+ const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV5;
+ return compileStandardRichSharedProfileV5(await initializeSharedRuntime(input),snapshot);
 }

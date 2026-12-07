@@ -93,6 +93,7 @@ impl Room {
                 ProfileSeed::StructuralV2(_) => 2,
                 ProfileSeed::LayoutV3(_) => 3,
                 ProfileSeed::LanguageV4(_) => 4,
+                ProfileSeed::LanguageV5(_) => 5,
             },
             accounts,
             writers,
