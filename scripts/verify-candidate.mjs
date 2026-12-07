@@ -4,7 +4,9 @@ import {resolve,relative} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {fileEvidence,nativeExecutableEvidence,sourceEvidence,saveEvidence,retainStageArtifact} from "./candidate-release/evidence.mjs";
-import {candidateShardPlan,candidateShardIds,candidateShardSelectionIds} from "./candidate-release/shards.mjs";
+import {candidatePrerequisitePlan,candidateShardPlan,candidateShardIds,candidateShardSelectionIds} from "./candidate-release/shards.mjs";
+import {loadPrebuilt,prebuiltDigestVariable,reusePrebuiltStage} from "./candidate-release/prebuilt.mjs";
+import {candidateTierNames,candidateTiers,shardNeedsPrerequisites} from "./candidate-release/tiers.mjs";
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {retainCandidateActivationEvidence} from "./candidate-release/activation-evidence.mjs";
 import {sharedRuntimeForActivation} from "./candidate-release/shared-runtime-evidence.mjs";
@@ -20,24 +22,33 @@ function hostedRunIdentity(environment){
  if(hosted==="true"&&[runId,runAttempt].every(value=>/^[1-9][0-9]{0,19}$/u.test(value)))return {runId,runAttempt};
 }
 
-export async function runCandidateChecks(plan,{root=repository,signal,report=console.log,execute=executeCandidateStage,snapshot=sourceEvidence,activationEvidence}={}){
+export async function runCandidateChecks(plan,{root=repository,signal,report=console.log,execute=executeCandidateStage,snapshot=sourceEvidence,activationEvidence,prebuilt:prebuiltInput}={}){
  if(!candidateCheckProfiles.includes(plan.profile)||!Array.isArray(plan.checks)||!plan.checks.length||new Set(plan.checks.map(check=>check.id)).size!==plan.checks.length||plan.checks.some(check=>!/^[a-z][a-z0-9-]*$/.test(check.id)||typeof check.command!=="string"||!check.command||!Array.isArray(check.args)||check.args.some(arg=>typeof arg!=="string")||!Array.isArray(check.artifacts)||!Number.isSafeInteger(check.timeoutMs)||check.timeoutMs<=0))throw Error("Invalid candidate check plan");
  const parent=resolve(root,"target/v1-candidate-runs");mkdirSync(parent,{recursive:true});const directory=mkdtempSync(resolve(parent,"run-")),manifest=resolve(directory,"result.json");let source;
  const hostedRun=hostedRunIdentity(process.env);
- const result={format:"breditor/candidate-qualification",formatVersion:1,profile:plan.profile,...(plan.shard?{shard:plan.shard}:{}),...(hostedRun?{hostedRun}:{}),status:"running",v1Ready:false,publicationApproved:false,source:null,environment:{node:process.version,platform:process.platform,arch:process.arch},startedAt:new Date().toISOString(),deferred:plan.deferred,stages:[]};
+ const result={format:"breditor/candidate-qualification",formatVersion:1,profile:plan.profile,...(plan.shard?{shard:plan.shard}:{}),...(plan.prerequisites?{prerequisites:plan.prerequisites}:{}),...(hostedRun?{hostedRun}:{}),status:"running",v1Ready:false,publicationApproved:false,source:null,environment:{node:process.version,platform:process.platform,arch:process.arch},startedAt:new Date().toISOString(),deferred:plan.deferred,stages:[]};
  const checkSource=()=>{const current=snapshot(root);if(current.sha256!==source.sha256||current.commit!==source.commit)throw Error("Source changed during qualification; rerun against one fixed candidate");};
  saveEvidence(manifest,result);report(`verify-candidate: ${plan.shard?.id??plan.profile}; evidence ${manifest}`);
  try{
   source=snapshot(root);result.source=source;
   const activation=activationEvidence&&retainCandidateActivationEvidence(root,directory,plan,activationEvidence);
   if(activation)result.activationQualification=activation.qualification;
+  // Prepared prerequisites apply only to a shard's own setup stages; anything unprepared still runs here.
+  const prebuilt=prebuiltInput&&plan.shard?loadPrebuilt(root,resolve(root,prebuiltInput.directory),source,prebuiltInput.sha256):undefined;
+  if(prebuiltInput&&plan.shard)report(prebuilt?`verify-candidate: prepared prerequisites ${prebuilt.sha256}`:"verify-candidate: no prepared prerequisites; building them here");
+  if(prebuilt)result.prebuilt={manifestSha256:prebuilt.sha256};
   saveEvidence(manifest,result);
   let selectedDeliveryHostSha256;
   for(const [index,check] of plan.checks.entries()){
    checkSource();if(signal?.aborted){result.status="interrupted";break;}
    const logPath=resolve(directory,`${String(index+1).padStart(2,"0")}-${check.id}.log`),entry={id:check.id,status:"running",startedAt:new Date().toISOString(),command:check.command,args:check.args,env:check.env,logPath};result.stages.push(entry);saveEvidence(manifest,result);report(`verify-candidate: [${index+1}/${plan.checks.length}] ${check.id}`);
    const retained=activation?.entry(check);
+   const reused=!retained&&prebuilt&&plan.shard.prerequisites.includes(check.id)?reusePrebuiltStage(root,directory,prebuilt,check,logPath,source):undefined;
    if(retained)Object.assign(entry,retained);
+   else if(reused){
+    Object.assign(entry,reused);
+    if(check.id===selectedDeliveryHostStage)selectedDeliveryHostSha256=entry.artifacts.find(artifact=>artifact.path===selectedDeliveryHostReceipt).sha256;
+   }
    else{
     let execution=check;
     const {nativeFixture,sharedRuntime}=candidateStageReceipts(check);
@@ -95,7 +106,7 @@ export async function runCandidateChecks(plan,{root=repository,signal,report=con
  return {exitCode:result.status==="passed"?0:result.status==="interrupted"?130:1,manifest,result};
 }
 export async function main(args){
- if(args.length===1&&args[0]==="--help"){console.log(`Usage: node scripts/verify-candidate.mjs [${candidateCheckProfiles.filter(profile=>profile!=="full").map(profile=>"--"+profile).join(" | ")}] [--dry-run] [--shard <name or first..last>] [--activation-evidence <inputs> <reports>]\nDefault full includes the browser matrices and fail-closed reviewed readiness gate. --functional checks current Rust/rich/shared/interchange/review packages only; it is not V1 readiness. Focused profiles run individual matrices or build the retained dependency inventories. Choose a shard or an inclusive forward range of adjacent shards in this order: ${candidateShardIds.join(", ")}. Evidence and failure logs stay under target/v1-candidate-runs. Never pushes, tags, publishes or deploys.`);return 0;}
+ if(args.length===1&&args[0]==="--help"){console.log(`Usage: node scripts/verify-candidate.mjs [${candidateCheckProfiles.filter(profile=>profile!=="full").map(profile=>"--"+profile).join(" | ")}] [--dry-run] [--shard <name or first..last> [--prebuilt <directory>]] [--prerequisites <${candidateTierNames.join(" | ")}>] [--activation-evidence <inputs> <reports>]\nDefault full includes the browser matrices and fail-closed reviewed readiness gate. --functional checks current Rust/rich/shared/interchange/review packages only; it is not V1 readiness. Focused profiles run individual matrices or build the retained dependency inventories. Choose a shard or an inclusive forward range of adjacent shards in this order: ${candidateShardIds.join(", ")}. --prerequisites builds the union of a tier's shard prerequisites once; --prebuilt reuses such a bundle (checked against ${prebuiltDigestVariable} when set) for a shard's prerequisite stages whose recorded outputs still match. Evidence and failure logs stay under target/v1-candidate-runs. Never pushes, tags, publishes or deploys.`);return 0;}
  const flags=[...args],activationIndex=flags.indexOf("--activation-evidence");
  let activationEvidence;
  if(activationIndex!==-1){
@@ -105,6 +116,17 @@ export async function main(args){
   }
   activationEvidence={inputs,reports,inputSha256:process.env.BREDITOR_ACTIVATION_INPUT_SHA256};
  }
+ const option=name=>{
+  const index=flags.indexOf(name);
+  if(index===-1)return undefined;
+  const [,value]=flags.splice(index,2);
+  return value===undefined||value.startsWith("--")?null:value;
+ };
+ const prerequisites=option("--prerequisites"),prebuiltDirectory=option("--prebuilt");
+ if(prerequisites===null||(prerequisites!==undefined&&!candidateTierNames.includes(prerequisites))){
+  console.error(`verify-candidate: --prerequisites takes a qualification tier: ${candidateTierNames.join(", ")}`);return 2;
+ }
+ if(prebuiltDirectory===null){console.error("verify-candidate: --prebuilt requires the prepared prerequisite directory");return 2;}
  const shardIndex=flags.indexOf("--shard");
  let shard;
  if(shardIndex!==-1){
@@ -123,11 +145,18 @@ export async function main(args){
  if(shard&&(profile!=="full"||activationEvidence)){
   console.error("verify-candidate: a shard requires the full profile without activation evidence");return 2;
  }
+ if(prerequisites&&(profile!=="full"||shard||activationEvidence||prebuiltDirectory)){
+  console.error("verify-candidate: --prerequisites requires the full profile without a shard, activation evidence or a prepared bundle");return 2;
+ }
+ if(prebuiltDirectory&&!shard){console.error("verify-candidate: --prebuilt requires a shard");return 2;}
  const profilePlan=candidateReleasePlan({profile});
- const plan=shard?candidateShardPlan(profilePlan,shard):profilePlan;
- if(flags.includes("--dry-run")){console.log(JSON.stringify({executed:false,...plan,activationEvidence},null,2));return 0;}
+ const plan=shard?candidateShardPlan(profilePlan,shard):prerequisites
+  ?candidatePrerequisitePlan(profilePlan,candidateTiers[prerequisites].shards.filter(id=>shardNeedsPrerequisites(id,profilePlan)))
+  :profilePlan;
+ const prebuilt=prebuiltDirectory?{directory:prebuiltDirectory,sha256:process.env[prebuiltDigestVariable]||undefined}:undefined;
+ if(flags.includes("--dry-run")){console.log(JSON.stringify({executed:false,...plan,activationEvidence,prebuilt},null,2));return 0;}
  const controller=new AbortController(),interrupt=()=>controller.abort();process.once("SIGINT",interrupt);process.once("SIGTERM",interrupt);
- try{return (await runCandidateChecks(plan,{signal:controller.signal,activationEvidence})).exitCode;}
+ try{return (await runCandidateChecks(plan,{signal:controller.signal,activationEvidence,prebuilt})).exitCode;}
  finally{process.removeListener("SIGINT",interrupt);process.removeListener("SIGTERM",interrupt);}
 }
 if(process.argv[1]&&realpathSync(process.argv[1])===fileURLToPath(import.meta.url))process.exitCode=await main(process.argv.slice(2));
