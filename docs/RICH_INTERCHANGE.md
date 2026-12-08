@@ -83,9 +83,10 @@ The adapter parses inert bounded trees, never attaches input markup to the
 editing DOM, and emits only allowlisted semantic content. Construction,
 HTML repair, final traversal, CSS rules and Markdown tokens are bounded before
 publication. Full-document parsing retains authored body styles as well as
-ordinary clipboard fragments. Stylesheets can match tag, class and ID compounds
-with ASCII identifiers and up to three parts joined by descendant whitespace.
-The importer caps total ancestor checks. Matching declarations and inline CSS
+ordinary clipboard fragments. Author stylesheets, selectors, `@media`, custom
+properties, CSS `display` and the disposition of every HTML element follow the
+[HTML and CSS import policy](HTML_CSS_POLICY.md). The importer caps total
+selector matching work. Matching declarations and inline CSS
 become closed native formats and layout fields. Unsupported CSS produces
 explicit notices.
 Font shorthand uses the same bounded family, size, weight, style and line-height
@@ -327,6 +328,15 @@ fully specified span styles and lists nested directly in lists, Sheets/Excel
 cell value/format/formula metadata and merges, LibreOffice relative widths and
 temporary images, and Cocoa class stylesheets. They are not captured,
 certified application-native clipboard dumps.
+
+`tests/fixtures/captured/` adds **captured** payloads from real producers:
+Chromium, Firefox and WebKit clipboard serializers and AppKit's Cocoa HTML
+Writer, recorded by `scripts/capture-browser-clipboard-fixtures.mjs` from one
+article page and checked against one outline authored from that page (see
+[captured producer corpus](HTML_CSS_POLICY.md#captured-producer-corpus)).
+Captures from Word, Google Docs, Sheets and Excel need those applications and
+signed-in accounts, which the capture script cannot drive; until they are
+recorded, the reconstructed fixtures above stand in for them.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices

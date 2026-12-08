@@ -30,7 +30,7 @@ describe("explicit parser staging contracts",()=>{
     expect(nodes(paragraph).filter(n=>n.kind==="text").every(n=>!n.formats.some((f:any)=>f.type==="breditor/strong"))).toBe(true);
   });
   it("bounds descendant depth and the total stylesheet ancestor work before native admission",()=>{
-    const tooLong=staging().adapter.importHtml('<style>div section p span{color:red}</style><div><section><p><span>A</span></p></section></div>');
+    const tooLong=staging().adapter.importHtml('<style>div div div div div div div div span{color:red}</style>'+"<div>".repeat(8)+"<p><span>A</span></p>"+"</div>".repeat(8));
     expect(root(tooLong).children[0].children[0].formats).toEqual([]);
     expect(tooLong.losses).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
     const rules=Array.from({length:256},(_,i)=>`.scope${i} span{color:red}`).join("");
@@ -48,7 +48,8 @@ describe("explicit parser staging contracts",()=>{
     expect(runs.map(({text,formats})=>[text,formats.find((format:any)=>format.type==="breditor-inline/text-color")?.properties["breditor-inline/rgb24"]??null])).toEqual([
       ["Direct",0x980000],["Farther match",0x123456],["Wrong subtree",null],["Immediate",0x765432],["Nested",0x980000],
     ]);
-    expect(result.losses).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
+    // Four compounds are within the bound (eight); none of these selectors is unsupported.
+    expect(result.losses).toEqual([]);
   });
   it("keeps nonbreaking spaces inside selector identifiers and HTML class tokens",()=>{
     const result=staging().adapter.importHtml('<style>.report\u00a0span{color:red!important}.report\tspan{color:blue}</style>'+
@@ -57,7 +58,8 @@ describe("explicit parser staging contracts",()=>{
     expect(runs.map(({text,formats})=>[text,formats[0]?.properties["breditor-inline/rgb24"]??null])).toEqual([
       ["Joined",null],["Separate",0x0000ff],
     ]);
-    expect(result.losses).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
+    // `.report\u00a0span` is one class name (NBSP is an identifier character), so it matches neither element.
+    expect(result.losses).toEqual([]);
   });
   it("applies bounded Office class selectors, specificity, source order and important",()=>{
     const value=staging().adapter.importHtml('<style>.x {color:red} p.x {color:green} .x {color:blue!important} .x {color:yellow!important}</style><p class="x" style="color:white">A</p><p class="x" style="color:black!important">B</p>'),r=root(value);

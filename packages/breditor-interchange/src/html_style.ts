@@ -1,3 +1,4 @@
+import {inlineElementFormats} from "./html_element_policy.js";
 import {generate,lexer,parse,type Declaration} from "css-tree";
 import {Budget,boundedBytes} from "./budget.js";
 import {asciiLowercase,attribute,type HtmlElement} from "./html_tree.js";
@@ -34,7 +35,7 @@ const decorationLonghands = [
 
 /** Expand before the cascade so shorthand and longhand share ordering and !important. */
 export function declarationValues({property,value}:Declaration): Array<[string,string]> {
-  const name=property.toLowerCase(), source=generate(value);
+  const name=property.startsWith("--")?property:property.toLowerCase(), source=generate(value);
   const unexpanded: Array<[string,string]> = [[name,source]];
   if(name==="text-decoration"&&value.type==="Value"){
     const matched=lexer.matchProperty(name,value);
@@ -52,6 +53,14 @@ export function declarationValues({property,value}:Declaration): Array<[string,s
       parts.set(key,items);
     }
     return decorationLonghands.map(([key,reset])=>[key,parts.get(key)?.join(" ")??reset]);
+  }
+  // A `background` that only paints a color (author sheets and Chromium/WebKit copies write it) is that color.
+  if(name==="background"&&value.type==="Value"){
+    const keyword=source.trim().toLowerCase();
+    if(keyword==="none"||keyword==="transparent")return [["background-color","transparent"]];
+    const only=value.children.first;
+    if(value.children.size===1&&only&&lexer.matchType("color",only).error===null)return [["background-color",generate(only)]];
+    return unexpanded;
   }
   if(name!=="font"||value.type!=="Value")return unexpanded;
   if(["inherit","unset"].includes(source.toLowerCase())){
@@ -136,6 +145,32 @@ function policyStyle(policy:InterchangeValuePolicy,name:string,value:string,b:Bu
   if(family===candidate&&!matched?.first)loss("style-approximation");
   return {format:"font-family",properties:{"breditor-inline/family":family}};
 }
+/**
+ * Declarations that draw nothing different from the initial rendering of imported text, or that only
+ * describe interaction or pagination: browsers write them on every element they copy (Chromium and
+ * WebKit serialize computed style), so they are not presentation loss (docs/HTML_CSS_POLICY.md).
+ */
+const initialValues:Readonly<Record<string,readonly string[]>>={
+  "letter-spacing":["normal","0","0px"],"word-spacing":["normal","0","0px"],"text-indent":["0","0px"],"text-transform":["none"],
+  "font-variant-ligatures":["normal"],"font-variant-caps":["normal"],"font-variant-numeric":["normal"],"font-variant-east-asian":["normal"],
+  "font-variant-position":["normal"],"font-variant-alternates":["normal"],"font-kerning":["auto"],"font-optical-sizing":["auto"],
+  "font-feature-settings":["normal"],"font-variation-settings":["normal"],"font-synthesis":["weight style","weight style small-caps"],
+  "-webkit-text-stroke-width":["0","0px"],"-webkit-text-stroke":["0","0px"],"text-shadow":["none"],"text-rendering":["auto"],
+  "white-space-collapse":["collapse"],"text-wrap":["wrap"],"text-wrap-mode":["wrap"],"text-wrap-style":["auto"],
+  "float":["none"],"clear":["none"],"margin":["0","0px"],"margin-top":["0","0px"],"margin-right":["0","0px"],"margin-bottom":["0","0px"],
+  "margin-left":["0","0px"],"padding":["0","0px"],"padding-top":["0","0px"],"padding-right":["0","0px"],"padding-bottom":["0","0px"],"padding-left":["0","0px"],
+  "border":["none","0","0px"],"outline":["none","0","0px"],"box-shadow":["none"],"opacity":["1"],"transform":["none"],
+  "font-size-adjust":["none"],"font-stretch":["normal","100%"],
+};
+/** Interaction, rendering-hint and pagination properties: never content presentation. */
+const nonPresentational:ReadonlySet<string>=new Set(["orphans","widows","caret-color","cursor","user-select","-webkit-user-select","-moz-user-select","-webkit-tap-highlight-color",
+  "-webkit-font-smoothing","-moz-osx-font-smoothing","-webkit-user-modify","-webkit-line-break","-webkit-nbsp-mode","overflow-wrap","word-wrap","word-break","line-break",
+  "hyphens","-webkit-hyphens","pointer-events","touch-action","scroll-behavior","will-change","box-sizing","-webkit-print-color-adjust","print-color-adjust"]);
+function noVisibleEffect(name:string,value:string):boolean {
+  return nonPresentational.has(name)||Object.hasOwn(initialValues,name)&&initialValues[name]!.includes(value);
+}
+/** CSS absolute font-size keywords in CSS pixels (CSS Fonts 4, medium = 16px). */
+const fontSizeKeywords:Readonly<Record<string,number>>={"xx-small":9,"x-small":10,small:13,medium:16,large:18,"x-large":24,"xx-large":32,"xxx-large":48};
 export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<string,string>,policy?:InterchangeValuePolicy,linkPolicy:LinkPolicyVersion=1):StyleState {
   const state:StyleState={formats:new Map(parent.formats),layout:{...parent.layout},whiteSpace:parent.whiteSpace};
   const set=(name:string,properties:Record<string,unknown>={})=>{const f=format(name,properties);state.formats.set(f.type,f);};
@@ -146,7 +181,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
     else if(value==="baseline"){remove("superscript");remove("subscript");}else return false;
     return true;
   };
-  const initial=freeTags[node.tagName];if(typeof initial==="string")set(initial);
+  const initial=freeTags[node.tagName]??inlineElementFormats[node.tagName];if(typeof initial==="string")set(initial);
   // Scripts are mutually exclusive: the innermost `<sub>`/`<sup>` (or vertical-align) wins.
   if(node.tagName==="sub")remove("superscript");else if(node.tagName==="sup")remove("subscript");
   if(node.tagName==="mark"){
@@ -178,6 +213,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   let decorationLoss=false;
   for(const [name,source]of css){
     const value=source.trim().toLowerCase();
+    if(noVisibleEffect(name,value))continue;
     if(value==="inherit"||centered&&name==="text-align"&&value==="unset"){
       // Font longhands override the element's intrinsic emphasis and weight.
       if(name==="font-weight"&&!parent.formats.has("breditor/strong"))remove("strong");
@@ -227,7 +263,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Transparent paints nothing; an inherited highlight still shows through, so keep it.
       case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&table)b.loss("table-cell-style");else if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
       case "font-size":{
-        const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):NaN;
+        const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):(Object.hasOwn(fontSizeKeywords,value)?fontSizeKeywords[value]!:NaN);
         if(pixels>=8&&pixels<=96){if(!Number.isInteger(pixels))b.loss("style-approximation");set("text-size",{"breditor-inline/pixels":Math.round(pixels)});}else b.loss("unsupported-style");break;
       }
       case "font-family":{
@@ -243,6 +279,8 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       case "margin-inline-start":{const n=/^\d+(?:\.\d+)?em$/.test(value)?Number.parseFloat(value)/2:NaN;if(Number.isInteger(n)&&n>=0&&n<=12)state.layout["breditor/block-indent"]=n;else b.loss("unsupported-style");break;}
       // Interpreted by structural conversion, not emitted as arbitrary style.
       case "mso-list":break;
+      // Block and inline formatting contexts are honored by structural conversion (`blockLevel`).
+      case "display":if(!["block","inline","inline-block","flex","inline-flex","grid","inline-grid","flow-root","list-item","table","contents"].includes(value))b.loss("unsupported-style");break;
       case "width":if(!["table","colgroup","col","td","th","img"].includes(node.tagName))b.loss("unsupported-style");break;
       case "height":if(node.tagName!=="img")b.loss("unsupported-style");break;
       // V4 lays every table caption out below the rows: `bottom` (inherited from the table, too) is exact.

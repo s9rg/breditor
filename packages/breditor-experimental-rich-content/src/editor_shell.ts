@@ -6,7 +6,7 @@
  */
 import {createRichStyleElement} from "./style_element.js";
 import {defaultRichUi,richChromeIsRtl,type RichUiLocale,type RichUiStringKey} from "./ui_locale.js";
-import {contextUiMounted,enabledView,itemOf,liveRange,owned,prepare,rove,mountRichSelectionToolbar} from "./context_ui.js";
+import {contextUiMounted,enabledView,itemOf,liveRange,owned,prepare,rove,mountRichSelectionToolbar,richMenuItemRole} from "./context_ui.js";
 import type {RichContextControlView,RichContextUiHost,RichSelectionToolbar} from "./context_ui_types.js";
 import {detectRichShortcutPlatform,formatRichShortcut,matchesRichShellShortcut,parseRichShellShortcut,registerRichPresentationShortcut,richActiveShortcuts,richShortcutGroups,type RichShortcutChord,type RichShortcutEntry,type RichShortcutGroup,type RichShortcutPlatform} from "./shortcut_registry.js";
 import type {RichBalloonBlockLayout,RichBalloonBlockLayoutOptions,RichBlockToolbar,RichBlockToolbarOptions,RichFloatingMenu,RichFloatingMenuOptions,RichMenuBar,RichMenuBarMenu,RichMenuBarOptions,RichShortcutHelp,RichShortcutHelpOptions} from "./editor_shell_types.js";
@@ -40,12 +40,11 @@ function shellContainer(host:RichContextUiHost,container:HTMLElement|undefined,w
 const only=(value:object,allowed:readonly string[],what:string)=>{for(const key of Object.keys(value))if(!allowed.includes(key))throw new TypeError(`Unknown ${what} option ${JSON.stringify(key)}`);};
 const label=(value:unknown,what:string):string|undefined=>{if(value===undefined)return undefined;if(typeof value!=="string"||!value.trim()||value.length>256)throw new TypeError(`Expected ${what} to be a nonempty string of at most 256 characters`);return value;};
 const reporter=(onError:((error:unknown)=>void)|undefined)=>(error:unknown)=>{try{onError?.(error);}catch{/* A host reporter cannot change editor ownership. */}};
-/** Menu-role decoration of a borrowed widget. The shared widget keeps ownership of disabled and aria-pressed. */
+/** Menu-role decoration of a borrowed widget. The shared widget keeps ownership of disabled and its toggle state. */
 function decorateItem(view:RichContextControlView,hideDisabled:boolean):void{
  const item=itemOf(view),enabled=enabledView(view);view.element.hidden=hideDisabled&&!enabled;view.element.setAttribute("role","none");item.tabIndex=-1;
  if(item!==view.button){item.setAttribute("role","menuitem");return;}
- const pressed=item.getAttribute("aria-pressed");
- if(pressed===null){item.setAttribute("role","menuitem");item.removeAttribute("aria-checked");}else{item.setAttribute("role","menuitemcheckbox");item.setAttribute("aria-checked",pressed);}
+ richMenuItemRole(item);
  if(enabled)item.removeAttribute("aria-disabled");else item.setAttribute("aria-disabled","true");
 }
 /** First-character typeahead with a short multi-character buffer, as in the WAI-ARIA menu patterns. */
@@ -118,11 +117,15 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
  const shortcuts=[...(focusKey?[registerRichPresentationShortcut(surface,{id:"ui:menubar",group:"interface",label:ui.text("shortcutFocusMenuBar"),keys:[focusKey]})]:[]),registerRichPresentationShortcut(surface,{id:"ui:escape",group:"interface",label:ui.text("shortcutLeaveUi"),keys:[{key:"Escape"}]})];
  let disposed=false,open:Menu|null=null,current=0,unsubscribe=()=>{};
  const find=typeahead(realm);
- const decorate=()=>{for(const menu of built)for(const view of menu.views)decorateItem(view,hideDisabled);};
+ // Roving tabindex inside an open popup: its focused item is the one tabbable item (a scrollable menu then has
+ // focusable content, WCAG 2.1.1); decoration resets borrowed widgets to -1, so the active item is restored after it.
+ const active=new Map<Menu,HTMLElement>();
+ const decorate=()=>{for(const menu of built){for(const view of menu.views)decorateItem(view,hideDisabled);const item=active.get(menu);if(item)item.tabIndex=0;}};
  const items=(menu:Menu):HTMLElement[]=>[...menu.views.filter(view=>!view.element.hidden&&enabledView(view)).map(itemOf),...menu.extra];
  const focusItem=(menu:Menu,item:HTMLElement=menu.top)=>{
   item.focus({preventScroll:true});
   if(item===menu.top||d.activeElement!==item)return;
+  const previous=active.get(menu);if(previous&&previous!==item)previous.tabIndex=-1;item.tabIndex=0;active.set(menu,item);
   // Reveal roving focus within the popup without moving the surrounding host page.
   const {popup}=menu,top=popup.getBoundingClientRect().top+popup.clientTop,bottom=top+popup.clientHeight;
   const itemBox=item.getBoundingClientRect();
@@ -131,7 +134,7 @@ export function mountRichMenuBar(host:RichContextUiHost,options:RichMenuBarOptio
  };
  const tabbable=(index:number)=>{current=index;built.forEach((menu,i)=>{menu.top.tabIndex=i===index?0:-1;});};
  const closeMenu=(focus:"editor"|"top"|"none")=>{
-  const menu=open;if(menu){open=null;for(const panel of menu.popup.querySelectorAll("details"))panel.open=false;menu.popup.hidden=true;menu.top.setAttribute("aria-expanded","false");}
+  const menu=open;if(menu){open=null;const item=active.get(menu);if(item){item.tabIndex=-1;active.delete(menu);}for(const panel of menu.popup.querySelectorAll("details"))panel.open=false;menu.popup.hidden=true;menu.top.setAttribute("aria-expanded","false");}
   if(focus==="top")built[current]?.top.focus({preventScroll:true});else if(focus==="editor"&&!host.contextUiState().closed)host.focus();
  };
  const openMenu=(index:number,focus:"first"|"last"|"top"):boolean=>{
@@ -325,15 +328,19 @@ export function mountRichShortcutHelp(host:RichContextUiHost,options:RichShortcu
   entries,open:openDialog,close:closeDialog,dispose};
 }
 
-function caretBox(surface:HTMLElement,range:Range|null):{left:number;top:number;bottom:number}|null{
+/** The caret's line box and the text direction there. Content direction, not chrome direction, decides which side
+ * of the caret is the empty line: an RTL interface can edit LTR text and the reverse. */
+function caretBox(surface:HTMLElement,range:Range|null):{left:number;top:number;bottom:number;rtl:boolean}|null{
  if(!range||!range.startContainer.isConnected||!surface.contains(range.startContainer))return null;
- const rects=typeof range.getClientRects==="function"?[...range.getClientRects()]:[],rect=rects.find(r=>r.height)??(typeof range.getBoundingClientRect==="function"?range.getBoundingClientRect():null);
- if(rect&&rect.height)return {left:rect.left,top:rect.top,bottom:rect.bottom};
- // An empty block often exposes no caret rect: use its inline-start edge and first line.
  const node=range.startContainer,owner=(node.nodeType===1?node as Element:node.parentElement)?.closest("[data-rich-block],[data-rich-text]")??(node.nodeType===1?node as Element:node.parentElement);
+ const style=surface.ownerDocument.defaultView?.getComputedStyle(owner??surface),rtl=style?.direction==="rtl";
+ const rects=typeof range.getClientRects==="function"?[...range.getClientRects()]:[],rect=rects.find(r=>r.height)??(typeof range.getBoundingClientRect==="function"?range.getBoundingClientRect():null);
+ if(rect&&rect.height)return {left:rect.left,top:rect.top,bottom:rect.bottom,rtl};
+ // An empty block often exposes no caret rect (Firefox): use its inline-start edge (the right edge in RTL text)
+ // and its first line.
  const own=owner?.getBoundingClientRect(),box=own&&(own.width||own.height)?own:surface.getBoundingClientRect();
- const line=Number.parseFloat(surface.ownerDocument.defaultView?.getComputedStyle(owner??surface).lineHeight??"")||Math.min(box.height,24);
- return {left:box.left,top:box.top,bottom:Math.min(box.bottom,box.top+line)};
+ const line=Number.parseFloat(style?.lineHeight??"")||Math.min(box.height,24);
+ return {left:rtl?box.right:box.left,top:box.top,bottom:Math.min(box.bottom,box.top+line),rtl};
 }
 /** Tiptap FloatingMenu equivalent: block insert controls beside the caret of an empty paragraph. Never takes focus on its own. */
 export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatingMenuOptions={}):RichFloatingMenu{
@@ -356,8 +363,8 @@ export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatin
    const box=show?caretBox(surface,range):null,bounds=surface.getBoundingClientRect();
    if(!box||box.bottom<bounds.top||box.top>bounds.bottom||box.bottom<0||box.top>realm.innerHeight){hide(true);return;}
    element.hidden=false;visible=true;
-   const width=element.offsetWidth,height=element.offsetHeight,gap=16,rtl=richChromeIsRtl(element);
-   const left=Math.min(Math.max(8,rtl?box.left-width-gap:box.left+gap),Math.max(8,realm.innerWidth-width-8)),top=Math.min(Math.max(8,(box.top+box.bottom)/2-height/2),Math.max(8,realm.innerHeight-height-8));
+   const width=element.offsetWidth,height=element.offsetHeight,gap=16;
+   const left=Math.min(Math.max(8,box.rtl?box.left-width-gap:box.left+gap),Math.max(8,realm.innerWidth-width-8)),top=Math.min(Math.max(8,(box.top+box.bottom)/2-height/2),Math.max(8,realm.innerHeight-height-8));
    element.style.left=`${Math.round(left)}px`;element.style.top=`${Math.round(top)}px`;
   }catch(error){report(error);}
  };
@@ -416,7 +423,8 @@ export function mountRichBlockToolbar(host:RichContextUiHost,options:RichBlockTo
  const close=(restore:boolean)=>{const inside=element.contains(d.activeElement);element.hidden=true;open=false;button.setAttribute("aria-expanded","false");if(restore&&inside&&!host.contextUiState().closed)host.focus();};
  const hide=(restore:boolean)=>{close(restore);button.hidden=true;visible=false;block=null;};
  const place=(target:HTMLElement)=>{
-  const rect=target.getBoundingClientRect(),rtl=richChromeIsRtl(button),size=button.offsetWidth||24,gap=8;
+  // The button sits at the block's inline start, which follows the block's text direction, not the chrome's.
+  const rect=target.getBoundingClientRect(),rtl=realm.getComputedStyle(target).direction==="rtl",size=button.offsetWidth||24,gap=8;
   const left=Math.min(Math.max(8,rtl?rect.right+gap:rect.left-size-gap),Math.max(8,realm.innerWidth-size-8)),top=Math.min(Math.max(8,rect.top),Math.max(8,realm.innerHeight-size-8));
   button.style.left=`${Math.round(left)}px`;button.style.top=`${Math.round(top)}px`;
   if(!open)return;
