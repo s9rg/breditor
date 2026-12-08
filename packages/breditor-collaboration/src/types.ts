@@ -87,7 +87,7 @@ export type SharedCommand=
  |Op<"set_image_alt",{block:string;text:string;decorative:boolean}>
  |Op<"set_image_caption",{block:string;caption:SharedParagraph|null}>
  |Op<"resize_image",{block:string;size:readonly[number,number]|null}>
- |Op<"insert_mention",{anchor:RichPoint;focus:RichPoint;mention:{kind:"user"|"page"|"tag";id:string;label:string}}>
+ |Op<"insert_mention",{anchor:RichPoint;focus:RichPoint;mention:{kind:string;id:string;label:string;prefix?:string}}>
  |Op<"set_image_link",{block:string;href:string|null;new_window?:boolean}>
  /** Explicit V4 structure commands (model 14 only; see `SharedRichEditor.supportsSharedStructureV4`). */
  |Op<"wrap_details",{first:string;last:string;wrapper:string;summary:string;open:boolean}>
@@ -230,7 +230,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;list_marker_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;mention_kind_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

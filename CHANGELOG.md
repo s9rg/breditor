@@ -14,6 +14,50 @@ its durable formats and Wasm transport.
   lane and role administration, writer-transport V2 room creation
   (`writerTransport: "atomic-v2"`) and an opt-in review-aware export.
   [Rich review](docs/RICH_REVIEW.md#external-change-set-review)
+- Define the owner-approved V1 supported history and document lifetime limits
+  ([Supported history limits](docs/SUPPORTED_HISTORY_LIMITS.md)): automatic
+  rollover at 12 MiB or 750 entries, Undo/Redo across the current and one
+  predecessor generation, visible refusal at the 64 MiB client archive, and
+  200,000 groups or 400 MiB of retained relay log per segment. An installed
+  Chrome drill (`supported-history-limits.spec.mjs`) qualifies the client
+  policy up to the archive bound.
+
+- Add captured Microsoft Word and Excel for Mac clipboard fixtures
+  (`scripts/capture-office-clipboard-fixtures.mjs`). HTML import now rebuilds
+  Word for Mac `mso-list` list runs into nested native lists, reads `<thead>`
+  rows as header rows, and treats Word's automatic text color as no color.
+  [Producer clipboard corpus](docs/RICH_INTERCHANGE.md#producer-clipboard-corpus)
+- Shared V6 mention kinds are browser-tested with two writers in Chromium,
+  Firefox and WebKit (`experiments/shared-browser/v6-mention-kinds.spec.mjs`):
+  a prefixed `#` feed, same-label candidates keeping distinct identities, a
+  markup label shown as text, peer convergence and per-writer Undo. The
+  mentions-slash readiness row is now implemented.
+- Add the supported rich extension SDK surface ([Extension SDK](docs/EXTENSION_SDK.md)):
+  `diagnoseRichProfileExtensions` returns the resolved extension manifest (identities,
+  dependencies, conflicts and owned formats in resolution order) or a diagnostic naming
+  the rejected declaration; editors refuse an unusable or duplicate control `shortcut`
+  when they mount, before creating any DOM; `mountRichDecorations` paints per-block
+  highlights and placeholders from the document on an inert overlay with failing
+  callbacks isolated; and `attachRichInspector` gives a read-only view of the revision,
+  selection, structure, rendered text and command state. Custom block kinds are not yet
+  supported.
+- Rich language V6 mention kinds and prefixes: a V6 mention stores an open
+  kind token (`[a-z][a-z0-9-]{0,31}`) and its trigger prefix
+  (`breditor/mention-prefix`, 1–4 characters without white space, letters or
+  digits), so `#T-7` or `+Ann` are whole mentions next to `@Ann`.
+  `insertMention` / shared `insert_mention` take the `prefix` on V6 owners
+  (V4/V5 refuse one); `supportsMentionKinds()` and the descriptor field
+  `mentionKindVersion: 1` report the slice. Mention feeds on a V6 owner are
+  prefixed (open kinds; each feed stores its `prefix`, by default its
+  trigger). Live and static chips, HTML export and HTML import carry
+  `data-mention-prefix`. [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Breaking (owner-approved V6 grammar): `RichMention.kind` widens from
+  `"user" | "page" | "tag"` to `RichMentionKind` (those tokens or any V6 kind
+  string) and `RichMention` gains an optional `prefix`; the shared
+  `insertMention` argument and `insert_mention` command data widen the same
+  way. Code that switches
+  exhaustively over a mention's kind must handle other strings;
+  `RichMentionClosedKind` names the old union.
 
 - Collaborate in rich language V6: shared configuration format 6, causal
   model 16 and journal 17 reuse the local V6 grammar and every V5 conflict

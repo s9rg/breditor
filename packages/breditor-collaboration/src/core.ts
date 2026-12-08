@@ -702,6 +702,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  changeSelectionCase(intent:import("@breditor/experimental-rich-content/rendering").RichCaseChangeIntent,revision?:string):boolean{const input=JSON.stringify(encodeCaseChangeIntent(intent));return this.#run("local",(raw,o)=>{if(!this.supportsCaseChange())throw new SharedEditorError("case_change_unavailable","Use a matching native shared owner with case change");return raw.change_selection_case!(o,input);},revision);}
  supportsTextLanguage():boolean{return this.supportsInlineCommandsV4()&&this.supportsSelectionFormatting();}
  supportsMentions():boolean{return this.supportsInlineCommandsV4();}
+ /** Rich V6 mention kinds and stored prefixes (`insert_mention` with `prefix`). */
+ supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
  /** The owner's schema includes the opt-in ruby V1 extension (`breditor-ruby/ruby`), the same rule as local owners;
   * interchange then maps `<ruby>`. Owners without the additive catalog read report false. */
  supportsRubyAnnotations():boolean{const raw=this.#live();if(this.#ruby===undefined){try{this.#ruby=typeof raw.inline_catalog_json==="function"&&((JSON.parse(raw.inline_catalog_json()) as {formats?:unknown[]}).formats??[]).some(format=>isRichRubyDeclaration(format as never));}catch{this.#ruby=false;}}return this.#ruby;}
@@ -711,7 +713,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Set (any letter case) or clear (`null`) the selection's language; a caret changes pending formats only. */
  setTextLanguage(language:string|null,revision?:string):boolean{const input=sharedTextLanguageInput(language);return this.#run("local",(raw,o)=>{if(!this.supportsTextLanguage())throw new SharedEditorError("text_language_unavailable","Use an explicitly selected native shared V4 owner");return raw.set_text_language!(o,input);},revision);}
  /** Replace one text range (normally the typed `@query`) by `@label` and one plain space. */
- insertMention(selection:Extract<RichSelection,{kind:"text"}>,mention:{kind:"user"|"page"|"tag";id:string;label:string},revision?:string):boolean{const input=sharedMentionInput(selection,mention);return this.#run("local",(raw,o)=>{if(!this.supportsMentions())throw new SharedEditorError("mention_unavailable","Use an explicitly selected native shared V4 owner");return raw.insert_mention!(o,input);},revision);}
+ insertMention(selection:Extract<RichSelection,{kind:"text"}>,mention:{kind:string;id:string;label:string;prefix?:string},revision?:string):boolean{const input=sharedMentionInput(selection,mention);return this.#run("local",(raw,o)=>{if(!this.supportsMentions())throw new SharedEditorError("mention_unavailable","Use an explicitly selected native shared V4 owner");return raw.insert_mention!(o,input);},revision);}
  /** Set, replace or clear one image's link (`image` is its `breditor/image-id`); a decorative image is refused. */
  setImageLink(intent:SharedImageLinkIntent,revision?:string):boolean{const input=sharedImageLinkInput(intent);return this.#run("local",(raw,o)=>{if(!this.supportsImageLinks())throw new SharedEditorError("image_link_unavailable","Use an explicitly selected native shared V4 owner");return raw.set_image_link!(o,input);},revision);}
  /** Logical before/after is not visual/bidi arrow layout; this publication never authors content. */

@@ -3,11 +3,12 @@
  *
  * Every publication is one native shared command with the local slice semantics and one Undo step:
  * `setTextLanguage` (selection formatting of `breditor/text-language`; a caret changes pending
- * formats only), `insertMention` (the typed `<trigger><query>` replaced by the stored `@label` + one plain space) and
+ * formats only), `insertMention` (the typed `<trigger><query>` replaced by the stored `@label`, or on V6 the
+ * feed's stored prefix + label, + one plain space) and
  * `setImageLink` (href and new window as ONE paired replicated field). Rust admits every value again;
  * JavaScript only snapshots primitive intent.
  */
-import {textLanguageControls,imageLinkControls,RichMentionMenus,requireRichMentionFeeds,
+import {textLanguageControls,imageLinkControls,RichMentionMenus,requireRichMentionFeeds,mentionText,
  type RichEditorView,type RichSelectionPolicy,type RichMention,type RichMentionFeed,type RichMentionOption,type RichMentionProvider,type RichMentionState,type RichMentionCancelReason,
  type RichSuggestionOptions,type RichSuggestionRun} from "@breditor/experimental-rich-content";
 import type {SharedRichEditor} from "./core.js";
@@ -43,8 +44,11 @@ export interface SharedMentionOptions extends Omit<RichSuggestionOptions<RichMen
  items?:RichMentionProvider;
  /** Host-declared trigger feeds (1–8, unique single-grapheme triggers, never `/`), as locally. */
  feeds?:readonly RichMentionFeed[];
- /** Pass the shared owner to refuse mounting on an owner without native V4 mentions. */
- core?:Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentions">;
+ /**
+  * Pass the shared owner to refuse mounting on an owner without native V4 mentions. A V6 owner
+  * (`supportsMentionKinds`) makes every feed prefixed (open kinds, stored prefix).
+  */
+ core?:Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentions">&Partial<Pick<SharedRichEditor<SharedSelectionPolicy>,"supportsMentionKinds">>;
 }
 export interface SharedMentions {
  state():RichMentionState;
@@ -64,10 +68,10 @@ function execute(host:SharedSlashCommandHost){
  return (item:RichMentionOption,run:RichSuggestionRun):SharedMentionExecution=>{
   const {check,trigger}=run,block=trigger.block,mention=item.mention,revision=check.view.revision;
   // The checked trigger starts at a block start or after white space, never inside a mention, so
-  // the caret lands after the stored `@` + label + one space (UTF-16 offsets, like Rust), whatever
-  // trigger grapheme was typed.
-  const command:SharedCommand={kind:"insert_mention",data:{anchor:{block,offset:String(trigger.start),affinity:"after"},focus:{block,offset:String(check.caret),affinity:check.affinity},mention:{kind:mention.kind,id:mention.id,label:mention.label}}};
-  const request:SharedDispatch={commands:[command],selectionUpdate:{kind:"set",value:caretAt(block,trigger.start+mention.label.length+2)}};
+  // the caret lands after the stored prefix (`@` before V6) + label + one space (UTF-16 offsets, like
+  // Rust), whatever trigger grapheme was typed.
+  const command:SharedCommand={kind:"insert_mention",data:{anchor:{block,offset:String(trigger.start),affinity:"after"},focus:{block,offset:String(check.caret),affinity:check.affinity},mention:{kind:mention.kind,id:mention.id,label:mention.label,...(mention.prefix!==undefined?{prefix:mention.prefix}:{})}}};
+  const request:SharedDispatch={commands:[command],selectionUpdate:{kind:"set",value:caretAt(block,trigger.start+mentionText(mention).length+1)}};
   host.execute(request,true,revision);
   return Object.freeze({mention,request,revision});
  };
@@ -81,7 +85,7 @@ function execute(host:SharedSlashCommandHost){
  */
 export function mountSharedMentions(host:SharedSlashCommandHost,options:SharedMentionOptions):SharedMentions{
  if(options.core&&options.core.supportsMentions()!==true)throw Error("Use an explicitly selected matching shared V4 owner with native mentions");
- const feeds=requireRichMentionFeeds(options);
+ const feeds=requireRichMentionFeeds(options,options.core?.supportsMentionKinds?.()===true);
  const {core:_core,items:_items,feeds:_feeds,...rest}=options;
  const port=Object.freeze({
   surface:host.surface,searchState:()=>host.searchState(),subscribeSearch:(listener:()=>void)=>host.subscribeSearch(listener),

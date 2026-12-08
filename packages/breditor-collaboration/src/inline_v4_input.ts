@@ -16,9 +16,10 @@ export function sharedMentionInput(selection:unknown,mention:unknown):string{
  const s=plain(selection,"mention target selection"),m=plain(mention,"mention");
  if(s["kind"]!=="text")throw new TypeError("A mention replaces a text range");
  const point=(value:unknown)=>{const p=plain(value,"text point");if(typeof p["block"]!=="string"||typeof p["offset"]!=="string"||(p["affinity"]!=="before"&&p["affinity"]!=="after"))throw new TypeError("Expected a text point");return {block:p["block"],offset:p["offset"],affinity:p["affinity"]};};
- const keys=Reflect.ownKeys(m);
- if(keys.length!==3||!["kind","id","label"].every(key=>keys.includes(key))||[m["kind"],m["id"],m["label"]].some(value=>typeof value!=="string"))throw new TypeError("A mention has exactly kind, id and label strings");
- return JSON.stringify({selection:{kind:"text",anchor:point(s["anchor"]),focus:point(s["focus"])},mention:{kind:m["kind"],id:m["id"],label:m["label"]}});
+ const keys=Reflect.ownKeys(m),prefixed=keys.includes("prefix");
+ // `prefix` (rich V6) is optional here; Rust admits each shape only in its language.
+ if(keys.length!==(prefixed?4:3)||!["kind","id","label"].every(key=>keys.includes(key))||[m["kind"],m["id"],m["label"],...(prefixed?[m["prefix"]]:[])].some(value=>typeof value!=="string"))throw new TypeError("A mention has exactly kind, id and label strings and an optional prefix string");
+ return JSON.stringify({selection:{kind:"text",anchor:point(s["anchor"]),focus:point(s["focus"])},mention:{kind:m["kind"],id:m["id"],label:m["label"],...(prefixed?{prefix:m["prefix"]}:{})}});
 }
 /** `{"image", "href", "newWindow"?}`; `newWindow` only with a target. */
 export function sharedImageLinkInput(intent:unknown):string{

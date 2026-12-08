@@ -29,6 +29,7 @@ export interface InterchangeOwner {
   /** Rich V4 owners admit native mention entities (`breditor/mention`). Absent or false keeps
    * the original conversion: a `<span class="breditor-mention" …>` imports as its plain `@label` text. */
   supportsMentions?():boolean;
+  supportsMentionKinds?():boolean;
   /** Rich V4 owners admit one trailing table caption paragraph. Absent or false keeps the
    * original conversion: `<caption>` content becomes ordinary flow before the table (`block-structure`). */
   supportsTableCaptions?():boolean;

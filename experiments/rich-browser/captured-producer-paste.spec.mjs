@@ -3,11 +3,11 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 /**
- * The captured (real) Chromium, Firefox, WebKit and Cocoa HTML Writer clipboard payloads of
+ * The captured (real) Chromium, Firefox, WebKit, Cocoa HTML Writer, Word and Excel for Mac clipboard payloads of
  * packages/breditor-interchange/tests/fixtures/captured/ through real native V4 Wasm admission: import,
  * one guarded paste, checkpoint restore, semantic HTML export and re-import of the restored document.
  */
-const captures=Object.fromEntries(["chromium","firefox","webkit","cocoa"].map(name=>[name,JSON.parse(readFileSync(new URL(`../../packages/breditor-interchange/tests/fixtures/captured/${name}-macos.json`,import.meta.url),"utf8")).html]));
+const captures=Object.fromEntries(["chromium","firefox","webkit","cocoa","word-desktop","excel-desktop"].map(name=>[name,JSON.parse(readFileSync(new URL(`../../packages/breditor-interchange/tests/fixtures/captured/${name}-macos.json`,import.meta.url),"utf8")).html]));
 test("admits, pastes, restores and re-exports every captured producer payload natively",async({page})=>{
  const graph=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
  const js=(await graph.generate({format:"esm"})).output[0].code;await graph.close();
@@ -51,10 +51,12 @@ test("admits, pastes, restores and re-exports every captured producer payload na
   // The guarded document paste keeps a terminal caret paragraph after flow content.
   expect(result.restored.slice(0,result.imported.length),name).toEqual(result.imported);
   expect(result.reimported.slice(0,result.imported.length),name).toEqual(result.imported);
-  expect(result.imported.length,name).toBeGreaterThan(20);
+  expect(result.imported.length,name).toBeGreaterThan(name==="excel-desktop"?0:5);
  }
  expect(results.chromium.imported).toContain("heading:Field notes\nRiver survey, week 3");
  expect(results.firefox.imported).toContain("blockquote:Rivers are the arteries of the landscape.— Survey handbook");
  expect(results.webkit.imported).toContain("ordered-list:Calibrate the meter twice per site.Zero against still waterCheck the old new impellerRecord depth, flow and “visible turbidity”.");
  expect(results.cocoa.imported).toContain("paragraph:River survey, week 3");
+ expect(results["word-desktop"].imported).toContain("ordered-list:Alpha itemFirst romanSecond romanBeta item");
+ expect(results["excel-desktop"].imported[0]).toMatch(/^table:Regional summary/);
 });

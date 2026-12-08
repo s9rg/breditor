@@ -76,7 +76,7 @@ commands and report its interchange values as losses, as they do today.
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
 | 13 | Document title | editing-aids / `document-title-field` | grammar here; UI by the ui-sdk session |
-| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | grammar here; UI by the ui-sdk session |
+| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 
 ### 1. List markers
 
@@ -308,11 +308,22 @@ revision 2 in V6 (V4 and V5 are unchanged):
   there is no implied prefix: every V6 mention stores its prefix.
 - Commands: `insertMention` (Wasm/JavaScript) and `insert_mention` (shared)
   take a required `prefix` in V6; V4/V5 refuse one.
-- Capability: `supports_rich_mention_kinds()`, descriptor `mentionVersion: 2`
-  (V4/V5 keep 1), JavaScript `supportsMentionKinds()`. The renderer adds
-  `data-mention-prefix`.
+- Capability: `supports_rich_mention_kinds()`, JavaScript
+  `supportsMentionKinds()` (shared `mention_kind_version()`), and a new
+  descriptor field `mentionKindVersion: 1` on V6 owners only. The descriptor
+  keeps `mentionVersion: 1`: the V4 slice versions are frozen and every V4–V6
+  consumer requires all of them to be exactly 1, so the revision is a new
+  field rather than a bump. The renderer adds `data-mention-prefix`.
+- Feeds: on a V6 owner (`core` passed to `mountRichMentions` /
+  `mountSharedMentions`) every mention feed is prefixed. Its kinds are open
+  tokens and each inserted mention stores the feed's `prefix`, which defaults
+  to the trigger (the implicit `items` feed stores `@`). Before V6 a feed
+  `prefix` is refused.
 - Interchange: HTML `data-mention-kind`, `data-mention-id` and
-  `data-mention-prefix` on the chip span, both ways. Markdown and DOCX keep
+  `data-mention-prefix` on the chip span, both ways (Rust and TypeScript
+  exporters stay byte-identical). A V6 target imports a V4/V5 span (no
+  `data-mention-prefix`) with the `@` its text shows; a V4/V5 target keeps a
+  prefixed V6 span as plain text. Markdown and DOCX keep
   the visible text with a `markdown-feature` / `field` notice, as V4 does.
 
 ## Delivery

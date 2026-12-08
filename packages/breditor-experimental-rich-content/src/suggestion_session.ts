@@ -24,6 +24,8 @@ export interface RichSuggestionHost {
  uiLocale?():RichUiLocale;
  /** Optional native capability probe: `replaceTriggerThen` (trigger removal + command as one Undo step). */
  supportsTriggerComposite?():boolean;
+ /** Optional native capability probe: rich V6 mention kinds with a stored prefix (prefixed mention feeds). */
+ supportsMentionKinds?():boolean;
 }
 export type RichSuggestionCancelReason=
  |"dismissed"|"composition"|"trigger-invalidated"|"selection-left"|"query-ended"|"blur"|"read-only"|"editor-closed"|"disposed";

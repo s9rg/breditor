@@ -334,9 +334,22 @@ Chromium, Firefox and WebKit clipboard serializers and AppKit's Cocoa HTML
 Writer, recorded by `scripts/capture-browser-clipboard-fixtures.mjs` from one
 article page and checked against one outline authored from that page (see
 [captured producer corpus](HTML_CSS_POLICY.md#captured-producer-corpus)).
-Captures from Word, Google Docs, Sheets and Excel need those applications and
-signed-in accounts, which the capture script cannot drive; until they are
-recorded, the reconstructed fixtures above stand in for them.
+`scripts/capture-office-clipboard-fixtures.mjs` adds captured Microsoft Word
+and Excel for Mac payloads (`word-desktop-macos.json`, `excel-desktop-macos.json`):
+Word copies a document the script writes (a restarted lettered list with nested
+roman items, mixed styles, a merged table with a header row and a linked
+image), and Excel copies a workbook the script builds (a merged header, blank
+cells, number formats, multiline text, formulas and a link). The account's home
+directory in producer-local `file:` paths is the only edit. They showed three
+import gaps, now closed: Word for Mac writes lists as `<ol>`/`<ul>` runs whose
+`<li>` carry `mso-list:lN levelK lfoM`, with a deeper level as a list nested
+directly in a list, which now rebuild one nested list (a level-1 item of another
+list override restarts it); `<thead>` rows are header rows; and Word's automatic
+text color (`color:black;mso-color-alt:windowtext`) is no color.
+`tests/captured_office_fixtures.test.ts` compares both with outlines written from
+their source content. Word for the web, Google Docs and Google Sheets need a
+signed-in browser account; until they are captured, the reconstructed fixtures
+above stand in for them.
 
 `tests/producer_fixtures.test.ts` asserts each fixture's exact native outline,
 marks, host image-registry calls and complete `{code, count, effect}` notices

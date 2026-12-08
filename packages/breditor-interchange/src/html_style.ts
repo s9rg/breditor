@@ -214,6 +214,9 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
   for(const [name,source]of css){
     const value=source.trim().toLowerCase();
     if(noVisibleEffect(name,value))continue;
+    // Word's automatic text color is written as `color:black;mso-color-alt:windowtext`: it follows the theme.
+    if(name==="mso-color-alt"&&(value==="windowtext"||value==="auto"))continue;
+    if(name==="color"&&["windowtext","auto"].includes(css.get("mso-color-alt")?.trim().toLowerCase()??""))continue;
     if(value==="inherit"||centered&&name==="text-align"&&value==="unset"){
       // Font longhands override the element's intrinsic emphasis and weight.
       if(name==="font-weight"&&!parent.formats.has("breditor/strong"))remove("strong");

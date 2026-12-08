@@ -11,7 +11,7 @@
  *   while a `::before` shows the display text. Without that stylesheet the stored `@label` shows.
  * - `title`, extra class tokens and `data-mention-host-*` attributes are validated plain strings;
  *   no markup, no event handler, no `style`, `href` or reserved attribute can be produced.
- * - The hook sees a frozen copy of the stored `{kind, id, label}`. A hook that throws or returns
+ * - The hook sees a frozen copy of the stored `{kind, id, label, prefix?}`. A hook that throws or returns
  *   anything outside the contract is ignored for that chip (fail closed to the default chip).
  */
 import {isRichMentionChipAttributeName,isRichMentionLabel,mentionChipAttributes,richMentionClass,type RichMention} from "./mention.js";
@@ -121,13 +121,13 @@ export function richMentionChipWithoutDisplay(presentation:RichMentionChipPresen
 }
 /**
  * The chip presentation of one mention: the default attributes (`class`, `data-mention-kind`,
- * `data-mention-id`), then the sanitized host additions in a fixed order. Without a hook, or when
+ * `data-mention-id`, V6 `data-mention-prefix`), then the sanitized host additions in a fixed order. Without a hook, or when
  * the hook throws or returns an invalid value, this is exactly the default chip.
  */
 export function richMentionChipPresentation(mention:RichMention,renderer?:RichMentionRenderer):RichMentionChipPresentation{
  const base=mentionChipAttributes(mention);
  let custom:Admitted|undefined;
- if(renderer){try{custom=admit(renderer(Object.freeze({kind:mention.kind,id:mention.id,label:mention.label})));}catch{custom=undefined;}}
+ if(renderer){try{custom=admit(renderer(Object.freeze({kind:mention.kind,id:mention.id,label:mention.label,...(mention.prefix!==undefined?{prefix:mention.prefix}:{})})));}catch{custom=undefined;}}
  if(!custom)return Object.freeze({attributes:base,display:undefined});
  const extra=[...new Set(custom.classes)].filter(token=>token!==richMentionClass);
  const attributes=base.map(attribute=>attribute.name==="class"&&extra.length?{name:"class",value:[attribute.value,...extra].join(" ")}:attribute);
