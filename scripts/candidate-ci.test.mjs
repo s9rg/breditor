@@ -684,7 +684,7 @@ test("profile dispatch honors the deadline and preserves the verifier's exit sta
   'date() { echo 1000; }',
   'timeout() { for arg in "$@"; do echo "$arg"; done; return "$VERIFIER_STATUS"; }',
   command,
- ].join("\n")],{env:{...process.env,CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard,CANDIDATE_EVIDENCE_DEADLINE:deadline,VERIFIER_STATUS:status},encoding:"utf8"});
+ ].join("\n")],{env:{...process.env,BREDITOR_PREBUILT_SHA256:"",CANDIDATE_PROFILE:profile,CANDIDATE_SHARD:shard,CANDIDATE_EVIDENCE_DEADLINE:deadline,VERIFIER_STATUS:status},encoding:"utf8"});
  for(const [profile,args] of [["full",[]],["functional",["--functional"]],
   ["default-matrix",["--default-matrix"]],["editor-browser-matrix",["--editor-browser-matrix"]],
   ["shared-browser-matrix",["--shared-browser-matrix"]],["portable-relay-recovery",["--portable-relay-recovery"]],

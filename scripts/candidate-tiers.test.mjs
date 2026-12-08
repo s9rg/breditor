@@ -84,6 +84,10 @@ test("the prerequisite plan builds each selected shard's setup once in full-plan
 
 test("a shard reuses a prepared prerequisite only while its bundle, source and outputs match",async()=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-prebuilt-")),git=args=>execFileSync("git",args,{cwd:root,stdio:"ignore"});
+ // Inside a hosted job the verifier would record that job as the bundle's hosted run.
+ const hostedVariables=["GITHUB_ACTIONS","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"];
+ const savedHosted=hostedVariables.map(name=>[name,process.env[name]]);
+ for(const name of hostedVariables)delete process.env[name];
  try{
   git(["init","-q"]);
   writeFileSync(join(root,".gitignore"),"target/\n/packages/*/dist/\n");
@@ -144,5 +148,7 @@ test("a shard reuses a prepared prerequisite only while its bundle, source and o
   assert.equal(rebuilt.exitCode,0,rebuilt.result.error);
   assert.deepEqual(executed,[build.id,consumer.id]);
   assert.equal(rebuilt.result.stages[0].prebuilt,undefined);
- }finally{rmSync(root,{recursive:true,force:true});}
+ }finally{
+  for(const [name,value] of savedHosted)if(value!==undefined)process.env[name]=value;
+  rmSync(root,{recursive:true,force:true});}
 });
