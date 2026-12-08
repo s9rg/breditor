@@ -17,6 +17,11 @@ its durable formats and Wasm transport.
     custom dictionary and opt-in autocorrect. It comes with a WProofreader-style
     reference provider.
   [AI and language tools](docs/AI_AND_LANGUAGE_TOOLS.md#chat)
+- Mixed-direction editing is qualified in Chromium, Firefox and WebKit, locally
+  and with two shared writers: arrows, Shift+arrows, typing, Copy, Delete,
+  bold, Undo and the HTML round trip over an Arabic paragraph with a Latin
+  link and numerals all act on the logical range.
+  [UI localization](docs/UI_LOCALIZATION.md#mixed-direction-text)
 - Let agents propose changes through the reference document server:
   `POST /documents/v1/rooms/{room}/suggestions/proposals` files allowlisted
   native commands as one reviewable proposal authored by the caller (an
