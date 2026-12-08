@@ -1,4 +1,4 @@
-import {explicitBulletMarker,isListContainer} from "./bullet_markers.js";
+import {bulletMarkers,explicitBulletMarker,isListContainer} from "./bullet_markers.js";
 import {Budget,bytes,fail,failLimit,limits} from "./budget.js";
 import {escapeAttribute as a,escapeText as t,linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {isContactHrefV2} from "./safe_link_href.js";
@@ -34,6 +34,8 @@ export class HtmlExport {
   #visited=0;
   /** Ancestor list containers of the node being written (bullet markers cycle by this depth). */
   #listDepth=0;
+  /** Whether the children being written belong to an ordered list (rich V6 item ordinals show only there). */
+  #ordered=false;
   /** Paragraph nesting inside list items, cells and captions: email uses the compact paragraph. */
   #compact=0;
   /** ` style="…"` with the email decoration first; the ordinary output when not email. */
@@ -130,7 +132,7 @@ export class HtmlExport {
   blocks(nodes:readonly Node[],depth=0):string {
     if(depth>limits.depth)failLimit("depth");return nodes.map(node=>{
       this.#visit();if(node.kind==="text"){this.b.loss("block-structure");return t(node.text);}
-      const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;}};
+      const list=isListContainer(node.type),body=()=>{if(list)this.#listDepth++;const ordered=this.#ordered;this.#ordered=node.type==="breditor/ordered-list";try{return this.blocks(node.children,depth+1);}finally{if(list)this.#listDepth--;this.#ordered=ordered;}};
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
@@ -146,18 +148,31 @@ export class HtmlExport {
         // V4 page break: an empty block forcing a page after it (modern and legacy CSS spellings).
         case "breditor/page-break":return '<div style="break-after:page;page-break-after:always"></div>';
         // The default bullet cycle (disc, circle, square) as CSS where browsers stop cycling (depth 3+).
-        case "breditor/bullet-list":{const marker=explicitBulletMarker(this.#listDepth);return `<ul${this.#style("ul",marker!==undefined?[`list-style-type:${marker}`]:[])}>${body()}</ul>`;}
+        // A rich V6 stored marker always wins over the cycle.
+        case "breditor/bullet-list":{
+          const stored=property(node,"bullet-style");
+          if(stored!==undefined&&(typeof stored!=="number"||!Number.isInteger(stored)||stored<1||stored>3))fail("native-admission");
+          const marker=typeof stored==="number"?bulletMarkers[stored-1]:explicitBulletMarker(this.#listDepth);
+          return `<ul${this.#style("ul",marker!==undefined?[`list-style-type:${marker}`]:[])}>${body()}</ul>`;
+        }
         case "breditor/ordered-list":{
-          const start=property(node,"start"),style=property(node,"list-style"),reversed=property(node,"list-reversed");
+          const start=property(node,"start"),style=property(node,"list-style"),reversed=property(node,"list-reversed"),legal=property(node,"list-legal");
+          if(legal!==undefined&&legal!==true)fail("native-admission");
           if(typeof start!=="number"||!Number.isSafeInteger(start)||start<1)fail("native-admission");
           // V4 numbering is emitted only from admitted closed values: an HTML `type` token and `reversed`.
-          if(style!==undefined&&(typeof style!=="number"||!Number.isInteger(style)||style<1||style>5)||reversed!==undefined&&reversed!==true)fail("native-admission");
-          // Email repeats an admitted marker style as CSS, which wins over `type` on re-import too.
-          const marker=this.email&&typeof style==="number"&&style>1?[`list-style-type:${["","decimal","lower-alpha","upper-alpha","lower-roman","upper-roman"][style]}`]:[];
-          return `<ol start="${start}"${typeof style==="number"?` type="${["1","a","A","i","I"][style-1]!}"`:""}${reversed===true?" reversed":""}${this.#style("ol",marker)}>${body()}</ol>`;
+          if(style!==undefined&&(typeof style!=="number"||!Number.isInteger(style)||style<1||style>6)||reversed!==undefined&&reversed!==true)fail("native-admission");
+          // Email repeats an admitted marker style as CSS, which wins over `type` on re-import too. Rich V6
+          // `decimal-leading-zero` has no `type` token, so it is CSS only.
+          const marker=typeof style==="number"&&(style===6||this.email&&style>1)?[`list-style-type:${["","decimal","lower-alpha","upper-alpha","lower-roman","upper-roman","decimal-leading-zero"][style]}`]:[];
+          return `<ol start="${start}"${typeof style==="number"&&style<6?` type="${["1","a","A","i","I"][style-1]!}"`:""}${reversed===true?" reversed":""}${legal===true?' data-breditor-list-legal=""':""}${this.#style("ol",marker)}>${body()}</ol>`;
         }
         case "breditor/task-list":return `<ul${this.#style("ul",[],1)}>${body()}</ul>`;
-        case "breditor/list-item":return `<li${this.#style("li")}>${this.#compactly(body)}</li>`;
+        case "breditor/list-item":{
+          // A rich V6 explicit ordinal is written only inside an ordered list (HTML `<li value>`).
+          const value=property(node,"list-item-value");
+          if(value!==undefined&&(typeof value!=="number"||!Number.isSafeInteger(value)||value<1))fail("native-admission");
+          return `<li${this.#ordered&&typeof value==="number"?` value="${value}"`:""}${this.#style("li")}>${this.#compactly(body)}</li>`;
+        }
         case "breditor/task-item":{const first=node.children[0];if(first?.kind!=="element"||!['breditor/paragraph','breditor/heading'].includes(first.type))fail("native-admission");return `<li${this.#style("li")}><input type="checkbox" disabled${property(node,"checked")===true?" checked":""}${this.#style("input")}>${this.#compactly(body)}</li>`;}
         case "breditor/image":return this.#image(node,depth);
         case "breditor/table":return this.#table(node,depth);

@@ -22,8 +22,9 @@ interface Text {kind:"text";text:string;formats:Literal[]}
 interface Element {kind:"element";type:string;entityId:null;properties:Json;children:Node[]}
 type Node=Text|Element;
 /** `v4`: standard@4 (bookmark-capable). `v4-notes`: standard@4 plus footnote and ruby V1. `v3`: standard@3.
- * `v5`: standard@5 (V4 plus the safeLinkV2 link policy: mailto/tel/sms links). */
-type Profile="v4"|"v4-notes"|"v3"|"v5";
+ * `v5`: standard@5 (V4 plus the safeLinkV2 link policy: mailto/tel/sms links). `v6`: standard@6 (V5 plus the
+ * V1 parity grammar slices, docs/RICH_LANGUAGE_V6.md). */
+type Profile="v4"|"v4-notes"|"v3"|"v5"|"v6";
 interface Case {name:string;profile:Profile;root:Element}
 
 // ---- canonical document builders -------------------------------------------------------------
@@ -124,6 +125,10 @@ function curated():Case[] {
     c("v3-bookmarkless",doc(h(1,"Title"),p([t("link",link("https://example.com/"))]),ul(li(p("one"))),table([["A"],["b"]],{headerRow:true})),"v3"),
     c("unicode-and-astral",doc(p("emoji 😀 👩‍👩‍👧 flags 🇳🇱 math 𝔸 cjk 漢字 rtl שלום"),p([t("😀",strong),t("𝔸",em)]),h(2,"Emoji 🎉 heading"))),
     c("html-specials-everywhere",doc(h(2,"<h2> & \"quotes\" 'single'"),p([t("<a href=\"x\">",strong)]),pre("</code></pre><p>\n"),table([["<td>"],["&nbsp;"]],{headerRow:true}),details("<summary>",[p("&lt;")]))),
+    // Rich V6 list markers: a stored bullet marker at two depths, decimal-leading-zero (also reversed and with
+    // item ordinals), an explicit item ordinal in an ordered list and one inside a bullet list (never shown), and
+    // a stored legal numbering chain.
+    c("v6-list-markers",doc(ul(li(p("disc stays"),el("bullet-list",{"bullet-style":3},[li(p("square child"))]))),el("bullet-list",{"bullet-style":2},[li(p("circle top"))]),ol([li(p("one")),li(p("two")),li(p("three"))],{start:8,"list-style":6}),ol([li(p("down")),el("list-item",{"list-item-value":3},[p("jump")])],{start:9,"list-style":6,"list-reversed":true}),ol([li(p("a")),el("list-item",{"list-item-value":10},[p("ten")]),li(p("eleven"))],{start:4}),ul(el("list-item",{"list-item-value":7},[p("hidden ordinal")])),ol([li(p("legal"),ol([li(p("nested"))]))],{start:1,"list-legal":true})),"v6"),
   ];
 }
 
@@ -206,7 +211,7 @@ function goldens():string {
   ids=0;
   const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250)];
   const lines=cases.map(c=>{
-    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3",c.profile==="v5"?2:1)),source=JSON.stringify({document:{root:c.root}});
+    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1)),source=JSON.stringify({document:{root:c.root}});
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source))});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});

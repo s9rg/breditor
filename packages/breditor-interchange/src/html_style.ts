@@ -244,7 +244,8 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       case "list-style-type":
         if(!["ul","ol","li"].includes(node.tagName))b.loss("unsupported-style");
         // An `<ol>` marker family is decided by list conversion, which knows the target owner's capability.
-        else if(!["disc","circle","square","decimal"].includes(value)&&!(node.tagName==="ol"&&olListStyles.has(value)))b.loss("list-numbering");break;
+        // `decimal-leading-zero` on an `<ol>` is stored by a rich V6 owner and reported by list conversion otherwise.
+        else if(!["disc","circle","square","decimal"].includes(value)&&!(node.tagName==="ol"&&(olListStyles.has(value)||value==="decimal-leading-zero")))b.loss("list-numbering");break;
       // Excel/Sheets: a <br> stays inside its cell, which is the only native meaning.
       case "mso-data-placement":if(node.tagName!=="br"||value!=="same-cell")b.loss("unsupported-style");break;
       case "font-style":if(value==="italic"||value==="oblique")set("italic");else if(value==="normal")remove("italic");else b.loss("unsupported-style");break;

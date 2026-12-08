@@ -237,3 +237,44 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
     assert!(!v5.supports_flat_list_operations());
     Ok(())
 }
+
+#[test]
+fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() -> TestResult {
+    let id = SchemaId::new(QualifiedName::try_new("example/v6")?, SchemaVersion::try_new(1)?);
+    let extensions = ExtensionSet::try_new(vec![], ExtensionLimits::default())?;
+    let v5 = CompiledSchema::try_compile_rich_content_profile_v5(id.clone(), &extensions)?;
+    let v6 = CompiledSchema::try_compile_rich_content_profile_v6(id, &extensions)?;
+    assert_eq!(v6.rich_content_revision(), Some(6));
+    assert_eq!(compiler_contract_version(v6.definition()), 6);
+    assert_ne!(v5.fingerprint(), v6.fingerprint());
+    // V6 = V5 with rule revision 6 and persisted type revision 2 of both lists and the item.
+    let mut lookalike = v5.definition().as_ref().clone();
+    for kind in ["breditor/bullet-list", "breditor/ordered-list", "breditor/list-item"] {
+        let name = QualifiedName::try_new(kind)?;
+        let element = lookalike.elements.get_mut(&name).ok_or("list element")?;
+        assert_eq!(element.revision.get(), 1);
+        element.revision = crate::schema::PersistedTypeRevision::try_new(2)?;
+    }
+    assert_eq!(lookalike.elements, v6.definition().elements);
+    assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
+    lookalike.rich_content_contract = Some(6);
+    assert_eq!(fingerprint(&lookalike), v6.fingerprint());
+    lookalike.rich_content_contract = Some(7);
+    assert!(!supports_rich_content(&lookalike));
+    // V6 keeps every V4/V5 capability and safeLinkV2; only V6 admits the list markers.
+    assert_eq!(v6.rich_link_policy_version(), Some(2));
+    assert!(
+        v6.supports_rich_block_layout()
+            && v6.supports_rich_list_numbering()
+            && v6.supports_rich_text_language()
+            && v6.supports_rich_image_links()
+            && v6.supports_rich_details()
+            && v6.supports_rich_table_captions()
+            && v6.supports_rich_page_breaks()
+            && v6.supports_rich_bookmarks()
+            && v6.supports_rich_mentions()
+            && v6.supports_rich_list_markers()
+    );
+    assert!(!v5.supports_rich_list_markers());
+    Ok(())
+}

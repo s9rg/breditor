@@ -107,6 +107,8 @@ interface Ctx {
   /** Ancestor lists outside the current Word flow, modulo the bullet cycle. */
   readonly bulletOffset:number;
   readonly item:{num:{numId:number;level:number}|null}|null;
+  /** Rich V6 legal chain an ordered list directly in this item continues (its shared Word instance). */
+  readonly legal?:{readonly numId:number}|undefined;
 }
 const rootCtx:Ctx={quote:0,listLevel:-1,bulletOffset:0,item:null};
 const maxWordListLevel=8;
@@ -339,7 +341,7 @@ export class DocxWriter {
       case "breditor/blockquote":{
         const listQuote=ctx.quote===0&&ctx.item?.num===null&&ctx.listLevel>=0&&ctx.listLevel<=maxWordListLevel&&node.children.every(child=>
           isRecord(child)&&child["kind"]==="element"&&child["type"]==="breditor/paragraph");
-        return body({...ctx,quote:ctx.quote+1,listQuoteLevel:listQuote?ctx.listLevel:undefined});
+        return body({...ctx,quote:ctx.quote+1,listQuoteLevel:listQuote?ctx.listLevel:undefined,legal:undefined});
       }
       case "breditor/details":{
         // Collapsible sections flatten: summary as a bold paragraph, body as ordinary flow.
@@ -367,26 +369,53 @@ export class DocxWriter {
     const listLevel=ctx.listLevel+1,level=Math.min(listLevel,maxWordListLevel);
     if(level<listLevel)this.losses.add("list-numbering");
     let numId:number|null=null,open:number|null=null,done:number|null=null;
-    let reverseStart:number|undefined;
+    let reverseStart:number|undefined,listKind:AbstractKind|undefined,chain:{numId:number}|undefined;
     if(node.type==="breditor/ordered-list"){
       let start=prop(node,"start"),style=prop(node,"list-style");const reversed=prop(node,"list-reversed");
       if(start===undefined)start=1;
       if(typeof start!=="number"||!Number.isSafeInteger(start)||start<0){this.losses.add("unsupported-attribute");start=1;}
       if((start as number)>2147483647){this.losses.add("list-numbering");start=2147483647;}
-      if(style!==undefined&&!intIn(style,1,5)){this.losses.add("unsupported-attribute");style=undefined;}
-      const kind=(["decimal","lowerLetter","upperLetter","lowerRoman","upperRoman"] as const)[((style as number|undefined)??1)-1]!;
+      if(style!==undefined&&!intIn(style,1,6)){this.losses.add("unsupported-attribute");style=undefined;}
+      // Rich V6 `decimal-leading-zero` is Word's native `decimalZero`.
+      const kind=(["decimal","lowerLetter","upperLetter","lowerRoman","upperRoman","decimalZero"] as const)[((style as number|undefined)??1)-1]!;
+      listKind=kind;
       if(reversed===true){
         this.losses.add("list-numbering");
         // Word increments list instances. A separate restart per item keeps the visible ordinals.
         if(kind==="decimal"&&(start as number)>=node.children.length-1)reverseStart=start as number;
       }else if(reversed!==undefined)this.losses.add("unsupported-attribute");
-      if(reverseStart===undefined)numId=this.#num(kind,level,start as number);
-    }else if(node.type==="breditor/bullet-list")numId=this.#num("bullet",level,null,ctx.bulletOffset);
+      const legal=prop(node,"list-legal");
+      if(legal!==undefined&&legal!==true)this.losses.add("unsupported-attribute");
+      if(ctx.legal!==undefined||legal===true){
+        // Rich V6 legal numbering: every ordered list of the chain shares one Word instance so `%1.%2.` reads
+        // the parent counters. Decimal only (other styles, reversal and a nested start other than 1 are approximated).
+        if(style!==undefined&&style!==1||reversed===true)this.losses.add("list-numbering");
+        if(ctx.legal!==undefined){
+          if(start!==1)this.losses.add("list-numbering");
+          numId=ctx.legal.numId;
+        }else numId=this.#num("legal",level,start as number,level);
+        chain={numId};reverseStart=undefined;
+      }else if(reverseStart===undefined)numId=this.#num(kind,level,start as number);
+    }else if(node.type==="breditor/bullet-list"){
+      // A rich V6 stored marker: choose the cycle offset whose glyph at this level is that marker.
+      const stored=prop(node,"bullet-style");
+      if(stored!==undefined&&!intIn(stored,1,3))this.losses.add("unsupported-attribute");
+      const offset=intIn(stored,1,3)?(((stored as number)-1-level)%bulletMarkers.length+bulletMarkers.length)%bulletMarkers.length:ctx.bulletOffset;
+      numId=this.#num("bullet",level,null,offset);
+    }
     let out="";
     for(const [index,raw] of node.children.entries()){
       const item=checkNode(raw);this.#visit();
       if(item.kind!=="element"||!["breditor/list-item","breditor/task-item"].includes(item.type)){
         this.losses.add("unsupported-element");out+=this.blocks([item],{...ctx,listLevel,item:null},depth+1);continue;
+      }
+      // A rich V6 explicit item ordinal restarts Word's count with a new instance of the same abstract list
+      // (the following items continue from it), so the visible ordinals stay exact.
+      const ordinal=node.type==="breditor/ordered-list"&&item.type==="breditor/list-item"?prop(item,"list-item-value"):undefined;
+      if(ordinal!==undefined){
+        if(!intIn(ordinal,1,2147483647))this.losses.add("unsupported-attribute");
+        else if(reverseStart===undefined&&listKind!==undefined&&chain===undefined)numId=this.#num(listKind,level,ordinal as number);
+        else this.losses.add("list-numbering");
       }
       let id=reverseStart===undefined?numId:this.#num("decimal",level,reverseStart-index);
       if(item.type==="breditor/task-item"||node.type==="breditor/task-list"){
@@ -395,7 +424,7 @@ export class DocxWriter {
         this.losses.add("style-approximation");
         if(checked)id=done??=this.#num("taskDone",level,null);else id=open??=this.#num("taskOpen",level,null);
       }
-      const itemCtx:Ctx={...ctx,listLevel,item:{num:{numId:id!,level}}};
+      const itemCtx:Ctx={...ctx,listLevel,item:{num:{numId:id!,level}},legal:chain};
       out+=this.blocks(item.children,itemCtx,depth+2)+this.#flushMarker(itemCtx);
     }
     return out;

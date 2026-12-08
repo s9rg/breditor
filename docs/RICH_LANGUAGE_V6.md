@@ -63,8 +63,8 @@ commands and report its interchange values as losses, as they do today.
 
 | # | Slice | Ledger group / catalog case | Delivery |
 | --- | --- | --- | --- |
-| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented on a branch, being moved from V5 to V6 |
-| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | next |
+| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | local and interchange implemented; shared editing next |
+| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | local and interchange implemented; shared editing next |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
@@ -97,11 +97,11 @@ commands and report its interchange values as losses, as they do today.
   `01, 02, 03` numbering choice.
 - A split tail starts at the displayed ordinal of its first item, and a kind
   change never carries a marker across.
-- Interchange: HTML `list-style-type` and `<li value>`. A bullet marker that
-  equals its depth default stays derived. Markdown writes `01.`, and item
+- Interchange: HTML `list-style-type` and `<li value>`; an explicit list-level
+  marker is stored exactly and an unmarked list stays derived. Markdown writes `01.`, and item
   ordinals and stored bullets keep HTML with `markdown-feature`. DOCX maps
   `decimalZero`, the per-list glyph, and a restarted `w:num` instance per item
-  ordinal.
+  ordinal (a restart at 1 imports as a new list).
 
 ### 2. Stored legal numbering
 
@@ -329,5 +329,18 @@ One PR per slice, or per small coherent pair. Each PR includes:
 - documentation and a CHANGELOG entry;
 - the ledger row.
 
-The first PR adds the V6 language plumbing (selectors, formats, shared model
-and journal, relay) together with slice 1.
+The first implementation PR adds the local V6 language (Rust, Wasm bootstrap
+format 11, the JavaScript factories, `richLanguage: 6` local openings and
+persistence) with slices 1 and 2 locally and in interchange. The second adds
+shared V6 (configuration format 6, model 16, journal 17, relay rooms) with the
+shared commands and fields of slices 1 and 2.
+
+### Implemented layers
+
+| Layer | Selector |
+| --- | --- |
+| Rust | `CompiledSchema::try_compile_rich_content_profile_v6`, `supports_rich_list_markers()` (slices 1–2); `RichBulletStyle`, `RichListNumberStyle::DecimalLeadingZero` (`ALL_V6`, `admit`), `RichListNumbering::legal`, `RichListNumberingPatch::try_with_legal`, `read_bullet_style`, `read_item_value`, `displayed_ordinals`; actions `SetBulletStyle`, `SetListItemValue` |
+| Wasm | `fromBootstrapJsonV6` / `fromStandardBootstrapJsonV6` (format 11); descriptor `richLanguageVersion: 6`, `linkPolicyVersion: 2`, `listMarkerVersion: 1`; owner `listMarkerVersion()`; commands `setBulletStyle`, `setListItemValue`, `setListNumbering {style:"decimal-leading-zero", legal}`. V1–V5 refuse them with `breditor_rich.list_numbering_intent` |
+| JavaScript | `compileRichProfileV6`, `compileStandardRichProfileV6`, `createRichToolbarV6` (adds **Bullet style**, **Item number**, **Multi-level numbers**), `supportsListMarkers()`; `@breditor/editor`: `richLanguage: 6`, `createLocalProfileV6`, `profileBootstrapJsonV6`; `RichDocumentSessionStore.open(name,{richLanguage:6,schemaFingerprint})` |
+| Interchange | owners reporting `supportsListMarkers()` keep the slice 1–2 values in HTML, Markdown and DOCX; the native Rust exporter writes the same HTML (`v6-list-markers` golden) |
+| Tests | Rust `crates/breditor-core/tests/rich_list_markers_v6.rs`, the V6 profile unit test, `crates/breditor-wasm/tests/rich_language_v6.rs`; vitest `list_markers_v6.test.ts` (rich-content, interchange); Playwright `experiments/rich-browser/list-markers-v6.spec.mjs` (Chromium, Firefox, WebKit) |
