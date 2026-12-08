@@ -17,6 +17,17 @@ its durable formats and Wasm transport.
   the capability as drop version 2: local `generalTextDropVersion()`, shared
   `general_text_drop_version()` and `SharedRichEditor.supportsCrossContainerTextMove()`.
   [Inline drag](docs/INLINE_DRAG.md#multi-block-drops)
+- Add source-view editor aids: inert syntax highlighting and an accessible
+  tag-completion list (`editorAids` on `mountSourceView` and the source
+  toolbar controls), a modal source dialog (`openSourceDialog`) with focus
+  return, and one-step Apply for lossless drafts (`oneStepApply`).
+  [HTML source view](docs/HTML_SOURCE_VIEW.md#editor-aids)
+- Add `createEmailProfile`, the email editor setup helper: it validates the
+  layout preset and content features, publishes the effective capabilities,
+  safe inline styles and standard toolbar control ids, binds an export that
+  applies the profile as output policy, and returns specific diagnostics for
+  unknown, invalid and email-unsupported options.
+  [Email profile](docs/RICH_INTERCHANGE.md#email-profile)
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus

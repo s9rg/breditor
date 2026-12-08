@@ -169,6 +169,46 @@ toolbar) use `mountSourceView(panelHost, editor.source())` directly.
 The panel host must be separate from the editing surface. Disposing the panel
 releases only the panel. It never disposes the editor.
 
+### Editor aids
+
+`editorAids: true` (or `{tags, highlight, completion}`) on `mountSourceView`,
+`createSourceViewControl` or `createSharedSourceViewControl` adds two
+presentation-only aids to the source textarea:
+
+- **Syntax highlighting.** A display tokenizer (`tokenizeRichSource`) colours
+  tags, attribute names and values, entities and comments in an
+  `aria-hidden` layer behind the transparent textarea. Every token is written
+  as `textContent`, so no source markup becomes an element, image or handler in
+  the page, and the tokenizer never decides what the import admits. Above
+  256 Ki UTF-16 units (`RICH_SOURCE_HIGHLIGHT_MAX_UNITS`) the layer shows plain
+  text.
+- **Tag completion.** Typing `<` and a prefix opens a `listbox` of the elements
+  the import maps to native structure (`sourceAdmittedTags`, or the host's
+  `tags`). The textarea is an ARIA `combobox` with `aria-activedescendant`;
+  ArrowUp and ArrowDown move, Enter or Tab inserts `<tag></tag>` (void tags
+  `<tag>`) with the caret inside, and Escape closes only the list. A completion
+  is ordinary text input: it invalidates any review, exactly like typing.
+
+Nothing reaches the document before Apply.
+
+### Source dialog
+
+`openSourceDialog(editor.source(), options?)` (`openRichSourceDialog` in
+`@breditor/experimental-rich-content`) opens the source view as a modal
+`<dialog>` labelled "HTML source", with editor aids and one-step Apply on by
+default. It suits editors without a toolbar, such as a host button next to a
+`toolbar: none` editor. The source is exported at once and the textarea gets
+focus. Cancel or Escape discards the draft. Apply, Cancel and Escape all close
+the dialog, dispose the panel and return focus to `opener`, which defaults to
+the element focused when the dialog opened. Pass `opener` yourself: Safari does
+not focus a clicked button.
+
+`oneStepApply` (default in the dialog, opt-in on the panel) makes the Apply
+button review and apply in one action when the review reports no loss. When it
+reports one, the report is shown and a second Apply confirms. A stale draft
+still disables Apply, and nothing changes. The programmatic `apply()` still
+needs `review()` first.
+
 ## How it works
 
 ### Open and export
@@ -274,6 +314,17 @@ read-only enforcement still refuses the paste on its own.
   applying.
 
 ## Evidence
+
+- `packages/breditor-editor/tests/source_editor_aids.test.ts` (jsdom): the
+  display tokenizer, inert highlighting of hostile markup, keyboard completion
+  (arrows, Enter, Escape that does not reach the panel), review invalidation,
+  one-step Apply for lossless and confirmation for lossy drafts, and the modal
+  dialog's focus return and draft discard.
+- `experiments/rich-browser/source-dialog.spec.mjs` (Chromium, Firefox, WebKit,
+  real Wasm owner and adapter): the toolbar panel layout and the modal dialog
+  layout with highlighting and completion, a denied external reference that is
+  never requested, Escape handling, Apply as one Undo step with focus returned,
+  a lossy draft held for confirmation and a stale draft refused.
 
 - `packages/breditor-editor/tests/source_view.test.ts` (jsdom): runs the real
   `@breditor/interchange` sanitizer over a stubbed native owner. It covers
