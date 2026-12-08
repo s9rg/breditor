@@ -47,7 +47,7 @@ export {richPageBreakKind,richPageBreakClass,richPageBreakStyle,pageBreakAttribu
 export {RICH_TASK_LABEL_MAX_CODE_POINTS,richTaskCheckLabel} from "./dist/browser/task_check_label.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin} from "./dist/browser/print.js";
 export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionPrefixProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionOpenKind,isRichMentionPrefix,isRichMentionLabel,mentionOf,mentionText,mentionFormat,groupMentionRuns,mentionChipAttributes,createMentionChip,type RichMention,type RichMentionKind,type RichMentionClosedKind,type MentionRun,type MentionInlineItem} from "./dist/browser/mention.js";
-export {richCoordinatorShortcuts,type RichShortcutEntry,type RichShortcutChord,type RichShortcutGroup,type RichCoordinatorShortcutFacts} from "./dist/browser/shortcut_registry.js";
+export {admitRichControlShortcuts,richCoordinatorShortcuts,type RichShortcutEntry,type RichShortcutChord,type RichShortcutGroup,type RichCoordinatorShortcutFacts} from "./dist/browser/shortcut_registry.js";
 export {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar,type RichExternalToolbarState} from "./dist/browser/external_toolbar.js";
 export * from "./dist/browser/formatting_productivity.js";
 export * from "./dist/browser/special_characters.js";
