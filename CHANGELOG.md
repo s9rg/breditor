@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Multi-root sets round-trip as one HTML fragment: `exportRootSetHtml` and
+  `importRootSetHtml` in `@breditor/interchange` (minor, additive API). Moving
+  or retagging the focused root now keeps its focus and caret.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
 - Report a relay refusal of a restricted account's change as the distinct error
   `restricted_edit_refused` (sync status `denied`) instead of a generic
   `group_rejected`, so hosts can reopen from the room.
