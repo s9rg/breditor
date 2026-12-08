@@ -19,17 +19,93 @@ for package archives, consumer installs, and fixture logs. The checks resolve
 the directory before creating the fixture so the installation, custody checks,
 and reported paths agree when the directory is reached through a symlink.
 
-## Weekly hosted run
+## Nightly and release-candidate tiers
 
-The candidate workflow also runs every Sunday at 06:00 UTC on `main`. The
-scheduled run is a matrix of four focused profiles: `default-matrix`, which
-contains the strict CSP checks, `editor-browser-matrix`,
-`rich-browser-matrix` and `shared-browser-matrix`. Each profile is its own job
-with its own artifact. One job failing does not cancel the others.
+One dispatch of the candidate workflow runs a whole tier. The tier sets live in
+[`scripts/candidate-release/tiers.mjs`](../scripts/candidate-release/tiers.mjs)
+and the committed plan snapshot. A `plan` job turns them into job matrices, so
+the workflow file lists no shard or profile names.
 
-The schedule does not run the full profile. Its 144 shards take several
-hundred runner-hours for one complete run. The full profile therefore stays
-a manual dispatch before a release candidate.
+- **nightly** runs every day at 06:00 UTC on `main`, and on demand with
+  `-f tier=nightly`. It runs the `native` shard (Rust format, lint, tests and
+  docs for every workspace, including the relay suite), the numbered
+  `script-contracts-NN` groups, and the `default-matrix` (which contains the
+  strict CSP checks), `editor-browser-matrix`, `rich-browser-matrix` and
+  `shared-browser-matrix` profiles.
+- **release-candidate** is manual only. It runs all 144 shards of the full
+  profile, including the installed variants, the isolated joint and cold
+  script-contract groups and the native cold-restart and reconciled-packet
+  cases. It also
+  runs the four browser matrices and the `installed-application-network`,
+  `installed-feature-browser`, `installed-generation-performance` and
+  `installed-input-performance` profiles. Together these cover every full-plan
+  stage except the reviewed readiness ledger.
+
+```sh
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=nightly
+gh workflow run candidate-qualification.yml --ref "$CANDIDATE_REF" -f tier=release-candidate
+```
+
+Leave `profile`, `shard` and `architecture` at their defaults for a tier.
+With `tier=none` (the default) the workflow runs the single profile or shard
+range those inputs select, as before, for debugging.
+
+Shards whose plans start with build prerequisites from earlier shards do not
+build them again. A `prepare` job runs the union of those prerequisites once
+with `verify-candidate.mjs --prerequisites <tier>`, records every generated
+output under the git-ignored build roots with its digest
+([`prebuilt.mjs`](../scripts/candidate-release/prebuilt.mjs)), and uploads them
+as one archive. Each prepared shard job downloads it and runs
+`verify-candidate.mjs --shard <id> --prebuilt target/candidate-prebuilt`. The
+verifier stops unless the manifest digest equals the prepare job's output,
+the manifest names the same source and platform, and every output file, mode
+and link matches. A prerequisite stage is then adopted only when its command,
+arguments and environment equal the plan and its recorded artifacts and build
+receipts still match on disk. Its stage record keeps the prepare job's log and
+a `prebuilt` field with the manifest digest. A missing bundle, or any stage
+that does not match, builds in the shard job as before. Every job pins tracked
+source modification times to the commit time so restored Cargo outputs stay
+fresh, and caches the pinned `wasm-bindgen` CLI, npm downloads and compiled
+Cargo dependencies.
+
+Shards without prerequisites and the focused profiles start at once beside the
+`prepare` job. At most 6 direct and 14 prepared jobs run at a time, inside
+the account's 20-job limit. One job failing does not cancel the others. Each
+job uploads its own `candidate-<commit>-<profile>[-<shard>]-<attempt>` artifact.
+The prepare job's logs go to `candidate-prerequisite-logs-…` and its bundle to
+`candidate-prerequisites` (kept three days); neither is a qualification result.
+
+Expected cost, from trial run 47894061699 of the nightly tier and earlier
+single-shard runs:
+
+- The nightly `prepare` job builds 28 prerequisite stages in about 57 minutes
+  (about 55 of them in the builds; the native relay hosts take about 6 minutes
+  each). It packs 29,442 outputs (11.8 GB) into a 2.5 GB archive in under a
+  minute. A prepared shard job then spends about 4 to 5 minutes from checkout
+  to its first own stage: about 10 seconds for the toolchain with the cached
+  `wasm-bindgen`, 0.5 to 2.5 minutes to download the archive, about 40 seconds
+  to extract it and under a minute to verify every output and adopt the
+  prerequisite stages. Before this change each script-contract job built the
+  same prerequisites itself, taking about an hour.
+- The numbered script-contract groups took 3h16m and 3h35m in hosted
+  single-shard runs 47861173365 and 47861167202. About an hour of each was
+  prerequisite setup. Their test stages took 8,540 and 8,867 seconds against
+  6,997 estimated, so the duration record carries a hosted scale of 1.25 and
+  the packing targets 12,600 expected hosted seconds (3.5 hours) per group.
+  The group holding the sealed-choice consumer first runs the cold joint
+  handover group that writes its fixture (about 2.1 hours expected), and the
+  packing counts that time, so it holds fewer files of its own. Each of the
+  four groups is now expected at about 3 hours, about 3.1 hours per job with
+  prepared setup.
+- A nightly run therefore takes about 4 hours of wall time (`prepare`, then
+  the groups) and about 16 runner-hours: about 1 for `prepare`, 12 to 13 for
+  the four groups, 1 to 1.5 for `native` and 2.5 for the four browser
+  matrices.
+- The release-candidate tier runs 152 jobs. Its `prepare` job builds 31 stages
+  in about an hour. Earlier estimates put the sharded full profile at about
+  450 runner-hours. Building prerequisites once removes roughly 30 to 90 of
+  them, so plan for about 350 to 420 runner-hours. At 20 concurrent jobs that
+  is about 18 to 22 hours of wall time for one dispatch.
 
 A green run is recorded by its run ID, workflow, commit and a one-line summary
 in the readiness ledger. The CSP evidence is the `default-package-release-matrix`
@@ -2295,7 +2371,8 @@ job builds and what PR CI leaves to this manual qualification.
 
 The manual workflow in
 [GitHub Actions](../.github/workflows/candidate-qualification.yml) defaults to the
-full profile and offers the functional profile explicitly. It has read-only
+full profile and offers the functional profile explicitly; its `tier` input runs a
+whole tier instead (see [Nightly and release-candidate tiers](#nightly-and-release-candidate-tiers)). It has read-only
 repository permissions, exact upstream Action revisions and no retained checkout
 credentials, publishing or deployment step. Profile dispatch uses a validated
 environment value rather than interpolating input into a command.

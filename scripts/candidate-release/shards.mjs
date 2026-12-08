@@ -222,3 +222,25 @@ export function candidateShardPlan(plan, id) {
   shard:{id, prerequisites:setup.map(check => check.id), stages:checks.map(check => check.id)},
  };
 }
+
+/**
+ * The union of the selected shards' build prerequisites, once each in full-plan order. A prepare job
+ * runs this plan and hands the outputs to the shard jobs (see prebuilt.mjs); it qualifies nothing itself.
+ */
+export function candidatePrerequisitePlan(plan, ids) {
+ if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !candidateShardIds.includes(id))) {
+  throw Error("Choose known, distinct shards of the full candidate profile");
+ }
+ // A prerequisite that is itself a qualification job (a script-contract group whose run leaves a
+ // fixture) stays with the one shard that consumes it, so it never serializes the whole fan-out.
+ const needed = new Set(ids.flatMap(id => candidateShardPlan(plan, id).shard.prerequisites)
+  .filter(stage => !candidateShardIds.includes(stage)));
+ if (!needed.size) throw Error("The selected shards have no build prerequisites to prepare");
+ const checks = plan.checks.filter(check => needed.has(check.id));
+ return {
+  ...plan,
+  deferred:["full-candidate-qualification"],
+  checks,
+  prerequisites:{shards:[...ids], stages:checks.map(check => check.id)},
+ };
+}

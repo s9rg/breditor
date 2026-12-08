@@ -20,9 +20,10 @@ test("the fast PR check uses the proposed merge with read-only permissions", () 
  assert.equal(checkout.uses, candidateCheckout.uses);
  assert.deepEqual(checkout.with, {"persist-credentials": false, "fetch-depth": 1});
  assert.equal(node.uses, candidateNode.uses);
- assert.deepEqual(node.with, candidateNode.with);
+ // The candidate jobs add an npm cache; the readiness check needs none.
+ assert.deepEqual(node.with, {"node-version": candidateNode.with["node-version"], "package-manager-cache": false});
  assert.equal(job.steps.length, 3);
- assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/*-candidate-harness.test.mjs");
+ assert.equal(contracts.run, "node --test scripts/check-v1-readiness.test.mjs scripts/candidate-ci.test.mjs scripts/verify-candidate.test.mjs scripts/activation-qualification.test.mjs scripts/pr-readiness-ci.test.mjs scripts/collaboration-promotion.test.mjs scripts/editor-browser-fixture.test.mjs scripts/candidate-plan-snapshot.test.mjs scripts/candidate-tiers.test.mjs scripts/*-candidate-harness.test.mjs");
  assert.equal(contracts.if, undefined);
  assert.equal(contracts["continue-on-error"], undefined);
 });

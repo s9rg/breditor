@@ -6,7 +6,11 @@ import {dirname,join,resolve} from "node:path";
 import test from "node:test";
 import {candidatePlanSnapshot,candidatePlanSnapshotPath,formatCandidatePlanSnapshot} from "./check-candidate-plan-snapshot.mjs";
 import {candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
-import {scriptContractSeconds,scriptContractTargetSeconds,scriptContractWallSeconds} from "./candidate-release/script-contract-groups.mjs";
+import {
+ scriptContractGroupSeconds,scriptContractHostedScale,scriptContractProducerSeconds,scriptContractSeconds,
+ scriptContractTargetSeconds,scriptContractWallSeconds,
+} from "./candidate-release/script-contract-groups.mjs";
+import {sealedRestartChoicesTest} from "./candidate-release/sealed-restart-choices.mjs";
 
 // The hosted qualification job stops after 360 minutes.
 const jobLimitMs=6*3600000;
@@ -40,11 +44,19 @@ test("every workspace script test runs exactly once outside its dedicated stages
 });
 
 test("script-contract groups stay within their duration target and the job limit",()=>{
+ // Expected hosted seconds already carry the measured hosted scale.
+ assert.ok(scriptContractHostedScale>=1);
+ const consumers=candidateScriptContractGroups.filter(({files})=>files.includes(sealedRestartChoicesTest));
+ assert.equal(consumers.length,1);
  for(const {id,files} of candidateScriptContractGroups){
   const names=files.map(file=>file.slice("scripts/".length));
-  const wall=scriptContractWallSeconds(names);
+  // The sealed-choice consumer's job also runs the cold handover producer before its own files.
+  const wall=scriptContractGroupSeconds(names);
+  assert.equal(wall,scriptContractWallSeconds(names)+(consumers[0].id===id?scriptContractProducerSeconds:0));
   const limit=names.length===1?14400:scriptContractTargetSeconds;
   assert.ok(wall<=limit,`${id} is estimated at ${wall}s`);
+  // With a few minutes of prepared setup every job ends well inside the hosted job limit.
+  assert.ok(wall+600<=4.5*3600,`${id} is estimated at ${wall}s`);
   // Files start slowest first so the two workers finish together.
   assert.deepEqual(names,[...names].sort((a,b)=>scriptContractSeconds(b)-scriptContractSeconds(a)||(a<b?-1:a>b?1:0)),id);
  }

@@ -5,7 +5,8 @@ import {homedir} from "node:os";
 import {basename} from "node:path";
 import {fileURLToPath} from "node:url";
 import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,repository} from "./candidate-release/plan.mjs";
-import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidatePrerequisitePlan,candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
+import {candidateTierNames,candidateTiers,shardNeedsPrerequisites} from "./candidate-release/tiers.mjs";
 
 export const candidatePlanSnapshotPath = "scripts/fixtures/candidate-plan-snapshot.json";
 const toolKeys = new Set(["CARGO_BIN","BREDITOR_CARGO","RUSTC_BIN","BREDITOR_RUSTC","RUSTC","WASM_BINDGEN_BIN",
@@ -53,10 +54,17 @@ export function candidatePlanSnapshot() {
   const {shard}=candidateShardPlan(full,id);
   return {id,first:shard.stages[0],last:shard.stages.at(-1),stages:shard.stages.length,prerequisites:shard.prerequisites};
  });
+ // Hosted tiers: the shards and profiles one dispatch fans out, and the prerequisites its prepare job builds once.
+ const tiers=Object.fromEntries(candidateTierNames.map(name=>{
+  const {shards:ids,profiles:names}=candidateTiers[name];
+  const prepared=ids.filter(id=>shardNeedsPrerequisites(id,full));
+  return [name,{shards:ids.length===candidateShardIds.length?"all":ids,profiles:names,
+   prerequisites:candidatePrerequisitePlan(full,prepared).prerequisites.stages}];
+ }));
  return {
   format:"breditor/candidate-plan-snapshot",formatVersion:1,
   toolEnvironment:[...toolKeys],
-  profiles,shards,extraStages,
+  tiers,profiles,shards,extraStages,
   stages:full.checks.map(stageRow),
  };
 }

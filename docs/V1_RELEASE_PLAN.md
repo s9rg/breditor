@@ -75,18 +75,22 @@ ones, and only a release candidate pays for full qualification.
    [pr-readiness.yml](../.github/workflows/pr-readiness.yml) runs the ledger
    audit and the runner contract tests. `main` must stay green. See
    [Pull request CI](../CONTRIBUTING.md#pull-request-ci).
-3. **Focused browser matrices, weekly or on demand.** The
+3. **Nightly tier, daily on `main` or on demand.** The
    [candidate workflow](../.github/workflows/candidate-qualification.yml) runs
-   `default-matrix` (strict CSP included), `editor-browser-matrix`,
-   `rich-browser-matrix` and `shared-browser-matrix` every Sunday on `main`.
-   Dispatch a focused profile when a change touches that area. Profiles and
-   shards are described in [V1 candidate checks](V1_CANDIDATE_CHECKS.md).
-4. **Full qualification, only at a release candidate.** The `full` profile
-   (174 shards, about 450 runner-hours) is a manual dispatch on the exact
+   the `native` shard (Rust format, clippy and tests with the relay suite),
+   the numbered script-contract groups, `default-matrix` (strict CSP
+   included), `editor-browser-matrix`, `rich-browser-matrix` and
+   `shared-browser-matrix` in one dispatch (`-f tier=nightly`). Dispatch a
+   single focused profile or shard when a change touches that area. Tiers,
+   profiles and shards are described in
+   [V1 candidate checks](V1_CANDIDATE_CHECKS.md#nightly-and-release-candidate-tiers).
+4. **Release-candidate tier, only at a release candidate.** One manual
+   dispatch with `-f tier=release-candidate` runs all 144 shards of the `full`
+   profile and every browser and installed-performance profile on the exact
    candidate commit:
    1. `node scripts/check-v1-readiness.mjs --require-pre-rc`. Every feature row
       must be implemented, and only `final-rc` may remain open.
-   2. Dispatch the full profile and the gate-specific workflows on the
+   2. Dispatch the release-candidate tier and the gate-specific workflows on the
       candidate commit. Then review the results together with the native
       browser, clean install, upgrade and rollback records.
    3. Tag the reviewed RC. Record the tag target, archive and binary hashes and

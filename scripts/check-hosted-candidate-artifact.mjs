@@ -24,14 +24,15 @@ const incompleteStages=new Set(["running","failed","interrupted","timeout","laun
 const setupSteps=["checkout","node","rust","npm","cargo","browsers","candidate"];
 
 /**
- * The qualify job that produced this artifact succeeded in this attempt. A scheduled run holds one
- * job per profile, so a failing sibling job must not discard a passing profile's evidence.
+ * The qualify job that produced this artifact succeeded in this attempt. A tier run holds one job
+ * per profile or shard, so a failing sibling job must not discard a passing job's evidence.
  */
-export function verifyQualifyJob(run,jobs,profile){
+export function verifyQualifyJob(run,jobs,profile,shard){
  assert.ok(jobs&&Array.isArray(jobs.jobs)&&Number.isSafeInteger(jobs.total_count)&&jobs.total_count===jobs.jobs.length,
   "Expected the complete GitHub jobs record of the run attempt");
- const named=jobs.jobs.filter(job=>job.name===`qualify (${profile})`||(job.name==="qualify"&&jobs.jobs.length===1));
- assert.equal(named.length,1,`GitHub jobs record has no single qualify job for ${profile}`);
+ const title=shard?`qualify (${profile}, ${shard})`:`qualify (${profile})`;
+ const named=jobs.jobs.filter(job=>job.name===title||(job.name==="qualify"&&jobs.jobs.length===1));
+ assert.equal(named.length,1,`GitHub jobs record has no single qualify job for ${shard??profile}`);
  const [job]=named;
  assert.ok(job.run_id===run.id&&job.run_attempt===run.run_attempt&&job.head_sha===run.head_sha,
   "GitHub qualify job belongs to a different run attempt");
@@ -47,11 +48,11 @@ function githubArtifactBinding(repository,run,artifact,source,{profile,shard,hos
  assert.equal(hosted.event,run.event,"Hosted runner context event differs from the GitHub run");
  if(!failed&&environment?.arch==="arm64"){
   assert.ok(jobs!==undefined,"Hosted ARM64 evidence needs the GitHub run-attempt jobs record");
-  const job=verifyQualifyJob(run,jobs,profile);
+  const job=verifyQualifyJob(run,jobs,profile,shard);
   assert.deepEqual(job.labels,["ubuntu-24.04-arm"],"GitHub qualify job must use the ubuntu-24.04-arm runner");
  }else if(!failed&&jobs!==undefined&&run.status==="completed"&&run.conclusion!=="success"){
   // A passing profile can still count when a sibling job fails.
-  verifyQualifyJob(run,jobs,profile);
+  verifyQualifyJob(run,jobs,profile,shard);
  }
  const conclusion=failed?failureConclusions.has(run.conclusion):run.conclusion==="success"||(jobs!==undefined&&run.status==="completed");
  assert.ok(conclusion&&run.status==="completed"&&candidateEvents.has(run.event)&&run.path===workflowPath,
