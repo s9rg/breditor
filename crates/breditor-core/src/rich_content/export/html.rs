@@ -34,6 +34,8 @@ pub(crate) struct HtmlWriter {
     visited: usize,
     /// Ancestor list containers of the node being written (bullet markers cycle by this depth).
     list_depth: usize,
+    /// Whether the children being written belong to an ordered list (item ordinals show).
+    ordered: bool,
     /// Paragraph nesting inside list items, cells and captions (email variants only).
     compact: usize,
     /// Footnote texts in output order; each marker's number is its position + 1.
@@ -52,7 +54,15 @@ fn script_resolved(formats: &[Literal], budget: &mut Budget) -> Vec<Literal> {
 
 impl HtmlWriter {
     pub(crate) const fn new(budget: Budget, bookmarks: bool) -> Self {
-        Self { budget, bookmarks, visited: 0, list_depth: 0, compact: 0, notes: Vec::new() }
+        Self {
+            budget,
+            bookmarks,
+            visited: 0,
+            list_depth: 0,
+            ordered: false,
+            compact: 0,
+            notes: Vec::new(),
+        }
     }
     fn visit(&mut self) -> Outcome<()> {
         self.visited += 1;
@@ -302,7 +312,9 @@ impl HtmlWriter {
         if list {
             self.list_depth += 1;
         }
+        let ordered = std::mem::replace(&mut self.ordered, node.is("breditor/ordered-list"));
         let result = self.blocks(&node.children, depth + 1);
+        self.ordered = ordered;
         if list {
             self.list_depth -= 1;
         }
@@ -374,7 +386,18 @@ impl HtmlWriter {
                 "<div style=\"break-after:page;page-break-after:always\"></div>".to_owned()
             }
             "breditor/bullet-list" => {
-                let style = explicit_bullet_marker(self.list_depth)
+                // A stored V6 marker always wins; otherwise the derived depth cycle.
+                let stored = node.property("bullet-style");
+                let marker = match stored {
+                    None => explicit_bullet_marker(self.list_depth),
+                    Some(value) => match integer_in(Some(value), 1, 3) {
+                        Some(code) => ["disc", "circle", "square"]
+                            .get(usize::try_from(code - 1).unwrap_or(usize::MAX))
+                            .copied(),
+                        None => return fail(RichExportErrorCode::NativeAdmission),
+                    },
+                };
+                let style = marker
                     .map(|marker| format!(" style=\"list-style-type:{marker}\""))
                     .unwrap_or_default();
                 format!("<ul{style}>{}</ul>", self.body(node, depth)?)
@@ -384,7 +407,7 @@ impl HtmlWriter {
                 let style = node.property("list-style");
                 let reversed = node.property("list-reversed");
                 let Some(start) = start else { return fail(RichExportErrorCode::NativeAdmission) };
-                let marker = integer_in(style, 1, 5);
+                let marker = integer_in(style, 1, 6);
                 if (style.is_some() && marker.is_none())
                     || reversed.is_some_and(|reversed| reversed != &Value::Bool(true))
                 {
@@ -396,11 +419,38 @@ impl HtmlWriter {
                     .map(|kind| format!(" type=\"{kind}\""))
                     .unwrap_or_default();
                 let reversed = if reversed.is_some() { " reversed" } else { "" };
-                format!("<ol start=\"{start}\"{kind}{reversed}>{}</ol>", self.body(node, depth)?)
+                // V6 stored legal numbering marks the list for Breditor re-import.
+                let legal = match node.property("list-legal") {
+                    None => "",
+                    Some(Value::Bool(true)) => " data-breditor-list-legal=\"\"",
+                    Some(_) => return fail(RichExportErrorCode::NativeAdmission),
+                };
+                // V6 `decimal-leading-zero` has no HTML `type` token: CSS only, after `reversed`.
+                let padded = if marker == Some(6) {
+                    " style=\"list-style-type:decimal-leading-zero\""
+                } else {
+                    ""
+                };
+                format!(
+                    "<ol start=\"{start}\"{kind}{reversed}{legal}{padded}>{}</ol>",
+                    self.body(node, depth)?
+                )
             }
             "breditor/task-list" => format!("<ul>{}</ul>", self.body(node, depth)?),
             "breditor/list-item" => {
-                format!("<li>{}</li>", self.compactly(|writer| writer.body(node, depth))?)
+                // A V6 explicit ordinal is shown only inside an ordered list (HTML `<li value>`).
+                let value = match node.property("list-item-value") {
+                    None => None,
+                    Some(value) => match integer_in(Some(value), 1, 9_007_199_254_740_991) {
+                        Some(value) => Some(value),
+                        None => return fail(RichExportErrorCode::NativeAdmission),
+                    },
+                };
+                let value = value
+                    .filter(|_| self.ordered)
+                    .map(|value| format!(" value=\"{value}\""))
+                    .unwrap_or_default();
+                format!("<li{value}>{}</li>", self.compactly(|writer| writer.body(node, depth))?)
             }
             "breditor/task-item" => {
                 let leading =

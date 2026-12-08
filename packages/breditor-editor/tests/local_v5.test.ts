@@ -21,7 +21,7 @@ it("selects bootstrap V10 only for an explicit richLanguage 5", ()=>{
  expect(JSON.parse(profileBootstrapJsonV5)).toEqual({format:"breditor/profile-bootstrap",formatVersion:10,schema:{name:"breditor-editor/standard",version:5},extensions:[]});
  expect(JSON.parse(profileBootstrapJsonV4).formatVersion).toBe(9);
  expect(()=>checkLocalRichLanguage(5)).not.toThrow();
- for(const bad of [0,6,"5",4.5])expect(()=>checkLocalRichLanguage(bad)).toThrow("Expected richLanguage 1, 2, 3, 4 or 5");
+ for(const bad of [0,7,"5",4.5])expect(()=>checkLocalRichLanguage(bad)).toThrow("Expected richLanguage 1, 2, 3, 4, 5 or 6");
 });
 
 it("opens a V5 editor with the safeLinkV2 presentation and the V5 toolbar", async()=>{
@@ -39,7 +39,7 @@ it("opens a V5 editor with the safeLinkV2 presentation and the V5 toolbar", asyn
 
 it("refuses unknown languages before any runtime work", async()=>{
  const t=setup();
- await expect(openLocalEditor({host:t.host,richLanguage:6 as never})).rejects.toThrow("Expected richLanguage 1, 2, 3, 4 or 5");
+ await expect(openLocalEditor({host:t.host,richLanguage:7 as never})).rejects.toThrow("Expected richLanguage 1, 2, 3, 4, 5 or 6");
  expect(mocks.runtime).not.toHaveBeenCalled();
  await createLocalProfileV5();expect(mocks.v5).toHaveBeenCalledWith({},profileBootstrapJsonV5);
 });

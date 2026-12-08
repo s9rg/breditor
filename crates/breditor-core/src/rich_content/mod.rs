@@ -134,7 +134,8 @@ pub use input_rules::{
 pub use limits::{RICH_MAX_DOCUMENT_IMAGES, RichLimit, RichLimitCause};
 pub use list_draft::{RichListDraft, RichListItemDraft, RichListKind};
 pub use list_numbering::{
-    RichListNumberStyle, RichListNumbering, RichListNumberingError, RichListNumberingPatch,
+    RichBulletStyle, RichListNumberStyle, RichListNumbering, RichListNumberingError,
+    RichListNumberingPatch, displayed_ordinals, read_bullet_style, read_item_value,
 };
 pub use local_session::{
     RICH_COMMAND_GROUP_MAX_STEPS, RICH_TYPING_GROUP_MAX_STEPS, RICH_TYPING_GROUP_WINDOW_MS,

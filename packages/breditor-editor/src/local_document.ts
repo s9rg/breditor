@@ -84,7 +84,7 @@ export async function openLocalDocumentEditor(options:LocalDocumentEditorOptions
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
   if(profile.supportsDocumentSelection?.()!==true||!profile.createDocumentEditor||!profile.restoreDocumentEditor||!profile.restoreDocumentTypingEditor)throw Error("Use matching native document-family creation and recovery");
-  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5?2:1),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
+  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5||language===6?2:1),block=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
   if(initial.kind==="documentTypingCheckpoint"){
    core=profile.restoreDocumentTypingEditorAsync
     ?await awaitOpeningOwner(profile.restoreDocumentTypingEditorAsync(initial.checkpointJson,options.signal),options.signal)

@@ -79,6 +79,10 @@ export function compileStandardRichProfileV4(wasm:RichWasmModule,bootstrapJson:s
 export function compileRichProfileV5(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
 export function compileStandardRichProfileV5(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
 export {createRichToolbarV5} from "./dist/browser/index.js";
+/** Bootstrap V11 selects rich V6 (docs/RICH_LANGUAGE_V6.md): V5 plus the V1 parity grammar slices. Not frozen while its slices land. */
+export function compileRichProfileV6(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+export function compileStandardRichProfileV6(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+export {createRichToolbarV6} from "./dist/browser/index.js";
 export {createRichToolbarV4,listNumberingControl,selectedOrderedList,type ListNumberingControl} from "./dist/browser/index.js";
 export {imageLinkControls,imageLinkOf,canonicalImageLinkHref,richImageHrefProperty,richImageLinkNewWindowProperty,type ImageLinkControl,type RichImageLinkRead} from "./dist/browser/index.js";
 export {detailsToolbarControls,detailsOpen,selectedDetails,detailsInterval,richDetailsKind,richDetailsSummaryKind,richDetailsOpenProperty} from "./dist/browser/index.js";

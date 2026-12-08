@@ -90,7 +90,7 @@ it("conflicting or malformed mode rejects before claiming a host or loading Wasm
 it("V3 opening selects only bootstrap8 and its owner-bound layout toolbar",async()=>{
  const t=setup(),editor=await openLocalEditor({host:t.host,richLanguage:3,initial:{kind:"document",documentJson:"native document"}});
  expect(mocks.compile).not.toHaveBeenCalled();expect(JSON.parse(mocks.compileV3.mock.calls[0]![1])).toMatchObject({formatVersion:8,schema:{version:3}});expect(mocks.layoutToolbar).toHaveBeenCalledWith(t.core,{});editor.dispose();
- const other=setup();mocks.runtime.mockClear();await expect(openLocalEditor({host:other.host,richLanguage:6 as 3})).rejects.toThrow("1, 2, 3, 4 or 5");expect(mocks.runtime).not.toHaveBeenCalled();expect(other.host.firstChild).toBe(other.original);
+ const other=setup();mocks.runtime.mockClear();await expect(openLocalEditor({host:other.host,richLanguage:7 as 3})).rejects.toThrow("1, 2, 3, 4, 5 or 6");expect(mocks.runtime).not.toHaveBeenCalled();expect(other.host.firstChild).toBe(other.original);
 });
 it("candidate V4 opening selects only bootstrap9 and its owner-bound V4 toolbar in both local scopes",async()=>{
  for(const documentScope of [false,true]){

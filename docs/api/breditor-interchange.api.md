@@ -479,6 +479,7 @@ interface InterchangeOwner {
     admitClipboardRoot?(kind: "text" | "flow" | "grid", rootJson: string): ClipboardTransfer;
     validateClipboard?(clipboardJson: string): ClipboardTransfer;
     supportsListNumbering?(): boolean;
+    supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;

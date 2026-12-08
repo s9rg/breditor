@@ -96,6 +96,17 @@ pub(crate) fn validate_values(node: &ElementNode) -> PropertyResult<()> {
             ) {
                 return Err("ordered list final ordinal exceeds its ceiling");
             }
+            // V6 explicit item ordinals restart the count: every displayed ordinal must fit too.
+            if node.children().iter().any(|child| {
+                child
+                    .as_element()
+                    .is_some_and(|item| property(item, super::list_numbering::ITEM_VALUE).is_some())
+            }) && super::list_numbering::displayed_ordinals(node)
+                .iter()
+                .any(|ordinal| *ordinal > i64::from(crate::block::MAX_ORDERED_LIST_ORDINAL))
+            {
+                return Err("ordered list final ordinal exceeds its ceiling");
+            }
         }
         "breditor/task-item" | "breditor/list-item" => {
             if node.kind().as_str() == "breditor/task-item" {

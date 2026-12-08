@@ -18,6 +18,13 @@ impl BreditorRichEditor {
     pub fn list_numbering_version(&self) -> String {
         if self.inner.context().schema().supports_rich_list_numbering() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 list markers (`setBulletStyle`, `setListItemValue` and
+    /// the `decimal-leading-zero` numbering style); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=listMarkerVersion)]
+    pub fn list_marker_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_list_markers() { "1" } else { "0" }.into()
+    }
     /// String1 selects V4 text-run language metadata; String0 means unsupported.
     #[must_use]
     #[wasm_bindgen(js_name=textLanguageVersion)]

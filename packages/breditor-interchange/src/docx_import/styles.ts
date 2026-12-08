@@ -98,6 +98,8 @@ export interface ListLevel {
   readonly format:string;readonly text:string;readonly start:number;
   /** Text indent (`w:ind/@w:left` or `@w:start`) in twips, if declared. */
   readonly indent:number|undefined;
+  /** `w:isLgl`: Word's legal numbering (every level decimal). */
+  readonly legal?:boolean;
 }
 export interface NumberingLevel {readonly abstractId:string;readonly level:ListLevel;readonly startOverride:number|undefined}
 
@@ -111,7 +113,7 @@ function readLevels(el:XmlElement|undefined):Map<number,ListLevel> {
 }
 function readLevel(lvl:XmlElement):ListLevel {
   const ind=child(child(lvl,W,"pPr"),W,"ind");
-  return Object.freeze({format:wAttr(child(lvl,W,"numFmt"),"val")??"decimal",text:wAttr(child(lvl,W,"lvlText"),"val")??"",start:intAttr(child(lvl,W,"start"),"val")??1,indent:intAttr(ind,"left")??intAttr(ind,"start")});
+  return Object.freeze({format:wAttr(child(lvl,W,"numFmt"),"val")??"decimal",text:wAttr(child(lvl,W,"lvlText"),"val")??"",start:intAttr(child(lvl,W,"start"),"val")??1,indent:intAttr(ind,"left")??intAttr(ind,"start"),legal:child(lvl,W,"isLgl")!==undefined});
 }
 
 export class Numbering {
