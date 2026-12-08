@@ -54,14 +54,14 @@ test("shared help dialog lists the shared coordinator's chords and the block men
 });
 
 test("shared block toolbar: Alt+F10 at a non-empty block runs one guarded dispatch the peer converges on",async({page})=>{
- await page.evaluate(()=>{const t=window.shellTest;t.block=window.sharedTools.mountSharedBlockToolbar(t.da,{controls:["heading","blockquote"]});t.da.select(t.range("title",2,2));t.da.surface.focus();});
+ await page.evaluate(()=>{const t=window.shellTest;t.block=window.sharedTools.mountSharedBlockToolbar(t.da,{controls:["h1","blockquote"]});t.da.select(t.range("title",2,2));t.da.surface.focus();});
  const button=page.locator("#a").getByRole("button",{name:"Block actions"}),toolbar=page.locator("#a").getByRole("toolbar",{name:"Block actions"});
  await expect(button).toBeVisible();expect(await page.evaluate(()=>window.shellTest.block.state().block)).toBe("title");
  // The empty paragraph belongs to the empty-line block menu, not to the block toolbar.
  await page.evaluate(()=>{const t=window.shellTest;t.da.select(t.range("empty",0,0));});await expect(button).toBeHidden();
  await page.evaluate(()=>{const t=window.shellTest;t.da.select(t.range("title",2,2));});await expect(button).toBeVisible();
  const depth=await page.evaluate(()=>window.shellTest.a.view().undoDepth);
- await page.keyboard.press("Alt+F10");await expect(toolbar).toBeVisible();await expect(toolbar.locator('[data-shared-action="heading"]')).toBeFocused();
+ await page.keyboard.press("Alt+F10");await expect(toolbar).toBeVisible();await expect(toolbar.locator('[data-shared-action="h1"]')).toBeFocused();
  await page.keyboard.press("Enter");
  const after=await page.evaluate(async()=>{const t=window.shellTest;await t.synchronize();const types=doc=>JSON.parse(doc).root.children.map(c=>c.type.replace("breditor/",""));
   return {publications:t.publications,depth:t.a.view().undoDepth,active:t.active(),peer:types(t.b.documentJson()),same:t.a.documentJson()===t.b.documentJson(),open:t.block.state().open,errors:t.errors};});
