@@ -3,6 +3,7 @@ export {htmlPageMetadataLimits,type HtmlPageMetadata,type ImportedHtmlPage} from
 export {limits as interchangeLimits,htmlImportLimitBounds} from "./budget.js";
 export {markdownContentsLimits} from "./markdown_contents.js";
 export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "./html_email.js";
+export {createEmailProfile,emailProfileFeatures,emailUnsupportedFeatures,type EmailProfile,type EmailProfileDiagnostic,type EmailProfileFeature,type EmailProfileOptions,type EmailProfileResult} from "./email_profile.js";
 /** Conversion grammar revision, independent of native document/history/synchronization protocols. */
 export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",markdownGfm:"opt-in-gfm-0.29-extensions",cellPartitionVersion:1} as const);
 import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImportLimits,sourceWithinBudget} from "./budget.js";

@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add source-view editor aids: inert syntax highlighting and an accessible
+  tag-completion list (`editorAids` on `mountSourceView` and the source
+  toolbar controls), a modal source dialog (`openSourceDialog`) with focus
+  return, and one-step Apply for lossless drafts (`oneStepApply`).
+  [HTML source view](docs/HTML_SOURCE_VIEW.md#editor-aids)
+- Add `createEmailProfile`, the email editor setup helper: it validates the
+  layout preset and content features, publishes the effective capabilities,
+  safe inline styles and standard toolbar control ids, binds an export that
+  applies the profile as output policy, and returns specific diagnostics for
+  unknown, invalid and email-unsupported options.
+  [Email profile](docs/RICH_INTERCHANGE.md#email-profile)
 - Pass every example of the GFM 0.29 spec. Markdown import now writes the
   0.29-gfm HTML spellings (table `align`, `<del>`, a space after task
   checkboxes, one `<strong>` for directly nested bold) without changing any
