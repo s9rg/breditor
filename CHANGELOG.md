@@ -19,6 +19,18 @@ its durable formats and Wasm transport.
   Style, as the one-shot plain-text paste escape for automatic Markdown
   detection; the Markdown paste spec now pastes through the real system
   clipboard in Chromium, Firefox and WebKit.
+- Search Replace All now refuses a mixed protected/editable request as a
+  whole: when any result touches a footnote anchor or would inherit a mention or
+  footnote format, local and shared Replace All fail with
+  `breditor_rich.search_protected` and change nothing (previously they skipped
+  those hits). Replace the editable hits through a separate eligible-only
+  query. `RichSearchReplacePlan::protected_matches` is now always zero. The
+  borrowed search panel adds a localized **Match equivalent characters**
+  checkbox for canonical Unicode matching (disabled while Regular expression is
+  checked), disables Replace All while results include protected matches and
+  says why in its status line (new catalog keys `searchCanonical` and
+  `searchProtected` in every shipped locale).
+  [Search hidden-content policy](docs/RICH_SEARCH.md#hidden-and-non-editable-content)
 - Add an opt-in block toolbar, the balloon-block layout's adjacent block
   command surface: `mountBlockToolbar` (`@breditor/editor`,
   `@breditor/editor/collaboration`), `mountSharedBlockToolbar`

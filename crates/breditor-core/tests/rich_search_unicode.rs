@@ -302,15 +302,33 @@ fn replacement_never_changes_a_footnote_anchor_or_mention() -> Result {
         plan_rich_search_replace_one(&found, 0, &literal("memo")?).err(),
         Some(RichSearchError::Protected)
     );
-    let plan = plan_rich_search_replace_all(&found, &literal("memo")?)?;
-    assert_eq!((plan.selected_matches(), plan.protected_matches(), plan.edits().len()), (1, 1, 1));
-    // The results report the same protected count before any replacement is chosen.
+    // A mixed protected/editable Replace All refuses the entire change.
+    assert_eq!(
+        plan_rich_search_replace_all(&found, &literal("memo")?).err(),
+        Some(RichSearchError::Protected)
+    );
+    // The results report the protected count before any replacement is chosen.
     assert_eq!(found.protected_matches()?, 1);
+    let before = encode(&c, a.state().document())?;
     assert!(matches!(
         a.replace_search_one(&a.snapshot(), &found, 0, &literal("memo")?),
         Err(RichLocalSessionError::Search(RichSearchError::Protected))
     ));
-    a.replace_search_all(&a.snapshot(), &found, &literal("memo")?)?;
+    assert!(matches!(
+        a.replace_search_all(&a.snapshot(), &found, &literal("memo")?),
+        Err(RichLocalSessionError::Search(RichSearchError::Protected))
+    ));
+    assert_eq!(encode(&c, a.state().document())?, before);
+    assert_eq!(a.undo_depth(), 0);
+    // A separate query of only the eligible hit succeeds as one Undo step.
+    let eligible = find_rich_text(
+        a.state().document(),
+        &RichSearchQuery::try_new("note$", RichSearchMode::Regex, false, false)?,
+    )?;
+    assert_eq!(eligible.protected_matches()?, 0);
+    let plan = plan_rich_search_replace_all(&eligible, &literal("memo")?)?;
+    assert_eq!((plan.selected_matches(), plan.protected_matches(), plan.edits().len()), (1, 0, 1));
+    a.replace_search_all(&a.snapshot(), &eligible, &literal("memo")?)?;
     let runs = encode(&c, a.state().document())?["children"][0]["children"].clone();
     assert_eq!(runs[2]["text"], " cafe not");
     assert_eq!(runs[3]["text"], "e");
@@ -339,31 +357,26 @@ fn replacement_never_changes_a_footnote_anchor_or_mention() -> Result {
         );
     }
     assert!(plan_rich_search_replace_one(&found, at(4)?, &literal("+")?).is_ok());
-    let plan = plan_rich_search_replace_all(&found, &literal("+")?)?;
-    assert!(plan.protected_matches() >= 2);
-    assert_eq!(found.protected_matches()?, plan.protected_matches());
-    assert_eq!(
-        plan_rich_search_replace_all(&found, &literal("")?)?.protected_matches(),
-        found.protected_matches()?,
-        "independent of the replacement"
-    );
-    assert!(
-        plan.edits()
-            .iter()
-            .all(|edit| edit.block().as_str() != "p" || ![5, 19].contains(&edit.start().get()))
-    );
-    for edit in plan.edits() {
-        assert!(edit.inserted().iter().all(|run| run.formats().iter().all(|format| {
-            format.kind().as_str() != RICH_FOOTNOTE_FORMAT_V1
-                && format.kind().as_str() != "breditor/mention"
-        })));
+    // Any protected zero-width hit refuses the whole request, for every replacement.
+    assert!(found.protected_matches()? >= 2);
+    let before = encode(&c, a.state().document())?;
+    for replacement in ["+", ""] {
+        assert_eq!(
+            plan_rich_search_replace_all(&found, &literal(replacement)?).err(),
+            Some(RichSearchError::Protected),
+            "independent of the replacement"
+        );
+        assert!(matches!(
+            a.replace_search_all(&a.snapshot(), &found, &literal(replacement)?),
+            Err(RichLocalSessionError::Search(RichSearchError::Protected))
+        ));
     }
-    a.replace_search_all(&a.snapshot(), &found, &literal("+")?)?;
     let runs = encode(&c, a.state().document())?["children"][0]["children"].clone();
+    assert_eq!(encode(&c, a.state().document())?, before);
     assert_eq!(runs[1]["text"], "@Cafe");
     assert_eq!(runs[3]["text"], "e");
     assert_eq!(runs[3]["formats"][0]["type"], RICH_FOOTNOTE_FORMAT_V1);
-    assert_eq!(a.undo_depth(), 2);
+    assert_eq!(a.undo_depth(), 1);
     Ok(())
 }
 
