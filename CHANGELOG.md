@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Wire external identity providers into the reference document server:
+  `serve-documents --identity identity.json` authenticates through OIDC/JWT
+  (discovery with exact issuer binding or a fixed `jwks_uri`) or RFC 7662
+  token introspection, over a bounded HTTPS client that verifies providers
+  only against host trust roots. A `breditor/relay-revocations` file reloads
+  on SIGHUP and closes newly revoked sockets at once, and `serve-documents`
+  now serves TLS with `--public` like `serve`.
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md#external-identity-providers),
+  [Private relay deployment](docs/PRIVATE_RELAY_DEPLOYMENT.md)
+
 - Keep the reference document server's automatic version snapshot trigger
   across restarts. The baseline now comes from durable log order (the newest
   `Automatic snapshot`, or catalog enabling), so changes pending at shutdown

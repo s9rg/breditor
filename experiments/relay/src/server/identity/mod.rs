@@ -13,20 +13,31 @@
 //!   host-supplied JWKS).
 //!
 //! See `docs/IDENTITY_ADAPTERS.md` for the contract, the HTTP mapping and the revocation bound.
+mod configuration;
 mod gate;
+mod https;
 mod jwks;
 mod jwt;
+mod provider;
 mod revocation;
 #[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
 
+pub use configuration::{
+    BuiltIdentity, FileRevocations, IdentityConfiguration, IdentityKeySource, read_client_secret,
+};
 pub(super) use gate::IdentityGate;
+pub use https::{HttpsClient, HttpsError, HttpsRequest, HttpsUrl};
 pub use jwks::{
     CachedJwks, CachedJwksPolicy, JsonWebKey, JsonWebKeySet, JwksProvider, JwksSource, StaticJwks,
 };
 pub use jwt::{JwsAlgorithm, OidcJwtAdapter, OidcJwtConfiguration};
+pub use provider::{
+    HttpsIntrospection, HttpsJwksSource, IntrospectionConfiguration, IntrospectionTransport,
+    OidcProviderMetadata, TokenIntrospectionAdapter, discover, discovery_url,
+};
 pub use revocation::{RevocationCheck, RevocationList};
 
 /// Host-supplied wall clock in Unix milliseconds. Identity checks never read time implicitly, so
