@@ -153,18 +153,9 @@ The GitHub Actions job summary identifies failed setup or the last recorded
 candidate stage. It gives the stage log's path within the uploaded artifact
 when available.
 
-For an archived failure, save the authenticated attempt and artifact API
-responses alongside the downloaded ZIP. Extract the ZIP, check out the exact
-clean candidate, and verify the failed run and the stage logs it recorded.
-
-```sh
-node scripts/check-hosted-candidate-artifact.mjs --failed OWNER/REPO artifact.json run-attempt.json artifact.zip extracted
-```
-
 The failure report identifies the stopped workflow step, candidate result and
-verified log digests when present. Setup failures can have only runner context.
-The failure report carries diagnostic evidence and contributes zero passing
-engineering stages.
+log paths when present. Setup failures can have only runner context. A failed
+run contributes zero passing engineering stages.
 
 Each running stage reports its elapsed time and captured log size once a
 minute in the live job output. Detailed command output stays in the
@@ -468,44 +459,13 @@ manifest paths to fail if any engineering stage is missing. Gather the
 engineering evidence with shards and focused profiles on the same immutable
 revision. Run the reviewed readiness gate after the V1 ledger is approved.
 
-For hosted receipts, verify each downloaded ZIP against its artifact digest
-in GitHub and confirm the corresponding workflow attempt succeeded. Add
-`--require-hosted` to validate the recorded runner identity, revision,
-profile, shard, setup outcomes and expected tool executable names alongside
-each result. The Node version must match the exact pin in the candidate
-checkout's qualification workflow. Keep
-`runner-context.tsv` in the artifact directory above each `run-*` directory.
-Compare the reported repository, run ID and attempt with the GitHub listing
-for the same downloaded artifact. The coverage report also records the context
-digest. This option requires artifacts from a workflow that records those fields.
-
-The artifact check below is optional during the alpha; a run reference in
-the ledger is enough. To automate the comparison, save the GitHub REST responses for
-`repos/OWNER/REPO/actions/artifacts/ARTIFACT_ID` and
-`repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT` as `artifact.json`
-and `run-attempt.json`. Download that artifact's ZIP from GitHub. Keep the
-responses and ZIP outside the extracted artifact. Supply the repository you
-intended to qualify, then run this in the exact clean candidate checkout.
-
-```sh
-node scripts/check-hosted-candidate-artifact.mjs OWNER/REPO artifact.json run-attempt.json artifact.zip extracted/run-NAME/result.json
-```
-
-For ARM64, also save the authenticated response for
-`repos/OWNER/REPO/actions/runs/RUN_ID/attempts/ATTEMPT/jobs?per_page=100` as
-`run-attempt-jobs.json`. Use the same run ID and attempt as `run-attempt.json`
-and retain the complete jobs response. Pass that file as the last argument.
-
-```sh
-node scripts/check-hosted-candidate-artifact.mjs OWNER/REPO artifact.json run-attempt.json artifact.zip extracted/run-NAME/result.json run-attempt-jobs.json
-```
-
-The command checks the ZIP digest from the artifact API and requires a
-successful attempt of the candidate workflow. It uses `unzip` to verify that
-the authenticated ZIP contains one matching manifest, runner context and
-copy of each counted stage log and required retained report. It validates the
-extracted copies with the regular coverage checker. The authenticated API
-responses supply the trusted repository and run metadata.
+For hosted receipts, add `--require-hosted` to validate the recorded runner
+identity, revision, profile, shard, setup outcomes and expected tool executable
+names alongside each result. The Node version must match the exact pin in the
+candidate checkout's qualification workflow. Keep `runner-context.tsv` in the
+artifact directory above each `run-*` directory. The coverage report also
+records the context digest. During the alpha a run reference in the ledger is
+enough; downloading and checking hosted artifacts is not required.
 
 The [December 4 integrated snapshot](archive/qualification/2026-12-04-hosted-v1-engineering-snapshot.json)
 records the passing run attempts and artifact digests for the exact

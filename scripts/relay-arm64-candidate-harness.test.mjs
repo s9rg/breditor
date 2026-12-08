@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {createHash} from "node:crypto";
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,utimesSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {basename,dirname,join} from "node:path";
+import {dirname,join} from "node:path";
 import {test} from "node:test";
-import {runHostedCandidateArtifactCli} from "./check-hosted-candidate-artifact.mjs";
+import {candidateCoverage} from "./check-candidate-coverage.mjs";
 import {verifyHostedContext} from "./candidate-release/hosted-context.mjs";
 import {candidateReleasePlan,repository} from "./candidate-release/plan.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 
-test("hosted native ARM64 coverage authenticates only the unsharded relay staging profile",async t=>{
+test("hosted native ARM64 coverage accepts only the unsharded relay staging profile",async t=>{
  const root=mkdtempSync(join(tmpdir(),"breditor-relay-arm64-"));
  t.after(()=>rmSync(root,{recursive:true,force:true}));
  const workflowPath=".github/workflows/candidate-qualification.yml";
@@ -50,46 +49,11 @@ test("hosted native ARM64 coverage authenticates only the unsharded relay stagin
  const writeContext=(overrides={})=>writeFileSync(contextPath,
   Object.entries({...context,...overrides}).map(([key,value])=>key+"\t"+value+"\n").join(""));
  writeContext();
- const archive=join(root,"target","candidate.zip");
- execFileSync("zip",["-qr",archive,"runner-context.tsv",basename(resultDirectory)],{cwd:artifactDirectory});
- const archiveBytes=readFileSync(archive),gitHubRepo={id:42,full_name:repoName};
- const runMetadata={id:Number(context.runId),run_attempt:Number(context.runAttempt),repository:gitHubRepo,head_repository:gitHubRepo,
-  head_sha:receipt.source.commit,path:workflowPath,event:"workflow_dispatch",status:"completed",conclusion:"success"};
- const artifactMetadata={id:456,expired:false,url:"https://api.github.com/repos/"+repoName+"/actions/artifacts/456",
-  name:"candidate-"+receipt.source.commit+"-"+profile+"-"+context.runAttempt,size_in_bytes:archiveBytes.length,
-  digest:"sha256:"+createHash("sha256").update(archiveBytes).digest("hex"),
-  workflow_run:{id:123,repository_id:42,head_repository_id:42,head_sha:receipt.source.commit}};
- const artifactPath=join(root,"target","artifact.json"),runPath=join(root,"target","run.json");
- const jobsPath=join(root,"target","jobs.json");
- writeFileSync(artifactPath,JSON.stringify(artifactMetadata));
- writeFileSync(runPath,JSON.stringify(runMetadata));
- const cli=[repoName,artifactPath,runPath,archive,run.manifest];
- const verifyArtifact=(...extra)=>runHostedCandidateArtifactCli([...cli,...extra],root);
- const job={name:`qualify (${profile})`,run_id:runMetadata.id,run_attempt:runMetadata.run_attempt,
-  head_sha:runMetadata.head_sha,status:"completed",conclusion:"success",labels:["ubuntu-24.04-arm"]};
- const writeJobs=jobs=>writeFileSync(jobsPath,JSON.stringify({total_count:jobs.length,jobs}));
- await assert.rejects(verifyArtifact(),/needs the GitHub run-attempt jobs record/);
- writeJobs([job]);
- const authenticated=await verifyArtifact(jobsPath);
+ const authenticated=candidateCoverage(root,[run.manifest],{requireHosted:true});
  assert.equal(authenticated.coveredStages,1);
  assert.equal(authenticated.evidence[0].environment.arch,"arm64");
  assert.equal(authenticated.evidence[0].profile,profile);
- assert.equal(authenticated.githubArtifact.id,456);
- for(const [jobs,message] of [
-  [[],/no single qualify job/],
-  [[{...job,name:"qualify (editor-browser-matrix)"}],/no single qualify job/],
-  [[job,job],/no single qualify job/],
-  [[{...job,run_id:runMetadata.id+1}],/different run attempt/],
-  [[{...job,run_attempt:runMetadata.run_attempt-1}],/different run attempt/],
-  [[{...job,head_sha:"0".repeat(40)}],/different run attempt/],
-  [[{...job,status:"in_progress",conclusion:null}],/did not succeed/],
-  [[{...job,conclusion:"failure"}],/did not succeed/],
-  [[{...job,labels:["ubuntu-24.04"]}],/must use the ubuntu-24.04-arm runner/],
-  [[{...job,labels:undefined}],/must use the ubuntu-24.04-arm runner/],
- ]){
-  writeJobs(jobs);
-  await assert.rejects(verifyArtifact(jobsPath),message);
- }
+ assert.equal(authenticated.evidence[0].hosted.runId,context.runId);
 
  const verify=(changes={},selection=plan)=>verifyHostedContext(root,resultDirectory,{...receipt,...changes},selection);
  const x64={...receipt.environment,arch:"x64"};

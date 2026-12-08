@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {execFileSync,spawnSync} from "node:child_process";
-import {createHash} from "node:crypto";
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,readdirSync,existsSync,rmSync,symlinkSync,utimesSync,statSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {basename,dirname,join,sep} from "node:path";
+import {dirname,join,sep} from "node:path";
 import {candidateCheckProfiles,candidateReleasePlan,candidateScriptContractGroups,dedicatedScriptTests,repository} from "./candidate-release/plan.mjs";
 import {candidateShardIds,candidateShardPlan} from "./candidate-release/shards.mjs";
 import {installedEditorArchivePaths} from "./candidate-release/installed-editor-archives.mjs";
@@ -15,7 +14,6 @@ import {fileEvidence,sourceEvidence,saveEvidence} from "./candidate-release/evid
 import {executeCandidateStage} from "./candidate-release/process.mjs";
 import {runCandidateChecks} from "./verify-candidate.mjs";
 import {candidateCoverage} from "./check-candidate-coverage.mjs";
-import {runHostedCandidateArtifactCli,verifyHostedCandidateArtifact} from "./check-hosted-candidate-artifact.mjs";
 import {retainSharedRuntimeBuild,sharedRuntimeBuildReport} from "./candidate-release/shared-runtime-evidence.mjs";
 import {sharedRuntimeReceiptVariable} from "./fixtures/native-runtime/shared-runtime-receipt.mjs";
 import {verifyHostedContext} from "./candidate-release/hosted-context.mjs";
@@ -89,82 +87,6 @@ test("candidate coverage requires one clean source, complete selected stages and
   const hosted=candidateCoverage(root,[run.manifest],{requireHosted:true}).evidence[0].hosted;
   assert.deepEqual(hosted,{repository:runner.repository,workflow:runner.workflow,event:runner.event,runId:runner.runId,
    runAttempt:runner.runAttempt,contextSha256:fileEvidence(dirname(contextPath),"runner-context.tsv").sha256});
-
-  const artifactRoot=dirname(contextPath),archive=join(artifactRoot,"candidate.zip");
-  const artifactMetadata=join(artifactRoot,"artifact.json"),runMetadata=join(artifactRoot,"run-attempt.json");
-  const runDirectory=basename(dirname(run.manifest));
-  const makeArchive=path=>execFileSync("zip",["-qr",path,"runner-context.tsv",runDirectory],
-   {cwd:artifactRoot});
-  const zipEvidence=path=>({size_in_bytes:statSync(path).size,
-   digest:"sha256:"+createHash("sha256").update(readFileSync(path)).digest("hex")});
-  makeArchive(archive);
-  const runRepository={id:42,full_name:runner.repository};
-  const githubRun={id:123,run_attempt:2,repository:runRepository,head_repository:runRepository,head_sha:runner.revision,
-   path:".github/workflows/candidate-qualification.yml",event:"workflow_dispatch",status:"completed",conclusion:"success"};
-  const artifact={id:789,expired:false,url:"https://api.github.com/repos/s9rg/breditor/actions/artifacts/789",
-   name:`candidate-${runner.revision}-${runner.profile}-2`,...zipEvidence(archive),
-   workflow_run:{id:123,repository_id:42,head_repository_id:42,head_sha:runner.revision}};
-  const verify=patch=>verifyHostedCandidateArtifact(root,{repository:runner.repository,artifactMetadata,
-   runMetadata,archive,manifest:run.manifest,...patch});
-  saveEvidence(artifactMetadata,artifact);
-  saveEvidence(runMetadata,githubRun);
-  const identity={id:artifact.id,name:artifact.name,digest:artifact.digest};
-  assert.deepEqual((await verify()).githubArtifact,identity);
-  const x64Cli=[runner.repository,artifactMetadata,runMetadata,archive,run.manifest];
-  assert.deepEqual((await runHostedCandidateArtifactCli(x64Cli,root)).githubArtifact,identity);
-  // One failing sibling job (weekly matrix) fails the run; this profile's own successful job still counts.
-  const jobsMetadata=join(artifactRoot,"run-attempt-jobs.json");
-  const job={id:9,name:`qualify (${runner.profile})`,run_id:123,run_attempt:2,head_sha:runner.revision,status:"completed",conclusion:"success"};
-  const sibling={...job,id:10,name:"qualify (rich-browser-matrix)",conclusion:"failure"};
-  saveEvidence(runMetadata,{...githubRun,conclusion:"failure"});
-  saveEvidence(jobsMetadata,{total_count:2,jobs:[job,sibling]});
-  await assert.rejects(verify(),/did not succeed/);
-  assert.equal((await verify({jobsMetadata})).githubArtifact.id,artifact.id);
-  for(const [jobs,message] of [
-   [{total_count:2,jobs:[{...job,conclusion:"failure"},sibling]},/did not succeed/],
-   [{total_count:2,jobs:[{...job,run_attempt:1},sibling]},/different run attempt/],
-   [{total_count:3,jobs:[job,sibling]},/complete GitHub jobs record/],
-   [{total_count:1,jobs:[sibling]},/no single qualify job/],
-  ]){
-   saveEvidence(jobsMetadata,jobs);
-   await assert.rejects(verify({jobsMetadata}),message);
-  }
-  saveEvidence(runMetadata,{...githubRun,event:"schedule"});
-  await assert.rejects(verify(),/event differs from the GitHub run/);
-  saveEvidence(runMetadata,githubRun);
-  await assert.rejects(verify({manifest:join(dirname(run.manifest),"renamed.json")}),/candidate result.json name/);
-  await assert.rejects(verify({manifest:join(artifactRoot,"unexpected","result.json")}),/generated run directory/);
-  await assert.rejects(verify({repository:"someone/breditor"}),/different repository/);
-  saveEvidence(runMetadata,{...githubRun,run_attempt:1});
-  await assert.rejects(verify(),/run attempt differs/);
-  saveEvidence(runMetadata,{...githubRun,conclusion:"failure"});
-  await assert.rejects(verify(),/did not succeed/);
-  saveEvidence(runMetadata,githubRun);
-  saveEvidence(artifactMetadata,{...artifact,digest:"sha256:"+"0".repeat(64)});
-  await assert.rejects(verify(),/Downloaded ZIP digest differs/);
-  const differentArchive=join(artifactRoot,"different.zip");
-  saveEvidence(run.manifest,{...manifest,extra:"different archived bytes"});
-  makeArchive(differentArchive);
-  saveEvidence(run.manifest,manifest);
-  saveEvidence(artifactMetadata,{...artifact,...zipEvidence(differentArchive)});
-  await assert.rejects(verify({archive:differentArchive}),/selected checkout evidence differ.*result.json/);
-
-  const missingLog=join(artifactRoot,"missing-log.zip");
-  makeArchive(missingLog);
-  execFileSync("zip",["-dq",missingLog,`${runDirectory}/01-default-typescript-build.log`]);
-  saveEvidence(artifactMetadata,{...artifact,...zipEvidence(missingLog)});
-  await assert.rejects(verify({archive:missingLog}),/ZIP must contain exactly one .*default-typescript-build.log/);
-
-  const changedReport=join(artifactRoot,"changed-report.zip");
-  const archivedReport=join(dirname(run.manifest),manifest.stages.find(stage=>stage.id==="paired-shared-runtime").artifacts
-   .find(artifact=>artifact.path===sharedRuntimeBuildReport).retainedPath);
-  const originalReport=readFileSync(archivedReport),changedBytes=Buffer.from(originalReport);
-  changedBytes[0]^=1;
-  writeFileSync(archivedReport,changedBytes);
-  makeArchive(changedReport);
-  writeFileSync(archivedReport,originalReport);
-  saveEvidence(artifactMetadata,{...artifact,...zipEvidence(changedReport)});
-  await assert.rejects(verify({archive:changedReport}),/selected checkout evidence differ.*normal-shared-runtime-build.json/);
 
   for(const [patch,message] of [
    [{revision:"0".repeat(40)},/revision differs/],
