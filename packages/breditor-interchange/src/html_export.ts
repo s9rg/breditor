@@ -98,7 +98,14 @@ export class HtmlExport {
     // (docs/RICH_LANGUAGE_V4.md, "Inline direction"); import re-derives `dir`, so V4 HTML round trips exactly.
     // A ruby literal reaching here is outside the annotation policy: the base is kept, the annotation dropped.
     if(f.type===rubyFormat){this.b.loss("removed-content");return value;}
-    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],dir=languageTagDirectionV1(tag);if(dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
+    // V6 explicit run direction (docs/RICH_LANGUAGE_V6.md slice 7): with a valid language on the same run the
+    // language span carries this `dir` instead of the derived one; otherwise it is its own `<span dir>`.
+    if(f.type==="breditor/text-direction"){
+      const dir=explicitDirection(f),language=run.some(other=>other.type==="breditor/text-language"&&languageTagDirectionV1(other.properties["breditor/language-tag"])!==null);
+      if(dir===null){this.b.loss("unsupported-attribute");return value;}
+      return language?value:`<span dir="${dir}">${value}</span>`;
+    }
+    if(f.type==="breditor/text-language"){const tag=p["breditor/language-tag"],explicit=run.find(other=>other.type==="breditor/text-direction"),dir=(explicit?explicitDirection(explicit):null)??languageTagDirectionV1(tag);if(languageTagDirectionV1(tag)!==null&&dir!==null)return `<span lang="${a(tag as string)}" dir="${dir}">${value}</span>`;this.b.loss("unsupported-attribute");return value;}
     const rgb=p["breditor-inline/rgb24"],pixels=p["breditor-inline/pixels"],family=p["breditor-inline/family"];
     // Highlight is semantic `<mark>`; its exact colour rides along, so import (mark default, then the style) round-trips it.
     // `color:inherit` cancels the UA `mark{color:MarkText}` so uncoloured text keeps its surrounding colour.
@@ -136,6 +143,8 @@ export class HtmlExport {
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
+        // V6: the document title is a marked level-1 heading of plain text.
+        case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
         case "breditor/blockquote":return `<blockquote${this.#style("blockquote")}>${body()}</blockquote>`;
         // V4 section: native disclosure; `open` only from the admitted `true` flag.
         case "breditor/details":{const open=property(node,"details-open");if(open!==undefined&&open!==true||node.children[0]?.kind!=="element"||node.children[0].type!=="breditor/details-summary")fail("native-admission");return `<details${open===true?" open":""}${this.#style("details")}>${body()}</details>`;}
@@ -261,4 +270,10 @@ export function exportHtmlRoot(nodes:Node[],b:Budget,options:InterchangeOptions,
   if(kind==="text"&&(nodes.length!==1||wrapper?.kind!=="element"||wrapper.type!=="breditor/paragraph"))fail("native-admission");
   if(kind==="text"&&wrapper?.kind==="element"&&Object.keys(wrapper.properties).some(k=>k!=="breditor/block-id"))b.loss("block-structure");
   const result=kind==="text"&&wrapper?.kind==="element"?`<span style="white-space:pre-wrap">${writer.inline(wrapper.children)}</span>${writer.notesSection()}`:writer.blocks(nodes)+writer.notesSection();if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");return result;
+}
+
+/** The `dir` token of one V6 `breditor/text-direction` literal (1 ltr, 2 rtl), or `null`. */
+function explicitDirection(format:Literal):"ltr"|"rtl"|null{
+  const value=format.properties["breditor/direction"];
+  return value===1?"ltr":value===2?"rtl":null;
 }

@@ -21,6 +21,7 @@ mod delete_table_column;
 mod delete_table_row;
 mod delete_typing_range;
 mod details;
+mod document_title;
 mod drafts;
 mod drop_general_text;
 mod drop_text;
@@ -87,6 +88,7 @@ mod set_pending_formats;
 mod set_selection;
 mod set_table_header;
 mod set_task_checked;
+mod set_text_direction;
 mod set_text_language;
 mod split_list_item;
 mod split_list_item_block;
@@ -184,11 +186,15 @@ enum CommandTag {
     SetBulletStyle,
     SetListItemValue,
     SetTextLanguage,
+    SetTextDirection,
     SetImageLink,
     WrapDetails,
     UnwrapDetails,
     SetDetailsOpen,
     EnterDetailsBody,
+    SetDocumentTitle,
+    EnterDocumentBody,
+    PasteDocumentTitle,
     InsertMention,
     AddTableCaption,
     RemoveTableCaption,

@@ -1,7 +1,7 @@
 import {isStructuralRichLanguage} from "./rich_language.js";
 // Browser command preparation only. The Rust owner checks and commits each complete semantic action.
 import type {FlowPosition,FormatLiteral,RichCell,RichCommand,RichCoreEditor,RichSelection,TableCellDraft,TableDraft} from "./core.js";
-import {formatsAt,id,isInlineText,isProse,isSummary,isText,property,selectedImage,selectedTable,selectedText,sourceCell,text,textTargets,type ElementNode,type RichModel} from "./model.js";
+import {formatsAt,id,isInlineText,isProse,isSummary,isText,isTitle,property,selectedImage,selectedTable,selectedText,sourceCell,text,textTargets,type ElementNode,type RichModel} from "./model.js";
 import type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";
 import {exitEmptyTask} from "./task_actions_v2.js";
 import {selectedFlowAtom} from "./flow_controls.js";
@@ -90,6 +90,10 @@ export function enter(context:IntentContext,general=false,target?:Extract<RichSe
  const value=context.model,a=value.textBlocks.findIndex(node=>id(node)===selection.anchor.block),f=value.textBlocks.findIndex(node=>id(node)===selection.focus.block);
  const point=a<f||(a===f&&BigInt(selection.anchor.offset)<=BigInt(selection.focus.offset))?selection.anchor:selection.focus;
  const parent=value.parents.get(point.block),summary=value.nodes.get(point.block);
+ // V6: Enter in the document title never splits it: the caret moves to the body start
+ // (selected title text is deleted; a body that does not start with text gets a paragraph).
+ const title=value.nodes.get(selection.anchor.block);
+ if(title&&isTitle(title)&&!cross)return {kind:"enterDocumentBody",data:{paragraph:context.allocate("p")}};
  // V4: Enter in a summary never splits it. A caret opens a fresh first body paragraph
  // (expanding a collapsed section); a range inside a summary is left unchanged.
  if(summary&&isSummary(summary)&&!cross)return selection.anchor.offset===selection.focus.offset?{kind:"enterDetailsBody",data:{paragraph:context.allocate("p")}}:null;
@@ -123,6 +127,10 @@ export function boundaryDelete(context:IntentContext,backward:boolean):RichComma
   return parent.children.length===1?{kind:"unwrapBlockquote",data:{wrapper:id(parent)}}:{kind:"moveBlock",data:{block:id(node),parent:outer===value.root?null:id(outer),before:id(parent)}};
  }
  const position=parent.children.indexOf(node),other=parent.children[position+(backward?-1:1)];
+ // V6 title boundaries never merge: Backspace at the first body block's start moves to
+ // the title end, and Delete at the title end (or Backspace at its start) does nothing.
+ if(isTitle(node))return caretAt(id(node),offset);
+ if(backward&&other?.kind==="element"&&isTitle(other))return caretAt(id(other),text(other).length,"before");
  // V4 section boundaries never merge summary and body text. Backspace at a summary start
  // removes the section (its summary becomes a paragraph); the other boundaries only move the caret.
  if(isSummary(node)){
@@ -171,13 +179,14 @@ const flowTextEnabled=(context:IntentContext):boolean=>{
  // without an explicit policy for the task's completion state and rich tail.
  for(const point of [selection.anchor,selection.focus]){
   const node=value.nodes.get(point.block),parent=value.parents.get(point.block);
-  if(parent?.type==="breditor/image"||parent?.type==="breditor/table"||parent?.type==="breditor/task-item"&&parent.children[0]===node||node&&isSummary(node))return false;
+  if(parent?.type==="breditor/image"||parent?.type==="breditor/table"||parent?.type==="breditor/task-item"&&parent.children[0]===node||node&&(isSummary(node)||isTitle(node)))return false;
  }
  return true;
 };
 const anyTextEnabled=(context:IntentContext):boolean=>context.model.view.selection?.kind==="text";
 // A V4 section summary keeps its kind: heading/paragraph conversion is unavailable there.
-const blockKindEnabled=(context:IntentContext):boolean=>{const node=selectedText(context.model);return anyTextEnabled(context)&&!(node&&isSummary(node));};
+// A V6 document title keeps its kind too.
+const blockKindEnabled=(context:IntentContext):boolean=>{const node=selectedText(context.model);return anyTextEnabled(context)&&!(node&&(isSummary(node)||isTitle(node)));};
 const headingEnabled=(context:IntentContext):boolean=>blockKindEnabled(context)&&!["breditor/image","breditor/table"].includes(context.model.parents.get(selectedText(context.model)?id(selectedText(context.model)!):"")?.type??"");
 function blockKindCommand(context:IntentContext,level:number|null):RichCommand|null {
  if(!isMultiBlockKindRange(context.model,context.rangeEditing==="general-v1")){

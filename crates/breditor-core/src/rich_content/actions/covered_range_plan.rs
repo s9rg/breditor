@@ -314,7 +314,10 @@ impl Builder<'_> {
                 Some(RichCoverageExtent::Whole)
                     if !matches!(
                         kind,
-                        "breditor/table-row" | "breditor/table-cell" | "breditor/details-summary"
+                        "breditor/table-row"
+                            | "breditor/table-cell"
+                            | "breditor/details-summary"
+                            | "breditor/document-title"
                     ) && self.mask.is_none_or(|mask| {
                         !super::masked_text::is_text(kind) || mask.full_text(id, node)
                     }) =>

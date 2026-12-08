@@ -32,7 +32,7 @@ const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","
 const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
-const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
+const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-document-title","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
 const structuralRoles=new Set(["presentation","none","list","listitem"]);
 // Google Docs checklist items carry their checked state as ARIA; task conversion consumes it.
 const taskRoleAttributes:ReadonlySet<string>=new Set(["role","aria-checked"]);
@@ -44,9 +44,11 @@ const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Ø�
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
 export interface ImportCapabilities {readonly listNumbering:boolean;
   /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
-  readonly listMarkers?:boolean;readonly textLanguage?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;/** Rich V6 mention kinds and stored prefixes (`supportsMentionKinds`). */readonly mentionKinds?:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
+/** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
+export const textDirectionFormat="breditor/text-direction",textDirectionProperty="breditor/direction";
 const htmlSpace=/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
 /** Rich V4 marker codes (Rust `list_numbering.rs`). Maps avoid inherited-key lookups. */
 export const cssListStyles:ReadonlyMap<string,number>=new Map([["decimal",1],["lower-alpha",2],["lower-latin",2],["upper-alpha",3],["upper-latin",3],["lower-roman",4],["upper-roman",5]]);
@@ -209,9 +211,16 @@ export class HtmlConversion {
     // padded value such as " rtl " is invalid, never a conflict (styleFor reports it once, like `dir="sideways"`).
     const dir=asciiLowercase(attribute(node,"dir"));
     const ownLanguage=attribute(node,"lang")!==undefined||attribute(node,"xml:lang")!==undefined;
-    if(ownLanguage&&inlineTags.has(node.tagName)&&(dir==="ltr"||dir==="rtl")){
+    if(inlineTags.has(node.tagName)&&(dir==="ltr"||dir==="rtl")){
       const derived=languageTagDirectionV1(state.formats.get(textLanguageFormat)?.properties[textLanguageTag]);
-      if(derived!==null&&derived!=="auto"&&derived!==dir)this.b.loss("unsupported-attribute");
+      // V6 stores an inline `ltr`/`rtl` as the explicit run direction, except when it only restates the direction
+      // its own language derives (what a language-only export writes), so V6 HTML round trips exactly.
+      if(this.capabilities.textDirection===true){
+        if(ownLanguage&&derived===dir)state.formats.delete(textDirectionFormat);
+        else state.formats.set(textDirectionFormat,{type:textDirectionFormat,properties:{[textDirectionProperty]:dir==="ltr"?1:2}});
+        return;
+      }
+      if(ownLanguage&&derived!==null&&derived!=="auto"&&derived!==dir)this.b.loss("unsupported-attribute");
     }
   }
   #languageValue(node:HtmlElement,state:StyleState):void {
@@ -456,7 +465,9 @@ export class HtmlConversion {
       if(containers.has(tag))output.push(...this.flow(node.childNodes,next,insideTable));
       // A paragraph holding author-CSS blocks (`<span style="display:block">`) lays out as those blocks.
       else if(tag==="p"&&this.#containsBlock(node)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.flow(node.childNodes,next,insideTable));this.#adoptAnchors(anchors,output,start);}
-      else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);}
+      else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);
+        // V6: a marked level-1 heading is a document-title candidate (see `documentTitleRoot`).
+        if(tag==="h1"&&attribute(node,"data-breditor-document-title")!==undefined&&output.length===start+1)this.#titleCandidates.add(output[start]!);}
       else if(tag==="ul"||tag==="ol"){
         const lists=this.#list(node,next,insideTable),previous=output.at(-1),first=lists[0];
         // Notion writes each to-do block as its own `<ul class="to-do-list">`; with nothing between them
@@ -507,6 +518,23 @@ export class HtmlConversion {
    * block's CSS is dropped at the start or end of the content and next to another page break, as CSS
    * fragmentation would; explicit carriers are kept exactly.
    */
+  readonly #titleCandidates=new WeakSet<Element>();
+  /**
+   * Rich V6 owners (`supportsDocumentTitle`): a marked `<h1 data-breditor-document-title>` that is
+   * the first imported block becomes the document title. Its text is plain (formats, a line break
+   * or a bound over 1024 bytes report `block-structure`). Any other marked heading stays a heading.
+   */
+  documentTitleRoot(children:Element[]):Element[] {
+    const first=children[0];
+    if(!this.capabilities.documentTitle||!first||!this.#titleCandidates.has(first))return children;
+    let text="",formatted=false;
+    for(const run of first.children){if(run.kind==="text"){text+=run.text;formatted||=run.formats.length>0;}else formatted=true;}
+    const plain=text.replace(/\r\n|[\n\r]/gu," ");let bounded=plain;
+    while(new TextEncoder().encode(bounded).length>1024)bounded=Array.from(bounded).slice(0,-1).join("");
+    if(formatted||plain!==text||bounded!==plain||Object.keys(first.properties).some(key=>key!=="breditor/block-id"&&key!=="breditor/level"))this.b.loss("block-structure");
+    const title=element(this.b,"document-title",bounded?[{kind:"text",text:bounded,formats:[]}]:[]);
+    return [title,...(children.length>1?children.slice(1):[element(this.b,"paragraph")])];
+  }
   pageBreakRoot(children:Element[]):Element[] {
     if(!this.capabilities.pageBreaks)return children;
     const strip=(node:Element):void=>{
@@ -892,7 +920,7 @@ export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:Interchan
   normalizeAliases(sourceNodes);restoreConvertedSpaces(sourceNodes);
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
   converter.collectFootnotes(sourceNodes);
-  const body=converter.pageBreakRoot(converter.flow(sourceNodes));converter.reportUnreferencedFootnotes();
+  const body=converter.documentTitleRoot(converter.pageBreakRoot(converter.flow(sourceNodes)));converter.reportUnreferencedFootnotes();
   const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};

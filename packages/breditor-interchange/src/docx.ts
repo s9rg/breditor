@@ -77,7 +77,9 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
     const body=writer.body(root);
     const encoder=new TextEncoder(),xml=(name:string,text:string):ZipEntry=>({name,data:encoder.encode(text)});
     const extensions=new Map<string,string>();for(const m of writer.media)extensions.set(m.image.extension,m.image.contentType);
-    const titleXml=title!==undefined?esc(title.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"")):undefined;
+    // A V6 document title fills an absent host `title` (`dc:title`).
+    const coreTitle=title??writer.documentTitle;
+    const titleXml=coreTitle!==undefined?esc(coreTitle.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,"")):undefined;
     const footnotes=writer.footnotes.length>0;
     const entries:ZipEntry[]=[
       xml("[Content_Types].xml",contentTypes([...extensions].sort(([a],[b])=>a<b?-1:1).map(([extension,contentType])=>({extension,contentType})),footnotes)),
@@ -85,7 +87,7 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
       xml("docProps/core.xml",coreXml(titleXml,lang)),
       xml("docProps/app.xml",appXml),
       xml("word/document.xml",documentXml(body,page)),
-      xml("word/styles.xml",stylesXml(lang,contents!==undefined,listQuoteStylesXml(writer.listQuoteLevels))),
+      xml("word/styles.xml",stylesXml(lang,contents!==undefined,listQuoteStylesXml(writer.listQuoteLevels),writer.documentTitle!==undefined)),
       xml("word/numbering.xml",numberingXml(writer.abstracts,writer.nums)),
       xml("word/settings.xml",settingsXml(resolved?.updateFields===true,footnotes)),
       ...(footnotes?[xml("word/footnotes.xml",footnotesXml(writer.footnoteBodies()))]:[]),

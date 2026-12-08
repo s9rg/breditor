@@ -705,6 +705,14 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsMentions():boolean{return this.supportsInlineCommandsV4();}
  /** Rich V6 mention kinds and stored prefixes (`insert_mention` with `prefix`). */
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
+ /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
+ supportsDocumentTitle():boolean{return this.richLanguageVersion()===6&&this.#live().document_title_version?.()==="1";}
+ /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
+ documentTitle():string|null{
+  if(!this.supportsDocumentTitle())return null;
+  const root=(JSON.parse(this.documentJson()) as {root:{children:{type?:string;children?:{text?:string}[]}[]}}).root,first=root.children[0];
+  return first?.type==="breditor/document-title"?(first.children??[]).map(run=>run.text??"").join(""):null;
+ }
  /** The owner's schema includes the opt-in ruby V1 extension (`breditor-ruby/ruby`), the same rule as local owners;
   * interchange then maps `<ruby>`. Owners without the additive catalog read report false. */
  supportsRubyAnnotations():boolean{const raw=this.#live();if(this.#ruby===undefined){try{this.#ruby=typeof raw.inline_catalog_json==="function"&&((JSON.parse(raw.inline_catalog_json()) as {formats?:unknown[]}).formats??[]).some(format=>isRichRubyDeclaration(format as never));}catch{this.#ruby=false;}}return this.#ruby;}
@@ -712,6 +720,10 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsFootnotes():boolean{const raw=this.#live();if(this.#footnotes===undefined){try{this.#footnotes=typeof raw.inline_catalog_json==="function"&&((JSON.parse(raw.inline_catalog_json()) as {formats?:unknown[]}).formats??[]).some(format=>isRichFootnoteDeclaration(format as never));}catch{this.#footnotes=false;}}return this.#footnotes;}
  supportsImageLinks():boolean{return this.supportsInlineCommandsV4();}
  /** Set (any letter case) or clear (`null`) the selection's language; a caret changes pending formats only. */
+ /** Rich V6 slice 7: the native explicit per-run text direction (`set_text_direction`). */
+ supportsTextDirection():boolean{const raw=this.#live();return this.richLanguageVersion()===6&&raw.text_direction_version?.()==="1"&&typeof raw.set_text_direction==="function"&&this.supportsSelectionFormatting();}
+ /** Set (`"ltr"`/`"rtl"`) or clear (`null`) the explicit run direction of the selection; a caret changes pending formats only. */
+ setTextDirection(direction:"ltr"|"rtl"|null,revision?:string):boolean{if(direction!==null&&direction!=="ltr"&&direction!=="rtl")throw new SharedEditorError("text_direction_input","Text direction must be \"ltr\", \"rtl\" or null");const input=JSON.stringify({direction});return this.#run("local",(raw,o)=>{if(!this.supportsTextDirection())throw new SharedEditorError("text_direction_unavailable","Use an explicitly selected native shared V6 owner");return raw.set_text_direction!(o,input);},revision);}
  setTextLanguage(language:string|null,revision?:string):boolean{const input=sharedTextLanguageInput(language);return this.#run("local",(raw,o)=>{if(!this.supportsTextLanguage())throw new SharedEditorError("text_language_unavailable","Use an explicitly selected native shared V4 owner");return raw.set_text_language!(o,input);},revision);}
  /** Replace one text range (normally the typed `@query`) by `@label` and one plain space. */
  insertMention(selection:Extract<RichSelection,{kind:"text"}>,mention:{kind:string;id:string;label:string;prefix?:string},revision?:string):boolean{const input=sharedMentionInput(selection,mention);return this.#run("local",(raw,o)=>{if(!this.supportsMentions())throw new SharedEditorError("mention_unavailable","Use an explicitly selected native shared V4 owner");return raw.insert_mention!(o,input);},revision);}

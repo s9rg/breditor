@@ -96,6 +96,14 @@ fn source(
     if document.document().node_at(&path).is_ok_and(crate::rich_content::details::is_summary_node) {
         return Err(RichActionError::MoveSource);
     }
+    // A V6 document title stays the root's first child; it is never moved.
+    if document
+        .document()
+        .node_at(&path)
+        .is_ok_and(crate::rich_content::document_title::is_title_node)
+    {
+        return Err(RichActionError::MoveSource);
+    }
     Ok((path, parent))
 }
 

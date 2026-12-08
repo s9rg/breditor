@@ -213,6 +213,7 @@ fn text_point(document: &RichDocument, point: &RichTextPoint) -> Result<Point, R
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     ) {
         return Err(RichSelectionError::TargetKind);
     }

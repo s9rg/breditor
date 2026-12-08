@@ -5,6 +5,7 @@ import {structuralRichControlsForOwner} from "./structural_controls_v2.js";
 import {layoutToolbarControls} from "./layout_toolbar_v3.js";
 import {listMarkerToolbarControls,listNumberingToolbarControl} from "./list_numbering_controls.js";
 import {textLanguageToolbarControls} from "./text_language.js";
+import {textDirectionToolbarControls} from "./text_direction.js";
 import {imageLinkToolbarControls} from "./image_link.js";
 import {detailsToolbarControls} from "./details.js";
 import {tableCaptionToolbarControls} from "./table_caption.js";
@@ -24,11 +25,12 @@ export function createRichToolbarV5<P extends RichSelectionPolicy="original">(co
  return richToolbarV4Family(core,presentation,5);
 }
 /** Owner-bound toolbar for the explicit rich V6: the V5 controls (List numbering also offers
- * `decimal-leading-zero`) plus the V6 list controls (Bullet style, Item number, Multi-level numbers).
+ * `decimal-leading-zero`) plus the V6 list controls (Bullet style, Item number, Multi-level numbers)
+ * and Run direction.
  * V1–V5 owners are rejected. */
 export function createRichToolbarV6<P extends RichSelectionPolicy="original">(core:RichCoreEditor<P>,presentation:RichInlinePresentation):readonly ToolbarControl<P>[]{
  return richToolbarV4Family(core,presentation,6);
 }
 function richToolbarV4Family<P extends RichSelectionPolicy>(core:RichCoreEditor<P>,presentation:RichInlinePresentation,language:4|5|6):readonly ToolbarControl<P>[]{
- return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...bookmarkToolbarControls<P>(core)]);
+ return Object.freeze([...structuralRichControlsForOwner(core,presentation,language),...layoutToolbarControls(core),listNumberingToolbarControl<P>(core) satisfies ToolbarControl<P>,...(language===6?listMarkerToolbarControls<P>(core).map(control=>control satisfies ToolbarControl<P>):[]),...textLanguageToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...(language===6?textDirectionToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>):[]),...imageLinkToolbarControls<P>(core).map(control=>({...control,owner:core}) satisfies ToolbarControl<P>),...detailsToolbarControls<P>(core),...tableCaptionToolbarControls<P>(core),...pageBreakToolbarControls<P>(core),...bookmarkToolbarControls<P>(core)]);
 }
