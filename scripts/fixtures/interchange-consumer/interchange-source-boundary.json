@@ -117,6 +117,29 @@
         "EpubSplit"
       ]
     },
+    "./odt": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "exportOdt",
+        "exportOdtWithImages",
+        "odtContentType",
+        "odtContractV1",
+        "odtImageBindings",
+        "odtLimits"
+      ],
+      "typeOnly": [
+        "OdtAsyncExportOptions",
+        "OdtErrorCode",
+        "OdtExportOptions",
+        "OdtImageBinding",
+        "OdtLoss",
+        "OdtLossCode",
+        "OdtResult"
+      ]
+    },
     "./portable-html": {
       "conditions": [
         "import",

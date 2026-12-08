@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add `@breditor/interchange/odt`: a dependency-free, deterministic
+  OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
+  bounds and loss codes, host images and synchronous or asynchronous image
+  loading. DOCX import is now also verified through real native Wasm
+  admission in Chromium, Firefox and WebKit.
+  [ODT export](docs/DOCUMENT_CONVERSION.md#odt-export)
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus
