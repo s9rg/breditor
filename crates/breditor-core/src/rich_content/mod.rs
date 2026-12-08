@@ -146,9 +146,10 @@ pub use local_session::{
 };
 pub use mention::{
     RICH_MENTION_FORMAT, RICH_MENTION_ID_MAX_BYTES, RICH_MENTION_ID_PROPERTY,
-    RICH_MENTION_KIND_PROPERTY, RICH_MENTION_LABEL_MAX_BYTES, RICH_MENTION_LABEL_PROPERTY,
-    RICH_MENTION_PREFIX, RichMention, RichMentionError, RichMentionId, RichMentionKind,
-    RichMentionLabel,
+    RICH_MENTION_KIND_MAX_BYTES_V6, RICH_MENTION_KIND_PROPERTY, RICH_MENTION_LABEL_MAX_BYTES,
+    RICH_MENTION_LABEL_PROPERTY, RICH_MENTION_PREFIX, RICH_MENTION_PREFIX_MAX_BYTES,
+    RICH_MENTION_PREFIX_PROPERTY, RichMention, RichMentionError, RichMentionId, RichMentionKind,
+    RichMentionLabel, RichMentionPrefix,
 };
 pub use native_history_usage::NativeHistoryUsage;
 pub use navigate_flow::{FlowMove, FlowNavigationOutcome, navigate_flow};

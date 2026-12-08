@@ -43,6 +43,12 @@ impl RichReplicaProbe {
     pub fn mention_version(&self) -> String {
         v4(self)
     }
+    /// "1" only for an explicit shared V6 owner (model 16): open mention kinds with a stored
+    /// prefix (`insert_mention` then requires `prefix`).
+    #[must_use]
+    pub fn mention_kind_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]
     pub fn table_caption_version(&self) -> String {

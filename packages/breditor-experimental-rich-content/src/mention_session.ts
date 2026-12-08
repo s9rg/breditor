@@ -52,7 +52,8 @@ function execute(item:RichMentionOption,run:RichSuggestionRun):RichMentionExecut
  */
 export function mountRichMentions(host:RichMentionHost,options:RichMentionOptions):RichMentions{
  if(options.core&&options.core.supportsMentions?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner with native mentions");
- const feeds=requireRichMentionFeeds(options);
+ // A V6 owner stores every mention's prefix; pass `core` so its feeds are prefixed.
+ const feeds=requireRichMentionFeeds(options,options.core?.supportsMentionKinds?.()===true);
  const {items:_items,feeds:_feeds,...rest}=options;
  return new RichMentionMenus<RichMentionExecution>(host,rest as Omit<RichSuggestionOptions<RichMentionOption,RichMentionExecution>,"items">,feeds,execute);
 }

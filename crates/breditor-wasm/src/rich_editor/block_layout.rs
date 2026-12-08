@@ -25,6 +25,13 @@ impl BreditorRichEditor {
     pub fn list_marker_version(&self) -> String {
         if self.inner.context().schema().supports_rich_list_markers() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 mention kinds (`insertMention` with an open kind and a
+    /// required `prefix`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=mentionKindVersion)]
+    pub fn mention_kind_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_mention_kinds() { "1" } else { "0" }.into()
+    }
     /// String1 selects V4 text-run language metadata; String0 means unsupported.
     #[must_use]
     #[wasm_bindgen(js_name=textLanguageVersion)]

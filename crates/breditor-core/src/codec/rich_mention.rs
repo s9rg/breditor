@@ -1,8 +1,10 @@
-//! Closed explicit V4 mention entity intent: `{"kind", "id", "label"}`.
+//! Explicit mention entity intent: `{"kind", "id", "label"}` (V4/V5) or
+//! `{"kind", "id", "label", "prefix"}` (V6, open kind token and a required prefix).
 use super::JsonFailure;
 use crate::{
     rich_content::{
         RichMention, RichMentionError, RichMentionId, RichMentionKind, RichMentionLabel,
+        RichMentionPrefix,
     },
     state::EditorContext,
 };
@@ -31,9 +33,12 @@ struct Request {
     kind: String,
     id: String,
     label: String,
+    #[serde(default)]
+    prefix: Option<String>,
 }
 
-/// Decode one entity reference `{"kind": "user"|"page"|"tag", "id": …, "label": …}`.
+/// Decode one entity reference `{"kind": "user"|"page"|"tag", "id": …, "label": …}`; a rich
+/// V6 context requires `"prefix"` and admits any `[a-z][a-z0-9-]{0,31}` kind.
 ///
 /// Values are admitted exactly: no case folding, trimming or normalization is
 /// performed, so the stored identity is the host's own id.
@@ -57,9 +62,15 @@ pub fn decode_rich_mention(
         );
     }
     let r: Request = serde_json::from_str(input).map_err(|e| JsonFailure::from_serde(&e))?;
-    Ok(RichMention::new(
-        RichMentionKind::parse(&r.kind)?,
-        RichMentionId::try_new(&r.id)?,
-        RichMentionLabel::try_new(&r.label)?,
-    ))
+    let id = RichMentionId::try_new(&r.id)?;
+    let label = RichMentionLabel::try_new(&r.label)?;
+    // V6 requires the prefix and admits open kinds; V4/V5 refuse a prefix entirely.
+    match (context.schema().supports_rich_mention_kinds(), r.prefix) {
+        (true, Some(prefix)) => {
+            Ok(RichMention::new(RichMentionKind::parse_open(&r.kind)?, id, label)
+                .with_prefix(RichMentionPrefix::try_new(&prefix)?))
+        }
+        (false, None) => Ok(RichMention::new(RichMentionKind::parse(&r.kind)?, id, label)),
+        _ => Err(RichMentionError::Prefix.into()),
+    }
 }

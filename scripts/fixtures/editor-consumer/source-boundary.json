@@ -2586,6 +2586,7 @@
         "staticInlineRecipesV1",
         "staticInlineRecipesV4",
         "staticMentionFormatV4",
+        "staticMentionFormatV6",
         "staticRubyFormatV1",
         "staticSafeHref",
         "staticSurfaceClass",

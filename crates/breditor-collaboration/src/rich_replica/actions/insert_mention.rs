@@ -12,7 +12,7 @@ use breditor_core::{
     codec::{DocumentJsonCodecV2, RichFormatsJsonCodec},
     rich_content::{
         RichDocument, RichLocalSession, RichMention, RichMentionId, RichMentionKind,
-        RichMentionLabel, RichSelectionKind, RichTextPoint,
+        RichMentionLabel, RichMentionPrefix, RichSelectionKind, RichTextPoint,
     },
     session::HistoryCapacity,
 };
@@ -24,23 +24,43 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MentionEntity {
-    /// Closed kind: `user`, `page` or `tag`.
+    /// Kind: closed `user`, `page` or `tag` (V4/V5), an open token (V6).
     pub kind: String,
     /// Durable host identity.
     pub id: String,
-    /// Display snapshot stored without the `@` prefix.
+    /// Display snapshot stored without the prefix.
     pub label: String,
+    /// Shared V6 only: the stored prefix (absent for V4/V5, so their journal bytes stay exact).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
 }
 impl MentionEntity {
     /// Admit the exact frozen V4 domains (no trimming or normalization).
     /// # Errors
     /// Rejects an unknown kind, an invalid identity or label.
     pub fn admit(&self) -> Result<RichMention, Error> {
-        Ok(RichMention::new(
-            RichMentionKind::parse(&self.kind).map_err(|_| Error::Contract("mention kind"))?,
-            RichMentionId::try_new(&self.id).map_err(|_| Error::Contract("mention id"))?,
-            RichMentionLabel::try_new(&self.label).map_err(|_| Error::Contract("mention label"))?,
-        ))
+        let id = RichMentionId::try_new(&self.id).map_err(|_| Error::Contract("mention id"))?;
+        let label =
+            RichMentionLabel::try_new(&self.label).map_err(|_| Error::Contract("mention label"))?;
+        // A V6 entity carries its prefix and an open kind; the replica's grammar then admits
+        // exactly one of the two shapes.
+        Ok(match &self.prefix {
+            None => RichMention::new(
+                RichMentionKind::parse(&self.kind).map_err(|_| Error::Contract("mention kind"))?,
+                id,
+                label,
+            ),
+            Some(prefix) => RichMention::new(
+                RichMentionKind::parse_open(&self.kind)
+                    .map_err(|_| Error::Contract("mention kind"))?,
+                id,
+                label,
+            )
+            .with_prefix(
+                RichMentionPrefix::try_new(prefix)
+                    .map_err(|_| Error::Contract("mention prefix"))?,
+            ),
+        })
     }
     /// The exact stored reference of one admitted mention.
     #[must_use]
@@ -49,6 +69,7 @@ impl MentionEntity {
             kind: mention.kind().as_str().into(),
             id: mention.id().as_str().into(),
             label: mention.label().as_str().into(),
+            prefix: mention.prefix().map(|prefix| prefix.as_str().into()),
         }
     }
 }

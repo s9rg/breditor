@@ -217,6 +217,7 @@ impl Protocol {
         // V6 names each slice; V1–V5 descriptors stay byte-exact.
         if self.list_markers() {
             descriptor["listMarkerVersion"] = serde_json::json!(1);
+            descriptor["mentionKindVersion"] = serde_json::json!(1);
         }
     }
     pub fn require_structural(doc: &LoroDoc) -> Result<(), Error> {

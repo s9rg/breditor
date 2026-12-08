@@ -19,7 +19,7 @@ const doc={format:"breditor/document",formatVersion:2,schema:{name:"test/v6",ver
 function caret(block:string){return {kind:"text",anchor:{block,offset:"0",affinity:"after"},focus:{block,offset:"0",affinity:"after"}};}
 function raw(language:4|5|6,markers=language===6){
  const view={format:"breditor/shared-rich-view",formatVersion:1,revision:"1",documentJson:JSON.stringify(doc),selection:null,pendingFormatsJson:null,causalVersion:"v",selectionOutcome:{kind:"preserved"}};
- const descriptor={format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:language===6?16:language===5?15:14,journalVersion:language===6?17:language===5?16:15,richLanguageVersion:language,blockLayoutVersion:1,...slices,...(language>=5?{linkPolicyVersion:2}:{}),...(language===6?{listMarkerVersion:1}:{})};
+ const descriptor={format:"breditor/shared-rich-owner",abiVersion:1,modelVersion:language===6?16:language===5?15:14,journalVersion:language===6?17:language===5?16:15,richLanguageVersion:language,blockLayoutVersion:1,...slices,...(language>=5?{linkPolicyVersion:2}:{}),...(language===6?{listMarkerVersion:1,mentionKindVersion:1}:{})};
  const owner:Record<string,unknown>={descriptor_json:()=>JSON.stringify(descriptor),observe:vi.fn(()=>({view_json:()=>JSON.stringify(view),free:vi.fn()})),
   block_layout_version:()=>"1",block_layout_state_json:vi.fn(()=>"{}"),change_selection_layout:vi.fn(()=>true),rich_language_version:()=>String(language),free:vi.fn(),
   dispatch:vi.fn(()=>true),export_frame:vi.fn(()=>""),updates:vi.fn(()=>new Uint8Array()),
@@ -81,5 +81,24 @@ describe("shared V6 list markers",()=>{
   legal.run(context(core,caret("b-text")),undefined,{legal:"on"});
   expect(commands(owner,3)).toEqual([{kind:"set_list_numbering",data:{list:"num",style:"keep",reversed:null,legal:true}}]);
   core.dispose();
+ });
+});
+
+describe("shared V6 mention kinds and prefixes",()=>{
+ const inline=(owner:Record<string,unknown>,kinds:boolean)=>{
+  Object.assign(owner,{inline_commands_v4_version:()=>"1",set_text_language:vi.fn(()=>true),insert_mention:vi.fn(()=>true),set_image_link:vi.fn(()=>true)});
+  if(kinds)owner["mention_kind_version"]=()=>"1";return owner;
+ };
+ it("reports the capability only on a V6 owner with the native slice and passes the prefix to Rust",()=>{
+  const owner=inline(raw(6),true),v6=new SharedRichEditor(owner as unknown as SharedRustOwner);
+  expect([v6.supportsMentions(),v6.supportsMentionKinds()]).toEqual([true,true]);
+  v6.insertMention(caret("p") as never,{kind:"ticket",id:"t-7",label:"T-7",prefix:"#"});
+  const input=JSON.parse((owner["insert_mention"] as ReturnType<typeof vi.fn>).mock.calls[0]![1] as string);
+  expect(input.mention).toEqual({kind:"ticket",id:"t-7",label:"T-7",prefix:"#"});
+  expect(()=>v6.insertMention(caret("p") as never,{kind:"ticket",id:"t-7",label:"T-7",prefix:1 as never})).toThrow("optional prefix");
+  v6.dispose();
+  for(const [language,kinds] of [[6,false],[5,true],[4,true]] as const){
+   const old=new SharedRichEditor(inline(raw(language),kinds) as unknown as SharedRustOwner);expect(old.supportsMentionKinds()).toBe(false);old.dispose();
+  }
  });
 });
