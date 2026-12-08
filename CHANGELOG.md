@@ -28,6 +28,13 @@ its durable formats and Wasm transport.
   must be re-reviewed on every parse5 change.
   [parse5 upgrades](docs/HTML_CSS_POLICY.md#parse5-upgrades)
 
+- Keep the reference document server's automatic version snapshot trigger
+  across restarts. The baseline now comes from durable log order (the newest
+  `Automatic snapshot`, or catalog enabling), so changes pending at shutdown
+  are still counted and are snapshotted at most `afterSeconds` after start, or
+  at once when they already reach `afterChanges`. Removing the policy stops new
+  automatic entries and leaves retained ones unchanged.
+  [Document server API](docs/DOCUMENT_SERVER_API.md)
 - Search Replace All now refuses a mixed protected/editable request as a
   whole: when any result touches a footnote anchor or would inherit a mention or
   footnote format, local and shared Replace All fail with

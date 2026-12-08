@@ -2,3 +2,5 @@ docs/api/*.api.md text eol=lf
 scripts/fixtures/editor-consumer/source-boundary.json text eol=lf
 scripts/fixtures/interchange-consumer/interchange-source-boundary.json text eol=lf
 crates/breditor-core/tests/fixtures/rich_export_goldens.json text eol=lf
+# Parallel PRs all add entries under "## Unreleased"; keep both sides on merge.
+CHANGELOG.md merge=union
