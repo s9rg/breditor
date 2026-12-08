@@ -21,7 +21,9 @@ export const isProse=(node:ElementNode):boolean=>node.type==="breditor/paragraph
 export const isSummary=(node:ElementNode):boolean=>node.type==="breditor/details-summary";
 /** Prose or a summary: text that admits inline formats. */
 export const isInlineText=(node:ElementNode):boolean=>isProse(node)||isSummary(node);
-export const isText=(node:ElementNode):boolean=>isInlineText(node)||node.type==="breditor/code-block";
+/** Rich V6 document title: plain text, at most one, only as the root's first child; never split, joined or converted. */
+export const isTitle=(node:ElementNode):boolean=>node.type==="breditor/document-title";
+export const isText=(node:ElementNode):boolean=>isInlineText(node)||node.type==="breditor/code-block"||isTitle(node);
 export const text=(node:ElementNode):string=>node.children.map(child=>child.kind==="text"?child.text:"").join("");
 export const cellKey=(cell:RichCell):string=>JSON.stringify([cell.table,cell.row,cell.column]);
 export function model(view:RichView):RichModel {
@@ -53,6 +55,8 @@ export function textTargets(value:RichPresentationModel,selection=value.view.sel
  if(a<0||f<0)return [];
  const [start,end]=a<f||(a===f&&BigInt(anchor.offset)<=BigInt(focus.offset))?[anchor,focus]:[focus,anchor];
  return value.textBlocks.slice(Math.min(a,f),Math.max(a,f)+1).flatMap(node=>{
+  // A V6 title holds plain text only: it is never a format target.
+  if(isTitle(node))return [];
   const first=id(node)===start.block?Number(start.offset):0,last=id(node)===end.block?Number(end.offset):text(node).length;
   return first===last?[]:[{block:id(node),start:String(first),end:String(last)}];
  });

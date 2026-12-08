@@ -10,7 +10,7 @@ use breditor_core::{
     rich_content::{RichClipboardFragment, RichClipboardIdAllocator, RichClipboardKind},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Frozen clipboard data; the host writes system MIME types only after this read succeeds.
 #[derive(Debug, Clone, Serialize)]
@@ -194,9 +194,18 @@ impl RichReplica {
                 .encode(fresh.document().document())
                 .map_err(|_| Error::Contract("shared fresh clipboard export"))?,
         )?;
-        raw["root"]["children"]
+        let mut nodes = raw["root"]["children"]
             .as_array()
             .cloned()
-            .ok_or(Error::Contract("shared fresh clipboard root"))
+            .ok_or(Error::Contract("shared fresh clipboard root"))?;
+        // A V6 title only stays a title in a whole-document replacement (the local
+        // `flow_drafts` rule): pasted flow carries it as an ordinary level-1 heading.
+        for node in &mut nodes {
+            if node["type"] == super::v4_projection::TITLE {
+                node["type"] = json!("breditor/heading");
+                node["properties"]["breditor/level"] = json!(1);
+            }
+        }
+        Ok(nodes)
     }
 }

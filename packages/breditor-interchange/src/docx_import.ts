@@ -57,7 +57,7 @@ const optionNames=new Set(["image","trackedChanges","valuePolicy"]);
 
 function capabilitiesOf(owner:InterchangeOwner):ImportCapabilities {
   // Read once: an owner's compiled language never changes. Native admission still decides validity.
-  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true});
+  return Object.freeze({listNumbering:owner.supportsListNumbering?.()===true,listMarkers:owner.supportsListMarkers?.()===true,textLanguage:owner.supportsTextLanguage?.()===true,imageLinks:owner.supportsImageLinks?.()===true,tableCaptions:owner.supportsTableCaptions?.()===true,pageBreaks:owner.supportsPageBreaks?.()===true,bookmarks:owner.supportsBookmarks?.()===true,ruby:owner.supportsRubyAnnotations?.()===true,documentTitle:owner.supportsDocumentTitle?.()===true});
 }
 class AdmissionFailure extends Error {}
 

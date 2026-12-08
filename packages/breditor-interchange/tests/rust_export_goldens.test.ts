@@ -227,12 +227,22 @@ function imagePolicy():Case[] {
 const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
 const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.children.some(hasImage));
 
+/** V6 document title cases, after every earlier case so no earlier block id renumbers. */
+function documentTitle():Case[] {
+  const c=(name:string,root:Element):Case=>({name,profile:"v6",root});
+  return [
+    // V6 document title: an escaped plain-text title before the body, and an empty title.
+    c("v6-document-title",doc(el("document-title",{},runs([t("Plan <A> & \"B\"")])),p("Body"),el("heading",{level:1},runs([t("Ordinary heading")])))),
+    c("v6-document-title-empty",doc(el("document-title",{},[]),p("Body"))),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).

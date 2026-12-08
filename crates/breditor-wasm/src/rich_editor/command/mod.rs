@@ -21,6 +21,7 @@ mod delete_table_column;
 mod delete_table_row;
 mod delete_typing_range;
 mod details;
+mod document_title;
 mod drafts;
 mod drop_general_text;
 mod drop_text;
@@ -189,6 +190,9 @@ enum CommandTag {
     UnwrapDetails,
     SetDetailsOpen,
     EnterDetailsBody,
+    SetDocumentTitle,
+    EnterDocumentBody,
+    PasteDocumentTitle,
     InsertMention,
     AddTableCaption,
     RemoveTableCaption,

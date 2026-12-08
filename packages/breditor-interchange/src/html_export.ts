@@ -136,6 +136,8 @@ export class HtmlExport {
       switch(node.type){
         case "breditor/paragraph":return `<p${this.#anchor(node)}${this.#layout(node,"p",this.#compact?1:0)}>${this.inline(node.children)}</p>`;
         case "breditor/heading":{const rank=property(node,"level");if(typeof rank!=="number"||!Number.isInteger(rank)||rank<1||rank>6)fail("native-admission");return `<h${rank}${this.#anchor(node)}${this.#layout(node,`h${rank}`)}>${this.inline(node.children)}</h${rank}>`;}
+        // V6: the document title is a marked level-1 heading of plain text.
+        case "breditor/document-title":return `<h1 data-breditor-document-title${this.#style("h1")}>${this.inline(node.children)}</h1>`;
         case "breditor/blockquote":return `<blockquote${this.#style("blockquote")}>${body()}</blockquote>`;
         // V4 section: native disclosure; `open` only from the admitted `true` flag.
         case "breditor/details":{const open=property(node,"details-open");if(open!==undefined&&open!==true||node.children[0]?.kind!=="element"||node.children[0].type!=="breditor/details-summary")fail("native-admission");return `<details${open===true?" open":""}${this.#style("details")}>${body()}</details>`;}

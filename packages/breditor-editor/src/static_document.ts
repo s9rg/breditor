@@ -323,7 +323,9 @@ const flowWithTables=[...flowKinds,"breditor/table"];
 interface Grammar {readonly children:readonly string[]|"text"|"none";readonly minimum:number;readonly maximum?:number;readonly required:readonly string[];readonly optional?:readonly string[];readonly firstTextBlock?:boolean}
 const layout=["block-align","block-direction","block-indent","line-height-percent"];
 const grammar:Readonly<Record<string,Grammar>>={
- "breditor/document":{children:[...flowWithTables,"breditor/page-break"],minimum:1,required:["document-id"]},
+ "breditor/document":{children:["breditor/document-title",...flowWithTables,"breditor/page-break"],minimum:1,required:["document-id"]},
+ /** Rich V6: at most one plain-text title, only as the root's first child (Rust `document_title.rs`). */
+ "breditor/document-title":{children:"text",minimum:0,required:["block-id"]},
  "breditor/paragraph":{children:"text",minimum:0,required:["block-id"],optional:[...layout,"bookmark"]},
  "breditor/heading":{children:"text",minimum:0,required:["block-id","level"],optional:[...layout,"bookmark"]},
  "breditor/code-block":{children:"text",minimum:0,required:["block-id"],optional:["language",...layout,"bookmark"]},
@@ -549,10 +551,16 @@ class Renderer {
    if(child.kind==="text"){if(rule.children!=="text")this.#fail("grammar","Text is not allowed here",childPath);}
    else if(rule.children==="text"||rule.children==="none"||!rule.children.includes(child.type))this.#fail("grammar",`${child.type} is not allowed inside ${type}`,childPath);
    if(child.kind==="element"&&(child.type==="breditor/details-summary")!==(section&&index===0))this.#fail("grammar","A collapsible section has exactly one leading summary",childPath);
+   if(child.kind==="element"&&child.type==="breditor/document-title"&&(type!=="breditor/document"||index!==0||raw.length<2))this.#fail("grammar","A document title is the root's first child, before at least one block",childPath);
    if(type==="breditor/table"&&child.kind==="element"&&(child.type==="breditor/paragraph")!==(index===raw.length-1&&child.type==="breditor/paragraph"))this.#fail("grammar","A table caption is one paragraph after every row",childPath);
    admitted.push(child);
   }
   if(section)this.#detailsDepth--;
+  // V6 title: plain text without line breaks, at most 1024 UTF-8 bytes.
+  if(type==="breditor/document-title"){
+   const value=admitted.map(child=>child.kind==="text"?child.text:"").join("");
+   if(admitted.some(child=>child.kind==="text"&&child.formats.length>0)||/[\n\r]/u.test(value)||new TextEncoder().encode(value).length>1024)this.#fail("grammar","A document title is plain text without line breaks, at most 1024 bytes",path);
+  }
   if(rule.firstTextBlock){
    const first=raw[0],firstType=isRecord(first)?own(first,"type"):undefined;
    if(firstType!=="breditor/paragraph"&&firstType!=="breditor/heading")this.#fail("grammar","List item must begin with a paragraph or heading",path);
@@ -829,6 +837,8 @@ class Renderer {
    case "breditor/page-break":return `<div${this.#blockAttributes(node,false)}${this.#ids?` data-rich-page-break="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${pageBreakAttributes(this.#pageBreak).map(a=>` ${a.name}="${escapeHtmlAttribute(a.value)}"`).join("")}></div>`;
    // Native disclosure: `open` mirrors persisted state; readers may toggle the static output freely.
    case "breditor/details":return `<details${this.#blockAttributes(node,false)}${this.#ids?` data-rich-details="${escapeHtmlAttribute(String(p["block-id"]))}"`:""}${p["details-open"]===true?' open=""':""}>${inner()}</details>`;
+   // V6 document title: a marked plain-text level-1 heading.
+   case "breditor/document-title":return `<h1${this.#blockAttributes(node,true)} data-breditor-document-title="">${node.children.length?this.#inlineChildren(node):"<br>"}</h1>`;
    case "breditor/details-summary":return `<summary${this.#blockAttributes(node,true)}>${node.children.length?inner():"<br>"}</summary>`;
    case "breditor/image":return this.#image(node);
    case "breditor/table":return this.#table(node);

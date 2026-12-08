@@ -8,9 +8,17 @@
 //! explicit ordinal (`breditor/list-item-value`); those three element kinds move to
 //! persisted type revision 2.
 //!
+//! Slice 13 (document title): the root's children gain a leading optional group of at
+//! most one `breditor/document-title` plain-text block (persisted type revision 1); its
+//! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
+//!
 //! Slice 14 (mention kinds and prefixes): the `breditor/mention` format admits an open kind
 //! token and a required stored prefix (persisted type revision 2 of the format).
-use super::{DeclarationOwner, InlineFormatSpec, PersistedTypeRevision, SchemaSpec};
+use super::{
+    ChildConstraint, ChildKind, DeclarationOwner, ElementSpec, InlineFormatSpec,
+    PersistedTypeRevision, SchemaSpec,
+};
+use crate::schema::child_grammar::ChildGroup;
 use crate::{
     extension::{
         InlineFormatPropertyContractV1, InlineFormatPropertySpecV1, InlineFormatPropertyTypeV1,
@@ -35,6 +43,28 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
                 .unwrap_or_else(|_| unreachable!("trusted nonzero list revision"));
         }
     }
+    let title = super::rich_content_profile::name("document-title");
+    for element in &mut spec.elements {
+        if element.kind.as_str() == "breditor/document" {
+            element.children.groups.insert(
+                0,
+                ChildGroup {
+                    kinds: vec![ChildKind::Element(title.clone())],
+                    minimum: 0,
+                    maximum: Some(1),
+                },
+            );
+        }
+    }
+    spec.elements.push(ElementSpec {
+        kind: title,
+        owner: DeclarationOwner::Breditor,
+        revision: PersistedTypeRevision::one(),
+        allows_properties: true,
+        property_contract: None,
+        allows_entity_id: false,
+        children: ChildConstraint::repeated(ChildKind::Text, 0, None),
+    });
     for format in &mut spec.inline_formats {
         if format.kind.as_str() == crate::rich_content::RICH_MENTION_FORMAT {
             *format = mention_format_v6();

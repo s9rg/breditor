@@ -29,7 +29,10 @@ export const structuralBlockStylesV2=`[data-breditor-rich] [data-rich-text]{whit
 [data-breditor-rich] hr{border:0;border-top:2px solid #9dbbb0;margin:16px 0}
 [data-breditor-rich] details[data-rich-details]{border:1px solid #c9d8d2;border-radius:6px;margin:12px 0;padding:4px 12px}
 [data-breditor-rich] summary[data-rich-text]{font-weight:600;cursor:text;padding:4px 0}
-[data-breditor-rich] details[data-rich-details][open]>summary[data-rich-text]{border-bottom:1px solid #e3ece8;margin-bottom:4px}`;
+[data-breditor-rich] details[data-rich-details][open]>summary[data-rich-text]{border-bottom:1px solid #e3ece8;margin-bottom:4px}
+[data-breditor-rich] h1[data-document-title][data-document-title-empty]::before{content:attr(${"data-document-title-placeholder"});color:GrayText;pointer-events:none;float:inline-start;block-size:0}`;
+/** V6 document title: the localized placeholder shown while the title is empty. */
+export const documentTitlePlaceholderAttribute="data-document-title-placeholder";
 export const richTableScrollStyles=`[data-rich-table-scroll]{max-inline-size:100%;contain:inline-size;overflow-x:auto}[data-rich-table-scroll-controls]{display:flex;justify-content:end;gap:4px}[data-rich-table-scroll-controls][hidden]{display:none}[data-rich-table-scroll-controls] button[aria-disabled=true]{opacity:.48;cursor:default}[data-rich-table-scroll-controls] button:focus-visible{outline:2px solid Highlight;outline-offset:2px}@media (pointer:coarse){[data-rich-table-scroll-controls] button{min-inline-size:44px;min-block-size:44px}}@media print{[data-rich-table-scroll]{contain:none;overflow:visible}[data-rich-table-scroll-controls]{display:none}}`;
 export interface AssetBinding {image:string;asset:string;generation:string}
 export interface RenderOptions {
@@ -219,6 +222,13 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
    // While editing, the controller cancels native summary toggling (see applyEditingPolicy).
    const details=document.createElement("details");details.dataset["richBlock"]=id(node);details.dataset["richDetails"]=id(node);details.open=property(node,"details-open")===true;
    for(const child of node.children)details.append(flow(child));return details;
+  }
+  if(node.type==="breditor/document-title"){
+   // V6 document title: a plain-text level-1 heading; an empty title shows a placeholder.
+   const title=document.createElement("h1");title.dataset["richBlock"]=id(node);title.dataset["richText"]=id(node);title.dataset["documentTitle"]="";
+   title.setAttribute(documentTitlePlaceholderAttribute,chrome().text("documentTitlePlaceholder"));
+   if(node.children.length===0){title.dataset["documentTitleEmpty"]="";title.append(document.createElement("br"));}
+   appendInline(title,node);appendTrailingBreak(title,node);return title;
   }
   if(node.type==="breditor/details-summary"){
    const summary=document.createElement("summary");summary.dataset["richBlock"]=id(node);summary.dataset["richText"]=id(node);

@@ -16,6 +16,7 @@ mod delete_atom;
 mod delete_typing_range;
 mod details;
 mod dispatch;
+mod document_title;
 mod drop_general_text;
 mod drop_text;
 pub(crate) mod durable;

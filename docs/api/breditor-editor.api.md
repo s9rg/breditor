@@ -5900,6 +5900,26 @@ type RichCommand = {
     };
 }
  | {
+    kind: "setDocumentTitle";
+    data: {
+        text: string | null;
+        block?: string;
+    };
+}
+ | {
+    kind: "enterDocumentBody";
+    data: {
+        paragraph: string;
+    };
+}
+ | {
+    kind: "pasteDocumentTitle";
+    data: {
+        text: string;
+        paragraphs: readonly string[];
+    };
+}
+ | {
     kind: "addTableCaption";
     data: {
         table: string;
@@ -6534,6 +6554,8 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsDocumentTitle?(): boolean;
+    documentTitle?(): string | null;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
@@ -8894,6 +8916,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly imageResizeBadge: string;
     readonly pageBreakLabel: string;
     readonly printPreviewLabel: string;
+    readonly documentTitlePlaceholder: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
     readonly pagedZoomIn: string;
@@ -10301,6 +10324,10 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"insert_page_break", {
     block: string;
     before: string | null;
+}>
+ | Op<"set_document_title", {
+    block?: string;
+    text: string | null;
 }> | Op<"delete_page_break", {
     block: string;
     paragraph: string | null;
@@ -15644,6 +15671,8 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsDocumentTitle(): boolean;
+    documentTitle(): string | null;
     supportsRubyAnnotations(): boolean;
     supportsFootnotes(): boolean;
     supportsImageLinks(): boolean;
@@ -16634,6 +16663,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     v4_block_fields_version?(): string;
     list_marker_version?(): string;
     mention_kind_version?(): string;
+    document_title_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -25005,6 +25035,8 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsDocumentTitle(): boolean;
+    documentTitle(): string | null;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
     checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
@@ -25605,6 +25637,7 @@ interface RichProfileDescriptor {
     listNumberingVersion?: 1;
     listMarkerVersion?: 1;
     mentionKindVersion?: 1;
+    documentTitleVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -26445,6 +26478,7 @@ type SharedProtocolBinding = {
     linkPolicyVersion: 2;
     listMarkerVersion?: never;
     mentionKindVersion?: never;
+    documentTitleVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -26456,6 +26490,7 @@ type SharedProtocolBinding = {
     linkPolicyVersion: 2;
     listMarkerVersion: 1;
     mentionKindVersion: 1;
+    documentTitleVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });

@@ -361,6 +361,10 @@ impl<'a> HtmlWriter<'a> {
                 let layout = Self::layout(node);
                 format!("<h{rank}{anchor}{layout}>{}</h{rank}>", self.inline(&node.children)?)
             }
+            // V6: the document title is a marked level-1 heading of plain text.
+            "breditor/document-title" => {
+                format!("<h1 data-breditor-document-title>{}</h1>", self.inline(&node.children)?)
+            }
             "breditor/blockquote" => {
                 format!("<blockquote>{}</blockquote>", self.body(node, depth)?)
             }

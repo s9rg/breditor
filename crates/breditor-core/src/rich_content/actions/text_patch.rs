@@ -24,6 +24,7 @@ pub(crate) fn fragment(node: &NodeRef) -> Result<TextFragment, RichActionError> 
                     | "breditor/heading"
                     | "breditor/code-block"
                     | "breditor/details-summary"
+                    | "breditor/document-title"
             )
         })
         .ok_or(RichActionError::TextTarget)?;

@@ -48,6 +48,11 @@ impl RichClipboardFragment {
         let source =
             document.document().root().as_element().ok_or(RichClipboardError::Invariant)?;
         let nodes = copier.capture(source.children().as_slice())?;
+        // A V6 title sliced out of its place is an ordinary level-1 heading in the record.
+        let nodes = nodes
+            .iter()
+            .map(super::super::document_title::title_as_heading)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Some(Self::from_nodes(context, RichClipboardKind::Flow, nodes)?))
     }
 }
@@ -91,6 +96,7 @@ impl Copier<'_> {
                             | "breditor/heading"
                             | "breditor/code-block"
                             | "breditor/details-summary"
+                            | "breditor/document-title"
                     ) {
                         let span = self.spans.get(&id).ok_or(RichClipboardError::Invariant)?;
                         results.push(vec![text_patch::text_node(

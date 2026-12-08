@@ -1,3 +1,4 @@
+import {sharedPasteDocumentTitle} from "./structure_v4.js";
 import {createRichStyleElement,isStructuralRichLanguage,richMentionScopedDisplayStyles,createDocumentSourceHost} from "@breditor/experimental-rich-content/rendering";
 import type {RichDocumentSourceHost} from "@breditor/experimental-rich-content";
 import {id,text,sourceCell,render,requireRenderOptions,paintSelection,refreshAssets,readNative,readTarget,restoreDocumentNative,nativeSelectsDocument,standardInlineStylesV1,structuralBlockStylesV2,richTableScrollStyles,releaseRichTableScroll,richPageBreakStyles,richLegalListStyles,type RichModel,type RenderOptions} from "@breditor/experimental-rich-content/rendering";
@@ -597,6 +598,8 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
   let projection:RichClipboardTextProjection|undefined;
   this.#perform(c=>{
    const s=c.model.view.selection,general=c.model.view.rangeEditing==="general-v1";
+   // V6 document title: plain text only; the first line stays there, the rest go to the body start.
+   if(plain&&sharedPasteDocumentTitle(c,plain))return;
    if(s?.kind==="document"&&this.#document){if(fragment)this.#document.pasteDocumentClipboard(fragment,c.allocate("paste"),c.revision);else this.#replaceDocumentInput(c,plain,false);return;}
    if(!fragment){if(general&&s?.kind==="text")c.core.replaceGeneralRangePlainText(s,plain,c.allocate("range"),c.revision);else if(isStructuralRichLanguage(c.core.richLanguageVersion())&&c.core.supportsAtomEditing()&&selectedFlowAtom(c.model))c.core.replaceAtomPlainText(c.allocate("p"),plain,c.revision);else c.core.type(plain,c.revision);return;}
    const kind=(JSON.parse(fragment) as {kind:string}).kind,prefix=c.allocate("paste");

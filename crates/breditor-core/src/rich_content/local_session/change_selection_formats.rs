@@ -29,6 +29,12 @@ impl RichLocalSession {
         if coverage.text().iter().any(|s| s.kind().as_str() == "breditor/code-block") {
             return Err(RichActionError::TextTarget.into());
         }
+        if let Some(caret) = super::typing_state::caret(Some(selection))
+            && super::super::document_title::is_title_block(&self.state.document, caret.block())
+        {
+            // A V6 title is plain text: it never takes pending formats.
+            return Err(RichActionError::from(super::super::RichDocumentTitleError::Target).into());
+        }
         if super::typing_state::caret(Some(selection)).is_some() {
             let formats = super::super::selection_format_change::pending(
                 &self.state.effective_caret_formats()?,
@@ -36,7 +42,11 @@ impl RichLocalSession {
             )?;
             return self.set_pending_formats(snapshot, Some(formats));
         }
-        let count = coverage.text().iter().filter(|s| s.start() < s.end()).count();
+        // A V6 title holds plain text only: its covered text is skipped, never formatted.
+        let formatted = |s: &&crate::rich_content::RichCoveredText| {
+            s.start() < s.end() && s.kind().as_str() != "breditor/document-title"
+        };
+        let count = coverage.text().iter().filter(formatted).count();
         if count
             > usize::try_from(self.context.max_operations_per_transaction()).unwrap_or(usize::MAX)
         {
@@ -47,7 +57,7 @@ impl RichLocalSession {
         let actions = coverage
             .text()
             .iter()
-            .filter(|s| s.start() < s.end())
+            .filter(formatted)
             .map(|span| {
                 Ok(RichAction::SetInlineFormat(SetInlineFormat::capture_changes(
                     &self.state.document,

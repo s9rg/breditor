@@ -40,6 +40,10 @@ impl SetCodeBlock {
         if super::super::details::is_summary_node(source_node) {
             return Err(RichActionError::TextTarget);
         }
+        // A V6 document title never converts to or from another block kind.
+        if super::super::document_title::is_title_node(source_node) {
+            return Err(crate::rich_content::RichDocumentTitleError::Target.into());
+        }
         let source = fragment(source_node)?;
         let formatted = source.iter().any(|run| !run.formats().is_empty());
         if formatted && policy == CodeFormatPolicy::RejectFormatted {

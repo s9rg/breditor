@@ -131,6 +131,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_list_markers() {
             value["listMarkerVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 13: the optional leading document title.
+        if self.schema.supports_rich_document_title() {
+            value["documentTitleVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 14: open mention kinds with a stored prefix.
         if self.schema.supports_rich_mention_kinds() {
             value["mentionKindVersion"] = serde_json::json!(1);
