@@ -10,6 +10,7 @@ import {defaultRichUi,type RichUiLocale,type RichUiStringKey} from "./ui_locale.
 import {RICH_AI_MAX_BYTES,RICH_AI_MAX_INSTRUCTION,RICH_AI_MAX_TIMEOUT_MS,RichAiAbortError,RichAiScopeError,admitAiText,boundedOption,plainRecord,aiTargetKey,resolveAiTarget,runAiProvider,utf8Bytes,type RichAiSegment,type RichAiTarget,type RichAiToolsHost,type RichAiTransfer} from "./ai_tools_host.js";
 import {importAiSource} from "./ai_interchange.js";
 import {diffAiText,type RichAiDiffPart} from "./ai_diff.js";
+import {exportAiScope,type RichAiFormattedScope,type RichAiInputFormat} from "./ai_formatted.js";
 
 export type RichRewriteScope="selection"|"block";
 /** Exactly one key. `markdown`/`html` require the explicit interchange adapter and a native owner with general range paste. */
@@ -19,7 +20,9 @@ export type RichRewriteOutput=Readonly<{text:string}>|Readonly<{markdown:string}
  * for translations) and `language` the target language code of a translation; both are passed to the provider so
  * a host can map them to its own prompts. Neither carries document content.
  */
-export interface RichRewriteRequest {readonly scope:RichRewriteScope;readonly instruction:string;readonly block?:string;readonly action?:string;readonly language?:string}
+/** `inputFormat` also sends the scope as Markdown or HTML (formats, links and block structure) through the explicit
+ * interchange adapter; see `RichRewriteProviderRequest.formatted`. */
+export interface RichRewriteRequest {readonly scope:RichRewriteScope;readonly instruction:string;readonly block?:string;readonly action?:string;readonly language?:string;readonly inputFormat?:RichAiInputFormat}
 /** A named instruction shown as a quick-action button: a built-in action or a host's custom prompt. */
 export interface RichAiAction {readonly id:string;readonly label:string;readonly instruction:string;readonly scope?:RichRewriteScope}
 /** A target language offered by the "Translate to" picker (`code` is a BCP 47 tag). */
@@ -45,6 +48,8 @@ export interface RichRewriteProviderRequest {
  /** The scoped text: segment texts joined with LF. */
  readonly text:string;
  readonly segments:readonly RichAiSegment[];
+ /** Present only for a formatted-scope request: the same target exported as Markdown or HTML. */
+ readonly formatted?:RichAiFormattedScope;
  /** Opaque revision of the snapshot (informational; it is not an edit credential). */
  readonly revision:string;
  readonly signal:AbortSignal;
@@ -53,8 +58,10 @@ export type RichRewriteProvider=(request:RichRewriteProviderRequest)=>RichRewrit
 export interface RichAiToolsOptions {
  /** Default provider for the built-in form and `rerun()`. Without one the form is not shown. */
  provider?:RichRewriteProvider;
- /** Explicit adapter for Markdown/HTML output; omitted means formatted output is refused. */
+ /** Explicit adapter for Markdown/HTML output and formatted-scope input; omitted means both are refused. */
  interchange?:RichClipboardInterchange;
+ /** Send panel requests (form, quick actions, translation) as formatted scopes too (requires `interchange`). */
+ inputFormat?:RichAiInputFormat;
  /** UTF-8 bytes of scoped text sent (default 64 KiB) and of provider output admitted (default 64 KiB); at most 1 MiB. */
  maxInputBytes?:number;maxOutputBytes?:number;
  /** Provider deadline in milliseconds (default 60 000; 0 disables; at most 10 minutes). */
@@ -118,6 +125,7 @@ class AiTools implements RichAiTools {
   if(options.provider!==undefined&&typeof options.provider!=="function")throw new TypeError("Expected a provider function");
   if(options.interchange!==undefined&&(!options.interchange||typeof options.interchange.importHtml!=="function"||typeof options.interchange.importMarkdown!=="function"))throw new TypeError("Expected an explicit interchange adapter");
   if(options.label!==undefined&&(typeof options.label!=="string"||!options.label||options.label.length>256))throw new TypeError("Expected a bounded label");
+  if(options.inputFormat!==undefined&&(options.inputFormat!=="markdown"&&options.inputFormat!=="html"||!options.interchange))throw new TypeError("Expected inputFormat markdown or html with an explicit interchange adapter");
   if(options.initialInstruction!==undefined&&(admitAiText(options.initialInstruction,true)===null||options.initialInstruction.length>RICH_AI_MAX_INSTRUCTION))throw new TypeError("Expected a bounded plain-text instruction");
   const scopes=options.scopes??["selection","block"];
   if(!Array.isArray(scopes)||!scopes.length||scopes.length>2||new Set(scopes).size!==scopes.length||scopes.some(s=>s!=="selection"&&s!=="block"))throw new TypeError("Expected rewrite scopes selection and/or block");
@@ -178,14 +186,14 @@ class AiTools implements RichAiTools {
  #fromForm():void{
   if(!this.#instruction||!this.#scope)return;
   this.#panelRequest=true;
-  void this.requestRewrite({scope:this.#scope.value as RichRewriteScope,instruction:this.#instruction.value}).catch(()=>{/* Reported in status. */});
+  void this.requestRewrite({scope:this.#scope.value as RichRewriteScope,instruction:this.#instruction.value,...(this.#options.inputFormat?{inputFormat:this.#options.inputFormat}:{})}).catch(()=>{/* Reported in status. */});
  }
  /** A quick action, custom prompt or translation: its own instruction, its scope or the form's current scope. */
  #fromAction(instruction:string,scope:RichRewriteScope|undefined,action:string,language?:string):void{
   if(!this.#scope)return;
   this.#panelRequest=true;
   const chosen=scope&&this.#scopes.includes(scope)?scope:this.#scope.value as RichRewriteScope;
-  void this.requestRewrite({scope:chosen,instruction,action,...(language?{language}:{})}).catch(()=>{/* Reported in status. */});
+  void this.requestRewrite({scope:chosen,instruction,action,...(language?{language}:{}),...(this.#options.inputFormat?{inputFormat:this.#options.inputFormat}:{})}).catch(()=>{/* Reported in status. */});
  }
  static #actions(value:unknown,enabled:boolean):readonly RichAiAction[]|undefined{
   if(value===undefined)return enabled?undefined:[];
@@ -237,8 +245,8 @@ class AiTools implements RichAiTools {
   this.#live();
   if(typeof provider!=="function")throw new TypeError("Supply a rewrite provider function");
   const record=plainRecord(request);
-  if(!record||Object.keys(record).some(key=>!["scope","instruction","block","action","language"].includes(key))||record["action"]!==undefined&&(typeof record["action"]!=="string"||!/^(?:translate:)?[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(record["action"]))||record["language"]!==undefined&&(typeof record["language"]!=="string"||!languageCode.test(record["language"]))||!this.#scopes.includes(record["scope"] as RichRewriteScope)||typeof record["instruction"]!=="string"||record["instruction"].length>RICH_AI_MAX_INSTRUCTION||admitAiText(record["instruction"],true)===null||record["block"]!==undefined&&(typeof record["block"]!=="string"||!record["block"]))throw new TypeError("Expected an explicit rewrite scope and a bounded plain-text instruction");
-  const frozen:RichRewriteRequest=Object.freeze({scope:record["scope"] as RichRewriteScope,instruction:admitAiText(record["instruction"],true)!,...(typeof record["block"]==="string"?{block:record["block"]}:{}),...(typeof record["action"]==="string"?{action:record["action"]}:{}),...(typeof record["language"]==="string"?{language:record["language"]}:{})});
+  if(!record||Object.keys(record).some(key=>!["scope","instruction","block","action","language","inputFormat"].includes(key))||record["inputFormat"]!==undefined&&record["inputFormat"]!=="markdown"&&record["inputFormat"]!=="html"||record["action"]!==undefined&&(typeof record["action"]!=="string"||!/^(?:translate:)?[A-Za-z0-9][A-Za-z0-9-]{0,63}$/.test(record["action"]))||record["language"]!==undefined&&(typeof record["language"]!=="string"||!languageCode.test(record["language"]))||!this.#scopes.includes(record["scope"] as RichRewriteScope)||typeof record["instruction"]!=="string"||record["instruction"].length>RICH_AI_MAX_INSTRUCTION||admitAiText(record["instruction"],true)===null||record["block"]!==undefined&&(typeof record["block"]!=="string"||!record["block"]))throw new TypeError("Expected an explicit rewrite scope and a bounded plain-text instruction");
+  const frozen:RichRewriteRequest=Object.freeze({scope:record["scope"] as RichRewriteScope,instruction:admitAiText(record["instruction"],true)!,...(typeof record["block"]==="string"?{block:record["block"]}:{}),...(typeof record["action"]==="string"?{action:record["action"]}:{}),...(typeof record["language"]==="string"?{language:record["language"]}:{}),...(record["inputFormat"]!==undefined?{inputFormat:record["inputFormat"] as RichAiInputFormat}:{})});
   this.#pending?.abort(new RichAiAbortError("superseded"));this.#pending=undefined;this.#clear();this.#request=frozen;this.#provider=provider;this.#error=null;this.#message=null;
   const generation=++this.#generation,state=this.#host.aiState();
   if(state.closed)this.#fail("The editor is closed");
@@ -248,6 +256,14 @@ class AiTools implements RichAiTools {
   try{target=resolveAiTarget(this.#host.aiView(),frozen.scope,frozen.block);}catch(error){if(error instanceof RichAiScopeError)this.#fail(this.#ui.text("aiNoSelection"),error);throw error;}
   if(!target.selection)this.#fail(this.#ui.text("aiNoSelection"));
   if(utf8Bytes(target.text)>this.#maxInput)this.#fail(this.#ui.text("aiInputTooLarge",{limit:this.#maxInput}));
+  // A formatted scope is prepared (and refused) before anything is sent.
+  let formatted:RichAiFormattedScope|undefined;
+  if(frozen.inputFormat){
+   const adapter=this.#options.interchange;if(!adapter)this.#fail(this.#ui.text("aiFormattedScopeRefused",{reason:"no-adapter"}));
+   const exported=exportAiScope(adapter,target,frozen.inputFormat,this.#maxInput);
+   if(!exported.ok)this.#fail(exported.error==="too-large"?this.#ui.text("aiInputTooLarge",{limit:this.#maxInput}):this.#ui.text("aiFormattedScopeRefused",{reason:exported.error}));
+   formatted=exported.value;
+  }
   // Focus follows the request only when it was started from this panel (never stolen from the editor).
   // (WebKit does not focus clicked buttons, so a request from this panel's own controls also counts.)
   this.#keyboard=fromPanel||this.#element.contains(this.#root.ownerDocument.activeElement);
@@ -256,7 +272,7 @@ class AiTools implements RichAiTools {
   const live=()=>!this.#disposed&&this.#generation===generation;
   let output:unknown;
   try{
-   output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"rewrite",instruction:frozen.instruction,scope:frozen.scope,...(frozen.action?{action:frozen.action}:{}),...(frozen.language?{language:frozen.language}:{}),text:target.text,segments:target.segments,revision:target.revision,signal})));
+   output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"rewrite",instruction:frozen.instruction,scope:frozen.scope,...(frozen.action?{action:frozen.action}:{}),...(frozen.language?{language:frozen.language}:{}),text:target.text,segments:target.segments,...(formatted?{formatted}:{}),revision:target.revision,signal})));
   }catch(error){
    if(!live())return null;this.#pending=undefined;
    if(error instanceof RichAiAbortError){
