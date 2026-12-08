@@ -1,0 +1,563 @@
+{
+ "format": "breditor/writing-panel-budget-evidence",
+ "formatVersion": 1,
+ "recordedAt": "2026-12-08",
+ "budget": {
+  "source": "docs/SIZE_BUDGETS.md#approved-v1-performance-budgets",
+  "approved": "2026-12-07",
+  "workload": "Typing, paste and Undo p95 in a paragraph document up to 64 KB, all engines",
+  "p95Ms": 50
+ },
+ "scope": {
+  "commit": "a106f72837f42da972dd12d26748487ae60583c7",
+  "harness": "experiments/editor-browser-latency/input.spec.mjs (BREDITOR_INPUT_LATENCY_WORKLOAD=writing-panel)",
+  "package": "Installed clean consumer built by scripts/check-editor-package.mjs from this clean commit",
+  "input": "Trusted keyboard typing and Undo (Cmd/Ctrl+Z) and a dispatched paste; latency from the input event to the editor DOM mutation, 20 samples after one warm-up",
+  "writingPanel": "mountWritingTools on the same owner, mounted beside the editor (panel updates are debounced by 120 ms and are not on the input path)",
+  "hostedCredit": false
+ },
+ "summary": [
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "writingPanel": false,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 5.2,
+    "undoTyping": 4.9,
+    "paste": 5.2,
+    "undoPaste": 5.1
+   },
+   "withinBudget": true
+  },
+  {
+   "engine": "chromium",
+   "browser": "151.0.7922.34",
+   "writingPanel": true,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 5.1,
+    "undoTyping": 4.8,
+    "paste": 4.8,
+    "undoPaste": 4.9
+   },
+   "withinBudget": true
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "writingPanel": false,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 7,
+    "undoTyping": 6,
+    "paste": 6,
+    "undoPaste": 7
+   },
+   "withinBudget": true
+  },
+  {
+   "engine": "firefox",
+   "browser": "153.0",
+   "writingPanel": true,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 6,
+    "undoTyping": 7,
+    "paste": 6,
+    "undoPaste": 7
+   },
+   "withinBudget": true
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "writingPanel": false,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 5,
+    "undoTyping": 4,
+    "paste": 5,
+    "undoPaste": 5
+   },
+   "withinBudget": true
+  },
+  {
+   "engine": "webkit",
+   "browser": "26.5",
+   "writingPanel": true,
+   "documentBytes": 56219,
+   "p95Ms": {
+    "typing": 5,
+    "undoTyping": 4,
+    "paste": 4,
+    "undoPaste": 5
+   },
+   "withinBudget": true
+  }
+ ],
+ "reports": [
+  {
+   "format": "breditor/installed-writing-panel-input-latency",
+   "formatVersion": 1,
+   "browser": "151.0.7922.34",
+   "platform": "darwin",
+   "arch": "arm64",
+   "engine": "chromium",
+   "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+   },
+   "pageReadyMs": 335.055792,
+   "pasteBytes": 1000,
+   "wasmSha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61",
+   "served": [
+    {
+     "path": "/",
+     "sha256": "b7a425e10a3e7c2a1116a6e7d0785f7f5b76e05fa363fcc4cf441ffec80d3ca6"
+    },
+    {
+     "path": "/assets/local-D1bk32Jf.js",
+     "sha256": "b3958f931a97ff2f4d02ec4929e41678f31b948b38b00d1390efaafc0706d7ff"
+    },
+    {
+     "path": "/assets/rolldown-runtime-8BhlS34s.js",
+     "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+     "path": "/assets/preload-helper-c79ulphk.js",
+     "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+     "path": "/assets/store-CPvfcbdO.js",
+     "sha256": "888222e059a89abeb1a48f930e519cccb72571d28de0d930075e3f45acd70ab0"
+    },
+    {
+     "path": "/assets/writing_tools_panel-DD8unfhq.js",
+     "sha256": "a76cef754a8f95a664df39cbff34aa7b9f3379ef4ddd71a7ad598d972a67cd35"
+    },
+    {
+     "path": "/assets/local_document-CZJwORee.js",
+     "sha256": "b569bafbc0d8196bf46cf44bdcb6f768223a2ddadfa2c97574a044fdf62aa202"
+    },
+    {
+     "path": "/assets/local_session_store-D2gD_nrq.js",
+     "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+     "path": "/assets/local_autosave-Bevj9Nx0.js",
+     "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+     "path": "/assets/seed-cmF_MeMd.js",
+     "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+     "path": "/assets/consumer-Cw5o6OET.js",
+     "sha256": "29133b198cf3e0d9bd2c4a79340c262e59c9d5273231b842ce735c87177eef2d"
+    },
+    {
+     "path": "/assets/local-Cr0C7pWd.js",
+     "sha256": "115b1055e1578055ba15e5187d9e91819c905e0aea9288b38153690c6d8350d2"
+    },
+    {
+     "path": "/assets/crash_watch-DlyMnj9V.js",
+     "sha256": "e7b1313dcd8fe3c4e3f90b96e98076082c523e872322bf50f416f94dba9aa312"
+    },
+    {
+     "path": "/assets/shared_session-Cqgx7jQn.js",
+     "sha256": "dc375544cc0b0ed2691223dc528768a99db76b267161c145e3529ea770eba84e"
+    },
+    {
+     "path": "/assets/collaboration-Cxap702r.js",
+     "sha256": "cf21ebe62209b8bb417a4bf8fd1e2eebfd2a35d6a98fe34be75b4a114de89f30"
+    },
+    {
+     "path": "/assets/breditor_wasm-H4UrXK6M.js",
+     "sha256": "9bff2c153bc3a8a50b059b59c15a2790d44fdb749e9c6ac513e84625637956be"
+    },
+    {
+     "path": "/assets/breditor_wasm-BlYOXuv0.js",
+     "sha256": "03303ff280911d2cffe4717eedbc68864f33eabb7f71db2aa033e06ca2346dd9"
+    },
+    {
+     "path": "/assets/breditor_wasm_bg-Bq8h72ZJ.wasm",
+     "sha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61"
+    }
+   ],
+   "rows": [
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": false,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 6.6000001430511475,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 4.799999952316284,
+       "p95": 5.200000047683716
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 4.599999904632568,
+       "p95": 4.8999998569488525
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 4.700000047683716,
+       "p95": 5.200000047683716
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 4.799999952316284,
+       "p95": 5.1000001430511475
+      }
+     }
+    },
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": true,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 4.299999952316284,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 4.799999952316284,
+       "p95": 5.1000001430511475
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 4.5,
+       "p95": 4.799999952316284
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 4.599999904632568,
+       "p95": 4.799999952316284
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 4.799999952316284,
+       "p95": 4.900000095367432
+      }
+     }
+    }
+   ]
+  },
+  {
+   "format": "breditor/installed-writing-panel-input-latency",
+   "formatVersion": 1,
+   "browser": "153.0",
+   "platform": "darwin",
+   "arch": "arm64",
+   "engine": "firefox",
+   "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+   },
+   "pageReadyMs": 2883.9554590000002,
+   "pasteBytes": 1000,
+   "wasmSha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61",
+   "served": [
+    {
+     "path": "/",
+     "sha256": "b7a425e10a3e7c2a1116a6e7d0785f7f5b76e05fa363fcc4cf441ffec80d3ca6"
+    },
+    {
+     "path": "/assets/local-D1bk32Jf.js",
+     "sha256": "b3958f931a97ff2f4d02ec4929e41678f31b948b38b00d1390efaafc0706d7ff"
+    },
+    {
+     "path": "/assets/shared_session-Cqgx7jQn.js",
+     "sha256": "dc375544cc0b0ed2691223dc528768a99db76b267161c145e3529ea770eba84e"
+    },
+    {
+     "path": "/assets/rolldown-runtime-8BhlS34s.js",
+     "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+     "path": "/assets/crash_watch-DlyMnj9V.js",
+     "sha256": "e7b1313dcd8fe3c4e3f90b96e98076082c523e872322bf50f416f94dba9aa312"
+    },
+    {
+     "path": "/assets/preload-helper-c79ulphk.js",
+     "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+     "path": "/assets/collaboration-Cxap702r.js",
+     "sha256": "cf21ebe62209b8bb417a4bf8fd1e2eebfd2a35d6a98fe34be75b4a114de89f30"
+    },
+    {
+     "path": "/assets/writing_tools_panel-DD8unfhq.js",
+     "sha256": "a76cef754a8f95a664df39cbff34aa7b9f3379ef4ddd71a7ad598d972a67cd35"
+    },
+    {
+     "path": "/assets/local_session_store-D2gD_nrq.js",
+     "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+     "path": "/assets/local-Cr0C7pWd.js",
+     "sha256": "115b1055e1578055ba15e5187d9e91819c905e0aea9288b38153690c6d8350d2"
+    },
+    {
+     "path": "/assets/store-CPvfcbdO.js",
+     "sha256": "888222e059a89abeb1a48f930e519cccb72571d28de0d930075e3f45acd70ab0"
+    },
+    {
+     "path": "/assets/seed-cmF_MeMd.js",
+     "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+     "path": "/assets/consumer-Cw5o6OET.js",
+     "sha256": "29133b198cf3e0d9bd2c4a79340c262e59c9d5273231b842ce735c87177eef2d"
+    },
+    {
+     "path": "/assets/local_document-CZJwORee.js",
+     "sha256": "b569bafbc0d8196bf46cf44bdcb6f768223a2ddadfa2c97574a044fdf62aa202"
+    },
+    {
+     "path": "/assets/local_autosave-Bevj9Nx0.js",
+     "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+     "path": "/assets/breditor_wasm-H4UrXK6M.js",
+     "sha256": "9bff2c153bc3a8a50b059b59c15a2790d44fdb749e9c6ac513e84625637956be"
+    },
+    {
+     "path": "/assets/breditor_wasm-BlYOXuv0.js",
+     "sha256": "03303ff280911d2cffe4717eedbc68864f33eabb7f71db2aa033e06ca2346dd9"
+    },
+    {
+     "path": "/assets/breditor_wasm_bg-Bq8h72ZJ.wasm",
+     "sha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61"
+    }
+   ],
+   "rows": [
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": false,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 14,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 5,
+       "p95": 7
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 5,
+       "p95": 6
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 5,
+       "p95": 6
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 6,
+       "p95": 7
+      }
+     }
+    },
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": true,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 10,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 6,
+       "p95": 6
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 6,
+       "p95": 7
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 5,
+       "p95": 6
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 6,
+       "p95": 7
+      }
+     }
+    }
+   ]
+  },
+  {
+   "format": "breditor/installed-writing-panel-input-latency",
+   "formatVersion": 1,
+   "browser": "26.5",
+   "platform": "darwin",
+   "arch": "arm64",
+   "engine": "webkit",
+   "host": {
+    "cpu": "Apple M1 Pro",
+    "logicalCpus": 10,
+    "memoryBytes": 34359738368,
+    "osRelease": "25.6.0",
+    "osVersion": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:18:49 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_T6000"
+   },
+   "pageReadyMs": 332.72562500000004,
+   "pasteBytes": 1000,
+   "wasmSha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61",
+   "served": [
+    {
+     "path": "/",
+     "sha256": "b7a425e10a3e7c2a1116a6e7d0785f7f5b76e05fa363fcc4cf441ffec80d3ca6"
+    },
+    {
+     "path": "/assets/local-D1bk32Jf.js",
+     "sha256": "b3958f931a97ff2f4d02ec4929e41678f31b948b38b00d1390efaafc0706d7ff"
+    },
+    {
+     "path": "/assets/rolldown-runtime-8BhlS34s.js",
+     "sha256": "1cb5c6ead7e29370203f12e2d5cdf50ec1f02dd70ee2d050d909afbf2406f6b1"
+    },
+    {
+     "path": "/assets/crash_watch-DlyMnj9V.js",
+     "sha256": "e7b1313dcd8fe3c4e3f90b96e98076082c523e872322bf50f416f94dba9aa312"
+    },
+    {
+     "path": "/assets/shared_session-Cqgx7jQn.js",
+     "sha256": "dc375544cc0b0ed2691223dc528768a99db76b267161c145e3529ea770eba84e"
+    },
+    {
+     "path": "/assets/preload-helper-c79ulphk.js",
+     "sha256": "7493f46e0881d6b6790b5b2119cca6a59bb9ffed63ec7c3accc31efbf4e52338"
+    },
+    {
+     "path": "/assets/writing_tools_panel-DD8unfhq.js",
+     "sha256": "a76cef754a8f95a664df39cbff34aa7b9f3379ef4ddd71a7ad598d972a67cd35"
+    },
+    {
+     "path": "/assets/store-CPvfcbdO.js",
+     "sha256": "888222e059a89abeb1a48f930e519cccb72571d28de0d930075e3f45acd70ab0"
+    },
+    {
+     "path": "/assets/collaboration-Cxap702r.js",
+     "sha256": "cf21ebe62209b8bb417a4bf8fd1e2eebfd2a35d6a98fe34be75b4a114de89f30"
+    },
+    {
+     "path": "/assets/local_session_store-D2gD_nrq.js",
+     "sha256": "7a95cef3a827d889e7f6589f12a88ab744efa10b5585ad863df5640ea9ece1c5"
+    },
+    {
+     "path": "/assets/local-Cr0C7pWd.js",
+     "sha256": "115b1055e1578055ba15e5187d9e91819c905e0aea9288b38153690c6d8350d2"
+    },
+    {
+     "path": "/assets/local_document-CZJwORee.js",
+     "sha256": "b569bafbc0d8196bf46cf44bdcb6f768223a2ddadfa2c97574a044fdf62aa202"
+    },
+    {
+     "path": "/assets/local_autosave-Bevj9Nx0.js",
+     "sha256": "90056f98f4309e4215e035da2015140b273c8eb3e1aca9887aece6d3df48a21e"
+    },
+    {
+     "path": "/assets/seed-cmF_MeMd.js",
+     "sha256": "7afd28ae19f62baa78c58e5337522b50879a578efd37be025045da4ff750d63a"
+    },
+    {
+     "path": "/assets/consumer-Cw5o6OET.js",
+     "sha256": "29133b198cf3e0d9bd2c4a79340c262e59c9d5273231b842ce735c87177eef2d"
+    },
+    {
+     "path": "/assets/breditor_wasm-H4UrXK6M.js",
+     "sha256": "9bff2c153bc3a8a50b059b59c15a2790d44fdb749e9c6ac513e84625637956be"
+    },
+    {
+     "path": "/assets/breditor_wasm-BlYOXuv0.js",
+     "sha256": "03303ff280911d2cffe4717eedbc68864f33eabb7f71db2aa033e06ca2346dd9"
+    },
+    {
+     "path": "/assets/breditor_wasm_bg-Bq8h72ZJ.wasm",
+     "sha256": "33da0802a18ac20bf872e5ce15e7d81b8b714b23340d23ba9b6b3b13f0ed3d61"
+    }
+   ],
+   "rows": [
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": false,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 10,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 5
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 4
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 5
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 5
+      }
+     }
+    },
+    {
+     "paragraphs": 128,
+     "topLevelBlocks": 131,
+     "writingPanel": true,
+     "documentBytes": 56219,
+     "documentSha256": "d00e748e18efc25528e7a4d235983ed603edd6f1e4a3c28b1af30563f0a69453",
+     "openMs": 6,
+     "metrics": {
+      "typing": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 5
+      },
+      "undoTyping": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 4
+      },
+      "paste": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 4
+      },
+      "undoPaste": {
+       "samples": 20,
+       "p50": 4,
+       "p95": 5
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
