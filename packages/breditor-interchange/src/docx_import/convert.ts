@@ -130,6 +130,7 @@ export class DocxConverter {
 
   // ---- body ----------------------------------------------------------------------------
   readonly #titleCandidates=new WeakSet<Element>();
+  #titleParagraphs=0;
   body(body:XmlElement):Element[] {
     const items=this.#flow(elements(body),false);
     const out=this.#documentTitle(this.#build(items,true));
@@ -142,12 +143,16 @@ export class DocxConverter {
   /**
    * Rich V6 owners (`supportsDocumentTitle`): a first body paragraph in Word's Title style is the
    * document title, as plain text (formats, line breaks or more than 1024 bytes report
-   * `style-approximation`). A later Title paragraph stays a level-1 heading (`style-approximation`).
+   * `style-approximation`). Any other Title paragraph, later or nested, stays a level-1 heading
+   * (`style-approximation`).
    */
   #documentTitle(out:Element[]):Element[] {
     if(!this.options.capabilities.documentTitle)return out;
-    for(const [index,node] of out.entries())if(index>0&&this.#titleCandidates.has(node))this.losses.add("style-approximation");
-    const first=out[0];if(!first||!this.#titleCandidates.has(first))return out;
+    // Every Title paragraph that does not become the document title (later, or nested in a
+    // table, list or quote) is an approximated level-1 heading.
+    const first=out[0],leading=first!==undefined&&this.#titleCandidates.has(first);
+    for(let i=leading?1:0;i<this.#titleParagraphs;i++)this.losses.add("style-approximation");
+    if(!first||!leading)return out;
     let text="",lossy=Object.keys(first.properties).some(key=>key!=="breditor/block-id"&&key!=="breditor/level");
     for(const run of first.children){if(run.kind==="text"){text+=run.text;if(run.formats.length)lossy=true;}else lossy=true;}
     let plain=text.replace(/\r\n|[\n\r]/gu," ");if(plain!==text)lossy=true;
@@ -281,7 +286,7 @@ export class DocxConverter {
       if(!nodes.length&&!special&&(semanticRole==="rule"||props.bottomBorderOnly)){if(semanticRole!=="rule")this.losses.add("style-approximation");push(element(this.b,"horizontal-rule"),false);return;}
       if(props.border)this.losses.add("unsupported-style");
       const block=element(this.b,level!==undefined?"heading":"paragraph",nodes,{...layout,...(level!==undefined?{"breditor/level":level}:{})});
-      if(semantic?.role==="title")this.#titleCandidates.add(block);
+      if(semantic?.role==="title"){this.#titleCandidates.add(block);this.#titleParagraphs++;}
       push(block,true);
     };
     for(const seg of segments){

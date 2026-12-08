@@ -813,10 +813,15 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   // V6 document title: plain text only; the first line stays in the title and each further
   // line becomes a paragraph at the body start (one history step).
   const title=selection?.kind==="text"&&selection.anchor.block===selection.focus.block?model.nodes.get(selection.anchor.block):undefined;
-  if(title?.type==="breditor/document-title"){
-   const plain=input.plain;if(!plain)return;
-   const lines=plain.split(/\r\n|\n|\r/u).length-1;
-   command={kind:"pasteDocumentTitle",data:{text:plain,paragraphs:Array.from({length:lines},()=>this.#allocate("p"))}};
+  if(title?.type==="breditor/document-title"&&selection?.kind==="text"){
+   // A fragment-only clipboard (no text/plain) still pastes its text blocks as lines.
+   const plain=input.plain||fragmentLines(input.fragment);if(!plain)return;
+   const [first="",...rest]=plain.split(/\r\n|\n|\r/u);
+   // The first line is cut on a character boundary to the title's remaining 1024-byte budget.
+   const value=text(title),a=Number(selection.anchor.offset),f=Number(selection.focus.offset);
+   const budget=1024-utf8Length(value.slice(0,Math.min(a,f)))-utf8Length(value.slice(Math.max(a,f)));
+   const kept=cutUtf8(first,Math.max(budget,0));
+   command={kind:"pasteDocumentTitle",data:{text:[kept,...rest].join("\n"),paragraphs:rest.map(()=>this.#allocate("p"))}};
   }
   else if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
   else if(clipboard){const kind=(JSON.parse(clipboard) as {kind:string}).kind,allocation={prefix:this.#allocate("paste"),replica:"1",counter:String(this.#counter++),lamport:revision};
@@ -889,3 +894,18 @@ export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):Rich
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */
 export function mountDocumentRichEditor(root:HTMLElement,options:RichDocumentEditorOptions):RichDomEditor<"document-v1"> {return new RichDomEditor<"document-v1">(root,options);}
 const styles=`[data-breditor-rich]{color:#173d37;font:16px system-ui,sans-serif;max-width:1100px;margin:auto}[data-breditor-rich] .breditor-rich-toolbar[hidden]{display:none}[data-breditor-rich] .breditor-rich-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:12px;background:#eef3ef;border:1px solid #bdcdc5;border-radius:10px 10px 0 0}[data-breditor-rich] button{padding:6px 9px;border:1px solid #aabbb3;border-radius:5px;background:white;color:inherit;cursor:pointer}[data-breditor-rich] button:disabled{opacity:.45;cursor:default}[data-breditor-rich] label{display:grid;font-size:12px;gap:3px}[data-breditor-rich] input{width:110px;padding:6px}[data-breditor-rich] .breditor-rich-surface{padding:20px;border:1px solid #bdcdc5;min-height:280px;outline:none;background:white}[data-breditor-rich] .breditor-rich-surface:focus{box-shadow:inset 0 0 0 2px #398a79}[data-breditor-rich] p,[data-breditor-rich] h1,[data-breditor-rich] h2,[data-breditor-rich] h3{white-space:pre-wrap}[data-breditor-rich] table{border-collapse:collapse;table-layout:fixed;margin:16px 0;max-width:100%}[data-breditor-rich] td,[data-breditor-rich] th{border:1px solid #91aaa0;padding:8px;vertical-align:top;min-width:80px}[data-breditor-rich] th{background:#eaf1ee}[data-breditor-rich] [data-select-cell]{font-size:10px;color:#527269;padding:2px 5px}[data-breditor-rich] [data-source-cell]+[data-source-cell]{border-top:1px dashed #b6c8c0}[data-breditor-rich] [data-selected]{box-shadow:inset 0 0 0 3px #398a79;background:#edf8f3}[data-breditor-rich] [data-node-selected]{outline:3px solid #398a79}[data-breditor-rich] figure{padding:12px;background:#f5f8f6;border:1px solid #d8e3dc;margin:16px 0}[data-breditor-rich] img{max-width:100%;object-fit:contain;display:block;min-width:40px;min-height:30px}[data-breditor-rich] figcaption{margin-top:8px;color:#527269}[data-breditor-rich] caption[data-rich-table-caption]{padding-top:8px;color:#527269;text-align:start}[data-breditor-rich] .breditor-rich-status{font-size:12px;color:#527269}`;
+
+const utf8Length=(value:string):number=>new TextEncoder().encode(value).length;
+/** The longest prefix of `value` (whole code points) that fits in `bytes` UTF-8 bytes. */
+function cutUtf8(value:string,bytes:number):string{let out="",used=0;for(const char of value){const size=utf8Length(char);if(used+size>bytes)break;out+=char;used+=size;}return out;}
+/** Plain lines of a native clipboard fragment: its text blocks in document order. */
+function fragmentLines(fragment:string):string{
+ if(!fragment)return "";
+ try{
+  const record=JSON.parse(fragment) as {document?:{root?:unknown}},lines:string[]=[];
+  const walk=(node:unknown):void=>{if(!node||typeof node!=="object")return;const n=node as {kind?:string;type?:string;children?:unknown[]};if(n.kind!=="element")return;
+   if(["breditor/paragraph","breditor/heading","breditor/code-block","breditor/details-summary","breditor/document-title"].includes(n.type??""))lines.push((n.children??[]).map(c=>(c as {text?:string}).text??"").join(""));
+   else for(const child of n.children??[])walk(child);};
+  walk(record.document?.root);return lines.join("\n");
+ }catch{return "";}
+}

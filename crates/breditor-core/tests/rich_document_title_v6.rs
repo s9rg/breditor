@@ -157,6 +157,24 @@ fn set_document_title_inserts_replaces_and_removes_in_one_history_group_each() -
     a.set_document_title(&a.snapshot(), None, None)?;
     assert_eq!(RichDocumentTitle::read(a.state().document()), None);
     assert_eq!(caret_of(&a), Some(("p".to_owned(), 0)));
+    // A range from the title into the body, and a body that starts with a list, still
+    // leave a caret at the first body text position.
+    a.undo(&a.snapshot())?;
+    a.set_selection(
+        &a.snapshot(),
+        Some(RichSelectionKind::TextRange {
+            anchor: RichTextPoint::new(id("t")?, TextOffset::try_new(2)?, Affinity::After),
+            focus: RichTextPoint::new(id("p")?, TextOffset::try_new(3)?, Affinity::After),
+        }),
+    )?;
+    a.set_document_title(&a.snapshot(), None, None)?;
+    assert_eq!(caret_of(&a), Some(("p".to_owned(), 0)));
+    let item = fixture::element("list-item", "i", vec![fixture::paragraph("ip", "Item")]);
+    let list = fixture::element("bullet-list", "l", vec![item]);
+    let listed = root(vec![title("t", "Plan"), list]);
+    let mut b = session(&c, &listed, caret("t", 1)?)?;
+    b.set_document_title(&b.snapshot(), None, None)?;
+    assert_eq!(caret_of(&b), Some(("ip".to_owned(), 0)));
     assert_eq!(
         a.set_document_title(&a.snapshot(), None, None)?,
         RichLocalOutcome::Unchanged,

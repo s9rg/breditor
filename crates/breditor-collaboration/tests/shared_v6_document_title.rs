@@ -196,3 +196,36 @@ fn a_title_inserts_before_the_derived_fallback_paragraph() -> Result {
     assert_eq!(restored.document_json(), a.document_json());
     Ok(())
 }
+
+#[test]
+fn pasted_flow_carries_a_copied_title_as_a_heading() -> Result {
+    use breditor_collaboration::{
+        anchor::Affinity,
+        rich_replica::{
+            ClipboardNamespace,
+            selection::{Selection, TextPoint},
+        },
+    };
+    let p = profile(6)?;
+    let titled =
+        root(vec![el("document-title", "t", text("Plan")), el("paragraph", "p", text("Body"))]);
+    let mut a = p.create(&source(&p, &titled), "101".into())?;
+    let whole = a.copy_whole_document_clipboard_guarded(&a.observe()?)?.ok_or("copy")?.rich_json;
+    let point = TextPoint { block: "p".into(), offset: 2, affinity: Affinity::After };
+    a.set_selection(Some(&Selection::TextRange { anchor: point.clone(), focus: point }))?;
+    let o = a.observe()?;
+    assert!(a.paste_flow_at_text_guarded(
+        &o,
+        &whole,
+        "right",
+        &mut ClipboardNamespace::try_new("title-paste")?
+    )?);
+    let kinds = children(&a)?
+        .iter()
+        .map(|node| node["type"].as_str().unwrap_or_default().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(kinds[0], "breditor/document-title");
+    assert_eq!(kinds.iter().filter(|kind| *kind == "breditor/document-title").count(), 1);
+    assert!(kinds.contains(&"breditor/heading".to_owned()));
+    Ok(())
+}

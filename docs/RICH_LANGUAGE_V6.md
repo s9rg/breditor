@@ -278,7 +278,14 @@ Owner-approved addition.
     nothing.
   - A paste into the title is plain text: the first line stays in the title and
     each further line (split at CR LF, LF or CR) becomes a paragraph at the
-    body start, in one history step.
+    body start, in one history step. The editors cut the first line on a
+    character boundary to the title's remaining 1024-byte budget, and a native
+    clipboard without `text/plain` pastes its text blocks as lines.
+  - Removing the title while a text selection touches it leaves a caret at the
+    first body text position (inside a list, quote, table cell or caption when
+    the body starts with one).
+  - In shared editors, block-kind, list and Bold controls are unavailable in the
+    title, and pasted flow carries a copied title as a level-1 heading.
   - Block-kind changes never convert to or from a title, and a title is never
     split, joined or moved; no other block moves before it.
   - Selection formatting skips the title's text (a select-all Bold formats the

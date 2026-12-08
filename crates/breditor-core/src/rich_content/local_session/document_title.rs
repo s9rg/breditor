@@ -24,8 +24,8 @@ impl RichLocalSession {
     /// Insert (`Some` text, with `block` naming a fresh identity when the document has no
     /// title), replace or remove (`None`) the document title as one history group.
     ///
-    /// Replacing keeps the title's identity, and `block` is then ignored. A selection
-    /// inside a removed title is mapped to the body. Setting the current state is an
+    /// Replacing keeps the title's identity, and `block` is then ignored. A text selection
+    /// with an endpoint in a removed title becomes a caret at the first body text position. Setting the current state is an
     /// admitted no-op.
     /// # Errors
     /// Stale observation, read-only owner, non-V6 context, text with a line break or over
@@ -40,14 +40,14 @@ impl RichLocalSession {
         self.require_writable()?;
         self.require_document_title()?;
         let document = &self.state.document;
-        let removed_selection = text.is_none() && self.selection_in_title();
+        let removed_selection = text.is_none() && self.selection_touches_title();
         let action = SetDocumentTitle::capture(document, block, text)?;
+        // The caret goes to the first text position of the body (into a list, quote, table
+        // cell or caption when the body starts with one).
         let update =
             if removed_selection {
-                let first = body_start(document, 1)?;
-                RichSelectionUpdate::Set(first.map(|point| RichSelectionKind::TextRange {
-                    anchor: point.clone(),
-                    focus: point,
+                RichSelectionUpdate::Set(first_body_caret(document).map(|point| {
+                    RichSelectionKind::TextRange { anchor: point.clone(), focus: point }
                 }))
             } else {
                 RichSelectionUpdate::Map
@@ -212,6 +212,18 @@ impl RichLocalSession {
         }
     }
 
+    /// Whether the current text selection has an endpoint in the title.
+    fn selection_touches_title(&self) -> bool {
+        let document = &self.state.document;
+        self.state.selection.as_ref().is_some_and(|selection| match selection.kind() {
+            RichSelectionKind::TextRange { anchor, focus } => {
+                document_title::is_title_block(document, anchor.block())
+                    || document_title::is_title_block(document, focus.block())
+            }
+            _ => false,
+        })
+    }
+
     /// Whether the current text selection has both endpoints in the title.
     fn selection_in_title(&self) -> bool {
         let document = &self.state.document;
@@ -261,4 +273,26 @@ fn body_start(
     }
     let id = root_child_id(document, index).ok_or(RichActionError::Rewrite)?;
     Ok(Some(RichTextPoint::new(id, TextOffset::ZERO, Affinity::After)))
+}
+
+/// A caret at the start of the first body text block in document order (after the title).
+fn first_body_caret(document: &RichDocument) -> Option<RichTextPoint> {
+    fn visit(node: &crate::document::NodeRef) -> Option<BlockId> {
+        let element = node.as_element()?;
+        if matches!(
+            element.kind().as_str(),
+            "breditor/paragraph"
+                | "breditor/heading"
+                | "breditor/code-block"
+                | "breditor/details-summary"
+        ) {
+            return ast_properties::string(element, "block-id")
+                .ok()
+                .and_then(|id| BlockId::try_new(id).ok());
+        }
+        element.children().iter().find_map(visit)
+    }
+    let root = document.document().root().as_element()?;
+    let id = root.children().iter().skip(1).find_map(visit)?;
+    Some(RichTextPoint::new(id, TextOffset::ZERO, Affinity::After))
 }

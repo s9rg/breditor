@@ -167,8 +167,11 @@ function sharedEnterDocumentBody(c:SharedIntentContext,node:ElementNode,s:Extrac
 export function sharedPasteDocumentTitle(c:SharedIntentContext,plain:string):boolean{
  const s=c.model.view.selection;if(s?.kind!=="text"||s.anchor.block!==s.focus.block)return false;
  const node=c.model.nodes.get(s.anchor.block);if(node?.type!==title)return false;
- const [first="",...rest]=plain.split(/\r\n|\n|\r/u);
+ const [line="",...rest]=plain.split(/\r\n|\n|\r/u);
  const a=Number(s.anchor.offset),f=Number(s.focus.offset),start=Math.min(a,f),length=Math.abs(a-f),body=bodyStart(c.model);
+ // The first line is cut on a character boundary to the title's remaining 1024-byte budget.
+ const encoder=new TextEncoder(),value=text(node);let budget=1024-encoder.encode(value.slice(0,start)).length-encoder.encode(value.slice(start+length)).length,first="";
+ for(const char of line){const size=encoder.encode(char).length;if(size>budget)break;first+=char;budget-=size;}
  const commands:SharedCommand[]=[];
  if(length)commands.push({kind:"delete_text",data:{block:id(node),offset:start,length}});
  if(first)commands.push({kind:"insert_text",data:{block:id(node),offset:start,text:first}});
