@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
+  177 built-in special characters (`specialCharacters.characters`), so the
+  picker's tooltips, accessible names and search are localized; English names
+  still match in search. [UI localization](docs/UI_LOCALIZATION.md)
 - Mixed-direction editing is qualified in Chromium, Firefox and WebKit, locally
   and with two shared writers: arrows, Shift+arrows, typing, Copy, Delete,
   bold, Undo and the HTML round trip over an Arabic paragraph with a Latin
