@@ -174,7 +174,15 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{
     if(isRichMultiBlockTextDrop(drop)){const prefix=this.#allocate("drag"),right=this.#allocate("p");this.#perform(c=>{c.core.dropGeneralText(drop.source,drop.target,drop.effect,prefix,right,c.revision);},true,revision);return;}
     const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),
-   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.#perform(c=>{c.core.select({kind:"text",anchor:target,focus:target},c.revision);},true);this.#pasteTransfer(data);});},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.#perform(c=>{c.core.select({kind:"text",anchor:target,focus:target},c.revision);},true);const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
+    // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
+    // nothing has changed this replica's document since the drag began (otherwise the drop stays a copy).
+    if(this.#options.core.view().documentJson!==documentJson||this.#model.view.readOnly===true)return;
+    this.#perform(c=>{c.core.select(source,c.revision);},false);
+    this.#perform(c=>{const selection=c.model.view.selection;if(selection?.kind!=="text")return;
+     if(c.model.view.rangeEditing==="general-v1")c.core.replaceGeneralRangePlainText(selection,"",c.allocate("range"),c.revision);else removeSelection(c);},false);
+    removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal});this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal});
   d.addEventListener("selectionchange",()=>{if(!this.#busy&&!this.#composition)this.#attempt(()=>this.#sync());},{signal});

@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Dragging text from one editor into another on the same page now moves it
+  (Option on macOS / Ctrl elsewhere copies): the target pastes, then the source
+  removes the dragged range, with one Undo step in each editor. When the source
+  changed during the drag, it keeps its text and the drop is a copy. Custom
+  `RichTextDragPort` hosts opt in with `removeDragSource`; `paste` may now
+  return whether it changed the document. [Inline drag](docs/INLINE_DRAG.md)
 - Rebase mixed text-and-format suggestions natively. A proposal with one text
   edit and formatting steps is carried onto the current document as one whole
   revision through the existing text rebase, and any conflict refuses the whole
