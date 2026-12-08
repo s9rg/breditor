@@ -13,6 +13,7 @@
     "docx": {
       "file": "BreditorWordOpen.docx",
       "bytes": 19105,
+      "sha256": "c861d40f8b39c30e06cf9763c7e3d595c3a221f398109b361aadd3d1518777a6",
       "paragraphs": [
         {
           "style": "Heading 1",
@@ -148,6 +149,7 @@
     "odt": {
       "file": "BreditorWordOpen.odt",
       "bytes": 22560,
+      "sha256": "7e4bde3a2242d31fc1da03e812ed88057c1a2160dcdf5c4d29ccfcbfa7ed1c20",
       "paragraphs": [
         {
           "style": "Heading 1",

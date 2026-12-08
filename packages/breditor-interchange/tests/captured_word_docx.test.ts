@@ -6,6 +6,7 @@
  *   insertion), imported here through the same native admission path as any producer DOCX.
  */
 import {describe,it,expect} from "vitest";
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {exportDocx} from "../src/docx.js";
 import {importDocx,type DocxImportImage} from "../src/docx_import.js";
@@ -18,7 +19,7 @@ import {png,wordDocument} from "../../../scripts/office-fixture-document.mjs";
 const fixture=(name:string)=>new URL(`./fixtures/captured/${name}`,import.meta.url);
 const wordDocx=new Uint8Array(readFileSync(fixture("word-desktop-macos.docx")));
 type Paragraph={style:string;marker?:string;text:string};
-type Opened={file:string;bytes:number;paragraphs:Paragraph[];tables:{rows:number;columns:number;headerRow:boolean;cells:string[][]}[];inlinePictures:{alternativeText:string}[];hyperlinks:string[]};
+type Opened={file:string;bytes:number;sha256:string;paragraphs:Paragraph[];tables:{rows:number;columns:number;headerRow:boolean;cells:string[][]}[];inlinePictures:{alternativeText:string}[];hyperlinks:string[]};
 const opened=JSON.parse(readFileSync(fixture("word-open-macos.json"),"utf8")) as {producer:{application:string;version:string;platform:string};results:{docx:Opened;odt:Opened}};
 const source=():string=>wordDocument();
 const image=()=>new Uint8Array(png());
@@ -37,8 +38,9 @@ describe("Microsoft Word opens the DOCX and ODT exports",()=>{
     // A change to either writer's output for this document must be re-opened in Word (re-run the script).
     const docx=exportDocx(source(),{image,title:"Breditor Word open fixture",language:"en-US"}),odt=exportOdt(source(),{image,title:"Breditor Word open fixture",language:"en-US"});
     if(!docx.ok||!odt.ok)throw Error("export failed");
-    expect(opened.results.docx.bytes).toBe(docx.value.length);
-    expect(opened.results.odt.bytes).toBe(odt.value.length);
+    const sha256=(bytes:Uint8Array)=>createHash("sha256").update(bytes).digest("hex");
+    expect(opened.results.docx).toMatchObject({bytes:docx.value.length,sha256:sha256(docx.value)});
+    expect(opened.results.odt).toMatchObject({bytes:odt.value.length,sha256:sha256(odt.value)});
   });
   for(const kind of ["docx","odt"] as const)it(`loads every block of the ${kind.toUpperCase()} export`,()=>{
     const result=opened.results[kind],texts=result.paragraphs.map(p=>p.text);

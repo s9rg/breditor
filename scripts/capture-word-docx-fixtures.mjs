@@ -17,6 +17,7 @@
  * macOS asks the owner to allow the automation once. Usage: node scripts/capture-word-docx-fixtures.mjs
  */
 import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir,userInfo} from "node:os";
 import {dirname,join} from "node:path";
@@ -78,8 +79,8 @@ function neutralizeProperties(source,target){
     const entries=[];const walk=(dir,prefix)=>{for(const entry of readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name<b.name?-1:1)){const rel=prefix+entry.name;if(entry.isDirectory())walk(join(dir,entry.name),rel+"/");else entries.push(rel);}};
     walk(unpacked,"");
     for(const entry of entries){
-      const text=readFileSync(join(unpacked,entry)).toString("latin1");
-      for(const name of identities())if(text.includes(name))throw Error(`${entry} still names the capturing account; refusing to record it`);
+      const bytes=readFileSync(join(unpacked,entry));
+      for(const name of identities())if(bytes.includes(Buffer.from(name,"utf8"))||bytes.includes(Buffer.from(name,"utf16le")))throw Error(`${entry} still names the capturing account; refusing to record it`);
     }
     // Fixed entry times, so a re-capture differs only where Word's output does.
     for(const entry of entries)execFileSync("touch",["-t","202601010000",join(unpacked,entry)]);
@@ -101,7 +102,8 @@ function capture(){
     const results={};
     for(const [kind,name] of Object.entries(files)){
       open(join(work,name));opened.push(name);
-      results[kind]={file:name,bytes:(kind==="docx"?docx:odt).value.length,...inspect(name)};
+      const bytes=(kind==="docx"?docx:odt).value;
+      results[kind]={file:name,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),...inspect(name)};
       close(name);opened.pop();
     }
     writeFileSync(join(directory,"word-open-macos.json"),JSON.stringify({format:"breditor/word-open-check",formatVersion:1,
