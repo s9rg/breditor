@@ -1,7 +1,7 @@
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {
- compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,restoreSharedTypingEditor,restoreSharedGeneralEditor,supportsSharedGeneralRanges,SharedPersistentSession,SharedEditorError,mountSharedEditor,createStandardSharedToolbarV1,createStructuralSharedToolbarV2,createLayoutSharedToolbarV3,createRichSharedToolbarV4,createRichSharedToolbarV5,
- type SharedRustProfile,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedProfileDescriptor,
+ compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,compileStandardRichSharedProfileV6,restoreSharedTypingEditor,restoreSharedGeneralEditor,supportsSharedGeneralRanges,SharedPersistentSession,SharedEditorError,mountSharedEditor,createStandardSharedToolbarV1,createStructuralSharedToolbarV2,createLayoutSharedToolbarV3,createRichSharedToolbarV4,createRichSharedToolbarV5,createRichSharedToolbarV6,
+ type SharedRustProfile,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedProfileConfigurationV6,type SharedProfileDescriptor,
  type SharedDomEditor,type SharedDomOptions,type SharedRichEditor,type SharedToolbarControl,
  type SharedDispatch,type SharedSaveState,type SharedRustOwner,type SharedRangePolicy,type SharedEditorOptions as SharedCoreOptions
 } from "@breditor/collaboration";
@@ -9,7 +9,7 @@ import {createStandardRichInlinePresentationV1} from "@breditor/experimental-ric
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
 import type {SharedSearchResults} from "@breditor/collaboration";
 import {supportsSharedSearchHistory,restoreSharedSearchEditor,sharedAiToolsHost,sharedAgentToolsHost} from "@breditor/collaboration";
-import {initializeSharedRuntime,standardSharedProfileConfiguration,structuralSharedProfileConfigurationV2,layoutSharedProfileConfigurationV3,richSharedProfileConfigurationV4,richSharedProfileConfigurationV5} from "./shared_profile.js";
+import {initializeSharedRuntime,standardSharedProfileConfiguration,structuralSharedProfileConfigurationV2,layoutSharedProfileConfigurationV3,richSharedProfileConfigurationV4,richSharedProfileConfigurationV5,richSharedProfileConfigurationV6} from "./shared_profile.js";
 import {checkSharedRestrictedEditing,type SharedRestrictedEditingOptions} from "./shared_restricted_editing.js";
 import {checkSharedRichLanguage} from "./shared_language.js";
 import {claimHost,awaitInitialization} from "./host.js";
@@ -41,11 +41,12 @@ export type SharedSearchInitial=Extract<SharedInitial,{kind:"resume"|"empty"|"do
 
 export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"|"coreOwnership"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange"> {
  host:HTMLElement;database:string;room:string;writer:string;initial?:SharedInitial;
- configuration?:SharedProfileConfiguration|SharedProfileConfigurationV2|SharedProfileConfigurationV3|SharedProfileConfigurationV4|SharedProfileConfigurationV5;additionalInlinePresentation?:unknown;
+ configuration?:SharedProfileConfiguration|SharedProfileConfigurationV2|SharedProfileConfigurationV3|SharedProfileConfigurationV4|SharedProfileConfigurationV5|SharedProfileConfigurationV6;additionalInlinePresentation?:unknown;
  /** Explicit native language. Omitted/1 retains original model11; 2 selects structural model12,
   * 3 layout model13, 4 the released frozen rich V4 (model14, journal15) and 5 rich V5: V4 with the
-  * safeLinkV2 link policy (model15, journal16; links may also be mailto:, tel: or sms:). Never a default. */
- richLanguage?:1|2|3|4|5;
+  * safeLinkV2 link policy (model15, journal16; links may also be mailto:, tel: or sms:) and 6 rich V6: V5 plus
+  * the V1 parity grammar slices (model16, journal17; docs/RICH_LANGUAGE_V6.md). Never a default. */
+ richLanguage?:1|2|3|4|5|6;
  readOnly?:boolean;
  /** Enforce the host’s editable blocks on a fresh or restored writer before opening its UI. */
  restrictedEditing?:SharedRestrictedEditingOptions;
@@ -74,7 +75,7 @@ export interface SharedEditorSessionOptions extends Omit<SharedDomOptions,"core"
  crashRecovery?:SharedCrashRecoveryOptions;
 }
 export interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptions,"initial"|"history"|"rangeEditing"|"richLanguage"> {
- initial?:SharedSearchInitial;history:"explicit"|"typing-v1";rangeEditing:SharedRangePolicy;richLanguage:1|2|3|4|5;
+ initial?:SharedSearchInitial;history:"explicit"|"typing-v1";rangeEditing:SharedRangePolicy;richLanguage:1|2|3|4|5|6;
 }
 
 /** Owns UI, exact local durability and the exclusive causal writer; transport remains optional. */
@@ -275,17 +276,17 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
  if(!(search?["resume","empty","document","frame","searchCheckpoint"]:["resume","empty","document","frame","checkpoint","typingCheckpoint","generalCheckpoint","generalTypingCheckpoint"]).includes(initial.kind))throw new TypeError("Use the matching explicitly selected shared checkpoint discriminator");
  const history=options.history??(initial.kind==="typingCheckpoint"||initial.kind==="generalTypingCheckpoint"?"typing-v1":"explicit");
  const ranges=options.rangeEditing??(initial.kind==="generalCheckpoint"||initial.kind==="generalTypingCheckpoint"?"general-v1":"original");
- const configuration=structuredClone(options.configuration??(language===5?richSharedProfileConfigurationV5:language===4?richSharedProfileConfigurationV4:language===3?layoutSharedProfileConfigurationV3:language===2?structuralSharedProfileConfigurationV2:standardSharedProfileConfiguration));
+ const configuration=structuredClone(options.configuration??(language===6?richSharedProfileConfigurationV6:language===5?richSharedProfileConfigurationV5:language===4?richSharedProfileConfigurationV4:language===3?layoutSharedProfileConfigurationV3:language===2?structuralSharedProfileConfigurationV2:standardSharedProfileConfiguration));
  const claim=claimHost(options.host,options.signal);
  let profile:SharedRustProfile|undefined,session:SharedPersistentSession|undefined,dom:SharedDomEditor|undefined;
  try{
   const runtime=await awaitInitialization(initializeSharedRuntime(options.runtimeInput),options.signal);claim.assert();
-  profile=language===5?compileStandardRichSharedProfileV5(runtime,configuration as SharedProfileConfigurationV5):language===4?compileStandardRichSharedProfileV4(runtime,configuration as SharedProfileConfigurationV4):language===3?compileStandardLayoutSharedProfileV3(runtime,configuration as SharedProfileConfigurationV3):language===2?compileStandardStructuralSharedProfileV2(runtime,configuration as SharedProfileConfigurationV2):compileStandardSharedProfileV1(runtime,configuration as SharedProfileConfiguration);
+  profile=language===6?compileStandardRichSharedProfileV6(runtime,configuration as SharedProfileConfigurationV6):language===5?compileStandardRichSharedProfileV5(runtime,configuration as SharedProfileConfigurationV5):language===4?compileStandardRichSharedProfileV4(runtime,configuration as SharedProfileConfigurationV4):language===3?compileStandardLayoutSharedProfileV3(runtime,configuration as SharedProfileConfigurationV3):language===2?compileStandardStructuralSharedProfileV2(runtime,configuration as SharedProfileConfigurationV2):compileStandardSharedProfileV1(runtime,configuration as SharedProfileConfiguration);
   const factory=profile,binding=JSON.parse(factory.descriptor_json()) as SharedProfileDescriptor;
   if(options.placeholder!==undefined&&factory.placeholder_version?.()!=="1")throw new SharedEditorError("placeholder_unavailable","Use a matching native placeholder profile before opening durable storage");
   if(ranges==="general-v1"&&!supportsSharedGeneralRanges(factory))throw new SharedEditorError("general_range_unavailable","Use matching native general-range recovery before opening a durable general session");
   if(search&&!supportsSharedSearchHistory(factory))throw new SharedEditorError("search_history_unavailable","Use matching native search recovery before opening a search session");
-  const presentation=createStandardRichInlinePresentationV1(factory.inline_catalog_json(),options.additionalInlinePresentation,language===5?2:1);
+  const presentation=createStandardRichInlinePresentationV1(factory.inline_catalog_json(),options.additionalInlinePresentation,language===5||language===6?2:1);
   const create=()=>{
     claim.assert();
     if(initial.kind==="resume")throw new SharedEditorError("session_missing","An exact durable shared journal is required to resume this writer");
@@ -312,7 +313,7 @@ async function openSharedEditorFamily(options:SharedEditorSessionOptions|SharedS
    const editor=mounted;
    return editor?{status:imageUrlStatus,uiLocale:()=>editor.uiLocale()}:undefined;
   },onError:error=>options.onError?.(error)}):undefined;
-  const languageToolbar=language===5?createRichSharedToolbarV5(core,presentation):language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
+  const languageToolbar=language===6?createRichSharedToolbarV6(core,presentation):language===5?createRichSharedToolbarV5(core,presentation):language===4?createRichSharedToolbarV4(core,presentation):language===3?createLayoutSharedToolbarV3(core,presentation):language===2?createStructuralSharedToolbarV2(core,presentation):createStandardSharedToolbarV1(core,presentation);
   const standard=urlControl?Object.freeze([...languageToolbar,urlControl.control]):languageToolbar,toolbar=options.toolbar?.(core,standard,presentation)??standard;
   const {clipboardInterchange:interchangeFactory,imageUrl:_imageUrl,...domOptions}=options,interchange=clipboardInterchangeOptions(interchangeFactory,core);
   claim.assert();dom=mountSharedEditor(options.host,{...domOptions,...interchange,core,coreOwnership:"borrow",inlinePresentation:presentation,toolbar});mounted=dom;claim.assert();

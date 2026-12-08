@@ -63,8 +63,8 @@ commands and report its interchange values as losses, as they do today.
 
 | # | Slice | Ledger group / catalog case | Delivery |
 | --- | --- | --- | --- |
-| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | local and interchange implemented; shared editing next |
-| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | local and interchange implemented; shared editing next |
+| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
+| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
@@ -344,3 +344,6 @@ shared commands and fields of slices 1 and 2.
 | JavaScript | `compileRichProfileV6`, `compileStandardRichProfileV6`, `createRichToolbarV6` (adds **Bullet style**, **Item number**, **Multi-level numbers**), `supportsListMarkers()`; `@breditor/editor`: `richLanguage: 6`, `createLocalProfileV6`, `profileBootstrapJsonV6`; `RichDocumentSessionStore.open(name,{richLanguage:6,schemaFingerprint})` |
 | Interchange | owners reporting `supportsListMarkers()` keep the slice 1–2 values in HTML, Markdown and DOCX; the native Rust exporter writes the same HTML (`v6-list-markers` golden) |
 | Tests | Rust `crates/breditor-core/tests/rich_list_markers_v6.rs`, the V6 profile unit test, `crates/breditor-wasm/tests/rich_language_v6.rs`; vitest `list_markers_v6.test.ts` (rich-content, interchange); Playwright `experiments/rich-browser/list-markers-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Shared | `SharedRichProfile::from_schema_v6` / `from_configuration_json_v6` / `from_standard_configuration_json_v6` (configuration format 6, causal model 16, journal 17; descriptor `listMarkerVersion: 1`); commands `set_bullet_style`, `set_list_item_value` and `set_list_numbering {set:"decimal-leading-zero", legal}` (the `legal` field is omitted from the wire form when absent, so V4/V5 journals stay byte-exact); owned fields `property:breditor/bullet-style`, `property:breditor/list-item-value`, `property:breditor/list-legal`, hidden (never lost) by projection after a concurrent kind change; Wasm `list_marker_version()`; JavaScript `compileRichSharedProfileV6`, `compileStandardRichSharedProfileV6`, `createRichSharedToolbarV6`, `SharedRichEditor.supportsListMarkers()`, `setBulletStyle`, `setListItemValue`, `setListNumbering {legal}`; `@breditor/editor/collaboration` `richLanguage: 6`, `createRichSharedProfileV6`, `richSharedProfileConfigurationV6` |
+| Relay | `Room::create_language_v6` / `create_standard_language_v6`, the durable `SeedLanguageV6` tag, atomic transport `LanguageV6`, document server `languageVersion: 6`, `init-v6` / `init-standard-v6` |
+| Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |

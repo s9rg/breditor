@@ -23,7 +23,7 @@ void compileStandardRichSharedProfileV4(runtime, layoutSharedProfileConfiguratio
 // @ts-expect-error This is a closed set of configuration versions.
 void compileStandardRichSharedProfileV4(runtime, { ...richSharedProfileConfigurationV4, formatVersion: 5 });
 
-function originalJournal(descriptor: SharedProfileDescriptor): 12 | 13 | 14 | 15 | 16 {
+function originalJournal(descriptor: SharedProfileDescriptor): 12 | 13 | 14 | 15 | 16 | 17 {
   if (descriptor.modelVersion === 12) {
     const journal: 13 = descriptor.journalVersion;
     const language: 2 = descriptor.richLanguageVersion;

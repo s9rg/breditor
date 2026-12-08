@@ -55,7 +55,10 @@ export type SharedCommand=
  |Op<"set_code_language",{block:string;language:string|null}>
  |Op<"set_task_checked",{block:string;checked:boolean}>
  /** Shared V4 block fields (model 14): owned list numbering, bookmark and section open fields. */
- |Op<"set_list_numbering",{list:string;style:"keep"|"clear"|{set:"decimal"|"lower-alpha"|"upper-alpha"|"lower-roman"|"upper-roman"};reversed:boolean|null}>
+ |Op<"set_list_numbering",{list:string;style:"keep"|"clear"|{set:"decimal"|"lower-alpha"|"upper-alpha"|"lower-roman"|"upper-roman"|"decimal-leading-zero"};reversed:boolean|null;legal?:boolean}>
+ /** Shared V6 list markers (model 16): a bullet list's stored marker and a list item's explicit ordinal. */
+ |Op<"set_bullet_style",{list:string;style:"disc"|"circle"|"square"|null}>
+ |Op<"set_list_item_value",{item:string;value:number|null}>
  |Op<"set_bookmark",{block:string;name:string|null}>
  |Op<"rename_bookmark",{from:string;to:string}>
  |Op<"set_details_open",{block:string;open:boolean}>
@@ -227,7 +230,7 @@ export interface SharedRustOwner extends SharedReviewRustCapability,SharedReview
  change_selection_case?(observation:unknown,input:string):boolean;
  insert_mention?(observation:unknown,input:string):boolean;
  set_image_link?(observation:unknown,input:string):boolean;
- v4_block_fields_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
+ v4_block_fields_version?():string;list_marker_version?():string;set_details_open?(observation:unknown,block:string,open:boolean):boolean;bookmark_index_json?(observation:unknown):string;
  block_layout_state_json?(observation:unknown):string;
  change_selection_layout?(observation:unknown,input:string):boolean;
  typing_history_version?():string;

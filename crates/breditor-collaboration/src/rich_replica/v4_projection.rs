@@ -194,12 +194,20 @@ pub(super) fn project_properties(kind: &str, properties: &mut serde_json::Map<St
     }
 }
 
-/// Numbering properties belong only to ordered lists; a concurrent kind change to a
-/// bullet list keeps them causal (for selective Undo) but never projects them.
+/// Numbering properties (including V6 legal numbering) belong only to ordered lists (and the
+/// V6 bullet marker only to bullet lists, the V6 item ordinal only to list items); a concurrent kind change keeps
+/// them causal (for selective Undo) but never projects them.
 pub(super) fn project_list_numbering(kind: &str, properties: &mut serde_json::Map<String, Value>) {
     if kind != "breditor/ordered-list" {
         properties.remove("breditor/list-style");
         properties.remove("breditor/list-reversed");
+        properties.remove("breditor/list-legal");
+    }
+    if kind != "breditor/bullet-list" {
+        properties.remove("breditor/bullet-style");
+    }
+    if kind != "breditor/list-item" {
+        properties.remove("breditor/list-item-value");
     }
 }
 

@@ -83,7 +83,7 @@ describe("durable SDK session coordinator",()=>{
  it("selects shared V2 only explicitly and rejects an invalid selector before claiming its host",async()=>{
   const t=setup(),editor=await openSharedEditor({...t.options,richLanguage:2});
   expect(mocks.compileV2).toHaveBeenCalledWith({},expect.objectContaining({formatVersion:2,schema:{name:"test/profile",version:2}}));expect(mocks.compile).not.toHaveBeenCalled();await editor.close();
-  const other=setup();await expect(openSharedEditor({...other.options,richLanguage:6 as 2})).rejects.toThrow("richLanguage 1, 2, 3, 4 or 5");expect(other.host.firstChild).toBe(other.original);
+  const other=setup();await expect(openSharedEditor({...other.options,richLanguage:7 as 2})).rejects.toThrow("richLanguage 1, 2, 3, 4, 5 or 6");expect(other.host.firstChild).toBe(other.original);
  });
  it("selects shared V4 construction, toolbar and durable model binding only through the explicit V4 option",async()=>{
   const t=setup(),editor=await openSharedEditor({...t.options,richLanguage:4});
@@ -98,7 +98,7 @@ describe("durable SDK session coordinator",()=>{
   const old=setup(),v4=await openSharedEditor({...old.options,richLanguage:4});expect(mocks.presentation).toHaveBeenLastCalledWith("catalog",undefined,1);await v4.close();
  });
  it("rejects unknown future languages instead of mapping them to V4 or any older language",async()=>{
-  for(const language of [6,0,"4",4.5]){const t=setup();await expect(openSharedEditor({...t.options,richLanguage:language as 4})).rejects.toThrow("richLanguage 1, 2, 3, 4 or 5");
+  for(const language of [7,0,"4",4.5]){const t=setup();await expect(openSharedEditor({...t.options,richLanguage:language as 4})).rejects.toThrow("richLanguage 1, 2, 3, 4, 5 or 6");
    expect(mocks.compileV4).not.toHaveBeenCalled();expect(mocks.compileV3).not.toHaveBeenCalled();expect(mocks.open).not.toHaveBeenCalled();expect(t.host.firstChild).toBe(t.original);}
  });
  it("selects V3 construction and durable model binding only through the explicit V3 option",async()=>{

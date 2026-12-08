@@ -42,7 +42,7 @@ import {nativeRecoveryFrame,nativeRecoverySource} from './native_recovery/input.
 import{nativeBranchAuthorizations}from'./native_recovery/branch_authorizations.js';
 import{reviewCounterInput}from'./review_counter_input.js';
 import type{SharedNativeBranchUnionAuthorization,SharedNativeBranchUnionOutcome}from'./native_branch_union_types.js';
-import {sharedListNumberingCommands,encodeSharedSetBookmark,encodeSharedRenameBookmark,parseSharedBookmarkIndex,type SharedListNumberingIntent,type SharedSetBookmarkIntent,type SharedRenameBookmarkIntent,type SharedBookmarkIndex} from './v4_block_fields.js';
+import {sharedListNumberingCommands,encodeSharedSetBookmark,encodeSharedRenameBookmark,encodeSharedBulletStyle,encodeSharedListItemValue,parseSharedBookmarkIndex,type SharedListNumberingIntent,type SharedSetBookmarkIntent,type SharedRenameBookmarkIntent,type SharedBookmarkIndex,type SharedBulletStyleIntent,type SharedListItemValueIntent} from './v4_block_fields.js';
 export {SharedEditorError} from './shared_editor_error.js';
 const actualNativeReservations=new WeakMap<object,(members:readonly unknown[])=>void>();
 /** SDK-private exact whole-cohort check. A copied interface or replaced public
@@ -141,8 +141,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
    this.#descriptor=raw.descriptor_json();const descriptor=JSON.parse(this.#descriptor) as SharedOwnerDescriptor;
    if(raw.review_enabled?.()===true)throw new SharedEditorError("review_adoption","Transfer a document owner without an attached review lane, then explicitly enable/restore review through this facade");
    if(descriptor.format!=="breditor/shared-rich-owner"||sharedProtocolLanguage(descriptor)===undefined)throw new SharedEditorError("owner_abi","Unsupported shared Rust ABI/model/history revision");
-   if((this.richLanguageVersion()===3||this.richLanguageVersion()===4||this.richLanguageVersion()===5)&&!this.supportsBlockLayout())throw new SharedEditorError("layout_unavailable","Use matching native layout V3 commands and reads");
-   if((this.richLanguageVersion()===4||this.richLanguageVersion()===5)&&!this.supportsRichLanguageV4())throw new SharedEditorError("language_unavailable","Use a matching native shared V4 owner that reports every frozen V4 slice");
+   if((this.richLanguageVersion()===3||this.richLanguageVersion()===4||this.richLanguageVersion()===5||this.richLanguageVersion()===6)&&!this.supportsBlockLayout())throw new SharedEditorError("layout_unavailable","Use matching native layout V3 commands and reads");
+   if((this.richLanguageVersion()===4||this.richLanguageVersion()===5||this.richLanguageVersion()===6)&&!this.supportsRichLanguageV4())throw new SharedEditorError("language_unavailable","Use a matching native shared V4 owner that reports every frozen V4 slice");
    if(this.#selectionPolicy==="document-v1"){
     if(!this.supportsDocumentSelection())throw new SharedEditorError("document_selection_unavailable","Use complete matching native document-selection capabilities");
     if(!raw.document_selection_enabled!()){const initial=raw.observe();try{raw.enable_document_selection!(initial);}finally{initial.free();}}
@@ -617,9 +617,9 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   */
  replaceDocumentClipboard(clipboardJson:string,prefix:string,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsDocumentReplace())throw new SharedEditorError("document_replace_unavailable","Use matching native whole-document replacement");return raw.replace_document_clipboard!(o,JSON.stringify({clipboardJson,prefix}));},revision);}
  descriptor():SharedOwnerDescriptor{this.#live();return JSON.parse(this.#descriptor) as SharedOwnerDescriptor;}
- richLanguageVersion():1|2|3|4|5{const language=sharedProtocolLanguage(this.descriptor());if(language===undefined)throw new SharedEditorError("owner_abi","Unsupported shared native language");return language;}
+ richLanguageVersion():1|2|3|4|5|6{const language=sharedProtocolLanguage(this.descriptor());if(language===undefined)throw new SharedEditorError("owner_abi","Unsupported shared native language");return language;}
  /** Link URL policy: 2 (safeLinkV2: http/https plus canonical mailto/tel/sms) for a shared V5 owner, else 1. */
- linkPolicyVersion():1|2{return this.richLanguageVersion()===5&&this.#live().link_policy_version?.()==="2"?2:1;}
+ linkPolicyVersion():1|2{const language=this.richLanguageVersion();return (language===5||language===6)&&this.#live().link_policy_version?.()==="2"?2:1;}
  documentJson():string{return this.view().documentJson;}
  /** Read the same core property-state contract under the current opaque observation. */
  supportsInlineFormatState():boolean{return typeof this.#live().inline_format_state_json==="function";}
@@ -653,7 +653,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  replaceGeneralRangeTypingText(selection:Extract<RichSelection,{kind:"text"}>,text:string,prefix:string,clockMs:string,revision?:string):boolean{return this.#run("local",(_raw,o)=>this.#generalOwner().replace_general_range_typing_text!(o,JSON.stringify({selection,text,prefix,clockMs})),revision);}
  supportsSelectionFormatting():boolean{const raw=this.#live();return typeof raw.selection_formatting_version==="function"&&raw.selection_formatting_version()==="1"&&typeof raw.selection_coverage_json==="function"&&typeof raw.selection_format_state_json==="function"&&typeof raw.change_selection_formats==="function";}
  /** Exact frozen V4 capability: model 14 plus every slice version "1" on the Rust owner. */
- supportsRichLanguageV4():boolean{const raw=this.#live(),language=this.richLanguageVersion();return (language===4||language===5)&&typeof raw.rich_language_version==="function"&&raw.rich_language_version()===String(language)&&(language===4||raw.link_policy_version?.()==="2")&&sharedV4SliceMethods.every(name=>typeof raw[name]==="function"&&raw[name]!()==="1");}
+ supportsRichLanguageV4():boolean{const raw=this.#live(),language=this.richLanguageVersion();return (language===4||language===5||language===6)&&typeof raw.rich_language_version==="function"&&raw.rich_language_version()===String(language)&&(language===4||raw.link_policy_version?.()==="2")&&sharedV4SliceMethods.every(name=>typeof raw[name]==="function"&&raw[name]!()==="1");}
  /** Shared V4 block-field commands (list numbering, bookmarks with link-preserving rename, section open state). */
  #supportsV4BlockFields():boolean{const raw=this.#live();return this.supportsRichLanguageV4()&&raw.v4_block_fields_version?.()==="1"&&typeof raw.set_details_open==="function"&&typeof raw.bookmark_index_json==="function";}
  supportsListNumbering():boolean{return this.#supportsV4BlockFields();}
@@ -661,6 +661,11 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  supportsDetails():boolean{return this.#supportsV4BlockFields();}
  #requireV4BlockFields():void{if(!this.#supportsV4BlockFields())throw new SharedEditorError("language_unavailable","Use a matching native shared V4 owner with block-field commands");}
  setListNumbering(intent:SharedListNumberingIntent,revision?:string):boolean{this.#requireV4BlockFields();return this.dispatch({commands:sharedListNumberingCommands(intent)},revision);}
+ /** Shared V5 list markers (`setBulletStyle`, `setListItemValue`, `decimal-leading-zero`); false for V1–V4 owners. */
+ supportsListMarkers():boolean{return this.richLanguageVersion()===6&&this.#supportsV4BlockFields()&&this.#live().list_marker_version?.()==="1";}
+ #requireListMarkers():void{if(!this.supportsListMarkers())throw new SharedEditorError("language_unavailable","Use a matching native shared V6 owner with list-marker commands");}
+ setBulletStyle(intent:SharedBulletStyleIntent,revision?:string):boolean{this.#requireListMarkers();return this.dispatch({commands:[encodeSharedBulletStyle(intent)]},revision);}
+ setListItemValue(intent:SharedListItemValueIntent,revision?:string):boolean{this.#requireListMarkers();return this.dispatch({commands:[encodeSharedListItemValue(intent)]},revision);}
  setBookmark(intent:SharedSetBookmarkIntent,revision?:string):boolean{this.#requireV4BlockFields();return this.dispatch({commands:[encodeSharedSetBookmark(intent)]},revision);}
  renameBookmark(intent:SharedRenameBookmarkIntent,revision?:string):boolean{this.#requireV4BlockFields();return this.dispatch({commands:[encodeSharedRenameBookmark(intent)]},revision);}
  setDetailsOpen(block:string,open:boolean,revision?:string):boolean{if(typeof block!=="string"||typeof open!=="boolean")throw new TypeError("Section open intent needs a block string and a Boolean");return this.#run("local",(raw,o)=>{this.#requireV4BlockFields();return raw.set_details_open!(o,block,open);},revision);}
@@ -677,7 +682,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  deletePageBreak(block:string,paragraph:string|null,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"delete_page_break",data:{block,paragraph}}),revision);}
  addTableCaption(table:string,caption:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"add_table_caption",data:{block:table,caption}}),revision);}
  removeTableCaption(table:string,revision?:string):boolean{return this.dispatch(sharedStructureRequestV4(this,{kind:"remove_table_caption",data:{block:table}}),revision);}
- supportsBlockLayout():boolean{const raw=this.#live();const language=this.richLanguageVersion();return (language===3||language===4||language===5)&&typeof raw.block_layout_version==="function"&&raw.block_layout_version()==="1"&&typeof raw.block_layout_state_json==="function"&&typeof raw.change_selection_layout==="function";}
+ supportsBlockLayout():boolean{const raw=this.#live();const language=this.richLanguageVersion();return (language===3||language===4||language===5||language===6)&&typeof raw.block_layout_version==="function"&&raw.block_layout_version()==="1"&&typeof raw.block_layout_state_json==="function"&&typeof raw.change_selection_layout==="function";}
  blockLayoutState():import("@breditor/experimental-rich-content").RichBlockLayoutStateRead{if(!this.supportsBlockLayout())throw new SharedEditorError("layout_unavailable","Use an explicitly selected matching native layout V3 owner");const raw=this.#live();return JSON.parse(this.#selectionPolicy==="document-v1"&&this.supportsDocumentTools()?raw.document_block_layout_state_json!(this.#observation):raw.block_layout_state_json!(this.#observation)) as import("@breditor/experimental-rich-content").RichBlockLayoutStateRead;}
  changeSelectionLayout(patch:import("@breditor/experimental-rich-content").RichBlockLayoutPatch,revision?:string):boolean{return this.#run("local",(raw,o)=>{if(!this.supportsBlockLayout())throw new SharedEditorError("layout_unavailable","Use matching native layout V3 commands and reads");const input=encodeBlockLayoutPatch(patch);return this.#selectionPolicy==="document-v1"&&this.supportsDocumentTools()?raw.change_document_selection_layout!(o,input):raw.change_selection_layout!(o,input);},revision);}
  selectionCoverage(scope:"selection"|"document"="selection"):import("@breditor/experimental-rich-content").RichSelectionCoverageRead{if(!this.supportsSelectionFormatting())throw new SharedEditorError("selection_formatting_unavailable","Use a matching native selection-formatting owner");const raw=this.#live();return JSON.parse(this.#selectionPolicy==="document-v1"&&this.supportsDocumentTools()?raw.document_selection_coverage_json!(this.#observation,scope):raw.selection_coverage_json!(this.#observation,scope)) as import("@breditor/experimental-rich-content").RichSelectionCoverageRead;}

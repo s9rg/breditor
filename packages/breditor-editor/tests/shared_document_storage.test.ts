@@ -6,9 +6,9 @@ import {checkCheckpoint,checkDocumentCheckpoint,openSessionDatabase,readCheckpoi
 import type {SharedHistoryPolicy} from "../../breditor-collaboration/src/types.js";
 const key=["room","303"] as const;
 // Headers test storage identity, not native causal admission. The real-Wasm probe proves replay.
-function journal(history:SharedHistoryPolicy="explicit",language:1|2|3=1):string{
+function journal(history:SharedHistoryPolicy="explicit",language:1|2|3|6=1):string{
  const header={format:history==="typing-v1"?"breditor/rich-replica-document-typing-journal":"breditor/rich-replica-document-journal",version:1,document:"room",writer:"303"};
- return JSON.stringify(history==="typing-v1"?{format:"breditor/shared-document-typing-session",formatVersion:1,modelVersion:language===3?13:language===2?12:11,journalVersion:language===3?14:language===2?13:12,journal:header}:header);
+ return JSON.stringify(history==="typing-v1"?{format:"breditor/shared-document-typing-session",formatVersion:1,modelVersion:language===6?16:language===3?13:language===2?12:11,journalVersion:language===6?17:language===3?14:language===2?13:12,journal:header}:header);
 }
 async function put(db:IDBDatabase,value:unknown):Promise<void>{const tx=db.transaction("journals","readwrite");tx.objectStore("journals").put(value,[...key]);await new Promise<void>((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);});}
 let release:ReturnType<typeof vi.fn>;
@@ -17,7 +17,7 @@ afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe("declared document-family durable records",()=>{
  it("keeps a separate closed record for every language/history, refused by original readers",async()=>{
   const db=await openSessionDatabase("records");
-  try{for(const language of [1,2,3] as const)for(const history of ["explicit","typing-v1"] as const){const bytes=journal(history,language);await writeDocumentSessionCheckpoint(db,key,bytes,history,language);expect(await readDocumentSessionCheckpoint(db,key)).toEqual({json:bytes,history,richLanguage:language,rangeEditing:"general-v1",selectionEditing:"document-v1"});await expect(readSessionCheckpoint(db,key)).rejects.toThrow("Unknown stored");await expect(readCheckpoint(db,key)).rejects.toThrow();expect(()=>checkCheckpoint(bytes,...key,language,history,"general-v1")).toThrow("policy");}}
+  try{for(const language of [1,2,3,6] as const)for(const history of ["explicit","typing-v1"] as const){const bytes=journal(history,language);await writeDocumentSessionCheckpoint(db,key,bytes,history,language);expect(await readDocumentSessionCheckpoint(db,key)).toEqual({json:bytes,history,richLanguage:language,rangeEditing:"general-v1",selectionEditing:"document-v1"});await expect(readSessionCheckpoint(db,key)).rejects.toThrow("Unknown stored");await expect(readCheckpoint(db,key)).rejects.toThrow();expect(()=>checkCheckpoint(bytes,...key,language,history,"general-v1")).toThrow("policy");}}
   finally{db.close();}
  });
  it("does not sniff a document journal hidden in a legacy string or infer unknown record variants",async()=>{
@@ -25,7 +25,7 @@ describe("declared document-family durable records",()=>{
   try{
    await writeCheckpoint(db,key,bytes);expect(await readDocumentSessionCheckpoint(db,key)).toEqual({history:"explicit",json:bytes});
    const base={format:"breditor/shared-document-checkpoint-record",formatVersion:1,history:"explicit",richLanguage:1,checkpointJson:bytes};
-   for(const value of [{...base,extra:true},{...base,formatVersion:2},{...base,history:"auto"},{...base,richLanguage:6},{...base,format:"breditor/shared-future-checkpoint-record"}]){await put(db,value);await expect(readDocumentSessionCheckpoint(db,key)).rejects.toThrow("Unknown stored");}
+   for(const value of [{...base,extra:true},{...base,formatVersion:2},{...base,history:"auto"},{...base,richLanguage:7},{...base,format:"breditor/shared-future-checkpoint-record"}]){await put(db,value);await expect(readDocumentSessionCheckpoint(db,key)).rejects.toThrow("Unknown stored");}
   }finally{db.close();}
  });
  it("rejects wrong identity/family/history/model before starting a write transaction",async()=>{
@@ -33,7 +33,7 @@ describe("declared document-family durable records",()=>{
   try{
    for(const bytes of [journal().replace('"303"','"404"'),journal().replace('"room"','"other"'),journal().replace("document-journal","general-journal"),journal("typing-v1"),"[]","null"]){await expect(writeDocumentSessionCheckpoint(db,key,bytes,"explicit")).rejects.toThrow();}
    expect(()=>checkDocumentCheckpoint(journal("typing-v1",2),...key,1,"typing-v1")).toThrow("policy");
-   expect(()=>checkDocumentCheckpoint(journal(),...key,6 as 1)).toThrow("policy");
+   expect(()=>checkDocumentCheckpoint(journal(),...key,7 as 1)).toThrow("policy");
    expect(transaction).not.toHaveBeenCalled();
   }finally{transaction.mockRestore();db.close();}
  });

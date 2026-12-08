@@ -36,6 +36,11 @@ pub enum AtomicTransportProfile {
         /// Compose the standard inline V1 preset rather than only configured extensions.
         standard_inline_v1: bool,
     },
+    /// Explicit rich-language V6 (model 16, journal 17): V5 plus the V1 parity grammar slices.
+    LanguageV6 {
+        /// Compose the standard inline V1 preset rather than only configured extensions.
+        standard_inline_v1: bool,
+    },
 }
 impl AtomicTransportProfile {
     pub(super) fn compile(self, configuration: &str) -> Result<SharedRichProfile> {
@@ -65,6 +70,12 @@ impl AtomicTransportProfile {
             Self::LanguageV5 { standard_inline_v1: true } => {
                 SharedRichProfile::from_standard_configuration_json_v5(configuration)?
             }
+            Self::LanguageV6 { standard_inline_v1: false } => {
+                SharedRichProfile::from_configuration_json_v6(configuration)?
+            }
+            Self::LanguageV6 { standard_inline_v1: true } => {
+                SharedRichProfile::from_standard_configuration_json_v6(configuration)?
+            }
         })
     }
     pub(super) const fn seed(self) -> ProfileSeed {
@@ -76,6 +87,7 @@ impl AtomicTransportProfile {
             Self::LayoutV3 { standard_inline_v1 } => ProfileSeed::LayoutV3(standard_inline_v1),
             Self::LanguageV4 { standard_inline_v1 } => ProfileSeed::LanguageV4(standard_inline_v1),
             Self::LanguageV5 { standard_inline_v1 } => ProfileSeed::LanguageV5(standard_inline_v1),
+            Self::LanguageV6 { standard_inline_v1 } => ProfileSeed::LanguageV6(standard_inline_v1),
         }
     }
     pub(super) const fn from_seed(seed: ProfileSeed) -> Self {
@@ -87,6 +99,7 @@ impl AtomicTransportProfile {
             ProfileSeed::LayoutV3(standard_inline_v1) => Self::LayoutV3 { standard_inline_v1 },
             ProfileSeed::LanguageV4(standard_inline_v1) => Self::LanguageV4 { standard_inline_v1 },
             ProfileSeed::LanguageV5(standard_inline_v1) => Self::LanguageV5 { standard_inline_v1 },
+            ProfileSeed::LanguageV6(standard_inline_v1) => Self::LanguageV6 { standard_inline_v1 },
         }
     }
 }
