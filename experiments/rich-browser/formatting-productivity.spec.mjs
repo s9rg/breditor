@@ -1,7 +1,16 @@
 import {test,expect} from "@playwright/test";
+import {fileURLToPath} from "node:url";
+import {rolldown} from "rolldown";
 // Opt-in formatting-productivity controls over the actual Rust/Wasm owner: special characters,
 // native case change (buttons and Shift+F3) and the format painter. Every edit is one Undo step.
+// The shipped Arabic catalog (type-only imports), bundled for the localized picker test.
+let arabicCatalog="";
+test.beforeAll(async()=>{
+ const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-editor/src/locales/ar.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
+ arabicCatalog=(await bundle.generate({format:"esm"})).output[0].code;await bundle.close();
+});
 test.beforeEach(async({page})=>{
+ await page.route("**/locale-ar.js",route=>route.fulfill({status:200,contentType:"text/javascript; charset=utf-8",body:arabicCatalog}));
  await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
  await page.evaluate(async()=>{
   const api=await import("/rich.js");
@@ -79,6 +88,31 @@ test("the special-character picker searches, navigates by keyboard and inserts w
  await expect.poll(()=>page.evaluate(()=>window.t.runs("q")[0].text)).toBe("the → of the rings");
  await page.evaluate(()=>window.t.editor.execute({kind:"undo"}));
  expect(await page.evaluate(()=>window.t.runs("q")[0].text)).toBe("the lord of the rings");
+ expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
+});
+
+test("the shipped Arabic catalog names special characters; search finds them by Arabic or English name",async({page})=>{
+ await page.evaluate(async()=>{const t=window.t,{uiAr}=await import("/locale-ar.js");t.editor.dispose();t.host.replaceChildren();
+  const profile=t.api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/productivity-ar",version:4},extensions:[]})),binding=profile.descriptor();
+  const root={kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},children:[{kind:"text",text:"نص",formats:[]}]}]};
+  const core=profile.createEditor(JSON.stringify({format:"breditor/document",formatVersion:2,schema:binding.schema,schemaFingerprint:binding.schemaFingerprint,root}));
+  const presentation=t.api.createStandardRichInlinePresentationV1(profile.inlineCatalogJson());
+  const editor=t.api.mountRichEditor(t.host,{core,ui:uiAr,inlinePresentation:presentation,toolbar:[...t.api.createRichToolbarV4(core,presentation),...t.api.createFormattingProductivityToolbar(core,presentation)],onError:error=>t.errors.push(String(error))});
+  editor.execute(t.select("p",2));editor.focus();window.ar={core,editor,name:uiAr.specialCharacters.characters["€"],arrow:uiAr.specialCharacters.characters["→"]};});
+ const names=await page.evaluate(()=>({euro:window.ar.name,arrow:window.ar.arrow}));
+ expect(names).toEqual({euro:"علامة اليورو",arrow:"سهم إلى اليمين"});
+ await page.locator('[data-rich-control="special-characters"] summary').click();
+ const search=page.locator("[data-special-character-search]");
+ await search.fill(names.euro);
+ const euro=page.locator('[role=gridcell][data-special-character="€"]');
+ await expect(euro).toHaveAttribute("title",names.euro);
+ await expect(euro).toHaveAttribute("aria-label",`${names.euro} (U+20AC)`);
+ await expect(page.locator("[role=gridcell][data-special-character]")).toHaveCount(1);
+ // The English name still finds the character, shown with its Arabic name.
+ await search.fill("rightwards arrow");
+ await expect(page.locator('[role=gridcell][data-special-character="→"]')).toHaveAttribute("title",names.arrow);
+ await page.locator('[role=gridcell][data-special-character="→"]').click();
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(window.ar.core.documentJson()).root.children[0].children.map(r=>r.text).join(""))).toBe("نص→");
  expect(await page.evaluate(()=>window.t.errors)).toEqual([]);
 });
 

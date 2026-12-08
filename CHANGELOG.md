@@ -18,6 +18,26 @@ its durable formats and Wasm transport.
   style and `dc:title`) and Markdown (a leading `# ` line with a notice) carry
   it. V1–V5 refuse it.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#13-document-title)
+- The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
+  177 built-in special characters (`specialCharacters.characters`), so the
+  picker's tooltips, accessible names and search are localized; English names
+  still match in search. [UI localization](docs/UI_LOCALIZATION.md)
+- Add AI chat, inline completion and formatted-scope requests to the opt-in AI
+  tools, plus a provider registry with deterministic local reference providers.
+  - Chat (`createAiConversation`, `mountAiChat`) only sees excerpts the user
+    shares from an explicit group of editors. Answers stream outside the
+    document, and a proposed edit is applied as one reviewed, undoable change.
+  - Inline completion (`mountInlineCompletion`) sends only the text before the
+    caret, shows a preview outside the content and accepts with Tab.
+  - Language review now sends text-language metadata and supports a shared
+    custom dictionary and opt-in autocorrect. It comes with a WProofreader-style
+    reference provider.
+  [AI and language tools](docs/AI_AND_LANGUAGE_TOOLS.md#chat)
+- Mixed-direction editing is qualified in Chromium, Firefox and WebKit, locally
+  and with two shared writers: arrows, Shift+arrows, typing, Copy, Delete,
+  bold, Undo and the HTML round trip over an Arabic paragraph with a Latin
+  link and numerals all act on the logical range.
+  [UI localization](docs/UI_LOCALIZATION.md#mixed-direction-text)
 - Let agents propose changes through the reference document server:
   `POST /documents/v1/rooms/{room}/suggestions/proposals` files allowlisted
   native commands as one reviewable proposal authored by the caller (an

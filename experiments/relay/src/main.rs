@@ -101,6 +101,24 @@ fn hangup() -> std::io::Result<Hangup> {
     Ok(())
 }
 
+/// SIGINT, registered before the relay reports `listening`, like [`hangup`]. Until a handler
+/// exists the signal's default action kills the relay; `tokio::signal::ctrl_c` installs one only
+/// when first polled, which axum's graceful shutdown does from a task it spawns once serving has
+/// begun, after `listening` and possibly after the first requests.
+#[cfg(unix)]
+fn interrupt() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    let mut interrupt = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
+    Ok(async move {
+        interrupt.recv().await;
+    })
+}
+#[cfg(not(unix))]
+fn interrupt() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    Ok(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+}
+
 /// Reload the certificate on SIGHUP (Unix) and whenever either file changes, checked every
 /// minute. A failed reload keeps the current pair and is reported as an event.
 async fn reload_certificates(
@@ -305,6 +323,7 @@ async fn serve_documents(
     let listener = tokio::net::TcpListener::bind(address).await?;
     let signal =
         if certificates.is_some() || revocations.is_some() { Some(hangup()?) } else { None };
+    let shutdown = interrupt()?;
     events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),
         "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
         "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
@@ -321,9 +340,6 @@ async fn serve_documents(
     let sweeps = operations.asset_retention.map(|retention| {
         tokio::spawn(retain_document_assets(documents, retention, events.clone()))
     });
-    let shutdown = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
     let served = if let Some(certificates) = certificates {
         let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
         axum::serve(listener, router).with_graceful_shutdown(shutdown).await
@@ -510,15 +526,13 @@ async fn serve(
     };
     let listener = tokio::net::TcpListener::bind(address).await?;
     let signal = if certificates.is_some() { Some(hangup()?) } else { None };
+    let shutdown = interrupt()?;
     events.listening(
         &json!({"kind":"listening","address":listener.local_addr()?.to_string(),"recovery":recovery,
         "tls":certificates.is_some(),"public":flags.public}),
     );
     let sweeps = retention
         .map(|(handle, retention)| tokio::spawn(retain_assets(handle, retention, events.clone())));
-    let shutdown = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
     if let Some(certificates) = certificates {
         let signal = signal.ok_or("TLS reload signal was not registered")?;
         let reloads =

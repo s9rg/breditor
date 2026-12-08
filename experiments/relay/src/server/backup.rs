@@ -51,6 +51,13 @@ pub fn router_with_server_backups(
     Ok((routes(host), handle))
 }
 impl ServerBackupHandle {
+    /// WebSocket sessions upgraded by this host's routers. After stopping every listener that
+    /// serves them, await [`closed`](crate::server::ServingSessions::closed) before reopening
+    /// the same storage.
+    #[must_use]
+    pub fn serving_sessions(&self) -> super::ServingSessions {
+        self.host.sessions.clone()
+    }
     /// Access asset retention on this backup handle's room and raster owners. Sweeps require
     /// the host to have enabled admission recording before serving.
     #[must_use]

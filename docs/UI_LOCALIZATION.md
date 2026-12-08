@@ -184,8 +184,10 @@ Each catalog contains:
   every field label and select option;
 - all standard `slashItems`, with localized keywords plus the short English
   tokens (`h1`, `ul`, `todo`, …) so those keep matching;
-- every interchange `notices` code and the built-in special-character
-  `categories`;
+- every interchange `notices` code, the built-in special-character
+  `categories` and a Unicode-style name for every built-in special character
+  (`specialCharacters.characters`, 177 entries; Latin letter names follow each
+  language's usual "capital letter A with grave" pattern);
 - `refusals` for every native refusal code (see
   [Native refusal messages](#native-refusal-messages)).
 
@@ -200,8 +202,8 @@ reference application, and neither imports a locale.
 
 `packages/breditor-editor/tests/ui_locale_shipped_contract.test.ts` is the
 contract. It fails when English gains a string key, control, field, select
-option, slash item, notice code or special-character category that a shipped
-locale lacks, when the Rust/Wasm boundary gains (or drops) a native refusal code
+option, slash item, notice code, special-character category or built-in special
+character that a shipped locale lacks (or names a character that is not built in), when the Rust/Wasm boundary gains (or drops) a native refusal code
 that a shipped locale does not map exactly, when a translated template's
 placeholders differ from English, or when a catalog fails `resolveUiLocale`. Because each module types `strings` as
 the complete `UiStrings`, `npm run typecheck:candidate` also fails on a missing
@@ -258,6 +260,32 @@ range and is replaced by typing. `experiments/rich-browser/text-language-v4.spec
 repeats the arrow and Shift+arrow check across rich V4 language runs, which
 render as isolated spans whose `dir` (base direction) is derived from their language
 ([Inline direction](RICH_LANGUAGE_V4.md#inline-direction)).
+
+`experiments/rich-browser/mixed-direction.spec.mjs` (local) and
+`experiments/shared-browser/mixed-direction.spec.mjs` (two shared writers)
+qualify the V1 catalog case for a right-to-left Arabic paragraph that holds a
+Latin link, numerals and Arabic punctuation, in Chromium, Firefox and WebKit:
+
+- ArrowLeft walks from the logical start to the logical end in each engine's
+  visual order, and after every step the owner's caret equals the native caret.
+  Engines may treat a position at a direction boundary as the same visual place
+  as its neighbour (Firefox skips the far edge of the link and the numerals), so
+  the walk visits all but at most two logical positions. Typed text lands at the
+  caret the owner holds, and the shared peer converges.
+- Shift+arrows extend across the Arabic/link boundary. Chromium and WebKit extend
+  in visual order; Firefox extends selections logically by default. Copy returns
+  the logical substring (Arabic, then the Latin link, in storage order), and
+  Delete removes exactly that range while the unselected part of the link keeps
+  its link.
+- Ctrl/Cmd+B over a range from Arabic through the link, numerals and punctuation
+  bolds exactly that logical range; the link keeps its boundaries. Undo restores
+  the runs (in shared editors only the writer's own change, keeping a concurrent
+  peer edit). HTML export writes the block direction as `style="direction:rtl"`
+  with the code points and run boundaries, and re-import restores block
+  direction 2 and the same runs.
+
+Native Shift+End is platform-specific (on macOS it extends to the end of the
+document, not the line), so the specs set that range directly.
 
 The same suite mounts the search panel and writing tools under an Arabic RTL
 catalog and checks the mirrored layout, logical Tab order, catalog status lines
@@ -368,8 +396,7 @@ with panels from another.
   [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md) and
   [SHARED_RICH_V4.md](SHARED_RICH_V4.md).
 - Translations beyond the five [shipped catalogs](#shipped-translations).
-  Special-character *names* (as opposed to categories), host-supplied controls,
-  slash items and named presets, SDK-minted shared codes (`read_only`, …) and
+  Host-supplied controls, slash items, special characters and named presets, SDK-minted shared codes (`read_only`, …) and
   other non-native refusal codes stay English in them. The
   separate Arabic fixture in `packages/breditor-editor/tests/ui_locale_ar.ts`
   remains test-only; tests that pin exact Arabic text use it.
@@ -438,7 +465,12 @@ Character and category names use the optional `specialCharacters` entry:
 are category ids (`[a-z][a-z0-9-]{0,31}`, at most 64 entries); character keys are
 the characters themselves (1–16 UTF-16 units without control characters, at most
 4,096 entries); values follow the ordinary string rules. Entries for characters a
-picker does not show are inert. The picker searches localized and English names.
+picker does not show are inert. The picker searches localized and English names,
+and shows the localized name as the cell's tooltip and accessible name
+(`specialCharacterItem`). The five shipped catalogs name every built-in character;
+`experiments/rich-browser/formatting-productivity.spec.mjs` mounts the shipped
+Arabic catalog in Chromium, Firefox and WebKit and finds `€` by its Arabic name
+and `→` by its English name.
 Toolbar labels (`special-characters`, `case-upper`, `case-lower`, `case-title`,
 `format-painter`) use the ordinary `controls` catalog. The named-preset dropdowns
 (`named-styles`, `highlight-presets`) add no strings: their control label, the

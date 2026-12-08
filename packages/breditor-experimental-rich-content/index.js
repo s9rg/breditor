@@ -48,6 +48,10 @@ export {richSourceAdmittedTags,tokenizeRichSource,RICH_SOURCE_HIGHLIGHT_MAX_UNIT
 export {createRichSourceViewControl,richSourceViewControlId} from "./dist/browser/source_view_control.js";
 export {mountRichAiTools,richAiQuickActions,richAiTranslateInstruction} from "./dist/browser/ai_rewrite.js";
 export {mountRichLanguageCheck} from "./dist/browser/language_check.js";
+export {createRichAiConversation,mountRichAiChat} from "./dist/browser/ai_chat.js";
+export {mountRichInlineCompletion} from "./dist/browser/ai_completion.js";
+export {createRichAiProviderRegistry,createRichReferenceAiProvider,createRichReferenceLanguageProvider,createRichLanguageDictionary,RichAiProviderUnavailableError} from "./dist/browser/ai_providers.js";
+export {aiScopeClipboard,exportAiScope} from "./dist/browser/ai_formatted.js";
 export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInvisibleKinds,richInvisibleGlyphs,richInvisibleKindAt,richEditingAidsScheme,richFocusedBlockAttribute,richEditingAidsStyles,RICH_EDITING_AIDS_MAX_MARKERS} from "./dist/browser/editing_aids.js";
 export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL} from "./dist/browser/editing_aids_minimap.js";
 export {mountRichCodeHighlighting} from "./dist/browser/code_highlighting.js";

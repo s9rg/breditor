@@ -125,6 +125,57 @@ fn start_and_stop(args: &[&str], flags: &[&str]) -> Result<Value> {
     Ok(listening)
 }
 
+/// `listening` promises that SIGINT stops the relay cleanly, even with no request in between.
+#[test]
+fn sigint_right_after_listening_stops_both_servers_cleanly() -> Result {
+    let fixture = fixture()?;
+    let rooms = fixture.directory.0.join("rooms");
+    fs::create_dir(&rooms)?;
+    fs::copy(&fixture.log, rooms.join("room.log"))?;
+    let api = fixture.directory.0.join("api.json");
+    fs::write(&api, json!({"format":"breditor/relay-document-api","formatVersion":1}).to_string())?;
+    let rooms = rooms.to_str().ok_or("rooms path")?;
+    let api = api.to_str().ok_or("API path")?;
+    for args in [
+        ["serve", &fixture.log, &fixture.auth, "127.0.0.1:0"].as_slice(),
+        ["serve-documents", rooms, &fixture.auth, api, "127.0.0.1:0"].as_slice(),
+    ] {
+        for _ in 0..20 {
+            let mut child = relay()
+                .args(args)
+                .arg("--isolated-raster")
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            let mut stdout = BufReader::new(child.stdout.take().ok_or("stdout")?);
+            let mut line = String::new();
+            stdout.read_line(&mut line)?;
+            assert!(line.contains("\"listening\""), "{args:?}: {line}");
+            let interrupted =
+                Command::new("kill").args(["-INT", &child.id().to_string()]).status()?;
+            assert!(interrupted.success());
+            // A lost signal leaves the relay serving: bound the wait instead of hanging.
+            let drain = std::thread::spawn(move || stdout.read_to_end(&mut Vec::new()));
+            let deadline = std::time::Instant::now() + Duration::from_secs(30);
+            let status = loop {
+                if let Some(status) = child.try_wait()? {
+                    break status;
+                }
+                if std::time::Instant::now() > deadline {
+                    child.kill()?;
+                    child.wait()?;
+                    return Err(format!("{args:?} ignored an early SIGINT").into());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            drain.join().map_err(|_| "stdout drain panicked")??;
+            assert!(status.success(), "{args:?} must exit cleanly on an early SIGINT: {status}");
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn serve_documents_accepts_operations_and_excludes_room_storage_from_event_rotation() -> Result {
     let fixture = fixture()?;

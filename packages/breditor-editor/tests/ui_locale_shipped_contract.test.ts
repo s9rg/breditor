@@ -12,7 +12,7 @@ import {join} from "node:path";
 import {createStandardRichInlinePresentationV1 as createSharedPresentation} from "@breditor/experimental-rich-content";
 import {richUiStringsEn,resolveRichUi,richUiNoticeCodes,type RichUiOptions,type RichUiStrings} from "../../breditor-experimental-rich-content/src/ui_locale.js";
 import {standardRichSlashPicks} from "../../breditor-experimental-rich-content/src/slash_command_items.js";
-import {richSpecialCharacterCategories} from "../../breditor-experimental-rich-content/src/special_characters.js";
+import {richSpecialCharacterCategories,createSpecialCharacterCatalog,filterSpecialCharacters} from "../../breditor-experimental-rich-content/src/special_characters.js";
 import {defaultToolbar} from "../../breditor-experimental-rich-content/src/actions.js";
 import {createStandardRichToolbarV1} from "../../breditor-experimental-rich-content/src/standard_toolbar.js";
 import {createStructuralRichToolbarV2} from "../../breditor-experimental-rich-content/src/structural_controls_v2.js";
@@ -185,6 +185,20 @@ describe("shipped UI translations",()=>{
    expect(Object.keys(ui.notices??{}).sort()).toEqual([...richUiNoticeCodes].sort());
    for(const code of richUiNoticeCodes)expect(locale.notice(code)).toBe(ui.notices![code]);
    for(const category of richSpecialCharacterCategories)expect(locale.specialCharacterLabel!("category",category.id,"\u0000")).toBe(ui.specialCharacters!.categories![category.id]);
+   // Every built-in character has exactly one translated name; search finds it by the translated name.
+   const builtIn=richSpecialCharacterCategories.flatMap(category=>category.characters);
+   expect(Object.keys(ui.specialCharacters!.characters??{}).sort()).toEqual(builtIn.map(item=>item.character).sort());
+   const catalog=createSpecialCharacterCatalog(),translated=builtIn.filter(item=>ui.specialCharacters!.characters![item.character]!==item.name);
+   // Most names differ from English; a few international terms (Nabla, Integral, …) may coincide.
+   expect(translated.length).toBeGreaterThan(builtIn.length*0.9);
+   for(const item of builtIn){
+    const name=locale.specialCharacterLabel!("character",item.character,"\u0000");
+    expect(name,item.name).toBe(ui.specialCharacters!.characters![item.character]);
+    expect(name.length,item.name).toBeLessThanOrEqual(128);expect(name.trim(),item.name).toBe(name);expect(/[\u0000-\u001f\u007f]/.test(name),item.name).toBe(false);
+    const found=filterSpecialCharacters(catalog,name,null,locale);
+    expect(found.map(match=>match.character),item.name).toContain(item.character);
+    expect(found.find(match=>match.character===item.character)!.name).toBe(name);
+   }
   });
   it("translates every native refusal code and keeps unknown native codes visible",()=>{
    const locale=resolveRichUi(ui),all=nativeRefusalCodes(),codes=all.filter(code=>!codeVisibleRefusals.includes(code));

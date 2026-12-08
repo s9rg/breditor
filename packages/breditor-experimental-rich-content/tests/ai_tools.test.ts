@@ -315,7 +315,7 @@ describe("language check",()=>{
   const check=mountRichLanguageCheck(t.panelHost,t.host,{provider:async request=>{seen.push(request);return issues as never;}});
   const surfaceBefore=t.dom.surface.innerHTML;
   const admitted=await check.check({scope:"document"});
-  expect(Object.keys(seen[0]!).sort()).toEqual(["kind","revision","scope","segments","signal"]);expect(seen[0]!.segments.map(s=>s.block)).toEqual(["a","b"]);
+  expect(Object.keys(seen[0]!).sort()).toEqual(["kind","languages","revision","scope","segments","signal"]);expect(seen[0]!.languages).toEqual([]);expect(seen[0]!.segments.map(s=>s.block)).toEqual(["a","b"]);
   expect(admitted!.map(i=>[i.block,i.start,i.end,i.text])).toEqual([["a",6,11,"wrold"],["a",13,17,"this"],["b",0,6,"Second"]]);
   expect(check.state().ignoredMalformed).toBe(6);expect(t.panelHost.querySelector("[data-language-status]")!.textContent).toContain("Malformed provider issues ignored: 6.");
   await frame();

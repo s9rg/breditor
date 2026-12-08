@@ -9,6 +9,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 
 - AI_MAX_BYTES (= RICH_AI_MAX_BYTES)
 - ASSET_BACKUP_MIME
+- AiChatSource
+- AiProviderUnavailableError (= RichAiProviderUnavailableError)
+- AiToolsPortSource
 - AssetInfo
 - AssetLimits
 - AssetUploader
@@ -73,9 +76,37 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RecoverableLocalDocumentEditor
 - RecoverableLocalEditor
 - RichAiAction
+- RichAiCapability
+- RichAiChatAnswer
+- RichAiChatChunk
+- RichAiChatContextView
+- RichAiChatMessageStatus
+- RichAiChatMessageView
+- RichAiChatPanel
+- RichAiChatPanelOptions
+- RichAiChatProposalState
+- RichAiChatProposalView
+- RichAiChatProvider
+- RichAiChatProviderRequest
+- RichAiChatScope
+- RichAiChatShortcut
+- RichAiCompletionOptions
+- RichAiCompletionPhase
+- RichAiCompletionProvider
+- RichAiCompletionRequest
+- RichAiCompletionState
+- RichAiConversation
+- RichAiConversationOptions
+- RichAiConversationState
+- RichAiFormattedScope
 - RichAiHostState
+- RichAiInlineCompletion
+- RichAiInputFormat
 - RichAiLanguage
 - RichAiPhase
+- RichAiProviderInfo
+- RichAiProviderRegistry
+- RichAiProviderSet
 - RichAiReview
 - RichAiScope
 - RichAiSegment
@@ -144,12 +175,14 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichLanguageCheckOptions
 - RichLanguageCheckRequest
 - RichLanguageCheckState
+- RichLanguageDictionary
 - RichLanguageIssue
 - RichLanguageIssueKind
 - RichLanguageIssueView
 - RichLanguagePhase
 - RichLanguageProvider
 - RichLanguageProviderRequest
+- RichLanguageSpan
 - RichLayoutFieldState
 - RichLocalSessionStore
 - RichMenuBar
@@ -166,6 +199,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichRasterUrlLoadRequest
 - RichRasterUrlLoadResponse
 - RichRasterUrlOptions
+- RichReferenceAiOptions
+- RichReferenceLanguageOptions
 - RichRetainedAssetReference
 - RichRetainedAssetReferencesRead
 - RichRewriteOutput
@@ -257,17 +292,22 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - checkImageUrlOptions
 - checkRichAssetLimits (= checkedAssetLimits)
 - createAgentTools
+- createAiConversation
+- createAiProviderRegistry (= createRichAiProviderRegistry)
 - createEmojiCatalog (= createRichEmojiCatalog)
 - createEmojiToolbar (= createRichEmojiToolbar)
 - createFlowNavigationControls
 - createFormattingProductivityToolbar
 - createFullscreen (= createRichFullscreen)
+- createLanguageDictionary (= createRichLanguageDictionary)
 - createLayoutLocalProfileV3
 - createLayoutRichToolbarV3
 - createLocalProfile
 - createLocalProfileV4
 - createLocalProfileV5
 - createLocalProfileV6
+- createReferenceAiProvider (= createRichReferenceAiProvider)
+- createReferenceLanguageProvider (= createRichReferenceLanguageProvider)
 - createRichToolbarV4
 - createRichToolbarV5
 - createRichToolbarV6
@@ -298,6 +338,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - isLocalEditorMountAbort
 - layoutProfileBootstrapJsonV3
 - menuBarDefaults (= richMenuBarDefaults)
+- mountAiChat (= mountRichAiChat)
 - mountAiTools
 - mountBalloonBlockLayout (= mountRichBalloonBlockLayout)
 - mountBlockToolbar (= mountRichBlockToolbar)
@@ -310,6 +351,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - mountExternalToolbar (= mountRichExternalToolbar)
 - mountFloatingMenu (= mountRichFloatingMenu)
 - mountFullscreenControls (= mountRichFullscreenControls)
+- mountInlineCompletion
 - mountLanguageCheck
 - mountLocalEditor
 - mountMentions
@@ -1836,6 +1878,24 @@ interface ActionContext<P extends SharedSelectionPolicy = "original"> {
         asset: string;
         alt: string;
     };
+}
+```
+
+### AiChatSource
+
+```ts
+interface AiChatSource {
+    readonly id: string;
+    readonly label: string;
+    readonly editor: SlashCommandEditor | AiToolsPortSource | RichAiToolsHost;
+}
+```
+
+### AiToolsPortSource
+
+```ts
+interface AiToolsPortSource {
+    aiTools(): RichAiToolsHost;
 }
 ```
 
@@ -4903,6 +4963,270 @@ interface RichAiAction {
 }
 ```
 
+### RichAiCapability
+
+```ts
+type RichAiCapability = "rewrite" | "language" | "chat" | "complete";
+```
+
+### RichAiChatAnswer
+
+```ts
+type RichAiChatAnswer = Readonly<{
+    text: string;
+    proposal?: Readonly<{
+        context: string;
+        text: string;
+    }>;
+}>;
+```
+
+### RichAiChatChunk
+
+```ts
+type RichAiChatChunk = Readonly<{
+    text: string;
+}> | Readonly<{
+    proposal: Readonly<{
+        context: string;
+        text: string;
+    }>;
+}>;
+```
+
+### RichAiChatContextView
+
+```ts
+interface RichAiChatContextView {
+    readonly id: string;
+    readonly source: string;
+    readonly label: string;
+    readonly scope: RichAiChatScope;
+    readonly text: string;
+}
+```
+
+### RichAiChatMessageStatus
+
+```ts
+type RichAiChatMessageStatus = "complete" | "streaming" | "cancelled" | "failed";
+```
+
+### RichAiChatMessageView
+
+```ts
+interface RichAiChatMessageView {
+    readonly id: string;
+    readonly role: "user" | "assistant";
+    readonly text: string;
+    readonly status: RichAiChatMessageStatus;
+    readonly proposal: RichAiChatProposalView | null;
+    readonly error: string | null;
+}
+```
+
+### RichAiChatPanel
+
+```ts
+interface RichAiChatPanel {
+    setCollapsed(collapsed: boolean): void;
+    collapsed(): boolean;
+    dispose(): void;
+}
+```
+
+### RichAiChatPanelOptions
+
+```ts
+interface RichAiChatPanelOptions {
+    readonly label?: string;
+    readonly shortcuts?: readonly RichAiChatShortcut[];
+    readonly languages?: readonly RichAiLanguage[];
+    readonly collapsed?: boolean;
+    readonly onError?: (error: unknown) => void;
+}
+```
+
+### RichAiChatProposalState
+
+```ts
+type RichAiChatProposalState = "open" | "applied" | "discarded" | "stale";
+```
+
+### RichAiChatProposalView
+
+```ts
+interface RichAiChatProposalView {
+    readonly context: string;
+    readonly source: string;
+    readonly label: string;
+    readonly original: string;
+    readonly proposed: string;
+    readonly diff: readonly RichAiDiffPart[];
+    readonly state: RichAiChatProposalState;
+}
+```
+
+### RichAiChatProvider
+
+```ts
+type RichAiChatProvider = (request: RichAiChatProviderRequest) => AsyncIterable<RichAiChatChunk> | RichAiChatAnswer | Promise<RichAiChatAnswer>;
+```
+
+### RichAiChatProviderRequest
+
+```ts
+interface RichAiChatProviderRequest {
+    readonly kind: "chat";
+    readonly messages: readonly Readonly<{
+        role: "user" | "assistant";
+        text: string;
+    }>[];
+    readonly context: readonly Readonly<{
+        id: string;
+        label: string;
+        text: string;
+        segments: readonly RichAiSegment[];
+    }>[];
+    readonly action?: string;
+    readonly language?: string;
+    readonly signal: AbortSignal;
+}
+```
+
+### RichAiChatScope
+
+```ts
+type RichAiChatScope = "selection" | "block";
+```
+
+### RichAiChatShortcut
+
+```ts
+interface RichAiChatShortcut {
+    readonly id: string;
+    readonly label: string;
+    readonly prompt: string;
+    readonly language?: boolean;
+    readonly enabled?: boolean;
+}
+```
+
+### RichAiCompletionOptions
+
+```ts
+interface RichAiCompletionOptions {
+    readonly provider: RichAiCompletionProvider;
+    readonly trigger?: "manual" | "typing";
+    readonly requestShortcut?: boolean;
+    readonly debounceMs?: number;
+    readonly maxPrefixChars?: number;
+    readonly maxCompletionChars?: number;
+    readonly timeoutMs?: number;
+    readonly onAccept?: (outcome: RichCommandOutcome | "queued") => void;
+    readonly onError?: (error: unknown) => void;
+}
+```
+
+### RichAiCompletionPhase
+
+```ts
+type RichAiCompletionPhase = "idle" | "pending" | "preview" | "accepted" | "dismissed" | "failed";
+```
+
+### RichAiCompletionProvider
+
+```ts
+type RichAiCompletionProvider = (request: RichAiCompletionRequest) => Readonly<{
+    text: string;
+}> | Promise<Readonly<{
+    text: string;
+}>>;
+```
+
+### RichAiCompletionRequest
+
+```ts
+interface RichAiCompletionRequest {
+    readonly kind: "completion";
+    readonly block: string;
+    readonly offset: number;
+    readonly prefix: string;
+    readonly revision: string;
+    readonly signal: AbortSignal;
+}
+```
+
+### RichAiCompletionState
+
+```ts
+interface RichAiCompletionState {
+    readonly phase: RichAiCompletionPhase;
+    readonly preview: string | null;
+    readonly disposed: boolean;
+    readonly error: string | null;
+}
+```
+
+### RichAiConversation
+
+```ts
+interface RichAiConversation {
+    sources(): readonly Readonly<{
+        id: string;
+        label: string;
+    }>[];
+    share(source: string, scope: RichAiChatScope): RichAiChatContextView;
+    unshare(context: string): void;
+    send(text: string, options?: Readonly<{
+        action?: string;
+        language?: string;
+    }>): Promise<RichAiChatMessageView | null>;
+    cancel(): void;
+    apply(message: string): RichCommandOutcome | "queued";
+    discard(message: string): void;
+    state(): RichAiConversationState;
+    subscribe(listener: () => void): () => void;
+    uiLocale(): RichUiLocale;
+    dispose(): void;
+}
+```
+
+### RichAiConversationOptions
+
+```ts
+interface RichAiConversationOptions {
+    readonly provider: RichAiChatProvider;
+    readonly sources: readonly RichAiChatSource[];
+    readonly maxMessages?: number;
+    readonly maxMessageChars?: number;
+    readonly maxContextBytes?: number;
+    readonly maxOutputBytes?: number;
+    readonly timeoutMs?: number;
+}
+```
+
+### RichAiConversationState
+
+```ts
+interface RichAiConversationState {
+    readonly messages: readonly RichAiChatMessageView[];
+    readonly context: readonly RichAiChatContextView[];
+    readonly pending: boolean;
+    readonly disposed: boolean;
+}
+```
+
+### RichAiFormattedScope
+
+```ts
+interface RichAiFormattedScope {
+    readonly format: RichAiInputFormat;
+    readonly content: string;
+    readonly losses: readonly RichInterchangeNotice[];
+}
+```
+
 ### RichAiHostState
 
 ```ts
@@ -4913,6 +5237,24 @@ interface RichAiHostState {
     readonly composing: boolean;
     readonly readOnly: boolean;
 }
+```
+
+### RichAiInlineCompletion
+
+```ts
+interface RichAiInlineCompletion {
+    request(): Promise<string | null>;
+    accept(): RichCommandOutcome | "queued";
+    dismiss(): void;
+    state(): RichAiCompletionState;
+    dispose(): void;
+}
+```
+
+### RichAiInputFormat
+
+```ts
+type RichAiInputFormat = "markdown" | "html";
 ```
 
 ### RichAiLanguage
@@ -4928,6 +5270,54 @@ interface RichAiLanguage {
 
 ```ts
 type RichAiPhase = "idle" | "pending" | "review" | "stale" | "applied" | "rejected" | "cancelled" | "failed";
+```
+
+### RichAiProviderInfo
+
+```ts
+interface RichAiProviderInfo {
+    readonly id: string;
+    readonly label: string;
+    readonly capabilities: readonly RichAiCapability[];
+}
+```
+
+### RichAiProviderRegistry
+
+```ts
+interface RichAiProviderRegistry {
+    list(): readonly RichAiProviderInfo[];
+    selected(): string | null;
+    select(id: string): void;
+    has(capability: RichAiCapability): boolean;
+    subscribe(listener: () => void): () => void;
+    readonly rewrite: RichRewriteProvider;
+    readonly language: RichLanguageProvider;
+    readonly chat: RichAiChatProvider;
+    readonly complete: RichAiCompletionProvider;
+}
+```
+
+### RichAiProviderSet
+
+```ts
+interface RichAiProviderSet {
+    readonly id: string;
+    readonly label: string;
+    readonly rewrite?: RichRewriteProvider;
+    readonly language?: RichLanguageProvider;
+    readonly chat?: RichAiChatProvider;
+    readonly complete?: RichAiCompletionProvider;
+}
+```
+
+### RichAiProviderUnavailableError
+
+```ts
+class RichAiProviderUnavailableError extends Error {
+    readonly capability: RichAiCapability;
+    constructor(capability: RichAiCapability);
+}
 ```
 
 ### RichAiReview
@@ -4999,6 +5389,7 @@ interface RichAiToolsHost {
 interface RichAiToolsOptions {
     provider?: RichRewriteProvider;
     interchange?: RichClipboardInterchange;
+    inputFormat?: RichAiInputFormat;
     maxInputBytes?: number;
     maxOutputBytes?: number;
     timeoutMs?: number;
@@ -6984,6 +7375,8 @@ interface RichLanguageCheck {
     select(key: string): void;
     applySuggestion(key: string, index: number): RichCommandOutcome | "queued";
     ignore(key: string): void;
+    addToDictionary(key: string): void;
+    setAutocorrect(enabled: boolean): void;
     clear(): void;
     cancel(): void;
     state(): RichLanguageCheckState;
@@ -7004,6 +7397,9 @@ interface RichLanguageCheckOptions {
     decorations?: boolean;
     reveal?: boolean;
     label?: string;
+    defaultLanguage?: string;
+    dictionary?: RichLanguageDictionary;
+    autocorrect?: boolean;
     onApply?: (outcome: RichCommandOutcome | "queued", issue: RichLanguageIssueView) => void;
     onError?: (error: unknown) => void;
 }
@@ -7028,6 +7424,19 @@ interface RichLanguageCheckState {
     readonly active: string | null;
     readonly error: string | null;
     readonly ignoredMalformed: number;
+    readonly autocorrected: number;
+}
+```
+
+### RichLanguageDictionary
+
+```ts
+interface RichLanguageDictionary {
+    has(word: string): boolean;
+    add(word: string): void;
+    remove(word: string): void;
+    words(): readonly string[];
+    subscribe(listener: () => void): () => void;
 }
 ```
 
@@ -7043,6 +7452,7 @@ interface RichLanguageIssue {
     readonly message: string;
     readonly suggestions: readonly string[];
     readonly kind?: RichLanguageIssueKind;
+    readonly autocorrect?: boolean;
 }
 ```
 
@@ -7064,6 +7474,7 @@ interface RichLanguageIssueView {
     readonly message: string;
     readonly suggestions: readonly string[];
     readonly kind: RichLanguageIssueKind | null;
+    readonly autocorrect: boolean;
 }
 ```
 
@@ -7086,8 +7497,21 @@ interface RichLanguageProviderRequest {
     readonly kind: "language";
     readonly scope: RichAiScope;
     readonly segments: readonly RichAiSegment[];
+    readonly languages: readonly RichLanguageSpan[];
+    readonly defaultLanguage?: string;
     readonly revision: string;
     readonly signal: AbortSignal;
+}
+```
+
+### RichLanguageSpan
+
+```ts
+interface RichLanguageSpan {
+    readonly block: string;
+    readonly start: number;
+    readonly end: number;
+    readonly language: string;
 }
 ```
 
@@ -7316,6 +7740,24 @@ interface RichRasterUrlOptions extends RichRasterInspectionOptions {
 }
 ```
 
+### RichReferenceAiOptions
+
+```ts
+interface RichReferenceAiOptions {
+    readonly words?: readonly string[];
+    readonly streamDelayMs?: number;
+}
+```
+
+### RichReferenceLanguageOptions
+
+```ts
+interface RichReferenceLanguageOptions {
+    readonly dictionaries: Readonly<Record<string, readonly string[]>>;
+    readonly defaultLanguage?: string;
+}
+```
+
 ### RichRetainedAssetReference
 
 ```ts
@@ -7372,6 +7814,7 @@ interface RichRewriteProviderRequest {
     readonly language?: string;
     readonly text: string;
     readonly segments: readonly RichAiSegment[];
+    readonly formatted?: RichAiFormattedScope;
     readonly revision: string;
     readonly signal: AbortSignal;
 }
@@ -7386,6 +7829,7 @@ interface RichRewriteRequest {
     readonly block?: string;
     readonly action?: string;
     readonly language?: string;
+    readonly inputFormat?: RichAiInputFormat;
 }
 ```
 
@@ -18871,6 +19315,14 @@ function createAgentTools(editor: SlashCommandEditor & {
 }, options?: RichAgentToolsOptions): RichAgentTools;
 ```
 
+### createAiConversation
+
+```ts
+function createAiConversation(options: Omit<RichAiConversationOptions, "sources"> & {
+    readonly sources: readonly AiChatSource[];
+}): RichAiConversation;
+```
+
 ### createDocumentServerAgentTools
 
 ```ts
@@ -18940,6 +19392,14 @@ function createLocalProfileV5(bootstrapJson?: string, runtimeInput?: RuntimeInpu
 function createLocalProfileV6(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
 ```
 
+### createRichAiProviderRegistry
+
+```ts
+function createRichAiProviderRegistry(sets: readonly RichAiProviderSet[], options?: {
+    readonly selected?: string;
+}): RichAiProviderRegistry;
+```
+
 ### createRichEmojiCatalog
 
 ```ts
@@ -18956,6 +19416,24 @@ function createRichEmojiToolbar<P extends RichSelectionPolicy = "original">(core
 
 ```ts
 function createRichFullscreen(host: RichFullscreenHost, options?: RichFullscreenOptions): RichFullscreenController;
+```
+
+### createRichLanguageDictionary
+
+```ts
+function createRichLanguageDictionary(initial?: readonly string[]): RichLanguageDictionary;
+```
+
+### createRichReferenceAiProvider
+
+```ts
+function createRichReferenceAiProvider(options?: RichReferenceAiOptions): RichAiProviderSet;
+```
+
+### createRichReferenceLanguageProvider
+
+```ts
+function createRichReferenceLanguageProvider(options: RichReferenceLanguageOptions): RichLanguageProvider;
 ```
 
 ### createRichSharedProfileV4
@@ -19505,6 +19983,12 @@ function mountEmojiSuggestions(editor: SlashCommandEditor, options: RichEmojiSug
 function mountEmojiSuggestions<P extends SharedSelectionPolicy>(editor: Omit<SharedSlashCommandEditor<P>, "toolbarControls">, options: SharedEmojiSuggestionOptions): SharedEmojiSuggestions;
 ```
 
+### mountInlineCompletion
+
+```ts
+function mountInlineCompletion(editor: SlashCommandEditor | AiToolsPortSource | RichAiToolsHost, options: RichAiCompletionOptions): RichAiInlineCompletion;
+```
+
 ### mountLanguageCheck
 
 ```ts
@@ -19527,6 +20011,12 @@ function mountMentions(editor: SlashCommandEditor, options: RichMentionOptions):
 
 ```ts
 function mountMentions<P extends SharedSelectionPolicy>(editor: SharedMentionEditor<P>, options: Omit<SharedMentionOptions, "core">): SharedMentions;
+```
+
+### mountRichAiChat
+
+```ts
+function mountRichAiChat(root: HTMLElement, conversation: RichAiConversation, options?: RichAiChatPanelOptions): RichAiChatPanel;
 ```
 
 ### mountRichBalloonBlockLayout
@@ -24096,6 +24586,16 @@ interface RichAgentToolsState {
 }
 ```
 
+### RichAiChatSource
+
+```ts
+interface RichAiChatSource {
+    readonly id: string;
+    readonly label: string;
+    readonly host: RichAiToolsHost;
+}
+```
+
 ### RichAiDiffPart
 
 ```ts
@@ -24183,6 +24683,30 @@ interface RichAiUiStrings {
     readonly aiQuickFriendly: string;
     readonly aiTranslateLabel: string;
     readonly aiTranslate: string;
+    readonly aiFormattedScopeRefused: string;
+    readonly chatPanelLabel: string;
+    readonly chatInputLabel: string;
+    readonly chatSend: string;
+    readonly chatCollapse: string;
+    readonly chatExpand: string;
+    readonly chatShare: string;
+    readonly chatUnshare: string;
+    readonly chatContext: string;
+    readonly chatContextNone: string;
+    readonly chatUser: string;
+    readonly chatAssistant: string;
+    readonly chatAnswering: string;
+    readonly chatProposal: string;
+    readonly chatApply: string;
+    readonly chatDiscard: string;
+    readonly chatApplied: string;
+    readonly chatShortcutsLabel: string;
+    readonly chatChooseLanguage: string;
+    readonly chatCancel: string;
+    readonly completionHint: string;
+    readonly langAddToDictionary: string;
+    readonly langDictionaryAdded: string;
+    readonly langAutocorrected: string;
 }
 ```
 

@@ -9,15 +9,22 @@ import type {RichCommandOutcome} from "./core.js";
 import {defaultRichUi,type RichUiLocale,type RichUiStringKey} from "./ui_locale.js";
 import {RICH_AI_MAX_BYTES,RICH_AI_MAX_TIMEOUT_MS,RichAiAbortError,RichAiScopeError,admitAiText,boundedOption,plainRecord,readAiDocument,resolveAiTarget,runAiProvider,scalarBoundary,utf8Bytes,type RichAiScope,type RichAiSegment,type RichAiToolsHost,type RichTextSelection} from "./ai_tools_host.js";
 import {RichAiHighlightOverlay} from "./language_overlay.js";
+import type {RichLanguageDictionary} from "./ai_providers.js";
 
 export type RichLanguageIssueKind="spelling"|"grammar"|"style";
 /** Untrusted provider issue. Offsets are UTF-16 code units in the block's text, inside a requested segment. */
 export interface RichLanguageIssue {
  readonly range:Readonly<{block:string;start:number;end:number}>;
  readonly message:string;readonly suggestions:readonly string[];readonly kind?:RichLanguageIssueKind;
+ /** The provider marks a safe one-suggestion fix; applied automatically only when the host enables `autocorrect`. */
+ readonly autocorrect?:boolean;
 }
+/** A tagged language span inside a requested segment (from the text-language format; UTF-16 block offsets). */
+export interface RichLanguageSpan {readonly block:string;readonly start:number;readonly end:number;readonly language:string}
 export interface RichLanguageProviderRequest {
  readonly kind:"language";readonly scope:RichAiScope;readonly segments:readonly RichAiSegment[];
+ /** Language metadata: tagged spans within the segments, and the host's language for untagged text. */
+ readonly languages:readonly RichLanguageSpan[];readonly defaultLanguage?:string;
  /** Opaque revision of the snapshot (informational; it is not an edit credential). */
  readonly revision:string;readonly signal:AbortSignal;
 }
@@ -26,6 +33,7 @@ export type RichLanguageProvider=(request:RichLanguageProviderRequest)=>readonly
 export interface RichLanguageIssueView {
  readonly key:string;readonly block:string;readonly start:number;readonly end:number;readonly text:string;
  readonly message:string;readonly suggestions:readonly string[];readonly kind:RichLanguageIssueKind|null;
+ readonly autocorrect:boolean;
 }
 export interface RichLanguageCheckRequest {readonly scope:RichAiScope;readonly block?:string}
 export interface RichLanguageCheckOptions {
@@ -42,6 +50,12 @@ export interface RichLanguageCheckOptions {
  /** Select an activated issue's range in the editor (a selection-only publication; default true). */
  reveal?:boolean;
  label?:string;
+ /** BCP 47 language of untagged text, sent as `defaultLanguage` (the document or user language). */
+ defaultLanguage?:string;
+ /** Host-owned custom dictionary: spelling issues for its words are dropped, and spelling issues offer "Add to dictionary". */
+ dictionary?:RichLanguageDictionary;
+ /** Apply provider issues marked `autocorrect` (one suggestion) right after a check, each as one undoable edit (default false). */
+ autocorrect?:boolean;
  onApply?:(outcome:RichCommandOutcome|"queued",issue:RichLanguageIssueView)=>void;
  onError?:(error:unknown)=>void;
 }
@@ -49,6 +63,8 @@ export type RichLanguagePhase="idle"|"pending"|"ready"|"cancelled"|"failed";
 export interface RichLanguageCheckState {
  readonly phase:RichLanguagePhase;readonly disposed:boolean;readonly issues:readonly RichLanguageIssueView[];
  readonly active:string|null;readonly error:string|null;readonly ignoredMalformed:number;
+ /** Issues the last check corrected automatically (`autocorrect`). */
+ readonly autocorrected:number;
 }
 export interface RichLanguageCheck {
  /** Snapshot the scope and ask the provider. Resolves the admitted issues, or null when cancelled/failed. */
@@ -59,6 +75,10 @@ export interface RichLanguageCheck {
  /** Replace the issue's range with one of its suggestions as one guarded command. */
  applySuggestion(key:string,index:number):RichCommandOutcome|"queued";
  ignore(key:string):void;
+ /** Add the issue's word to the custom dictionary (requires `dictionary`); every issue for that word is dropped. */
+ addToDictionary(key:string):void;
+ /** Turn automatic correction on or off for later checks. */
+ setAutocorrect(enabled:boolean):void;
  clear():void;
  cancel():void;
  state():RichLanguageCheckState;
@@ -74,13 +94,16 @@ class LanguageCheck implements RichLanguageCheck {
  readonly #element:HTMLElement;readonly #scope:HTMLSelectElement|undefined;readonly #check:HTMLButtonElement|undefined;readonly #stop:HTMLButtonElement;readonly #list:HTMLUListElement;readonly #status:HTMLParagraphElement;
  readonly #overlay:RichAiHighlightOverlay|undefined;
  #phase:RichLanguagePhase="idle";#disposed=false;#error:string|null=null;#message:string|null=null;#issues:Issue[]=[];#active:string|null=null;#keys=0;#generation=0;#pending:AbortController|undefined;
- #provider:RichLanguageProvider|undefined;#seen:string|undefined;#remap:Remap|undefined;#scheduled=false;#ignored=0;
+ #provider:RichLanguageProvider|undefined;#seen:string|undefined;#remap:Remap|undefined;#scheduled=false;#ignored=0;#autocorrect=false;#autocorrected=0;#dictionaryOff:(()=>void)|undefined;
  constructor(root:HTMLElement,host:RichAiToolsHost,options:RichLanguageCheckOptions){
   if(hosts.has(root)||root===host.surface||root.contains(host.surface)||host.surface.contains(root)||root.ownerDocument!==host.surface.ownerDocument)throw Error("Language check requires an unused separate host outside the editing surface");
   if(host.aiState().closed)throw Error("Use an open editor");
   if(options.provider!==undefined&&typeof options.provider!=="function")throw new TypeError("Expected a provider function");
   if(options.label!==undefined&&(typeof options.label!=="string"||!options.label||options.label.length>256))throw new TypeError("Expected a bounded label");
-  for(const flag of [options.decorations,options.reveal])if(flag!==undefined&&typeof flag!=="boolean")throw new TypeError("Expected Boolean presentation options");
+  for(const flag of [options.decorations,options.reveal,options.autocorrect])if(flag!==undefined&&typeof flag!=="boolean")throw new TypeError("Expected Boolean presentation options");
+  if(options.defaultLanguage!==undefined&&(typeof options.defaultLanguage!=="string"||!/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/.test(options.defaultLanguage)))throw new TypeError("Expected a BCP 47 defaultLanguage");
+  if(options.dictionary!==undefined&&(typeof options.dictionary?.has!=="function"||typeof options.dictionary.add!=="function"||typeof options.dictionary.subscribe!=="function"))throw new TypeError("Expected a language dictionary");
+  this.#autocorrect=options.autocorrect===true;
   const scopes=options.scopes??["document","block","selection"];
   if(!Array.isArray(scopes)||!scopes.length||scopes.length>3||new Set(scopes).size!==scopes.length||scopes.some(s=>s!=="selection"&&s!=="block"&&s!=="document"))throw new TypeError("Expected language-check scopes selection, block and/or document");
   this.#maxInput=boundedOption(options.maxInputBytes,256*1024,RICH_AI_MAX_BYTES,"maxInputBytes");this.#maxIssues=boundedOption(options.maxIssues,500,5000,"maxIssues");
@@ -104,8 +127,32 @@ class LanguageCheck implements RichLanguageCheck {
   this.#list.addEventListener("keydown",event=>this.#key(event),{signal});
   this.#element.append(style,title,controls,this.#status,this.#list);
   let unsubscribe:(()=>void)|undefined,overlay:RichAiHighlightOverlay|undefined;
-  try{unsubscribe=host.subscribeAi(()=>this.#schedule());overlay=options.decorations===false?undefined:new RichAiHighlightOverlay(host.surface,()=>host.aiState());this.#unsubscribe=unsubscribe;this.#overlay=overlay;hosts.add(root);root.replaceChildren(this.#element);this.#render(false);}
-  catch(error){unsubscribe?.();overlay?.dispose();this.#abort.abort();hosts.delete(root);throw error;}
+  try{unsubscribe=host.subscribeAi(()=>this.#schedule());this.#dictionaryOff=options.dictionary?.subscribe(()=>this.#dictionaryChanged());overlay=options.decorations===false?undefined:new RichAiHighlightOverlay(host.surface,()=>host.aiState());this.#unsubscribe=unsubscribe;this.#overlay=overlay;hosts.add(root);root.replaceChildren(this.#element);this.#render(false);}
+  catch(error){unsubscribe?.();this.#dictionaryOff?.();overlay?.dispose();this.#abort.abort();hosts.delete(root);throw error;}
+ }
+ /** Words added to the shared dictionary (here or by another panel) drop their spelling issues. */
+ #dictionaryChanged():void{
+  if(this.#disposed)return;const dictionary=this.#options.dictionary;if(!dictionary)return;
+  const before=this.#issues.length;this.#issues=this.#issues.filter(issue=>!(issue.kind==="spelling"&&dictionary.has(issue.text)));
+  if(this.#issues.length!==before){if(this.#active!==null&&!this.#issues.some(issue=>issue.key===this.#active))this.#active=this.#issues[0]?.key??null;this.#render(true);}
+ }
+ /** Tagged language spans of the segments, from the text-language format of each text run. */
+ static #languages(documentJson:string,segments:readonly RichAiSegment[]):readonly RichLanguageSpan[]{
+  type Node={kind:string;type?:string;text?:string;formats?:readonly {type:string;properties?:Record<string,unknown>}[];properties?:Record<string,unknown>;children?:readonly Node[]};
+  const root=(JSON.parse(documentJson) as {root:Node}).root,wanted=new Set(segments.map(s=>s.block)),runs=new Map<string,readonly Node[]>(),stack:Node[]=[root];
+  while(stack.length){const node=stack.pop()!;const id=node.properties?.["breditor/block-id"];if(typeof id==="string"&&wanted.has(id)&&!runs.has(id)&&node!==root){runs.set(id,node.children??[]);continue;}for(const child of node.children??[])if(child.kind==="element")stack.push(child);}
+  const spans:RichLanguageSpan[]=[];
+  for(const segment of segments){
+   let at=0;
+   for(const child of runs.get(segment.block)??[]){
+    if(child.kind!=="text"){continue;}
+    const length=child.text?.length??0,tag=child.formats?.find(format=>format.type==="breditor/text-language")?.properties?.["breditor/language-tag"];
+    const start=Math.max(segment.start,at),end=Math.min(segment.end,at+length);
+    if(typeof tag==="string"&&end>start){const last=spans[spans.length-1];if(last&&last.block===segment.block&&last.end===start&&last.language===tag)spans[spans.length-1]=Object.freeze({...last,end});else spans.push(Object.freeze({block:segment.block,start,end,language:tag}));}
+    at+=length;
+   }
+  }
+  return Object.freeze(spans);
  }
  #live():void{if(this.#disposed)throw Error("Language check is disposed");}
  #report(error:unknown):void{try{this.#options.onError?.(error);}catch{/* Reporting cannot rewind a native publication. */}}
@@ -147,7 +194,8 @@ class LanguageCheck implements RichLanguageCheck {
   const realm=this.#window as unknown as {AbortController:typeof AbortController},controller=new realm.AbortController();this.#pending=controller;
   const live=()=>!this.#disposed&&this.#generation===generation;
   let output:unknown;
-  try{output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"language",scope:target.scope,segments:target.segments,revision:target.revision,signal})));}
+  const languages=LanguageCheck.#languages(target.documentJson,target.segments),defaultLanguage=this.#options.defaultLanguage;
+  try{output=await runAiProvider(this.#window,controller,this.#timeout,signal=>provider(Object.freeze({kind:"language",scope:target.scope,segments:target.segments,languages,...(defaultLanguage?{defaultLanguage}:{}),revision:target.revision,signal})));}
   catch(error){
    if(!live())return null;this.#pending=undefined;
    if(error instanceof RichAiAbortError&&error.reason!=="timeout"){this.#phase="cancelled";this.#message=this.#ui.text("aiCancelled");this.#render(false);return null;}
@@ -157,20 +205,43 @@ class LanguageCheck implements RichLanguageCheck {
   if(!Array.isArray(output)){this.#phase="failed";this.#error=this.#ui.text("aiInvalidOutput");this.#render(false);this.#report(Error("Language provider output must be an array of issues"));return null;}
   const segments=new Map<string,RichAiSegment[]>(),texts=readAiDocument(target.documentJson).texts;
   for(const segment of target.segments)segments.set(segment.block,[...(segments.get(segment.block)??[]),segment]);
-  const admitted:Issue[]=[];let ignored=0;
+  const admitted:Issue[]=[],dictionary=this.#options.dictionary;let ignored=0;
   for(const raw of output){
    if(admitted.length>=this.#maxIssues){ignored++;continue;}
-   const issue=this.#admit(raw,segments,texts);if(issue)admitted.push(issue);else ignored++;
+   const issue=this.#admit(raw,segments,texts);
+   if(!issue)ignored++;else if(!(issue.kind==="spelling"&&dictionary?.has(issue.text)))admitted.push(issue);
   }
   admitted.sort((a,b)=>target.segments.findIndex(s=>s.block===a.block)-target.segments.findIndex(s=>s.block===b.block)||a.start-b.start||a.end-b.end);
   this.#issues=admitted;this.#seen=target.documentJson;this.#ignored=ignored;this.#active=admitted[0]?.key??null;this.#phase="ready";
   if(ignored)this.#message=this.#ui.text("langIgnoredMalformed",{count:ignored});
   // Publications while the provider ran: re-validate against the current text before display.
   this.#published();
+  this.#autocorrected=0;
+  if(this.#autocorrect)await this.#correct(live);
   return this.issues();
  }
+ /**
+  * Apply every current `autocorrect` issue, last first, each as its own guarded replacement (one Undo step each).
+  * Between replacements the tool's exact remap runs, so earlier issues in the same block keep their offsets.
+  */
+ async #correct(live:()=>boolean):Promise<void>{
+  const keys=this.#issues.filter(issue=>issue.autocorrect).map(issue=>issue.key).reverse();
+  for(const key of keys){
+   if(!live()||!this.#autocorrect)return;
+   const state=this.#host.aiState();if(state.closed||state.busy||state.composing||state.readOnly)return;
+   if(!this.#issues.some(issue=>issue.key===key))continue;
+   let outcome:RichCommandOutcome|"queued";
+   try{outcome=this.applySuggestion(key,0);}catch{return;}
+   this.#autocorrected++;
+   if(outcome==="queued")return;
+   // Remap against the published text now (exact shift only), before the next replacement.
+   this.#published();
+   await Promise.resolve();
+  }
+  if(this.#autocorrected&&live()){this.#message=this.#ui.text("langAutocorrected",{count:this.#autocorrected});this.#render(true);}
+ }
  #admit(raw:unknown,segments:ReadonlyMap<string,readonly RichAiSegment[]>,texts:ReadonlyMap<string,string>):Issue|null{
-  const issue=plainRecord(raw);if(!issue||Object.keys(issue).some(key=>!["range","message","suggestions","kind"].includes(key)))return null;
+  const issue=plainRecord(raw);if(!issue||Object.keys(issue).some(key=>!["range","message","suggestions","kind","autocorrect"].includes(key)))return null;
   const range=plainRecord(issue["range"]);if(!range||Object.keys(range).length!==3)return null;
   const block=range["block"],start=range["start"],end=range["end"];
   if(typeof block!=="string"||typeof start!=="number"||typeof end!=="number"||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start)return null;
@@ -178,10 +249,11 @@ class LanguageCheck implements RichLanguageCheck {
   if(!scalarBoundary(text,start)||!scalarBoundary(text,end))return null;
   const message=admitAiText(issue["message"],false);if(message===null||!message.trim()||message.length>512)return null;
   const kind=issue["kind"];if(kind!==undefined&&kind!=="spelling"&&kind!=="grammar"&&kind!=="style")return null;
+  const autocorrect=issue["autocorrect"];if(autocorrect!==undefined&&typeof autocorrect!=="boolean")return null;
   const list=issue["suggestions"];if(!Array.isArray(list)||list.length>this.#maxSuggestions)return null;
   const suggestions:string[]=[];
   for(const value of list){const suggestion=admitAiText(value,false);if(suggestion===null||suggestion.length>256)return null;if(!suggestions.includes(suggestion)&&suggestion!==text.slice(start,end))suggestions.push(suggestion);}
-  return Object.freeze({key:`i${this.#keys++}`,block,start,end,text:text.slice(start,end),message,suggestions:Object.freeze(suggestions),kind:(kind as RichLanguageIssueKind|undefined)??null,blockText:text});
+  return Object.freeze({key:`i${this.#keys++}`,block,start,end,text:text.slice(start,end),message,suggestions:Object.freeze(suggestions),kind:(kind as RichLanguageIssueKind|undefined)??null,autocorrect:autocorrect===true&&suggestions.length===1,blockText:text});
  }
  issues():readonly RichLanguageIssueView[]{return Object.freeze(this.#issues.map(({blockText:_,...view})=>Object.freeze(view)));}
  #find(key:string):Issue{const issue=this.#issues.find(item=>item.key===key);if(!issue)throw Error("That issue is no longer current");return issue;}
@@ -207,9 +279,15 @@ class LanguageCheck implements RichLanguageCheck {
   catch(error){this.#remap=undefined;this.#issues.splice(position,0,issue);this.#error=this.#ui.text("aiFailed",{reason:error instanceof Error?error.message.slice(0,256):"error"});this.#render(false);this.#report(error);throw error;}
   const next=this.#issues[Math.min(position,this.#issues.length-1)];this.#active=next?.key??null;this.#error=null;this.#message=this.#ui.text("langApplied",{revision:this.#host.aiState().revision});
   this.#render(true);
-  try{this.#options.onApply?.(outcome,Object.freeze({key:issue.key,block:issue.block,start:issue.start,end:issue.end,text:issue.text,message:issue.message,suggestions:issue.suggestions,kind:issue.kind}));}catch(error){this.#report(error);}
+  try{this.#options.onApply?.(outcome,Object.freeze({key:issue.key,block:issue.block,start:issue.start,end:issue.end,text:issue.text,message:issue.message,suggestions:issue.suggestions,kind:issue.kind,autocorrect:issue.autocorrect}));}catch(error){this.#report(error);}
   return outcome;
  }
+ addToDictionary(key:string):void{
+  this.#live();const dictionary=this.#options.dictionary;if(!dictionary)throw Error("No custom dictionary is configured");
+  const issue=this.#find(key);if(issue.kind!=="spelling")throw Error("Only spelling issues can be added to the dictionary");
+  dictionary.add(issue.text);this.#dictionaryChanged();this.#message=this.#ui.text("langDictionaryAdded",{word:issue.text});this.#render(true);
+ }
+ setAutocorrect(enabled:boolean):void{this.#live();if(typeof enabled!=="boolean")throw new TypeError("Expected a Boolean");this.#autocorrect=enabled;}
  ignore(key:string):void{this.#live();const issue=this.#find(key),position=this.#issues.indexOf(issue);this.#issues.splice(position,1);this.#active=this.#issues[Math.min(position,this.#issues.length-1)]?.key??null;this.#render(true);}
  clear():void{this.#live();this.#pending?.abort(new RichAiAbortError("cancelled"));this.#issues=[];this.#active=null;this.#phase="idle";this.#error=this.#message=null;this.#render(false);}
  cancel():void{if(this.#disposed||!this.#pending)return;this.#pending.abort(new RichAiAbortError("cancelled"));}
@@ -241,6 +319,7 @@ class LanguageCheck implements RichLanguageCheck {
      const detail=d.createElement("div");detail.dataset["languageDetail"]="";
      if(!issue.suggestions.length){const none=d.createElement("p");none.textContent=ui.text("langNoSuggestions");detail.append(none);}
      issue.suggestions.forEach((suggestion,index)=>{const node=d.createElement("button");node.type="button";node.dataset["languageSuggestion"]=String(index);node.textContent=ui.text("langReplace",{suggestion});node.disabled=blocked;node.addEventListener("click",()=>this.#attempt(()=>{this.applySuggestion(issue.key,index);this.#refocus();}));detail.append(node);});
+     if(this.#options.dictionary&&issue.kind==="spelling"){const add=d.createElement("button");add.type="button";add.dataset["languageAction"]="dictionary";add.textContent=ui.text("langAddToDictionary",{word:issue.text});add.addEventListener("click",()=>this.#attempt(()=>{this.addToDictionary(issue.key);this.#refocus();}));detail.append(add);}
      const ignore=d.createElement("button");ignore.type="button";ignore.dataset["languageAction"]="ignore";ignore.textContent=ui.text("langIgnore");ignore.addEventListener("click",()=>{this.ignore(issue.key);this.#refocus();});detail.append(ignore);li.append(detail);
     }
     return li;
@@ -256,9 +335,9 @@ class LanguageCheck implements RichLanguageCheck {
  }
  /** After an issue disappears from the list, keep keyboard focus on the next current issue. */
  #refocus():void{const key=this.#active;if(key!==null)this.#focusIssue(key);else if(!this.#host.aiState().closed)this.#host.focus();}
- state():RichLanguageCheckState{return Object.freeze({phase:this.#phase,disposed:this.#disposed,issues:this.issues(),active:this.#active,error:this.#error,ignoredMalformed:this.#ignored});}
+ state():RichLanguageCheckState{return Object.freeze({phase:this.#phase,disposed:this.#disposed,issues:this.issues(),active:this.#active,error:this.#error,ignoredMalformed:this.#ignored,autocorrected:this.#autocorrected});}
  /** Releases the panel, paint, subscription and any pending provider call; never the editor. */
- dispose():void{if(this.#disposed)return;this.#disposed=true;this.#generation++;this.#pending?.abort(new RichAiAbortError("disposed"));this.#pending=undefined;this.#issues=[];this.#abort.abort();this.#unsubscribe();this.#overlay?.dispose();this.#element.remove();hosts.delete(this.#root);}
+ dispose():void{if(this.#disposed)return;this.#disposed=true;this.#generation++;this.#pending?.abort(new RichAiAbortError("disposed"));this.#pending=undefined;this.#issues=[];this.#abort.abort();this.#unsubscribe();this.#dictionaryOff?.();this.#overlay?.dispose();this.#element.remove();hosts.delete(this.#root);}
 }
 /** Mount the opt-in spelling/grammar review in a host element outside the editing surface. */
 export function mountRichLanguageCheck(root:HTMLElement,host:RichAiToolsHost,options:RichLanguageCheckOptions={}):RichLanguageCheck{return new LanguageCheck(root,host,options);}
