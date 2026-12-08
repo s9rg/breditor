@@ -64,7 +64,8 @@ it("dispatches through the selected provider set and refuses a missing capabilit
 
 it("sends a formatted scope only through the explicit adapter, sliced to the target",async()=>{
  const bold={type:"breditor/strong",properties:{}};
- const e=editor({p:[{text:"Plain "},{text:"bold",formats:[bold]},{text:" tail"}],q:[{text:"Other paragraph"}]}),panel=document.createElement("aside");document.body.append(panel);
+ const mention={type:"breditor/mention",properties:{"breditor/mention-id":"user:4711","breditor/mention-kind":"user","breditor/mention-label":"Ann"}};
+ const e=editor({p:[{text:"Plain "},{text:"bold",formats:[bold]},{text:" tail"},{text:"@Ann",formats:[mention]}],q:[{text:"Other paragraph"}]}),panel=document.createElement("aside");document.body.append(panel);
  const exported:string[]=[];
  const adapter={importHtml:vi.fn(),importMarkdown:vi.fn(()=>({ok:true,value:{format:"breditor/rich-clipboard-transfer",formatVersion:1,kind:"text",structuredJson:JSON.stringify({document:{root:{kind:"element",children:[{kind:"element",type:"breditor/paragraph",children:[{kind:"text",text:"**bold**"}]}]}}}),plainText:""},losses:[]})),
   exportHtml:vi.fn(),exportMarkdown:vi.fn((json:string)=>{exported.push(json);return {ok:true,value:"ain **bold** ta",losses:[]};})} as unknown as RichClipboardInterchange;
@@ -77,10 +78,13 @@ it("sends a formatted scope only through the explicit adapter, sliced to the tar
  expect(clipboard).toMatchObject({format:"breditor/rich-clipboard",formatVersion:1,kind:"flow",document:{root:{properties:{"breditor/document-id":"breditor-clipboard"}}}});
  expect(clipboard.document.root.children).toEqual([{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"p"},children:[{kind:"text",text:"ain ",formats:[]},{kind:"text",text:"bold",formats:[bold]},{kind:"text",text:" ta",formats:[]}]}]);
  expect(exported[0]).not.toContain("Other paragraph");
+ // A mention's account id is withheld: only its label text is in the scope.
+ e.select({block:"p",offset:0},{block:"p",offset:19});await tools.requestRewrite({scope:"selection",instruction:"keep",inputFormat:"markdown"});
+ expect(exported[1]).toContain("@Ann");expect(exported[1]).not.toContain("user:4711");expect(exported[1]).not.toContain("breditor/mention");
  // Without an adapter the formatted request is refused before the provider is called.
  tools.dispose();const plain=mountAiTools(panel,e.sdk,{provider});
  await expect(plain.requestRewrite({scope:"selection",instruction:"keep",inputFormat:"markdown"})).rejects.toThrow(/could not be prepared \(no-adapter\)/);
- expect(provider).toHaveBeenCalledTimes(1);
+ expect(provider).toHaveBeenCalledTimes(2);
  expect(()=>mountAiTools(document.createElement("aside"),e.sdk,{provider,inputFormat:"html"})).toThrow(TypeError);
 });
 
@@ -187,4 +191,44 @@ it("previews completions outside the content, drops stale ones and accepts one g
  expect(slow.state().phase).toBe("dismissed");expect(e.commands).toHaveLength(1);
  completion.dispose();slow.dispose();expect(document.querySelector("[data-completion-overlay]")).toBeNull();
  expect(aiToolsHost(e.sdk).aiState().closed).toBe(false);
+});
+
+it("ends superseded and refused chat answers, stopping the provider, and keeps unavailable shortcuts disabled",async()=>{
+ const e=editor({a:[{text:"text"}]}),signals:AbortSignal[]=[];
+ let step=0;
+ const provider=async function*(request:RichAiChatProviderRequest):AsyncGenerator<RichAiChatChunk>{
+  signals.push(request.signal);const mine=step++;
+  yield {text:"partial "};
+  if(mine===0)await new Promise(()=>{});
+  yield {text:"x".repeat(200)};
+ };
+ const conversation=createAiConversation({provider,maxOutputBytes:64,sources:[{id:"main",label:"Main",editor:e.sdk}]});
+ const first=conversation.send("one");await flush();
+ const second=conversation.send("two");
+ expect(await first).toBeNull();
+ const superseded=conversation.state().messages.find(m=>m.role==="assistant")!;
+ expect(superseded).toMatchObject({status:"cancelled",proposal:null});
+ const refused=(await second)!;
+ expect(refused.status).toBe("failed");expect(signals[1]!.aborted).toBe(true);
+ const host=document.createElement("aside");document.body.append(host);
+ const panel=mountRichAiChat(host,conversation,{shortcuts:[{id:"t",label:"Translate",prompt:"Translate",language:true}]});
+ expect(host.querySelector<HTMLButtonElement>('[data-chat-action="shortcut:t"]')!.disabled).toBe(true);
+ panel.dispose();conversation.dispose();
+});
+
+it("does not fire a typing completion after the caret moved away, and binds Ctrl+Space only on request",async()=>{
+ vi.useFakeTimers();
+ try{
+  const e=editor({p:[{text:"fo"}],q:[{text:"other"}]}),provider=vi.fn(()=>({text:"x"}));
+  const completion=mountInlineCompletion(e.sdk,{provider,trigger:"typing",debounceMs:100});
+  e.select({block:"p",offset:2});await vi.advanceTimersByTimeAsync(0);
+  e.type("p","fox");await vi.advanceTimersByTimeAsync(0);
+  e.select({block:"q",offset:5});await vi.advanceTimersByTimeAsync(200);
+  expect(provider).not.toHaveBeenCalled();
+  e.surface.dispatchEvent(new KeyboardEvent("keydown",{key:" ",ctrlKey:true,bubbles:true,cancelable:true}));await vi.advanceTimersByTimeAsync(0);
+  expect(provider).not.toHaveBeenCalled();completion.dispose();
+  const bound=mountInlineCompletion(e.sdk,{provider,requestShortcut:true});
+  const event=new KeyboardEvent("keydown",{key:" ",ctrlKey:true,bubbles:true,cancelable:true});e.surface.dispatchEvent(event);await vi.advanceTimersByTimeAsync(0);
+  expect(event.defaultPrevented).toBe(true);expect(provider).toHaveBeenCalledTimes(1);bound.dispose();
+ }finally{vi.useRealTimers();}
 });

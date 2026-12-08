@@ -79,7 +79,7 @@ class Conversation implements RichAiConversation {
  readonly #sources:ReadonlyMap<string,RichAiChatSource>;readonly #provider:RichAiChatProvider;readonly #window:Window;readonly #ui:RichUiLocale;
  readonly #maxMessages:number;readonly #maxChars:number;readonly #maxContext:number;readonly #maxOutput:number;readonly #timeout:number;
  readonly #listeners=new Set<()=>void>();readonly #unsubscribe:(()=>void)[]=[];
- #messages:Message[]=[];#context:Context[]=[];#ids=0;#generation=0;#pending:AbortController|undefined;#disposed=false;
+ #messages:Message[]=[];#context:Context[]=[];#ids=0;#generation=0;#pending:AbortController|undefined;#streaming:Message|undefined;#disposed=false;
  constructor(options:RichAiConversationOptions){
   if(typeof options?.provider!=="function")throw new TypeError("Expected a chat provider function");
   if(!Array.isArray(options.sources)||!options.sources.length||options.sources.length>16)throw new TypeError("Expected 1-16 chat sources");
@@ -131,11 +131,13 @@ class Conversation implements RichAiConversation {
   if(!record||Object.keys(record).some(key=>key!=="action"&&key!=="language")||record["action"]!==undefined&&(typeof record["action"]!=="string"||!actionId.test(record["action"]))||record["language"]!==undefined&&(typeof record["language"]!=="string"||!languageCode.test(record["language"])))throw new TypeError("Expected chat options {action?, language?}");
   const message=admitAiText(text,true);if(message===null||!message.trim()||message.length>this.#maxChars)throw new TypeError(`Expected a message of 1-${this.#maxChars} characters`);
   this.#pending?.abort(new RichAiAbortError("superseded"));
+  // A superseded answer ends as cancelled (its late chunks are never observed).
+  const previous=this.#streaming;if(previous?.status==="streaming"){previous.status="cancelled";previous.error=this.#ui.text("aiCancelled");previous.proposal=null;}
   const generation=++this.#generation,user:Message={id:`m${this.#ids++}`,role:"user",text:message,status:"complete",error:null,proposal:null};
   const answer:Message={id:`m${this.#ids++}`,role:"assistant",text:"",status:"streaming",error:null,proposal:null};
   this.#messages.push(user);
   const history=this.#messages.filter(m=>m.status==="complete").slice(-this.#maxMessages).map(m=>Object.freeze({role:m.role,text:m.text}));
-  this.#messages.push(answer);this.#trim();
+  this.#messages.push(answer);this.#streaming=answer;this.#trim();
   const context=[...this.#context],realm=this.#window as unknown as {AbortController:typeof AbortController},controller=new realm.AbortController();this.#pending=controller;this.#emit();
   const live=()=>!this.#disposed&&this.#generation===generation;
   const request:RichAiChatProviderRequest=Object.freeze({kind:"chat",messages:Object.freeze(history),context:Object.freeze(context.map(c=>Object.freeze({id:c.id,label:c.label,text:c.text,segments:c.target.segments}))),
@@ -165,14 +167,18 @@ class Conversation implements RichAiConversation {
   try{
    const started=this.#provider(request);
    if(started&&typeof (started as AsyncIterable<unknown>)[Symbol.asyncIterator]==="function"){
-    const iterator=(started as AsyncIterable<unknown>)[Symbol.asyncIterator]();
-    try{for(;;){const next=await Promise.race([iterator.next(),aborted]);if(next.done)break;accept(next.value);}}
-    finally{if(signal.aborted||!live())void Promise.resolve(iterator.return?.()).catch(()=>{/* Ignored after abort. */});}
+    const iterator=(started as AsyncIterable<unknown>)[Symbol.asyncIterator]();let finished=false;
+    try{for(;;){const next=await Promise.race([iterator.next(),aborted]);if(next.done){finished=true;break;}accept(next.value);}}
+    finally{if(!finished)void Promise.resolve().then(()=>iterator.return?.()).catch(()=>{/* Ignored after a refusal. */});}
    }else{
     const result=await Promise.race([Promise.resolve(started as RichAiChatAnswer|Promise<RichAiChatAnswer>),aborted]),record=plainRecord(result);
     if(!record||Object.keys(record).some(key=>key!=="text"&&key!=="proposal"))throw new TypeError("Invalid chat answer");
     accept({text:record["text"]});if(record["proposal"]!==undefined)accept({proposal:record["proposal"]});
    }
+  }catch(error){
+   // A refused answer stops the provider too: its signal aborts and its stream is closed.
+   if(!signal.aborted)controller.abort(new RichAiAbortError("cancelled"));
+   throw error;
   }finally{if(timer!==undefined)this.#window.clearTimeout(timer);}
  }
  #trim():void{if(this.#messages.length>this.#maxMessages*2)this.#messages=this.#messages.slice(-this.#maxMessages*2);}
@@ -247,6 +253,8 @@ export function mountRichAiChat(root:HTMLElement,conversation:RichAiConversation
  const toggle=d.createElement("button");toggle.type="button";toggle.dataset["chatAction"]="toggle";toggle.setAttribute("aria-controls",body.id);
  header.append(title,toggle);
  const button=(name:string,text:string,run:()=>void,parent:HTMLElement)=>{const node=d.createElement("button");node.type="button";node.dataset["chatAction"]=name;node.textContent=text;node.addEventListener("click",()=>{try{run();}catch(error){report(error);}},{signal});parent.append(node);return node;};
+ // Per-render controls: plain listeners, released with their elements (no panel-lifetime signal).
+ const plain=(name:string,text:string,run:()=>void,parent:HTMLElement)=>{const node=d.createElement("button");node.type="button";node.dataset["chatAction"]=name;node.textContent=text;node.addEventListener("click",()=>{try{run();}catch(error){report(error);}});parent.append(node);return node;};
  const shared=d.createElement("div");shared.dataset["chatContext"]="";
  const shareControls=d.createElement("div");shareControls.dataset["chatShare"]="";
  for(const source of conversation.sources())button(`share:${source.id}`,ui.text("chatShare",{source:source.label}),()=>{conversation.share(source.id,"selection");},shareControls);
@@ -263,10 +271,11 @@ export function mountRichAiChat(root:HTMLElement,conversation:RichAiConversation
  for(const shortcut of list){
   const node=button(`shortcut:${shortcut.id}`,shortcut.label,()=>{
    if(shortcut.enabled===false)return;
-   if(shortcut.language){if(!languages.length)throw Error(ui.text("chatChooseLanguage"));chosen=shortcut;chooser.hidden=false;select.focus({preventScroll:true});return;}
+   if(shortcut.language){if(!languages.length)return;chosen=shortcut;chooser.hidden=false;select.focus({preventScroll:true});return;}
    send(shortcut.prompt,{action:shortcut.id});
   },shortcutGroup);
-  if(shortcut.enabled===false){node.disabled=true;node.setAttribute("aria-disabled","true");}
+  // Unavailable: disabled explicitly, or a language shortcut with no languages to choose from.
+  if(shortcut.enabled===false||shortcut.language&&!languages.length){node.disabled=true;node.setAttribute("aria-disabled","true");}
  }
  const log=d.createElement("ol");log.dataset["chatLog"]="";log.setAttribute("role","log");log.setAttribute("aria-live","polite");log.setAttribute("aria-label",label);
  const form=d.createElement("div");form.dataset["chatForm"]="";
@@ -309,10 +318,10 @@ export function mountRichAiChat(root:HTMLElement,conversation:RichAiConversation
     box.append(caption,pane(["same","removed"],"chatBefore"),pane(["same","added"],"chatAfter"));
     if(proposal.state==="open"&&message.status==="complete"){
      const actions=d.createElement("div");
-     button("apply",ui.text("chatApply"),()=>{conversation.apply(message.id);status.textContent=ui.text("chatApplied");},actions);
-     button("discard",ui.text("chatDiscard"),()=>conversation.discard(message.id),actions);box.append(actions);
+     plain("apply",ui.text("chatApply"),()=>{conversation.apply(message.id);status.textContent=ui.text("chatApplied");},actions);
+     plain("discard",ui.text("chatDiscard"),()=>conversation.discard(message.id),actions);box.append(actions);
     }else if(proposal.state==="stale"){const note=d.createElement("p");note.textContent=ui.text("aiStale");box.append(note);
-     button("discard",ui.text("chatDiscard"),()=>conversation.discard(message.id),box);}
+     plain("discard",ui.text("chatDiscard"),()=>conversation.discard(message.id),box);}
     else if(proposal.state==="applied"){const note=d.createElement("p");note.textContent=ui.text("chatApplied");box.append(note);}
     li.append(box);
    }

@@ -21,11 +21,13 @@ function find(root:Element,id:string):Element|undefined{
  while(stack.length){const node=stack.pop()!;if(node.properties?.["breditor/block-id"]===id&&node!==root)return node;for(let i=node.children.length-1;i>=0;i--){const child=node.children[i]!;if(child.kind==="element")stack.push(child);}}
  return undefined;
 }
+/** Formats never sent with a scope: a mention carries an account or entity id (only its label text is sent). */
+const withheld=new Set(["breditor/mention"]);
 /** The block's children within [start, end): text runs sliced, zero-length inline children inside the range kept. */
 function slice(block:Element,start:number,end:number):(Element|Text)[]{
  const out:(Element|Text)[]=[];let at=0;
  for(const child of block.children){
-  if(child.kind==="text"){const from=Math.max(start,at),to=Math.min(end,at+child.text.length);if(to>from)out.push({...child,text:child.text.slice(from-at,to-at)});at+=child.text.length;}
+  if(child.kind==="text"){const from=Math.max(start,at),to=Math.min(end,at+child.text.length);if(to>from)out.push({...child,text:child.text.slice(from-at,to-at),formats:child.formats.filter(format=>!withheld.has((format as {type?:unknown}).type as string))});at+=child.text.length;}
   else if(start<=at&&at<end)out.push(child);
  }
  // Native canonical text: adjacent runs with equal formats merge.

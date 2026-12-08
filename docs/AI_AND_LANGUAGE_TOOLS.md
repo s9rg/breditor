@@ -159,7 +159,8 @@ be prepared (no-adapter)").
 The target's text blocks are copied, with their own text runs, formats and
 block properties, into one native `breditor/rich-clipboard` flow transfer
 sliced at the target's UTF-16 offsets (`aiScopeClipboard`; a details summary is
-sent as a paragraph). The adapter's `exportMarkdown`/`exportHtml` validates the
+sent as a paragraph). Mention formats are withheld, because a mention carries
+an account or entity id; only the label text is sent. The adapter's `exportMarkdown`/`exportHtml` validates the
 transfer with the native owner and exports it with its usual loss report. The
 request's `formatted` is `{format, content, losses}`, bounded by
 `maxInputBytes`; `text` and `segments` are sent as before. Nothing outside the
@@ -237,7 +238,9 @@ another editor. An editor outside `sources` can never be shared from.
 - **Streaming.** A provider returns an async iterable of `{text}` chunks (and at
   most one `{proposal: {context, text}}`), or one `{text, proposal?}` answer.
   Chunks are validated and bounded as they arrive and shown as plain text in a
-  `role=log` list; they never enter the document. Collapsing the panel hides it
+  `role=log` list; they never enter the document. A refused chunk (malformed,
+  too large, a second proposal) fails the answer and aborts the provider's
+  signal; a newer message ends the previous answer as cancelled. Collapsing the panel hides it
   while the answer continues. Stop, Escape, a new message, timeout or disposal
   cancels it; the conversation and the document stay usable.
 - **Proposals.** A proposal names one shared excerpt and is shown as a
@@ -250,15 +253,18 @@ another editor. An editor outside `sources` can never be shared from.
   conversation turn with a configured prompt and `action: id`. A shortcut with
   `language: true` first shows a language chooser from `languages` (`{language}`
   in the prompt becomes the chosen label, and the request carries `language`);
-  cancelling it sends nothing. `enabled: false` shows the shortcut disabled.
+  cancelling it sends nothing. `enabled: false`, or `language: true` without
+  any `languages`, shows the shortcut disabled.
 
 ## Inline completion
 
 `mountRichInlineCompletion(host, {provider, trigger?, debounceMs?,
 maxPrefixChars?, maxCompletionChars?})` (SDK `mountInlineCompletion(editor,
 options)`). With `trigger: "manual"` (default) a completion is requested by
-`request()` or Ctrl+Space; `"typing"` also asks after a pause in typing at a
-collapsed caret. The provider receives `{block, offset, prefix}` only.
+`request()` (and Ctrl+Space when the host sets `requestShortcut: true`; it is
+not bound otherwise, so platform and IME shortcuts stay untouched); `"typing"`
+also asks after a pause in typing at a collapsed caret, and a caret move before
+that pause cancels it. The provider receives `{block, offset, prefix}` only.
 
 The answer is painted as a ghost preview in a fixed, `aria-hidden` layer outside
 the editing DOM (announced through a separate status region). It changes no

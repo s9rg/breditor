@@ -20,8 +20,10 @@ export type RichAiCompletionProvider=(request:RichAiCompletionRequest)=>Readonly
 export type RichAiCompletionPhase="idle"|"pending"|"preview"|"accepted"|"dismissed"|"failed";
 export interface RichAiCompletionOptions {
  readonly provider:RichAiCompletionProvider;
- /** `manual` (default): only `request()` or Ctrl+Space asks; `typing`: also after a pause in typing at a caret. */
+ /** `manual` (default): only `request()` asks (and Ctrl+Space with `requestShortcut`); `typing`: also after a pause in typing at a caret. */
  readonly trigger?:"manual"|"typing";
+ /** Bind Ctrl+Space on the editing surface to `request()` (default false: platform and IME shortcuts stay untouched). */
+ readonly requestShortcut?:boolean;
  /** Pause before a typing-triggered request (default 400 ms, 50-5000). */
  readonly debounceMs?:number;
  /** UTF-16 units of text before the caret sent (default 1000, at most 8000). */
@@ -52,6 +54,7 @@ class InlineCompletion implements RichAiInlineCompletion {
  constructor(host:RichAiToolsHost,options:RichAiCompletionOptions){
   if(typeof options?.provider!=="function")throw new TypeError("Expected a completion provider function");
   if(options.trigger!==undefined&&options.trigger!=="manual"&&options.trigger!=="typing")throw new TypeError("Expected trigger manual or typing");
+  if(options.requestShortcut!==undefined&&typeof options.requestShortcut!=="boolean")throw new TypeError("Expected a Boolean requestShortcut");
   if(host.aiState().closed)throw Error("Use an open editor");
   this.#host=host;this.#options={...options};this.#ui=host.uiLocale?.()??defaultRichUi;this.#trigger=options.trigger??"manual";
   this.#debounce=boundedOption(options.debounceMs,400,5000,"debounceMs",50);this.#maxPrefix=boundedOption(options.maxPrefixChars,1000,8000,"maxPrefixChars");
@@ -65,13 +68,15 @@ class InlineCompletion implements RichAiInlineCompletion {
   const view=host.aiView();this.#seen=view.documentJson;this.#caret=JSON.stringify(view.selection);
   // Tab accepts and Escape dismisses only while a preview is shown; other keys pass through untouched.
   host.surface.addEventListener("keydown",event=>this.#key(event),{signal:this.#abort.signal,capture:true});
-  window.addEventListener("scroll",()=>this.#place(),{signal:this.#abort.signal,capture:true});window.addEventListener("resize",()=>this.#place(),{signal:this.#abort.signal});
+  window.addEventListener("scroll",()=>this.#place(),{signal:this.#abort.signal,capture:true});
+  // Follow the editor into and out of fullscreen, as the issue overlay does.
+  d.addEventListener("fullscreenchange",()=>{placeViewportOverlay(host.surface,this.#layer);this.#layer.after(this.#status);this.#place();},{signal:this.#abort.signal});window.addEventListener("resize",()=>this.#place(),{signal:this.#abort.signal});
   this.#unsubscribe=host.subscribeAi(()=>queueMicrotask(()=>this.#published()));
  }
  #report(error:unknown):void{try{this.#options.onError?.(error);}catch{/* Reporting only. */}}
  #key(event:KeyboardEvent):void{
   if(event.isComposing||this.#disposed)return;
-  if(event.key===" "&&event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();void this.request().catch(error=>this.#report(error));return;}
+  if(this.#options.requestShortcut===true&&event.key===" "&&event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();void this.request().catch(error=>this.#report(error));return;}
   if(this.#phase!=="preview")return;
   if(event.key==="Tab"&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopPropagation();try{this.accept();}catch(error){this.#report(error);}}
   else if(event.key==="Escape"){event.preventDefault();event.stopPropagation();this.dismiss();}
@@ -86,6 +91,8 @@ class InlineCompletion implements RichAiInlineCompletion {
   const contentChanged=view.documentJson!==this.#seen,caretChanged=JSON.stringify(view.selection)!==this.#caret;
   this.#seen=view.documentJson;this.#caret=JSON.stringify(view.selection);
   if(!contentChanged&&!caretChanged)return;
+  // A caret move cancels a pending typing trigger: completions only follow the caret the user typed at.
+  if(!contentChanged&&this.#timer!==undefined){this.#window.clearTimeout(this.#timer);this.#timer=undefined;}
   // Any content or caret change invalidates a pending or shown completion.
   if(this.#phase==="pending"||this.#phase==="preview")this.#drop("dismissed");
   if(this.#trigger==="typing"&&contentChanged&&this.#caretOf(view.selection)){
@@ -135,7 +142,11 @@ class InlineCompletion implements RichAiInlineCompletion {
   try{this.#options.onAccept?.(outcome);}catch(error){this.#report(error);}
   return outcome;
  }
- dismiss():void{if(this.#disposed)return;if(this.#phase==="pending"||this.#phase==="preview")this.#drop("dismissed");}
+ dismiss():void{
+  if(this.#disposed)return;
+  if(this.#timer!==undefined){this.#window.clearTimeout(this.#timer);this.#timer=undefined;}
+  if(this.#phase==="pending"||this.#phase==="preview")this.#drop("dismissed");
+ }
  #place():void{
   if(this.#phase!=="preview"||!this.#capture){this.#ghost.hidden=true;return;}
   const surface=this.#host.surface,block=[...surface.querySelectorAll<HTMLElement>("[data-rich-text]")].find(node=>node.dataset["richText"]===this.#capture!.block);

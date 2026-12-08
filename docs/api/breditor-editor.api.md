@@ -5118,6 +5118,7 @@ interface RichAiChatShortcut {
 interface RichAiCompletionOptions {
     readonly provider: RichAiCompletionProvider;
     readonly trigger?: "manual" | "typing";
+    readonly requestShortcut?: boolean;
     readonly debounceMs?: number;
     readonly maxPrefixChars?: number;
     readonly maxCompletionChars?: number;
