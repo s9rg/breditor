@@ -54,7 +54,8 @@ pub(crate) fn required_properties(kind: &str) -> &'static [&'static str] {
         | "breditor/page-break"
         | "breditor/task-list"
         | "breditor/details"
-        | "breditor/details-summary" => &["block-id"],
+        | "breditor/details-summary"
+        | "breditor/document-title" => &["block-id"],
         "breditor/task-item" => &["block-id", "checked"],
         "breditor/heading" => &["block-id", "level"],
         "breditor/ordered-list" => &["block-id", "start"],
@@ -133,6 +134,7 @@ pub(crate) fn validate_values(node: &ElementNode) -> PropertyResult<()> {
                 return Err("code blocks cannot contain inline formats");
             }
         }
+        "breditor/document-title" => super::document_title::validate(node)?,
         "breditor/table-row" => {
             RowId::try_new(string(node, "row-id")?).map_err(|_| "invalid row identity")?;
         }

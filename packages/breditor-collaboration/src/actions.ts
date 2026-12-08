@@ -91,7 +91,9 @@ export function enter(ctx:SharedIntentContext,target?:Extract<RichSelection,{kin
 export function boundaryDelete(ctx:SharedIntentContext,backward:boolean):boolean{
  const s=ctx.model.view.selection;if(s?.kind!=="text"||s.anchor.block!==s.focus.block||s.anchor.offset!==s.focus.offset)return false;
  const node=ctx.model.nodes.get(s.focus.block),parent=node?ctx.model.parents.get(id(node)):undefined;if(!node||!parent||Number(s.focus.offset)!==(backward?0:text(node).length))return false;
- if(node.type==="breditor/code-block")return false;
+ // V6: Backspace at the start of a body code block after the title still moves to the title end.
+ const previous=parent.children[parent.children.indexOf(node)-1];
+ if(node.type==="breditor/code-block"&&!(backward&&previous?.kind==="element"&&previous.type==="breditor/document-title"))return false;
  const v4=sharedStructureBoundaryV4(ctx,backward,node,parent);if(v4!==undefined)return v4;
  // Multi-block item: Backspace in an empty leading block keeps it as a later block of the previous item.
  const merge=backward?multiBlockListBackspace(ctx.model):undefined;if(merge){publish(ctx,[{kind:"join_list_items",data:{...merge,blocks:true}}],caret(id(node)));return true;}

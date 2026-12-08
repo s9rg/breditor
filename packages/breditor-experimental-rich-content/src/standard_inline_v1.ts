@@ -2,6 +2,7 @@
 import {createInlineFormatRenderManifest,type InlineFormatRenderRecipe} from "@breditor/browser/presentation";
 import {createRichInlinePresentation,richInlineFormatDescriptor,type RichInlinePresentation} from "./inline_presentation.js";
 import {richTextLanguageFormat,richTextLanguageRecipeV4} from "./text_language.js";
+import {richTextDirectionFormat,richTextDirectionRecipeV6} from "./text_direction.js";
 
 export const standardInlineKindsV1=Object.freeze({
  strong:"breditor/strong",italic:"breditor-inline/italic",underline:"breditor-inline/underline",strike:"breditor-inline/strike",code:"breditor-inline/code",subscript:"breditor-inline/subscript",superscript:"breditor-inline/superscript",link:"breditor-inline/link",textColor:"breditor-inline/text-color",backgroundColor:"breditor-inline/background-color",textSize:"breditor-inline/text-size",fontFamily:"breditor-inline/font-family",
@@ -31,7 +32,9 @@ export function createStandardRichInlinePresentationV1(catalogJson:string,additi
  if(linkPolicyVersion!==1&&linkPolicyVersion!==2)throw new TypeError("linkPolicyVersion must be 1 or 2");
  const k=standardInlineKindsV1,p=standardInlinePropertiesV1;
  const declared=additional===undefined?[]:createInlineFormatRenderManifest(additional).recipes;
- const extra=catalogDeclares(catalogJson,richTextLanguageFormat)&&!declared.some(recipe=>recipe.formatKind===richTextLanguageFormat)?[...declared,richTextLanguageRecipeV4]:declared;
+ const withLanguage=catalogDeclares(catalogJson,richTextLanguageFormat)&&!declared.some(recipe=>recipe.formatKind===richTextLanguageFormat)?[...declared,richTextLanguageRecipeV4]:declared;
+ // V6 catalogs also declare the explicit run direction (slice 7), rendered inside any language span.
+ const extra=catalogDeclares(catalogJson,richTextDirectionFormat)&&!withLanguage.some(recipe=>recipe.formatKind===richTextDirectionFormat)?[...withLanguage,richTextDirectionRecipeV6]:withLanguage;
  const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[k.strong,"strong"],[k.italic,"em"],[k.underline,"u"],[k.strike,"s"],[k.code,"code"],[k.subscript,"sub"],[k.superscript,"sup"]];
  const recipes:unknown[]=[...free.map(([formatKind,element])=>({formatKind,element})),
   {formatKind:k.link,element:"a",classes:["breditor-link"],before:[...Object.values(k).filter(kind=>kind!==k.link),...extra.map(recipe=>recipe.formatKind)],attributes:{kind:linkPolicyVersion===2?"safeLinkV2":"safeLinkV1",hrefProperty:p.href,openInNewWindowProperty:p.newWindow}},

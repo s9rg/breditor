@@ -68,9 +68,11 @@ impl RichClipboardFragment {
             .ok_or(RichClipboardError::Invariant)?
             .children()
             .iter()
-            .cloned()
-            .map(RichBlockDraft::from_node)
-            .collect())
+            // A V6 title only stays a title in a whole-document replacement.
+            .map(|node| {
+                super::super::document_title::title_as_heading(node).map(RichBlockDraft::from_node)
+            })
+            .collect::<Result<_, _>>()?)
     }
     /// Prepare fresh independent cell bodies, exact header intent and newly authored relative merges.
     ///

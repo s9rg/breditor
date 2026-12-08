@@ -46,7 +46,12 @@ fn lower(
         .filter(|c| matches!(c, RichSelectionFormatChange::Remove(_)))
         .chain(changes.iter().filter(|c| !matches!(c, RichSelectionFormatChange::Remove(_))));
     for change in changes {
-        for span in coverage.text().iter().filter(|s| s.start() < s.end()) {
+        // A V6 title holds plain text only: its covered text is skipped (as the local owner).
+        for span in coverage
+            .text()
+            .iter()
+            .filter(|s| s.start() < s.end() && s.kind().as_str() != "breditor/document-title")
+        {
             let runs = if let RichSelectionFormatChange::Patch(patch) = change {
                 patch
                     .capture_runs(document, span.block(), span.start(), span.end())

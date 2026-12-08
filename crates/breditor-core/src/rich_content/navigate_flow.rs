@@ -164,7 +164,8 @@ pub(super) fn edge_stop(
             "breditor/paragraph"
             | "breditor/heading"
             | "breditor/code-block"
-            | "breditor/details-summary" => {
+            | "breditor/details-summary"
+            | "breditor/document-title" => {
                 let offset = match movement {
                     FlowMove::Before => text_length(node)?,
                     FlowMove::After => TextOffset::ZERO,

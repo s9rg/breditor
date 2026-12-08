@@ -133,11 +133,19 @@ fn candidate_v4(
             super::list_numbering::execute_item_value(owner, observation, input)
         }
         CommandTag::SetTextLanguage => super::set_text_language::execute(owner, observation, input),
+        CommandTag::SetTextDirection => {
+            super::set_text_direction::execute(owner, observation, input)
+        }
         CommandTag::SetImageLink => super::set_image_link::execute(owner, observation, input),
         CommandTag::WrapDetails => super::details::wrap(owner, observation, input),
         CommandTag::UnwrapDetails => super::details::unwrap(owner, observation, input),
         CommandTag::SetDetailsOpen => super::details::set_open(owner, observation, input),
         CommandTag::EnterDetailsBody => super::details::enter_body(owner, observation, input),
+        CommandTag::SetDocumentTitle => super::document_title::set(owner, observation, input),
+        CommandTag::EnterDocumentBody => {
+            super::document_title::enter_body(owner, observation, input)
+        }
+        CommandTag::PasteDocumentTitle => super::document_title::paste(owner, observation, input),
         CommandTag::InsertMention => super::insert_mention::execute(owner, observation, input),
         CommandTag::AddTableCaption => super::table_caption::add(owner, observation, input),
         CommandTag::RemoveTableCaption => super::table_caption::remove(owner, observation, input),
