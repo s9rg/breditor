@@ -231,7 +231,9 @@ Implemented:
   direction equal to the derived one therefore does not survive HTML; it
   renders identically.
 - DOCX writes `w:rtl` (explicit left to right as `w:rtl w:val="0"`) before
-  `w:lang`; V6 import maps it back, older owners keep ignoring it. ODT has no
+  `w:lang`; V6 import maps it back, older owners keep ignoring it. As in HTML,
+  a `w:rtl` that only restates the direction its run's language derives (Word
+  sets it on ordinary Arabic and Hebrew runs) is not stored. ODT has no
   run direction and reports `unsupported-style`; Markdown keeps the text.
 
 ### 8. Inline bookmarks

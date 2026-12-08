@@ -260,9 +260,11 @@ impl<'a> HtmlWriter<'a> {
                 .iter()
                 .find(|other| other.kind == "breditor/text-direction")
                 .and_then(explicit_direction);
-            if let (Some(direction), Some(tag)) =
-                (explicit.or_else(|| language_direction(tag)), tag.and_then(Value::as_str))
+            // Only a valid tag is written; the explicit direction never rescues an invalid one.
+            if let (Some(derived), Some(tag)) =
+                (language_direction(tag), tag.and_then(Value::as_str))
             {
+                let direction = explicit.unwrap_or(derived);
                 return Ok(format!(
                     "<span lang=\"{}\" dir=\"{direction}\">{value}</span>",
                     a(tag)?

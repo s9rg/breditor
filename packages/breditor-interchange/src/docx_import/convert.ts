@@ -9,7 +9,7 @@ import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
 import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
-import {canonicalLanguageTagV1} from "../language_tag.js";
+import {canonicalLanguageTagV1,languageTagDirectionV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
 import {bookmarkProperty,isBookmarkName} from "../bookmark.js";
 import {isRubyAnnotation,rubyLiteral} from "../ruby.js";
@@ -496,7 +496,12 @@ export class DocxConverter {
       if(this.options.capabilities.textLanguage){const tag=canonicalLanguageTagV1(p.lang);if(tag===null)losses.add("unsupported-attribute");else out.push({type:"breditor/text-language",properties:{"breditor/language-tag":tag}});}
     }
     // Rich V6 explicit run direction: `w:rtl` on (2) or explicitly off (1); older owners keep ignoring it.
-    if(p.rtl!==undefined&&p.rtl!==base.rtl&&this.options.capabilities.textDirection===true)out.push({type:"breditor/text-direction",properties:{"breditor/direction":p.rtl?2:1}});
+    // Word sets `w:rtl` on ordinary right-to-left runs; as in HTML import, a value that only restates the direction
+    // the run's own language derives is not stored, so a typical Arabic or Hebrew run stays language-only.
+    if(p.rtl!==undefined&&p.rtl!==base.rtl&&this.options.capabilities.textDirection===true){
+      const language=out.find(f=>f.type==="breditor/text-language")?.properties["breditor/language-tag"];
+      if(languageTagDirectionV1(language)!==(p.rtl?"rtl":"ltr"))out.push({type:"breditor/text-direction",properties:{"breditor/direction":p.rtl?2:1}});
+    }
     const link=this.#fieldLink()??state.link;if(link)out.push(link);
     return{formats:out,hidden:p.vanish===true};
   }

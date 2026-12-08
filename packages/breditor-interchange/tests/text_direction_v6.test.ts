@@ -57,6 +57,10 @@ describe("rich V6 explicit run direction: DOCX",()=>{
   const staged=stagingOwner();(staged.owner as {supportsTextDirection?:()=>boolean}).supportsTextDirection=()=>true;
   const back=await importDocx(staged.owner,word.value);
   expect(runsOf(rootOf(back))).toEqual([["plain ","dir:2"],["arabic ","dir:1 lang:ar"],["french","lang:fr"]]);
+  // Word's usual w:rtl on an Arabic run only restates its language's direction, so it stays language-only.
+  const arabic=exportDocx(JSON.stringify({format:"breditor/document",formatVersion:2,root:doc([run("عربي",[lang("ar"),dir(2)])])}));
+  if(!arabic.ok)throw Error(arabic.error);
+  expect(runsOf(rootOf(await importDocx(staged.owner,arabic.value)))).toEqual([["عربي","lang:ar"]]);
   // An older owner ignores w:rtl, as before.
   const old=await importDocx(stagingOwner().owner,word.value);
   expect(runsOf(rootOf(old))).toEqual([["plain ",""],["arabic ","lang:ar"],["french","lang:fr"]]);
