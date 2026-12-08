@@ -25,9 +25,12 @@ pub(super) fn reserve(
         node["properties"]["breditor/level"] = json!(level);
     }
     creation::prepare(doc, &node, None, None)?;
-    if kind == "breditor/bullet-list" && super::protocol::Protocol::read(doc)?.v4() {
+    let protocol = super::protocol::Protocol::read(doc)?;
+    if kind == "breditor/bullet-list" && protocol.v4() {
         let effects = model::metadata(doc, block)?.ensure_mergeable_map("effects")?;
-        for property in NUMBERING {
+        // V4/V5 journals stay byte-exact: only a V6 replica reserves the marker fields.
+        let fields = if protocol.list_markers() { &NUMBERING[..] } else { &NUMBERING[..2] };
+        for property in fields {
             effects.ensure_mergeable_map(&format!("property:{property}"))?;
         }
     }
@@ -35,8 +38,16 @@ pub(super) fn reserve(
 }
 
 /// V4 ordered-list numbering fields a fresh list inherits from the core result (a split
-/// tail keeps its source list's style and counting order, as the local V4 owner does).
-const NUMBERING: [&str; 2] = ["breditor/list-style", "breditor/list-reversed"];
+/// tail keeps its source list's style and counting order, as the local V4 owner does),
+/// then the V6 list markers (a bullet list's stored marker, an item's explicit ordinal and
+/// a list's stored legal numbering), which only a V6 document can carry.
+const NUMBERING: [&str; 5] = [
+    "breditor/list-style",
+    "breditor/list-reversed",
+    "breditor/bullet-style",
+    "breditor/list-item-value",
+    "breditor/list-legal",
+];
 
 /// A task birth's immutable defaults include its explicit initial completion.
 pub(super) fn reserve_task(doc: &LoroDoc, block: &str, checked: bool) -> Result<(), Error> {

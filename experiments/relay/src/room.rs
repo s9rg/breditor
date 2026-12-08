@@ -22,6 +22,7 @@ pub use document_api::DocumentSnapshot;
 mod document_presence;
 mod language_v4;
 mod language_v5;
+mod language_v6;
 mod layout_v3;
 mod log_generations;
 pub use log_generations::{
@@ -150,6 +151,47 @@ enum ProfileSeed {
     LayoutV3(bool),
     LanguageV4(bool),
     LanguageV5(bool),
+    LanguageV6(bool),
+}
+
+impl ProfileSeed {
+    /// Compile the exact profile a durable seed tag selects; configuration content never
+    /// selects a grammar.
+    fn profile(self, configuration: &str) -> Result<SharedRichProfile> {
+        Ok(match self {
+            ProfileSeed::Original => SharedRichProfile::from_configuration_json(configuration)?,
+            ProfileSeed::StructuralV2(false) => {
+                SharedRichProfile::from_configuration_json_v2(configuration)?
+            }
+            ProfileSeed::StructuralV2(true) => {
+                SharedRichProfile::from_standard_configuration_json_v2(configuration)?
+            }
+            ProfileSeed::LayoutV3(false) => {
+                SharedRichProfile::from_configuration_json_v3(configuration)?
+            }
+            ProfileSeed::LayoutV3(true) => {
+                SharedRichProfile::from_standard_configuration_json_v3(configuration)?
+            }
+            ProfileSeed::LanguageV4(false) => {
+                SharedRichProfile::from_configuration_json_v4(configuration)?
+            }
+            ProfileSeed::LanguageV4(true) => {
+                SharedRichProfile::from_standard_configuration_json_v4(configuration)?
+            }
+            ProfileSeed::LanguageV5(false) => {
+                SharedRichProfile::from_configuration_json_v5(configuration)?
+            }
+            ProfileSeed::LanguageV5(true) => {
+                SharedRichProfile::from_standard_configuration_json_v5(configuration)?
+            }
+            ProfileSeed::LanguageV6(false) => {
+                SharedRichProfile::from_configuration_json_v6(configuration)?
+            }
+            ProfileSeed::LanguageV6(true) => {
+                SharedRichProfile::from_standard_configuration_json_v6(configuration)?
+            }
+        })
+    }
 }
 
 const MAX_WRITERS: usize = 1024;
@@ -325,6 +367,8 @@ impl Room {
             (4, true) => SharedRichProfile::from_standard_configuration_json_v4,
             (5, false) => SharedRichProfile::from_configuration_json_v5,
             (5, true) => SharedRichProfile::from_standard_configuration_json_v5,
+            (6, false) => SharedRichProfile::from_configuration_json_v6,
+            (6, true) => SharedRichProfile::from_standard_configuration_json_v6,
             _ => return Err(Error::Contract("rich language version")),
         };
         access::principal(owner)?;
@@ -381,6 +425,13 @@ impl Room {
                     journal,
                 },
                 ProfileSeed::LanguageV5(standard_inline_v1) => Event::SeedLanguageV5 {
+                    configuration: configuration.into(),
+                    standard_inline_v1,
+                    room: replica.document_id().into(),
+                    owner: owner.into(),
+                    journal,
+                },
+                ProfileSeed::LanguageV6(standard_inline_v1) => Event::SeedLanguageV6 {
                     configuration: configuration.into(),
                     standard_inline_v1,
                     room: replica.document_id().into(),
@@ -504,6 +555,14 @@ impl Room {
                 ProfileSeed::LanguageV5(standard_inline_v1),
                 false,
             ),
+            Event::SeedLanguageV6 { configuration, standard_inline_v1, room, owner, journal } => (
+                configuration,
+                room,
+                owner,
+                journal,
+                ProfileSeed::LanguageV6(standard_inline_v1),
+                false,
+            ),
             Event::SeedAtomicTransportV2 { configuration, profile, room, owner, journal } => {
                 (configuration, room, owner, journal, profile.seed(), true)
             }
@@ -511,33 +570,7 @@ impl Room {
         };
         access::principal(&owner)?;
         let asset_binding = Self::bind_assets(&configuration, &room, &owner, &journal)?;
-        let profile = match profile_seed {
-            ProfileSeed::Original => SharedRichProfile::from_configuration_json(&configuration)?,
-            ProfileSeed::StructuralV2(false) => {
-                SharedRichProfile::from_configuration_json_v2(&configuration)?
-            }
-            ProfileSeed::StructuralV2(true) => {
-                SharedRichProfile::from_standard_configuration_json_v2(&configuration)?
-            }
-            ProfileSeed::LayoutV3(false) => {
-                SharedRichProfile::from_configuration_json_v3(&configuration)?
-            }
-            ProfileSeed::LayoutV3(true) => {
-                SharedRichProfile::from_standard_configuration_json_v3(&configuration)?
-            }
-            ProfileSeed::LanguageV4(false) => {
-                SharedRichProfile::from_configuration_json_v4(&configuration)?
-            }
-            ProfileSeed::LanguageV4(true) => {
-                SharedRichProfile::from_standard_configuration_json_v4(&configuration)?
-            }
-            ProfileSeed::LanguageV5(false) => {
-                SharedRichProfile::from_configuration_json_v5(&configuration)?
-            }
-            ProfileSeed::LanguageV5(true) => {
-                SharedRichProfile::from_standard_configuration_json_v5(&configuration)?
-            }
-        };
+        let profile = profile_seed.profile(&configuration)?;
         let replica = profile.restore(&room, &journal)?;
         let seed_writer_through = replica.writer_clock("1")?.through;
         if replica.writer() != "1" || replica.undo_count() != 0 || replica.redo_count() != 0 {
@@ -576,6 +609,7 @@ impl Room {
             | Event::SeedLayoutV3 { .. }
             | Event::SeedLanguageV4 { .. }
             | Event::SeedLanguageV5 { .. }
+            | Event::SeedLanguageV6 { .. }
             | Event::SeedAtomicTransportV2 { .. } => {
                 return Err(Error::Contract("duplicate relay seed"));
             }

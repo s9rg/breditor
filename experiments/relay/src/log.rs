@@ -80,6 +80,15 @@ pub(crate) enum Event {
         owner: String,
         journal: String,
     },
+    /// Explicit rich-language V6 room (configuration 6, model 16, journal 17): V5 plus the V1
+    /// parity grammar slices. A separate tag: older relays cannot parse it and refuse the room.
+    SeedLanguageV6 {
+        configuration: String,
+        standard_inline_v1: bool,
+        room: String,
+        owner: String,
+        journal: String,
+    },
     Grant {
         actor: String,
         principal: String,

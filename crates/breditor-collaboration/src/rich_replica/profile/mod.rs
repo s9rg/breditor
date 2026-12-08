@@ -149,6 +149,38 @@ impl SharedRichProfile {
         let (schema, limits) = configuration::compile_revision(input, true, 5)?;
         Self::from_schema_v5(schema, limits)
     }
+    /// Explicit rich-language V6 profile (V5 plus the V1 parity grammar slices,
+    /// `docs/RICH_LANGUAGE_V6.md`), causal model 16 and journal 17.
+    ///
+    /// The grammar is exactly the local V6 grammar (same compiler entry, rule revision and
+    /// fingerprint); every V5 conflict policy and merge repair applies unchanged, plus the
+    /// owned V6 fields. Old constructors never select or migrate to it.
+    /// # Errors
+    /// Rejects non-V6 schema and budgets that widen native defaults.
+    pub fn from_schema_v6(schema: CompiledSchema, limits: DocumentLimits) -> Result<Self, Error> {
+        if schema.rich_content_revision() != Some(6) {
+            return Err(Error::Contract("shared model 16 requires rich-language V6"));
+        }
+        limits::validate(&limits)?;
+        Ok(Self {
+            codec: DocumentJsonCodecV2::new(schema).with_limits(limits),
+            protocol: super::protocol::Protocol::LanguageV6,
+        })
+    }
+    /// Compile explicit configuration format 6 without adding inline declarations.
+    /// # Errors
+    /// Rejects old/unknown configurations and invalid declarations or budgets.
+    pub fn from_configuration_json_v6(input: &str) -> Result<Self, Error> {
+        let (schema, limits) = configuration::compile_revision(input, false, 6)?;
+        Self::from_schema_v6(schema, limits)
+    }
+    /// Compose the original standard inline declarations with rich V6.
+    /// # Errors
+    /// Rejects conflicting declarations and configurations other than format 6.
+    pub fn from_standard_configuration_json_v6(input: &str) -> Result<Self, Error> {
+        let (schema, limits) = configuration::compile_revision(input, true, 6)?;
+        Self::from_schema_v6(schema, limits)
+    }
     /// Compile bounded configuration format 2 without automatically adding inline formats.
     /// # Errors
     /// Rejects V1 configuration, unknown fields and invalid declarations or budgets.

@@ -871,6 +871,8 @@ fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Ro
         (4, true) => Room::create_standard_language_v4(path, c, d, owner),
         (5, false) => Room::create_language_v5(path, c, d, owner),
         (5, true) => Room::create_standard_language_v5(path, c, d, owner),
+        (6, false) => Room::create_language_v6(path, c, d, owner),
+        (6, true) => Room::create_standard_language_v6(path, c, d, owner),
         _ => Err(Error::Contract("rich language version")),
     }
 }

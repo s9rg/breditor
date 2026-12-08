@@ -469,6 +469,15 @@ impl<'a> ReadSet<'a> {
             Command::SetListNumbering(value) => {
                 self.property(&value.list, "breditor/list-style")?;
                 self.property(&value.list, "breditor/list-reversed")?;
+                if value.legal.is_some() {
+                    self.property(&value.list, "breditor/list-legal")?;
+                }
+            }
+            Command::SetBulletStyle(value) => {
+                self.property(&value.list, "breditor/bullet-style")?;
+            }
+            Command::SetListItemValue(value) => {
+                self.property(&value.item, "breditor/list-item-value")?;
             }
             Command::SetBookmark(value) => self.property(&value.block, "breditor/bookmark")?,
             // A rename reads every bookmark and every internal link of the document.

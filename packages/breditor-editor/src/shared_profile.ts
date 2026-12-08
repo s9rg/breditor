@@ -1,4 +1,4 @@
-import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedRustProfile,type SharedProfileModule} from "@breditor/collaboration";
+import {compileStandardSharedProfileV1,compileStandardStructuralSharedProfileV2,compileStandardLayoutSharedProfileV3,compileStandardRichSharedProfileV4,compileStandardRichSharedProfileV5,compileStandardRichSharedProfileV6,type SharedProfileConfiguration,type SharedProfileConfigurationV2,type SharedProfileConfigurationV3,type SharedProfileConfigurationV4,type SharedProfileConfigurationV5,type SharedProfileConfigurationV6,type SharedRustProfile,type SharedProfileModule} from "@breditor/collaboration";
 import {withRichRubySharedConfigurationV1,withRichFootnoteSharedConfigurationV1} from "@breditor/experimental-rich-content/rendering";
 import {runtimeLoader,type RuntimeInput} from "./runtime_loader.js";
 
@@ -40,4 +40,11 @@ export async function createRichSharedProfileV4(configuration:SharedProfileConfi
 export async function createRichSharedProfileV5(configuration:SharedProfileConfigurationV5=richSharedProfileConfigurationV5,input?:RuntimeInput):Promise<SharedRustProfile>{
  const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV5;
  return compileStandardRichSharedProfileV5(await initializeSharedRuntime(input),snapshot);
+}
+/** Stock shared V6 (V5 plus the V1 parity grammar slices): schema `breditor-editor/standard@6`, the same fingerprint as local V6. */
+export const richSharedProfileConfigurationV6:SharedProfileConfigurationV6=Object.freeze({format:"breditor/shared-rich-profile",formatVersion:6,schema:Object.freeze({name:"breditor-editor/standard",version:6}),extensions:Object.freeze([])});
+/** Explicit rich V6 factory, causal model16/journal17; requires the host's exclusive writer lease. */
+export async function createRichSharedProfileV6(configuration:SharedProfileConfigurationV6=richSharedProfileConfigurationV6,input?:RuntimeInput):Promise<SharedRustProfile>{
+ const snapshot=JSON.parse(JSON.stringify(configuration)) as SharedProfileConfigurationV6;
+ return compileStandardRichSharedProfileV6(await initializeSharedRuntime(input),snapshot);
 }

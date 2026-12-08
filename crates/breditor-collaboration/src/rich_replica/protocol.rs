@@ -1,6 +1,6 @@
 //! Sealed profile selects causal semantics; a remote descriptor never selects them.
 //!
-//! V1 deliberately writes no extra genesis operation. V2, V3, V4 and V5 have distinct
+//! V1 deliberately writes no extra genesis operation. V2, V3, V4, V5 and V6 have distinct
 //! causal markers, checked against the compiled schema before projection or publication.
 use crate::Error;
 use breditor_core::codec::DocumentJsonCodecV2;
@@ -27,6 +27,8 @@ pub(super) enum Protocol {
     LanguageV4,
     /// Rich language V5 (V4 plus the safeLinkV2 link policy): causal model 15 and journal 16.
     LanguageV5,
+    /// Rich language V6 (V5 plus the V1 parity grammar slices): causal model 16 and journal 17.
+    LanguageV6,
 }
 impl Protocol {
     pub fn from_codec(codec: &DocumentJsonCodecV2) -> Result<Self, Error> {
@@ -36,6 +38,7 @@ impl Protocol {
             Some(3) => Ok(Self::LayoutV3),
             Some(4) => Ok(Self::LanguageV4),
             Some(5) => Ok(Self::LanguageV5),
+            Some(6) => Ok(Self::LanguageV6),
             _ => Err(Error::Contract("shared profile rich grammar revision")),
         }
     }
@@ -46,6 +49,7 @@ impl Protocol {
             Self::LayoutV3 => 13,
             Self::LanguageV4 => 14,
             Self::LanguageV5 => 15,
+            Self::LanguageV6 => 16,
         }
     }
     pub const fn journal(self) -> u32 {
@@ -55,6 +59,7 @@ impl Protocol {
             Self::LayoutV3 => 14,
             Self::LanguageV4 => 15,
             Self::LanguageV5 => 16,
+            Self::LanguageV6 => 17,
         }
     }
     pub fn text(self, kind: &str) -> bool {
@@ -90,13 +95,21 @@ impl Protocol {
     pub fn layout_owner(self, kind: &str) -> bool {
         self.layout() && self.text(kind) && kind != "breditor/details-summary"
     }
-    /// The V4 slices: rich V4 and, unchanged, rich V5 (which only widens the link policy).
+    /// The V4 slices: rich V4 and, unchanged, rich V5 and V6.
     pub const fn v4(self) -> bool {
-        matches!(self, Self::LanguageV4 | Self::LanguageV5)
+        matches!(self, Self::LanguageV4 | Self::LanguageV5 | Self::LanguageV6)
     }
-    /// Bounded block layout fields are owned by V3 and, unchanged, by V4 and V5.
+    /// Bounded block layout fields are owned by V3 and, unchanged, by V4, V5 and V6.
     pub const fn layout(self) -> bool {
-        matches!(self, Self::LayoutV3 | Self::LanguageV4 | Self::LanguageV5)
+        matches!(self, Self::LayoutV3 | Self::LanguageV4 | Self::LanguageV5 | Self::LanguageV6)
+    }
+    /// The safeLinkV2 link policy: rich V5 and V6.
+    pub const fn safe_link_v2(self) -> bool {
+        matches!(self, Self::LanguageV5 | Self::LanguageV6)
+    }
+    /// The V6 list markers and stored legal numbering (slices 1–2).
+    pub const fn list_markers(self) -> bool {
+        matches!(self, Self::LanguageV6)
     }
     pub fn require_original(codec: &DocumentJsonCodecV2) -> Result<(), Error> {
         if Self::from_codec(codec)? != Self::Original {
@@ -152,11 +165,26 @@ impl Protocol {
             {
                 Ok(Self::LanguageV5)
             }
+            Some(value)
+                if value
+                    .as_value()
+                    .and_then(loro::LoroValue::as_string)
+                    .is_some_and(|value| value.as_str() == "16") =>
+            {
+                Ok(Self::LanguageV6)
+            }
             _ => Err(Error::Contract("shared causal model marker")),
         }
     }
     pub const fn structural(self) -> bool {
-        matches!(self, Self::StructuralV2 | Self::LayoutV3 | Self::LanguageV4 | Self::LanguageV5)
+        matches!(
+            self,
+            Self::StructuralV2
+                | Self::LayoutV3
+                | Self::LanguageV4
+                | Self::LanguageV5
+                | Self::LanguageV6
+        )
     }
     pub const fn rich_language(self) -> u32 {
         match self {
@@ -165,6 +193,7 @@ impl Protocol {
             Self::LayoutV3 => 3,
             Self::LanguageV4 => 4,
             Self::LanguageV5 => 5,
+            Self::LanguageV6 => 6,
         }
     }
     /// Add the explicit language/capability fields of a profile or owner descriptor.
@@ -181,9 +210,13 @@ impl Protocol {
                 descriptor[name] = serde_json::json!(1);
             }
         }
-        // V5 names its safeLinkV2 link policy; V1–V4 descriptors stay byte-exact.
-        if self == Self::LanguageV5 {
+        // V5 and V6 name their safeLinkV2 link policy; V1–V4 descriptors stay byte-exact.
+        if self.safe_link_v2() {
             descriptor["linkPolicyVersion"] = serde_json::json!(2);
+        }
+        // V6 names each slice; V1–V5 descriptors stay byte-exact.
+        if self.list_markers() {
+            descriptor["listMarkerVersion"] = serde_json::json!(1);
         }
     }
     pub fn require_structural(doc: &LoroDoc) -> Result<(), Error> {

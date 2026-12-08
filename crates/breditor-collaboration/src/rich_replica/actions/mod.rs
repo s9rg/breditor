@@ -132,7 +132,8 @@ pub use unwrap_details::UnwrapDetails;
 pub use unwrap_list::UnwrapList;
 pub use unwrap_task_list::UnwrapTaskList;
 pub use v4_block_fields::{
-    ListStyleChange, RenameBookmark, SetBookmark, SetDetailsOpen, SetListNumbering,
+    ListStyleChange, RenameBookmark, SetBookmark, SetBulletStyle, SetDetailsOpen, SetListItemValue,
+    SetListNumbering,
 };
 pub use wrap_blockquote::WrapBlockquote;
 pub use wrap_details::WrapDetails;
@@ -298,6 +299,10 @@ pub enum Command {
     SetImageLink(SetImageLink),
     /// V4: set marker style and/or counting order of one ordered list (owned fields).
     SetListNumbering(SetListNumbering),
+    /// V5: set or clear one bullet list's stored marker (owned field).
+    SetBulletStyle(SetBulletStyle),
+    /// V5: set or clear one list item's explicit ordinal (owned field).
+    SetListItemValue(SetListItemValue),
     /// V4: set, replace or clear one text block's bookmark (owned field; links untouched).
     SetBookmark(SetBookmark),
     /// V4: rename a bookmark and retarget every internal link to it in one group.
@@ -464,6 +469,8 @@ impl Command {
             Self::InsertMention(value) => value.prepare(doc)?,
             Self::SetImageLink(value) => value.prepare(doc, codec, document)?,
             Self::SetListNumbering(value) => value.prepare(doc)?,
+            Self::SetBulletStyle(value) => value.prepare(doc)?,
+            Self::SetListItemValue(value) => value.prepare(doc)?,
             Self::SetBookmark(value) => value.prepare(doc)?,
             Self::RenameBookmark(value) => value.prepare(doc, codec, document)?,
             Self::SetDetailsOpen(value) => value.prepare(doc)?,
@@ -563,6 +570,8 @@ impl Command {
             Self::InsertMention(value) => value.apply(doc, codec, document, stamp),
             Self::SetImageLink(value) => value.apply(doc, stamp),
             Self::SetListNumbering(value) => value.apply(doc, codec, document, stamp),
+            Self::SetBulletStyle(value) => value.apply(doc, codec, document, stamp),
+            Self::SetListItemValue(value) => value.apply(doc, codec, document, stamp),
             Self::SetBookmark(value) => value.apply(doc, codec, document, stamp),
             Self::RenameBookmark(value) => value.apply(doc, codec, document, stamp, ordinal),
             Self::SetDetailsOpen(value) => value.apply(doc, codec, document, stamp),
