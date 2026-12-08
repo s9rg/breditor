@@ -111,7 +111,8 @@ DOM-free `/rendering` entry). Options are closed sets; anything else throws
 millimetre lengths (page, margin, printable width and height).
 The optional header and footer use browser page-margin boxes. They apply to
 the printed document and leave the screen flow available for measurement.
-The Chromium PDF check below verifies them in the generated output.
+Only Chromium prints page-margin boxes today; Firefox and WebKit (Safari) print
+the document without them (see [printed output tolerances](#printed-output-tolerances)).
 
 The stylesheet contains `@page{size:<size> <orientation>;margin:<n>mm}` and,
 under `@media print`, rules scoped to `[data-breditor-rich]` (the live editor
@@ -222,6 +223,11 @@ and the engine.
   header rows, print scaling/"fit to page" and engine-specific print fonts.
 - **`@page size`** is honored by Chromium and Firefox; WebKit (Safari) uses the
   print dialog's paper and orientation. Margins are honored by all three.
+- **Running header and page numbers print only in Chromium.** Firefox 151 and
+  WebKit (Safari 26) do not implement CSS page-margin boxes, so they print
+  without them; use the browser's own print header/footer there.
+- **WebKit does not repeat table header rows** on later printed pages; Chromium
+  and Firefox do.
 - **Header rows repeat only in static print output**, not when printing the live
   editor (see above).
 - **Collapsed sections print collapsed** (native `<details>` rendering); expand
@@ -271,13 +277,42 @@ and the engine.
   Firefox and WebKit, including `page.emulateMedia({media:"print"})` checks of
   computed break styles for the live editor and the static print export.
 - On macOS, run `node scripts/check-interchange-package.mjs` after preparing
-  the SDK builds, then `node scripts/check-measured-print-output.mjs`. The latter
-  verifies a native V4 document with fixed Menlo typography, an explicit break,
-  a decoded raster and a 16-row table. Chromium PDF and the measured screen flow
-  agree on the page count and forced page for this fixture. PDFKit checks every
-  table row in order, the repeated table header, the running page header, and
-  the current and total page counters. The text edit changes the output
-  from three pages to five. Undo and a native cold reopen return it to three.
-  The raster resize moves the measured forced boundary with three pages still
-  present. The check retains package digests, measurements, and PDFs under
+  the SDK builds, then `node scripts/check-measured-print-output.mjs` (it needs
+  Firefox.app and the Xcode command line tools). It renders a native V4 document
+  from the installed archives with fixed Menlo typography, an explicit break, a
+  decoded raster and a 16-row table, in five states: initial, after a text edit,
+  after Undo, after an image resize, and after a native cold reopen. Each state
+  is measured by the screen preview and printed to PDF by three real engines:
+  Chromium (`page.pdf`), Firefox (Firefox.app headless over its built-in WebDriver
+  BiDi endpoint, `browsingContext.print`) and WebKit (the system WebKit framework
+  through `NSPrintOperation`, the path behind Safari's File > Print;
+  `scripts/fixtures/print/webkit-print.swift`). PDFKit reads every page, and the
+  check enforces the tolerances below. The text edit changes the output from
+  three pages to five; Undo and the cold reopen return it to three; the raster
+  resize moves the measured forced boundary. It writes
+  `target/measured-print-output.json` (engine versions, package and Wasm digests,
+  measurements, per-page results and PDF digests) and keeps the PDFs under
   `target/`.
+
+## Printed output tolerances
+
+For the pinned fixture above (Menlo 14px/20px, A4 portrait, 25.4 mm margins, 80
+px table rows), measured on macOS 26.6.2 with Chromium (Playwright), Firefox
+151.0.1 and the system WebKit of Safari 26.6.2:
+
+| Property | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| Printed page count vs. measured preview | exact | exact | exact |
+| Forced break page vs. measured preview | exact | exact | exact |
+| Every table row printed once, in order, none before the forced break | exact | exact | exact |
+| Rows on each page vs. Chromium | — | ±1 row | ±1 row |
+| Running header (page-margin box) | every page | none | none |
+| `current / total` page counter (page-margin box) | every page | none | none |
+| Header row repeated after a page boundary | every page | every page | first page only |
+
+The ±1 row allowance covers row-height rounding moving one row across an
+automatic boundary; the recorded run had no difference. The check fails when an
+engine starts printing page-margin boxes or repeating header rows, so this table
+is updated with the engine. Automatic break positions in other documents, fonts
+or paper sizes are not covered: they depend on fonts, the print dialog and the
+engine (see [Deterministic expectations](#deterministic-expectations)).

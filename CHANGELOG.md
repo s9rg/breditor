@@ -6,6 +6,13 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Printed output is now checked in Chromium, Firefox and WebKit
+  (`scripts/check-measured-print-output.mjs`, macOS workflow
+  `print-qualification.yml`): every engine prints the measured page count,
+  forced break and table rows of the pinned fixture. The documented tolerances
+  record that only Chromium prints the running header and page numbers, and
+  that WebKit does not repeat table header rows.
+  [Printed output tolerances](docs/PAGINATION_AND_PRINT.md#printed-output-tolerances)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
