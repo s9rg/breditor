@@ -14,7 +14,7 @@ function percentiles(values){
 
 test("measure installed local typing, paste and Undo through browser input",async({page,browser,baseURL},info)=>{
  const {workload,candidate}=info.config.metadata;
- const {format,sizes,samples:sampleCount,prepare}=workloads[workload];
+ const {format,sizes,samples:sampleCount,prepare,budgetMs,maxDocumentBytes}=workloads[workload];
  const envelope=workload==="document-envelope";
  const typingSpan=envelope?1:0,pasteSpan=envelope?pasteText.length:0;
  const observed=[];
@@ -39,14 +39,17 @@ test("measure installed local typing, paste and Undo through browser input",asyn
  for(const size of sizes){
   const content=JSON.parse(initial);
   const {dimensions,...target}=prepare(content,size);
-  const fixture=await page.evaluate(async ({documentJson,block,text,path})=>{
+  const fixture=await page.evaluate(async ({documentJson,block,text,path,writingPanel})=>{
    const {sdk}=window;
-   window.inputTiming?.editor.dispose();
+   window.inputTiming?.panel?.dispose();window.inputTiming?.editor.dispose();document.querySelector("#writing-panel")?.remove();
    const host=document.querySelector("#editor"),errors=[];
    const start=performance.now();
    const editor=await sdk.openLocalEditor({host,history:"typing-v1",initial:{kind:"document",documentJson},onError:error=>errors.push(String(error))})
     .catch(error=>{throw Error(`Opening the input fixture at ${block}: ${error.code??error.message}`,{cause:error});});
    const openMs=performance.now()-start;
+   // The vanilla writing panel reads counts and the outline from the same owner after each publication.
+   let panel;
+   if(writingPanel){const aside=document.createElement("aside");aside.id="writing-panel";host.after(aside);panel=sdk.mountWritingTools(aside,editor.writing(),{onError:error=>errors.push(String(error))});}
    const baseline=editor.view().documentJson;
    const selector=`[data-rich-text="${block}"]`;
    const arm=(event,expected,trusted)=>new Promise((resolve,reject)=>{
@@ -65,7 +68,7 @@ test("measure installed local typing, paste and Undo through browser input",asyn
     editor.surface.addEventListener(event,begin,true);
     observer.observe(editor.surface,{subtree:true,childList:true,characterData:true});
    });
-   window.inputTiming={editor,errors,baseline,block,text,path,arm,select:(end=0)=>{
+   window.inputTiming={editor,panel,errors,baseline,block,text,path,arm,select:(end=0)=>{
     editor.focus();editor.execute({kind:"setSelection",selection:sdk.range(block,0,end)});
    }};
    return {baseline,openMs};
@@ -111,10 +114,17 @@ test("measure installed local typing, paste and Undo through browser input",asyn
    if(index>0){samples.typing.push(typing);samples.undoTyping.push(undoTyping);samples.paste.push(pasteMs);samples.undoPaste.push(undoPaste);}
   }
   expect(await page.evaluate(()=>window.inputTiming.errors)).toEqual([]);
+  if(dimensions.writingPanel){
+   // The panel stays mounted and current through the measured edits.
+   await expect(page.locator("#writing-panel [data-breditor-writing]")).toHaveAttribute("aria-busy","false");
+   await expect(page.locator('#writing-panel [data-writing-count="words"]')).not.toHaveText("");
+  }
   if(envelope)expect(await page.evaluate(()=>{
    const {undoDepth,redoDepth}=window.inputTiming.editor.view();
    return {undoDepth,redoDepth};
   })).toEqual({undoDepth:0,redoDepth:1});
+  if(maxDocumentBytes!==undefined)expect(Buffer.byteLength(fixture.baseline)).toBeLessThanOrEqual(maxDocumentBytes);
+  if(budgetMs!==undefined)for(const [key,values] of Object.entries(samples))expect(percentiles(values).p95,`${key} p95 (${dimensions.writingPanel?"panel on":"panel off"})`).toBeLessThanOrEqual(budgetMs);
   rows.push({...dimensions,documentBytes:Buffer.byteLength(fixture.baseline),documentSha256:sha256(fixture.baseline),
    openMs:fixture.openMs,metrics:Object.fromEntries(Object.entries(samples).map(([key,values])=>[key,percentiles(values)]))});
  }
