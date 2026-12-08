@@ -24,7 +24,7 @@ describe("explicit shared rich language V4 boundary",()=>{
   expect(sharedProtocolLanguage(v4)).toBe(4);expect(sharedProtocolLanguage(v3)).toBe(3);
   expect([1,2,3,4].map(l=>sharedModelVersion(l as 1)) ).toEqual([11,12,13,14]);expect([1,2,3,4].map(l=>sharedJournalVersion(l as 1))).toEqual([12,13,14,15]);
   for(const value of [1,2,3,4])expect(isSharedRichLanguage(value)).toBe(true);
-  for(const value of [0,6,"4",4.5,undefined,null])expect(isSharedRichLanguage(value)).toBe(false);
+  for(const value of [0,7,"4",4.5,undefined,null])expect(isSharedRichLanguage(value)).toBe(false);
   const bad:object[]=[{...v4,modelVersion:13},{...v4,journalVersion:14},{...v4,richLanguageVersion:3},{...v4,blockLayoutVersion:undefined},{...v3,...slices},{...v3,mentionVersion:1},{...v4,abiVersion:2},{...v4,linkPolicyVersion:2}];
   for(const name of sharedV4SliceVersions){bad.push({...v4,[name]:undefined},{...v4,[name]:2});}
   for(const value of bad)expect(sharedProtocolLanguage(value)).toBeUndefined();
@@ -51,6 +51,6 @@ describe("explicit shared rich language V4 boundary",()=>{
   const typing=JSON.stringify({format:"breditor/shared-typing-session",formatVersion:1,modelVersion:14,journalVersion:15,journal:{format:"breditor/rich-replica-typing-journal",version:1,document:"room",writer:"101"}});
   expect(()=>checkCheckpoint(typing,"room","101",4,"typing-v1")).not.toThrow();expect(()=>checkCheckpoint(typing,"room","101",3,"typing-v1")).toThrow();
   for(const value of [undefined,1,2,3,4])expect(()=>checkSharedRichLanguage(value)).not.toThrow();
-  for(const value of [0,6,"4"])expect(()=>checkSharedRichLanguage(value)).toThrow("richLanguage 1, 2, 3, 4 or 5");
+  for(const value of [0,7,"4"])expect(()=>checkSharedRichLanguage(value)).toThrow("richLanguage 1, 2, 3, 4, 5 or 6");
  });
 });

@@ -19,7 +19,12 @@ export function createRichSharedToolbarV4<P extends SharedSelectionPolicy="origi
 export function createRichSharedToolbarV5<P extends SharedSelectionPolicy="original">(core:SharedRichEditor<P>,presentation:RichInlinePresentation):readonly SharedToolbarControl<P>[]{
  return sharedToolbarV4Family(core,presentation,5);
 }
-function sharedToolbarV4Family<P extends SharedSelectionPolicy>(core:SharedRichEditor<P>,presentation:RichInlinePresentation,language:4|5):readonly SharedToolbarControl<P>[]{
+/** Stock controls for an explicitly selected shared V6 owner: the shared V5 controls plus the V6 list controls
+ * (Bullet style, Item number, Multi-level numbers; List numbering also offers `decimal-leading-zero`). */
+export function createRichSharedToolbarV6<P extends SharedSelectionPolicy="original">(core:SharedRichEditor<P>,presentation:RichInlinePresentation):readonly SharedToolbarControl<P>[]{
+ return sharedToolbarV4Family(core,presentation,6);
+}
+function sharedToolbarV4Family<P extends SharedSelectionPolicy>(core:SharedRichEditor<P>,presentation:RichInlinePresentation,language:4|5|6):readonly SharedToolbarControl<P>[]{
  if(core.richLanguageVersion()!==language||!core.supportsRichLanguageV4())throw Error(`Shared V${language} controls require an explicitly selected V${language} owner`);
  const layout=blockLayoutControls(core).map(spec=>({id:spec.id,label:spec.label,owner:core,...(spec.fields?{fields:spec.fields}:{}),...(spec.mixedHint?{mixedHint:spec.mixedHint}:{}),read:()=>spec.read(),enabled:()=>spec.read().kind!=="unavailable",run(context,_value,fields={}){
   if(context.core!==core)throw Error("Layout toolbar belongs to a different Rust owner");const patch=spec.patch(fields);if(patch)core.changeSelectionLayout(patch,context.revision);

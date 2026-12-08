@@ -8,7 +8,7 @@ impl RichReplicaProbe {
     /// "1" when this explicit shared V4 owner has the native inline commands (else "0").
     #[must_use]
     pub fn inline_commands_v4_version(&self) -> String {
-        if matches!(self.inner.rich_language_version(), 4 | 5) { "1" } else { "0" }.into()
+        if matches!(self.inner.rich_language_version(), 4..=6) { "1" } else { "0" }.into()
     }
     /// `{"language": tag|null}` over the current selection (a caret changes pending formats).
     pub fn set_text_language(

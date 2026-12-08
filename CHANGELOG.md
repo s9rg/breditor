@@ -15,6 +15,22 @@ its durable formats and Wasm transport.
   (`writerTransport: "atomic-v2"`) and an opt-in review-aware export.
   [Rich review](docs/RICH_REVIEW.md#external-change-set-review)
 
+- Collaborate in rich language V6: shared configuration format 6, causal
+  model 16 and journal 17 reuse the local V6 grammar and every V5 conflict
+  policy, with owned shared fields for the V6 list markers and stored legal
+  numbering (`set_bullet_style`, `set_list_item_value`,
+  `set_list_numbering {legal}`); a concurrent kind change hides a marker
+  without losing it, and per-writer Undo is selective. Select it with
+  `richLanguage: 6` in the shared openings and React components,
+  `compileStandardRichSharedProfileV6` / `createRichSharedProfileV6` and
+  `createRichSharedToolbarV6` (Bullet style, Item number, Multi-level
+  numbers); the reference relay has explicit V6 rooms (`init-v6`,
+  `languageVersion: 6`). V5 and V6 rooms, journals and writers refuse each
+  other. [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Breaking (owner-approved under docs/API_CHANGE_POLICY.md): the closed
+  `richLanguage` option and `richLanguageVersion()` result unions now include
+  `6`, since rich language V6 is selectable. Exhaustive switches over the
+  language must handle 6; nothing changes for hosts that never select it.
 - Add `@breditor/interchange/odt`: a dependency-free, deterministic
   OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
   bounds and loss codes, host images and synchronous or asynchronous image
