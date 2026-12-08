@@ -80,7 +80,7 @@ pub(crate) fn output(command: &mut std::process::Command) -> std::io::Result<std
 /// [`std::process::Command::status`] through [`spawn`], with inherited stdio.
 /// # Errors
 /// The spawn or wait failure.
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) fn status(
     command: &mut std::process::Command,
 ) -> std::io::Result<std::process::ExitStatus> {
