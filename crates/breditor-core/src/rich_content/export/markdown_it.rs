@@ -63,6 +63,25 @@ pub(crate) fn autolink_round_trips(href: &str) -> bool {
     )
 }
 
+/// `imageRoundTrips`: whether `markdown` parses as exactly one image with source `src` whose
+/// label is plain text equal to `alt`, wrapped in exactly one link to `href` when one is given.
+pub(crate) fn image_round_trips(markdown: &str, src: &str, alt: &str, href: Option<&str>) -> bool {
+    let tokens = parse_tokens(markdown);
+    let image = match (href, tokens.as_slice()) {
+        (Some(href), [open, image, close])
+            if open.ty == Ty::LinkOpen && open.href == href && close.ty == Ty::LinkClose =>
+        {
+            image
+        }
+        (None, [image]) => image,
+        _ => return false,
+    };
+    image.ty == Ty::Image
+        && image.href == src
+        && image.children.iter().all(|token| token.ty == Ty::Text)
+        && image.children.iter().map(|token| token.content.as_str()).collect::<String>() == alt
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ty {
     Text,
@@ -85,8 +104,11 @@ enum Ty {
 struct Token {
     ty: Ty,
     content: String,
-    /// The `href` attribute of a `link_open` token.
+    /// The `href` attribute of a `link_open` token, or the `src` attribute of an `image` token.
     href: String,
+    /// The label tokens of an `image` token (`ParserInline.parse` of its label; core `text_join`
+    /// applies `join_alt` to them).
+    children: Vec<Token>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -120,11 +142,17 @@ fn parse_tokens(source: &str) -> Vec<Token> {
     // Core `normalize`: CRLF/CR to LF and U+0000 to U+FFFD.
     let normalized = source.replace("\r\n", "\n").replace('\r', "\n").replace('\0', "\u{FFFD}");
     let mut tokens = parse_with(normalized.chars().collect());
-    // Core `text_join`.
+    // Core `text_join`, including `join_alt` over each token's children (an image label).
     for token in &mut tokens {
         if token.ty == Ty::TextSpecial {
             token.ty = Ty::Text;
         }
+        for child in &mut token.children {
+            if child.ty == Ty::TextSpecial {
+                child.ty = Ty::Text;
+            }
+        }
+        join_text(&mut token.children);
     }
     join_text(&mut tokens);
     tokens
@@ -282,7 +310,12 @@ impl State {
     }
     fn push_pending(&mut self) {
         let content = std::mem::take(&mut self.pending);
-        self.tokens.push(Token { ty: Ty::Text, content, href: String::new() });
+        self.tokens.push(Token {
+            ty: Ty::Text,
+            content,
+            href: String::new(),
+            children: Vec::new(),
+        });
     }
     fn push(&mut self, ty: Ty, nesting: i8, content: String) -> usize {
         if !self.pending.is_empty() {
@@ -303,7 +336,7 @@ impl State {
             self.meta.push(Vec::new());
             self.previous.push((std::mem::take(&mut self.delimiters), slot));
         }
-        self.tokens.push(Token { ty, content, href: String::new() });
+        self.tokens.push(Token { ty, content, href: String::new(), children: Vec::new() });
         self.tokens.len() - 1
     }
 
@@ -718,6 +751,20 @@ impl State {
         }
         (pos < max && self.at(pos) == Some(')')).then_some(pos + 1)
     }
+    /// The `href` (or image `src`) markdown-it records for the `(destination …)` tail opening at
+    /// `open`: `normalizeLink(unescapeAll(destination))` when it passes `validateLink`, else empty.
+    /// A destination holding a character reference (`&…;`) records no href at all, so it never
+    /// matches an expected target: markdown-it would decode a known one (named references are
+    /// not ported), and such a target then has no exact Markdown spelling either way.
+    fn link_href(&self, open: usize, max: usize) -> String {
+        let pos = self.skip_link_space(open + 1, max);
+        let Some((_, raw)) = self.link_destination(pos, self.pos_max).filter(|_| pos < max) else {
+            return String::new();
+        };
+        let Some(unescaped) = unescape_destination(&raw) else { return "\0".into() };
+        let href = normalize_link(&unescaped);
+        if validate_link(&href) { href } else { String::new() }
+    }
     fn link(&mut self, silent: bool) -> bool {
         if self.at(self.pos) != Some('[') {
             return false;
@@ -730,11 +777,15 @@ impl State {
         if !(pos < max && self.at(pos) == Some('(')) {
             return false;
         }
+        let href = self.link_href(pos, max);
         let Some(pos) = self.link_tail(pos, max, false) else { return false };
         if !silent {
             self.pos = label_start;
             self.pos_max = label_end;
-            self.push(Ty::LinkOpen, 1, String::new());
+            let open = self.push(Ty::LinkOpen, 1, String::new());
+            if let Some(token) = self.tokens.get_mut(open) {
+                token.href = href;
+            }
             self.tokenize();
             self.push(Ty::LinkClose, -1, String::new());
         }
@@ -752,10 +803,17 @@ impl State {
         if !(pos < max && self.at(pos) == Some('(')) {
             return false;
         }
-        let Some(pos) = self.link_tail(pos, max, true) else { return false };
+        let Some(end) = self.link_tail(pos, max, true) else { return false };
         if !silent {
-            self.push(Ty::Image, 0, String::new());
+            let src = self.link_href(pos, max);
+            let children = parse_with(self.src[self.pos + 2..label_end].to_vec());
+            let image = self.push(Ty::Image, 0, String::new());
+            if let Some(token) = self.tokens.get_mut(image) {
+                token.href = src;
+                token.children = children;
+            }
         }
+        let pos = end;
         self.pos = pos;
         self.pos_max = max;
         true
@@ -971,6 +1029,47 @@ fn emphasis_post_process(tokens: &mut [Token], delimiters: &[Delimiter]) {
 }
 
 /// `validateLink`: no `javascript:`, `vbscript:`, `file:` or non-image `data:` target.
+/// `unescapeAll` for a link destination: backslash escapes of ASCII punctuation are removed.
+/// `None` when the destination contains a character reference, which this port does not decode.
+fn unescape_destination(raw: &str) -> Option<String> {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::with_capacity(raw.len());
+    let mut index = 0;
+    while index < chars.len() {
+        let c = chars[index];
+        if c == '\\' && chars.get(index + 1).is_some_and(|&next| is_md_ascii_punct(next)) {
+            out.push(chars[index + 1]);
+            index += 2;
+            continue;
+        }
+        if c == '&' && is_reference(&chars[index + 1..]) {
+            return None;
+        }
+        out.push(c);
+        index += 1;
+    }
+    Some(out)
+}
+/// Whether text after `&` has the shape of a character reference (`#123;`, `#x1F;`, `name;`).
+fn is_reference(rest: &[char]) -> bool {
+    let Some(end) = rest.iter().take(33).position(|&c| c == ';') else { return false };
+    let body = &rest[..end];
+    match body {
+        ['#', 'x' | 'X', digits @ ..] => {
+            (1..=6).contains(&digits.len()) && digits.iter().all(char::is_ascii_hexdigit)
+        }
+        ['#', digits @ ..] => {
+            (1..=7).contains(&digits.len()) && digits.iter().all(char::is_ascii_digit)
+        }
+        // markdown-it's named form: a letter, then 1–31 letters or digits.
+        [first, rest @ ..] => {
+            (1..=31).contains(&rest.len())
+                && first.is_ascii_alphabetic()
+                && rest.iter().all(char::is_ascii_alphanumeric)
+        }
+        [] => false,
+    }
+}
 fn validate_link(url: &str) -> bool {
     let lower = url.trim_matches(is_js_trim_space).to_lowercase();
     let bad = ["vbscript:", "javascript:", "file:", "data:"]

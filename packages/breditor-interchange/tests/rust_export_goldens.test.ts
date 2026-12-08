@@ -5,7 +5,8 @@ import {createRichInterchange,interchangeContractV1,type InterchangeOwner,type I
 /**
  * Differential goldens for the native Rust exporters (`breditor_core::rich_content::export`,
  * docs/RICH_INTERCHANGE.md#native-rust-export). Every case is a document root; this file runs the
- * TypeScript `exportHtml`/`exportMarkdown` (default options, whole-document `flow` export) over it
+ * TypeScript `exportHtml`/`exportMarkdown` (default options, whole-document `flow` export) over it,
+ * plus, for documents with images, the same exports under a fixed `exportImage` URL policy,
  * and the Rust test `crates/breditor-core/tests/rich_export_goldens.rs` asserts that native
  * admission accepts the document and that the Rust output (value, losses or error) is byte-identical.
  *
@@ -214,15 +215,30 @@ function appended():Case[] {
   ];
 }
 
+/** Image URL policy cases (exported with and without `exportImage`), after every earlier case. */
+function imagePolicy():Case[] {
+  const c=(name:string,root:Element,profile:Profile="v4"):Case=>({name,profile,root});
+  return [
+    c("image-url-policy",doc(image({"alt-text":"Plain","decorative":false}),image({}),image({"alt-text":"a*b [c] <d> & e","decorative":false}),image({"alt-text":"Missing URL","decorative":false,"asset-id":"missing"}),image({"alt-text":"Linked","decorative":false,"image-href":"https://example.com/t?a=1&b=2"}),image({"alt-text":"New window","decorative":false,"image-href":"https://example.com/n","image-link-new-window":true}),image({"alt-text":"Sized","decorative":false,"width":640,"height":480}),image({"alt-text":"Wide","decorative":false,"width":4096,"height":1}),image({"alt-text":"Captioned","decorative":false},[p("The caption")]),image({"alt-text":"Reference","decorative":false,"image-href":"https://example.com/?x=&amp;"}),image({"alt-text":"a\\b `c` *d* _e_","decorative":false}),ul(li(p("item"),image({"alt-text":"In a list","decorative":false}))),table([["Head"],[{blocks:[image({"alt-text":"In a cell","decorative":false})]}]],{headerRow:true}))),
+    c("image-url-policy-v5",doc(image({"alt-text":"Phone","decorative":false,"image-href":"tel:+15555550100","image-link-new-window":true}),image({"alt-text":"Mail","decorative":false,"image-href":"mailto:jane@example.com"})),"v5"),
+  ];
+}
+/** The golden host image URL policy (`exportImage`); the Rust test passes the same function. */
+const imageUrl=({asset,generation}:{asset:string;generation:string}):string|undefined=>asset==="missing"?undefined:`https://assets.example/${asset}/${generation}?size=full&v=1`;
+const hasImage=(n:Node):boolean=>n.kind==="element"&&(n.type==="breditor/image"||n.children.some(hasImage));
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy()];
   const lines=cases.map(c=>{
-    const exporter=createRichInterchange(stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1)),source=JSON.stringify({document:{root:c.root}});
-    return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source))});
+    const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
+    // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
+    const imaged=hasImage(c.root)?createRichInterchange(owner,{exportImage:imageUrl}):undefined;
+    return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source)),
+      ...(imaged?{imagedHtml:outcome(imaged.exportHtml(source)),imagedMarkdown:outcome(imaged.exportMarkdown(source))}:{})});
   });
   const header=JSON.stringify({format:"breditor/rich-export-goldens",formatVersion:1,html:interchangeContractV1.html,markdown:interchangeContractV1.markdown,generator:"packages/breditor-interchange/tests/rust_export_goldens.test.ts"});
   return `{"header":${header},\n"cases":[\n${lines.join(",\n")}\n]}\n`;

@@ -1,5 +1,11 @@
-//! Append-only version-restore audit log: one JSON line per record in
-//! `ROOMS_DIR/version-audit.jsonl` (0600), written and `sync_data`'d before the call returns.
+//! Append-only audit log of server-authored mutations (version restore, injection and agent
+//! proposals): one JSON line per record in `ROOMS_DIR/version-audit.jsonl` (0600, the file name
+//! predates the other events), written and `sync_data`'d before the call returns.
+//!
+//! An authorized mutation writes `started` before it can change the room and a terminal record
+//! after. A `started` record without a later terminal record for the same actor, room and event
+//! means the process stopped (or the transaction panicked) mid-mutation: read the room to learn
+//! whether it applied.
 //!
 //! The log never reads a clock: every record takes `at` (Unix milliseconds) from the caller, which
 //! takes it from the server's injected clock. Records are only ever appended; complete lines are
@@ -60,8 +66,32 @@ pub(super) struct Record {
     pub to_revision: Option<String>,
     pub outcome: String,
     pub code: Option<String>,
+    /// The proposal a `suggestion.propose` record published (absent for other events).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
 }
 impl Record {
+    /// A server write other than version restore: `document.inject` or `suggestion.propose`.
+    pub(super) fn write(event: &str, at: u64, actor: &str, room: &str) -> Self {
+        Self {
+            format: FORMAT.into(),
+            format_version: 1,
+            at,
+            event: event.into(),
+            actor: actor.into(),
+            room: room.into(),
+            version: None,
+            from_revision: None,
+            to_revision: None,
+            outcome: String::new(),
+            code: None,
+            suggestion: None,
+        }
+    }
+    pub(super) fn suggestion(mut self, id: &str) -> Self {
+        self.suggestion = Some(bounded(id));
+        self
+    }
     pub(super) fn restore(at: u64, actor: &str, room: &str, version: &str) -> Self {
         Self {
             format: FORMAT.into(),
@@ -75,6 +105,7 @@ impl Record {
             to_revision: None,
             outcome: String::new(),
             code: None,
+            suggestion: None,
         }
     }
     pub(super) fn base_revision(mut self, revision: &str) -> Self {

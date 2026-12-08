@@ -1,4 +1,6 @@
 //! Opt-in proposal publication and one ordered durable decision paired with its native effect.
+#[cfg(feature = "server")]
+mod capture_commands;
 mod checkpoint;
 mod decide;
 mod decide_owned;
@@ -20,6 +22,8 @@ mod types;
 use super::Room;
 use crate::{Error, Result};
 use breditor_collab_feasibility::rich_replica::RichReplica;
+#[cfg(feature = "server")]
+pub use capture_commands::CommandProposalCapture;
 pub(in crate::room) use checkpoint::SuggestionCheckpoint;
 #[cfg(feature = "server")]
 pub use review_export::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};

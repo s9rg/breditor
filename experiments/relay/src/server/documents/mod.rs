@@ -7,10 +7,12 @@
 //! transactions, writer leases, WebSocket protocol and asset store.
 // Handlers short-circuit with an already-rendered HTTP response; boxing it buys nothing here.
 #![allow(clippy::result_large_err)]
+mod agent;
 mod audit;
 mod config;
 mod envelope;
 mod export;
+mod image_urls;
 mod injection;
 mod isolation;
 mod outbox;
@@ -77,6 +79,8 @@ struct Inner {
     audit: audit::AuditLog,
     /// Bounds the `denied`/`revoked` restore records revoked identities can append.
     revoked_denials: audit::RevokedDenials,
+    /// Rate limit of audited `denied` records for non-agent callers of agent write endpoints.
+    write_denials: audit::RevokedDenials,
     clock: DocumentServerClock,
     /// Every `/documents/v1` call authenticates through this gate.
     identity: Arc<IdentityGate>,
@@ -422,6 +426,7 @@ impl DocumentServer {
                 },
                 audit: audit::AuditLog::new(directory),
                 revoked_denials: audit::RevokedDenials::default(),
+                write_denials: audit::RevokedDenials::default(),
                 quotas: Arc::new(quotas::Quotas::new(
                     config.tenants.clone(),
                     config.service_principal.clone(),
@@ -621,6 +626,10 @@ impl DocumentServer {
             )
             .route("/documents/v1/rooms/{room}/injections", axum::routing::post(inject))
             .route(
+                "/documents/v1/rooms/{room}/suggestions/proposals",
+                axum::routing::post(agent::propose),
+            )
+            .route(
                 "/documents/v1/rooms/{room}/versions",
                 get(versions::list).post(versions::publish),
             )
@@ -780,6 +789,8 @@ macro_rules! ran {
 }
 // Declared after the handler macros so the version handlers can use them.
 #[cfg(test)]
+mod agent_api_tests;
+#[cfg(test)]
 mod restore_tests;
 #[cfg(test)]
 mod restriction_api_tests;
@@ -852,7 +863,8 @@ async fn snapshot(
             .await
     );
     if let Some(format) = export {
-        return export::respond(&name, &snapshot, options, format);
+        let images = server.inner.config.export_images.as_ref();
+        return export::respond(&name, &snapshot, options, format, images);
     }
     let document: Value = match serde_json::from_str(&snapshot.document) {
         Ok(document) => document,
@@ -1620,6 +1632,17 @@ async fn inject(
     let (principal, permit) = admitted!(server, headers);
     let config = &server.inner.config;
     if !config.injection || !config.injectors.contains(&principal) {
+        // A verified account refused on an existing room is audited; unknown rooms are not targets.
+        // At most one record per actor per window, so refused accounts cannot grow the log freely.
+        let at = (server.inner.clock)();
+        if config.injection
+            && server.entry(&name).is_some()
+            && server.inner.write_denials.admit(&principal, at)
+        {
+            let record = audit::Record::write("document.inject", at, &principal, &name);
+            let record = record.outcome("denied", Some("permission_denied"));
+            return audit_response(&server, record, failure(&Error::Permission)).await;
+        }
         return failure(&Error::Permission);
     }
     // Byte quota before the body is read (an unknown room still answers `404` below).
@@ -1646,51 +1669,157 @@ async fn inject(
     let base = request.base_revision;
     let store = HttpRasterStore::of(&entry.host);
     let quotas = server.inner.quotas.clone();
+    // Admitted requests on an existing room are audited (`document.inject`): `started` before the
+    // service writer can change the room (fail closed), then one terminal record.
+    let record = audit::Record::write("document.inject", (server.inner.clock)(), &principal, &name)
+        .base_revision(&base);
+    let run = InjectRun {
+        log: server.clone(),
+        principal,
+        base,
+        commands,
+        record,
+        service,
+        store,
+        quotas,
+        name,
+    };
     let outcome = ran!(
         server
             .run(&entry.host, &permit, move |room| {
                 // Held until the admitted batch has been applied, even past the handler deadline.
                 let _parent_decode = parent_decode;
-                // The calling account must itself currently hold Editor; the service principal
-                // separately must hold Editor (checked by the service writer).
-                room.require_editor(&principal)?;
-                let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-                let outcome = match writer.inject(room, &principal, store.as_ref(), &base, commands)
-                {
-                    Ok(outcome) => {
-                        if matches!(outcome, injection::Outcome::Durable(_)) {
-                            quotas.refresh_log(&name);
-                        }
-                        Ok(outcome)
-                    }
-                    Err(injection::Failure::Refused(refusal)) => Err(refusal),
-                    Err(injection::Failure::Relay(error)) => return Err(error),
-                };
-                Ok((outcome, room.document_revision()?))
+                run.apply(room)
             })
             .await
     );
-    let (outcome, revision) = outcome;
-    match outcome {
+    let (outcome, revision, recorded) = outcome;
+    let response = match outcome {
         Ok(injection::Outcome::Durable(receipt)) => {
             entry.host.notify();
-            reply(
+            // Already durable: a failed terminal record does not turn it into an error.
+            return reply(
                 StatusCode::OK,
                 &json!({"kind":"injected","author":config.service_principal,
                     "revision":revision,"receipt":receipt}),
-            )
+            );
         }
         Ok(injection::Outcome::Unchanged) => {
             reply(StatusCode::OK, &json!({"kind":"unchanged","revision":revision}))
         }
-        Err(injection::Refusal::Stale) => reply(
+        Err(InjectStep::Refused(injection::Refusal::Stale)) => reply(
             StatusCode::CONFLICT,
             &json!({"kind":"error","code":"stale_revision","revision":revision}),
         ),
-        Err(injection::Refusal::AssetsRequired(assets)) => reply(
+        Err(InjectStep::Refused(injection::Refusal::AssetsRequired(assets))) => reply(
             StatusCode::CONFLICT,
             &json!({"kind":"error","code":"asset_bytes_required","revision":revision,"assets":assets}),
         ),
+        Err(InjectStep::Failed(error)) => failure(&error),
+        Err(InjectStep::AuditUnavailable) => {
+            code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
+        }
+    };
+    if recorded { response } else { code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable") }
+}
+enum InjectStep {
+    Refused(injection::Refusal),
+    Failed(Error),
+    AuditUnavailable,
+}
+/// One audited injection inside the room transaction.
+struct InjectRun {
+    log: DocumentServer,
+    principal: String,
+    base: String,
+    commands: Vec<Command>,
+    record: audit::Record,
+    service: Arc<std::sync::Mutex<injection::ServiceWriter>>,
+    store: Option<HttpRasterStore>,
+    quotas: Arc<quotas::Quotas>,
+    name: String,
+}
+type InjectAnswer = (std::result::Result<injection::Outcome, InjectStep>, String, bool);
+impl InjectRun {
+    fn append(&self, record: &audit::Record) -> bool {
+        self.log.inner.audit.append(record).is_ok()
+    }
+    fn apply(self, room: &mut Room) -> Result<InjectAnswer> {
+        let record = self.record.clone();
+        // The calling account must itself currently hold Editor; the service principal
+        // separately must hold Editor (checked by the service writer).
+        if let Err(error) = room.require_editor(&self.principal) {
+            let refused = if matches!(error, Error::Permission) {
+                record.without_base().outcome("denied", Some("permission_denied"))
+            } else {
+                record.outcome("failed", Some(&error_code(&error)))
+            };
+            return Ok((Err(InjectStep::Failed(error)), String::new(), self.append(&refused)));
+        }
+        let current = room.document_revision()?;
+        if self.base != current {
+            let stale = record.result_revision(&current).outcome("stale", Some("stale_revision"));
+            let recorded = self.append(&stale);
+            return Ok((Err(InjectStep::Refused(injection::Refusal::Stale)), current, recorded));
+        }
+        // Fail closed: the service writer never runs without a durable `started` record.
+        if !self.append(&record.clone().outcome("started", None)) {
+            return Ok((Err(InjectStep::AuditUnavailable), String::new(), false));
+        }
+        let mut writer = self.service.lock().map_err(|_| Error::NeedsRecovery)?;
+        let outcome = writer.inject(
+            room,
+            &self.principal,
+            self.store.as_ref(),
+            &self.base,
+            self.commands.clone(),
+        );
+        drop(writer);
+        let revision = room.document_revision()?;
+        let (outcome, terminal) = match outcome {
+            Ok(injection::Outcome::Durable(receipt)) => {
+                self.quotas.refresh_log(&self.name);
+                let terminal = record.result_revision(&revision).outcome("injected", None);
+                (Ok(injection::Outcome::Durable(receipt)), terminal)
+            }
+            Ok(injection::Outcome::Unchanged) => {
+                let terminal = record.result_revision(&revision).outcome("unchanged", None);
+                (Ok(injection::Outcome::Unchanged), terminal)
+            }
+            Err(injection::Failure::Refused(refusal)) => {
+                let terminal = match &refusal {
+                    injection::Refusal::Stale => {
+                        record.result_revision(&revision).outcome("stale", Some("stale_revision"))
+                    }
+                    injection::Refusal::AssetsRequired(_) => {
+                        record.outcome("failed", Some("asset_bytes_required"))
+                    }
+                };
+                (Err(InjectStep::Refused(refusal)), terminal)
+            }
+            Err(injection::Failure::Relay(error)) => {
+                let terminal = record.outcome("failed", Some(&error_code(&error)));
+                (Err(InjectStep::Failed(error)), terminal)
+            }
+        };
+        let recorded = self.append(&terminal);
+        Ok((outcome, revision, recorded))
+    }
+}
+fn error_code(error: &Error) -> String {
+    super::wire::error(error)["code"].as_str().unwrap_or("invalid_request").to_owned()
+}
+/// Append one audit record on a blocking thread, then answer `response` (or `503` when the record
+/// could not be written).
+async fn audit_response(
+    server: &DocumentServer,
+    record: audit::Record,
+    response: Response,
+) -> Response {
+    let log = server.clone();
+    match tokio::task::spawn_blocking(move || log.inner.audit.append(&record)).await {
+        Ok(Ok(())) => response,
+        _ => code(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable"),
     }
 }
 
