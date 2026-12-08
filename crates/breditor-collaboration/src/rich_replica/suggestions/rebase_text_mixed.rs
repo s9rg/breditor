@@ -151,6 +151,10 @@ impl RichReplica {
             focus,
             runs: request.runs,
         }));
+        // Fragmented formatting steps plus the text step must still fit one suggestion batch.
+        if commands.len() > 64 {
+            return Ok(Rebase::Unsupported);
+        }
         let draft = DocumentSuggestionDraft {
             scope: packet.data.draft.scope,
             edit: DocumentSuggestionEdit::Commands(commands),
