@@ -56,6 +56,6 @@ test("bounded child-selector styles survive native editing and cold portable exp
  });
  expect(result).toEqual({exact:true,unchanged:true,forbidden:0,direct:"rgb(152, 0, 0)",farther:"rgb(18, 52, 86)",
   out:"rgb(0, 128, 0)",immediate:"rgb(254, 220, 186)",nested:"rgba(0, 0, 0, 0)",
-  notices:[{code:"unsupported-style",count:2,effect:"loss"}]});
+  notices:[{code:"unsupported-style",count:1,effect:"loss"}]});
  expect(requests).toEqual([]);
 });

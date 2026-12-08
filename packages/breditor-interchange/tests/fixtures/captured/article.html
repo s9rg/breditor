@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field notes: river survey</title>
+<style>
+  :root { --accent: #1a5fb4; --muted: #5e5c64; }
+  body { font-family: Georgia, serif; font-size: 16px; color: #241f31; margin: 0; }
+  header nav a { color: var(--muted); margin-right: 1em; }
+  article { max-width: 42rem; margin: 2rem auto; }
+  .kicker { display: block; text-transform: uppercase; color: var(--accent); font-size: 12px; font-weight: bold; }
+  .byline { color: var(--muted); font-style: italic; }
+  .lead { font-size: 18px; }
+  .lead::first-letter { font-size: 2em; }
+  blockquote { border-left: 4px solid var(--accent); margin-left: 0; padding-left: 1em; }
+  blockquote cite { display: block; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #c0bfbc; padding: 4px 8px; text-align: left; }
+  tbody tr:nth-child(even) td { background: #f6f5f4; }
+  td.num { text-align: right; font-family: "Courier New", monospace; }
+  caption { caption-side: bottom; font-size: 13px; color: var(--muted); }
+  .callout { background: #fdf6e3; border: 1px solid #e5a50a; padding: 8px; }
+  .callout > strong:first-child { color: #c64600; }
+  code, kbd { font-family: "Courier New", monospace; }
+  pre { background: #f6f5f4; padding: 8px; }
+  dl dt { font-weight: bold; }
+  mark { background: #f8e45c; }
+  @media (max-width: 600px) { .lead { font-size: 14px; } }
+  @media print { header { display: none; } }
+  .ar { direction: rtl; }
+</style>
+</head>
+<body>
+<header><nav><a href="/">Home</a><a href="/notes">Notes</a></nav></header>
+<article id="article">
+<h1><span class="kicker">Field notes</span>River survey, week 3</h1>
+<p class="byline">By A. Researcher — 4 December 2026</p>
+<p class="lead">We sampled <strong>eleven</strong> sites along the <em>lower reach</em>, measured flow with a <a href="https://example.org/methods#flow">calibrated meter</a> and logged H<sub>2</sub>O temperature at 10<sup>-2</sup> °C precision. Results are <mark>provisional</mark>; press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save your <code>survey.csv</code> copy.</p>
+<h2 id="method">Method</h2>
+<ol start="3">
+  <li>Calibrate the meter <ins>twice</ins> per site.
+    <ul>
+      <li>Zero against still water</li>
+      <li>Check the <s>old</s> new impeller</li>
+    </ul>
+  </li>
+  <li>Record depth, flow and <q>visible turbidity</q>.</li>
+</ol>
+<blockquote><p>Rivers are the arteries of the landscape.</p><cite>— Survey handbook</cite></blockquote>
+<h2>Readings</h2>
+<table>
+  <caption>Table 1. Mean readings per site group</caption>
+  <thead><tr><th>Group</th><th>Sites</th><th colspan="2">Flow (m³/s)</th></tr></thead>
+  <tbody>
+    <tr><td rowspan="2">Upper</td><td class="num">4</td><td class="num">1.20</td><td class="num">1.35</td></tr>
+    <tr><td class="num">3</td><td class="num">0.95</td><td class="num">1.10</td></tr>
+    <tr><td>Lower</td><td class="num">4</td><td class="num">2.40</td><td class="num">2.10</td></tr>
+  </tbody>
+</table>
+<figure><img src="media/site-7.png" alt="Flooded bank at site 7" width="320" height="180"><figcaption>Site 7 after the storm.</figcaption></figure>
+<div class="callout"><strong>Note:</strong> site 7 was <u>inaccessible</u> after the storm.</div>
+<h3>Glossary</h3>
+<dl><dt>Reach</dt><dd>A stretch of river between two points.</dd><dt>Flow</dt><dd>Volume passing a section per second.</dd></dl>
+<pre><code class="language-python">def mean(xs):
+    return sum(xs) / len(xs)
+</code></pre>
+<p lang="ar" class="ar">ملاحظات ميدانية: المسح النهري</p>
+<p lang="ja">河川調査の記録（第3週）</p>
+<hr>
+<p>Next visit: <time datetime="2026-12-11">11 December</time>. Contact <a href="mailto:survey@example.org">the survey desk</a>.</p>
+</article>
+</body>
+</html>

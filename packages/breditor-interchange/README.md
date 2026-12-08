@@ -207,9 +207,14 @@ and installing this subpath leaves clipboard and image import unchanged.
 ## Formatting and notices
 
 HTML conversion uses inert parse5 and css-tree data, not browser DOM parsing.
-Stylesheet selectors support up to three tag/class/ID compounds joined by
-descendant whitespace or the direct-child combinator `>`. Stylesheet and inline declarations honor specificity,
-source order and `!important` within bounded matching. Winning CSS dimensions take
+Author stylesheets support type, class, ID and attribute selectors, all four
+combinators, the structural pseudo-classes, `:not()`/`:is()`/`:where()`, `@media`
+evaluated against a fixed desktop reference medium, and custom properties with
+`var()`. Every HTML element has one declared disposition (kept, dropped silently
+or reported), and initial-value CSS that browsers serialize on every copied
+element is not reported. The complete rules are in
+[HTML_CSS_POLICY.md](../../docs/HTML_CSS_POLICY.md). Stylesheet and inline
+declarations honor specificity, source order and `!important` within bounded matching. Winning CSS dimensions take
 precedence over HTML size attributes on images, tables, columns and cells.
 Dimensions outside the native subset produce a size or width notice. Recognized
 values become closed native fields. Word list metadata is

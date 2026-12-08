@@ -67,7 +67,9 @@ frozen once released: its grammar, sealed rule revision and schema fingerprints
 never change, so its saved documents, checkpoints and journals keep restoring
 exactly; any grammar change is a new language with its own selector,
 bootstrap/configuration format, causal model and fingerprint (V5, which widens
-the link policy, is the first such language: [RICH_LANGUAGE_V5.md](RICH_LANGUAGE_V5.md)).
+the link policy, is the first such language: [RICH_LANGUAGE_V5.md](RICH_LANGUAGE_V5.md);
+V6, which adds the V1 parity grammar slices, is designed in
+[RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md) and is not frozen until its last slice lands).
 No language migrates another's data, and an unknown language number is refused,
 never mapped to an older one. Releasing a language does not change defaults: an
 omitted `richLanguage` selects language 1 in every local and shared API. V4's

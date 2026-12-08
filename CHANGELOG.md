@@ -16,6 +16,35 @@ its durable formats and Wasm transport.
   left-to-right text opens them in the right place. In Firefox, an empty
   right-to-left paragraph no longer puts the block menu on the wrong edge.
   [Editor shell](docs/EDITOR_SHELL.md#limitations)
+- Import arbitrary HTML and author CSS under one documented policy
+  ([HTML and CSS import policy](docs/HTML_CSS_POLICY.md)). Every WHATWG and
+  obsolete HTML element now has one disposition: block elements such as
+  `aside`, `nav`, `dl`/`dt`/`dd`, `fieldset` and `details` no longer merge into
+  neighbouring text; `menu`/`dir`, `listing`/`xmp`/`plaintext` convert as lists
+  and code; `ins`, `cite`, `dfn`, `var`, `kbd`, `samp` and `tt` keep their
+  rendered format; `<q>` keeps its quotation marks. Author stylesheets gain
+  attribute selectors, sibling combinators, structural pseudo-classes,
+  `:not()`/`:is()`/`:where()`, `@media` evaluated against a fixed desktop
+  medium, custom properties with `var()`, and CSS `display` blocks. Browser
+  converted spaces read back as spaces, and initial-value CSS that Chromium and
+  WebKit serialize on every copied element no longer produces notices (Word for
+  the web pastes report 67 style notices instead of 200). The import API is
+  unchanged; some notice counts and a few conversions change as listed.
+- Add captured producer fixtures: real Chromium, Firefox, WebKit and Cocoa HTML
+  Writer clipboard payloads of one article, recorded by
+  `scripts/capture-browser-clipboard-fixtures.mjs` and checked against an
+  authored outline and through native V4 admission in three engines.
+- Guard the parse5 tokenizer hook: a pinned parse5 version and tokenizer hash
+  must be re-reviewed on every parse5 change.
+  [parse5 upgrades](docs/HTML_CSS_POLICY.md#parse5-upgrades)
+
+- Keep the reference document server's automatic version snapshot trigger
+  across restarts. The baseline now comes from durable log order (the newest
+  `Automatic snapshot`, or catalog enabling), so changes pending at shutdown
+  are still counted and are snapshotted at most `afterSeconds` after start, or
+  at once when they already reach `afterChanges`. Removing the policy stops new
+  automatic entries and leaves retained ones unchanged.
+  [Document server API](docs/DOCUMENT_SERVER_API.md)
 - Search Replace All now refuses a mixed protected/editable request as a
   whole: when any result touches a footnote anchor or would inherit a mention or
   footnote format, local and shared Replace All fail with
