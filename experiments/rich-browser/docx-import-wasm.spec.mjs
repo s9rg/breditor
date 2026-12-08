@@ -1,13 +1,15 @@
 import {test,expect} from "@playwright/test";
+import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 /**
  * DOCX import through real native V4 Wasm admission (docs/DOCUMENT_CONVERSION.md#docx-import): a document the
  * DOCX writer exported re-imports, pastes as one change and restores exactly; a Word-shaped package reports its
- * unsupported feature; malformed and oversized packages are refused before any change or asset reference.
+ * unsupported feature; malformed and oversized packages are refused before any change or asset reference. A
+ * package Microsoft Word for Mac wrote (scripts/capture-word-docx-fixtures.mjs) is admitted, pasted and restored.
  */
+const bundle=async(name,platform)=>{const graph=await rolldown({input:fileURLToPath(new URL(name,import.meta.url)),platform,logLevel:"silent"});try{return (await graph.generate({format:"esm"})).output[0].code;}finally{await graph.close();}};
 test("imports DOCX through native admission, restores exactly and refuses hostile packages without change",async({page})=>{
- const bundle=async(name,platform)=>{const graph=await rolldown({input:fileURLToPath(new URL(name,import.meta.url)),platform,logLevel:"silent"});try{return (await graph.generate({format:"esm"})).output[0].code;}finally{await graph.close();}};
  const js=await bundle("./docx-import-entry.ts","browser");
  const fixtures=await import(`data:text/javascript;base64,${Buffer.from(await bundle("./docx-import-fixtures.ts","node")).toString("base64")}`);
  const png=[...fixtures.PNG];
@@ -59,4 +61,47 @@ test("imports DOCX through native admission, restores exactly and refuses hostil
  expect(result.word.text).toEqual(["paragraph:Kept text","paragraph:Inserted"]);
  expect(result.word.losses.map(([code])=>code)).toEqual(expect.arrayContaining(["tracked-change"]));
  expect(result.malformed).toBe("invalid-source");expect(result.unchanged).toBe(true);
+});
+test("admits a DOCX written by Microsoft Word, pastes it as one change and restores it exactly",async({page})=>{
+ const js=await bundle("./docx-import-entry.ts","browser");
+ const word=[...readFileSync(new URL("../../packages/breditor-interchange/tests/fixtures/captured/word-desktop-macos.docx",import.meta.url))];
+ await page.route("**/docx-import.js",route=>route.fulfill({body:js,contentType:"text/javascript"}));
+ await page.goto("/");await expect(page.locator("#status")).toHaveText("Ready");
+ const result=await page.evaluate(async word=>{
+  const api=await import("/rich.js"),m=await import("/docx-import.js");
+  const profile=api.compileStandardRichProfileV4(window.rich.wasm,JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:9,schema:{name:"example/docx-import",version:1},extensions:[]}));
+  const {schema,schemaFingerprint}=profile.descriptor();
+  const seed=JSON.stringify({format:"breditor/document",formatVersion:2,schema,schemaFingerprint,root:{kind:"element",type:"breditor/document",entityId:null,properties:{"breditor/document-id":"room"},children:[{kind:"element",type:"breditor/paragraph",entityId:null,properties:{"breditor/block-id":"base"},children:[]}]}});
+  const text=node=>node.kind==="text"?node.text:(node.children??[]).map(text).join("");
+  const outline=root=>root.children.map(node=>`${node.type.slice(9)}:${text(node)}`).filter(line=>line!=="paragraph:");
+  const lists=root=>root.children.filter(node=>node.type==="breditor/ordered-list").map(node=>[node.properties["breditor/list-style"],node.properties["breditor/start"]]);
+  const target=profile.createDocumentEditor(seed),images=[];
+  try{
+   const before=target.checkpointJson();
+   const imported=await m.importDocx(target,new Uint8Array(word),{image:image=>{images.push([image.contentType,image.width,image.height]);return{asset:"chart",generation:"g1"};}});
+   if(!imported.ok)throw Error(`import: ${imported.error}`);
+   const untouched=target.checkpointJson()===before;
+   target.selectDocument();const revision=target.view().revision;
+   target.pasteDocumentClipboard(imported.value.structuredJson,"word",revision);
+   const root=JSON.parse(target.documentJson()).root,table=root.children.find(node=>node.type==="breditor/table");
+   const checkpoint=target.checkpointJson(),reopened=profile.restoreDocumentEditor(checkpoint);
+   const restored=outline(JSON.parse(reopened.documentJson()).root),exact=reopened.checkpointJson()===checkpoint;reopened.dispose();
+   return {untouched,revisions:target.view().revision-revision,outline:outline(root),restored,exact,lists:lists(root),images,
+    merges:table.properties["breditor/merges"].length,headers:table.children[0].children.map(cell=>cell.properties["breditor/header"]===true),
+    losses:imported.losses.map(l=>[l.code,l.count])};
+  }finally{target.dispose();profile.dispose();}
+ },word);
+ // The import itself changes nothing; the paste is one revision.
+ expect(result.untouched).toBe(true);
+ expect(result.revisions).toBe(1);
+ expect(result.exact).toBe(true);
+ expect(result.outline).toEqual(["heading:Quarterly field report","paragraph:Word inserted this. Mixed bold, italic, underlined, red and a link.",
+  "ordered-list:Alpha itemFirst romanSecond romanBeta item","paragraph:Between the lists.","ordered-list:Restarted alpha",
+  "table:RegionQ1Q2North1,2001,350South950","image:Linked chart","paragraph:Closing paragraph."]);
+ expect(result.restored).toEqual(result.outline);
+ // Lettered lists (V4 style 2), each starting at 1: Word's restart is a new list.
+ expect(result.lists).toEqual([[2,1],[2,1]]);
+ expect(result.merges).toBe(1);expect(result.headers).toEqual([true,true,true]);
+ expect(result.images).toEqual([["image/png",32,16]]);
+ expect(result.losses).toEqual([["tracked-change",1]]);
 });
