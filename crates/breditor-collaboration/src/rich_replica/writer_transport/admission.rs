@@ -107,6 +107,19 @@ impl PreparedWriterGroup {
     pub fn update_frame(&self) -> Result<String, Error> {
         self.candidate.update_frame()
     }
+    /// Whether this prepared group changes nothing `policy` protects, relative to `basis` (the
+    /// accepted replica it was prepared against). Judges the materialized documents before and
+    /// after the complete group with the same `RichRestrictedPolicy::admits` rule local owners
+    /// use, so every command family, Undo/Redo and atomic mixed group is judged by its effect.
+    /// Room authorities (relays, servers) call it before accepting a restricted writer's group.
+    #[must_use]
+    pub fn admitted_by_restricted_policy(
+        &self,
+        basis: &RichReplica,
+        policy: &breditor_core::rich_content::RichRestrictedPolicy,
+    ) -> bool {
+        policy.admits(&basis.document, &self.candidate.document)
+    }
     /// Exact admitted candidate document, with no access to mutate the staged owner.
     #[must_use]
     pub fn document_json(&self) -> &str {

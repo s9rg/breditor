@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Enforce restricted editing as room authority on the reference relay. The
+  owner assigns a per-account `breditor/rich-restricted-policy`
+  (`Room::restrict_editing`, `PUT /documents/v1/rooms/{room}/members/{principal}/restriction`),
+  recorded durably and ordered with accepted groups. Every writer group and
+  accepted suggestion effect of that account that would change protected
+  content is refused whole before it is stored (`group_rejected`, reason
+  `restricted`), and a policy change fences the account's live leases.
+  `PreparedWriterGroup::admitted_by_restricted_policy` exposes the same native
+  rule to other authorities. [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
+
 - Add source-view editor aids: inert syntax highlighting and an accessible
   tag-completion list (`editorAids` on `mountSourceView` and the source
   toolbar controls), a modal source dialog (`openSourceDialog`) with focus

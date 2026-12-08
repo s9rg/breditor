@@ -106,6 +106,15 @@ pub(super) fn cors(mut response: Response, allowed: &str) -> Response {
     response
 }
 pub(super) fn failure(error: &Error) -> Response {
+    // Room-authority restricted editing: a refusal of the caller's authority, with its reason.
+    if matches!(error, Error::Core(breditor_collab_feasibility::Error::Restricted)) {
+        return (
+            StatusCode::FORBIDDEN,
+            [("content-type", "application/json")],
+            super::wire::error(error).to_string(),
+        )
+            .into_response();
+    }
     if let Error::RasterBytesRequired(_) = error {
         return (
             StatusCode::CONFLICT,
