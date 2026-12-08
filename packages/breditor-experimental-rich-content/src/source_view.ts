@@ -199,7 +199,8 @@ export interface RichSourceDialogOptions extends Omit<RichSourceViewOptions,"onC
 /**
  * Opens the source view as a modal `<dialog>` (outside the editing surface), with editor aids and one-step
  * Apply on by default. The source is exported at once. Cancel or Escape discards the draft; Apply, Cancel and
- * Escape close the dialog, dispose the panel and return focus to the opener. Returns the live panel.
+ * Escape close the dialog, dispose the panel and return focus to the opener. Returns the live panel. A setup
+ * failure (no adapter, closed editor) removes the dialog and throws without calling `onClose`.
  */
 export function openRichSourceDialog(host:RichDocumentSourceHost,options:RichSourceDialogOptions={}):RichSourceView{
  const d=host.surface.ownerDocument,opener=options.opener??(d.activeElement instanceof (d.defaultView as unknown as {HTMLElement:typeof HTMLElement}).HTMLElement?d.activeElement as HTMLElement:undefined);
@@ -209,12 +210,13 @@ export function openRichSourceDialog(host:RichDocumentSourceHost,options:RichSou
  const finish=()=>{
   if(finished)return;finished=true;
   if(dialog.open)dialog.close();view?.dispose();dialog.remove();
-  try{opener?.focus({preventScroll:true});}finally{options.onClose?.();}
+  try{opener?.focus({preventScroll:true});}finally{if(shown)options.onClose?.();}
  };
+ let shown=false;
  try{
   view=mountRichSourceView(root,host,{...options,editorAids:options.editorAids??true,oneStepApply:options.oneStepApply??true,onClose:finish});
   dialog.addEventListener("cancel",event=>{event.preventDefault();view?.cancel();});
-  dialog.showModal();view.open();
+  dialog.showModal();shown=true;view.open();
  }catch(error){finish();throw error;}
  return view;
 }

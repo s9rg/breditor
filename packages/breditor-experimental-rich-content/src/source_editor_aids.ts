@@ -112,7 +112,9 @@ export function attachRichSourceEditorAids(textarea:HTMLTextAreaElement,options:
   const tag=shown[i],at=range;if(tag===undefined||!at)return;
   const insert=voidTags.has(tag)?`${tag}>`:`${tag}></${tag}>`,caret=at.start+tag.length+1;
   textarea.setRangeText(insert,at.start,at.end,"end");textarea.setSelectionRange(caret,caret);
-  close();draw();onEdit();
+  close();
+  // A completion is ordinary text input: listeners (the source view's review guard, host frameworks) see it.
+  textarea.dispatchEvent(new (d.defaultView as unknown as {Event:typeof Event}).Event("input",{bubbles:true}));onEdit();
  };
  textarea.addEventListener("input",()=>{draw();suggest();},{signal});
  textarea.addEventListener("scroll",sync,{signal});
