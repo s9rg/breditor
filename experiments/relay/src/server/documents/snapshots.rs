@@ -31,7 +31,7 @@ use super::{super::Host, DocumentServerClock, HttpRasterStore};
 use crate::{DocumentVersionAdmission, Error, Result};
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
 };
 use std::time::Duration;
 use tokio::{sync::watch, time::Instant};
@@ -82,39 +82,68 @@ impl Counters {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Published,
     Identical,
 }
 /// One serialized room transaction: read the accepted-group count and publish the current content
-/// as the service principal unless the newest version already holds it.
+/// as the service principal unless the newest version already holds it. Returns the count the
+/// decision covered, or `None` when it was refused.
+///
+/// The outcome is counted inside the transaction, so a reader of the room (the catalog, through
+/// its own transaction) never sees a snapshot that the counters do not include yet. A refusal is
+/// counted here only when the closure decided nothing: a post-transaction check can still fail
+/// after a durable append, which was counted as published already.
 async fn snapshot(
     host: &Host,
     principal: String,
     clock: &DocumentServerClock,
-) -> Result<(u64, Outcome)> {
+    counters: &Arc<Counters>,
+) -> Option<u64> {
     let created_at = clock().to_string();
     let assets = HttpRasterStore::of(host);
-    let (accepted, outcome) = host
+    let decided = Arc::new(AtomicBool::new(false));
+    let (inside, recorded) = (counters.clone(), decided.clone());
+    let result = host
         .transaction(move |room| {
             let accepted = room.accepted_document_groups()?;
-            if room.newest_document_version_matches_current(&principal)? {
-                return Ok((accepted, Outcome::Identical));
-            }
-            let admission = HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
-                room.publish_current_document_version(&principal, SNAPSHOT_NAME, &created_at, check)
-            })?;
-            match admission {
-                DocumentVersionAdmission::Durable(_) => Ok((accepted, Outcome::Published)),
-                // The room's own accepted replica cannot lack its own dependencies.
-                DocumentVersionAdmission::Pending { .. } => Err(Error::NeedsRecovery),
-            }
+            let outcome = if room.newest_document_version_matches_current(&principal)? {
+                Outcome::Identical
+            } else {
+                let admission =
+                    HttpRasterStore::with_packet_asset_check(assets.as_ref(), |check| {
+                        room.publish_current_document_version(
+                            &principal,
+                            SNAPSHOT_NAME,
+                            &created_at,
+                            check,
+                        )
+                    })?;
+                match admission {
+                    DocumentVersionAdmission::Durable(_) => Outcome::Published,
+                    // The room's own accepted replica cannot lack its own dependencies.
+                    DocumentVersionAdmission::Pending { .. } => return Err(Error::NeedsRecovery),
+                }
+            };
+            match outcome {
+                Outcome::Published => inside.published.fetch_add(1, Relaxed),
+                Outcome::Identical => inside.identical.fetch_add(1, Relaxed),
+            };
+            recorded.store(true, Relaxed);
+            Ok((accepted, outcome))
         })
-        .await?;
-    if matches!(outcome, Outcome::Published) {
+        .await;
+    let Ok((accepted, outcome)) = result else {
+        if !decided.load(Relaxed) {
+            counters.refused.fetch_add(1, Relaxed);
+        }
+        return None;
+    };
+    if outcome == Outcome::Published {
         host.notify_document_versions();
     }
-    Ok((accepted, outcome))
+    Some(accepted)
 }
 async fn accepted(host: &Host) -> Result<u64> {
     host.transaction(|room| room.accepted_document_groups()).await
@@ -168,20 +197,10 @@ pub(super) fn spawn(
             if *stop.borrow() {
                 break;
             }
-            match snapshot(&host, principal.clone(), &clock).await {
-                Ok((at, Outcome::Published)) => {
-                    counters.published.fetch_add(1, Relaxed);
-                    baseline = at;
-                }
-                Ok((at, Outcome::Identical)) => {
-                    counters.identical.fetch_add(1, Relaxed);
-                    baseline = at;
-                }
-                Err(_) => {
-                    counters.refused.fetch_add(1, Relaxed);
-                    baseline = accepted(&host).await.unwrap_or(baseline);
-                }
-            }
+            baseline = match snapshot(&host, principal.clone(), &clock, &counters).await {
+                Some(at) => at,
+                None => accepted(&host).await.unwrap_or(baseline),
+            };
             first = None;
         }
     });
