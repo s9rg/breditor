@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add the supported rich extension SDK surface ([Extension SDK](docs/EXTENSION_SDK.md)):
+  `diagnoseRichProfileExtensions` returns the resolved extension manifest (identities,
+  dependencies, conflicts and owned formats in resolution order) or a diagnostic naming
+  the rejected declaration; editors refuse an unusable or duplicate control `shortcut`
+  when they mount, before creating any DOM; `mountRichDecorations` paints per-block
+  highlights and placeholders from the document on an inert overlay with failing
+  callbacks isolated; and `attachRichInspector` gives a read-only view of the revision,
+  selection, structure, rendered text and command state. Custom block kinds are not yet
+  supported.
 - Add `@breditor/interchange/odt`: a dependency-free, deterministic
   OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
   bounds and loss codes, host images and synchronous or asynchronous image

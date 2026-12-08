@@ -45,7 +45,7 @@ import {prepareRichPlaceholder,RichPlaceholderPresentation,richPlaceholderStyles
 import {borrowContextControl,contextSelectionKind,type BorrowedControl} from "./context_ui_host.js";
 import type {RichContextControlView,RichContextUiHostState} from "./context_ui_types.js";
 import {createDocumentSourceHost} from "./source_view_host.js";
-import {richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
+import {admitRichControlShortcuts,richCoordinatorShortcuts,type RichShortcutEntry} from "./shortcut_registry.js";
 import {attachRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles,type RichExternalToolbar} from "./external_toolbar.js";
 import type {RichDocumentSourceHost} from "./source_view_types.js";
 import type {FormatLiteral} from "./commands.js";
@@ -163,6 +163,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   const ui=resolveRichUi(options.ui);ui.checkControls(options.toolbar??defaultToolbarFor<P>());this.#ui=ui;
   const admitted=options.toolbar??defaultToolbarFor<P>(),seen=new Set<string>();
   for(const control of admitted){if(seen.has(control.id))throw Error(`Duplicate rich toolbar control identity ${JSON.stringify(control.id)}`);seen.add(control.id);}
+  admitRichControlShortcuts(admitted);
   const layout=options.toolbarLayout===undefined?undefined:planRichToolbarLayout(options.toolbarLayout,[...seen]);
   if(options.toolbarContainer!==undefined)checkRichToolbarContainer(options.toolbarContainer,root);
   const document=root.ownerDocument;this.surface=document.createElement("div");this.surface.className="breditor-rich-surface";this.surface.contentEditable="true";this.surface.setAttribute("role","textbox");this.surface.setAttribute("aria-multiline","true");this.surface.setAttribute("aria-label",options.label??ui.text("richEditorLabel"));

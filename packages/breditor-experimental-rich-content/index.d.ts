@@ -41,6 +41,7 @@ export {mountRichLanguageCheck,type RichLanguageCheck,type RichLanguageCheckOpti
 export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInvisibleKinds,richInvisibleGlyphs,richInvisibleKindAt,richEditingAidsScheme,richFocusedBlockAttribute,richEditingAidsStyles,RICH_EDITING_AIDS_MAX_MARKERS,type RichEditingAids,type RichEditingAidsHost,type RichEditingAidsOptions,type RichEditingAidsState,type RichInvisibleKind,type RichEditingAidsControls,type RichEditingAidsControlsOptions} from "./dist/browser/editing_aids.js";
 export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL,type RichMinimapOptions,type RichMinimapBlockKind} from "./dist/browser/editing_aids_minimap.js";
 export {richEditingAidsUiStringsEn,type RichEditingAidsUiStrings} from "./dist/browser/ui_locale_editing_aids.js";
+export {mountRichDecorations,attachRichInspector,richDecorationBlocks,richDecorationStyles,RICH_DECORATIONS_MAX,type RichDeveloperToolsHost,type RichDecorationBlock,type RichDecorationState,type RichBlockDecoration,type RichDecorationsOptions,type RichDecorations,type RichInspector,type RichInspectorSnapshot,type RichInspectorBlock,type RichInspectorControl} from "./dist/browser/developer_tools.js";
 export {detectMarkdownPaste,markdownPasteDetectorV1,type MarkdownPasteDetection,type MarkdownPasteSignal,type MarkdownPasteVeto} from "./dist/browser/markdown_paste_detection.js";
 export {isPastePlainChord,type RichMarkdownPasteOption,type RichMarkdownPasteEvent,type RichMarkdownPasteReport} from "./dist/browser/markdown_paste.js";
 export {richPasteUiStringsEn,type RichPasteUiStrings} from "./dist/browser/ui_locale_paste.js";
@@ -75,6 +76,11 @@ export {createStructuralRichToolbarV2} from "./dist/browser/index.js";
 export {createLayoutRichToolbarV3} from "./dist/browser/index.js";
 /** Bootstrap V9 selects the unreleased candidate rich V4 (V3 plus ordered-list numbering, text-run language and image links). */
 export function compileRichProfileV4(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
+/** One resolved extension in the public manifest (`name@version` identities). */
+export interface RichResolvedExtension {readonly id:string;readonly dependencies:readonly string[];readonly conflicts:readonly string[];readonly inlineFormats:readonly string[]}
+export type RichExtensionDiagnosis={readonly ok:true;readonly extensions:readonly RichResolvedExtension[]}|{readonly ok:false;readonly code:string;readonly message:string;readonly declaration:number|null};
+/** Resolve a bootstrap's extension declarations without compiling (docs/EXTENSION_SDK.md). */
+export function diagnoseRichProfileExtensions(wasm:RichWasmModule&{diagnoseProfileBootstrapJson(input:string):string},bootstrapJson:string):RichExtensionDiagnosis;
 export function compileStandardRichProfileV4(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;
 /** Bootstrap V10 selects rich V5: exactly V4 with the safeLinkV2 link URL policy (http/https plus canonical mailto/tel/sms). */
 export function compileRichProfileV5(wasm:RichWasmModule,bootstrapJson:string):RichCoreProfile;

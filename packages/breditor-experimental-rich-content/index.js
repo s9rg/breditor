@@ -52,6 +52,7 @@ export {mountRichEditingAids,mountRichEditingAidsControls,richBlockLabel,richInv
 export {richMinimapBlockKind,RICH_MINIMAP_MAX_BLOCKS,RICH_MINIMAP_DEFAULT_BLOCKS,RICH_MINIMAP_REBUILD_INTERVAL} from "./dist/browser/editing_aids_minimap.js";
 export {mountRichCodeHighlighting} from "./dist/browser/code_highlighting.js";
 export {richEditingAidsUiStringsEn} from "./dist/browser/ui_locale_editing_aids.js";
+export {mountRichDecorations,attachRichInspector,richDecorationBlocks,richDecorationStyles,RICH_DECORATIONS_MAX} from "./dist/browser/developer_tools.js";
 export {detectMarkdownPaste,markdownPasteDetectorV1} from "./dist/browser/markdown_paste_detection.js";
 export {isPastePlainChord} from "./dist/browser/markdown_paste.js";
 export {richPasteUiStringsEn} from "./dist/browser/ui_locale_paste.js";
@@ -201,6 +202,16 @@ export function compileStandardLayoutRichProfileV3(wasm,bootstrapJson){
 export function compileRichProfileV4(wasm,bootstrapJson){
  if(typeof wasm?.BreditorRichProfile?.fromBootstrapJsonV4!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with rich V4 support");
  return compiledProfile(wasm.BreditorRichProfile.fromBootstrapJsonV4(bootstrapJson),4);
+}
+/** Resolve a bootstrap's extension declarations without compiling (docs/EXTENSION_SDK.md): the resolved manifest
+ * in deterministic order, or a diagnostic naming the rejected declaration. Never creates a profile or document. */
+export function diagnoseRichProfileExtensions(wasm,bootstrapJson){
+ if(typeof wasm?.diagnoseProfileBootstrapJson!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with extension diagnostics");
+ if(typeof bootstrapJson!=="string")throw new TypeError("Expected bootstrap JSON text");
+ const result=JSON.parse(wasm.diagnoseProfileBootstrapJson(bootstrapJson));
+ if(result?.format!=="breditor/profile-extension-diagnosis"||result.formatVersion!==1||typeof result.ok!=="boolean")throw new RichCommandError("breditor_rich.boundary","Unexpected extension diagnosis");
+ return result.ok?Object.freeze({ok:true,extensions:Object.freeze(result.extensions.map(entry=>Object.freeze({id:entry.id,dependencies:Object.freeze([...entry.dependencies]),conflicts:Object.freeze([...entry.conflicts]),inlineFormats:Object.freeze([...entry.inlineFormats])})))})
+  :Object.freeze({ok:false,code:result.code,message:result.message,declaration:result.declaration??null});
 }
 export function compileStandardRichProfileV4(wasm,bootstrapJson){
  if(typeof wasm?.BreditorRichProfile?.fromStandardBootstrapJsonV4!=="function")throw new RichCommandError("breditor_rich.module","Use a matching Wasm module with standard rich V4 support");
