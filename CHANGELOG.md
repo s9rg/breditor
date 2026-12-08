@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rebase mixed text-and-format suggestions natively. A proposal with one text
+  edit and formatting steps is carried onto the current document as one whole
+  revision through the existing text rebase, and any conflict refuses the whole
+  proposal. [Rich review](docs/RICH_REVIEW.md)
 - Rich language V6 explicit per-run text direction (slice 7): the inline
   format `breditor/text-direction` (1 ltr, 2 rtl) overrides the direction
   derived from a run's language. `setTextDirection` / shared

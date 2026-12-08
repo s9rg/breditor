@@ -2,7 +2,7 @@
 use super::{
     SuggestionConflictTarget, evaluate_commands,
     packet::Packet,
-    rebase_text_intent, rebase_text_masked,
+    rebase_text_intent, rebase_text_masked, rebase_text_mixed,
     rebase_text_target::{self, Source, Target},
 };
 use crate::{
@@ -50,8 +50,9 @@ pub enum DocumentSuggestionTextRebase {
         /// Original exclusive native operation ends.
         missing: Vec<WriterDependency>,
     },
-    /// Only one insertion, deletion, rich range, general-text or masked general-text intent is supported.
-    /// Mixed and multi-step command batches are never partially reinterpreted.
+    /// Supported: one insertion, deletion, rich range, general-text or masked general-text intent,
+    /// or one insertion, deletion or rich range plus formatting steps (a mixed proposal). Other
+    /// multi-step batches are never partially reinterpreted.
     Unsupported,
     /// No child or edit is produced.
     Conflict {
@@ -92,7 +93,19 @@ impl RichReplica {
         self.check(observed)?;
         let packet = Packet::read(self, previous)?;
         if !rebase_text_intent::supported(&packet.data.draft.edit) {
-            return Ok(Rebase::Unsupported);
+            // One text intent plus formatting steps is rebased as one whole mixed revision.
+            return match rebase_text_mixed::split(&packet.data.draft.edit) {
+                // Mixed revisions keep the original text family and never preserve intervening
+                // peer text, so neither the policy nor fresh general floors (`prefix`) apply.
+                Some(mixed) => self.rebase_mixed_suggestion_text(
+                    observed,
+                    previous,
+                    &packet,
+                    &mixed,
+                    (title, created_at_ms),
+                ),
+                None => Ok(Rebase::Unsupported),
+            };
         }
         let Some(source) = self.historical_review_document(&packet.data.source_anchor_json)? else {
             return Ok(Rebase::Pending {
