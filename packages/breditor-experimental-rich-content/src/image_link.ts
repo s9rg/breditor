@@ -51,7 +51,7 @@ export function encodeImageLinkIntent(input:unknown):RichImageLinkIntent{
  return newWindow===undefined?{image,href}:{image,href,newWindow};
 }
 
-interface ImageLinkReader {richLanguageVersion?():1|2|3|4|5;linkPolicyVersion?():1|2;supportsImageLinks?():boolean}
+interface ImageLinkReader {richLanguageVersion?():1|2|3|4|5|6;linkPolicyVersion?():1|2;supportsImageLinks?():boolean}
 export interface ImageLinkControl {
  readonly id:string;readonly label:string;readonly fields?:readonly RichToolbarField[];readonly mixedHint?:string;
  read(model:RichPresentationModel):RichToolbarReading;

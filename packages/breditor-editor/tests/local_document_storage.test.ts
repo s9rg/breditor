@@ -65,7 +65,7 @@ function olderRuntimeAccepts(value:unknown,language:1|2|3,history:"explicit"|"ty
 }
 describe("frozen rich language 4 local document storage",()=>{
  it("accepts language 4 only bound to one exact schema fingerprint, and V1–V3 never bind one",async()=>{
-  for(const options of [{richLanguage:4},{richLanguage:4,schemaFingerprint:""},{richLanguage:4,schemaFingerprint:v4.toUpperCase()},{richLanguage:4,schemaFingerprint:`${v4} `},{richLanguage:3,schemaFingerprint:v4},{richLanguage:6,schemaFingerprint:v4},{richLanguage:5},{richLanguage:"4",schemaFingerprint:v4}])
+  for(const options of [{richLanguage:4},{richLanguage:4,schemaFingerprint:""},{richLanguage:4,schemaFingerprint:v4.toUpperCase()},{richLanguage:4,schemaFingerprint:`${v4} `},{richLanguage:3,schemaFingerprint:v4},{richLanguage:7,schemaFingerprint:v4},{richLanguage:5},{richLanguage:"4",schemaFingerprint:v4}])
    await expect(RichDocumentSessionStore.open("v4-options",options as never)).rejects.toThrow();
   const store=await RichDocumentSessionStore.open("v4-options",{richLanguage:4,schemaFingerprint:v4});
   try{expect(store.richLanguageVersion()).toBe(4);expect(store.schemaFingerprint()).toBe(v4);expect(store.historyPolicy()).toBe("explicit");}finally{store.close();}

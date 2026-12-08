@@ -17,6 +17,8 @@ pub(crate) use bootstrap_json_v2::decode_rich_schema_v4;
 #[cfg(feature = "experimental-rich-content")]
 pub(crate) use bootstrap_json_v2::decode_rich_schema_v5;
 #[cfg(feature = "experimental-rich-content")]
+pub(crate) use bootstrap_json_v2::decode_rich_schema_v6;
+#[cfg(feature = "experimental-rich-content")]
 pub(crate) use bootstrap_json_v2::decode_standard_rich_schema_v1;
 #[cfg(feature = "experimental-rich-content")]
 pub(crate) use bootstrap_json_v2::decode_structural_rich_schema_v2;

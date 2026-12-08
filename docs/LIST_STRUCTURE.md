@@ -24,11 +24,12 @@ Shift+Tab `liftListItem`).
 | --- | --- | --- | --- |
 | Multi-block items (a paragraph, then more blocks; a paragraph after a child list) | **Yes**, in rich V1–V4 | Native editing commands, keyboard, history, shared parity, interchange tests | nothing |
 | Legal multi-level numbering (`1.2.3.`) as a presentation of nested ordered lists | Derivable, no stored data | Opt-in render/static option, local and shared | nothing (presentation only) |
-| Legal numbering stored in the document | No | — | V5 property (below) |
+| Legal numbering stored in the document | **Rich V6** (`breditor/list-legal`) | V1–V5 import keeps the HTML attribute as an unsupported attribute | Implemented (Slice B) |
 | Skip-level nesting (an item that only holds a deeper list) | **No**, in any rich language | — | V5 grammar change (below) |
 | Default bullet cycle disc → circle → square by depth | Derivable, no stored data | Live/static rendering, HTML/DOCX export, import notices (below) | nothing (presentation only) |
-| Chosen bullet marker (disc/circle/square) per list | **No**, in any rich language | Import reports it as `list-numbering` | V5 property (Slice C) |
-| `decimal-leading-zero` ordered lists | **No** (V4 `list-style` is closed at codes 1–5) | Import reports it as `list-numbering` | V5 value (Slice C) |
+| Chosen bullet marker (disc/circle/square) per list | **Rich V6** (`breditor/bullet-style`) | V1–V5 import reports it as `list-numbering` | Implemented (Slice C) |
+| `decimal-leading-zero` ordered lists | **Rich V6** (`list-style` code 6); V4 stays closed at 1–5 | V1–V5 import reports it as `list-numbering` | Implemented (Slice C) |
+| Explicit ordinal on one item (`<li value>`) | **Rich V6** (`breditor/list-item-value`) | V1–V5 import restarts the list there with `list-numbering` | Implemented |
 
 V4 stays frozen: no grammar, fingerprint, rule revision or golden checkpoint
 changed. Every new behaviour is either a new native edit over shapes V1–V4
@@ -219,7 +220,53 @@ depth 3:
 Details per format: interchange package guide, "Bullet markers and
 zero-padded numbers".
 
-## V5 candidate (not started; a decision for the owner)
+## Rich V6 list markers (Slice C and item ordinals)
+
+Implemented in rich V6 ([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md#1-list-markers)).
+Slice C below is shipped as designed, with three refinements:
+
+- **Item ordinals** (`breditor/list-item-value` on `breditor/list-item`, a
+  positive native ordinal) are V6 as well. HTML `<li value>` semantics: inside
+  an ordered list the item shows its value and the following items count on
+  from it (down from it when reversed); the legal numbering presentation uses
+  the same ordinals. The value law does not depend on the parent: inside a
+  bullet list the value is retained but never shown, so moving or converting
+  an item (including concurrent shared kind changes) never loses or invalidates
+  it. A split list's tail starts at the displayed ordinal of its first item.
+- **Bullet markers on import**: an explicit list-level marker (`list-style-type`
+  or `type` on the `<ul>`) is stored exactly, so V6's own export round-trips; an
+  unmarked list keeps the derived depth cycle.
+- **Markdown**: stored bullet markers and item ordinals keep HTML with a
+  `markdown-feature` notice; `decimal-leading-zero` writes `01.`, padded to two
+  digits like CSS (not to the width of the last ordinal).
+
+DOCX export writes a per-list cycle offset so a stored marker gets its glyph at
+its level, `decimalZero` for code 6, and a restarted `w:num` instance of the
+same abstract list with `startOverride` for each item ordinal; import maps all
+three back (an ordinal jump inside one abstract list becomes an item ordinal).
+
+## Rich V6 stored legal numbering (Slice B)
+
+Implemented in rich V6 ([RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md#2-stored-legal-numbering))
+as designed below, with these choices:
+
+- The flag is stored on any ordered list. It applies to that list and to the
+  ordered lists nested directly in its items, exactly like the host
+  `legalListNumbering` option, which still numbers every chain. Without the
+  option, only stored chains get legal markers, live and static alike; the
+  static renderer includes the legal stylesheet whenever a marker is written.
+- The **Multi-level numbers** control (V6 toolbar) targets the outermost ordered
+  list of the selected chain, so the flag is set once per chain.
+- HTML export writes only `data-breditor-list-legal` (no inert marker text);
+  other consumers see nested decimal lists. Word `mso-list` paste is not mapped.
+- DOCX export binds the chain to one `w:num` whose levels carry `w:isLgl` and
+  `%b.%…%n.` level texts from the chain's first Word level; a nested start other
+  than 1, a letter/roman style, reversal or an item ordinal inside the chain is
+  approximated with `list-numbering`. Import recognizes the level texts (or
+  `w:isLgl` on the first level) and stores the flag on the chain's outermost
+  list.
+
+## V6 candidate: remaining slice (A)
 
 Both remaining items change sealed rules, so they belong to a new rich language
 V5 = V4 + these slices, with its own bootstrap format, fingerprint and rule

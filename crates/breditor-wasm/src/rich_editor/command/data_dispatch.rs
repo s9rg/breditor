@@ -126,6 +126,12 @@ fn candidate_v4(
 ) -> Result<RichLocalOutcome, BreditorError> {
     match tag {
         CommandTag::SetListNumbering => super::list_numbering::execute(owner, observation, input),
+        CommandTag::SetBulletStyle => {
+            super::list_numbering::execute_bullet_style(owner, observation, input)
+        }
+        CommandTag::SetListItemValue => {
+            super::list_numbering::execute_item_value(owner, observation, input)
+        }
         CommandTag::SetTextLanguage => super::set_text_language::execute(owner, observation, input),
         CommandTag::SetImageLink => super::set_image_link::execute(owner, observation, input),
         CommandTag::WrapDetails => super::details::wrap(owner, observation, input),

@@ -67,7 +67,7 @@ export function stylesXml(language:string|undefined,contents=false,listQuoteStyl
     +`<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/><w:basedOn w:val="DefaultParagraphFont"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>`
     +`</w:styles>`;
 }
-export type AbstractKind="bullet"|"decimal"|"lowerLetter"|"upperLetter"|"lowerRoman"|"upperRoman"|"taskOpen"|"taskDone";
+export type AbstractKind="bullet"|"decimal"|"lowerLetter"|"upperLetter"|"lowerRoman"|"upperRoman"|"decimalZero"|"legal"|"taskOpen"|"taskDone";
 const bulletGlyphs:Record<BulletMarker,string>={disc:"•",circle:"◦",square:"▪"};
 export interface NumAbstract {readonly id:number;readonly kind:AbstractKind;readonly bulletOffset:number}
 /** One abstract definition per marker kind and bullet cycle offset, indented by Word level. */
@@ -75,6 +75,9 @@ function abstractNumXml({id,kind,bulletOffset}:NumAbstract):string {
   const levels=Array.from({length:9},(_,i)=>{
     const ind=`<w:pPr><w:ind w:left="${720*(i+1)}" w:hanging="360"/></w:pPr>`;
     if(kind==="bullet")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${bulletGlyphs[bulletMarker(i+bulletOffset)]}"/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
+    // Rich V6 legal numbering: one instance per chain, decimal `%b.%…%n.` from the chain's first Word level
+    // (`bulletOffset` carries that base level for this kind) and `w:isLgl`, as Word writes legal lists.
+    if(kind==="legal")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:isLgl/><w:lvlText w:val="${Array.from({length:Math.max(1,i-bulletOffset+1)},(_,k)=>`%${Math.min(i,bulletOffset)+k+1}.`).join("")}"/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
     if(kind==="taskOpen"||kind==="taskDone")return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="${kind==="taskOpen"?"☐":"☒"}"/><w:lvlJc w:val="left"/>${ind}<w:rPr><w:rFonts w:ascii="Segoe UI Symbol" w:hAnsi="Segoe UI Symbol" w:cs="Segoe UI Symbol" w:hint="default"/></w:rPr></w:lvl>`;
     return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${kind}"/><w:lvlText w:val="%${i+1}."/><w:lvlJc w:val="left"/>${ind}</w:lvl>`;
   }).join("");

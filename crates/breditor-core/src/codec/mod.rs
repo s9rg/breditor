@@ -43,7 +43,10 @@ pub use rich_image_link::{RichImageLinkCodecError, decode_rich_image_link_comman
 #[cfg(feature = "experimental-rich-content")]
 mod rich_list_numbering;
 #[cfg(feature = "experimental-rich-content")]
-pub use rich_list_numbering::{RichListNumberingCodecError, decode_rich_list_numbering_command};
+pub use rich_list_numbering::{
+    RichListNumberingCodecError, decode_rich_bullet_style_command,
+    decode_rich_list_item_value_command, decode_rich_list_numbering_command,
+};
 #[cfg(feature = "experimental-rich-content")]
 mod rich_mention;
 #[cfg(feature = "experimental-rich-content")]
