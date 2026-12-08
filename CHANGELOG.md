@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared V6 mention kinds are browser-tested with two writers in Chromium,
+  Firefox and WebKit (`experiments/shared-browser/v6-mention-kinds.spec.mjs`):
+  a prefixed `#` feed, same-label candidates keeping distinct identities, a
+  markup label shown as text, peer convergence and per-writer Undo. The
+  mentions-slash readiness row is now implemented.
 - Add the supported rich extension SDK surface ([Extension SDK](docs/EXTENSION_SDK.md)):
   `diagnoseRichProfileExtensions` returns the resolved extension manifest (identities,
   dependencies, conflicts and owned formats in resolution order) or a diagnostic naming
