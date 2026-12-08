@@ -26,6 +26,9 @@ pub(in crate::room) struct Checkpoint {
     pub(super) document: ReplicaCheckpoint,
     pub(super) seed_writer_through: String,
     pub(super) roles: BTreeMap<String, Role>,
+    /// Canonical restricted-editing policy JSON per principal; absent when none (older format).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) restrictions: BTreeMap<String, String>,
     pub(super) writers: Vec<WriterCheckpoint>,
     pub(super) receipts: Vec<DurableReceipt>,
     pub(super) boundaries: Vec<BoundaryCheckpoint>,
@@ -136,6 +139,16 @@ impl Checkpoint {
             document: ReplicaCheckpoint::capture(&room.replica)?,
             seed_writer_through: room.seed_writer_through.clone(),
             roles: room.roles.clone(),
+            restrictions: room
+                .restrictions
+                .iter()
+                .map(|(principal, policy)| {
+                    (
+                        principal.clone(),
+                        breditor_collab_feasibility::rich_replica::restricted_policy_json(policy),
+                    )
+                })
+                .collect(),
             writers: room
                 .writers
                 .iter()
