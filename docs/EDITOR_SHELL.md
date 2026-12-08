@@ -93,8 +93,11 @@ Structure and states:
   `aria-expanded` and `aria-controls`; each popup is `role="menu"` labelled by
   its item. Wrappers and borrowed control containers are `role="none"`.
 - Plain controls become `menuitem`; pressed-state controls `menuitemcheckbox`
-  with `aria-checked` mirrored from the shared widget's `aria-pressed`
-  (`true`/`false`/`mixed`); field controls keep their `<details>` panel with the
+  with `aria-checked` (`true`/`false`/`mixed`). The shared widget keeps owning
+  the toggle state but, once borrowed as a menu item, writes it as
+  `aria-checked` instead of `aria-pressed`, which is not allowed on menu items.
+  The open popup uses a roving `tabindex`: its focused item is `0` and every
+  other item `-1`, so a scrolled popup always has focusable content. Field controls keep their `<details>` panel with the
   summary as the `menuitem`. Disabled controls stay visible with
   `aria-disabled="true"` (the native button is disabled) and are skipped by the
   arrow keys; `hideDisabled: true` hides them instead.
@@ -196,9 +199,13 @@ of block controls beside the caret of an **empty paragraph**:
   (the selection toolbar uses the same chord, but the two are never visible at
   the same time); Left/Right/Home/End rove; Escape dismisses it until the next
   publication and returns focus to the editor.
-- Positioned `position: fixed` to the inline-end of the caret (inline-start
-  under right-to-left chrome), vertically centred on the line, clamped to the
-  viewport; an empty block without a caret rectangle uses its first line.
+- Positioned `position: fixed` 16px after the caret in the empty line: to its
+  right in left-to-right text, to its left in right-to-left text. The side
+  follows the text direction at the caret, not the chrome direction, so a
+  right-to-left interface over left-to-right text still opens the menu in the
+  line. It is vertically centred on the line and clamped to the viewport. An
+  empty block without a caret rectangle (Firefox) uses the inline-start edge
+  of its first line.
 
 ## Block toolbar
 
@@ -224,8 +231,9 @@ and opens a `role="toolbar"` popup of block controls.
   selection toolbar. When the empty-line block menu is mounted, an empty
   paragraph belongs to it, so the two never show together. `state().block`
   names the block (`data-rich-text` / `data-rich-block`) the button stands for.
-- **Placement.** `position: fixed` beside the block's first line on its
-  inline-start side (inline-end side under right-to-left chrome), clamped to the
+- **Placement.** `position: fixed` beside the block's first line, outside the
+  text on its inline-start side: left of a left-to-right block, right of a
+  right-to-left block (the block's text direction, not the chrome's), clamped to the
   viewport; the popup opens below the button, or above it near the bottom edge.
 - **Keyboard.** Alt+F10 in the text opens it on its first enabled control while
   the button is visible (registered as `ui:block-toolbar`, "Move focus to the
@@ -375,6 +383,13 @@ come from the catalog's `controls` entries. Chrome elements take the catalog's
   for local and shared coordinators, real Rust/Wasm browser checks in Chromium,
   Firefox and WebKit (`experiments/rich-browser/editor-shell.spec.mjs`) and a
   shared two-writer check (`experiments/shared-browser/editor-shell.spec.mjs`).
+  `experiments/rich-browser/editor-shell-rtl-a11y.spec.mjs` runs an automated
+  WCAG 2.2 A/AA review (axe, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`,
+  `wcag22aa`) with every shell surface open (menu bar with an open menu, help
+  dialog, empty-line block menu, block toolbar) under left-to-right and
+  right-to-left chrome. It also checks right-to-left chrome: menu bar order and
+  arrow keys, dialog direction, and the block menu and block toolbar placement
+  over left-to-right and right-to-left text, in all three engines.
   Screen-reader announcement has not been qualified with assistive technology.
 - The external toolbar container is covered by
   `packages/breditor-editor/tests/external_toolbar_contract.test.ts` (local and
