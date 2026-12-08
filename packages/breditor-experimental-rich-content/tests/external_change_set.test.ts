@@ -145,6 +145,21 @@ describe("external change-set review",()=>{
   expect(()=>review.accept("a")).toThrow();
  });
 
+ it("stages against the set's revision, refusing a target changed since then",async()=>{
+  const f=fakeHost(doc,{proposals:true});
+  const review=await createRichExternalChangeSetReview(f.host,set(f.revision(),[
+   {id:"a",tool:"replace_range",args:{block:"a",start:0,end:5,text:"Hi"}},
+   {id:"b",tool:"replace_range",args:{block:"b",start:0,end:6,text:"First"}}]));
+  let notified=0;review.subscribe(()=>{notified++;});
+  f.peerEdit("a","XXHello world");
+  expect(notified).toBeGreaterThan(0);
+  await expect(review.stage("a")).rejects.toThrow(/stale|conflict/);
+  expect(f.proposals).toHaveLength(0);
+  // A disjoint change still stages over the peer edit, against its unchanged target.
+  expect(await review.stage("b")).toBe("s1");
+  expect(f.proposals[0]!.plan.steps[0]).toMatchObject({block:"b",start:0,end:6,text:"First"});
+ });
+
  it("needs a suggestion system to stage a change",async()=>{
   const f=fakeHost(doc);
   const review=await createRichExternalChangeSetReview(f.host,set(f.revision(),[

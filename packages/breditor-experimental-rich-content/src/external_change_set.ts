@@ -52,6 +52,8 @@ const plain=(value:unknown):value is Record<string,unknown>=>!!value&&typeof val
 interface Entry {
  id:string;title:string|null;tool:RichAgentEditTool|null;args:Record<string,unknown>|null;
  status:RichExternalChangeStatus;error:RichExternalChangeItem["error"];tools:RichAgentTools|null;proposal:string|null;
+ /** Proposal-filing tools that read the set's revision when the review opened (host suggestion port only). */
+ proposals:RichAgentTools|null;
 }
 
 /** Admit the untrusted envelope `{format:"breditor/external-change-set",formatVersion:1,revision,changes:[{id,title?,tool,args}]}`. */
@@ -94,11 +96,13 @@ class ExternalChangeSet implements RichExternalChangeSetReview {
   return entry;
  }
  #emit():void{for(const listener of [...this.#listeners]){try{listener();}catch{/* A host listener cannot change review state. */}}}
+ /** Internal: a change's state moved outside a review call (for example a peer staled its target). */
+ changed():void{if(!this.#disposed)this.#emit();}
  accept(id:string):RichCommandOutcome|"queued"{
   const entry=this.#entry(id);
   try{
    const outcome=entry.tools!.accept();
-   if(outcome!=="queued"){entry.status="accepted";entry.tools!.dispose();entry.tools=null;this.#emit();}
+   if(outcome!=="queued"){entry.status="accepted";entry.tools!.dispose();entry.tools=null;entry.proposals?.dispose();entry.proposals=null;this.#emit();}
    return outcome;
   }catch(error){
    if(error instanceof RichAgentError&&error.code==="stale_target"){
@@ -110,36 +114,30 @@ class ExternalChangeSet implements RichExternalChangeSetReview {
  }
  reject(id:string):void{
   const entry=this.#entry(id);
-  entry.tools?.reject();entry.tools?.dispose();entry.tools=null;entry.status="rejected";this.#emit();
+  entry.tools?.reject();entry.tools?.dispose();entry.tools=null;entry.proposals?.dispose();entry.proposals=null;entry.status="rejected";this.#emit();
  }
  async stage(id:string):Promise<string>{
   const entry=this.#entry(id);
-  if(!this.#host.proposeAgentPlan)throw new RichAgentError("unsupported","This editor has no suggestion system to stage changes in");
-  const proposals=createRichAgentTools(this.#host,{...this.#options,mode:"review"});
-  try{
-   const read=await proposals.call("get_document",{});
-   if(!read.ok||(read.result as {revision?:string}).revision===undefined)throw new RichAgentError("stale_revision","The document could not be read");
-   const current=(read.result as {revision:string}).revision;
-   // The suggestion is captured against the current document only if every target is unchanged.
-   const staged=entry.tools!.review();
-   if(staged?.stale)throw new RichAgentError("stale_target","The document changed where this change applies");
-   const result=await proposals.call(entry.tool!,{...entry.args,revision:current});
-   if(!result.ok){
-    if(result.error.code==="stale_target"||result.error.code==="stale_revision"){
-     entry.status="stale";entry.error={code:result.error.code,message:result.error.message};this.#emit();
-    }
-    throw new RichAgentError(result.error.code,result.error.message);
+  if(!entry.proposals)throw new RichAgentError("unsupported","This editor has no suggestion system to stage changes in");
+  // Filed against the set's ORIGINAL revision: the agent contract re-bases it only when every target is
+  // unchanged since then, and refuses `stale_target` otherwise; offsets are never mapped into new text.
+  const result=await entry.proposals.call(entry.tool!,{...entry.args,revision:this.revision});
+  if(!result.ok){
+   if(result.error.code==="stale_target"||result.error.code==="stale_revision"){
+    entry.status="stale";entry.error={code:result.error.code,message:result.error.message};this.#emit();
    }
-   const proposal=String((result.result as {proposal?:unknown}).proposal??"");
-   if(!proposal)throw new RichAgentError("unsupported","The suggestion system did not file the change");
-   entry.proposal=proposal;entry.status="proposed";entry.tools!.dispose();entry.tools=null;this.#emit();
-   return proposal;
-  }finally{proposals.dispose();}
+   throw new RichAgentError(result.error.code,result.error.message);
+  }
+  const proposal=String((result.result as {proposal?:unknown}).proposal??"");
+  if(!proposal)throw new RichAgentError("unsupported","The suggestion system did not file the change");
+  entry.proposal=proposal;entry.status="proposed";
+  entry.tools?.dispose();entry.tools=null;entry.proposals.dispose();entry.proposals=null;this.#emit();
+  return proposal;
  }
  subscribe(listener:()=>void):()=>void{this.#listeners.add(listener);return()=>{this.#listeners.delete(listener);};}
  dispose():void{
   if(this.#disposed)return;this.#disposed=true;
-  for(const entry of this.#entries){entry.tools?.dispose();entry.tools=null;}
+  for(const entry of this.#entries){entry.tools?.dispose();entry.tools=null;entry.proposals?.dispose();entry.proposals=null;}
   this.#listeners.clear();
  }
 }
@@ -181,12 +179,12 @@ export async function createRichExternalChangeSetReview(host:RichAgentToolsHost,
    if(!plain(raw.args)||Object.hasOwn(raw.args,"revision"))throw new InvalidChange("Change arguments are a plain object without a revision");
    seen.add(raw.id);
    entries.push({id:raw.id,title:typeof raw.title==="string"?raw.title:null,tool:raw.tool as RichAgentEditTool,args:raw.args,
-    status:"pending",error:null,tools:null,proposal:null});
+    status:"pending",error:null,tools:null,proposal:null,proposals:null});
   }catch(error){
    if(!(error instanceof InvalidChange))throw error;
    const id=typeof raw.id==="string"&&ID.test(raw.id)&&!seen.has(raw.id)?raw.id:fallback;
    seen.add(id);
-   entries.push({id,title:null,tool:null,args:null,status:"invalid",error:{code:"invalid_change",message:error.message},tools:null,proposal:null});
+   entries.push({id,title:null,tool:null,args:null,status:"invalid",error:{code:"invalid_change",message:error.message},tools:null,proposal:null,proposals:null});
   }
  }
  const review=new ExternalChangeSet(host,revision,entries,options);
@@ -205,7 +203,12 @@ export async function createRichExternalChangeSetReview(host:RichAgentToolsHost,
    continue;
   }
   entry.tools=tools;
-  tools.subscribe(()=>{if(entry.status==="pending"&&tools.review()?.stale){entry.status="stale";entry.error={code:"stale_target",message:"The document changed where this change applies"};}});
+  tools.subscribe(()=>{if(entry.status==="pending"&&tools.review()?.stale){entry.status="stale";entry.error={code:"stale_target",message:"The document changed where this change applies"};review.changed();}});
+  if(host.proposeAgentPlan){
+   const proposals=createRichAgentTools(host,{...options,mode:"review"});
+   const filed=await proposals.call("get_document",{maxBlocks:1});
+   if(filed.ok&&(filed.result as {revision?:unknown}).revision===revision)entry.proposals=proposals;else proposals.dispose();
+  }
  }
  return review;
 }

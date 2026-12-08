@@ -27,6 +27,24 @@ async fn route(
     poll_fn(|context| router.poll_ready(context)).await.expect("router ready");
     router.call(request).await.expect("router response")
 }
+fn room_body(room: &str) -> TestResult<Value> {
+    let configuration = json!({"format":"breditor/shared-rich-profile","formatVersion":4,
+        "schema":{"name":"example/restricted-api","version":4},"extensions":[]});
+    let profile = SharedRichProfile::from_configuration_json_v4(&configuration.to_string())?;
+    let tree = json!({"kind":"element","type":"breditor/document","entityId":null,
+        "properties":{"breditor/document-id":room},
+        "children":[{"kind":"element","type":"breditor/paragraph","entityId":null,
+        "properties":{"breditor/block-id":"field"},
+        "children":[{"kind":"text","text":"Name","formats":[]}]},
+        {"kind":"element","type":"breditor/paragraph","entityId":null,
+        "properties":{"breditor/block-id":"terms"},
+        "children":[{"kind":"text","text":"Terms","formats":[]}]}]});
+    Ok(json!({"room":room,"languageVersion":4,"configuration":configuration,
+        "document":{"format":"breditor/document","formatVersion":2,
+        "schema":{"name":"example/restricted-api","version":4},
+        "schemaFingerprint":profile.schema().fingerprint().to_string(),"root":tree},
+        "serviceAccess":true,"writerTransport":"atomic-v2"}))
+}
 impl Fixture {
     async fn new() -> TestResult<Self> {
         Self::with(json!({"export":true})).await
@@ -59,22 +77,7 @@ impl Fixture {
             DocumentServerConfiguration::from_json(&config.to_string())?,
         )?;
         let fixture = Self { directory, server, tokens };
-        let configuration = json!({"format":"breditor/shared-rich-profile","formatVersion":4,
-            "schema":{"name":"example/restricted-api","version":4},"extensions":[]});
-        let profile = SharedRichProfile::from_configuration_json_v4(&configuration.to_string())?;
-        let tree = json!({"kind":"element","type":"breditor/document","entityId":null,
-            "properties":{"breditor/document-id":ROOM},
-            "children":[{"kind":"element","type":"breditor/paragraph","entityId":null,
-                "properties":{"breditor/block-id":"field"},
-                "children":[{"kind":"text","text":"Name","formats":[]}]},
-                {"kind":"element","type":"breditor/paragraph","entityId":null,
-                "properties":{"breditor/block-id":"terms"},
-                "children":[{"kind":"text","text":"Terms","formats":[]}]}]});
-        let body = json!({"room":ROOM,"languageVersion":4,"configuration":configuration,
-            "document":{"format":"breditor/document","formatVersion":2,
-                "schema":{"name":"example/restricted-api","version":4},
-                "schemaFingerprint":profile.schema().fingerprint().to_string(),"root":tree},
-            "serviceAccess":true,"writerTransport":"atomic-v2"});
+        let body = room_body(ROOM)?;
         let (status, reply) = fixture.call("alice", "POST", "/documents/v1/rooms", &body).await?;
         assert_eq!(status, 201, "{reply}");
         let (status, _) = fixture

@@ -1320,26 +1320,38 @@ async fn enable_suggestions(
 ) -> Response {
     let (principal, permit) = admitted!(server, headers);
     let entry = room!(server, name);
-    let host = entry.host.clone();
-    let created = ran!(
+    let (host, quotas, room_name) = (entry.host.clone(), server.inner.quotas.clone(), name.clone());
+    let outcome = ran!(
         server
             .run(&entry.host, &permit, move |room| {
                 if !room.is_owner(&principal)? {
                     return Err(Error::Permission);
                 }
-                let created = !room.document_suggestions_enabled(&principal)?;
-                room.enable_document_suggestions(&principal)?;
-                if created {
-                    host.notify_document_suggestions();
+                if room.document_suggestions_enabled(&principal)? {
+                    return Ok(Ok(false));
                 }
-                Ok(created)
+                if room.writer_transport_version() != 2 {
+                    return Ok(Err(None));
+                }
+                // Enabling appends a durable record: metered like a role grant.
+                if let Err(refusal) = quotas.admit_write(&room_name) {
+                    return Ok(Err(Some(refusal)));
+                }
+                room.enable_document_suggestions(&principal)?;
+                quotas.refresh_log(&room_name);
+                host.notify_document_suggestions();
+                Ok(Ok(true))
             })
             .await
     );
-    reply(
-        if created { StatusCode::CREATED } else { StatusCode::OK },
-        &json!({"kind":"suggestions","enabled":true}),
-    )
+    match outcome {
+        Ok(created) => reply(
+            if created { StatusCode::CREATED } else { StatusCode::OK },
+            &json!({"kind":"suggestions","enabled":true}),
+        ),
+        Err(None) => code(StatusCode::CONFLICT, "writer_transport_v2_required"),
+        Err(Some(refusal)) => refusal.response(),
+    }
 }
 
 /// The caller's own current suggestion rights (any member; disabled lanes answer 409).
