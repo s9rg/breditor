@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Installed supported history limits</title>
+<pre id="result">Starting</pre>
+<script type="module">
+import {verifySupportedHistoryLimits} from "./supported-history-limits.mjs";
+
+const output=document.querySelector("#result");
+const result=await verifySupportedHistoryLimits(phase=>{output.textContent=phase;console.info("breditor-limits "+phase);})
+ .catch(error=>({passed:false,reason:`${output.textContent}: ${error}`}));
+output.textContent=JSON.stringify(result);
+</script>
+</html>

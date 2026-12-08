@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Define the owner-approved V1 supported history and document lifetime limits
+  ([Supported history limits](docs/SUPPORTED_HISTORY_LIMITS.md)): automatic
+  rollover at 12 MiB or 750 entries, Undo/Redo across the current and one
+  predecessor generation, visible refusal at the 64 MiB client archive, and
+  200,000 groups or 400 MiB of retained relay log per segment. An installed
+  Chrome drill (`supported-history-limits.spec.mjs`) qualifies the client
+  policy up to the archive bound.
+
 - Add captured Microsoft Word and Excel for Mac clipboard fixtures
   (`scripts/capture-office-clipboard-fixtures.mjs`). HTML import now rebuilds
   Word for Mac `mso-list` list runs into nested native lists, reads `<thead>`
