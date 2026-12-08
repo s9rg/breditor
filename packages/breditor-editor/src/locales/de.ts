@@ -932,6 +932,7 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.image_link_runtime":refusalText.setup,
  "breditor_rich.layout_runtime":refusalText.setup,
  "breditor_rich.list_numbering_runtime":refusalText.setup,
+ "breditor_rich.list_marker_runtime":refusalText.setup,
  "breditor_rich.mention_runtime":refusalText.setup,
  "breditor_rich.page_break_runtime":refusalText.setup,
  "breditor_rich.structural_runtime":refusalText.setup,

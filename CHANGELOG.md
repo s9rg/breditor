@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
+  `richLanguage: 6` locally (`compileStandardRichProfileV6`,
+  `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus
+  the V1 parity grammar slices, delivered slice by slice and not frozen until
+  the last one lands (a later slice changes the V6 fingerprint, and saved V6
+  records are then refused rather than misread). The first slices store list
+  markers and legal numbering: a chosen bullet marker per bullet list (`disc`,
+  `circle`, `square`; otherwise the depth cycle), the `decimal-leading-zero`
+  numbering style (01, 02, … 10), an explicit ordinal on one list item (HTML
+  `<li value>`), and legal multi-level numbering (1., 1.1., 1.1.1.) stored on a
+  list chain. New **Bullet style**, **Item number** and **Multi-level numbers**
+  controls and a `01, 02, 03` numbering option (`setBulletStyle`,
+  `setListItemValue`, `setListNumbering {legal}`), each one Undo step. HTML,
+  Markdown (`01.`) and DOCX interchange keep them and the native Rust exporter
+  writes the same HTML. V1–V5, their fingerprints and the default are
+  unchanged and keep refusing and reporting these values. Shared V6 rooms
+  follow. [Rich language V6](docs/RICH_LANGUAGE_V6.md),
+  [List structure](docs/LIST_STRUCTURE.md#rich-v6-list-markers-slice-c-and-item-ordinals)
 - Search Replace All now refuses a mixed protected/editable request as a
   whole: when any result touches a footnote anchor or would inherit a mention or
   footnote format, local and shared Replace All fail with

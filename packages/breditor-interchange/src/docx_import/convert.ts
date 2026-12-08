@@ -7,7 +7,7 @@ import {admitValue,matchFont,type InterchangeValueKind,type InterchangeValuePoli
  */
 import {Budget,fail,limits} from "../budget.js";
 import {append,element,format,type Element,type Literal,type Node} from "../wire.js";
-import {bulletMarker,bulletMarkerOfGlyph,isListContainer} from "../bullet_markers.js";
+import {bulletMarker,bulletMarkerOfGlyph,bulletMarkers,isListContainer} from "../bullet_markers.js";
 import {safeUrl} from "../safe_url.js";
 import {canonicalLanguageTagV1} from "../language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefV1} from "../image_link_href.js";
@@ -38,7 +38,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly textLanguage:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -141,7 +141,7 @@ export class DocxConverter {
   /** Report cell bullet losses after recovery of list ancestry, and merge equivalent text runs. */
   #normalize(node:Element,listDepth:number):void {
     const glyph=this.#cellBulletGlyphs.get(node);
-    if(glyph!==undefined&&bulletMarkerOfGlyph(glyph)!==bulletMarker(listDepth))this.losses.add("list-numbering");
+    if(glyph!==undefined)this.#bulletGlyph(node,glyph,listDepth);
     const childListDepth=listDepth+(isListContainer(node.type)?1:0),merged:Node[]=[];
     for(const child of node.children){
       if(child.kind==="text"){
@@ -709,7 +709,7 @@ export class DocxConverter {
   }
   #lists(items:Item[],inTable:boolean):Element[] {
     const out:Element[]=[];
-    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean}
+    interface Open {level:number;list:Element;item:Element;numId:number;abstractId:string;kind:string;next:number|null;prev:number|null;indent:number;reversed:boolean;legal:boolean}
     const stack:Open[]=[];
     for(const item of items){
       const info=item.list;
@@ -717,15 +717,21 @@ export class DocxConverter {
         const shape=this.#listShape(info),number=shape.ordered?this.#count(info):null;
         while(stack.length&&stack.at(-1)!.level>info.ilvl)stack.pop();
         let top=stack.at(-1);
+        // Rich V6: an ordinal jump inside one abstract list (Word's restart instance, as DOCX export writes an
+        // explicit item ordinal) stays in that list as the item's explicit ordinal.
+        let itemValue:number|undefined;
         if(top&&top.level===info.ilvl){
-          const same=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&top.numId===info.numId||
-            shape.ordered&&(top.numId===info.numId||top.abstractId===info.resolved.abstractId)&&(number===top.next||this.#reverses(top,number)));
-          if(!same){stack.pop();top=undefined;}
+          const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&top.numId===info.numId||
+            shape.ordered&&(top.numId===info.numId||top.abstractId===info.resolved.abstractId));
+          const same=sameKind&&(!shape.ordered||number===top.next||this.#reverses(top,number));
+          if(!same&&sameKind&&shape.ordered&&this.options.capabilities.listMarkers===true&&!top.reversed&&top.numId!==info.numId&&number!==null&&number>=1&&top.list.properties["breditor/list-style"]===shape.style)itemValue=number;
+          else if(!same){stack.pop();top=undefined;}
         }else top=undefined;
         const body=item.block;
         const first=nativeTextBlocks.has(body.type)&&body.type!=="breditor/code-block"?[body]:[element(this.b,"paragraph"),body];
-        const listItem=element(this.b,shape.kind==="breditor/task-list"?"task-item":"list-item",first,shape.kind==="breditor/task-list"?{"breditor/checked":shape.checked}:{});
+        const listItem=element(this.b,shape.kind==="breditor/task-list"?"task-item":"list-item",first,shape.kind==="breditor/task-list"?{"breditor/checked":shape.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{});
         if(top){
+          if(itemValue!==undefined){top.numId=info.numId;top.list.children.push(listItem);top.item=listItem;top.prev=number;top.next=number===null?null:number+1;continue;}
           if(number!==null&&top.next!==number){top.reversed=true;top.list.properties["breditor/list-reversed"]=true;}
           top.list.children.push(listItem);top.item=listItem;top.prev=number;top.next=number===null?null:number+1;continue;
         }
@@ -736,15 +742,22 @@ export class DocxConverter {
         if(shape.ordered){
           let start=number!;if(start<1){this.losses.add("list-numbering");start=1;}
           props["breditor/start"]=start;if(shape.style!==undefined)props["breditor/list-style"]=shape.style;
+          // A legal level directly inside a legal (or plain ordered) parent item continues that chain: the
+          // chain's outermost ordered list stores the flag once.
+          if(shape.legal===true){
+            let root:Open|undefined;
+            for(let i=stack.length-1;i>=0&&stack[i]!.kind==="breditor/ordered-list"&&stack[i]!.level===(i===stack.length-1?info.ilvl-1:stack[i+1]!.level-1);i--)root=stack[i];
+            if(root)root.list.properties["breditor/list-legal"]=true;else props["breditor/list-legal"]=true;
+          }
         }
         const list=element(this.b,shape.kind.slice("breditor/".length),[listItem],props);
         if(!shape.numberingLoss&&shape.kind==="breditor/bullet-list"){
           const glyph=info.resolved.level.text;
           if(inTable)this.#cellBulletGlyphs.set(list,glyph);
-          else if(bulletMarkerOfGlyph(glyph)!==bulletMarker(stack.length))this.losses.add("list-numbering");
+          else this.#bulletGlyph(list,glyph,stack.length);
         }
         if(parent)parent.item.children.push(list);else out.push(list);
-        stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false});
+        stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false,legal:shape.legal===true});
         continue;
       }
       // Continuation: an unnumbered block indented to an open item's text.
@@ -776,12 +789,20 @@ export class DocxConverter {
     }
     return out;
   }
+  /** A bullet glyph equal to its depth's default stays derived; rich V6 stores another known glyph's marker on
+   * the list, and anything else (or any non-default glyph for an older language) is reported. */
+  #bulletGlyph(list:Element,glyph:string,depth:number):void {
+    const marker=bulletMarkerOfGlyph(glyph);
+    if(marker===bulletMarker(depth))return;
+    if(marker!==undefined&&this.options.capabilities.listMarkers===true){list.properties["breditor/bullet-style"]=bulletMarkers.indexOf(marker)+1;return;}
+    this.losses.add("list-numbering");
+  }
   #reverses(top:{reversed:boolean;prev:number|null;list:Element},number:number|null):boolean {
     if(!this.options.capabilities.listNumbering||number===null||top.prev===null||number!==top.prev-1)return false;
     return top.reversed||top.list.children.length===1;
   }
   /** Native list shape of one numbering level; `numberingLoss` is reported once per native list. */
-  #listShape(info:ListInfo):{kind:string;ordered:boolean;style?:number;checked?:boolean;numberingLoss:boolean} {
+  #listShape(info:ListInfo):{kind:string;ordered:boolean;style?:number;checked?:boolean;numberingLoss:boolean;legal?:boolean} {
     const {format:fmt,text}=info.resolved.level;
     if(fmt==="bullet"||fmt==="none"){
       const glyph=text.trim(),numberingLoss=fmt==="none";
@@ -789,10 +810,13 @@ export class DocxConverter {
       if(glyph==="☒"||glyph==="☑")return{kind:"breditor/task-list",ordered:false,checked:true,numberingLoss};
       return{kind:"breditor/bullet-list",ordered:false,numberingLoss};
     }
-    let style=listStyles.get(fmt),numberingLoss=false;
+    let style=fmt==="decimalZero"&&this.options.capabilities.listMarkers===true?6:listStyles.get(fmt),numberingLoss=false;
     if(style===undefined){numberingLoss=true;style=1;}
     if(style!==1&&!this.options.capabilities.listNumbering){numberingLoss=true;style=1;}
     const own=`%${info.ilvl+1}`;
+    // Rich V6 stores legal numbering: decimal levels whose text is `%b.%…%n.` (Word's legal lists, `w:isLgl`).
+    const legalText=/^(?:%[1-9]\.)+$/.test(text)&&text.endsWith(`${own}.`)&&text.split(".").slice(0,-1).every((part,index,parts)=>part===`%${info.ilvl+2-parts.length+index}`);
+    if(this.options.capabilities.listMarkers===true&&style===1&&legalText&&(text!==`${own}.`||info.resolved.level.legal===true))return{kind:"breditor/ordered-list",ordered:true,numberingLoss,legal:true};
     if(text!==`${own}.`&&text!==`${own})`)numberingLoss=true;
     return{kind:"breditor/ordered-list",ordered:true,...(style===1?{}:{style}),numberingLoss};
   }

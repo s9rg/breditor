@@ -14,6 +14,8 @@ export interface InterchangeOwner {
   /** Rich V4 owners admit ordered-list marker style and reversal. Absent or false keeps
    * the original conversion: those HTML features are reported as `list-numbering` losses. */
   supportsListNumbering?():boolean;
+  /** Rich V6 list markers (stored bullet marker, item ordinals, `decimal-leading-zero`). */
+  supportsListMarkers?():boolean;
   /** Rich V4 owners admit the native `breditor/text-language` inline format. Absent or
    * false keeps the original conversion: `lang`/`xml:lang` are accepted and silently dropped. */
   supportsTextLanguage?():boolean;

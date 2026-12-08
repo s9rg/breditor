@@ -1,0 +1,346 @@
+# Rich language V6 (design)
+
+Status: **design approved by the owner, implementation in progress, not
+frozen.** V6 is **V5 plus the grammar slices that V1 feature parity needs**
+and that frozen V4 and released V5 cannot hold. This document is the plan that
+the implementation PRs follow, slice by slice. Each slice section says what it
+stores, which commands and controls it adds, how shared editing owns it, and
+how interchange carries it.
+
+## Why a new language
+
+V1–V4 are frozen, and V5 is released as "V4 plus the `safeLinkV2` link
+policy". Every slice below adds a stored property, inline format or child kind,
+or widens a sealed value law. A runtime that accepted those values under an
+existing fingerprint would accept documents that every other runtime with the
+same fingerprint refuses. So they form a new language with its own selector,
+bootstrap and configuration formats, rule revision, fingerprint, causal model
+and journal, following the [V5 precedent](RICH_LANGUAGE_V5.md).
+
+## Selection and compatibility
+
+V6 keeps every V5 rule, including `safeLinkV2`. V1–V5 stay byte-exact: their
+compiled specifications, fingerprints, saved documents, descriptors, selectors
+and defaults do not change. V6 never migrates or reinterprets an older
+document. An omitted `richLanguage` still selects language 1, and unknown
+values (7 and above) are rejected.
+
+| Layer | V6 selector |
+| --- | --- |
+| Rust | `CompiledSchema::try_compile_rich_content_profile_v6`, `rich_content_revision() == Some(6)`, sealed rich rule revision 6. Every V4/V5 capability query is also true for V6, `rich_link_policy()` is `SafeLinkV2`, and one `supports_rich_*` query per V6 slice is true only for V6 |
+| Wasm | profile bootstrap **format 11**: `BreditorRichProfile.fromBootstrapJsonV6` / `fromStandardBootstrapJsonV6`. The descriptor is V5's with `richLanguageVersion: 6` and one `…Version: 1` field per V6 slice |
+| JavaScript | `compileRichProfileV6`, `compileStandardRichProfileV6`, `createRichToolbarV6` (`@breditor/experimental-rich-content`); `createLocalProfileV6`, `profileBootstrapJsonV6` (`@breditor/editor`, schema `breditor-editor/standard@6`) |
+| SDK openings | `richLanguage: 6` in `openLocalEditor`, `openLocalDocumentEditor`, the shared openings and the React components |
+| Persistence | `RichDocumentSessionStore` record V2 bound to the exact V6 fingerprint |
+| Shared | configuration **format 6**, causal model **16**, journal **17**; `SharedRichProfile::from_*_v6`, `compileStandardRichSharedProfileV6`, `createRichSharedToolbarV6`; V5 and V6 replicas refuse each other's frames and journals |
+| Relay | `Room::create_language_v6`, the durable `SeedLanguageV6` seed tag, atomic transport `LanguageV6`, document server `languageVersion: 6`, `init-v6` / `init-standard-v6` |
+
+Each factory checks its exact descriptor tuple. A V5 factory refuses format 11,
+and a V6 factory refuses formats 6–10. V5 profiles refuse V6 documents,
+checkpoints and journals, and the reverse also holds, because the fingerprints
+differ.
+
+### Durable identity while slices land
+
+V6 ships slice by slice. Until it is frozen, adding a slice changes the V6
+fingerprint. Saved V6 records bind the exact fingerprint, so a record written
+before a slice landed is refused rather than misread. V6 is frozen, with a
+lock test like `rich_v4_frozen.rs`, when the last slice in the plan lands and
+before the V1 release candidate. After the freeze, any further grammar change
+is V7.
+
+## Slices
+
+Slices 13 and 14 were approved after the first draft; the ui-sdk session
+builds their editing-aids and mentions-slash UI on this grammar.
+
+Each slice gets its own capability query and descriptor field, so a host can
+tell exactly what the owner admits. Unless a slice says otherwise, every
+command is a guarded native patch with an exact inverse and makes one Undo
+step. Each stored field is one owned shared register (last writer wins per
+field, with selective Undo per writer), and V1–V5 owners refuse the slice's
+commands and report its interchange values as losses, as they do today.
+
+| # | Slice | Ledger group / catalog case | Delivery |
+| --- | --- | --- | --- |
+| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | local and interchange implemented; shared editing next |
+| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | local and interchange implemented; shared editing next |
+| 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | |
+| 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
+| 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
+| 6 | Image layout and hotlinked images | advanced-images / `image-inline-break-and-wrap-layouts`, reference images | |
+| 7 | Per-run text direction | localization-and-bidi / `text-part-language-and-direction` | |
+| 8 | Inline bookmarks | document-utilities / `inline-bookmark-position` | |
+| 9 | Inline editable exceptions | restricted-editing / `restricted-inline-exceptions` | |
+| 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
+| 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
+| 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
+| 13 | Document title | editing-aids / `document-title-field` | grammar here; UI by the ui-sdk session |
+| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | grammar here; UI by the ui-sdk session |
+
+### 1. List markers
+
+[LIST_STRUCTURE.md](LIST_STRUCTURE.md) Slice C, plus per-item ordinals.
+
+- `breditor/list-style` on an ordered list admits code 6,
+  `decimal-leading-zero`.
+- An optional `breditor/bullet-style` on a bullet list: 1 disc, 2 circle,
+  3 square. Absence keeps the derived depth cycle.
+- An optional `breditor/list-item-value` on a list item, a positive native
+  ordinal with HTML `<li value>` semantics. Inside a bullet list it is retained
+  but never shown, so moving or converting an item never loses it or makes it
+  invalid.
+- The persisted type revision of both list kinds and the list item is 2.
+- Commands: `setBulletStyle`, `setListItemValue` and
+  `setListNumbering {style:"decimal-leading-zero"}`; shared `set_bullet_style`
+  and `set_list_item_value`. Controls: **Bullet style**, **Item number**, and a
+  `01, 02, 03` numbering choice.
+- A split tail starts at the displayed ordinal of its first item, and a kind
+  change never carries a marker across.
+- Interchange: HTML `list-style-type` and `<li value>`. A bullet marker that
+  equals its depth default stays derived. Markdown writes `01.`, and item
+  ordinals and stored bullets keep HTML with `markdown-feature`. DOCX maps
+  `decimalZero`, the per-list glyph, and a restarted `w:num` instance per item
+  ordinal.
+
+### 2. Stored legal numbering
+
+[LIST_STRUCTURE.md](LIST_STRUCTURE.md) Slice B.
+
+- An optional `breditor/list-legal` (only `true`) on an ordered list. It
+  applies to that list and to the ordered lists nested directly in its items.
+- Rendering uses the existing legal presentation, driven by the document
+  instead of the host option.
+- Command: `setListNumbering {legal}` in the same group as style, reversal and
+  start; a **Multi-level numbers** control targets the chain's outermost list.
+  Split tails keep it, and converting to bullets drops it.
+- Interchange: HTML `data-breditor-list-legal`. Markdown keeps HTML. DOCX uses
+  one `w:num` per chain with `%1.%2.` levels and `w:isLgl`, and import maps
+  that back.
+
+### 3. Skip-level list items
+
+[LIST_STRUCTURE.md](LIST_STRUCTURE.md) Slice A.
+
+- A list item may hold exactly one nested list and no head (a *skip item*).
+- Indenting the first item of a list wraps it into a fresh skip item, and an
+  outdent that empties a skip item removes it.
+- A caret is never inside a skip item, and it shows no marker of its own.
+- Shared: an owned `skip-level` field suppresses the derived head, and
+  concurrent edits that empty a skip item are normalized.
+- Interchange: HTML `<li style="list-style-type:none"><ol>…`. Markdown reports
+  `markdown-feature` and falls back to HTML. In DOCX the deeper item's
+  `w:ilvl` jumps.
+
+### 4. Table and cell presentation
+
+The two V5 candidates in [RICH_TABLES.md](RICH_TABLES.md), plus the table-level
+styles that the catalog case names. All values are closed tokens: no free CSS,
+RGB values or lengths are stored.
+
+- **Cell:** `cell-vertical-align` (top, middle, bottom), `cell-fill` (eight
+  palette tokens) and `cell-padding` (compact, normal, relaxed).
+- **Table:** `caption-side` (top, bottom), `table-border` (none, light,
+  normal, strong), `table-background` (the same palette tokens) and
+  `table-width` (auto, full).
+- Commands: `setTableCellPresentation` (keep, set or clear per field, over the
+  native grid or caret coverage) and `setTablePresentation`.
+- Merged regions write every base cell, so splitting a merge keeps the look,
+  and inserted rows and columns copy their neighbour's values.
+- Rendering uses data attributes and the constructed stylesheet with
+  theme-aware custom properties, never inline styles, so it is CSP-safe.
+  Static output matches the live editor.
+- Interchange: the nearest-token import with `table-cell-style` notices that
+  RICH_TABLES.md describes. HTML and DOCX export each value (`w:vAlign`,
+  `w:shd`, `w:tcMar`, `w:tblBorders`, `w:tblW`). Markdown falls back to the
+  HTML table.
+
+### 5. Layout and nested tables
+
+- `breditor/table-role` on a table: 1 data (the default) or 2 layout. A layout
+  table renders `role="presentation"`, refuses header cells and is skipped by
+  table navigation announcements. Interchange carries
+  `role="presentation"` / `data-breditor-table-role`.
+- Nested tables: table cells admit `breditor/table` as a flow child, with a
+  nesting bound of 2. The `NestedTable` validation refusal becomes a depth law,
+  and grid selection stays within one table.
+- Shared: the cell body lowering already places flow blocks. Grid identities
+  are per table, so a nested table is an ordinary block inside a cell.
+- Interchange: nested HTML tables import for V6 owners instead of being
+  flattened with `nested-table`. DOCX nests `w:tbl` in `w:tc`.
+
+### 6. Image layout and hotlinked images
+
+- `breditor/image-layout` on an image: 1 block (the default), 2 wrap-start,
+  3 wrap-end, 4 inline. Inline renders inline-block within the flow of the
+  surrounding blocks; true in-text image atoms are not part of V6. Rendering
+  is direction-aware (`float: inline-start` / `inline-end`), and narrow widths
+  fall back to block below a host-configurable breakpoint.
+- Reference images: an image may carry `breditor/image-src`, a canonical
+  absolute https URL (the `safeLinkV2` http(s) subset; no data:, blob:,
+  credentials or private hosts), instead of an asset binding. They render with
+  `referrerpolicy="no-referrer"`, `crossorigin` unset and lazy loading. The
+  host must opt in with `imageReferencePolicy` (an allow-list of origins), and
+  without it the editor shows a placeholder. Export writes `<img src>`
+  unchanged, and import keeps remote `src` for V6 owners whose policy admits
+  the origin instead of requiring `resolveImage`.
+
+### 7. Per-run text direction
+
+- A new inline format, `breditor/text-direction`, with one required integer:
+  1 ltr, 2 rtl. It is independent of `breditor/text-language`. When present,
+  the run's `dir` is this value instead of the direction derived from its
+  language tag.
+- Commands: `setTextDirection {direction:"ltr"|"rtl"|null}` over the selection
+  (pending at a caret), shared as an ordinary inline-format change.
+- Interchange: an inline `dir` on a span imports for V6 owners (V5 keeps
+  reporting it), and export writes `dir`. DOCX uses `w:rtl`.
+
+### 8. Inline bookmarks
+
+- A new inline format, `breditor/bookmark-anchor`, with a required `name` in
+  the V4 bookmark grammar. It covers at least one grapheme, and names stay
+  unique across block bookmarks and inline anchors. Internal `#name` links can
+  target either kind.
+- Splitting or editing the text keeps the anchor on its characters, and rename
+  retargets links exactly as block bookmarks do.
+- Interchange: `<span id="bm-name">` (and `<a name>` on import). DOCX uses
+  `w:bookmarkStart` / `w:bookmarkEnd` inside the paragraph.
+
+### 9. Inline editable exceptions
+
+As [RESTRICTED_EDITING.md](RESTRICTED_EDITING.md#inline-exceptions-v5-delta)
+specifies, now in V6:
+
+- A `breditor/editable-range` inline format with a retained `range-id`.
+- The host policy can name range ids next to block ids, and admission allows
+  edits inside the named spans.
+- Typing at a span boundary extends the span inward only.
+- Clipboard export omits the format by default.
+
+### 10. Running header, footer and page fields
+
+- Optional document-root properties `breditor/page-header`,
+  `breditor/page-footer` and `breditor/page-first-different` (`true`), plus
+  first-page variants.
+- Each header or footer is bounded plain text (at most 256 characters) with
+  closed field tokens `{page}` and `{pages}`; braces are escaped as `{{`.
+- Command: `setPageRunningContent`, one Undo step. Print and paged view render
+  the stored content in place of the host's `runningHeader` option, which
+  stays a fallback.
+- Interchange: DOCX `w:hdr` / `w:ftr` with `PAGE` / `NUMPAGES` fields, and HTML
+  `@page` margin boxes in page export only.
+
+### 11. Contents block
+
+- A root-level atomic `breditor/table-of-contents` block with an optional
+  `max-level` (1–6).
+- Its entries are derived at render time from the current headings and are
+  never stored, so editing a heading never edits the block.
+- Insert, move and delete are ordinary block commands with one Undo step each.
+- Static and DOCX export render the entries (DOCX as a `TOC` field).
+
+### 12. Embeds, media, math and diagrams
+
+- A root and container flow atom, `breditor/embed`, with a closed `kind`:
+  video (YouTube, Vimeo, Twitch), audio, generic iframe, math, Mermaid
+  diagram, or sanitized HTML snippet.
+- It stores only canonical data: a provider id and options, a media asset id,
+  LaTeX or Mermaid source (bounded), or HTML that passes the existing
+  sanitizer.
+- Rendering is host-opt-in per kind. Iframes use a fixed `sandbox`, provider
+  allow-lists and `referrerpolicy`. Math and Mermaid render through
+  host-supplied renderers, with the source as a fallback.
+- Export writes provider URLs, `<audio>` / `<video>`, MathML or LaTeX, and
+  Mermaid code blocks, with losses where the target cannot hold them.
+
+### 13. Document title
+
+Owner-approved addition.
+
+- A text block `breditor/document-title` (persisted type revision 1). The root
+  admits at most one, and only as its first child. Absence is valid, so a host
+  that wants a title field creates one; there is no per-profile switch, which
+  would make fingerprints host-specific.
+- Plain text only. No inline formats, no line breaks, at most 1024 bytes, and
+  empty is allowed (the UI shows a placeholder).
+- Native editing rules: Enter at any title position moves the caret to the
+  start of the first body block, creating an empty paragraph if there is none,
+  and never splits the title. Backspace at the start of the first body block
+  moves to the title end and never merges. Delete at the title end does
+  nothing. A multi-block paste into the title keeps the first line there and
+  inserts the rest at the body start. Block-kind changes never convert to or
+  from a title.
+- Reads and commands:
+  - Rust `RichDocumentTitle::read` (`Option<String>`) and the action
+    `SetDocumentTitle(Option<text>)`, which inserts, replaces or removes the
+    title as one guarded history group.
+  - Wasm and JavaScript `documentTitle(): string | null` and the command
+    `setDocumentTitle {text: string | null}`.
+  - Typing inside the title uses the ordinary text commands on its block id.
+  - Shared: the `set_document_title` command and ordinary text replication.
+- Capability: `supports_rich_document_title()`, descriptor
+  `documentTitleVersion: 1`, JavaScript `supportsDocumentTitle()`.
+- Interchange: HTML `<h1 data-breditor-document-title>` both ways, and the
+  page export's `<title>`. DOCX writes a `Title`-style first paragraph plus
+  `dc:title`, and import maps them back. Markdown has no title construct, so
+  the title exports as a leading `# ` line with a `markdown-feature` notice and
+  re-imports as a heading.
+
+### 14. Mention kinds and prefixes
+
+Owner-approved addition. The `breditor/mention` format gets persisted type
+revision 2 in V6 (V4 and V5 are unchanged):
+
+- `breditor/mention-kind` becomes an open token, `[a-z][a-z0-9-]{0,31}`,
+  instead of the closed `user`, `page`, `tag` set.
+- A new required `breditor/mention-prefix` holds 1–4 Unicode scalars (at most
+  16 bytes). It may not contain white space, C0/DEL/C1 controls,
+  U+2028/U+2029, bidi controls, letters or digits. Examples: `@`, `#`, `+`,
+  `/`, `$`.
+- The immutability law becomes "each unit's text is exactly prefix + label".
+  Selection snapping, no inheritance, and Backspace removing the whole unit
+  stay as in V4.
+- The grammar does not tie a kind to a prefix and has no per-profile kind
+  list; either would make fingerprints host-specific. Which kinds and prefixes
+  a host offers is configured on the mention feed or slash UI (host policy,
+  enforced before the command). V4/V5 documents never open in a V6 owner, so
+  there is no implied prefix: every V6 mention stores its prefix.
+- Commands: `insertMention` (Wasm/JavaScript) and `insert_mention` (shared)
+  take a required `prefix` in V6; V4/V5 refuse one.
+- Capability: `supports_rich_mention_kinds()`, descriptor `mentionVersion: 2`
+  (V4/V5 keep 1), JavaScript `supportsMentionKinds()`. The renderer adds
+  `data-mention-prefix`.
+- Interchange: HTML `data-mention-kind`, `data-mention-id` and
+  `data-mention-prefix` on the chip span, both ways. Markdown and DOCX keep
+  the visible text with a `markdown-feature` / `field` notice, as V4 does.
+
+## Delivery
+
+One PR per slice, or per small coherent pair. Each PR includes:
+
+- the Rust core rules and actions with tests;
+- the Wasm transport;
+- the shared commands and fields, and the relay where touched;
+- the TypeScript controls and rendering, with static parity;
+- interchange in TypeScript, with the native Rust exporter and a golden;
+- Playwright specs for local editing (Chromium, Firefox and WebKit) and shared
+  editing;
+- documentation and a CHANGELOG entry;
+- the ledger row.
+
+The first implementation PR adds the local V6 language (Rust, Wasm bootstrap
+format 11, the JavaScript factories, `richLanguage: 6` local openings and
+persistence) with slices 1 and 2 locally and in interchange. The second adds
+shared V6 (configuration format 6, model 16, journal 17, relay rooms) with the
+shared commands and fields of slices 1 and 2.
+
+### Implemented layers
+
+| Layer | Selector |
+| --- | --- |
+| Rust | `CompiledSchema::try_compile_rich_content_profile_v6`, `supports_rich_list_markers()` (slices 1–2); `RichBulletStyle`, `RichListNumberStyle::DecimalLeadingZero` (`ALL_V6`, `admit`), `RichListNumbering::legal`, `RichListNumberingPatch::try_with_legal`, `read_bullet_style`, `read_item_value`, `displayed_ordinals`; actions `SetBulletStyle`, `SetListItemValue` |
+| Wasm | `fromBootstrapJsonV6` / `fromStandardBootstrapJsonV6` (format 11); descriptor `richLanguageVersion: 6`, `linkPolicyVersion: 2`, `listMarkerVersion: 1`; owner `listMarkerVersion()`; commands `setBulletStyle`, `setListItemValue`, `setListNumbering {style:"decimal-leading-zero", legal}`. V1–V5 refuse them with `breditor_rich.list_numbering_intent` |
+| JavaScript | `compileRichProfileV6`, `compileStandardRichProfileV6`, `createRichToolbarV6` (adds **Bullet style**, **Item number**, **Multi-level numbers**), `supportsListMarkers()`; `@breditor/editor`: `richLanguage: 6`, `createLocalProfileV6`, `profileBootstrapJsonV6`; `RichDocumentSessionStore.open(name,{richLanguage:6,schemaFingerprint})` |
+| Interchange | owners reporting `supportsListMarkers()` keep the slice 1–2 values in HTML, Markdown and DOCX; the native Rust exporter writes the same HTML (`v6-list-markers` golden) |
+| Tests | Rust `crates/breditor-core/tests/rich_list_markers_v6.rs`, the V6 profile unit test, `crates/breditor-wasm/tests/rich_language_v6.rs`; vitest `list_markers_v6.test.ts` (rich-content, interchange); Playwright `experiments/rich-browser/list-markers-v6.spec.mjs` (Chromium, Firefox, WebKit) |

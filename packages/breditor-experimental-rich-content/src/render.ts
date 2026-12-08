@@ -5,7 +5,7 @@ import {requireRichInlinePresentation,richInlineRecipes,richInlinePresentationHa
 import {createFootnoteMarker,createFootnotesSection,groupFootnoteRuns,hasFootnoteRuns,placeFootnotesSection,type RichFootnote} from "./footnote.js";
 import {createRubyElement,groupRubyRuns} from "./ruby.js";
 import {applyBlockLayout} from "./block_layout_presentation.js";
-import {applyListNumbering,explicitBulletListMarker,isListContainer} from "./list_numbering_presentation.js";
+import {applyListNumbering,bulletStyleOf,explicitBulletListMarker,isListContainer,listItemValueOf} from "./list_numbering_presentation.js";
 import {legalListAttribute,legalListMarkerAttribute,legalListMarkers} from "./list_structure.js";
 import {wrapImageLink} from "./image_link.js";
 import {createMentionChip,groupMentionRuns} from "./mention.js";
@@ -42,9 +42,10 @@ export interface RenderOptions {
   * `data-rich-bookmark`, internal links `href="#bm-<name>"` (or `data-rich-link-broken` when no block
   * carries the name). The controller sets it for a V4 owner; omitted keeps V1–V3 output exact. */
  bookmarks?:boolean;
- /** Opt-in legal multi-level numbering (`1.`, `1.2.`, `1.2.3.`) for nested ordered lists, derived
+ /** Opt-in legal multi-level numbering (`1.`, `1.2.`, `1.2.3.`) for every nested ordered list, derived
   * at render time from admitted structure and starts (see `legalListMarkers`); presentation only,
-  * never stored. Omitted keeps the existing output exact. */
+  * never stored. Omitted keeps the existing output exact, except for rich V6 chains that store
+  * legal numbering (`breditor/list-legal`), which are always numbered this way. */
  legalListNumbering?:boolean;
  /** Opt-in horizontal table viewports for narrow editor layouts. */
  scrollableTables?:boolean;
@@ -160,9 +161,12 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  // The chrome catalog, resolved at most once per render (`renderUi` resolves afresh when `options.ui` is undefined).
  let chromeUi:RichUiLocale|undefined;const chrome=():RichUiLocale=>chromeUi??=renderUi(options);
  const bookmarks=options.bookmarks===true?new Set(bookmarkNames(value.root)):undefined;
- const legal=options.legalListNumbering===true?legalListMarkers(value.root):undefined;
+ // The host option numbers every chain; otherwise only chains that store rich V6 legal numbering.
+ const legalMarkers=legalListMarkers(value.root,options.legalListNumbering===true),legal=legalMarkers.size?legalMarkers:undefined;
  // Ancestor list containers of the node being rendered (bullet markers cycle by this depth).
  let listDepth=0;
+ // Type of the element whose children are being rendered (an item ordinal shows only in an ordered list).
+ let parentKind:string|undefined;
  const anchor=(element:HTMLElement,node:ElementNode):void=>{const name=bookmarks?bookmarkOf(node):undefined;if(name!==undefined)for(const attribute of bookmarkAttributes(name))element.setAttribute(attribute.name,attribute.value);};
  // V4 mentions render as inert chips grouping their styled pieces (text blocks and summaries).
  const mentions=(runs:readonly TextNode[]):Node[]=>groupMentionRuns(runs,(run,text,formats)=>({...run,text,formats})).map(item=>item.kind==="run"?flow(item.run):createMentionChip(document,item.mention,item.pieces.map(flow),options.mentionPresentation?richMentionChipPresentation(item.mention,options.mentionPresentation):undefined));
@@ -228,8 +232,12 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/task-list"){element.dataset["taskList"]="";element.setAttribute("role","list");}
   if(node.type==="breditor/ordered-list")applyListNumbering(element,node);
   // Default bullet cycle (disc, circle, square), explicit only where the user agent stops cycling.
-  const bullet=node.type==="breditor/bullet-list"?explicitBulletListMarker(listDepth):undefined;if(bullet!==undefined)element.setAttribute("type",bullet);
- if(legal&&node.type==="breditor/ordered-list"){element.setAttribute(legalListAttribute,"");element.setAttribute("role","list");}
+  // A rich V6 stored marker wins over the derived cycle.
+  const bullet=node.type==="breditor/bullet-list"?bulletStyleOf(node)??explicitBulletListMarker(listDepth):undefined;if(bullet!==undefined)element.setAttribute("type",bullet);
+  // A rich V6 explicit ordinal shows only inside an ordered list (HTML `<li value>`).
+  const ordinal=node.type==="breditor/list-item"?listItemValueOf(node):undefined;
+  if(ordinal!==undefined&&parentKind==="breditor/ordered-list")element.setAttribute("value",String(ordinal));
+ if(legal&&node.type==="breditor/ordered-list"&&node.children.some(item=>item.kind==="element"&&legal.has(item))){element.setAttribute(legalListAttribute,"");element.setAttribute("role","list");}
  const marker=legal&&node.type==="breditor/list-item"?legal.get(node):undefined;if(marker!==undefined)element.setAttribute(legalListMarkerAttribute,marker);
   if(node.type==="breditor/paragraph"||node.type==="breditor/heading"){
    element.dataset["richText"]=id(node);
@@ -239,7 +247,7 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   }
   // V4 mentions render as inert chips grouping their styled pieces.
   if(node.type==="breditor/paragraph"||node.type==="breditor/heading"){appendInline(element,node);appendTrailingBreak(element,node);}
-  else{const list=isListContainer(node.type);if(list)listDepth++;try{for(const child of node.children)element.append(flow(child));}finally{if(list)listDepth--;}}
+  else{const list=isListContainer(node.type),outer=parentKind;if(list)listDepth++;parentKind=node.type;try{for(const child of node.children)element.append(flow(child));}finally{if(list)listDepth--;parentKind=outer;}}
   return element;
  };
  const image=(node:ElementNode):HTMLElement=>{

@@ -21,7 +21,7 @@ describe("static renderer: candidate rich V4 ordered-list numbering",()=>{
   const out=html([nested]);expect(out).toContain('<ol data-rich-block="outer" start="4" type="I" reversed>');expect(out).toContain('<ol data-rich-block="inner" start="4">');
  });
  it("rejects out-of-domain, noncanonical and misplaced numbering properties",()=>{
-  for(const bad of [{"list-style":0},{"list-style":6},{"list-style":"a"},{"list-style":2.5},{"list-reversed":false},{"list-reversed":"true"}])
+  for(const bad of [{"list-style":0},{"list-style":7},{"list-style":"a"},{"list-style":2.5},{"list-reversed":false},{"list-reversed":"true"}])
    expect(code(()=>html([list("l",bad)]))).toBe("property");
   expect(code(()=>html([el("bullet-list",{"block-id":"b","list-style":2},[el("list-item",{"block-id":"bi"},[p("bp",[text("b")])])])]))).toBe("property");
   expect(code(()=>html([p("x",[text("x")],{"list-reversed":true})]))).toBe("property");

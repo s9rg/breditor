@@ -277,6 +277,22 @@ pub(crate) fn decode_rich_schema_v4(
         .map_err(|_| profile_compilation())
 }
 
+/// Bootstrap V11 selects rich V6 (V5 plus the V1 parity grammar slices); V6–V10 retain
+/// exact grammar.
+#[cfg(feature = "experimental-rich-content")]
+pub(crate) fn decode_rich_schema_v6(
+    json: &str,
+    standard: bool,
+) -> Result<breditor_core::schema::CompiledSchema, BreditorError> {
+    let (schema, extensions) = decode_configuration_with_extension(
+        json,
+        11,
+        standard.then(breditor_core::rich_content::standard_inline_extension_v1),
+    )?;
+    breditor_core::schema::CompiledSchema::try_compile_rich_content_profile_v6(schema, &extensions)
+        .map_err(|_| profile_compilation())
+}
+
 /// Bootstrap V10 selects rich V5 (V4 plus the `safeLinkV2` link policy); V6–V9 retain
 /// exact grammar.
 #[cfg(feature = "experimental-rich-content")]

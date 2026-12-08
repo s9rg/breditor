@@ -114,7 +114,7 @@ function filterHtml(token:Token):string {
   const end=raw[0].length+close.index+close[0].length;
   return token.content.slice(0,end)+token.content.slice(end).replace(tagFilter,"&lt;");
 }
-export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false):string {
+export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false,listMarkers=false):string {
   sourceWithinBudget(source,b.html.sourceBytes);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
@@ -145,9 +145,11 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   }
   // Task state comes from a parsed item head, never a blanket replacement in source text/code.
   for(let i=0;i<tokens.length;i++){
-    // `01.` (CSS decimal-leading-zero) parses as an ordinary numbered list; no rich language stores the
-    // zero padding, so a list whose first marker is zero-padded is reported once.
-    if(tokens[i]!.type==="ordered_list_open"&&/^0\d/.test(tokens[i+1]?.info??""))b.loss("list-numbering");
+    // `01.` (CSS decimal-leading-zero) parses as an ordinary numbered list. Rich V6 stores the zero padding
+    // (`decimal-leading-zero`); older languages report a list whose first marker is zero-padded once.
+    if(tokens[i]!.type==="ordered_list_open"&&/^0\d/.test(tokens[i+1]?.info??"")){
+      if(listMarkers)tokens[i]!.attrSet("style","list-style-type:decimal-leading-zero");else b.loss("list-numbering");
+    }
     if(tokens[i]!.type!=="list_item_open")continue;
     const paragraph=tokens[i+1],inline=tokens[i+2];if(paragraph?.type!=="paragraph_open"||inline?.type!=="inline")continue;
     const match=/^\[([ xX])\](?:[ \t]+|$)/.exec(inline.content),first=inline.children?.[0];
@@ -363,8 +365,11 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
     if(n.type==="breditor/blockquote")return sequence(n.children,depth+1).split("\n").map(line=>line?`> ${line}`:">").join("\n");
     if(["breditor/bullet-list","breditor/ordered-list","breditor/task-list"].includes(n.type)){
       const ordered=n.type==="breditor/ordered-list",start=ordered?Number(property(n,"start")):1,bullet=flip?"*":"-";if(start+n.children.length>999999999)return fallback();
-      // CommonMark has only ascending decimal markers: letter, roman or reversed V4 lists keep exact HTML.
-      if(ordered&&(property(n,"list-reversed")!==undefined||property(n,"list-style")!==undefined&&property(n,"list-style")!==1))return fallback();
+      // CommonMark has only ascending decimal markers: letter, roman or reversed V4 lists keep exact HTML. Rich V6
+      // `decimal-leading-zero` writes zero-padded `01.` markers; explicit item ordinals, stored bullet markers and
+      // stored legal numbering have no Markdown form and keep HTML.
+      const padded=ordered&&property(n,"list-style")===6;
+      if(ordered&&(property(n,"list-reversed")!==undefined||property(n,"list-legal")!==undefined||property(n,"list-style")!==undefined&&property(n,"list-style")!==1&&!padded||n.children.some(item=>item.kind==="element"&&property(item,"list-item-value")!==undefined))||!ordered&&property(n,"bullet-style")!==undefined)return fallback();
       return n.children.map((item,i)=>{
         if(item.kind!=="element")fail("native-admission");
         const checked=property(item,"checked")===true,head=item.children[0],task=n.type==="breditor/task-list";
@@ -375,7 +380,7 @@ function exportMarkdownWith(nodes:Node[],b:Budget,options:InterchangeOptions,boo
           body=[htmlBlock(out),...(item.children.length>1?[sequence(item.children.slice(1),depth+1)]:[])].join("\n\n");
         }else body=sequence(item.children,depth+1);
         const lines=body.split("\n");
-        let marker=ordered?`${start+i}${flip?")":"."} `:task?`${bullet} [${checked?"x":" "}] `:`${bullet} `;
+        let marker=ordered?`${padded?String(start+i).padStart(2,"0"):start+i}${flip?")":"."} `:task?`${bullet} [${checked?"x":" "}] `:`${bullet} `;
         // A task item whose leading block needs HTML: `- [x] <p …>` would re-import as an empty task paragraph
         // followed by that block, so the checkbox moves into the block (`- <p …><input …>`), where import finds it.
         const open=task?/^<(?:p|h[1-6])(?=[\t\n\f\r >])[^>]*>/.exec(lines[0]!):null;

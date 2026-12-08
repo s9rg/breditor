@@ -155,10 +155,18 @@ impl MarkdownWriter {
             return self.fallback(n, depth);
         }
         // CommonMark has only ascending decimal markers: letter, roman or reversed lists keep HTML.
+        // V6 `decimal-leading-zero` writes zero-padded `01.` markers; explicit item ordinals
+        // and stored bullet markers have no Markdown form and keep HTML.
         let style = n.property("list-style");
-        if ordered
+        let padded = ordered && style.and_then(Value::as_f64) == Some(6.0);
+        if (ordered
             && (n.property("list-reversed").is_some()
-                || (style.is_some() && style.and_then(Value::as_f64) != Some(1.0)))
+                || n.property("list-legal").is_some()
+                || (style.is_some() && style.and_then(Value::as_f64) != Some(1.0) && !padded)
+                || n.children.iter().any(|item| {
+                    item.as_element().is_some_and(|item| item.property("list-item-value").is_some())
+                })))
+            || (!ordered && n.property("bullet-style").is_some())
         {
             return self.fallback(n, depth);
         }
@@ -184,7 +192,9 @@ impl MarkdownWriter {
             let mut lines: Vec<String> = body.split('\n').map(str::to_owned).collect();
             let index = i64::try_from(i).unwrap_or(i64::MAX);
             let mut marker = if ordered {
-                format!("{}{} ", start + index, if flip { ")" } else { "." })
+                let ordinal = start + index;
+                let ordinal = if padded { format!("{ordinal:02}") } else { ordinal.to_string() };
+                format!("{ordinal}{} ", if flip { ")" } else { "." })
             } else if task {
                 format!("{bullet} [{}] ", if checked { "x" } else { " " })
             } else {

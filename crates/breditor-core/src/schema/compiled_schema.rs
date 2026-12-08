@@ -247,85 +247,107 @@ impl CompiledSchema {
         super::compiler::compile_rich_content_profile_v5(schema_id, extensions)
     }
 
-    /// Whether this exact language admits bounded text-block layout (rich V3–V5).
+    /// Compile the explicit rich V6 (`docs/RICH_LANGUAGE_V6.md`): V5 plus the V1 parity
+    /// grammar slices. V6 is not frozen while its slices land.
+    ///
+    /// # Errors
+    /// Rejects reserved identities, incompatible extensions and compiler limits.
+    #[cfg(feature = "experimental-rich-content")]
+    pub fn try_compile_rich_content_profile_v6(
+        schema_id: SchemaId,
+        extensions: &ExtensionSet,
+    ) -> Result<Self, SchemaCompilationError> {
+        super::compiler::compile_rich_content_profile_v6(schema_id, extensions)
+    }
+
+    /// Whether this exact language admits bounded text-block layout (rich V3–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_block_layout(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(3..=5))
+        matches!(self.rich_content_revision(), Some(3..=6))
     }
 
-    /// Whether this exact language admits bounded ordered-list numbering (rich V4 and V5).
+    /// Whether this exact language admits bounded ordered-list numbering (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_list_numbering(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits the native text-language inline format (rich V4 and V5).
+    /// Whether this exact language admits list marker properties beyond V4 numbering:
+    /// the `decimal-leading-zero` ordered style, a stored bullet marker style and a
+    /// per-item ordinal override (rich V6 only).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_list_markers(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
+    /// Whether this exact language admits the native text-language inline format (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_text_language(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits bounded image links (rich V4 and V5).
+    /// Whether this exact language admits bounded image links (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_image_links(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits collapsible sections (rich V4 and V5).
+    /// Whether this exact language admits collapsible sections (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_details(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits one trailing table caption paragraph (rich V4 and V5).
+    /// Whether this exact language admits one trailing table caption paragraph (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_table_captions(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits explicit root-level page breaks (rich V4 and V5).
+    /// Whether this exact language admits explicit root-level page breaks (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_page_breaks(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
     /// Whether this exact language admits named bookmarks on text blocks and internal
-    /// `#name` link targets (rich V4 and V5).
+    /// `#name` link targets (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_bookmarks(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
-    /// Whether this exact language admits native mention entities (rich V4 and V5).
+    /// Whether this exact language admits native mention entities (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn supports_rich_mentions(&self) -> bool {
-        matches!(self.rich_content_revision(), Some(4 | 5))
+        matches!(self.rich_content_revision(), Some(4..=6))
     }
 
     /// The link URL policy this exact rich language admits for inline links and image
     /// links: `safeLinkV1` for rich V1–V4, `safeLinkV2` (plus `mailto:`, `tel:`, `sms:`)
-    /// for rich V5. `None` for a schema that is not a rich language.
+    /// for rich V5 and V6. `None` for a schema that is not a rich language.
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn rich_link_policy(&self) -> Option<crate::rich_content::RichLinkPolicy> {
         match self.rich_content_revision() {
-            Some(5) => Some(crate::rich_content::RichLinkPolicy::SafeLinkV2),
+            Some(5 | 6) => Some(crate::rich_content::RichLinkPolicy::SafeLinkV2),
             Some(_) => Some(crate::rich_content::RichLinkPolicy::SafeLinkV1),
             None => None,
         }
     }
 
     /// Public version of [`Self::rich_link_policy`]: `Some(1)` for rich V1–V4,
-    /// `Some(2)` for rich V5, `None` for a non-rich schema.
+    /// `Some(2)` for rich V5 and V6, `None` for a non-rich schema.
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]
     pub const fn rich_link_policy_version(&self) -> Option<u32> {

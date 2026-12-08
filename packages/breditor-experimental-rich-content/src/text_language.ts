@@ -32,7 +32,7 @@ export function encodeTextLanguageIntent(input:unknown):{language:string|null}{
 }
 
 interface LanguageReader {
- richLanguageVersion?():1|2|3|4|5;supportsTextLanguage?():boolean;
+ richLanguageVersion?():1|2|3|4|5|6;supportsTextLanguage?():boolean;
  inlineFormatState(kind:string):RichInlineFormatStateRead;
  supportsSelectionFormatting?():boolean;selectionFormatState?(kind:string):RichSelectionFormatStateRead;
 }
