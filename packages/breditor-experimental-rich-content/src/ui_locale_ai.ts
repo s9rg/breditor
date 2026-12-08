@@ -25,6 +25,15 @@ export interface RichAiUiStrings {
  readonly aiQuickActionsLabel:string;readonly aiQuickImprove:string;readonly aiQuickFixGrammar:string;readonly aiQuickShorter:string;
  readonly aiQuickLonger:string;readonly aiQuickSimplify:string;readonly aiQuickFormal:string;readonly aiQuickFriendly:string;
  readonly aiTranslateLabel:string;readonly aiTranslate:string;
+ // Formatted scope, chat, inline completion and language review (ai_formatted.ts, ai_chat.ts, ai_completion.ts).
+ readonly aiFormattedScopeRefused:string;
+ readonly chatPanelLabel:string;readonly chatInputLabel:string;readonly chatSend:string;readonly chatCollapse:string;readonly chatExpand:string;
+ readonly chatShare:string;readonly chatUnshare:string;readonly chatContext:string;readonly chatContextNone:string;
+ readonly chatUser:string;readonly chatAssistant:string;readonly chatAnswering:string;
+ readonly chatProposal:string;readonly chatApply:string;readonly chatDiscard:string;readonly chatApplied:string;
+ readonly chatShortcutsLabel:string;readonly chatChooseLanguage:string;readonly chatCancel:string;
+ readonly completionHint:string;
+ readonly langAddToDictionary:string;readonly langDictionaryAdded:string;readonly langAutocorrected:string;
 }
 /** English defaults of the AI and language-tool chrome. */
 export const richAiUiStringsEn:Readonly<RichAiUiStrings>=Object.freeze({
@@ -64,10 +73,20 @@ export const richAiUiStringsEn:Readonly<RichAiUiStrings>=Object.freeze({
  aiQuickActionsLabel:"Quick actions",aiQuickImprove:"Improve writing",aiQuickFixGrammar:"Fix spelling and grammar",aiQuickShorter:"Make shorter",
  aiQuickLonger:"Make longer",aiQuickSimplify:"Simplify",aiQuickFormal:"More formal",aiQuickFriendly:"More friendly",
  aiTranslateLabel:"Translate to",aiTranslate:"Translate",
+ aiFormattedScopeRefused:"The formatted text could not be prepared ({reason}); nothing was sent.",
+ chatPanelLabel:"Assistant chat",chatInputLabel:"Message",chatSend:"Send",chatCollapse:"Hide",chatExpand:"Show",
+ chatShare:"Share selection from {source}",chatUnshare:"Stop sharing",chatContext:"Shared: {context}",chatContextNone:"No document text is shared.",
+ chatUser:"You",chatAssistant:"Assistant",chatAnswering:"Answering…",
+ chatProposal:"Proposed change for {source}",chatApply:"Apply",chatDiscard:"Discard",chatApplied:"Applied as one undoable change.",
+ chatShortcutsLabel:"Start with",chatChooseLanguage:"Choose a language",chatCancel:"Cancel",
+ completionHint:"Suggestion: {text}. Press Tab to accept or Escape to dismiss.",
+ langAddToDictionary:"Add “{word}” to dictionary",langDictionaryAdded:"Added “{word}” to the dictionary.",langAutocorrected:"Corrected automatically: {count}.",
 });
 /** Placeholders each AI/language template may use. */
 export const richAiUiParameters:Readonly<Partial<Record<keyof RichAiUiStrings,readonly string[]>>>=Object.freeze({
  aiApplied:["revision"],aiFailed:["reason"],aiInputTooLarge:["limit"],aiOutputTooLarge:["limit"],aiLosses:["losses"],aiImportRefused:["reason"],
  agentPending:["count"],agentFailed:["reason"],
+ aiFormattedScopeRefused:["reason"],chatShare:["source"],chatContext:["context"],chatProposal:["source"],completionHint:["text"],
+ langAddToDictionary:["word"],langDictionaryAdded:["word"],langAutocorrected:["count"],
  langCount:["count"],langIssue:["text","message"],langReplace:["suggestion"],langApplied:["revision"],langStale:["count"],langIgnoredMalformed:["count"],
 });

@@ -460,6 +460,7 @@ const strings:UiStrings={
  agentStale:"تغيّر المستند في المواضع التي تنطبق عليها هذه التعديلات. لا يمكن تطبيق شيء؛ ارفضها واطلبها مجددًا.",
  agentFailed:"لم تُطبَّق التعديلات: {reason}",
  aiQuickActionsLabel:"إجراءات سريعة",aiQuickImprove:"تحسين الصياغة",aiQuickFixGrammar:"تصحيح الإملاء والقواعد",aiQuickShorter:"اختصار",aiQuickLonger:"إطالة",aiQuickSimplify:"تبسيط",aiQuickFormal:"أكثر رسمية",aiQuickFriendly:"أكثر ودية",aiTranslateLabel:"الترجمة إلى",aiTranslate:"ترجمة",
+ aiFormattedScopeRefused:"تعذّر تجهيز النص المنسّق ({reason})؛ لم يُرسَل شيء.",chatPanelLabel:"محادثة المساعد",chatInputLabel:"الرسالة",chatSend:"إرسال",chatCollapse:"إخفاء",chatExpand:"إظهار",chatShare:"مشاركة التحديد من {source}",chatUnshare:"إيقاف المشاركة",chatContext:"تمت مشاركة: {context}",chatContextNone:"لا تتم مشاركة أي نص من المستند.",chatUser:"أنت",chatAssistant:"المساعد",chatAnswering:"جارٍ الرد…",chatProposal:"تغيير مقترح لـ {source}",chatApply:"تطبيق",chatDiscard:"تجاهل",chatApplied:"طُبّق كتغيير واحد يمكن التراجع عنه.",chatShortcutsLabel:"ابدأ بـ",chatChooseLanguage:"اختر لغة",chatCancel:"إلغاء",completionHint:"اقتراح: {text}. اضغط Tab للقبول أو Escape للتجاهل.",langAddToDictionary:"إضافة «{word}» إلى القاموس",langDictionaryAdded:"أُضيفت «{word}» إلى القاموس.",langAutocorrected:"صُحّح تلقائيًا: {count}.",
  aidsLabel:"مساعدات التحرير",
  aidsShowBlocks:"إظهار الكتل",
  aidsInvisibles:"إظهار الأحرف غير المرئية",

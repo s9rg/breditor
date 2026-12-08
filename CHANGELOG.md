@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add AI chat, inline completion and formatted-scope requests to the opt-in AI
+  tools, plus a provider registry with deterministic local reference providers.
+  - Chat (`createAiConversation`, `mountAiChat`) only sees excerpts the user
+    shares from an explicit group of editors. Answers stream outside the
+    document, and a proposed edit is applied as one reviewed, undoable change.
+  - Inline completion (`mountInlineCompletion`) sends only the text before the
+    caret, shows a preview outside the content and accepts with Tab.
+  - Language review now sends text-language metadata and supports a shared
+    custom dictionary and opt-in autocorrect. It comes with a WProofreader-style
+    reference provider.
+  [AI and language tools](docs/AI_AND_LANGUAGE_TOOLS.md#chat)
 - Let agents propose changes through the reference document server:
   `POST /documents/v1/rooms/{room}/suggestions/proposals` files allowlisted
   native commands as one reviewable proposal authored by the caller (an

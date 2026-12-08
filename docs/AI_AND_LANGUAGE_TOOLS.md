@@ -6,7 +6,7 @@ editors reuse the existing native plain-text range replacement). Nothing is enab
 mounting an editor; a host must mount a tool and supply its own provider.
 
 Breditor bundles no AI client, vendor SDK, model, dictionary or network code.
-Two tool kinds share one contract:
+Four tool kinds share one contract:
 
 - **Rewrite/generate** (`mountRichAiTools` / `mountAiTools` / `BreditorAiTools`):
   a host provider proposes replacement text for an explicit scope; the user
@@ -15,6 +15,16 @@ Two tool kinds share one contract:
   `BreditorLanguageCheck`): a host provider returns spelling/grammar/style issues
   with suggestions; they are highlighted outside the editing DOM, listed for
   keyboard review and applied one at a time.
+- **Chat** (`createRichAiConversation` + `mountRichAiChat` / `createAiConversation`
+  + `mountAiChat`): a conversation over an explicit group of editors that sees
+  only excerpts the user shares; proposed edits are reviewed and applied one at
+  a time.
+- **Inline completion** (`mountRichInlineCompletion` / `mountInlineCompletion`):
+  a preview at the caret, accepted with Tab as one undoable insertion.
+
+Providers can be registered by name and switched (`createRichAiProviderRegistry`),
+and deterministic local **reference providers** stand in for a vendor in tests,
+demos and offline hosts ([Provider registry](#provider-registry-and-reference-providers)).
 
 An LLM **agent** that reads and edits the document through typed tools (schema
 validation, reviewable staged changes or proposals, revision-bound stale checks,
@@ -34,6 +44,9 @@ local and shared) is a separate opt-in contract: [AI_AGENT_TOOLS.md](AI_AGENT_TO
   | `selection` | The selected characters of each text block the current text selection touches |
   | `block` | The whole text of one text block: the block holding the selection focus, or an explicit `block` id |
   | `document` (language check only) | The text of every text block, in document tree order |
+  | formatted scope (rewrite `inputFormat`) | The same target as Markdown or HTML: its blocks' own formats, links and block properties ([Formatted scope](#formatted-scope)) |
+  | chat context | Only the excerpts the user shared in this conversation, plus the conversation's own messages |
+  | completion | The caret block's text before the caret, at most `maxPrefixChars` |
 
 - **Plain text only.** A request carries the scoped text, its segments
   (`{block, start, end, text}`, UTF-16 offsets within each block's text), the
@@ -45,7 +58,9 @@ local and shared) is a separate opt-in contract: [AI_AGENT_TOOLS.md](AI_AGENT_TO
   carries that action's `action` id (`translate:<code>` for translations) and,
   for translations, the target `language` code, so a host can map it to its
   own prompt. Neither carries document content.
-  Formatted (HTML/Markdown) *input* export is not offered in this version.
+  A language check request also carries `languages` (the text-language tags of
+  spans inside the segments) and the host's `defaultLanguage`; the custom
+  dictionary is applied in the page and never sent.
 - **Text is read from the admitted native document JSON**, never from the DOM, so
   browser extensions' or spellcheckers' DOM decorations are never sent.
 - What the host provider does with the request (which service, retention,
@@ -64,7 +79,10 @@ local and shared) is a separate opt-in contract: [AI_AGENT_TOOLS.md](AI_AGENT_TO
 | Issues admitted per check `maxIssues` | 500 | 5,000 |
 | Suggestions per issue `maxSuggestions` | 8 (each ≤ 256 units) | 32 |
 | Issue message | 512 UTF-16 units | 512 |
-| Provider deadline `timeoutMs` (0 disables) | 60 s | 10 min |
+| Provider deadline `timeoutMs` (0 disables) | 60 s (chat 120 s, completion 10 s) | 10 min |
+| Chat: messages kept and sent `maxMessages` | 50 | 200 |
+| Chat: shared context `maxContextBytes` (at most 8 excerpts) / answer `maxOutputBytes` | 64 KiB / 64 KiB | 1 MiB |
+| Completion: prefix `maxPrefixChars` / answer `maxCompletionChars` | 1,000 / 400 UTF-16 units | 8,000 / 4,000 |
 | Highlight rectangles painted | 8,192 (visible ones only) | — |
 
 An over-size input is refused **before** the provider is called (nothing is
@@ -129,6 +147,126 @@ snapshot, review and one-step Accept as a typed instruction:
 `requestRewrite({scope, instruction, action?, language?})` accepts the same
 fields programmatically. Nothing about the privacy boundary, size bounds,
 cancellation or stale rejection changes: only the scoped plain text is sent.
+
+## Formatted scope
+
+`requestRewrite({..., inputFormat: "markdown" | "html"})` (or the panel option
+`inputFormat`) sends the target as formatted text too, so a provider can keep
+bold, links, headings and other structure. It needs the explicit `interchange`
+adapter (otherwise the request is refused before anything is sent: "could not
+be prepared (no-adapter)").
+
+The target's text blocks are copied, with their own text runs, formats and
+block properties, into one native `breditor/rich-clipboard` flow transfer
+sliced at the target's UTF-16 offsets (`aiScopeClipboard`; a details summary is
+sent as a paragraph). The adapter's `exportMarkdown`/`exportHtml` validates the
+transfer with the native owner and exports it with its usual loss report. The
+request's `formatted` is `{format, content, losses}`, bounded by
+`maxInputBytes`; `text` and `segments` are sent as before. Nothing outside the
+target blocks, no image bytes, comments, review metadata or identity is
+included. A provider usually answers in the same format; the answer goes through
+the formatted-output path above (import, native admission, one guarded paste
+over the target). Pasting a formatted answer for part of a paragraph uses the
+native flow paste, which splits that paragraph around the pasted block. Shared
+editors refuse `interchange`, so formatted scopes are local-only.
+
+## Provider registry and reference providers
+
+`createRichAiProviderRegistry([{id, label, rewrite?, language?, chat?,
+complete?}, …], {selected?})` (SDK `createAiProviderRegistry`) holds up to 32
+named provider sets. `registry.rewrite`, `.language`, `.chat` and `.complete`
+are provider functions for the tools' `provider` options: each calls the
+**selected** set at request time, so `registry.select(id)` switches vendors
+without remounting. A capability the selected set lacks throws
+`RichAiProviderUnavailableError` before anything is sent. A host without any
+provider simply passes none: the rewrite form and quick actions are not shown.
+
+Reference providers (local, deterministic, no network; not language models or
+linguistic dictionaries):
+
+- `createRichReferenceAiProvider({words?})` (`id: "reference"`): rewrite tidies
+  spacing, sentence capitalization and final punctuation (`shorter` keeps the
+  first sentence; translations are refused), answering a formatted scope in the
+  same format; chat streams a summary of the shared excerpts and proposes a
+  tidied rewrite when asked to rewrite, improve, fix or tidy; completion finishes
+  the word before the caret from `words`.
+- `createRichReferenceLanguageProvider({dictionaries: {en: [...], de: [...]},
+  defaultLanguage?})`: a WProofreader-style language review provider. It reports
+  unknown words (spelling; dictionary words one edit away as suggestions) in the
+  language of each span (`languages`, else `defaultLanguage`), repeated words
+  (grammar) and doubled spaces (style, marked `autocorrect`). A vendor service
+  such as WProofreader implements the same `RichLanguageProvider` contract;
+  choosing and configuring one is the host's decision.
+
+## Language review: languages, custom dictionary and autocorrect
+
+- **Language metadata.** Requests carry `languages: [{block, start, end,
+  language}]` for text-language-tagged spans inside the segments and the
+  `defaultLanguage` option (BCP 47) for untagged text.
+- **Custom dictionary.** `dictionary: createRichLanguageDictionary(words?)`
+  (SDK `createLanguageDictionary`) is a host-owned word set (at most 10,000
+  words, compared case-insensitively). Spelling issues for its words are never
+  listed; a spelling issue's detail offers **Add “word” to dictionary**
+  (`addToDictionary(key)`), which updates every panel that shares the same
+  dictionary object. Its scope is exactly the panels the host gives it to (one
+  editor, a group, or a user's session); persistence is the host's. Adding a
+  word never changes the document.
+- **Autocorrect (opt-in).** With `autocorrect: true` (or
+  `setAutocorrect(true)`), issues the provider marks `autocorrect: true` with
+  exactly one suggestion are applied right after the check, last first, each as
+  its own guarded replacement and Undo step; the status reports `Corrected
+  automatically: N` and `state().autocorrected` counts them. `setAutocorrect(false)`
+  opts out for later checks; nothing else is applied without an explicit choice.
+
+## Chat
+
+`createRichAiConversation({provider, sources: [{id, label, host}], ...})`
+creates a conversation over an explicit group of editors or roots (SDK
+`createAiConversation({sources: [{id, label, editor}]})` accepts local editors
+and shared sessions). `mountRichAiChat(root, conversation, {shortcuts?,
+languages?, collapsed?})` mounts a panel; several panels (for example one per
+editor of the group) can show the same conversation, so it can be reopened from
+another editor. An editor outside `sources` can never be shared from.
+
+- **Context only by explicit sharing.** **Share selection from Main**
+  (`share(source, "selection" | "block")`) captures the current excerpt and lists
+  it; `unshare` removes it. A request carries the conversation's messages and the
+  shared excerpts (`{id, label, text, segments}`) only: no other text,
+  formatting, review state, identity or editor state. Opening, collapsing or
+  reopening the panel sends nothing.
+- **Streaming.** A provider returns an async iterable of `{text}` chunks (and at
+  most one `{proposal: {context, text}}`), or one `{text, proposal?}` answer.
+  Chunks are validated and bounded as they arrive and shown as plain text in a
+  `role=log` list; they never enter the document. Collapsing the panel hides it
+  while the answer continues. Stop, Escape, a new message, timeout or disposal
+  cancels it; the conversation and the document stay usable.
+- **Proposals.** A proposal names one shared excerpt and is shown as a
+  before/after diff with **Apply** and **Discard**. Apply re-checks the
+  excerpt's binding (the whole document locally; the target region in shared
+  editors, as for rewrites) and submits one guarded plain-text replacement with
+  the current revision: one Undo step. A changed excerpt marks the proposal
+  stale; it can only be discarded.
+- **Shortcuts.** `shortcuts: [{id, label, prompt, language?, enabled?}]` start a
+  conversation turn with a configured prompt and `action: id`. A shortcut with
+  `language: true` first shows a language chooser from `languages` (`{language}`
+  in the prompt becomes the chosen label, and the request carries `language`);
+  cancelling it sends nothing. `enabled: false` shows the shortcut disabled.
+
+## Inline completion
+
+`mountRichInlineCompletion(host, {provider, trigger?, debounceMs?,
+maxPrefixChars?, maxCompletionChars?})` (SDK `mountInlineCompletion(editor,
+options)`). With `trigger: "manual"` (default) a completion is requested by
+`request()` or Ctrl+Space; `"typing"` also asks after a pause in typing at a
+collapsed caret. The provider receives `{block, offset, prefix}` only.
+
+The answer is painted as a ghost preview in a fixed, `aria-hidden` layer outside
+the editing DOM (announced through a separate status region). It changes no
+content, selection or caret navigation. Any content or caret change (typing,
+a peer edit, Undo, a caret move) dismisses the preview and discards a pending
+answer. **Tab** (or `accept()`) re-checks the captured document and caret and
+inserts the text with one guarded plain-text replacement at the caret: one
+Undo step. **Escape** dismisses it.
 
 ## Rewrite: snapshot, review, apply and stale rejection
 
@@ -289,7 +427,7 @@ peer, presence or account identity is included in any request.
 
 ## Localization
 
-All chrome strings are UI catalog keys (`ai*` and `lang*`) kept in a separate
+All chrome strings are UI catalog keys (`ai*`, `lang*`, `chat*` and `completion*`) kept in a separate
 block (`ui_locale_ai.ts`) merged into `RichUiStrings`; the original keys and
 their English defaults are unchanged. Panels take the editor's catalog and
 chrome `dir`/`lang`; provider text and document text are never translated.
@@ -319,14 +457,29 @@ chrome `dir`/`lang`; provider text and document text are never translated.
   refused; read-only; cancel/supersede/dispose; language issues dropped only in
   peer-changed blocks; target-key unit cases; SDK `aiTools()` source and React
   lifecycle.
+- `packages/breditor-editor/tests/ai_language_tools.test.ts`: the provider
+  registry (selection, missing capability refused before sending, a second
+  provider's controlled failure), formatted scopes (sliced transfer, no adapter
+  refused before sending), language metadata, a shared custom dictionary,
+  opt-in autocorrect and inert markup in messages, chat (approved context only,
+  streaming while collapsed, one-step Apply, stale proposals, disabled and
+  language shortcuts, cancel, a second panel on the same conversation) and inline
+  completion (prefix only, preview outside the content, stale and dismissed
+  previews, Tab accept).
+- `experiments/rich-browser/ai-language-tools.spec.mjs`: the actual Rust/Wasm owner
+  with the reference providers in Chromium, Firefox and WebKit: a formatted
+  scope validated natively and applied as one Undo step with its formats, chat
+  context and one-step proposal apply, inline completion dismissal and Tab
+  accept with one-step Undo, and language review with a custom dictionary and
+  opt-in autocorrect.
 - `crates/breditor-collaboration/tests/shared_ai_rewrite_contracts.rs`: the exact
   native calls are one history group after typing and a peer edit elsewhere,
   undo/redo exactly, keep the start style, converge on the peer, and a raced
   observation publishes nothing.
 
-Not covered: real AI or spelling services, IME composition during review, screen
-reader announcements beyond ARIA roles/labels, formatted input export, formatted
-shared rewrite output, and a shared-editor browser run (the shared Playwright
+Not covered: real AI or spelling services (including a WProofreader account),
+IME composition during review, screen reader announcements beyond ARIA
+roles/labels, formatted shared rewrite output, and a shared-editor browser run (the shared Playwright
 harness needs `target/collaboration-feasibility-web`, which was not built for
 this change; the shared adapter is qualified with the fake owner and the Rust
 contract test only).
