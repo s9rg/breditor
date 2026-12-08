@@ -221,6 +221,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichWritingToolsRead
 - RuntimeInput
 - SlashCommandEditor
+- SourceDialogOptions (= RichSourceDialogOptions)
+- SourceEditorAidsOptions (= RichSourceEditorAidsOptions)
 - SourceViewControlOptions (= RichSourceViewControlOptions)
 - StandardSlashItemId (= RichStandardSlashItemId)
 - StaticAssetBinding
@@ -320,6 +322,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - mountWritingTools (= mountRichWritingTools)
 - openLocalDocumentEditor
 - openLocalEditor
+- openSourceDialog (= openRichSourceDialog)
 - prepareRichRasterRendition
 - prepareRichRasterUrl
 - profileBootstrapJsonV4
@@ -334,6 +337,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - rubyProfileBootstrapJsonV4
 - rubySchemaFingerprintV4
 - slashCommandHost
+- sourceAdmittedTags (= richSourceAdmittedTags)
 - standardInlineKindsV1
 - standardInlinePropertiesV1
 - standardInlineStylesV1
@@ -7737,6 +7741,25 @@ interface RichSlashProviderRequest {
 }
 ```
 
+### RichSourceDialogOptions
+
+```ts
+interface RichSourceDialogOptions extends Omit<RichSourceViewOptions, "onClose"> {
+    opener?: HTMLElement;
+    onClose?: () => void;
+}
+```
+
+### RichSourceEditorAidsOptions
+
+```ts
+interface RichSourceEditorAidsOptions {
+    readonly tags?: readonly string[];
+    readonly highlight?: boolean;
+    readonly completion?: boolean;
+}
+```
+
 ### RichSourceView
 
 ```ts
@@ -7769,6 +7792,8 @@ interface RichSourceViewOptions {
     onError?: (error: unknown) => void;
     onApply?: (outcome: RichCommandOutcome | "queued") => void;
     onClose?: () => void;
+    editorAids?: boolean | RichSourceEditorAidsOptions;
+    oneStepApply?: boolean;
 }
 ```
 
@@ -19524,6 +19549,12 @@ function openLocalEditor(options: LocalEditorOptions & {
 function openLocalEditor(options: LocalEditorOptions): Promise<LocalEditor>;
 ```
 
+### openRichSourceDialog
+
+```ts
+function openRichSourceDialog(host: RichDocumentSourceHost, options?: RichSourceDialogOptions): RichSourceView;
+```
+
 ### openSharedDocumentEditor
 
 ```ts
@@ -20051,6 +20082,12 @@ const richSharedProfileConfigurationV4: SharedProfileConfigurationV4;
 
 ```ts
 const richSharedProfileConfigurationV5: SharedProfileConfigurationV5;
+```
+
+### richSourceAdmittedTags
+
+```ts
+const richSourceAdmittedTags: readonly string[];
 ```
 
 ### richSpecialCharacterCategories
