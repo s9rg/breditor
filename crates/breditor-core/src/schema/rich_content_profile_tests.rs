@@ -256,6 +256,12 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         element.revision = crate::schema::PersistedTypeRevision::try_new(2)?;
     }
     assert_eq!(lookalike.elements, v6.definition().elements);
+    // Slice 14: only the mention format changes (open kind, required prefix, revision 2).
+    let mention = QualifiedName::try_new(crate::rich_content::RICH_MENTION_FORMAT)?;
+    let v6_mention = v6.definition().inline_formats.get(&mention).ok_or("mention")?.clone();
+    assert_eq!(v6_mention.revision.get(), 2);
+    assert_ne!(lookalike.inline_formats.get(&mention), Some(&v6_mention));
+    lookalike.inline_formats.insert(mention, v6_mention);
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());

@@ -114,8 +114,11 @@ Mentions render as inert `span.breditor-mention` chips
 `mentionLabel`, `mentionLoading`, `mentionCountOne`, `mentionCount`,
 `mentionEmpty`. `feeds` (instead of `items`) declares several triggers, each
 `{trigger, kinds, items, label?}` with its own menu and cancellable source
-(`requireRichMentionFeeds` validates them at mount); every feed inserts the same
-stored `@label`. The `mentionPresentation` render option
+(`requireRichMentionFeeds` validates them at mount); before V6 every feed
+inserts the same stored `@label`. On a rich V6 owner (`supportsMentionKinds()`)
+feeds are prefixed: kinds are open tokens and each mention stores the feed's
+`prefix` (default: its trigger), so a `#` feed stores `#label` and the chip adds
+`data-mention-prefix` (`docs/RICH_LANGUAGE_V6.md`, slice 14). The `mentionPresentation` render option
 (`richMentionChipPresentation`, `richMentionDisplayStyles`) decorates chips
 without changing their text. See `docs/RICH_LANGUAGE_V4.md` (Slice 5).
 

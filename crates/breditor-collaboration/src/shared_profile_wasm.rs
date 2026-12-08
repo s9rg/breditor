@@ -20,6 +20,15 @@ pub struct SharedRichProfile {
 }
 #[wasm_bindgen]
 impl SharedRichProfile {
+    /// Explicit rich language V6 (V5 plus the V1 parity grammar slices), causal model16 and
+    /// journal17; never a migration.
+    pub fn from_configuration_json_v6(input: &str) -> Result<Self, JsValue> {
+        Ok(Self { inner: Profile::from_configuration_json_v6(input).map_err(error)? })
+    }
+    /// Compose standard inline V1 with rich V6 using explicit configuration format6.
+    pub fn from_standard_configuration_json_v6(input: &str) -> Result<Self, JsValue> {
+        Ok(Self { inner: Profile::from_standard_configuration_json_v6(input).map_err(error)? })
+    }
     /// Explicit rich language V5 (V4 plus safeLinkV2), causal model15 and journal16; never a
     /// migration.
     pub fn from_configuration_json_v5(input: &str) -> Result<Self, JsValue> {

@@ -35,8 +35,9 @@ function contract(host:HTMLElement,editor:LocalEditor):void {
  editor.execute({kind:"indentTaskItems",data:{container:"tasks",first:"task",last:"task",nested:{block:"nested",start:null}}});
  void openLocalEditor({...options,richLanguage:4});
  void openLocalEditor({...options,richLanguage:5});
- // @ts-expect-error Unknown grammar versions never silently use V1.
  void openLocalEditor({...options,richLanguage:6});
+ // @ts-expect-error Unknown grammar versions never silently use V1.
+ void openLocalEditor({...options,richLanguage:7});
  // @ts-expect-error Code conversion requires an explicit formatting-loss policy.
  editor.execute({kind:"setCodeBlock",data:{block:"p",language:null}});
  // @ts-expect-error UTF-16 positions remain exact decimal strings, not lossy numeric DTOs.

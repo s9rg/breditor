@@ -31,7 +31,7 @@ export {RichSuggestionSession} from "./dist/browser/suggestion_session.js";
 export {mountRichMentions,requireRichMentionSuggestions,filterRichMentionSuggestions} from "./dist/browser/mention_session.js";
 export {RichMentionMenus,richMentionFeedSpec,requireRichMentionFeeds,requireRichMentionTrigger,richSlashCommandTrigger,richDefaultMentionTrigger} from "./dist/browser/mention_feeds.js";
 export {requireRichMentionRenderer,isRichMentionChipAttributeName,richMentionChipPresentation,richMentionChipWithoutDisplay,richMentionDisplayStyles,richMentionTextAttribute,richMentionDisplayAttribute} from "./dist/browser/mention_presentation.js";
-export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionLabel,mentionOf,mentionText,mentionFormat,requireRichMention} from "./dist/browser/mention.js";
+export {richMentionFormat,richMentionKindProperty,richMentionIdProperty,richMentionLabelProperty,richMentionPrefixProperty,richMentionKinds,richMentionClass,richMentionStyles,isRichMentionId,isRichMentionKind,isRichMentionOpenKind,isRichMentionPrefix,isRichMentionLabel,mentionOf,mentionText,mentionFormat,requireRichMention} from "./dist/browser/mention.js";
 export {richRubyExtensionName,richRubyFormat,richRubyAnnotationProperty,richRubyAnnotationMaxBytes,richRubyClass,richRubyStyles,richRubyBootstrapExtensionV1,richRubySharedExtensionV1,withRichRubyBootstrapV1,withRichRubySharedConfigurationV1,isRichRubyAnnotation,isRichRubyDeclaration,rubyAnnotationOf,rubyFormat,groupRubyRuns,createRubyElement,rubyGroupAt,rubyControls,rubyCommand,rubyToolbarControls} from "./dist/browser/ruby.js";
 export {richFootnoteExtensionName,richFootnoteFormat,richFootnoteIdProperty,richFootnoteTextProperty,richFootnoteIdMaxBytes,richFootnoteTextMaxBytes,richFootnoteRefClass,richFootnotesClass,richFootnoteIdPrefix,richFootnoteRefIdPrefix,richFootnoteBootstrapExtensionV1,richFootnoteSharedExtensionV1,withRichFootnoteBootstrapV1,withRichFootnoteSharedConfigurationV1,isRichFootnoteId,isRichFootnoteText,isRichFootnoteDeclaration,footnoteOf,footnoteFormat,groupFootnoteRuns,hasFootnoteRuns,footnoteReferences,createFootnoteMarker,createFootnotesSection,placeFootnotesSection,richFootnoteStyles,graphemeBefore,footnoteAt,footnoteControls,footnoteCommand,footnoteFormOpener,footnoteToolbarControls,footnoteDeletionGuard,removedFootnotes,footnoteRemovalMessage} from "./dist/browser/footnote.js";
 export {richInlinePresentationHasFootnotes} from "./dist/browser/inline_presentation.js";
@@ -172,6 +172,7 @@ function compiledProfile(result,language=1) {
     if((language===4||language===5||language===6)?descriptor.bookmarkVersion!==1:descriptor.bookmarkVersion!==undefined)throw new RichCommandError("breditor_rich.bookmark_runtime","Use the matching explicitly selected rich V4 profile");
     // Rich V6 owners report each V6 slice; V1–V5 descriptors never carry one.
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -463,6 +464,7 @@ class RichCoreEditor {
   /** The owner's profile includes the opt-in footnote V1 extension (`breditor-footnote/footnote`). */
   supportsFootnotes(){this.#live();return footnoteOwners.has(this);}
   supportsMentions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.mentionVersion==="function"&&raw.mentionVersion()==="1";}
+  supportsMentionKinds(){const raw=this.#live();return this.#language===6&&typeof raw.mentionKindVersion==="function"&&raw.mentionKindVersion()==="1";}
   supportsTriggerComposite(){const raw=this.#live();return typeof raw.triggerCompositeVersion==="function"&&raw.triggerCompositeVersion()==="1";}
   supportsCommandGroup(){const raw=this.#live();return typeof raw.commandGroupVersion==="function"&&raw.commandGroupVersion()==="1";}
   supportsTableCaptions(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.tableCaptionVersion==="function"&&raw.tableCaptionVersion()==="1";}
