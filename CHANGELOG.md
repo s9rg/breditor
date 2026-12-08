@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Multi-root sets round-trip as one HTML fragment: `exportRootSetHtml` and
+  `importRootSetHtml` in `@breditor/interchange` (minor, additive API). Moving
+  or retagging the focused root now keeps its focus and caret.
+  [Whole-set interchange](docs/MULTIPLE_ROOTS.md#whole-set-interchange)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
