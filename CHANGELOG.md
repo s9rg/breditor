@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Editor shell accessibility and right-to-left fixes found by a new automated
+  WCAG 2.2 A/AA review. Menu bar and context menu toggle items now state their
+  toggle only as `aria-checked`: borrowed widgets no longer leave a stray
+  `aria-pressed` on `menuitemcheckbox` items. An open menu bar popup uses a
+  roving `tabindex`, so a scrolled popup has focusable content. The empty-line
+  block menu and the block toolbar button now follow the text direction at the
+  caret instead of the chrome direction, so a right-to-left interface over
+  left-to-right text opens them in the right place. In Firefox, an empty
+  right-to-left paragraph no longer puts the block menu on the wrong edge.
+  [Editor shell](docs/EDITOR_SHELL.md#limitations)
 - Search Replace All now refuses a mixed protected/editable request as a
   whole: when any result touches a footnote anchor or would inherit a mention or
   footnote format, local and shared Replace All fail with
