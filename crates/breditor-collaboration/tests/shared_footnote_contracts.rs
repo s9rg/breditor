@@ -207,7 +207,7 @@ fn canonical(pattern: &str) -> Result<RichSearchQuery> {
 }
 
 #[test]
-fn shared_search_finds_but_never_replaces_a_footnote_anchor_and_replays_as_recorded() -> Result {
+fn shared_search_refuses_a_footnote_anchor_and_replays_the_eligible_replacement() -> Result {
     let p = SharedRichProfile::from_standard_configuration_json_v4(&config(true))?;
     let mut a = annotated(&p)?;
     let mut b = p.join_frame("room".into(), "202".into(), &a.update_frame()?)?;
@@ -225,7 +225,20 @@ fn shared_search_finds_but_never_replaces_a_footnote_anchor_and_replays_as_recor
     ));
     assert_eq!(a.document_json(), before);
     assert_eq!(a.undo_count(), 0);
-    assert!(a.replace_search_all_guarded(&a.observe()?, &found, &memo)?);
+    // A mixed protected/editable Replace All refuses the entire change.
+    assert!(matches!(
+        a.replace_search_all_guarded(&a.observe()?, &found, &memo),
+        Err(breditor_collaboration::Error::Search(RichSearchError::Protected))
+    ));
+    assert_eq!(a.document_json(), before);
+    assert_eq!(a.undo_count(), 0);
+    // A separate query of only the eligible hit replaces it as one shared Undo step.
+    let eligible = a.find_text_guarded(
+        &a.observe()?,
+        &RichSearchQuery::try_new("note$", RichSearchMode::Regex, false, false)?,
+    )?;
+    assert_eq!(eligible.results().protected_matches()?, 0);
+    assert!(a.replace_search_all_guarded(&a.observe()?, &eligible, &memo)?);
     let replaced = json!([
         {"kind":"text","text":"not","formats":[]},
         {"kind":"text","text":"e","formats":[note("n1","A note")]},

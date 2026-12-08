@@ -140,6 +140,12 @@ impl Fixture {
     /// Stop this "process" and reopen the same directory with a new `versions` policy, as a
     /// restarted host would. Room locks release once the old observers see their stop signal.
     async fn reopen(&mut self, versions: Value) -> TestResult {
+        struct Remove(std::path::PathBuf);
+        impl Drop for Remove {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
         let accounts = json!({"format":"breditor/relay-auth","formatVersion":1,
             "accounts":[{"principal":"alice","tokenHash":self.hash}],
             "origins":["http://127.0.0.1:1"]});
@@ -148,12 +154,6 @@ impl Fixture {
             "injection":{"enabled":true,"injectors":["alice"]},"versions":versions});
         let placeholder = unique("breditor-version-api-placeholder")?;
         std::fs::create_dir(&placeholder)?;
-        struct Remove(std::path::PathBuf);
-        impl Drop for Remove {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
         let _placeholder = Remove(placeholder.clone());
         let old = std::mem::replace(
             &mut self.server,

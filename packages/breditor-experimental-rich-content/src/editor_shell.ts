@@ -6,10 +6,10 @@
  */
 import {createRichStyleElement} from "./style_element.js";
 import {defaultRichUi,richChromeIsRtl,type RichUiLocale,type RichUiStringKey} from "./ui_locale.js";
-import {enabledView,itemOf,liveRange,owned,prepare,rove,mountRichSelectionToolbar} from "./context_ui.js";
+import {contextUiMounted,enabledView,itemOf,liveRange,owned,prepare,rove,mountRichSelectionToolbar} from "./context_ui.js";
 import type {RichContextControlView,RichContextUiHost,RichSelectionToolbar} from "./context_ui_types.js";
 import {detectRichShortcutPlatform,formatRichShortcut,matchesRichShellShortcut,parseRichShellShortcut,registerRichPresentationShortcut,richActiveShortcuts,richShortcutGroups,type RichShortcutChord,type RichShortcutEntry,type RichShortcutGroup,type RichShortcutPlatform} from "./shortcut_registry.js";
-import type {RichBalloonBlockLayout,RichBalloonBlockLayoutOptions,RichFloatingMenu,RichFloatingMenuOptions,RichMenuBar,RichMenuBarMenu,RichMenuBarOptions,RichShortcutHelp,RichShortcutHelpOptions} from "./editor_shell_types.js";
+import type {RichBalloonBlockLayout,RichBalloonBlockLayoutOptions,RichBlockToolbar,RichBlockToolbarOptions,RichFloatingMenu,RichFloatingMenuOptions,RichMenuBar,RichMenuBarMenu,RichMenuBarOptions,RichShortcutHelp,RichShortcutHelpOptions} from "./editor_shell_types.js";
 
 /** Standard menus, filtered to what the editor's toolbar admits; empty menus are dropped. */
 export const richMenuBarDefaults:readonly RichMenuBarMenu[]=Object.freeze([
@@ -389,6 +389,94 @@ export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatin
   dismiss,refresh:update,dispose};
 }
 
+/** Default block-side controls, filtered to the admitted toolbar (paragraph types, lists, quotes and block layout). */
+export const richBlockToolbarDefaults:readonly string[]=Object.freeze(["paragraph","heading","h1","h2","h3","bullet","numbered","tasks","unlist","blockquote","unquote","code-block","indent","outdent","block-alignment","block-direction"]);
+const blockToolbarStyles=`[data-breditor-block-toolbar-button]{position:fixed;z-index:1000;box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:1px solid #a5b9af;border-radius:4px;background:#fff;color:#173d37;font:14px/1 system-ui,sans-serif;cursor:pointer}[data-breditor-block-toolbar-button][hidden]{display:none}[data-breditor-block-toolbar-button][aria-expanded=true]{background:#e1eee8}[data-breditor-block-toolbar-button]:focus-visible{outline:2px solid #2f7d68;outline-offset:1px}`;
+/**
+ * Block toolbar (CKEditor's block toolbar, the balloon-block "adjacent block command surface"): a button beside the
+ * caret's non-empty block that opens a toolbar of configured, admitted block controls. The controls are the borrowed
+ * toolbar widgets, so state, gating, the command path and focus return are the fixed toolbar's. Never takes focus on
+ * its own; Alt+F10 or the button opens it, Escape closes it and returns focus to the text.
+ */
+export function mountRichBlockToolbar(host:RichContextUiHost,options:RichBlockToolbarOptions={}):RichBlockToolbar{
+ if(options===null||typeof options!=="object")throw new TypeError("Expected block toolbar options");
+ only(options,["controls","container","label","hideDisabled","onError"],"block toolbar");
+ if(options.hideDisabled!==undefined&&typeof options.hideDisabled!=="boolean")throw new TypeError("Expected boolean hideDisabled");
+ const {ui,d,element,views,ids,abort,release,report}=prepare(host,"block-toolbar",options,richBlockToolbarDefaults),surface=host.surface,realm=d.defaultView!,signal=abort.signal,hideDisabled=options.hideDisabled!==false;
+ const name=options.label??ui.text("blockToolbarLabel"),id=`breditor-block-toolbar-${++sequence}`;
+ element.id=id;element.setAttribute("role","toolbar");element.setAttribute("aria-label",name);element.setAttribute("aria-orientation","horizontal");
+ const button=d.createElement("button"),style=createRichStyleElement(d,blockToolbarStyles),glyph=d.createElement("span");
+ button.type="button";button.dataset["breditorBlockToolbarButton"]="";button.tabIndex=-1;button.hidden=true;button.setAttribute("aria-label",name);button.setAttribute("aria-haspopup","true");button.setAttribute("aria-expanded","false");button.setAttribute("aria-controls",id);
+ glyph.setAttribute("aria-hidden","true");glyph.textContent="¶";button.append(glyph);element.append(style);ui.applyChrome(button);element.before(button);
+ const registered=[registerRichPresentationShortcut(surface,{id:"ui:block-toolbar",group:"interface",label:ui.text("shortcutFocusBlockToolbar"),keys:[{key:"F10",alt:true}]}),registerRichPresentationShortcut(surface,{id:"ui:escape",group:"interface",label:ui.text("shortcutLeaveUi"),keys:[{key:"Escape"}]})];
+ let disposed=false,visible=false,open=false,composing=false,block:string|null=null,range:Range|null=null,unsubscribe=()=>{};
+ const enabled=()=>views.filter(view=>!view.element.hidden&&enabledView(view));
+ const mine=(node:unknown)=>node instanceof Node&&(node===button||element.contains(node));
+ const blockOf=(at:Range|null):HTMLElement|null=>{const node=at?.startContainer,start=node?(node.nodeType===1?node as Element:node.parentElement):null;const found=start?.closest<HTMLElement>("[data-rich-text],[data-rich-block]")??null;return found&&surface.contains(found)?found:null;};
+ const close=(restore:boolean)=>{const inside=element.contains(d.activeElement);element.hidden=true;open=false;button.setAttribute("aria-expanded","false");if(restore&&inside&&!host.contextUiState().closed)host.focus();};
+ const hide=(restore:boolean)=>{close(restore);button.hidden=true;visible=false;block=null;};
+ const place=(target:HTMLElement)=>{
+  const rect=target.getBoundingClientRect(),rtl=richChromeIsRtl(button),size=button.offsetWidth||24,gap=8;
+  const left=Math.min(Math.max(8,rtl?rect.right+gap:rect.left-size-gap),Math.max(8,realm.innerWidth-size-8)),top=Math.min(Math.max(8,rect.top),Math.max(8,realm.innerHeight-size-8));
+  button.style.left=`${Math.round(left)}px`;button.style.top=`${Math.round(top)}px`;
+  if(!open)return;
+  const width=element.offsetWidth,height=element.offsetHeight,below=top+size+4;
+  const panelTop=below+height>realm.innerHeight-8?Math.max(8,top-height-4):below,panelLeft=Math.min(Math.max(8,rtl?left+size-width:left),Math.max(8,realm.innerWidth-width-8));
+  element.style.left=`${Math.round(panelLeft)}px`;element.style.top=`${Math.round(panelTop)}px`;
+ };
+ const update=()=>{
+  if(disposed)return;
+  try{
+   const state=host.contextUiState();if(state.closed){dispose();return;}
+   for(const view of views)view.element.hidden=hideDisabled&&!enabledView(view);
+   const active=d.activeElement,inSurface=!!active&&(active===surface||surface.contains(active)),inside=mine(active);
+   if(inSurface)range=liveRange(surface);
+   // The empty-line block menu owns an empty paragraph when it is mounted; a text range belongs to the selection toolbar.
+   const deferred=state.emptyParagraph===true&&contextUiMounted(surface,"floating-menu");
+   const target=!state.composing&&!composing&&!state.readOnly&&state.selection==="caret"&&!deferred&&(inSurface||inside)&&enabled().length>0?blockOf(range):null;
+   const box=target?.getBoundingClientRect(),bounds=surface.getBoundingClientRect();
+   if(!target||!box||box.bottom<bounds.top||box.top>bounds.bottom||box.bottom<0||box.top>realm.innerHeight){hide(true);return;}
+   const key=target.dataset["richText"]??target.dataset["richBlock"]??null;
+   // Moving to another block closes an open toolbar: its controls would act on a block the user did not open it for.
+   if(open&&key!==block)close(true);
+   // A command returned focus to the text: the toolbar has done its job.
+   if(open&&inSurface)close(false);
+   block=key;button.hidden=false;visible=true;place(target);
+  }catch(error){report(error);}
+ };
+ const show=():boolean=>{
+  if(disposed)return false;update();if(!visible)return false;
+  const first=enabled()[0];if(!first)return false;
+  // Focus moves into the toolbar before it is positioned, so the "focus is back in the text" rule cannot close it.
+  element.hidden=false;open=true;button.setAttribute("aria-expanded","true");itemOf(first).focus({preventScroll:true});update();
+  return open;
+ };
+ function dispose():void{if(disposed)return;disposed=true;const inside=mine(d.activeElement);unsubscribe();abort.abort();button.remove();element.remove();release();for(const free of registered)free();if(inside&&!host.contextUiState().closed)host.focus();}
+ try{
+  unsubscribe=host.subscribeContextUi(update);
+  d.addEventListener("selectionchange",update,{signal});
+  d.addEventListener("focusin",update,{capture:true,signal});
+  d.addEventListener("focusout",event=>{if(!(event.relatedTarget instanceof Node&&(event.relatedTarget===surface||surface.contains(event.relatedTarget)||mine(event.relatedTarget)))){realm.setTimeout(()=>{if(!mine(d.activeElement))close(false);update();},0);}},{capture:true,signal});
+  surface.addEventListener("compositionstart",()=>{composing=true;update();},{signal});
+  surface.addEventListener("compositionend",()=>{composing=false;update();},{signal});
+  realm.addEventListener("scroll",update,{capture:true,passive:true,signal});
+  realm.addEventListener("resize",update,{signal});
+  surface.addEventListener("keydown",event=>{
+   if(event.isComposing||composing||event.defaultPrevented||!visible||open)return;
+   if(event.altKey&&event.key==="F10"&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&show())event.preventDefault();
+  },{signal});
+  element.addEventListener("keydown",event=>{if(event.isComposing||event.defaultPrevented)return;if(event.key==="Escape"){event.preventDefault();close(true);return;}if(richChromeIsRtl(element))rove(event,views,"ArrowLeft","ArrowRight");else rove(event,views,"ArrowRight","ArrowLeft");},{signal});
+  element.addEventListener("pointerdown",event=>{if(event.target===element)event.preventDefault();},{signal});
+  // The button never takes focus from the text: a press opens (or closes) the toolbar directly.
+  button.addEventListener("pointerdown",event=>{event.preventDefault();},{signal});
+  button.addEventListener("click",()=>{if(open)close(true);else show();},{signal});
+  update();
+ }catch(error){dispose();throw error;}
+ return {element,button,
+  state:()=>Object.freeze({visible:visible&&!disposed,open:open&&!disposed,block:disposed?null:block,disposed,controls:ids}),
+  open:show,close:(returnFocus=true)=>{if(!disposed)close(returnFocus);},refresh:update,dispose};
+}
+
 /**
  * Balloon-block preset: the floating selection toolbar for text ranges, the empty-line block menu for new blocks and
  * the shortcut help, with the coordinator's fixed toolbar hidden (its controls stay admitted and borrowed). Add the
@@ -396,17 +484,19 @@ export function mountRichFloatingMenu(host:RichContextUiHost,options:RichFloatin
  */
 export function mountRichBalloonBlockLayout(host:RichContextUiHost,options:RichBalloonBlockLayoutOptions={}):RichBalloonBlockLayout{
  if(options===null||typeof options!=="object")throw new TypeError("Expected balloon layout options");
- only(options,["selectionToolbar","floatingMenu","help","hideToolbar"],"balloon layout");
+ only(options,["selectionToolbar","floatingMenu","blockToolbar","help","hideToolbar"],"balloon layout");
+ if(options.blockToolbar!==undefined&&typeof options.blockToolbar!=="boolean"&&(options.blockToolbar===null||typeof options.blockToolbar!=="object"))throw new TypeError("Expected blockToolbar to be a boolean or block toolbar options");
  if(options.hideToolbar!==undefined&&typeof options.hideToolbar!=="boolean")throw new TypeError("Expected boolean hideToolbar");
- const mounted:{dispose():void}[]=[];let selectionToolbar:RichSelectionToolbar|null=null,floatingMenu:RichFloatingMenu|null=null,help:RichShortcutHelp|null=null;
+ const mounted:{dispose():void}[]=[];let selectionToolbar:RichSelectionToolbar|null=null,floatingMenu:RichFloatingMenu|null=null,blockToolbar:RichBlockToolbar|null=null,help:RichShortcutHelp|null=null;
  try{
   if(options.selectionToolbar!==false){selectionToolbar=mountRichSelectionToolbar(host,options.selectionToolbar??{});mounted.push(selectionToolbar);}
   if(options.floatingMenu!==false){floatingMenu=mountRichFloatingMenu(host,options.floatingMenu??{});mounted.push(floatingMenu);}
+  if(options.blockToolbar!==undefined&&options.blockToolbar!==false){blockToolbar=mountRichBlockToolbar(host,options.blockToolbar===true?{}:options.blockToolbar);mounted.push(blockToolbar);}
   if(options.help!==false){help=mountRichShortcutHelp(host,options.help??{});mounted.push(help);}
  }catch(error){for(const item of mounted.reverse())item.dispose();throw error;}
  // The coordinator's toolbar styles set `display`, so `hidden` alone would not hide it.
  const toolbar=options.hideToolbar===false?null:editorRoot(host)?.querySelector<HTMLElement>(":scope>[role=toolbar]")??null,wasHidden=toolbar?.hidden??false,display=toolbar?.style.getPropertyValue("display")??"",priority=toolbar?.style.getPropertyPriority("display")??"";
  if(toolbar){toolbar.hidden=true;toolbar.style.setProperty("display","none","important");}
  let disposed=false;
- return {selectionToolbar,floatingMenu,help,dispose(){if(disposed)return;disposed=true;for(const item of [...mounted].reverse())item.dispose();if(toolbar&&toolbar.isConnected){toolbar.hidden=wasHidden;if(display)toolbar.style.setProperty("display",display,priority);else toolbar.style.removeProperty("display");}}};
+ return {selectionToolbar,floatingMenu,blockToolbar,help,dispose(){if(disposed)return;disposed=true;for(const item of [...mounted].reverse())item.dispose();if(toolbar&&toolbar.isConnected){toolbar.hidden=wasHidden;if(display)toolbar.style.setProperty("display",display,priority);else toolbar.style.removeProperty("display");}}};
 }
