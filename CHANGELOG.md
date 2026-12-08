@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add AI chat, inline completion and formatted-scope requests to the opt-in AI
+  tools, plus a provider registry with deterministic local reference providers.
+  - Chat (`createAiConversation`, `mountAiChat`) only sees excerpts the user
+    shares from an explicit group of editors. Answers stream outside the
+    document, and a proposed edit is applied as one reviewed, undoable change.
+  - Inline completion (`mountInlineCompletion`) sends only the text before the
+    caret, shows a preview outside the content and accepts with Tab.
+  - Language review now sends text-language metadata and supports a shared
+    custom dictionary and opt-in autocorrect. It comes with a WProofreader-style
+    reference provider.
+  [AI and language tools](docs/AI_AND_LANGUAGE_TOOLS.md#chat)
 - Mixed-direction editing is qualified in Chromium, Firefox and WebKit, locally
   and with two shared writers: arrows, Shift+arrows, typing, Copy, Delete,
   bold, Undo and the HTML round trip over an Arabic paragraph with a Latin
