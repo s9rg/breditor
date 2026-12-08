@@ -10,6 +10,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - ClipboardTransfer
 - EmailHtmlOptions
 - EmailHtmlPreset
+- EmailProfile
+- EmailProfileDiagnostic
+- EmailProfileFeature
+- EmailProfileOptions
+- EmailProfileResult
 - HtmlImportLimitName
 - HtmlImportLimitOptions
 - HtmlImportLimits
@@ -33,8 +38,11 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - ResolvedEmailPreset
 - RichInterchange
 - TruncatingLimitLossCode
+- createEmailProfile
 - createRichInterchange
 - emailHtmlLimits (= emailLimits)
+- emailProfileFeatures
+- emailUnsupportedFeatures
 - exportEmailHtml
 - exportHtmlPage
 - htmlImportLimitBounds
@@ -298,6 +306,60 @@ interface EmailHtmlPreset {
     readonly contentBackground?: string;
     readonly preheader?: string;
 }
+```
+
+### EmailProfile
+
+```ts
+interface EmailProfile {
+    readonly format: "breditor/email-profile";
+    readonly formatVersion: 1;
+    readonly layout: ResolvedEmailPreset;
+    readonly features: Readonly<Record<EmailProfileFeature, boolean>>;
+    readonly safeStyles: readonly string[];
+    readonly controls: readonly string[];
+    readonly exports: readonly ["fragment", "page"];
+    exportHtml(owner: InterchangeOwner, clipboardJson: string, page?: HtmlPageMetadata): InterchangeResult<string>;
+}
+```
+
+### EmailProfileDiagnostic
+
+```ts
+interface EmailProfileDiagnostic {
+    readonly code: "unknown-option" | "unsupported-feature" | "invalid-value";
+    readonly path: string;
+    readonly message: string;
+}
+```
+
+### EmailProfileFeature
+
+```ts
+type EmailProfileFeature = keyof typeof emailProfileFeatures;
+```
+
+### EmailProfileOptions
+
+```ts
+interface EmailProfileOptions {
+    readonly preset?: EmailHtmlPreset;
+    readonly features?: Readonly<Record<string, boolean>>;
+    readonly exportImage?: (asset: ImportedAsset) => string | undefined;
+}
+```
+
+### EmailProfileResult
+
+```ts
+type EmailProfileResult = Readonly<{
+    ok: true;
+    profile: EmailProfile;
+    diagnostics: readonly [];
+}> | Readonly<{
+    ok: false;
+    diagnostics: readonly EmailProfileDiagnostic[];
+}>;
 ```
 
 ### EpubAsyncExportOptions
@@ -723,6 +785,12 @@ interface XmlDocumentSource {
 }
 ```
 
+### createEmailProfile
+
+```ts
+function createEmailProfile(options?: EmailProfileOptions): EmailProfileResult;
+```
+
 ### createRichInterchange
 
 ```ts
@@ -827,6 +895,40 @@ const emailLimits: Readonly<{
     minWidth: 320;
     maxWidth: 1200;
 }>;
+```
+
+### emailProfileFeatures
+
+```ts
+const emailProfileFeatures: Readonly<{
+    readonly headings: true;
+    readonly lists: true;
+    readonly taskLists: true;
+    readonly quotes: true;
+    readonly codeBlocks: true;
+    readonly rules: true;
+    readonly tables: true;
+    readonly images: true;
+    readonly links: true;
+    readonly bold: true;
+    readonly italic: true;
+    readonly underline: true;
+    readonly strike: true;
+    readonly inlineCode: true;
+    readonly subscript: true;
+    readonly superscript: true;
+    readonly textColor: true;
+    readonly backgroundColor: true;
+    readonly textSize: true;
+    readonly fontFamily: false;
+    readonly alignment: true;
+}>;
+```
+
+### emailUnsupportedFeatures
+
+```ts
+const emailUnsupportedFeatures: readonly string[];
 ```
 
 ### epubContentType

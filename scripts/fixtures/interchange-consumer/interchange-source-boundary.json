@@ -6,8 +6,11 @@
         "types"
       ],
       "values": [
+        "createEmailProfile",
         "createRichInterchange",
         "emailHtmlLimits",
+        "emailProfileFeatures",
+        "emailUnsupportedFeatures",
         "exportEmailHtml",
         "exportHtmlPage",
         "htmlImportLimitBounds",
@@ -21,6 +24,11 @@
         "ClipboardTransfer",
         "EmailHtmlOptions",
         "EmailHtmlPreset",
+        "EmailProfile",
+        "EmailProfileDiagnostic",
+        "EmailProfileFeature",
+        "EmailProfileOptions",
+        "EmailProfileResult",
         "HtmlImportLimitName",
         "HtmlImportLimitOptions",
         "HtmlImportLimits",

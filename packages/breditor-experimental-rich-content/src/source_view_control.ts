@@ -31,6 +31,8 @@ export function richSourceViewPanel(source:()=>RichDocumentSourceHost,options:Ri
    ...(options.onError?{onError:options.onError}:{}),
    // The panel closes itself (and so calls onClose) after a successful apply, before onApply.
    ...(options.onApply?{onApply:options.onApply}:{}),
+   ...(options.editorAids!==undefined?{editorAids:options.editorAids}:{}),
+   ...(options.oneStepApply!==undefined?{oneStepApply:options.oneStepApply}:{}),
    onClose:close});
   const toggle=()=>{
    if(port.signal.aborted)return;
