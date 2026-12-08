@@ -14,7 +14,7 @@ import {isRubyAnnotation,rubyFormat,rubyLiteral} from "./ruby.js";
 import {footnoteFormat,footnoteLiteral,isFootnoteText,lastGraphemeLength} from "./footnote.js";
 import {anchorName,bookmarkProperty,internalLinkFormat} from "./bookmark.js";
 import {unwrapEmailPresentation} from "./html_email_import.js";
-import {bulletMarker,bulletMarkerKeyword} from "./bullet_markers.js";
+import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.js";
 import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
@@ -42,7 +42,9 @@ const checklistLayoutProperties:ReadonlySet<string>=new Set(["display","vertical
 const flatListAttributes:ReadonlySet<string>=new Set(["data-aria-level","data-aria-posinset","data-listid","aria-setsize"]);
 const wordBullets=/^[·•●○◦▪■□◆◇►➢➤✓✔\-–—*o§Øüvqnl]$/;
 /** Target-owner capabilities read once by the adapter; they select conversion, never admission. */
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly textLanguage?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;
+  /** Rich V6 list markers: `decimal-leading-zero`, a stored bullet marker and explicit item ordinals. */
+  readonly listMarkers?:boolean;readonly textLanguage?:boolean;readonly imageLinks?:boolean;readonly details?:boolean;readonly mentions?:boolean;readonly tableCaptions?:boolean;readonly pageBreaks?:boolean;readonly bookmarks?:boolean;readonly ruby?:boolean;readonly footnotes?:boolean}
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 export const textLanguageFormat="breditor/text-language",textLanguageTag="breditor/language-tag";
 const htmlSpace=/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g;
@@ -51,6 +53,8 @@ export const cssListStyles:ReadonlyMap<string,number>=new Map([["decimal",1],["l
 const htmlListTypes:ReadonlyMap<string,number>=new Map([["1",1],["a",2],["A",3],["i",4],["I",5]]);
 // `reversed` is interpreted (not reported as unknown) only for numbering-capable owners.
 const numberingAttributes:ReadonlySet<string>=new Set(["reversed"]);
+/** Rich V6 also consumes the stored legal-numbering marker attribute. */
+const markerNumberingAttributes:ReadonlySet<string>=new Set(["reversed","data-breditor-list-legal"]);
 // `open` is persisted section state, interpreted only for section-capable (V4) owners.
 const detailsAttributes:ReadonlySet<string>=new Set(["open"]);
 /** Rich V4 section nesting bound (Rust `RICH_DETAILS_MAX_DEPTH`). */
@@ -174,7 +178,7 @@ export class HtmlConversion {
   }
   /** `interpreted` names attributes that structural conversion already consumed for this node. */
   style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>):StyleState {
-    if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=numberingAttributes;
+    if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=this.capabilities.listMarkers===true?markerNumberingAttributes:numberingAttributes;
     if(this.#anchors.has(node))interpreted=new Set([...(interpreted??[]),"name"]);
     for(const attr of node.attrs)if(attr.namespace!==undefined||attr.prefix!==undefined||!this.#knownAttribute(node,attr.name,attr.value,interpreted))this.b.loss("unsupported-attribute");
     const css=this.css(node),consumed=this.#breakConsumed.has(node)?this.#carrier.has(node)?carrierProperties:new Set<string>(breakProperties):undefined;
@@ -648,11 +652,15 @@ export class HtmlConversion {
   /** V4 numbering of one `<ol>`: CSS `list-style-type` wins over the `type` hint, as in HTML. */
   #numbering(node:HtmlElement):{props:Record<string,unknown>;reversed:boolean} {
     const props:Record<string,unknown>={},css=this.css(node).get("list-style-type")?.trim().toLowerCase(),type=attribute(node,"type");
-    const style=css!==undefined?cssListStyles.get(css):type!==undefined?htmlListTypes.get(type):undefined;
+    // Rich V6 stores `decimal-leading-zero` (code 6); older owners report it (styling decides that).
+    const padded=css==="decimal-leading-zero"&&this.capabilities.listMarkers===true;
+    const style=padded?6:css!==undefined?cssListStyles.get(css):type!==undefined?htmlListTypes.get(type):undefined;
     // Styling already reported other unrecognized CSS values; bullet markers on an `<ol>` are reported here.
-    if(style===undefined&&(css!==undefined?["disc","circle","square"].includes(css):type!==undefined))this.b.loss("list-numbering");
+    if(style===undefined&&(css!==undefined?["disc","circle","square","decimal-leading-zero"].includes(css):type!==undefined))this.b.loss("list-numbering");
     if(style!==undefined)props["breditor/list-style"]=style;
     const reversed=attribute(node,"reversed")!==undefined;if(reversed)props["breditor/list-reversed"]=true;
+    // Rich V6 stored legal numbering (Breditor's own export marks the chain's outermost list).
+    if(this.capabilities.listMarkers===true&&attribute(node,"data-breditor-list-legal")!==undefined)props["breditor/list-legal"]=true;
     return {props,reversed};
   }
   #list(node:HtmlElement,state:StyleState,insideTable:boolean):Element[] {
@@ -660,7 +668,7 @@ export class HtmlConversion {
     const rawStart=attribute(node,"start"),listNone=this.#listStyleType(node)==="none";
     // HTML counts a reversed list without `start` down from its item count; V4 stores that start explicitly.
     const items=node.childNodes.filter(n=>isElement(n)&&n.tagName==="li"&&!this.#hidden(n)).length;
-    const output:Element[]=[];let current:Element|undefined,ordinal=Number(rawStart??(numbering?.reversed?Math.max(items,1):1));
+    const output:Element[]=[],bulletProps:Record<string,unknown>={};let current:Element|undefined,ordinal=Number(rawStart??(numbering?.reversed?Math.max(items,1):1));
     if(!Number.isSafeInteger(ordinal)||ordinal>1_000_000_000)fail("unsupported-content");
     // Native ordered lists count from 1; CommonMark `0.` and HTML zero/negative starts are approximated, not rejected.
     if(ordinal<1){this.b.loss("list-numbering");ordinal=1;}
@@ -668,13 +676,16 @@ export class HtmlConversion {
       const css=this.css(node).get("list-style-type")?.trim().toLowerCase();
       if(attribute(node,"type")!==undefined&&attribute(node,"type")!=="1"||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
       // Formerly reported while styling; the count per list is unchanged.
-      if(css!==undefined&&css!=="decimal"&&cssListStyles.has(css))this.b.loss("list-numbering");
+      if(css!==undefined&&css!=="decimal"&&(cssListStyles.has(css)||css==="decimal-leading-zero"))this.b.loss("list-numbering");
     }else if(!ordered){
-      // No rich language stores a bullet style: a marker is kept exactly only when it is the default of its
-      // depth (disc, circle, square, repeating). CSS wins over the `type` hint; other CSS values were reported while styling.
+      // Rich V6 stores any explicit list-level marker exactly (so its own export round-trips). Older languages keep a
+      // marker equal to its depth's default (disc, circle, square, repeating) as derived and report any other. CSS
+      // wins over the `type` hint; other CSS values were reported while styling.
       const css=this.css(node).get("list-style-type"),type=attribute(node,"type");
-      const marker=bulletMarkerKeyword(css??type);
-      if(marker!==undefined&&marker!==bulletMarker(this.#listDepth)||css===undefined&&type!==undefined&&marker===undefined||attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
+      const marker=bulletMarkerKeyword(css??type),differs=marker!==undefined&&marker!==bulletMarker(this.#listDepth);
+      if(marker!==undefined&&this.capabilities.listMarkers===true)bulletProps["breditor/bullet-style"]=bulletMarkers.indexOf(marker)+1;
+      else if(differs||css===undefined&&type!==undefined&&marker===undefined)this.b.loss("list-numbering");
+      if(attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
     }
     // A continuation that a reversed count drove below 1 cannot be stored; it restarts at 1 and is reported.
     const listProps=():Record<string,unknown>=>{let start=ordinal;if(start<1){this.b.loss("list-numbering");start=1;}return {"breditor/start":start,...numbering?.props};};
@@ -687,7 +698,7 @@ export class HtmlConversion {
       if((child.tagName==="ul"||child.tagName==="ol")&&!this.#hidden(child)){
         const nested=this.#list(child,this.#listStyle(child,state),insideTable),owner=current?.children.at(-1) as Element|undefined;
         if(owner)owner.children.push(...nested);
-        else{this.b.loss("block-structure");current=element(this.b,ordered?"ordered-list":"bullet-list",[],ordered?listProps():{});output.push(current);current.children.push(element(this.b,"list-item",[element(this.b,"paragraph"),...nested]));ordinal+=step;}
+        else{this.b.loss("block-structure");current=element(this.b,ordered?"ordered-list":"bullet-list",[],ordered?listProps():{...bulletProps});output.push(current);current.children.push(element(this.b,"list-item",[element(this.b,"paragraph"),...nested]));ordinal+=step;}
         continue;
       }
       if(child.tagName!=="li"||this.#hidden(child))fail("unsupported-content");
@@ -699,14 +710,16 @@ export class HtmlConversion {
         // The item's own suppressed marker is the checkbox's place, not a list style.
         if(this.#listStyleType(child)==="none")this.#listStyleConsumed.add(child);
       }
-      const explicit=attribute(child,"value");if(ordered&&explicit!==undefined){const n=Number(explicit);if(!Number.isSafeInteger(n)||n<1||n>1_000_000_000)fail("unsupported-content");if(n!==ordinal){current=undefined;ordinal=n;this.b.loss("list-numbering");}}
+      // A rich V6 item keeps its explicit ordinal (HTML `<li value>`); older languages restart the list there.
+      let itemValue:number|undefined;
+      const explicit=attribute(child,"value");if(ordered&&explicit!==undefined){const n=Number(explicit);if(!Number.isSafeInteger(n)||n<1||n>1_000_000_000)fail("unsupported-content");if(n!==ordinal){if(this.capabilities.listMarkers===true&&!task&&current?.type==="breditor/ordered-list")itemValue=n;else{current=undefined;this.b.loss("list-numbering");}ordinal=n;}}
       const kind=task?"task-list":ordered?"ordered-list":"bullet-list";
-      if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():{});output.push(current);}
+      if(!current||current.type!==`breditor/${kind}`){current=element(this.b,kind,[],ordered&&!task?listProps():task?{}:{...bulletProps});output.push(current);}
       if(task&&ordered)this.b.loss("list-numbering");
       const body=this.flow(child.childNodes,this.style(child,state,marker?.source==="docs-role"?taskRoleAttributes:undefined),insideTable);
       if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));
       if(marker?.checked&&marker.struck)unstrikeChecked(body[0]);
-      current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:{}));ordinal+=step;
+      current.children.push(element(this.b,task?"task-item":"list-item",body,task?{"breditor/checked":marker.checked}:itemValue!==undefined?{"breditor/list-item-value":itemValue}:{}));ordinal+=step;
     }
     }finally{this.#listDepth--;}
     if(!output.length)this.b.loss("block-structure");return output;
@@ -763,7 +776,7 @@ export class HtmlConversion {
       if(ordered){
         const itemCss=this.css(li).get("list-style-type")?.trim().toLowerCase();
         const css=itemCss??listCss;
-        const code=css===undefined?htmlStyle:cssListStyles.get(css);
+        const code=css===undefined?htmlStyle:css==="decimal-leading-zero"&&this.capabilities.listMarkers===true?6:cssListStyles.get(css);
         style=v4&&code!==1?code:undefined;
         if(v4&&code!==undefined&&itemCss!==undefined)this.#listStyleConsumed.add(li);
         if((v4?code===undefined:code!==1)||!/^%[1-9][.)]?$/.test(attribute(li,"data-leveltext")??""))this.b.loss("list-numbering");

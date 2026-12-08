@@ -265,8 +265,10 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createLocalProfile
 - createLocalProfileV4
 - createLocalProfileV5
+- createLocalProfileV6
 - createRichToolbarV4
 - createRichToolbarV5
+- createRichToolbarV6
 - createSelectionRichToolbarV1
 - createSlashCommands (= createRichSlashCommands)
 - createSourceViewControl (= createRichSourceViewControl)
@@ -322,6 +324,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - prepareRichRasterUrl
 - profileBootstrapJsonV4
 - profileBootstrapJsonV5
+- profileBootstrapJsonV6
 - readRichAssetBackup
 - renderStaticDocument
 - renderStaticDocumentTrustedContents
@@ -3486,7 +3489,7 @@ interface LocalEditorOptions extends Omit<RichEditorOptions, "core" | "toolbar" 
     initial?: LocalInitial;
     profileBootstrapJson?: string;
     additionalInlinePresentation?: unknown;
-    richLanguage?: 1 | 2 | 3 | 4 | 5;
+    richLanguage?: 1 | 2 | 3 | 4 | 5 | 6;
     readOnly?: boolean;
     restrictedEditing?: {
         readonly policy: import("@breditor/experimental-rich-content").RichRestrictedPolicy;
@@ -5750,6 +5753,14 @@ type RichCommand = {
     data: import("<package>").RichListNumberingPatch;
 }
  | {
+    kind: "setBulletStyle";
+    data: import("<package>").RichBulletStylePatch;
+}
+ | {
+    kind: "setListItemValue";
+    data: import("<package>").RichListItemValuePatch;
+}
+ | {
     kind: "setTextLanguage";
     data: {
         language: string | null;
@@ -6041,7 +6052,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     validateClipboard?(clipboardJson: string): RichClipboardTransfer;
     selectionPolicy?(): P;
     supportsDocumentSelection?(): boolean;
-    richLanguageVersion?(): 1 | 2 | 3 | 4 | 5;
+    richLanguageVersion?(): 1 | 2 | 3 | 4 | 5 | 6;
     linkPolicyVersion?(): 1 | 2;
     supportsStandardInlineControls?(): boolean;
     supportsInlinePropertyPatches?(): boolean;
@@ -6065,6 +6076,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsBlockLayout?(): boolean;
     blockLayoutState?(): RichBlockLayoutStateRead;
     supportsListNumbering?(): boolean;
+    supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
     supportsCaseChange?(): boolean;
     supportsImageLinks?(): boolean;
@@ -6171,7 +6183,7 @@ class RichDocumentSessionStore {
     private constructor();
     static open(name: string, options: RichDocumentSessionStoreOptions): Promise<RichDocumentSessionStore>;
     historyPolicy(): RichHistoryPolicy;
-    richLanguageVersion(): 1 | 2 | 3 | 4 | 5;
+    richLanguageVersion(): 1 | 2 | 3 | 4 | 5 | 6;
     schemaFingerprint(): string | null;
     load(): Promise<string | null>;
     loadLegacy(): Promise<string | null>;
@@ -6190,7 +6202,7 @@ type RichDocumentSessionStoreOptions = {
     maxBytes?: number;
     schemaFingerprint?: never;
 } | {
-    richLanguage: 4 | 5;
+    richLanguage: 4 | 5 | 6;
     schemaFingerprint: string;
     history?: RichHistoryPolicy;
     maxBytes?: number;
@@ -12128,7 +12140,7 @@ type SharedInitial = {
 ### SharedListNumberStyle
 
 ```ts
-type SharedListNumberStyle = typeof listNumberStyles[number];
+type SharedListNumberStyle = Exclude<typeof listNumberStyles[number], "decimal-leading-zero">;
 ```
 
 ### SharedListNumberingIntent
@@ -18737,6 +18749,12 @@ function createLocalProfileV4(bootstrapJson?: string, runtimeInput?: RuntimeInpu
 function createLocalProfileV5(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
 ```
 
+### createLocalProfileV6
+
+```ts
+function createLocalProfileV6(bootstrapJson?: string, runtimeInput?: RuntimeInput): Promise<RichCoreProfile>;
+```
+
 ### createRichEmojiCatalog
 
 ```ts
@@ -18801,6 +18819,12 @@ function createRichToolbarV4<P extends RichSelectionPolicy = "original">(core: R
 
 ```ts
 function createRichToolbarV5<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
+```
+
+### createRichToolbarV6
+
+```ts
+function createRichToolbarV6<P extends RichSelectionPolicy = "original">(core: RichCoreEditor<P>, presentation: RichInlinePresentation): readonly ToolbarControl<P>[];
 ```
 
 ### createSelectionRichToolbarV1
@@ -19632,6 +19656,12 @@ const profileBootstrapJsonV4: string;
 
 ```ts
 const profileBootstrapJsonV5: string;
+```
+
+### profileBootstrapJsonV6
+
+```ts
+const profileBootstrapJsonV6: string;
 ```
 
 ### publishContinuedRoom
@@ -24047,6 +24077,21 @@ interface RichBookmarkIndex {
 }
 ```
 
+### RichBulletStyle
+
+```ts
+type RichBulletStyle = "disc" | "circle" | "square";
+```
+
+### RichBulletStylePatch
+
+```ts
+interface RichBulletStylePatch {
+    list: string;
+    style: RichBulletStyle | null;
+}
+```
+
 ### RichCaseChangeMode
 
 ```ts
@@ -24458,10 +24503,19 @@ type RichInputRuleId = "markdown-v1" | "autolink-v1" | "typography-v1";
 type RichInputRulesOption = RichInputRuleId | RichTypographyRuleOption | readonly (RichInputRuleId | RichTypographyRuleOption)[];
 ```
 
+### RichListItemValuePatch
+
+```ts
+interface RichListItemValuePatch {
+    item: string;
+    value: number | null;
+}
+```
+
 ### RichListNumberStyle
 
 ```ts
-type RichListNumberStyle = "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman";
+type RichListNumberStyle = "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman" | "decimal-leading-zero";
 ```
 
 ### RichListNumberingPatch
@@ -24472,6 +24526,7 @@ interface RichListNumberingPatch {
     style?: RichListNumberStyle | null;
     reversed?: boolean;
     start?: number;
+    legal?: boolean;
 }
 ```
 
@@ -24772,10 +24827,11 @@ interface RichProfileDescriptor {
         version: number;
     };
     schemaFingerprint: string;
-    richLanguageVersion?: 2 | 3 | 4 | 5;
+    richLanguageVersion?: 2 | 3 | 4 | 5 | 6;
     taskStructureVersion?: 1;
     blockLayoutVersion?: 1;
     listNumberingVersion?: 1;
+    listMarkerVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -26057,7 +26113,7 @@ const editShapes: {
 ### listNumberStyles
 
 ```ts
-const listNumberStyles: readonly ["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman"];
+const listNumberStyles: readonly ["decimal", "lower-alpha", "upper-alpha", "lower-roman", "upper-roman", "decimal-leading-zero"];
 ```
 
 ### loadRevision

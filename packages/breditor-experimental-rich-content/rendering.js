@@ -15,7 +15,7 @@ export {isMultiBlockKindRange,rangeBlockKindTargets} from "./dist/browser/range_
 export {applyBlockLayout} from "./dist/browser/block_layout_presentation.js";
 export {blockLayoutControls,blockLayoutShortcut} from "./dist/browser/block_layout_controls.js";
 export {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.js";
-export {applyListNumbering,listNumberingOf,listNumberStyles,listNumberHtmlTypes,bulletListMarkers,bulletListMarker,explicitBulletListMarker,isListContainer} from "./dist/browser/list_numbering_presentation.js";
+export {applyListNumbering,listNumberingOf,listNumberStyles,listNumberHtmlTypes,bulletListMarkers,bulletListMarker,explicitBulletListMarker,isListContainer,bulletStyles,bulletStyleOf,listItemValueOf,displayedListOrdinals} from "./dist/browser/list_numbering_presentation.js";
 export {legalListMarkers,legalListMarkersWith,legalListAttribute,legalListMarkerAttribute,richLegalListStyles,multiBlockListEnter,multiBlockListBackspace} from "./dist/browser/list_structure.js";
 export {codeExitFromBlankLine} from "./dist/browser/code_exit.js";
 export {encodeListNumberingPatch} from "./dist/browser/list_numbering_serialization.js";

@@ -181,6 +181,8 @@ enum CommandTag {
     UnwrapList,
     SetListKind,
     SetListNumbering,
+    SetBulletStyle,
+    SetListItemValue,
     SetTextLanguage,
     SetImageLink,
     WrapDetails,

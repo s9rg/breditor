@@ -49,14 +49,25 @@ export interface RichSearchResults {
 /** Pure schema-admitted source content. This carries no destination allocation or edit authority. */
 export interface RichClipboardTransfer {format:"breditor/rich-clipboard-transfer";formatVersion:1;kind:"text"|"flow"|"grid";structuredJson:string;plainText:string}
 export type RichDocumentSelection=RichSelection|Readonly<{kind:"document"}>;
-export interface RichProfileDescriptor {kind: "rich"; abiVersion: 1; schema: {name: string; version: number}; schemaFingerprint: string;richLanguageVersion?:2|3|4|5;taskStructureVersion?:1;blockLayoutVersion?:1;listNumberingVersion?:1;textLanguageVersion?:1;imageLinkVersion?:1;detailsVersion?:1;mentionVersion?:1;tableCaptionVersion?:1;pageBreakVersion?:1;bookmarkVersion?:1;linkPolicyVersion?:2}
+export interface RichProfileDescriptor {kind: "rich"; abiVersion: 1; schema: {name: string; version: number}; schemaFingerprint: string;richLanguageVersion?:2|3|4|5|6;taskStructureVersion?:1;blockLayoutVersion?:1;listNumberingVersion?:1;listMarkerVersion?:1;textLanguageVersion?:1;imageLinkVersion?:1;detailsVersion?:1;mentionVersion?:1;tableCaptionVersion?:1;pageBreakVersion?:1;bookmarkVersion?:1;linkPolicyVersion?:2}
 /** Closed native intent. Omission keeps, null clears; bounds are enforced in Rust. */
 export interface RichBlockLayoutPatch {alignment?:"start"|"center"|"end"|"justify"|"left"|"right"|null;direction?:"ltr"|"rtl"|"auto"|null;indent?:number|null;lineHeightPercent?:number|null}
-/** Closed rich V4 ordered-list marker families (CSS `list-style-type` keywords). */
-export type RichListNumberStyle="decimal"|"lower-alpha"|"upper-alpha"|"lower-roman"|"upper-roman";
+/** Closed rich V4 ordered-list marker families (CSS `list-style-type` keywords); rich V6 also admits
+ * `decimal-leading-zero` (01, 02, … 10). */
+export type RichListNumberStyle="decimal"|"lower-alpha"|"upper-alpha"|"lower-roman"|"upper-roman"|"decimal-leading-zero";
+/** Closed rich V6 stored bullet markers (CSS `list-style-type` keywords and HTML `<ul type>` tokens). */
+export type RichBulletStyle="disc"|"circle"|"square";
+/** One bullet list's stored V6 marker; `null` clears it (the derived depth cycle shows again). */
+export interface RichBulletStylePatch {list:string;style:RichBulletStyle|null}
+/** One list item's explicit V6 ordinal (HTML `<li value>`); `null` clears it. Shown only inside an
+ * ordered list, where the following items count on from it. */
+export interface RichListItemValuePatch {item:string;value:number|null}
 /** One ordered list's numbering intent. Omission keeps; a null style clears it; `reversed:false`
  * removes reversal; `start` sets the explicit first ordinal. At least one change is required. */
-export interface RichListNumberingPatch {list:string;style?:RichListNumberStyle|null;reversed?:boolean;start?:number}
+export interface RichListNumberingPatch {list:string;style?:RichListNumberStyle|null;reversed?:boolean;start?:number;
+ /** Rich V6 only: store legal multi-level numbering (`1.`, `1.2.`, `1.2.3.`) on this list and the ordered
+  * lists nested in its items; `false` removes it. */
+ legal?:boolean}
 /** Rich V4 image link of one image. `href` is a canonical absolute HTTP(S) URL (see
  * `canonicalImageLinkHref`), or `null` to remove the link; `newWindow` is only allowed with an href. */
 export type RichImageLinkIntent={image:string;href:string;newWindow?:boolean}|{image:string;href:null};
@@ -156,8 +167,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   selectionPolicy?():P;
   supportsDocumentSelection?():boolean;
   /** Read-only grammar revision, not mutation authority. Legacy owners may omit it. */
-  richLanguageVersion?():1|2|3|4|5;
-  /** Link URL policy: 2 (safeLinkV2: http/https plus mailto/tel/sms) for rich V5, else 1. */
+  richLanguageVersion?():1|2|3|4|5|6;
+  /** Link URL policy: 2 (safeLinkV2: http/https plus mailto/tel/sms) for rich V5 and V6, else 1. */
   linkPolicyVersion?():1|2;
   supportsStandardInlineControls?():boolean;
   supportsInlinePropertyPatches?():boolean;
@@ -189,6 +200,9 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   blockLayoutState?():RichBlockLayoutStateRead;
   /** Rich V4 ordered-list numbering; an older owner may omit it. */
   supportsListNumbering?():boolean;
+  /** Rich V6 list markers (`setBulletStyle`, `setListItemValue`, `decimal-leading-zero`); V1–V5 owners
+   * and older modules report false or omit it. */
+  supportsListMarkers?():boolean;
   /** Rich V4 text-run language metadata; an older owner may omit it. */
   supportsTextLanguage?():boolean;
   /** Native `changeSelectionCase` (UPPER, lower, Title Case, cycle) in every rich language. */

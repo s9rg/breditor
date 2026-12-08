@@ -72,6 +72,7 @@ mod set_image_caption;
 mod set_image_link;
 mod set_inline_format;
 mod set_list_kind;
+mod set_list_markers;
 mod set_list_numbering;
 mod set_table_caption;
 mod set_table_header;
@@ -150,6 +151,7 @@ pub use set_image_caption::SetImageCaption;
 pub use set_image_link::SetImageLink;
 pub use set_inline_format::{RichFormatChange, SetInlineFormat};
 pub use set_list_kind::SetListKind;
+pub use set_list_markers::{SetBulletStyle, SetListItemValue};
 pub use set_list_numbering::SetListNumbering;
 pub use set_table_caption::SetTableCaption;
 pub use set_table_header::SetTableHeader;
@@ -233,6 +235,10 @@ pub enum RichAction {
     SetListKind(SetListKind),
     /// Patch one ordered list's bounded V4 marker style, reversal or start.
     SetListNumbering(SetListNumbering),
+    /// Set or clear one bullet list's stored rich V6 marker.
+    SetBulletStyle(SetBulletStyle),
+    /// Set or clear one list item's explicit rich V6 ordinal.
+    SetListItemValue(SetListItemValue),
     /// Set, replace or clear one image's bounded V4 link.
     SetImageLink(SetImageLink),
     /// Set, clear or rename (retargeting internal links) V4 bookmarks.
@@ -377,6 +383,8 @@ impl RichAction {
             Self::UnwrapList(action) => action.apply(context, document),
             Self::SetListKind(action) => action.apply(context, document),
             Self::SetListNumbering(action) => action.apply(context, document),
+            Self::SetBulletStyle(action) => action.apply(context, document),
+            Self::SetListItemValue(action) => action.apply(context, document),
             Self::SetImageLink(action) => action.apply(context, document),
             Self::SetBookmark(action) => action.apply(context, document),
             Self::WrapDetails(action) => action.apply(context, document),

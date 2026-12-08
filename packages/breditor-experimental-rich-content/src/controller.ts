@@ -30,7 +30,7 @@ import {standardSelectionInlineControls,selectionFormatChanges} from "./standard
 import {blockLayoutShortcut} from "./block_layout_controls.js";
 import {isRichMultiBlockTextDrop,mountRichTextDragPort} from "./text_drag.js";
 import {encodeBlockLayoutPatch} from "./block_layout_serialization.js";
-import {encodeListNumberingPatch} from "./list_numbering_serialization.js";
+import {encodeBulletStylePatch,encodeListItemValuePatch,encodeListNumberingPatch} from "./list_numbering_serialization.js";
 import type {RichClipboardTextProjection} from "./core.js";
 import {requireClipboardInterchange,readClipboardInput,readClipboardText,exportClipboard,writeClipboard,clipboardInterchangeReport,clipboardInterchangeStatus,clipboardProjectionText,type ClipboardInput,type ClipboardPlainTextMode,type RichTextPasteIntent,type RichClipboardInterchange,type RichClipboardInterchangeReport,type RichInterchangeFormatReport} from "./clipboard_interchange.js";
 import {requireMarkdownPaste,MarkdownPasteSession,type RichMarkdownPasteEvent,type RichMarkdownPasteOption} from "./markdown_paste.js";
@@ -399,7 +399,7 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if((this.#searchEvents.notifying||this.#writingEvents.notifying))throw Error("Read notifications cannot publish reentrantly");
   if(this.#queue.length>=128)throw Error("Rich editor command queue is full");
   // Validate layout before the queue's detached JSON snapshot can turn nonfinite values into Clear.
-  const intent=command.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command;
+  const intent=command.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command.kind==="setBulletStyle"?{...command,data:encodeBulletStylePatch(command.data)}:command.kind==="setListItemValue"?{...command,data:encodeListItemValuePatch(command.data)}:command;
   this.#queue.push({command:JSON.parse(JSON.stringify(intent)) as RichCommand|DocumentIntent,revision:expectedRevision,focus,accepted});
   return this.#drain();
  }
