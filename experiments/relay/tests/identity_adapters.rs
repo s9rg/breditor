@@ -616,13 +616,31 @@ async fn every_document_endpoint_enforces_room_roles_for_adapter_identities() ->
     assert_eq!((status, &injected["kind"]), (200, &json!("injected")), "{injected}");
     // Role denials of adapter identities are audited with the verified subject; unauthenticated
     // attempts are not (no verified actor).
+    // Restore and injection share the server write audit log, one record per attempt per event.
     let records = f.audit()?;
-    let denials: Vec<(&str, &str)> = records
-        .iter()
-        .map(|r| (r["actor"].as_str().unwrap_or(""), r["code"].as_str().unwrap_or("")))
-        .collect();
-    assert_eq!(denials, vec![("carol", "permission_denied"), ("mallory", "permission_denied")]);
-    assert!(records.iter().all(|r| r["outcome"] == "denied" && r["fromRevision"].is_null()));
+    let of = |event: &str| -> Vec<(&str, &str, &str)> {
+        records
+            .iter()
+            .filter(|r| r["event"] == event)
+            .map(|r| {
+                (
+                    r["actor"].as_str().unwrap_or(""),
+                    r["outcome"].as_str().unwrap_or(""),
+                    r["code"].as_str().unwrap_or(""),
+                )
+            })
+            .collect()
+    };
+    let denied =
+        vec![("carol", "denied", "permission_denied"), ("mallory", "denied", "permission_denied")];
+    assert_eq!(of("version.restore"), denied);
+    let mut injections = denied;
+    injections.extend([("bob", "started", ""), ("bob", "injected", "")]);
+    assert_eq!(of("document.inject"), injections);
+    assert_eq!(records.len(), 6);
+    assert!(
+        records.iter().filter(|r| r["outcome"] == "denied").all(|r| r["fromRevision"].is_null())
+    );
     Ok(())
 }
 
