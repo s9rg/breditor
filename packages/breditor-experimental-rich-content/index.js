@@ -43,7 +43,8 @@ export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarSt
 export {richShellUiStringsEn} from "./dist/browser/ui_locale_shell.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS} from "./dist/browser/toolbar_layout.js";
 export {richToolbarLayoutStyles} from "./dist/browser/toolbar_layout_view.js";
-export {mountRichSourceView} from "./dist/browser/source_view.js";
+export {mountRichSourceView,openRichSourceDialog} from "./dist/browser/source_view.js";
+export {richSourceAdmittedTags,tokenizeRichSource,RICH_SOURCE_HIGHLIGHT_MAX_UNITS} from "./dist/browser/source_editor_aids.js";
 export {createRichSourceViewControl,richSourceViewControlId} from "./dist/browser/source_view_control.js";
 export {mountRichAiTools,richAiQuickActions,richAiTranslateInstruction} from "./dist/browser/ai_rewrite.js";
 export {mountRichLanguageCheck} from "./dist/browser/language_check.js";
