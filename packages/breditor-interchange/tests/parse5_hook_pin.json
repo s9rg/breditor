@@ -1,0 +1,6 @@
+{
+  "note": "The parse5 release whose tokenizer parseLinearAttributes (src/html_tree.ts) was reviewed against. On any parse5 change: re-read Tokenizer#_leaveAttrName and its callers, update parseLinearAttributes if they changed, make tests/parse5_attribute_parity.test.ts pass, then update this pin (docs/HTML_CSS_POLICY.md, 'parse5 upgrades').",
+  "version": "8.0.1",
+  "tokenizerSha256": "810ebc73056d41c9ed5e4718d0973b87bc90306ca010d0c8533ed81669f58a58",
+  "reviewedAt": "2026-12-07"
+}

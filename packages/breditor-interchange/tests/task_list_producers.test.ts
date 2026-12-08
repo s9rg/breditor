@@ -89,9 +89,9 @@ describe("task items from producer clipboard HTML",()=>{
       "  task-item [ ]",
       "    paragraph Send the |follow-up{italic}| @Tomorrow 9:00 AM",
     ]);
-    // Date/reminder mentions keep their text; `<time>` reports `unsupported-element` as it does anywhere.
+    // Date/reminder mentions keep their text; `<time>` is a plain text element (docs/HTML_CSS_POLICY.md).
     // The person mention is an ordinary classed span.
-    expect(notices).toEqual(losses({"unsupported-element":2}));
+    expect(notices).toEqual([]);
   });
   it("Notion page DOM: role=checkbox to-do blocks, child blocks and mention tokens; editor chrome is ignored",()=>{
     const {root:r,losses:notices}=load("notion-page.html");
@@ -109,7 +109,7 @@ describe("task items from producer clipboard HTML",()=>{
     ]);
     // Only the to-do blocks' own chrome is consumed. The mention tokens (`contenteditable`, `tabindex`, styles) and
     // the nested `notion-text-block` convert as ordinary markup, with that markup's usual notices.
-    expect(notices).toEqual(losses({"unsupported-attribute":9,"unsupported-style":13}));
+    expect(notices).toEqual(losses({"unsupported-attribute":9,"unsupported-style":11}));
     const generic=(html:string)=>staging().importHtml(html.replaceAll("notion-to_do-block","x-to-do"));
     const textBlock=fixture("notion-page.html").match(/<div class="notion-selectable notion-text-block"[\s\S]*?Context for reviewers\.<\/div><\/div><\/div><\/div>/)![0];
     expect(staging().importHtml(textBlock)).toEqual(generic(textBlock));
@@ -126,7 +126,7 @@ describe("task items from producer clipboard HTML",()=>{
     expect(nodes(r).some(n=>n.type==="breditor/image")).toBe(false);
     // Docs' usual per-run font/size approximations and margin/padding notices remain; the checklist layout
     // (`list-style-type:none`, `display:inline-block`, `vertical-align:top`), ARIA and box images report nothing.
-    expect(notices).toEqual(losses({"style-approximation":22,"unsupported-style":24}));
+    expect(notices).toEqual(losses({"style-approximation":22,"unsupported-style":16}));
     const plain=staging().importHtml(fixture("google-docs.html").replaceAll(/display:inline-block;vertical-align:top;|list-style-type:none;/g,""));
     expect(plain.losses).toEqual(notices);
   });
@@ -173,8 +173,8 @@ describe("task-list false positives",()=>{
     expect(convert('<div class="checkbox checkbox-on"></div><p>Loose Notion box</p>').outline).toEqual(["paragraph Loose Notion box"]);
   });
   it("reports dates the same way inside and outside task items",()=>{
-    expect(convert("<p>Due <time>@December 4, 2026</time></p>")).toEqual({outline:["paragraph Due @December 4, 2026"],losses:losses({"unsupported-element":1})});
-    expect(convert('<ul><li><input type="checkbox"> Due <time>@December 4, 2026</time> for <span class="user">@Ada</span></li></ul>')).toEqual({outline:["task-list","  task-item [ ]","    paragraph Due @December 4, 2026 for @Ada"],losses:losses({"unsupported-element":1})});
+    expect(convert("<p>Due <time>@December 4, 2026</time></p>")).toEqual({outline:["paragraph Due @December 4, 2026"],losses:[]});
+    expect(convert('<ul><li><input type="checkbox"> Due <time>@December 4, 2026</time> for <span class="user">@Ada</span></li></ul>')).toEqual({outline:["task-list","  task-item [ ]","    paragraph Due @December 4, 2026 for @Ada"],losses:[]});
   });
   it("needs Docs checklist evidence besides role=checkbox on an item, and keeps strike without the box image",()=>{
     // A settings list marked up with ARIA checkboxes, with visible bullets: ordinary items, ARIA reported, strike kept.

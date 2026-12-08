@@ -129,5 +129,6 @@ test("interchange maps <details>/<summary> for the V4 owner only",async({page})=
  expect(result.markdownLosses).toEqual(["markdown-feature"]);
  expect(result.back).toEqual([section]);
  expect(result.v3).toEqual([{type:"paragraph",children:["Title ","bold"]},{type:"paragraph",children:["Body"]}]);
- expect(result.v3losses).toEqual([["unsupported-attribute",1],["unsupported-element",2]]);
+ // The unwrapped <details> is reported; its <summary> is an ordinary paragraph (docs/HTML_CSS_POLICY.md).
+ expect(result.v3losses).toEqual([["unsupported-attribute",1],["unsupported-element",1]]);
 });

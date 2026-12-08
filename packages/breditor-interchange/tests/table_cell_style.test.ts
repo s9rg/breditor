@@ -64,8 +64,8 @@ describe("HTML import of cell alignment and fill",()=>{
   const value=staging().importHtml('<table style="background-color:#ffffff"><tr style="background:none"><td style="background-color:#d9ead3">a</td><td bgcolor="#FCE5CD">b</td><td style="background-color:transparent">c</td></tr></table>');
   // The bgcolor cell keeps only the table's CSS fill: a legacy bgcolor is never painted as a highlight.
   expect(cells(value).map(c=>c[0].formats)).toEqual([["background-color=d9ead3"],["background-color=ffffff"],["background-color=ffffff"]]);
-  // table, first cell and bgcolor cell; `background` shorthand stays an unsupported style; transparent is free.
-  expect(codes(value)).toEqual({"table-cell-style":3,"unsupported-style":1});
+  // table, first cell and bgcolor cell; `background:none` is a transparent fill, like transparent, and free.
+  expect(codes(value)).toEqual({"table-cell-style":3});
   // A highlight on text inside a cell is ordinary inline formatting, not a cell fill.
   const run=one('<td><span style="background-color:#ffff00">x</span></td>');
   expect(cells(run)).toEqual([[{align:null,formats:["background-color=ffff00"]}]]);expect(run.losses).toEqual([]);
