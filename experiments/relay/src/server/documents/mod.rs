@@ -1345,10 +1345,23 @@ async fn set_member_restriction(
                 if lookup == room.owner() {
                     return Ok(None);
                 }
-                // Like a role grant, setting a policy is metered; lifting one never is.
-                if policy.is_some()
-                    && room.editing_restriction(&principal, &lookup)?.as_deref()
-                        != policy.as_deref()
+                // Like a role grant, setting a policy is metered; lifting one, or repeating the
+                // current policy in any equivalent spelling, never is.
+                let wanted = match policy.as_deref() {
+                    Some(json) => {
+                        breditor_collab_feasibility::rich_replica::restricted_policy_from_json(
+                            json,
+                        )?
+                        .map(|parsed| {
+                            breditor_collab_feasibility::rich_replica::restricted_policy_json(
+                                &parsed,
+                            )
+                        })
+                    }
+                    None => None,
+                };
+                if wanted.is_some()
+                    && room.editing_restriction(&principal, &lookup)? != wanted
                     && let Err(refusal) = quotas.admit_write(&room_name)
                 {
                     return Ok(Some(Err(refusal)));
@@ -1432,7 +1445,8 @@ async fn inject(
                 // separately must hold Editor (checked by the service writer).
                 room.require_editor(&principal)?;
                 let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-                let outcome = match writer.inject(room, store.as_ref(), &base, commands) {
+                let outcome = match writer.inject(room, &principal, store.as_ref(), &base, commands)
+                {
                     Ok(outcome) => {
                         if matches!(outcome, injection::Outcome::Durable(_)) {
                             quotas.refresh_log(&name);

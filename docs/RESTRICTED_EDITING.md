@@ -147,6 +147,11 @@ granted account:
   policy appends nothing. Setting a policy is metered by tenant quotas like a
   role grant; lifting one never is. A relay older than this record refuses to
   open a log that contains it, so downgrade only rooms that never used it.
+  A restriction belongs to the account, not to its grant: it survives a revoke
+  and a later regrant until the owner lifts it.
+- Groups the service writer authors on an account's behalf (document API
+  injection, version restore) are judged against that account's policy too, so
+  a restricted Editor cannot reach protected content through the server.
 - Each writer group the restricted account submits is prepared as usual and
   then judged by `PreparedWriterGroup::admitted_by_restricted_policy`, the same
   pure `RichRestrictedPolicy::admits(before, after)` between the accepted room

@@ -991,6 +991,19 @@ impl Room {
         frame: &str,
         check: impl FnOnce(&PreparedWriterGroup) -> std::result::Result<(), E>,
     ) -> std::result::Result<Admission, E> {
+        self.admit_checked_for(principal, lease, frame, None, check)
+    }
+
+    /// [`Self::admit_checked`] for a group a service writer authors on behalf of `requester`:
+    /// the requester's restricted-editing policy applies as well as the writer's own.
+    pub(crate) fn admit_checked_for<E: From<Error>>(
+        &mut self,
+        principal: &str,
+        lease: &Lease,
+        frame: &str,
+        requester: Option<&str>,
+        check: impl FnOnce(&PreparedWriterGroup) -> std::result::Result<(), E>,
+    ) -> std::result::Result<Admission, E> {
         self.validate_lease(principal, lease)?;
         match self.prepare_writer_group(&lease.writer, frame)? {
             WriterGroupPreparation::Pending { writer, missing } => {
@@ -1013,6 +1026,9 @@ impl Room {
                 check(&prepared)?;
                 // Room-authority restricted editing: judged by the complete effect, before I/O.
                 self.check_restricted_group(principal, &prepared)?;
+                if let Some(requester) = requester {
+                    self.check_restricted_group(requester, &prepared)?;
+                }
                 // Prove that exact recovery remains inside the native journal budget before I/O.
                 self.check_prepared_document_history(&prepared)?;
                 // Every reader joins through one full-state catch-up frame. Refuse a group whose
