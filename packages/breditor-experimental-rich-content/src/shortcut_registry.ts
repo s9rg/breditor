@@ -24,6 +24,23 @@ export function richControlShortcutChord(shortcut:string):RichShortcutChord|unde
  const match=/^(shift\+)?([a-z0-9\\]|enter)$/.exec(shortcut);if(!match)return undefined;
  const key=match[2]==="enter"?"Enter":match[2]!.toUpperCase();return chord(key,{primary:true,shift:!!match[1]});
 }
+/**
+ * Keymap admission for a coordinator's toolbar controls, run at mount before any editor DOM or listener exists.
+ * Every `shortcut` must be a chord the keydown handler can match (`[shift+]<a-z|0-9|\\>` or `[shift+]enter`, held
+ * with Ctrl/Cmd), and no two admitted controls may bind the same chord. Admitted control chords still take
+ * precedence over the built-in fallbacks (a host may rebind Ctrl+B); a dead or ambiguous binding never mounts.
+ * @throws TypeError naming the control(s) and the chord.
+ */
+export function admitRichControlShortcuts(controls:readonly {readonly id:string;readonly shortcut?:string|undefined}[]):void{
+ const bound=new Map<string,string>();
+ for(const control of controls){
+  const shortcut=control.shortcut;if(shortcut===undefined)continue;
+  if(typeof shortcut!=="string"||richControlShortcutChord(shortcut)===undefined)throw new TypeError(`Toolbar control ${JSON.stringify(control.id)} has an unusable shortcut ${JSON.stringify(shortcut)}: expected [shift+]<a-z, 0-9 or \\> or [shift+]enter`);
+  const other=bound.get(shortcut);
+  if(other!==undefined)throw new TypeError(`Toolbar controls ${JSON.stringify(other)} and ${JSON.stringify(control.id)} both bind the shortcut ${JSON.stringify(shortcut)}`);
+  bound.set(shortcut,control.id);
+ }
+}
 /** Facts a coordinator already uses in its own keydown routing. */
 export interface RichCoordinatorShortcutFacts {
  readonly ui:RichUiLocale;

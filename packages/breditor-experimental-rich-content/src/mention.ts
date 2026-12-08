@@ -8,6 +8,10 @@
  * copy and search all see it), so a host that wants the current display name re-resolves it
  * from `data-mention-kind`/`data-mention-id` for secondary presentation (a tooltip or hover
  * card), never by rewriting the chip text. No mention renders a link in V4.
+ *
+ * Rich V6 (slice 14) widens the kind to an open token `[a-z][a-z0-9-]{0,31}` and stores the
+ * trigger as `breditor/mention-prefix` (1–4 scalars); the text is then prefix + label. A V4/V5
+ * mention has exactly three properties and a closed kind; a V6 mention has exactly four.
  */
 import type {FormatLiteral} from "./core.js";
 
@@ -15,10 +19,17 @@ export const richMentionFormat="breditor/mention";
 export const richMentionKindProperty="breditor/mention-kind";
 export const richMentionIdProperty="breditor/mention-id";
 export const richMentionLabelProperty="breditor/mention-label";
+export const richMentionPrefixProperty="breditor/mention-prefix";
+/** The closed V4/V5 kinds. */
 export const richMentionKinds=Object.freeze(["user","page","tag"] as const);
-export type RichMentionKind=typeof richMentionKinds[number];
-/** One host entity reference. `label` excludes the `@` prefix. */
-export interface RichMention {readonly kind:RichMentionKind;readonly id:string;readonly label:string}
+export type RichMentionClosedKind=typeof richMentionKinds[number];
+/** A closed V4/V5 kind, or a rich V6 open token `[a-z][a-z0-9-]{0,31}`. */
+export type RichMentionKind=RichMentionClosedKind|(string&{});
+/**
+ * One host entity reference. `label` excludes the prefix. `prefix` is present exactly for a rich V6
+ * mention (its stored trigger); a V4/V5 mention has none and its text starts with `@`.
+ */
+export interface RichMention {readonly kind:RichMentionKind;readonly id:string;readonly label:string;readonly prefix?:string}
 /** Class of the inert chip in live and static output. */
 export const richMentionClass="breditor-mention";
 
@@ -37,31 +48,53 @@ export function isRichMentionLabel(value:unknown):value is string{
 }
 /** Mirrors `RichMentionId::try_new`: `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`. */
 export function isRichMentionId(value:unknown):value is string{return typeof value==="string"&&idPattern.test(value);}
-export function isRichMentionKind(value:unknown):value is RichMentionKind{return typeof value==="string"&&(richMentionKinds as readonly string[]).includes(value);}
+/** A closed V4/V5 kind (`user`, `page` or `tag`). */
+export function isRichMentionKind(value:unknown):value is RichMentionClosedKind{return typeof value==="string"&&(richMentionKinds as readonly string[]).includes(value);}
+/** Mirrors `RichMentionKind::parse_open`: a rich V6 kind token `[a-z][a-z0-9-]{0,31}`. */
+export function isRichMentionOpenKind(value:unknown):value is string{return typeof value==="string"&&/^[a-z][a-z0-9-]{0,31}$/.test(value);}
+// Rust `char::is_alphanumeric` is Unicode Alphabetic or Numeric (general category N).
+const prefixScalar=new RegExp(`${space}|[\\p{Alphabetic}\\p{N}]`,"u");
+/** Mirrors `RichMentionPrefix::try_new`: 1–4 scalars, ≤16 UTF-8 bytes, no white space, letters, digits or controls. */
+export function isRichMentionPrefix(value:unknown):value is string{
+ if(typeof value!=="string"||!value||forbidden.test(value))return false;
+ const scalars=[...value];
+ if(scalars.length>4||encoder.encode(value).length>16)return false;
+ return scalars.every(scalar=>{const unit=scalar.charCodeAt(0);return !(scalar.length===1&&unit>=0xd800&&unit<=0xdfff)&&!prefixScalar.test(scalar);});
+}
 /** Strict admitted mention of one format literal, or `undefined`. */
 export function mentionOf(format:{readonly type:string;readonly properties:Readonly<Record<string,unknown>>}):RichMention|undefined{
  if(format.type!==richMentionFormat)return undefined;
  const p=format.properties,keys=Object.keys(p);
- if(keys.length!==3)return undefined;
+ if(keys.length!==3&&keys.length!==4)return undefined;
  const kind=p[richMentionKindProperty],id=p[richMentionIdProperty],label=p[richMentionLabelProperty];
- return isRichMentionKind(kind)&&isRichMentionId(id)&&isRichMentionLabel(label)?Object.freeze({kind,id,label}):undefined;
+ if(!isRichMentionId(id)||!isRichMentionLabel(label))return undefined;
+ if(keys.length===3)return isRichMentionKind(kind)?Object.freeze({kind,id,label}):undefined;
+ const prefix=p[richMentionPrefixProperty];
+ return isRichMentionOpenKind(kind)&&isRichMentionPrefix(prefix)?Object.freeze({kind,id,label,prefix}):undefined;
 }
-/** The exact document text of one mention. */
-export function mentionText(mention:RichMention):string{return `@${mention.label}`;}
+/** The exact document text of one mention: its stored V6 prefix (or the V4/V5 `@`) plus the label. */
+export function mentionText(mention:RichMention):string{return `${mention.prefix??"@"}${mention.label}`;}
 /** The native format literal of one mention (properties in canonical name order). */
 export function mentionFormat(mention:RichMention):FormatLiteral{
- return {type:richMentionFormat,properties:{[richMentionIdProperty]:mention.id,[richMentionKindProperty]:mention.kind,[richMentionLabelProperty]:mention.label}};
+ return {type:richMentionFormat,properties:{[richMentionIdProperty]:mention.id,[richMentionKindProperty]:mention.kind,[richMentionLabelProperty]:mention.label,...(mention.prefix!==undefined?{[richMentionPrefixProperty]:mention.prefix}:{})}};
 }
 /** Snapshot a plain, primitive entity reference; anything else throws before JSON. */
+/**
+ * Snapshot a plain, primitive entity reference; anything else throws before JSON. Exactly
+ * `{kind, id, label}` (V4/V5, closed kind) or `{kind, id, label, prefix}` (V6, open kind); which
+ * shape an owner admits is its language, checked again by Rust.
+ */
 export function requireRichMention(input:unknown):RichMention{
- if(!input||typeof input!=="object"||Array.isArray(input)||![Object.prototype,null].includes(Object.getPrototypeOf(input)))throw new TypeError("Expected a plain mention {kind, id, label}");
- const keys=Reflect.ownKeys(input);
- if(keys.length!==3||!["kind","id","label"].every(key=>keys.includes(key)))throw new TypeError("A mention has exactly kind, id and label");
- const {kind,id,label}=input as Record<string,unknown>;
- if(!isRichMentionKind(kind))throw new TypeError("Mention kind must be user, page or tag");
+ if(!input||typeof input!=="object"||Array.isArray(input)||![Object.prototype,null].includes(Object.getPrototypeOf(input)))throw new TypeError("Expected a plain mention {kind, id, label, prefix?}");
+ const keys=Reflect.ownKeys(input),prefixed=keys.includes("prefix");
+ if(keys.length!==(prefixed?4:3)||!["kind","id","label"].every(key=>keys.includes(key)))throw new TypeError("A mention has exactly kind, id, label and an optional prefix");
+ const {kind,id,label,prefix}=input as Record<string,unknown>;
+ if(prefixed?!isRichMentionOpenKind(kind):!isRichMentionKind(kind))throw new TypeError(prefixed?"A prefixed mention kind must match [a-z][a-z0-9-]{0,31}":"Mention kind must be user, page or tag");
  if(!isRichMentionId(id))throw new TypeError("Mention id must match [A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
  if(!isRichMentionLabel(label))throw new TypeError("Mention label must be 1-256 UTF-8 bytes without controls or edge whitespace");
- return Object.freeze({kind,id,label});
+ if(prefixed&&!isRichMentionPrefix(prefix))throw new TypeError("A mention prefix is 1-4 characters (at most 16 UTF-8 bytes) without white space, letters, digits or controls");
+ const admitted=kind as RichMentionKind;
+ return Object.freeze(prefixed?{kind:admitted,id,label,prefix:prefix as string}:{kind:admitted,id,label});
 }
 interface PointIntent {block:string;offset:string;affinity:"before"|"after"}
 const point=(value:unknown):PointIntent=>{
@@ -86,11 +119,11 @@ export interface MentionRun {readonly text:string;readonly formats:readonly Form
 export type MentionInlineItem<R extends MentionRun>=
  |{readonly kind:"run";readonly run:R}
  |{readonly kind:"mention";readonly mention:RichMention;readonly pieces:readonly R[]};
-const sameMention=(a:FormatLiteral,b:FormatLiteral):boolean=>{const x=mentionOf(a),y=mentionOf(b);return !!x&&!!y&&x.kind===y.kind&&x.id===y.id&&x.label===y.label;};
+const sameMention=(a:FormatLiteral,b:FormatLiteral):boolean=>{const x=mentionOf(a),y=mentionOf(b);return !!x&&!!y&&x.kind===y.kind&&x.id===y.id&&x.label===y.label&&x.prefix===y.prefix;};
 const mentionLiteral=(run:MentionRun):FormatLiteral|undefined=>run.formats.find(format=>format.type===richMentionFormat);
 /**
  * Group text children into runs and whole mention units. A contiguous stretch of one equal
- * mention format is split into units of `@label`, each piece carrying its own other formats
+ * mention format is split into units of prefix + label (`@label` before V6), each piece carrying its own other formats
  * (the mention literal removed). `strict` reports a stretch that is not whole units (Rust
  * admission refuses it); otherwise such a stretch renders as plain runs without chips.
  */
@@ -103,7 +136,7 @@ export function groupMentionRuns<R extends MentionRun>(runs:readonly R[],rebuild
   const stretch=runs.slice(index,end),mention=mentionOf(literal),text=stretch.map(run=>run.text).join("");
   const unit=mention?mentionText(mention):"";
   const whole=!!mention&&text.length%unit.length===0&&text===unit.repeat(text.length/unit.length);
-  if(!whole){if(strict)throw new TypeError("Mention text must be whole copies of @ plus its label");for(const run of stretch)items.push({kind:"run",run});index=end;continue;}
+  if(!whole){if(strict)throw new TypeError("Mention text must be whole copies of its prefix plus its label");for(const run of stretch)items.push({kind:"run",run});index=end;continue;}
   let pieces:R[]=[],filled=0;
   for(const run of stretch){
    const formats=run.formats.filter(format=>format.type!==richMentionFormat);
@@ -119,15 +152,15 @@ export function groupMentionRuns<R extends MentionRun>(runs:readonly R[],rebuild
  return items;
 }
 const richMentionDisplayAttributeName="data-mention-display";
-const chipAttributeName=/^(?:class|title|data-mention-(?:kind|id|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
+const chipAttributeName=/^(?:class|title|data-mention-(?:kind|id|prefix|display)|data-mention-host-[a-z][a-z0-9-]{0,31})$/;
 /** The only attribute names a chip can carry; emitters check every name again before output. */
 export function isRichMentionChipAttributeName(name:unknown):name is string{return typeof name==="string"&&chipAttributeName.test(name);}
 /** Chip attributes shared by live and static output (live adds `contenteditable="false"`). */
 export function mentionChipAttributes(mention:RichMention):readonly {name:string;value:string}[]{
- return [{name:"class",value:richMentionClass},{name:"data-mention-kind",value:mention.kind},{name:"data-mention-id",value:mention.id}];
+ return [{name:"class",value:richMentionClass},{name:"data-mention-kind",value:mention.kind},{name:"data-mention-id",value:mention.id},...(mention.prefix!==undefined?[{name:"data-mention-prefix",value:mention.prefix}]:[])];
 }
 /**
- * Live inert chip: a non-editable island whose text is the stored `@label`. An optional sanitized
+ * Live inert chip: a non-editable island whose text is the stored prefix + label. An optional sanitized
  * host presentation (`mention_presentation.ts`) adds attributes; with display text the stored
  * pieces sit in one `<span data-mention-text>` so the DOM text (selection offsets) is unchanged.
  */

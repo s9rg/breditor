@@ -649,6 +649,97 @@ fn extension_id(record: ExtensionIdRecord) -> Result<ExtensionId, BreditorError>
     ))
 }
 
+/// Resolve a bootstrap's extension declarations without compiling a profile, for the public
+/// extension manifest and actionable diagnostics (`docs/EXTENSION_SDK.md`). The JSON result is
+/// `{ok:true, extensions:[{id, dependencies, conflicts, inlineFormats}]}` in resolution order, or
+/// `{ok:false, code, message, declaration}` naming the rejected declaration. It never dispatches,
+/// publishes or caches anything; compilation still applies its own admission.
+#[cfg(feature = "experimental-rich-content")]
+pub(crate) fn diagnose_bootstrap_extensions(json: &str) -> String {
+    let failure = |code: &str, message: String, declaration: Option<usize>| {
+        serde_json::json!({"format":"breditor/profile-extension-diagnosis","formatVersion":1,
+            "ok":false,"code":code,"message":message,"declaration":declaration})
+        .to_string()
+    };
+    if json.len() > MAX_PROFILE_BOOTSTRAP_V2_JSON_BYTES {
+        return failure(
+            PROFILE_BOOTSTRAP_LIMIT_CODE,
+            "the profile bootstrap request exceeds its byte limit".into(),
+            None,
+        );
+    }
+    if let Err(error) = preflight_profile(json) {
+        return failure(INVALID_PROFILE_BOOTSTRAP_CODE, error.message(), None);
+    }
+    let record: ProfileBootstrapRecord = match serde_json::from_str(json) {
+        Ok(record) => record,
+        Err(error) => {
+            return failure(
+                INVALID_PROFILE_BOOTSTRAP_CODE,
+                format!("invalid bootstrap: {error}"),
+                None,
+            );
+        }
+    };
+    if record.format != PROFILE_BOOTSTRAP_FORMAT {
+        return failure(INVALID_PROFILE_BOOTSTRAP_CODE, "not a profile bootstrap".into(), None);
+    }
+    let mut manifests = Vec::with_capacity(record.extensions.len());
+    for (index, extension) in record.extensions.into_iter().enumerate() {
+        match extension_manifest(extension) {
+            Ok(manifest) => manifests.push(manifest),
+            Err(error) => {
+                return failure(
+                    &error.code(),
+                    format!("extension declaration {index} is invalid: {}", error.message()),
+                    Some(index),
+                );
+            }
+        }
+    }
+    let declared: Vec<String> =
+        manifests.iter().map(|manifest| manifest.id().to_string()).collect();
+    match ExtensionSet::try_new(manifests, ExtensionLimits::default()) {
+        Ok(set) => {
+            let extensions: Vec<serde_json::Value> = set
+                .resolved_manifests()
+                .map(|manifest| {
+                    let ids = |list: &[ExtensionId]| {
+                        list.iter().map(ToString::to_string).collect::<Vec<_>>()
+                    };
+                    serde_json::json!({
+                        "id": manifest.id().to_string(),
+                        "dependencies": ids(manifest.dependencies()),
+                        "conflicts": ids(manifest.conflicts()),
+                        "inlineFormats": manifest.inline_formats().iter()
+                            .map(|format| format.kind().to_string()).collect::<Vec<_>>(),
+                    })
+                })
+                .collect();
+            serde_json::json!({"format":"breditor/profile-extension-diagnosis","formatVersion":1,
+                "ok":true,"extensions":extensions})
+            .to_string()
+        }
+        Err(error) => {
+            // The core message names the rejected declaration first (then any dependency or
+            // conflict it cites); a name-only error ("two versions of a name") matches by name.
+            let message = error.to_string();
+            let earliest = |key: &dyn Fn(&str) -> String| {
+                declared
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, id)| message.find(&key(id)).map(|at| (at, index)))
+                    .min()
+                    .map(|(_, index)| index)
+            };
+            let declaration = earliest(&|id: &str| id.to_owned()).or_else(|| {
+                earliest(&|id: &str| id.split_once('@').map_or(id, |(name, _)| name).to_owned())
+            });
+            failure(PROFILE_COMPILATION_CODE, message, declaration)
+        }
+    }
+}
+
 fn qualified_name(value: String) -> Result<QualifiedName, BreditorError> {
     QualifiedName::try_new(value).map_err(|_| invalid_bootstrap())
 }

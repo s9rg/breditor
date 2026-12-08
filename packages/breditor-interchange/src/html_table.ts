@@ -9,7 +9,8 @@ export function pixels(value:string|undefined):number|null {
 /** Reconstruct the complete bounded base-cell partition, never only rendered master cells. */
 export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
   figureCaption?:{readonly node:HtmlElement;readonly parent:StyleState}):Element[] {
-  const rows:{node:HtmlElement;state:StyleState;group:number;remaining:number}[]=[],colWidths:(number|null|undefined)[]=[],captions:Element[]=[];
+  // Rows of a `<thead>` are header rows: Word and LibreOffice write their header cells as `<td>` there.
+  const rows:{node:HtmlElement;state:StyleState;group:number;remaining:number;head:boolean}[]=[],colWidths:(number|null|undefined)[]=[],captions:Element[]=[];
   // V4 owners keep the first <caption> as the table's caption paragraph (see `tableCaption`).
   let caption:Element|undefined,captioned=false;
   const addCaption=(source:HtmlElement,parent:StyleState)=>{
@@ -43,7 +44,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
     if(n.tagName==="colgroup"){c.style(n,state);addColumns(n);continue;}
     const groupState=n.tagName==="tr"?state:c.style(n,state),rowNodes=n.tagName==="tr"?[n]:["thead","tbody","tfoot"].includes(n.tagName)?n.childNodes.filter(isElement):null;
     if(rowNodes===null)fail("malformed-table");group++;
-    for(const [i,row]of rowNodes.entries()){if(row.tagName!=="tr")fail("malformed-table");if(c.excluded(row))fail("unsupported-content");rows.push({node:row,state:groupState,group,remaining:rowNodes.length-i});}
+    for(const [i,row]of rowNodes.entries()){if(row.tagName!=="tr")fail("malformed-table");if(c.excluded(row))fail("unsupported-content");rows.push({node:row,state:groupState,group,remaining:rowNodes.length-i,head:n.tagName==="thead"});}
   }
   if(figureCaption)addCaption(figureCaption.node,figureCaption.parent);
   if(!rows.length){c.b.loss("table-geometry");return caption?[...captions,caption]:captions;}
@@ -68,7 +69,7 @@ export function importTable(c:HtmlConversion,node:HtmlElement,state:StyleState,
         }
       }else{
         const body=c.flow(cell.childNodes,cellStyle,true);if(!body.length)body.push(element(c.b,"paragraph"));
-        for(let y=r;y<r+rs;y++)for(let x=column;x<column+cs;x++)grid[y]![x]={body:y===r&&x===column?body:[element(c.b,"paragraph")],header:cell.tagName==="th"};
+        for(let y=r;y<r+rs;y++)for(let x=column;x<column+cs;x++)grid[y]![x]={body:y===r&&x===column?body:[element(c.b,"paragraph")],header:cell.tagName==="th"||row.head};
       }
       const rawWidth=c.css(cell).get("width")??attribute(cell,"width"),width=pixels(rawWidth);
       if(width!==null&&cs===1&&colWidths[column]===undefined)colWidths[column]=width;else if(rawWidth!==undefined&&(width===null||cs>1))c.b.loss("table-width");

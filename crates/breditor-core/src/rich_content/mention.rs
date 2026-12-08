@@ -29,10 +29,17 @@ use crate::{
 
 use super::{RichDocument, RichSelectionKind, RichTextPoint};
 
-/// Native inline format kind (rich V4 only).
+/// Native inline format kind (rich V4–V6).
 pub const RICH_MENTION_FORMAT: &str = "breditor/mention";
-/// Required closed entity kind token (`user`, `page` or `tag`).
+/// Required entity kind token: closed `user`, `page` or `tag` in V4/V5, an open
+/// `[a-z][a-z0-9-]{0,31}` token in V6.
 pub const RICH_MENTION_KIND_PROPERTY: &str = "breditor/mention-kind";
+/// Rich V6 only: the required stored prefix (`@`, `#`, `+`, …) the unit text starts with.
+pub const RICH_MENTION_PREFIX_PROPERTY: &str = "breditor/mention-prefix";
+/// Byte bound of a V6 stored prefix (1–4 Unicode scalars).
+pub const RICH_MENTION_PREFIX_MAX_BYTES: u32 = 16;
+/// Byte bound of a V6 open kind token.
+pub const RICH_MENTION_KIND_MAX_BYTES_V6: u32 = 32;
 /// Required bounded opaque host entity id.
 pub const RICH_MENTION_ID_PROPERTY: &str = "breditor/mention-id";
 /// Required display label snapshot captured at insertion (without the `@`).
@@ -56,9 +63,12 @@ pub enum RichMentionError {
     /// A mention replaces text inside one paragraph, heading or section summary only.
     #[error("a mention requires a range inside one paragraph, heading or section summary")]
     Target,
-    /// The kind is not one of the closed tokens.
+    /// The kind is not one of the closed tokens (V4/V5) or not an open token (V6).
     #[error("invalid mention kind")]
     Kind,
+    /// The V6 prefix is empty, too long, alphanumeric, white space or a control.
+    #[error("invalid mention prefix")]
+    Prefix,
     /// The id is empty, too long or outside its strict charset.
     #[error("invalid mention id")]
     Id,
@@ -70,28 +80,25 @@ pub enum RichMentionError {
     Value,
 }
 
-/// Closed entity kinds of a V4 mention.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum RichMentionKind {
-    /// A person or account.
-    User,
-    /// A page or document.
-    Page,
-    /// A tag, topic or label.
-    Tag,
-}
+/// Entity kind of a mention. V4/V5 admit only the closed `user`, `page` and `tag`; V6
+/// admits any open `[a-z][a-z0-9-]{0,31}` token (host policy decides which it offers).
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RichMentionKind(std::borrow::Cow<'static, str>);
 
+#[allow(non_upper_case_globals)]
 impl RichMentionKind {
+    /// A person or account.
+    pub const User: Self = Self(std::borrow::Cow::Borrowed("user"));
+    /// A page or document.
+    pub const Page: Self = Self(std::borrow::Cow::Borrowed("page"));
+    /// A tag, topic or label.
+    pub const Tag: Self = Self(std::borrow::Cow::Borrowed("tag"));
     /// Stable stored token.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::User => "user",
-            Self::Page => "page",
-            Self::Tag => "tag",
-        }
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
-    /// Parse one exact lowercase token.
+    /// Parse one exact closed V4/V5 token.
     /// # Errors
     /// Rejects anything but `user`, `page` and `tag`.
     pub fn parse(value: &str) -> Result<Self, RichMentionError> {
@@ -101,6 +108,49 @@ impl RichMentionKind {
             "tag" => Ok(Self::Tag),
             _ => Err(RichMentionError::Kind),
         }
+    }
+    /// Parse one open rich V6 token: `[a-z][a-z0-9-]{0,31}`.
+    /// # Errors
+    /// Rejects anything outside that grammar.
+    pub fn parse_open(value: &str) -> Result<Self, RichMentionError> {
+        let bytes = value.as_bytes();
+        let valid = !bytes.is_empty()
+            && bytes.len() <= RICH_MENTION_KIND_MAX_BYTES_V6 as usize
+            && bytes[0].is_ascii_lowercase()
+            && bytes.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-');
+        if valid {
+            Ok(Self(std::borrow::Cow::Owned(value.to_owned())))
+        } else {
+            Err(RichMentionError::Kind)
+        }
+    }
+    /// Whether this is one of the closed V4/V5 tokens.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        matches!(self.as_str(), "user" | "page" | "tag")
+    }
+}
+
+/// One admitted rich V6 mention prefix: 1–4 Unicode scalars (at most 16 bytes) without
+/// white space, controls, line/paragraph separators, bidi controls, letters or digits.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RichMentionPrefix(Box<str>);
+
+impl RichMentionPrefix {
+    /// Admit one exact prefix.
+    /// # Errors
+    /// Rejects values outside the grammar above.
+    pub fn try_new(value: &str) -> Result<Self, RichMentionError> {
+        let count = value.chars().count();
+        let valid = (1..=4).contains(&count)
+            && value.len() <= RICH_MENTION_PREFIX_MAX_BYTES as usize
+            && value.chars().all(|c| !c.is_whitespace() && !c.is_alphanumeric() && !forbidden(c));
+        if valid { Ok(Self(value.into())) } else { Err(RichMentionError::Prefix) }
+    }
+    /// Stored prefix text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -148,18 +198,31 @@ pub struct RichMention {
     kind: RichMentionKind,
     id: RichMentionId,
     label: RichMentionLabel,
+    /// `None`: a V4/V5 mention with the implied `@`; `Some`: a V6 mention's stored prefix.
+    prefix: Option<RichMentionPrefix>,
 }
 
 impl RichMention {
     /// Combine checked parts.
     #[must_use]
     pub const fn new(kind: RichMentionKind, id: RichMentionId, label: RichMentionLabel) -> Self {
-        Self { kind, id, label }
+        Self { kind, id, label, prefix: None }
     }
-    /// Closed entity kind.
+    /// A rich V6 mention: the same parts with an explicit stored prefix (the V6 format
+    /// stores it, so the unit text is that prefix plus the label).
     #[must_use]
-    pub const fn kind(&self) -> RichMentionKind {
-        self.kind
+    pub fn with_prefix(self, prefix: RichMentionPrefix) -> Self {
+        Self { prefix: Some(prefix), ..self }
+    }
+    /// Entity kind.
+    #[must_use]
+    pub const fn kind(&self) -> &RichMentionKind {
+        &self.kind
+    }
+    /// The V6 stored prefix, or `None` for a V4/V5 mention (implied `@`).
+    #[must_use]
+    pub const fn prefix(&self) -> Option<&RichMentionPrefix> {
+        self.prefix.as_ref()
     }
     /// Durable host identity (with the kind).
     #[must_use]
@@ -171,11 +234,14 @@ impl RichMention {
     pub const fn label(&self) -> &RichMentionLabel {
         &self.label
     }
-    /// The exact document text of one mention: `@` + label.
+    /// The exact document text of one mention: prefix (`@` unless a V6 prefix) + label.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut text = String::with_capacity(self.label.0.len() + 1);
-        text.push(RICH_MENTION_PREFIX);
+        let mut text = String::with_capacity(self.label.0.len() + 4);
+        match &self.prefix {
+            Some(prefix) => text.push_str(prefix.as_str()),
+            None => text.push(RICH_MENTION_PREFIX),
+        }
         text.push_str(&self.label.0);
         text
     }
@@ -190,20 +256,27 @@ impl RichMention {
         let property = |name: &'static str, value: &str| {
             (QualifiedName::from_known_static(name), PropertyValue::from_string(value))
         };
-        // Sorted by name: id < kind < label.
-        let properties = PropertyMap::try_from_sorted(vec![
+        // Sorted by name: id < kind < label < prefix.
+        let mut sorted = vec![
             property(RICH_MENTION_ID_PROPERTY, self.id.as_str()),
             property(RICH_MENTION_KIND_PROPERTY, self.kind.as_str()),
             property(RICH_MENTION_LABEL_PROPERTY, self.label.as_str()),
-        ])
-        .unwrap_or_else(|_| unreachable!("three sorted properties"));
+        ];
+        if let Some(prefix) = &self.prefix {
+            sorted.push(property(RICH_MENTION_PREFIX_PROPERTY, prefix.as_str()));
+        }
+        let properties = PropertyMap::try_from_sorted(sorted)
+            .unwrap_or_else(|_| unreachable!("sorted mention properties"));
         Format::new(Self::format_kind(), properties)
     }
     /// Read the strict entity reference of one `breditor/mention` format.
     /// # Errors
     /// Rejects another kind, a missing/extra/ill-typed property or an invalid value.
     pub fn from_format(format: &Format) -> Result<Self, RichMentionError> {
-        if format.kind().as_str() != RICH_MENTION_FORMAT || format.properties().len() != 3 {
+        let v6 = format.properties().len() == 4;
+        if format.kind().as_str() != RICH_MENTION_FORMAT
+            || !(3..=4).contains(&format.properties().len())
+        {
             return Err(RichMentionError::Value);
         }
         let read = |name: &'static str| {
@@ -213,10 +286,21 @@ impl RichMention {
                 .and_then(PropertyValue::as_string)
                 .ok_or(RichMentionError::Value)
         };
+        // A V6 literal stores its prefix and an open kind; a V4/V5 literal neither. Which
+        // shape a language admits is its declared property contract.
         Ok(Self {
-            kind: RichMentionKind::parse(read(RICH_MENTION_KIND_PROPERTY)?)?,
+            kind: if v6 {
+                RichMentionKind::parse_open(read(RICH_MENTION_KIND_PROPERTY)?)?
+            } else {
+                RichMentionKind::parse(read(RICH_MENTION_KIND_PROPERTY)?)?
+            },
             id: RichMentionId::try_new(read(RICH_MENTION_ID_PROPERTY)?)?,
             label: RichMentionLabel::try_new(read(RICH_MENTION_LABEL_PROPERTY)?)?,
+            prefix: if v6 {
+                Some(RichMentionPrefix::try_new(read(RICH_MENTION_PREFIX_PROPERTY)?)?)
+            } else {
+                None
+            },
         })
     }
 }
@@ -289,7 +373,8 @@ pub(crate) fn with_mention(base: &FormatSet, mention: &RichMention) -> FormatSet
 pub(crate) fn validate_format(format: &Format) -> Result<(), &'static str> {
     match RichMention::from_format(format) {
         Ok(_) => Ok(()),
-        Err(RichMentionError::Kind) => Err("mention kind is not user, page or tag"),
+        Err(RichMentionError::Kind) => Err("mention kind is not an admitted kind token"),
+        Err(RichMentionError::Prefix) => Err("mention prefix is not a bounded symbol prefix"),
         Err(RichMentionError::Id) => Err("mention id is outside its bounded charset"),
         Err(RichMentionError::Label) => Err("mention label is not a bounded plain label"),
         Err(_) => Err("invalid mention format"),
@@ -353,7 +438,11 @@ fn whole_units(segment: &Segment<'_>) -> Option<usize> {
 pub(crate) fn validate_segments(node: &ElementNode) -> Result<(), &'static str> {
     let mut valid = true;
     segments(node, |segment| valid &= whole_units(segment).is_some());
-    if valid { Ok(()) } else { Err("mention text must be whole copies of @ plus its label") }
+    if valid {
+        Ok(())
+    } else {
+        Err("mention text must be whole copies of its prefix plus its label")
+    }
 }
 
 /// Atomic mention units of one text block as `[start, end)` coordinates.
@@ -479,10 +568,31 @@ mod tests {
     #[test]
     fn property_domains_accept_and_reject_exactly() {
         for good in ["user", "page", "tag"] {
-            assert_eq!(RichMentionKind::parse(good).map(RichMentionKind::as_str), Ok(good));
+            assert_eq!(
+                RichMentionKind::parse(good).as_ref().map(RichMentionKind::as_str),
+                Ok(good)
+            );
         }
         for bad in ["", "User", "USER", "users", "team", " user", "group"] {
             assert_eq!(RichMentionKind::parse(bad), Err(RichMentionError::Kind), "{bad}");
+        }
+        // V6 open tokens: `[a-z][a-z0-9-]{0,31}`.
+        let longest_kind = format!("k{}", "-".repeat(31));
+        for good in ["team", "group", "ticket-2", "a", longest_kind.as_str()] {
+            assert_eq!(
+                RichMentionKind::parse_open(good).map(|k| k.as_str().to_owned()),
+                Ok(good.to_owned())
+            );
+        }
+        let over_kind = format!("k{}", "a".repeat(32));
+        for bad in ["", "Team", "2fa", "-a", "a b", "a_b", "é", over_kind.as_str()] {
+            assert_eq!(RichMentionKind::parse_open(bad), Err(RichMentionError::Kind), "{bad}");
+        }
+        for good in ["@", "#", "+", "/", "$", "::", "@@@@", "€", "🔗"] {
+            assert!(RichMentionPrefix::try_new(good).is_ok(), "{good}");
+        }
+        for bad in ["", "a", "1", "@a", " ", "@ ", "@@@@@", "\u{202E}", "\u{0}", "\u{2028}"] {
+            assert_eq!(RichMentionPrefix::try_new(bad), Err(RichMentionError::Prefix), "{bad}");
         }
         let longest = "a".repeat(128);
         for good in ["a", "0", "u-1", "A.b_c:d-e", longest.as_str()] {

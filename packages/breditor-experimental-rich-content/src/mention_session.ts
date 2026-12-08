@@ -4,8 +4,8 @@
  * cancellable source (`mention_feeds.ts`). Each menu reuses the shared typed-trigger session of
  * slash commands (accessible listbox, Rust-read trigger, AbortSignal-cancelled providers,
  * stale-result rejection). Choosing a suggestion publishes **one** native `insertMention` command
- * that replaces the typed `<trigger><query>` by the mention (stored text `@` + label), so a single
- * Undo restores the typed trigger.
+ * that replaces the typed `<trigger><query>` by the mention (stored text `@` + label, or on a rich V6
+ * owner the feed's stored prefix + label), so a single Undo restores the typed trigger.
  */
 import type {RichCommandOutcome,RichSelection} from "./core.js";
 import type {RichMention} from "./mention.js";
@@ -52,7 +52,8 @@ function execute(item:RichMentionOption,run:RichSuggestionRun):RichMentionExecut
  */
 export function mountRichMentions(host:RichMentionHost,options:RichMentionOptions):RichMentions{
  if(options.core&&options.core.supportsMentions?.()!==true)throw Error("Use an explicitly selected matching rich V4 owner with native mentions");
- const feeds=requireRichMentionFeeds(options);
+ // A V6 owner stores every mention's prefix, so its feeds are prefixed (read from `core` or the host).
+ const feeds=requireRichMentionFeeds(options,options.core?.supportsMentionKinds?.()===true||host.supportsMentionKinds?.()===true);
  const {items:_items,feeds:_feeds,...rest}=options;
  return new RichMentionMenus<RichMentionExecution>(host,rest as Omit<RichSuggestionOptions<RichMentionOption,RichMentionExecution>,"items">,feeds,execute);
 }

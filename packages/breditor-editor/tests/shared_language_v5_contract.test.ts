@@ -26,7 +26,7 @@ describe("explicit shared rich language V5 boundary",()=>{
  it("binds language 5 only to the exact model 15/journal 16 tuple with safeLinkV2",()=>{
   expect(sharedProtocolLanguage(v5)).toBe(5);expect(sharedProtocolLanguage(v4)).toBe(4);
   expect([4,5].map(l=>sharedModelVersion(l as 4))).toEqual([14,15]);expect([4,5].map(l=>sharedJournalVersion(l as 4))).toEqual([15,16]);
-  expect(isSharedRichLanguage(5)).toBe(true);expect(isSharedRichLanguage(6)).toBe(false);
+  expect(isSharedRichLanguage(5)).toBe(true);expect(isSharedRichLanguage(6)).toBe(true);expect(isSharedRichLanguage(7)).toBe(false);
   for(const value of [{...v5,linkPolicyVersion:undefined},{...v5,linkPolicyVersion:1},{...v5,modelVersion:14},{...v5,journalVersion:15},{...v5,richLanguageVersion:4},{...v4,linkPolicyVersion:2},{...v5,mentionVersion:undefined}])
    expect(sharedProtocolLanguage(value)).toBeUndefined();
  });
@@ -61,6 +61,6 @@ describe("explicit shared rich language V5 boundary",()=>{
   const typing=JSON.stringify({format:"breditor/shared-typing-session",formatVersion:1,modelVersion:15,journalVersion:16,journal:{format:"breditor/rich-replica-typing-journal",version:1,document:"room",writer:"101"}});
   expect(()=>checkCheckpoint(typing,"room","101",5,"typing-v1")).not.toThrow();expect(()=>checkCheckpoint(typing,"room","101",4,"typing-v1")).toThrow();
   for(const value of [undefined,1,2,3,4,5])expect(()=>checkSharedRichLanguage(value)).not.toThrow();
-  for(const value of [0,6,"5"])expect(()=>checkSharedRichLanguage(value)).toThrow("richLanguage 1, 2, 3, 4 or 5");
+  for(const value of [0,7,"5"])expect(()=>checkSharedRichLanguage(value)).toThrow("richLanguage 1, 2, 3, 4, 5 or 6");
  });
 });

@@ -22,6 +22,8 @@ pub(super) const fn handles(command: &Command) -> bool {
     matches!(
         command,
         Command::SetListNumbering(_)
+            | Command::SetBulletStyle(_)
+            | Command::SetListItemValue(_)
             | Command::SetBookmark(_)
             | Command::RenameBookmark(_)
             | Command::SetDetailsOpen(_)
@@ -40,6 +42,15 @@ pub(super) fn validate(
     }
     let (block, expected): (&str, &[&str]) = match command {
         Command::SetListNumbering(value) => (&value.list, &["breditor/ordered-list"]),
+        Command::SetBulletStyle(value) if protocol.list_markers() => {
+            (&value.list, &["breditor/bullet-list"])
+        }
+        Command::SetListItemValue(value) if protocol.list_markers() => {
+            (&value.item, &["breditor/list-item"])
+        }
+        Command::SetBulletStyle(_) | Command::SetListItemValue(_) => {
+            return Err(Error::Contract("shared list marker requires model 16"));
+        }
         Command::SetBookmark(value) => {
             (&value.block, &["breditor/paragraph", "breditor/heading", "breditor/code-block"])
         }

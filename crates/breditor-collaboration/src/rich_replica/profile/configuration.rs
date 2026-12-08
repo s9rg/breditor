@@ -181,6 +181,7 @@ pub(super) fn compile_revision(
         3 => CompiledSchema::try_compile_rich_content_profile_v3(id, &extensions),
         4 => CompiledSchema::try_compile_rich_content_profile_v4(id, &extensions),
         5 => CompiledSchema::try_compile_rich_content_profile_v5(id, &extensions),
+        6 => CompiledSchema::try_compile_rich_content_profile_v6(id, &extensions),
         _ => return Err(rejected(())),
     }
     .map_err(rejected)?;

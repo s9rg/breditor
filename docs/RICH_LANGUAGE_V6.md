@@ -63,8 +63,8 @@ commands and report its interchange values as losses, as they do today.
 
 | # | Slice | Ledger group / catalog case | Delivery |
 | --- | --- | --- | --- |
-| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | local and interchange implemented; shared editing next |
-| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | local and interchange implemented; shared editing next |
+| 1 | List markers | list-properties / `bullet-marker-styles`, `advanced-numbering-and-item-overrides` | implemented (local, shared, interchange) |
+| 2 | Stored legal numbering | list-structure-advanced / `stored-legal-multilevel-numbering` (and list-properties) | implemented (local, shared, interchange) |
 | 3 | Skip-level list items | list-structure-advanced / `skip-level-list-items` | |
 | 4 | Table and cell presentation | advanced-tables / `table-and-cell-style-controls`, `table-caption-edit-and-placement` | |
 | 5 | Layout and nested tables | advanced-tables / `layout-table-presentation` | |
@@ -76,7 +76,7 @@ commands and report its interchange values as losses, as they do today.
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
 | 13 | Document title | editing-aids / `document-title-field` | grammar here; UI by the ui-sdk session |
-| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | grammar here; UI by the ui-sdk session |
+| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | implemented (local, shared, interchange, prefixed feeds); richer UI by the ui-sdk session |
 
 ### 1. List markers
 
@@ -308,11 +308,22 @@ revision 2 in V6 (V4 and V5 are unchanged):
   there is no implied prefix: every V6 mention stores its prefix.
 - Commands: `insertMention` (Wasm/JavaScript) and `insert_mention` (shared)
   take a required `prefix` in V6; V4/V5 refuse one.
-- Capability: `supports_rich_mention_kinds()`, descriptor `mentionVersion: 2`
-  (V4/V5 keep 1), JavaScript `supportsMentionKinds()`. The renderer adds
-  `data-mention-prefix`.
+- Capability: `supports_rich_mention_kinds()`, JavaScript
+  `supportsMentionKinds()` (shared `mention_kind_version()`), and a new
+  descriptor field `mentionKindVersion: 1` on V6 owners only. The descriptor
+  keeps `mentionVersion: 1`: the V4 slice versions are frozen and every V4–V6
+  consumer requires all of them to be exactly 1, so the revision is a new
+  field rather than a bump. The renderer adds `data-mention-prefix`.
+- Feeds: on a V6 owner (`core` passed to `mountRichMentions` /
+  `mountSharedMentions`) every mention feed is prefixed. Its kinds are open
+  tokens and each inserted mention stores the feed's `prefix`, which defaults
+  to the trigger (the implicit `items` feed stores `@`). Before V6 a feed
+  `prefix` is refused.
 - Interchange: HTML `data-mention-kind`, `data-mention-id` and
-  `data-mention-prefix` on the chip span, both ways. Markdown and DOCX keep
+  `data-mention-prefix` on the chip span, both ways (Rust and TypeScript
+  exporters stay byte-identical). A V6 target imports a V4/V5 span (no
+  `data-mention-prefix`) with the `@` its text shows; a V4/V5 target keeps a
+  prefixed V6 span as plain text. Markdown and DOCX keep
   the visible text with a `markdown-feature` / `field` notice, as V4 does.
 
 ## Delivery
@@ -344,3 +355,6 @@ shared commands and fields of slices 1 and 2.
 | JavaScript | `compileRichProfileV6`, `compileStandardRichProfileV6`, `createRichToolbarV6` (adds **Bullet style**, **Item number**, **Multi-level numbers**), `supportsListMarkers()`; `@breditor/editor`: `richLanguage: 6`, `createLocalProfileV6`, `profileBootstrapJsonV6`; `RichDocumentSessionStore.open(name,{richLanguage:6,schemaFingerprint})` |
 | Interchange | owners reporting `supportsListMarkers()` keep the slice 1–2 values in HTML, Markdown and DOCX; the native Rust exporter writes the same HTML (`v6-list-markers` golden) |
 | Tests | Rust `crates/breditor-core/tests/rich_list_markers_v6.rs`, the V6 profile unit test, `crates/breditor-wasm/tests/rich_language_v6.rs`; vitest `list_markers_v6.test.ts` (rich-content, interchange); Playwright `experiments/rich-browser/list-markers-v6.spec.mjs` (Chromium, Firefox, WebKit) |
+| Shared | `SharedRichProfile::from_schema_v6` / `from_configuration_json_v6` / `from_standard_configuration_json_v6` (configuration format 6, causal model 16, journal 17; descriptor `listMarkerVersion: 1`); commands `set_bullet_style`, `set_list_item_value` and `set_list_numbering {set:"decimal-leading-zero", legal}` (the `legal` field is omitted from the wire form when absent, so V4/V5 journals stay byte-exact); owned fields `property:breditor/bullet-style`, `property:breditor/list-item-value`, `property:breditor/list-legal`, hidden (never lost) by projection after a concurrent kind change; Wasm `list_marker_version()`; JavaScript `compileRichSharedProfileV6`, `compileStandardRichSharedProfileV6`, `createRichSharedToolbarV6`, `SharedRichEditor.supportsListMarkers()`, `setBulletStyle`, `setListItemValue`, `setListNumbering {legal}`; `@breditor/editor/collaboration` `richLanguage: 6`, `createRichSharedProfileV6`, `richSharedProfileConfigurationV6` |
+| Relay | `Room::create_language_v6` / `create_standard_language_v6`, the durable `SeedLanguageV6` tag, atomic transport `LanguageV6`, document server `languageVersion: 6`, `init-v6` / `init-standard-v6` |
+| Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |

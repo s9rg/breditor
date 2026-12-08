@@ -754,6 +754,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedBlockMoveResolution
 - SharedBlockRangeMoveResolution
 - SharedBookmarkIndex
+- SharedBulletStyleIntent
 - SharedCommand
 - SharedContinueHistoryOptions
 - SharedContinuedDeliveryOptions
@@ -927,6 +928,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedIndependentSuggestionObserverOptions
 - SharedIndependentVersionsOpenOptions
 - SharedInitial
+- SharedListItemValueIntent
 - SharedListNumberStyle
 - SharedListNumberingIntent
 - SharedMentionEditor
@@ -1037,6 +1039,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedProfileConfigurationV3
 - SharedProfileConfigurationV4
 - SharedProfileConfigurationV5
+- SharedProfileConfigurationV6
 - SharedProfileDescriptor
 - SharedProfileLimits
 - SharedProfileModule
@@ -1401,10 +1404,12 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - compileLayoutSharedProfileV3
 - compileRichSharedProfileV4
 - compileRichSharedProfileV5
+- compileRichSharedProfileV6
 - compileSharedProfile
 - compileStandardLayoutSharedProfileV3
 - compileStandardRichSharedProfileV4
 - compileStandardRichSharedProfileV5
+- compileStandardRichSharedProfileV6
 - compileStandardSharedProfileV1
 - compileStandardStructuralSharedProfileV2
 - compileStructuralSharedProfileV2
@@ -1414,8 +1419,10 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - createLayoutSharedToolbarV3
 - createRichSharedProfileV4
 - createRichSharedProfileV5
+- createRichSharedProfileV6
 - createRichSharedToolbarV4
 - createRichSharedToolbarV5
+- createRichSharedToolbarV6
 - createSelectionSharedToolbarV1
 - createSharedAgentTools
 - createSharedContinuedRelaySync
@@ -1447,6 +1454,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - discoverSharedDocumentVersions
 - discoverSharedRecoveredDiscussion
 - discoverSharedSuggestionRevisions
+- encodeSharedBulletStyle
+- encodeSharedListItemValue
 - encodeSharedPairedSessionBackup
 - encodeSharedRenameBookmark
 - encodeSharedRetainedStoreBackup
@@ -1575,6 +1584,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - richSelectionToolbarDefaults
 - richSharedProfileConfigurationV4
 - richSharedProfileConfigurationV5
+- richSharedProfileConfigurationV6
 - rubySharedProfileConfigurationV4
 - scaleRichImageSize
 - sharedAgentCommands
@@ -1592,13 +1602,16 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - sharedImageUrlControl
 - sharedInlineControlsV4
 - sharedJournalVersion
+- sharedLegalChainRoot
 - sharedListNumberingCommands
 - sharedMentionInput
 - sharedModelVersion
 - sharedPageBreakBefore
 - sharedRootBlockOfSelection
 - sharedRubyToolbarControls
+- sharedSelectedBulletList
 - sharedSelectedDetails
+- sharedSelectedOrderedItem
 - sharedSelectedOrderedList
 - sharedSelectionBlock
 - sharedSelectionBlocks
@@ -1788,6 +1801,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - staticInlineRecipesV1
 - staticInlineRecipesV4
 - staticMentionFormatV4
+- staticMentionFormatV6
 - staticRubyFormatV1
 - staticSafeHref
 - staticSurfaceClass
@@ -6086,6 +6100,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
+    supportsMentionKinds?(): boolean;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
@@ -9393,7 +9408,7 @@ interface SharedAssetStore {
 interface SharedBackupIdentity {
     room: string;
     writer: string;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
@@ -9537,6 +9552,15 @@ interface SharedBookmarkIndex {
 }
 ```
 
+### SharedBulletStyleIntent
+
+```ts
+interface SharedBulletStyleIntent {
+    list: string;
+    style: typeof bulletStyles[number] | null;
+}
+```
+
 ### SharedCommand
 
 ```ts
@@ -9640,9 +9664,17 @@ type SharedCommand = Op<"paste_flow_at_text", {
  | Op<"set_list_numbering", {
     list: string;
     style: "keep" | "clear" | {
-        set: "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman";
+        set: "decimal" | "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman" | "decimal-leading-zero";
     };
     reversed: boolean | null;
+    legal?: boolean;
+}>
+ | Op<"set_bullet_style", {
+    list: string;
+    style: "disc" | "circle" | "square" | null;
+}> | Op<"set_list_item_value", {
+    item: string;
+    value: number | null;
 }> | Op<"set_bookmark", {
     block: string;
     name: string | null;
@@ -9762,9 +9794,10 @@ type SharedCommand = Op<"paste_flow_at_text", {
     anchor: RichPoint;
     focus: RichPoint;
     mention: {
-        kind: "user" | "page" | "tag";
+        kind: string;
         id: string;
         label: string;
+        prefix?: string;
     };
 }> | Op<"set_image_link", {
     block: string;
@@ -10147,7 +10180,7 @@ interface SharedDispatch {
 
 ```ts
 interface SharedDocumentBackupOptions extends Omit<SharedDocumentSessionOptions, "create" | "restore" | "richLanguage" | "history" | "rangeEditing">, SharedBackupRecovery {
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     history: SharedHistoryPolicy;
     rangeEditing: "general-v1";
 }
@@ -10284,7 +10317,7 @@ type SharedDocumentRelayOptions = SharedRelayOptions<"document-v1"> & {
 interface SharedDocumentSearchEditorSessionOptions extends Omit<SharedDocumentEditorSessionOptions, "initial" | "history" | "richLanguage"> {
     initial?: SharedSearchInitial;
     history: "explicit" | "typing-v1";
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
 }
 ```
 
@@ -10845,9 +10878,9 @@ interface SharedEditorSessionOptions extends Omit<SharedDomOptions, "core" | "co
     room: string;
     writer: string;
     initial?: SharedInitial;
-    configuration?: SharedProfileConfiguration | SharedProfileConfigurationV2 | SharedProfileConfigurationV3 | SharedProfileConfigurationV4 | SharedProfileConfigurationV5;
+    configuration?: SharedProfileConfiguration | SharedProfileConfigurationV2 | SharedProfileConfigurationV3 | SharedProfileConfigurationV4 | SharedProfileConfigurationV5 | SharedProfileConfigurationV6;
     additionalInlinePresentation?: unknown;
-    richLanguage?: 1 | 2 | 3 | 4 | 5;
+    richLanguage?: 1 | 2 | 3 | 4 | 5 | 6;
     readOnly?: boolean;
     restrictedEditing?: SharedRestrictedEditingOptions;
     history?: "explicit" | "typing-v1";
@@ -12162,10 +12195,19 @@ type SharedInitial = {
 };
 ```
 
+### SharedListItemValueIntent
+
+```ts
+interface SharedListItemValueIntent {
+    item: string;
+    value: number | null;
+}
+```
+
 ### SharedListNumberStyle
 
 ```ts
-type SharedListNumberStyle = Exclude<typeof listNumberStyles[number], "decimal-leading-zero">;
+type SharedListNumberStyle = typeof listNumberStyles[number];
 ```
 
 ### SharedListNumberingIntent
@@ -12176,6 +12218,7 @@ interface SharedListNumberingIntent {
     style?: SharedListNumberStyle | null;
     reversed?: boolean;
     start?: number;
+    legal?: boolean;
 }
 ```
 
@@ -12183,7 +12226,7 @@ interface SharedListNumberingIntent {
 
 ```ts
 interface SharedMentionEditor<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends Omit<SharedSlashCommandEditor<P>, "toolbarControls"> {
-    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions">;
+    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions"> & Partial<Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentionKinds">>;
 }
 ```
 
@@ -12203,7 +12246,7 @@ interface SharedMentionExecution {
 interface SharedMentionOptions extends Omit<RichSuggestionOptions<RichMention, SharedMentionExecution>, "items" | "core"> {
     items?: RichMentionProvider;
     feeds?: readonly RichMentionFeed[];
-    core?: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions">;
+    core?: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions"> & Partial<Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentionKinds">>;
 }
 ```
 
@@ -13567,6 +13610,14 @@ type SharedProfileConfigurationV5 = Omit<SharedProfileConfiguration, "formatVers
 };
 ```
 
+### SharedProfileConfigurationV6
+
+```ts
+type SharedProfileConfigurationV6 = Omit<SharedProfileConfiguration, "formatVersion"> & {
+    formatVersion: 6;
+};
+```
+
 ### SharedProfileDescriptor
 
 ```ts
@@ -13610,6 +13661,8 @@ interface SharedProfileModule {
         from_configuration_json_v4?(input: string): SharedRustProfile;
         from_standard_configuration_json_v4?(input: string): SharedRustProfile;
         from_configuration_json_v5?(input: string): SharedRustProfile;
+        from_configuration_json_v6?(input: string): SharedRustProfile;
+        from_standard_configuration_json_v6?(input: string): SharedRustProfile;
         from_standard_configuration_json_v5?(input: string): SharedRustProfile;
     };
 }
@@ -14699,7 +14752,7 @@ interface SharedReviewSessionPolicy<P extends SharedSelectionPolicy = SharedSele
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: P;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
 }
 ```
 
@@ -15018,7 +15071,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     copyWholeDocument(): ClipboardContent | null;
     replaceDocumentClipboard(clipboardJson: string, prefix: string, revision?: string): boolean;
     descriptor(): SharedOwnerDescriptor;
-    richLanguageVersion(): 1 | 2 | 3 | 4 | 5;
+    richLanguageVersion(): 1 | 2 | 3 | 4 | 5 | 6;
     linkPolicyVersion(): 1 | 2;
     documentJson(): string;
     supportsInlineFormatState(): boolean;
@@ -15066,6 +15119,9 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsBookmarks(): boolean;
     supportsDetails(): boolean;
     setListNumbering(intent: SharedListNumberingIntent, revision?: string): boolean;
+    supportsListMarkers(): boolean;
+    setBulletStyle(intent: SharedBulletStyleIntent, revision?: string): boolean;
+    setListItemValue(intent: SharedListItemValueIntent, revision?: string): boolean;
     setBookmark(intent: SharedSetBookmarkIntent, revision?: string): boolean;
     renameBookmark(intent: SharedRenameBookmarkIntent, revision?: string): boolean;
     setDetailsOpen(block: string, open: boolean, revision?: string): boolean;
@@ -15095,6 +15151,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     changeSelectionCase(intent: import("@breditor/experimental-rich-content/rendering").RichCaseChangeIntent, revision?: string): boolean;
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
+    supportsMentionKinds(): boolean;
     supportsRubyAnnotations(): boolean;
     supportsFootnotes(): boolean;
     supportsImageLinks(): boolean;
@@ -15102,9 +15159,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     insertMention(selection: Extract<RichSelection, {
         kind: "text";
     }>, mention: {
-        kind: "user" | "page" | "tag";
+        kind: string;
         id: string;
         label: string;
+        prefix?: string;
     }, revision?: string): boolean;
     setImageLink(intent: SharedImageLinkIntent, revision?: string): boolean;
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
@@ -15190,7 +15248,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
 ### SharedRichLanguage
 
 ```ts
-type SharedRichLanguage = 1 | 2 | 3 | 4 | 5;
+type SharedRichLanguage = 1 | 2 | 3 | 4 | 5 | 6;
 ```
 
 ### SharedRoomBackupCut
@@ -15504,7 +15562,7 @@ interface SharedRoomParticipantInventoryMetadata {
     readonly formatVersion: 1;
     readonly room: SharedRoomBackupCut;
     readonly schemaFingerprint: string;
-    readonly richLanguage: 1 | 2 | 3 | 4 | 5;
+    readonly richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     readonly accounts: readonly Readonly<{
         principal: string;
         owner: boolean;
@@ -16082,6 +16140,8 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     insert_mention?(observation: unknown, input: string): boolean;
     set_image_link?(observation: unknown, input: string): boolean;
     v4_block_fields_version?(): string;
+    list_marker_version?(): string;
+    mention_kind_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -16179,7 +16239,7 @@ interface SharedSearchEditorSessionOptions extends Omit<SharedEditorSessionOptio
     initial?: SharedSearchInitial;
     history: "explicit" | "typing-v1";
     rangeEditing: SharedRangePolicy;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
 }
 ```
 
@@ -16230,7 +16290,7 @@ interface SharedSearchSessionOptions<P extends SharedSelectionPolicy = SharedSel
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: P;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     restoreSearch: (checkpoint: string) => SharedRustOwner | Promise<SharedRustOwner>;
     editor?: Omit<SharedEditorOptions<"document-v1">, "selectionEditing" | "searchHistory">;
 }
@@ -17069,7 +17129,7 @@ interface SharedSessionBackup {
 
 ```ts
 interface SharedSessionBackupOptions extends Omit<SharedSessionOptions, "create" | "richLanguage" | "history" | "rangeEditing">, SharedBackupRecovery {
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
 }
@@ -17082,7 +17142,7 @@ interface SharedSessionOptions {
     database: string;
     room: string;
     writer: string;
-    richLanguage?: 1 | 2 | 3 | 4 | 5;
+    richLanguage?: 1 | 2 | 3 | 4 | 5 | 6;
     history?: SharedHistoryPolicy;
     rangeEditing?: SharedRangePolicy;
     create: () => SharedRustOwner | Promise<SharedRustOwner>;
@@ -18323,6 +18383,7 @@ interface SlashCommandEditor {
     execute(command: RichCommand, focus?: boolean, revision?: string): RichCommandOutcome | "queued";
     focus(): void;
     supportsTriggerComposite?(): boolean;
+    supportsMentionKinds?(): boolean;
 }
 ```
 
@@ -18670,6 +18731,12 @@ function compileRichSharedProfileV4(wasm: SharedProfileModule, configuration: Sh
 function compileRichSharedProfileV5(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV5): SharedRustProfile;
 ```
 
+### compileRichSharedProfileV6
+
+```ts
+function compileRichSharedProfileV6(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV6): SharedRustProfile;
+```
+
 ### compileSharedProfile
 
 ```ts
@@ -18692,6 +18759,12 @@ function compileStandardRichSharedProfileV4(wasm: SharedProfileModule, configura
 
 ```ts
 function compileStandardRichSharedProfileV5(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV5): SharedRustProfile;
+```
+
+### compileStandardRichSharedProfileV6
+
+```ts
+function compileStandardRichSharedProfileV6(wasm: SharedProfileModule, configuration: SharedProfileConfigurationV6): SharedRustProfile;
 ```
 
 ### compileStandardSharedProfileV1
@@ -18810,6 +18883,12 @@ function createRichSharedProfileV4(configuration?: SharedProfileConfigurationV4,
 function createRichSharedProfileV5(configuration?: SharedProfileConfigurationV5, input?: RuntimeInput): Promise<SharedRustProfile>;
 ```
 
+### createRichSharedProfileV6
+
+```ts
+function createRichSharedProfileV6(configuration?: SharedProfileConfigurationV6, input?: RuntimeInput): Promise<SharedRustProfile>;
+```
+
 ### createRichSharedToolbarV4
 
 ```ts
@@ -18820,6 +18899,12 @@ function createRichSharedToolbarV4<P extends SharedSelectionPolicy = "original">
 
 ```ts
 function createRichSharedToolbarV5<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
+```
+
+### createRichSharedToolbarV6
+
+```ts
+function createRichSharedToolbarV6<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
 ```
 
 ### createRichSlashCommands
@@ -19095,6 +19180,18 @@ const emojiDatasetEn: RichEmojiDataset;
 
 ```ts
 function emptyDocumentJson(binding: Pick<RichProfileDescriptor, "schema" | "schemaFingerprint">, documentId: string, blockId: string): string;
+```
+
+### encodeSharedBulletStyle
+
+```ts
+function encodeSharedBulletStyle(input: unknown): SharedCommand;
+```
+
+### encodeSharedListItemValue
+
+```ts
+function encodeSharedListItemValue(input: unknown): SharedCommand;
 ```
 
 ### encodeSharedPairedSessionBackup
@@ -20086,6 +20183,12 @@ const richSharedProfileConfigurationV4: SharedProfileConfigurationV4;
 const richSharedProfileConfigurationV5: SharedProfileConfigurationV5;
 ```
 
+### richSharedProfileConfigurationV6
+
+```ts
+const richSharedProfileConfigurationV6: SharedProfileConfigurationV6;
+```
+
 ### richSourceAdmittedTags
 
 ```ts
@@ -20232,7 +20335,13 @@ function sharedInlineControlsV4<P extends SharedSelectionPolicy>(core: SharedRic
 ### sharedJournalVersion
 
 ```ts
-function sharedJournalVersion(language: SharedRichLanguage): 12 | 13 | 14 | 15 | 16;
+function sharedJournalVersion(language: SharedRichLanguage): 12 | 13 | 14 | 15 | 16 | 17;
+```
+
+### sharedLegalChainRoot
+
+```ts
+function sharedLegalChainRoot(m: RichPresentationModel, list: ElementNode): ElementNode;
 ```
 
 ### sharedListNumberingCommands
@@ -20250,7 +20359,7 @@ function sharedMentionInput(selection: unknown, mention: unknown): string;
 ### sharedModelVersion
 
 ```ts
-function sharedModelVersion(language: SharedRichLanguage): 11 | 12 | 13 | 14 | 15;
+function sharedModelVersion(language: SharedRichLanguage): 11 | 12 | 13 | 14 | 15 | 16;
 ```
 
 ### sharedPageBreakBefore
@@ -20271,10 +20380,22 @@ function sharedRootBlockOfSelection(model: RichPresentationModel): ElementNode |
 function sharedRubyToolbarControls<P extends SharedSelectionPolicy = "original">(core: SharedRichEditor<P>, presentation: RichInlinePresentation): readonly SharedToolbarControl<P>[];
 ```
 
+### sharedSelectedBulletList
+
+```ts
+function sharedSelectedBulletList(m: RichPresentationModel): ElementNode | undefined;
+```
+
 ### sharedSelectedDetails
 
 ```ts
 function sharedSelectedDetails(m: RichPresentationModel): ElementNode | undefined;
+```
+
+### sharedSelectedOrderedItem
+
+```ts
+function sharedSelectedOrderedItem(m: RichPresentationModel): ElementNode | undefined;
 ```
 
 ### sharedSelectedOrderedList
@@ -20488,6 +20609,12 @@ const staticInlineRecipesV4: readonly InlineFormatRenderRecipe[];
 
 ```ts
 const staticMentionFormatV4: BrowserProfileFormatDescriptor;
+```
+
+### staticMentionFormatV6
+
+```ts
+const staticMentionFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticRubyFormatV1
@@ -23606,7 +23733,7 @@ interface ReviewCheckpointRecord {
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     reviewActor: string;
     principal: string;
     documentCheckpointJson: string;
@@ -24278,6 +24405,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     replaceSearchAll(results: RichSearchResults, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
+    supportsMentionKinds(): boolean;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
     checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
@@ -24615,6 +24743,7 @@ interface RichMention {
     readonly kind: RichMentionKind;
     readonly id: string;
     readonly label: string;
+    readonly prefix?: string;
 }
 ```
 
@@ -24622,6 +24751,12 @@ interface RichMention {
 
 ```ts
 type RichMentionCancelReason = RichSuggestionCancelReason;
+```
+
+### RichMentionClosedKind
+
+```ts
+type RichMentionClosedKind = typeof richMentionKinds[number];
 ```
 
 ### RichMentionExecution
@@ -24639,6 +24774,7 @@ interface RichMentionExecution {
 interface RichMentionFeed {
     readonly trigger: string;
     readonly kinds: readonly RichMentionKind[];
+    readonly prefix?: string;
     readonly items: RichMentionProvider;
     readonly label?: string;
 }
@@ -24647,7 +24783,7 @@ interface RichMentionFeed {
 ### RichMentionKind
 
 ```ts
-type RichMentionKind = typeof richMentionKinds[number];
+type RichMentionKind = RichMentionClosedKind | (string & {});
 ```
 
 ### RichMentionMenuState
@@ -24869,6 +25005,7 @@ interface RichProfileDescriptor {
     blockLayoutVersion?: 1;
     listNumberingVersion?: 1;
     listMarkerVersion?: 1;
+    mentionKindVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -25397,7 +25534,7 @@ type SegmentedRetainedKind = keyof SegmentedRetainedRecords;
 interface SegmentedSessionIdentity {
     room: string;
     writer: string;
-    richLanguage: 1 | 2 | 3 | 4 | 5;
+    richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
     history: SharedHistoryPolicy;
     rangeEditing: SharedRangePolicy;
     selectionEditing: SharedSelectionPolicy;
@@ -25707,6 +25844,19 @@ type SharedProtocolBinding = {
     richLanguageVersion: 5;
     blockLayoutVersion: 1;
     linkPolicyVersion: 2;
+    listMarkerVersion?: never;
+    mentionKindVersion?: never;
+} & {
+    readonly [K in SharedV4SliceVersion]: 1;
+}) | ({
+    abiVersion: 1;
+    modelVersion: 16;
+    journalVersion: 17;
+    richLanguageVersion: 6;
+    blockLayoutVersion: 1;
+    linkPolicyVersion: 2;
+    listMarkerVersion: 1;
+    mentionKindVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });
@@ -26090,6 +26240,12 @@ class VersionCatalogStore<P extends SharedSelectionPolicy = SharedSelectionPolic
 }
 ```
 
+### bulletStyles
+
+```ts
+const bulletStyles: readonly ["disc", "circle", "square"];
+```
+
 ### editShapes
 
 ```ts
@@ -26230,7 +26386,7 @@ function prepareIndependentRecovery<P extends SharedSelectionPolicy>(base: Retur
     factory: {
         room: string;
         writer: string;
-        richLanguage: 1 | 2 | 3 | 4 | 5;
+        richLanguage: 1 | 2 | 3 | 4 | 5 | 6;
         history: import("<package>").SharedHistoryPolicy;
         rangeEditing: import("<package>").SharedRangePolicy;
         searchHistory: "search-v1" | null;
