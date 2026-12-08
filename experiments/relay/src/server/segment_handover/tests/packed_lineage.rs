@@ -134,17 +134,18 @@ fn long_lineage_moves_and_reopens_under_a_small_descriptor_limit() -> TestResult
     check_copy_refusals(&parent, &split)?;
 
     for layout in ["split", "moved"] {
-        let worker = Command::new("/bin/sh")
-            .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
-            .arg(std::env::current_exe()?)
-            .args([
-                "--exact",
-                "server::segment_handover::tests::packed_lineage::cold_lineage_worker",
-                "--nocapture",
-            ])
-            .env("BREDITOR_LINEAGE_FIXTURE", &parent)
-            .env("BREDITOR_LINEAGE_LAYOUT", layout)
-            .output()?;
+        let worker = crate::fork_barrier::output(
+            Command::new("/bin/sh")
+                .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
+                .arg(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "server::segment_handover::tests::packed_lineage::cold_lineage_worker",
+                    "--nocapture",
+                ])
+                .env("BREDITOR_LINEAGE_FIXTURE", &parent)
+                .env("BREDITOR_LINEAGE_LAYOUT", layout),
+        )?;
         assert!(
             worker.status.success(),
             "{layout} cold restore: {} {}",

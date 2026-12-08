@@ -162,7 +162,7 @@ fn real_process_exits_have_exact_cold_status_and_fresh_authenticated_native_cont
 fn crashed_root(phase: &str) -> TestResult<super::super::source::Directory> {
     let parent = super::super::source::Directory::new()?;
     let log = fs::File::create(parent.0.join("child.log"))?;
-    let mut child = Command::new(std::env::current_exe()?)
+    let mut child = crate::fork_barrier::spawn(Command::new(std::env::current_exe()?)
         .args([
             "--exact",
             "server::generation_recovery::tests::durable_native_activation::process::crashed_durable_native_activation_worker",
@@ -173,7 +173,7 @@ fn crashed_root(phase: &str) -> TestResult<super::super::source::Directory> {
         .env("BREDITOR_NATIVE_ACTIVATION_TEST_PHASE", phase)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
-        .spawn()?;
+        )?;
     let deadline = Instant::now() + Duration::from_secs(45);
     let status = loop {
         if let Some(status) = child.try_wait()? {

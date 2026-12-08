@@ -4,7 +4,7 @@ export {limits as interchangeLimits,htmlImportLimitBounds} from "./budget.js";
 export {markdownContentsLimits} from "./markdown_contents.js";
 export {emailLimits as emailHtmlLimits,type EmailHtmlOptions,type EmailHtmlPreset,type ResolvedEmailPreset} from "./html_email.js";
 /** Conversion grammar revision, independent of native document/history/synchronization protocols. */
-export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",cellPartitionVersion:1} as const);
+export const interchangeContractV1=Object.freeze({version:1,html:"bounded-semantic-html-v1",markdown:"commonmark-tables-strike-tasks-and-sanitized-html-v1",markdownAutolinks:"opt-in-gfm-autolink-literals-autolink-v1",markdownGfm:"opt-in-gfm-0.29-extensions",cellPartitionVersion:1} as const);
 import {Budget,bytes,ConversionFailure,fail,failureResult,limits,resolveHtmlImportLimits,sourceWithinBudget} from "./budget.js";
 import {importHtmlContent,importHtmlTree} from "./html_import.js";
 import {htmlTree,withinImportDepth} from "./html_tree.js";
@@ -44,8 +44,9 @@ export function createRichInterchange(owner:InterchangeOwner,options:Interchange
   return Object.freeze({
     importHtml:(source:string,target?:InterchangeImportOptions)=>run(b=>importSource(source,b,target),true),
     importMarkdown:(source:string,target?:InterchangeImportOptions)=>run(b=>{
-      const autolinks=target?.autolinks;if(autolinks!==undefined&&typeof autolinks!=="boolean")fail("unsupported-content");
-      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes),b,target);
+      const autolinks=target?.autolinks,gfm=target?.gfm;
+      if(autolinks!==undefined&&typeof autolinks!=="boolean"||gfm!==undefined&&typeof gfm!=="boolean")fail("unsupported-content");
+      return importSource(markdownHtml(source,b,autolinks===true,capabilities.footnotes,gfm===true),b,target);
     },true),
     exportHtml:(source:string)=>run(b=>{const sourceContent=exportSource(source);return exportHtmlRoot(sourceContent.nodes,b,policy,sourceContent.kind,capabilities.bookmarks);}),
     exportMarkdown:(source:string,target?:MarkdownExportOptions)=>run(b=>{

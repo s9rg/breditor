@@ -16,6 +16,19 @@ its durable formats and Wasm transport.
   `PreparedWriterGroup::admitted_by_restricted_policy` exposes the same native
   rule to other authorities. [Restricted editing](docs/RESTRICTED_EDITING.md#room-authority-relay-enforcement)
 
+- Pass every example of the GFM 0.29 spec. Markdown import now writes the
+  0.29-gfm HTML spellings (table `align`, `<del>`, a space after task
+  checkboxes, one `<strong>` for directly nested bold) without changing any
+  imported document. A new opt-in `importMarkdown(source, {gfm: true})`
+  (`interchangeContractV1.markdownGfm`) reads GitHub's own extensions:
+  GFM-exact extended autolinks (`www.` → `http://www.`, `ftp://`, email,
+  `<` and entity endings) and `~single~` strikethrough, with every target still
+  under the HTML link policy. An unclosed raw `<template>` no longer swallows
+  later Markdown blocks. [GFM conformance](docs/GFM_CONFORMANCE.md)
+- Recognize Option+Shift+Command+V, Safari's and macOS's Paste and Match
+  Style, as the one-shot plain-text paste escape for automatic Markdown
+  detection; the Markdown paste spec now pastes through the real system
+  clipboard in Chromium, Firefox and WebKit.
 - Wire external identity providers into the reference document server:
   `serve-documents --identity identity.json` authenticates through OIDC/JWT
   (discovery with exact issuer binding or a fixed `jwks_uri`) or RFC 7662

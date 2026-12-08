@@ -89,16 +89,17 @@ async fn a_saturated_relocated_relay_cold_reopens_and_accepts_offline_undo() -> 
             steps,
         })?,
     )?;
-    let worker = Process::new("/bin/sh")
-        .args(["-c", "ulimit -n 160 && exec \"$@\"", "sh"])
-        .arg(std::env::current_exe()?)
-        .args([
-            "--exact",
-            "server::segment_handover::tests::saturated_replay::cold_full_relay_worker",
-            "--nocapture",
-        ])
-        .env("BREDITOR_FULL_RELAY_FIXTURE", &source.parent)
-        .output()?;
+    let worker = crate::fork_barrier::output(
+        Process::new("/bin/sh")
+            .args(["-c", "ulimit -n 160 && exec \"$@\"", "sh"])
+            .arg(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "server::segment_handover::tests::saturated_replay::cold_full_relay_worker",
+                "--nocapture",
+            ])
+            .env("BREDITOR_FULL_RELAY_FIXTURE", &source.parent),
+    )?;
     assert!(
         worker.status.success(),
         "{} {}",

@@ -4,12 +4,14 @@
 //! Callers authenticate accounts before supplying a principal. This crate's room authority is
 //! neither a browser-selected writer ID nor a full-state import. Networking and deployment are
 //! separate adapters; a [`Room`] requires exclusive mutable access across each transaction.
+#![deny(clippy::disallowed_methods)]
 mod access;
 mod archive_digest;
 mod archive_input;
 pub mod assets;
 mod credentials;
 pub mod event_log;
+mod fork_barrier;
 mod log;
 mod presence;
 mod protocol;

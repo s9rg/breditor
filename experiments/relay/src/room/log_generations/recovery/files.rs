@@ -7,7 +7,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 use std::{
     fmt::Write,
-    fs::{self, File, OpenOptions, TryLockError},
+    fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom},
     path::Path,
 };
@@ -71,10 +71,7 @@ pub(in crate::room::log_generations) fn open(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true);
     let file = options.open(path)?;
-    file.try_lock().map_err(|error| match error {
-        TryLockError::WouldBlock => Error::Locked,
-        TryLockError::Error(e) => Error::Io(e),
-    })?;
+    crate::fork_barrier::try_lock(&file)?;
     GenerationFileWitness::of(&file)?.guard(&file, path)?;
     Ok(file)
 }

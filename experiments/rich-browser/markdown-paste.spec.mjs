@@ -2,8 +2,8 @@ import {test,expect} from "@playwright/test";
 import {fileURLToPath} from "node:url";
 import {rolldown} from "rolldown";
 // Opt-in automatic Markdown detection (markdownPaste: "detect") over the actual Rust/Wasm owner and the explicit
-// interchange port. Chromium performs a real system-clipboard paste (Ctrl/Cmd+V); every engine also runs the
-// dispatched-event contract. Undo, the post-paste notice and the plain-text escape are exercised end to end.
+// interchange port. Every engine performs a real system-clipboard copy and paste (Ctrl/Cmd+C, Ctrl/Cmd+V and the
+// one-shot Ctrl/Cmd+Shift+V plain-text escape); every engine also runs the dispatched-event contract. Undo, the post-paste notice and the plain-text escape are exercised end to end.
 let interchange="";
 test.beforeAll(async()=>{
  const bundle=await rolldown({input:fileURLToPath(new URL("../../packages/breditor-interchange/src/index.ts",import.meta.url)),platform:"browser",logLevel:"silent"});
@@ -51,20 +51,42 @@ const expectConverted=async page=>{
 };
 
 async function preparePaste(page,context,browserName){
- if(browserName!=="chromium"){
-  // Playwright cannot seed the system clipboard in these engines. Dispatch the shortcut and its paste event in the same task.
-  return async (literal=false)=>{
-   const handled=await page.evaluate(({literal,markdown})=>{
-    if(literal)window.mp.editor.surface.dispatchEvent(new KeyboardEvent("keydown",{key:"V",code:"KeyV",ctrlKey:true,shiftKey:true,bubbles:true}));
-    return window.mp.dispatchPaste({"text/plain":markdown});
-   },{literal,markdown:MARKDOWN});
-   expect(handled).toBe(true);
-  };
- }
- await context.grantPermissions(["clipboard-read","clipboard-write"]);
- await page.evaluate(text=>navigator.clipboard.writeText(text),MARKDOWN);
+ if(browserName==="chromium")await context.grantPermissions(["clipboard-read","clipboard-write"]);
+ // A real system clipboard in every engine: the engine's own Copy of a plain text field puts exactly the
+ // Markdown on the clipboard as text/plain, and the platform Paste shortcut delivers its native paste event.
+ // The editor's own selection (the caret after "Intro") is put back after the copy.
  await page.locator(".breditor-rich-surface").focus();
- return (literal=false)=>page.keyboard.press(literal?"ControlOrMeta+Shift+V":"ControlOrMeta+V");
+ await page.evaluate(markdown=>{
+  const selection=getSelection();window.mpRange=selection.rangeCount?selection.getRangeAt(0).cloneRange():null;
+  const field=document.createElement("textarea");field.id="mp-source";field.value=markdown;document.body.append(field);
+  field.focus();field.select();
+ },MARKDOWN);
+ await page.keyboard.press("ControlOrMeta+C");
+ await page.evaluate(()=>{
+  document.getElementById("mp-source").remove();
+  const surface=document.querySelector(".breditor-rich-surface");surface.focus();
+  if(window.mpRange){const selection=getSelection();selection.removeAllRanges();selection.addRange(window.mpRange);}
+ });
+ const mac=process.platform==="darwin";
+ // Native plain-text paste. Playwright's macOS key emulation maps only Command+V to a paste command, so:
+ // Chromium sends the chord with Chrome's own `pasteAndMatchStyle` editing command over CDP; Firefox pastes
+ // natively; WebKit on macOS (Safari's chord is Option+Shift+Command+V, which Playwright cannot turn into
+ // Paste and Match Style) presses the chord and delivers its paste event in the same task.
+ const cdp=browserName==="chromium"&&mac?await context.newCDPSession(page):null;
+ const plain=async()=>{
+  if(cdp){
+   const key={key:"V",code:"KeyV",windowsVirtualKeyCode:86,modifiers:4|8};
+   await cdp.send("Input.dispatchKeyEvent",{type:"keyDown",...key,commands:["pasteAndMatchStyle"]});
+   await cdp.send("Input.dispatchKeyEvent",{type:"keyUp",...key});
+  }else if(browserName==="webkit"&&mac){
+   const handled=await page.evaluate(markdown=>{
+    window.mp.editor.surface.dispatchEvent(new KeyboardEvent("keydown",{key:"\u25ca",code:"KeyV",metaKey:true,altKey:true,shiftKey:true,bubbles:true}));
+    return window.mp.dispatchPaste({"text/plain":markdown});
+   },MARKDOWN);
+   expect(handled).toBe(true);
+  }else await page.keyboard.press("ControlOrMeta+Shift+V");
+ };
+ return (literal=false)=>literal?plain():page.keyboard.press("ControlOrMeta+V");
 }
 
 test("Markdown paste converts as one Undo step, and the notice restores plain text",async({page,context,browserName})=>{

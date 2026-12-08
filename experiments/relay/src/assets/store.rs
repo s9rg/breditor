@@ -6,7 +6,7 @@ use crate::{Error, Result, credentials};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    fs::{self, DirBuilder, File, OpenOptions, TryLockError},
+    fs::{self, DirBuilder, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -147,10 +147,7 @@ impl AssetStore {
             return Err(Error::Contract("operational asset lock file"));
         }
         let lock = private_options().create(ordinary).truncate(false).open(lock_path)?;
-        lock.try_lock().map_err(|e| match e {
-            TryLockError::WouldBlock => Error::Locked,
-            TryLockError::Error(e) => Error::Io(e),
-        })?;
+        crate::fork_barrier::try_lock(&lock)?;
         let mode = if ordinary { LoadMode::Ordinary } else { LoadMode::Retained };
         Self::read_locked_root(root, lock, binding, mode)
     }
