@@ -62,10 +62,10 @@ fn abrupt_process_exit_before_and_after_sync_has_exactly_one_cold_interpretation
     for (phase, expected) in [("before", Status::Prepared), ("after", Status::Sealed)] {
         let directory = Directory::new()?;
         let log = fs::File::create(directory.0.join("child.log"))?;
-        let mut child = Command::new(std::env::current_exe()?)
+        let mut child = crate::fork_barrier::spawn(Command::new(std::env::current_exe()?)
             .args(["--exact","server::generation_backup::tests::durable_source_handover::process_laws::crashed_handover_worker","--nocapture","--test-threads=1"])
             .env("BREDITOR_HANDOVER_CRASH_ROOT",&directory.0).env("BREDITOR_HANDOVER_CRASH_POINT",phase)
-            .stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log)).spawn()?;
+            .stdout(Stdio::from(log.try_clone()?)).stderr(Stdio::from(log)))?;
         let deadline = Instant::now() + Duration::from_secs(30);
         let status = loop {
             if let Some(status) = child.try_wait()? {

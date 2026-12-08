@@ -99,7 +99,8 @@ fn run_sdk(script: std::ffi::OsString, input: &[u8]) -> std::io::Result<()> {
         io::Write,
         process::{Command, Stdio},
     };
-    let mut child = Command::new("node").arg(script).stdin(Stdio::piped()).spawn()?;
+    let mut child =
+        crate::fork_barrier::spawn(Command::new("node").arg(script).stdin(Stdio::piped()))?;
     child
         .stdin
         .take()

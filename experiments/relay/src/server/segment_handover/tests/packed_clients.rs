@@ -61,16 +61,17 @@ async fn packed_clients_restore_original_journals_under_a_small_file_limit() -> 
     RelaySegmentRetainedBackup::open_portable(&split, &selection)?;
     fs::write(source.parent.join("selected-clients.json"), serde_json::to_vec(&selection)?)?;
     fs::write(source.parent.join("accepted-catchup"), frame)?;
-    let worker = Process::new("/bin/sh")
-        .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
-        .arg(std::env::current_exe()?)
-        .args([
-            "--exact",
-            "server::segment_handover::tests::packed_clients::cold_client_worker",
-            "--nocapture",
-        ])
-        .env("BREDITOR_PACKED_CLIENTS_FIXTURE", &source.parent)
-        .output()?;
+    let worker = crate::fork_barrier::output(
+        Process::new("/bin/sh")
+            .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
+            .arg(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "server::segment_handover::tests::packed_clients::cold_client_worker",
+                "--nocapture",
+            ])
+            .env("BREDITOR_PACKED_CLIENTS_FIXTURE", &source.parent),
+    )?;
     assert!(
         worker.status.success(),
         "cold client restore: {} {}",

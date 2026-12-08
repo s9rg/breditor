@@ -145,6 +145,8 @@ missing_docs = "deny"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+# Denied in the library only (src/lib.rs); see src/fork_barrier.rs and clippy.toml.
+disallowed_methods = "allow"
 
 [[example]]
 name = "generation_recovery_control_functional"

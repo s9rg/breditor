@@ -4,11 +4,7 @@ use crate::{
     OperationalLogGenerationServerRoom, Registration, ReviewRegistration, RoomBackup,
     RoomRecoveryPolicy, ServerLogGenerationRoomBackup, ServerLogGenerationRoomBackupIdentity,
 };
-use std::{
-    path::Path,
-    thread,
-    time::{Duration, Instant},
-};
+use std::path::Path;
 
 struct Author {
     document: RichReplica,
@@ -601,23 +597,14 @@ fn reopen_operational_room(
     identity: &ServerLogGenerationRoomBackupIdentity,
     step: &str,
 ) -> TestResult<OperationalLogGenerationServerRoom> {
-    // Other tests spawn subprocesses. A child can briefly inherit the private fixture's
-    // open lock files before exec, even after this test drops its previous room owner.
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        match OperationalLogGenerationServerRoom::resume(
-            root,
-            backup,
-            identity,
-            RoomRecoveryPolicy::HostReacquired,
-            "owner",
-        ) {
-            Err(Error::Locked) if Instant::now() < deadline => {
-                thread::sleep(Duration::from_millis(2));
-            }
-            outcome => return outcome.map_err(|error| format!("{step}: {error:?}").into()),
-        }
-    }
+    OperationalLogGenerationServerRoom::resume(
+        root,
+        backup,
+        identity,
+        RoomRecoveryPolicy::HostReacquired,
+        "owner",
+    )
+    .map_err(|error| format!("{step}: {error:?}").into())
 }
 
 fn joined_operational_resume(
