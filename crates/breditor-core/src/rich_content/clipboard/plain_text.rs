@@ -25,7 +25,8 @@ fn text(node: &NodeRef) -> Result<String, RichClipboardError> {
         "breditor/paragraph"
         | "breditor/heading"
         | "breditor/code-block"
-        | "breditor/details-summary" => Ok(values.concat()),
+        | "breditor/details-summary"
+        | "breditor/document-title" => Ok(values.concat()),
         "breditor/table-row" => {
             Ok(values.iter().map(|value| tsv_field(value)).collect::<Vec<_>>().join("\t"))
         }

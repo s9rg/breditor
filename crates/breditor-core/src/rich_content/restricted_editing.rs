@@ -268,5 +268,6 @@ fn is_text_block(element: &ElementNode) -> bool {
             | "breditor/heading"
             | "breditor/code-block"
             | "breditor/details-summary"
+            | "breditor/document-title"
     )
 }

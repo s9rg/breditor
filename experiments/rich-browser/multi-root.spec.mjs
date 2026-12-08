@@ -91,3 +91,42 @@ test("the root set checkpoint restores every root and the global Undo order",asy
  });
  expect(result).toEqual({ids:["header","content","sidebar"],attributes:{order:"content"},undoTarget:"sidebar",afterOne:["Title1","Aside"],afterTwo:["Title","Aside"],rejected:"breditor_rich.root_history_mismatch"});
 });
+
+test("moving or retagging the focused root keeps its focus, caret and shared toolbar",async({page})=>{
+ await mount(page);
+ const shown=()=>page.evaluate(()=>{const bars=[...window.document.querySelectorAll(".breditor-rich-multi-root-toolbar > .breditor-rich-toolbar")];return bars.findIndex(bar=>!bar.hidden);});
+ const order=()=>page.evaluate(()=>[...window.document.querySelectorAll("[data-breditor-root]")].map(element=>element.dataset.breditorRoot));
+ // Caret inside "Body", after "Bo".
+ await surface(page,"Content").click();
+ await page.evaluate(()=>{const point={block:"content-p",offset:"2",affinity:"after"};window.multi.editor.root("content").execute({kind:"setSelection",selection:{kind:"text",anchor:point,focus:point}});});
+ await expect.poll(()=>page.evaluate(()=>{const s=getSelection();return [s.anchorNode?.textContent,s.anchorOffset];})).toEqual(["Body",2]);
+ await expect.poll(shown).toBe(1);
+ // The host moves the focused root to the front: its surface moves in the DOM but keeps focus.
+ await page.evaluate(()=>window.multi.editor.moveRoot("content",0));
+ expect(await order()).toEqual(["content","header","sidebar"]);
+ await expect(surface(page,"Content")).toBeFocused();
+ expect(await page.evaluate(()=>window.multi.editor.activeRoot())).toBe("content");
+ // The toolbar of the moved (still active) root stays the visible one.
+ await expect.poll(()=>page.evaluate(()=>{const bars=[...window.document.querySelectorAll(".breditor-rich-multi-root-toolbar > .breditor-rich-toolbar")];return bars.filter(bar=>!bar.hidden).length;})).toBe(1);
+ // Typing continues at the same caret position.
+ await page.keyboard.type("X");
+ await expect.poll(()=>page.evaluate(()=>window.multi.text("content"))).toBe("BoXdy");
+ // Retagging the focused root changes its attributes only: focus, caret and toolbar stay.
+ await page.evaluate(()=>window.multi.editor.setAttributes("content",{order:"first",region:"main"}));
+ await expect(surface(page,"Content")).toBeFocused();
+ await page.keyboard.type("Y");
+ await expect.poll(()=>page.evaluate(()=>window.multi.text("content"))).toBe("BoXYdy");
+ expect(await page.evaluate(()=>window.multi.editor.state().roots[0])).toEqual({id:"content",label:"Content",attributes:{order:"first",region:"main"}});
+ // Undo walks back through the typing, the retag and the move; the move's Undo restores the order and keeps focus in Content.
+ for(let i=0;i<4;i++)await page.evaluate(()=>window.multi.editor.undo());
+ expect(await order()).toEqual(["header","content","sidebar"]);
+ expect(await page.evaluate(()=>window.multi.text("content"))).toBe("Body");
+ expect(await page.evaluate(()=>window.multi.editor.state().roots[1].attributes)).toEqual({order:"content"});
+ await expect(surface(page,"Content")).toBeFocused();
+ // Moving an unfocused root leaves focus where it is.
+ await surface(page,"Sidebar").click();
+ await page.evaluate(()=>window.multi.editor.moveRoot("header",2));
+ expect(await order()).toEqual(["content","sidebar","header"]);
+ await expect(surface(page,"Sidebar")).toBeFocused();
+ await expect.poll(shown).toBe(2);
+});

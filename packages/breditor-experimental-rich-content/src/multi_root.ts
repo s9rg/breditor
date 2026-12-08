@@ -171,12 +171,28 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   entry.editor.toolbar.remove();entry.editor.dispose();entry.element.remove();
   if(keepCore)retained.set(entry.id,entry.core);
  };
- const focusActive=():void=>{const active=set.state().active;if(active!==null)mounted.get(active)?.editor.surface.focus();};
+ // RichDomEditor.focus restores the root's native selection; a bare DOM focus would put the caret at the start.
+ const focusActive=():void=>{const active=set.state().active;if(active!==null)mounted.get(active)?.editor.focus();};
+ type Caret={readonly anchor:Node;readonly anchorOffset:number;readonly focus:Node;readonly focusOffset:number};
+ /** The DOM selection inside `element`. Moving a node collapses live ranges in it, so boundaries are kept as node/offset pairs. */
+ const caretIn=(element:Element|null):Caret|null=>{
+  const selection=document.getSelection();
+  if(!element||!selection||!selection.anchorNode||!selection.focusNode||!element.contains(selection.anchorNode)||!element.contains(selection.focusNode))return null;
+  return {anchor:selection.anchorNode,anchorOffset:selection.anchorOffset,focus:selection.focusNode,focusOffset:selection.focusOffset};
+ };
+ /** Focus a moved element again and put back its exact DOM caret (arrow-key moves are not in the native selection until the next command). */
+ const refocus=(element:HTMLElement,caret:Caret|null):void=>{
+  const owner=[...mounted.values()].find(entry=>entry.editor.surface===element);
+  if(!owner){element.focus({preventScroll:true});return;}
+  if(caret&&caret.anchor.isConnected&&caret.focus.isConnected&&element.contains(caret.anchor)&&element.contains(caret.focus)){
+   element.focus({preventScroll:true});document.getSelection()?.setBaseAndExtent(caret.anchor,caret.anchorOffset,caret.focus,caret.focusOffset);
+  }else owner.editor.focus();
+ };
  // Mount/unmount/reorder surfaces to match the native set (after any structure change).
  // `focused` is captured before any unmount so focus can follow when its root goes away.
  const sync=(focus:boolean,focused:Element|null=document.activeElement):void=>{
   const state=set.state(),attached=new Set(state.roots.map(root=>root.id));
-  const hadFocus=focused!==null&&container.contains(focused);
+  const hadFocus=focused!==null&&container.contains(focused),caret=hadFocus?caretIn(focused):null;
   for(const entry of [...mounted.values()])if(!attached.has(entry.id))unmount(entry,true);
   for(const root of state.roots){
    const core=retained.get(root.id);
@@ -187,7 +203,8 @@ export function mountRichMultiRootEditor(container:HTMLElement,options:RichMulti
   refresh();
   // Undo/Redo shows its root; otherwise keep the user's focus unless its root was unmounted.
   if(focus)focusActive();
-  else if(hadFocus&&focused!==null){if(!focused.isConnected)focusActive();else if(document.activeElement!==focused)(focused as HTMLElement).focus();}
+  // Reordering re-inserts surfaces, which blurs a moved focused root; focus it again with its caret.
+  else if(hadFocus&&focused!==null){if(!focused.isConnected)focusActive();else if(document.activeElement!==focused)refocus(focused as HTMLElement,caret);}
   try{options.onRootsChange?.(state);}catch(error){report(error);}
  };
  for(const definition of options.roots){

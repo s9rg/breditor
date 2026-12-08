@@ -388,7 +388,9 @@ keys are needed.
 ### Inline direction
 
 V4 is frozen, so a run has no direction property of its own: the grammar is the
-single `breditor/language-tag`. Its base direction (the `dir` attribute) is
+single `breditor/language-tag`. (Rich V6 adds an explicit per-run direction,
+`breditor/text-direction`, which overrides the derived value; see
+[RICH_LANGUAGE_V6.md slice 7](RICH_LANGUAGE_V6.md).) Its base direction (the `dir` attribute) is
 derived from the tag by one
 documented policy, `languageTagDirectionV1` (`@breditor/browser/presentation`;
 `@breditor/interchange` keeps a byte-identical copy, checked by a test):

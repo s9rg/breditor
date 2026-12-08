@@ -72,7 +72,7 @@ export class SharedSuggestionObserverRelay<P extends SharedSelectionPolicy=Share
  #stop():void{this.#epoch++;this.#ready=false;this.#hydrating=false;this.#permissions=null;this.#latest=undefined;this.#refresh=undefined;this.#drain=undefined;this.#connecting=undefined;this.#abort?.abort();this.#abort=undefined;const channel=this.#channel;this.#channel=undefined;channel?.close();}
  #fail(error:SharedRelayError,epoch:number):void{
   if(!this.#active(epoch))return;this.#stop();this.#error=error.code;const retry=this.#wanted&&transient.has(error.code);
-  this.#status=retry?"offline":error.code==="local_save_failed"?"local-save-failed":error.code==="lease_rejected"?"fenced":error.code==="permission_denied"||error.code==="token_unavailable"?"denied":"failed";
+  this.#status=retry?"offline":error.code==="local_save_failed"?"local-save-failed":error.code==="lease_rejected"?"fenced":error.code==="permission_denied"||error.code==="token_unavailable"||error.code==="restricted_edit_refused"?"denied":"failed";
   this.#notify();if(this.#reported!==error.code){this.#reported=error.code;queueMicrotask(()=>{try{this.#options.onError?.(error);}catch{/* Reporting cannot drop the source or its lease. */}});}
   if(retry){const delay=Math.min(this.#maximum,this.#minimum*2**Math.min(this.#attempts++,10));clearTimeout(this.#retry);this.#retry=setTimeout(()=>{this.#retry=undefined;if(this.#wanted&&!this.#closed)void this.connect().catch(()=>{});},delay);}else this.#wanted=false;
  }

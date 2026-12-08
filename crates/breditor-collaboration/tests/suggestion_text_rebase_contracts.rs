@@ -672,3 +672,100 @@ fn preserving_policy_does_not_weaken_selected_marks_or_character_loss_or_child_w
     ));
     Ok(())
 }
+fn strong(block: &str, offset: u32, length: u32) -> Command {
+    Command::SetFormat(SetFormat {
+        block: block.into(),
+        offset,
+        length,
+        format: json!({"type":"breditor/strong","properties":{}}),
+        enabled: true,
+    })
+}
+fn replace(block: &str, from: u32, to: u32, text: &str) -> Command {
+    Command::ReplaceTextRange(range(block, from, to, text))
+}
+#[test]
+fn mixed_text_and_format_proposals_rebase_as_one_whole_revision() -> Result {
+    // Formats before the text intent (any block), and after it in another block, both rebase.
+    for commands in [
+        vec![strong("caption", 0, 2), replace("p", 3, 4, "Z")],
+        vec![replace("p", 3, 4, "Z"), strong("caption", 0, 2)],
+    ] {
+        let (_, mut a, mut b) = setup(None)?;
+        let previous = original(&a, DocumentSuggestionEdit::Commands(commands))?;
+        b.apply(vec![insert("p", 0, "P"), insert("caption", 0, "C")])?;
+        a.receive_frame(&b.update_frame()?)?;
+        let exact = (a.checkpoint()?, a.view_json()?);
+        let child = child(&a, &previous, "mixed-ready")?;
+        // Capture is pure: accepted content and history are unchanged.
+        assert_eq!((a.checkpoint()?, a.view_json()?), exact);
+        let after = proposed(&a, &child)?;
+        assert_eq!(text(&after, "p")?, "Pa🙂Z");
+        assert_eq!(text(&after, "caption")?, "Cxy🙂");
+        assert_eq!(
+            run_formats(&after, "caption", "xy")?,
+            json!([{"type":"breditor/strong","properties":{}}])
+        );
+        assert_eq!(run_formats(&after, "caption", "C")?, json!([]));
+    }
+    Ok(())
+}
+#[test]
+fn mixed_proposals_refuse_whole_on_text_or_format_conflicts_and_odd_orderings() -> Result {
+    // A format step after the text intent in the same block, or a second text intent, is unsupported.
+    let (_, a, _) = setup(None)?;
+    for commands in [
+        vec![replace("p", 3, 4, "Z"), strong("p", 0, 1)],
+        vec![strong("caption", 0, 2), replace("p", 3, 4, "Z"), insert("caption", 0, "Q")],
+    ] {
+        let previous = original(&a, DocumentSuggestionEdit::Commands(commands))?;
+        assert_eq!(result(&a, &previous, "mixed-unsupported")?, Rebase::Unsupported);
+    }
+    // A peer changing the formatted originals, deleting them, or inserting inside the replaced
+    // range refuses the whole proposal; nothing is captured and nothing changes.
+    for (peer, expected) in [
+        (strong("caption", 0, 1), Conflict::FormattingChanged),
+        (
+            Command::DeleteText(DeleteText { block: "caption".into(), offset: 1, length: 1 }),
+            Conflict::Range { reason: AffineTextRangeConflict::CharactersDeleted },
+        ),
+        (insert("p", 3, "X"), Conflict::InterveningText),
+    ] {
+        let (_, mut a, mut b) = setup(None)?;
+        let previous = original(
+            &a,
+            DocumentSuggestionEdit::Commands(vec![
+                strong("caption", 0, 2),
+                replace("p", 1, 4, "Z"),
+            ]),
+        )?;
+        b.apply(vec![peer])?;
+        a.receive_frame(&b.update_frame()?)?;
+        let exact = (a.checkpoint()?, a.update_frame()?, a.view_json()?);
+        assert_eq!(result(&a, &previous, "mixed-refused")?, Rebase::Conflict { reason: expected });
+        assert_eq!((a.checkpoint()?, a.update_frame()?, a.view_json()?), exact);
+    }
+    Ok(())
+}
+#[test]
+fn mixed_proposals_never_preserve_intervening_text_under_either_policy() -> Result {
+    let (_, mut a, mut b) = setup(None)?;
+    let previous = original(
+        &a,
+        DocumentSuggestionEdit::Commands(vec![strong("caption", 0, 2), replace("p", 1, 4, "Z")]),
+    )?;
+    b.apply(vec![insert("p", 3, "X")])?;
+    a.receive_frame(&b.update_frame()?)?;
+    assert_eq!(
+        a.rebase_document_suggestion_text_guarded(
+            &a.observe()?,
+            &previous,
+            "Rebased",
+            "1",
+            "mixed-preserve",
+            Policy::PreserveInterveningText,
+        )?,
+        Rebase::Conflict { reason: Conflict::InterveningText }
+    );
+    Ok(())
+}

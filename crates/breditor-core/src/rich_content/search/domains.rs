@@ -26,6 +26,7 @@ pub(in crate::rich_content) fn domains(
                 | "breditor/heading"
                 | "breditor/code-block"
                 | "breditor/details-summary"
+                | "breditor/document-title"
         ) {
             charge(&mut visited, node.children().len(), stack.len())?;
             if result.len() >= MAX_DOMAINS {

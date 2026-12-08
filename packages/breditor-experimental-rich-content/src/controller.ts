@@ -218,7 +218,17 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
     ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
     :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
-   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});this.#pasteTransfer(data);});},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
+    // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
+    // nothing has changed this document since the drag began (otherwise the drop stays a copy).
+    if(this.#options.core.view().documentJson!==documentJson||this.#model.view.readOnly===true)return;
+    // Keep focus in the target the user dropped into; a queued selection would leave a stale model, so stay a copy.
+    if(this.execute({kind:"setSelection",selection:source},false)==="queued")return;
+    const model=this.#model,context={...this.#context(),model},multi=source.anchor.block!==source.focus.block;
+    const command:RichCommand|DocumentIntent|null=this.#general&&multi?{kind:"replaceGeneralRangePlainText",data:{selection:source,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
+    if(!command)return;
+    this.#executeIntent(command,false,model.view.revision);removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});
@@ -338,6 +348,8 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  /** Commands prepared by asynchronous hosts should pass their observed revision. */
  execute(command:RichCommand,focus=true,expectedRevision=this.#model.view.revision):RichCommandOutcome|"queued" {
   if(isDocumentIntent(command))throw Error("Use the named document-selection DOM methods, not the original execute protocol");
+  // V6: inserting a document title needs a fresh identity; allocate one when the host omits it.
+  if(command.kind==="setDocumentTitle"&&command.data.block===undefined&&command.data.text!==null)command={kind:"setDocumentTitle",data:{text:command.data.text,block:this.#allocate("title")}};
   if(!this.#valuePolicy)return this.#executeIntent(command,focus,expectedRevision);
   // Admission always runs on the decoded command; existing values are read only if a literal needs them.
   const guarded=applyStandardInlineValuePolicyToCommand(this.#valuePolicy,command,this.#carriedValues());
@@ -464,6 +476,10 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
  supportsTriggerComposite():boolean{this.#live();return this.#options.core.supportsTriggerComposite?.()===true;}
  /** Whether the native owner is rich V6 with mention kinds and stored prefixes (mention feeds are then prefixed). */
  supportsMentionKinds():boolean{this.#live();return this.#options.core.supportsMentionKinds?.()===true;}
+ /** Rich V6 document title (`setDocumentTitle`, `enterDocumentBody`, `pasteDocumentTitle`). */
+ supportsDocumentTitle():boolean{this.#live();return this.#options.core.supportsDocumentTitle?.()===true;}
+ /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
+ documentTitle():string|null{this.#live();return this.#options.core.documentTitle?.()??null;}
  /** Whether the native owner runs `commandGroup` (several commands as one Undo step). */
  supportsCommandGroup():boolean{this.#live();return this.#options.core.supportsCommandGroup?.()===true;}
  checkpointJson():string {this.#live();return this.#options.core.checkpointJson();}
@@ -804,7 +820,20 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
   if(input.markdownPaste&&selection?.kind==="text"&&(model.nodes.get(selection.focus.block)?.type==="breditor/code-block"||(JSON.parse(input.fragment) as {kind:string}).kind==="flow"&&this.#options.core.supportsClipboardTextPolicy?.()===true&&this.#options.core.projectClipboardText!(selection,input.fragment,revision)!==null))input={fragment:"",plain:input.markdownPaste.plain,formats:[]};
   const clipboard=input.fragment;
   let projection:RichClipboardTextProjection|undefined,command:RichCommand|DocumentIntent;
-  if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
+  // V6 document title: plain text only; the first line stays in the title and each further
+  // line becomes a paragraph at the body start (one history step).
+  const title=selection?.kind==="text"&&selection.anchor.block===selection.focus.block?model.nodes.get(selection.anchor.block):undefined;
+  if(title?.type==="breditor/document-title"&&selection?.kind==="text"){
+   // A fragment-only clipboard (no text/plain) still pastes its text blocks as lines.
+   const plain=input.plain||fragmentLines(input.fragment);if(!plain)return;
+   const [first="",...rest]=plain.split(/\r\n|\n|\r/u);
+   // The first line is cut on a character boundary to the title's remaining 1024-byte budget.
+   const value=text(title),a=Number(selection.anchor.offset),f=Number(selection.focus.offset);
+   const budget=1024-utf8Length(value.slice(0,Math.min(a,f)))-utf8Length(value.slice(Math.max(a,f)));
+   const kept=cutUtf8(first,Math.max(budget,0));
+   command={kind:"pasteDocumentTitle",data:{text:[kept,...rest].join("\n"),paragraphs:rest.map(()=>this.#allocate("p"))}};
+  }
+  else if(selection?.kind==="document"&&this.#document){if(clipboard)command={kind:"pasteDocumentClipboard",clipboardJson:clipboard,prefix:this.#allocate("paste")};else{if(!input.plain)return;command={kind:"replaceDocumentPlainText",paragraph:this.#allocate("p"),text:input.plain};}}
   else if(clipboard){const kind=(JSON.parse(clipboard) as {kind:string}).kind,allocation={prefix:this.#allocate("paste"),replica:"1",counter:String(this.#counter++),lamport:revision};
    if(kind==="text"){if(this.#general&&selection?.kind==="text"){if(this.#options.core.supportsGeneralInlinePaste?.()!==true)throw Error("Use matching native general inline clipboard paste");command={kind:"pasteGeneralInlineClipboard",data:{selection,clipboardJson:clipboard,prefix:allocation.prefix}};}else command={kind:"pasteInlineClipboard",data:{clipboardJson:clipboard}};}
    else if(kind==="grid"&&selection?.kind==="grid")command={kind:"pasteGridClipboard",data:{clipboardJson:clipboard,allocation}};
@@ -875,3 +904,18 @@ export function mountRichEditor(root:HTMLElement,options:RichEditorOptions):Rich
 /** Opt-in extended coordinator; ordinary mounts and original execute/selection DTOs stay closed. */
 export function mountDocumentRichEditor(root:HTMLElement,options:RichDocumentEditorOptions):RichDomEditor<"document-v1"> {return new RichDomEditor<"document-v1">(root,options);}
 const styles=`[data-breditor-rich]{color:#173d37;font:16px system-ui,sans-serif;max-width:1100px;margin:auto}[data-breditor-rich] .breditor-rich-toolbar[hidden]{display:none}[data-breditor-rich] .breditor-rich-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:6px;padding:12px;background:#eef3ef;border:1px solid #bdcdc5;border-radius:10px 10px 0 0}[data-breditor-rich] button{padding:6px 9px;border:1px solid #aabbb3;border-radius:5px;background:white;color:inherit;cursor:pointer}[data-breditor-rich] button:disabled{opacity:.45;cursor:default}[data-breditor-rich] label{display:grid;font-size:12px;gap:3px}[data-breditor-rich] input{width:110px;padding:6px}[data-breditor-rich] .breditor-rich-surface{padding:20px;border:1px solid #bdcdc5;min-height:280px;outline:none;background:white}[data-breditor-rich] .breditor-rich-surface:focus{box-shadow:inset 0 0 0 2px #398a79}[data-breditor-rich] p,[data-breditor-rich] h1,[data-breditor-rich] h2,[data-breditor-rich] h3{white-space:pre-wrap}[data-breditor-rich] table{border-collapse:collapse;table-layout:fixed;margin:16px 0;max-width:100%}[data-breditor-rich] td,[data-breditor-rich] th{border:1px solid #91aaa0;padding:8px;vertical-align:top;min-width:80px}[data-breditor-rich] th{background:#eaf1ee}[data-breditor-rich] [data-select-cell]{font-size:10px;color:#527269;padding:2px 5px}[data-breditor-rich] [data-source-cell]+[data-source-cell]{border-top:1px dashed #b6c8c0}[data-breditor-rich] [data-selected]{box-shadow:inset 0 0 0 3px #398a79;background:#edf8f3}[data-breditor-rich] [data-node-selected]{outline:3px solid #398a79}[data-breditor-rich] figure{padding:12px;background:#f5f8f6;border:1px solid #d8e3dc;margin:16px 0}[data-breditor-rich] img{max-width:100%;object-fit:contain;display:block;min-width:40px;min-height:30px}[data-breditor-rich] figcaption{margin-top:8px;color:#527269}[data-breditor-rich] caption[data-rich-table-caption]{padding-top:8px;color:#527269;text-align:start}[data-breditor-rich] .breditor-rich-status{font-size:12px;color:#527269}`;
+
+const utf8Length=(value:string):number=>new TextEncoder().encode(value).length;
+/** The longest prefix of `value` (whole code points) that fits in `bytes` UTF-8 bytes. */
+function cutUtf8(value:string,bytes:number):string{let out="",used=0;for(const char of value){const size=utf8Length(char);if(used+size>bytes)break;out+=char;used+=size;}return out;}
+/** Plain lines of a native clipboard fragment: its text blocks in document order. */
+function fragmentLines(fragment:string):string{
+ if(!fragment)return "";
+ try{
+  const record=JSON.parse(fragment) as {document?:{root?:unknown}},lines:string[]=[];
+  const walk=(node:unknown):void=>{if(!node||typeof node!=="object")return;const n=node as {kind?:string;type?:string;children?:unknown[]};if(n.kind!=="element")return;
+   if(["breditor/paragraph","breditor/heading","breditor/code-block","breditor/details-summary","breditor/document-title"].includes(n.type??""))lines.push((n.children??[]).map(c=>(c as {text?:string}).text??"").join(""));
+   else for(const child of n.children??[])walk(child);};
+  walk(record.document?.root);return lines.join("\n");
+ }catch{return "";}
+}

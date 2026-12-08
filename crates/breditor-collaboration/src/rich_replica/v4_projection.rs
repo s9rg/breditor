@@ -23,6 +23,12 @@
 //! - **Table caption last.** Rows keep their replicated order and the first caption
 //!   paragraph is projected after every row (canonical, so appending a row after a
 //!   caption is an ordinary edit); further caption candidates are not shown.
+//! - **Document title first (V6).** The first title below the root (in replicated order)
+//!   is projected first; any further title projects as a level-1 heading, and a title
+//!   that would project inside a container is a level-1 heading too. Title text projects
+//!   as plain text without line breaks, cut at 1024 bytes on a character boundary, so
+//!   concurrent typing that overflows the bound stays causal but is not shown. A root
+//!   holding only a title also shows the derived fallback paragraph after it.
 //! - **Image link.** `image-link-new-window` without `image-href` is dropped, and a
 //!   decorative image never projects a link (the accessible-name rule wins).
 use super::model::virtual_id;
@@ -144,6 +150,69 @@ pub(super) fn order_details(block: &str, children: &mut Vec<Value>) {
         }
     }
     children.insert(0, summary);
+}
+
+pub(super) const TITLE: &str = "breditor/document-title";
+
+/// A title out of its place is an ordinary level-1 heading (kind and rank only).
+pub(super) fn title_as_heading(node: &mut Value) {
+    if node["type"] == TITLE {
+        repaired();
+        node["type"] = json!("breditor/heading");
+        node["properties"]["breditor/level"] = json!(1);
+    }
+}
+
+/// The first root title first; later titles become level-1 headings.
+pub(super) fn order_document_title(children: &mut Vec<Value>) {
+    let Some(first) = children.iter().position(|child| child["type"] == TITLE) else { return };
+    let title = children.remove(first);
+    if first != 0 {
+        repaired();
+    }
+    for child in children.iter_mut() {
+        title_as_heading(child);
+    }
+    children.insert(0, title);
+}
+
+/// V6: a title is root-only; one projected inside a container is a level-1 heading.
+pub(super) fn title_in_container(
+    depth: usize,
+    kind: &mut String,
+    properties: &mut serde_json::Map<String, Value>,
+) {
+    if kind == TITLE && depth > 0 {
+        repaired();
+        *kind = "breditor/heading".into();
+        properties.insert("breditor/level".into(), json!(1));
+    }
+}
+
+/// Title text: one plain run, no line breaks, at most 1024 bytes (cut on a char boundary).
+pub(super) fn project_title_text(kind: &str, runs: &mut Vec<Value>) {
+    if kind != TITLE {
+        return;
+    }
+    let raw: String = runs.iter().filter_map(|run| run["text"].as_str()).collect();
+    let formatted = runs.iter().any(|run| run["formats"].as_array().is_some_and(|f| !f.is_empty()));
+    let mut text: String = raw.chars().filter(|c| !matches!(c, '\n' | '\r')).collect();
+    let limit = breditor_core::rich_content::RICH_DOCUMENT_TITLE_MAX_BYTES;
+    if text.len() > limit {
+        let mut end = limit;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    if formatted || text != raw {
+        repaired();
+    }
+    *runs = if text.is_empty() {
+        vec![]
+    } else {
+        vec![json!({"kind":"text","text":text,"formats":[]})]
+    };
 }
 
 /// Keep rows in replicated order and return the single trailing caption, if any.

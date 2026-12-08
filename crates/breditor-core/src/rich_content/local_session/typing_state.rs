@@ -53,7 +53,9 @@ pub(crate) fn validate(
             .block_path(caret.block())
             .and_then(|path| document.document().node_at(path).ok())
             .and_then(crate::document::NodeRef::as_element)
-            .is_some_and(|node| node.kind().as_str() == "breditor/code-block")
+            .is_some_and(|node| {
+                matches!(node.kind().as_str(), "breditor/code-block" | "breditor/document-title")
+            })
     {
         return Err(RichLocalSessionError::CodeFormats);
     }

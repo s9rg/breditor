@@ -22,6 +22,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - ImageSource
 - ImportedAsset
 - ImportedHtmlPage
+- ImportedRoot
+- ImportedRootSet
 - InterchangeColorSyntax
 - InterchangeErrorCode
 - InterchangeImportOptions
@@ -37,6 +39,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - MarkdownExportOptions
 - ResolvedEmailPreset
 - RichInterchange
+- RootSetExportRoot
 - TruncatingLimitLossCode
 - createEmailProfile
 - createRichInterchange
@@ -45,12 +48,15 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - emailUnsupportedFeatures
 - exportEmailHtml
 - exportHtmlPage
+- exportRootSetHtml
 - htmlImportLimitBounds
 - htmlPageMetadataLimits
 - importHtmlPage
+- importRootSetHtml
 - interchangeContractV1
 - interchangeLimits (= limits)
 - markdownContentsLimits
+- rootSetInterchangeLimits
 
 ### `@breditor/interchange/docx`
 
@@ -500,6 +506,26 @@ interface ImportedHtmlPage {
 }
 ```
 
+### ImportedRoot
+
+```ts
+interface ImportedRoot {
+    readonly id: string;
+    readonly label: string | null;
+    readonly attributes: Readonly<Record<string, string>>;
+    readonly transfer: ClipboardTransfer;
+    readonly losses: readonly InterchangeLoss[];
+}
+```
+
+### ImportedRootSet
+
+```ts
+interface ImportedRootSet {
+    readonly roots: readonly ImportedRoot[];
+}
+```
+
 ### InterchangeColorSyntax
 
 ```ts
@@ -559,10 +585,12 @@ interface InterchangeOwner {
     supportsListNumbering?(): boolean;
     supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
+    supportsTextDirection?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsDocumentTitle?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;
@@ -763,6 +791,17 @@ interface RichInterchange {
     importMarkdown(source: string, options?: InterchangeImportOptions): InterchangeResult<ClipboardTransfer>;
     exportHtml(clipboardJson: string): InterchangeResult<string>;
     exportMarkdown(clipboardJson: string, options?: MarkdownExportOptions): InterchangeResult<string>;
+}
+```
+
+### RootSetExportRoot
+
+```ts
+interface RootSetExportRoot {
+    readonly id: string;
+    readonly label?: string | null;
+    readonly attributes?: Readonly<Record<string, string>>;
+    readonly clipboardJson: string;
 }
 ```
 
@@ -1034,6 +1073,12 @@ function exportOdtWithImages(documentJson: string, options?: OdtAsyncExportOptio
 function exportPortableHtml(owner: InterchangeOwner, clipboardJson: string, options: PortableHtmlRasterOptions): Promise<InterchangeResult<string>>;
 ```
 
+### exportRootSetHtml
+
+```ts
+function exportRootSetHtml(owner: InterchangeOwner, roots: readonly RootSetExportRoot[], options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
+```
+
 ### exportXml
 
 ```ts
@@ -1068,6 +1113,12 @@ function importDocx(owner: InterchangeOwner, source: Uint8Array | ArrayBuffer | 
 
 ```ts
 function importHtmlPage(owner: InterchangeOwner, source: string, options?: Pick<InterchangeOptions, "resolveImage" | "htmlImportLimits">): InterchangeResult<ImportedHtmlPage>;
+```
+
+### importRootSetHtml
+
+```ts
+function importRootSetHtml(owner: InterchangeOwner, source: string, options?: Pick<InterchangeOptions, "resolveImage" | "htmlImportLimits">): InterchangeResult<ImportedRootSet>;
 ```
 
 ### interchangeContractV1
@@ -1146,6 +1197,17 @@ const portableHtmlRasterLimits: Readonly<{
 
 ```ts
 function preparePortableHtmlImport(owner: PortableHtmlDocumentOwner, source: string, expectedRevision: string): Promise<PortableHtmlImportResult<PreparedPortableHtmlImport>>;
+```
+
+### rootSetInterchangeLimits
+
+```ts
+const rootSetInterchangeLimits: Readonly<{
+    readonly roots: 64;
+    readonly labelBytes: 256;
+    readonly attributes: 32;
+    readonly attributeValueBytes: 1024;
+}>;
 ```
 
 ### xmlContractV1

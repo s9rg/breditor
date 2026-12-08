@@ -40,6 +40,7 @@ export {mountRichTextDragPort,resolveRichTextDrop,isRichMultiBlockTextDrop,richT
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,canonicalImageLinkHrefV2,imageLinkRenderAttributesV2,canonicalSafeLinkHrefV2,isContactHrefV2,type BrowserProfileFormatDescriptor,type InlineFormatRenderRecipe,type InlineFormatRenderAttribute} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty,type RichImageLinkRead} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
+export {richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,textDirectionOf,textDirectionControl,type RichTextDirection,type TextDirectionControl} from "./dist/browser/text_direction.js";
 export * from "./dist/browser/ui_locale.js";
 export * from "./dist/browser/ui_chrome_text.js";
 export {bookmarkOf,bookmarkNames,isBookmarkName,internalLinkName,internalLinkOf,bookmarkAttributes,internalLinkAttributes,bookmarkElementId,richBookmarkProperty,richBookmarkIdPrefix} from "./dist/browser/bookmark.js";

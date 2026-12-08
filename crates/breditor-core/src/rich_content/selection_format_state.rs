@@ -44,8 +44,14 @@ pub fn inspect_selection_format(
     if coverage.text().iter().any(|s| s.kind().as_str() == "breditor/code-block") {
         return Ok(RichInlineFormatState::Unavailable);
     }
+    // A V6 title holds plain text only: it neither contributes to nor blocks the state.
+    if !coverage.text().is_empty()
+        && coverage.text().iter().all(|s| s.kind().as_str() == "breditor/document-title")
+    {
+        return Ok(RichInlineFormatState::Unavailable);
+    }
     let mut scan = Scan::default();
-    for span in coverage.text() {
+    for span in coverage.text().iter().filter(|s| s.kind().as_str() != "breditor/document-title") {
         let node = super::rich_selection::block(document, span.block())?;
         let mut at = 0u64;
         for child in node.children() {

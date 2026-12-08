@@ -6,10 +6,15 @@ function focusCell(ctx:SharedIntentContext):RichCell|undefined{const s=ctx.model
 function row(ctx:SharedIntentContext):ElementNode|undefined{const t=table(ctx),cell=focusCell(ctx);return t?.children.find((n):n is ElementNode=>n.kind==="element"&&property(n,"row-id")===(cell?.row??(t.children.at(-1)?.kind==="element"?property(t.children.at(-1) as ElementNode,"row-id"):undefined)));}
 function column(ctx:SharedIntentContext):string|undefined{const t=table(ctx),columns=t?ctx.model.view.tables.find(v=>v.id===property(t,"table-id"))?.columns:undefined;return focusCell(ctx)?.column??columns?.at(-1)?.id;}
 const textEnabled=(ctx:SharedIntentContext)=>ctx.model.view.selection?.kind==="text";
+/** A V6 document title keeps its kind: block-kind and list controls are unavailable in it. */
+const inTitle=(ctx:SharedIntentContext):boolean=>{const s=ctx.model.view.selection;return s?.kind==="text"&&[s.anchor.block,s.focus.block].some(block=>ctx.model.nodes.get(block)?.type==="breditor/document-title");};
+const flowEnabled=(ctx:SharedIntentContext)=>textEnabled(ctx)&&!inTitle(ctx);
+/** Formats apply outside the plain-text title only (a range into the body formats the body). */
+const formatEnabled=(ctx:SharedIntentContext)=>{const s=ctx.model.view.selection;return s?.kind==="text"&&![s.anchor.block,s.focus.block].every(block=>ctx.model.nodes.get(block)?.type==="breditor/document-title");};
 function blockKindTargets(ctx:SharedIntentContext,level:number|null):readonly string[]{
  if(isMultiBlockKindRange(ctx.model))return rangeBlockKindTargets(ctx.model,ctx.core,level);
  const selection=ctx.model.view.selection;
- return selection?.kind==="text"?[selection.focus.block]:[];
+ return selection?.kind==="text"&&!inTitle(ctx)?[selection.focus.block]:[];
 }
 function setList(ctx:SharedIntentContext,orderedList:boolean):void{
  const list=listContext(ctx.model),style=orderedList?{kind:"ordered" as const,start:1}:{kind:"bullet" as const};if(list){publish(ctx,[{kind:"set_list_kind",data:{container:id(list.list),style}}]);return;}
@@ -24,7 +29,7 @@ function newTable(ctx:SharedIntentContext):SharedNode{
 const commonToolbar:readonly SharedCommonToolbarControl[]=[
  {id:"undo",label:"Undo",enabled:c=>c.model.view.undoDepth>0,run:c=>{c.core.undo(c.revision);}},
  {id:"redo",label:"Redo",enabled:c=>c.model.view.redoDepth>0,run:c=>{c.core.redo(c.revision);}},
- {id:"bold",label:"Bold",enabled:textEnabled,run:bold},
+ {id:"bold",label:"Bold",enabled:formatEnabled,run:bold},
  ...([null,1,2,3] as const).map(level=>({id:level?`h${level}`:"paragraph",label:level?`H${level}`:"Paragraph",
   enabled:(c:SharedIntentContext)=>blockKindTargets(c,level).length>0,
   run:(c:SharedIntentContext)=>{
@@ -32,8 +37,8 @@ const commonToolbar:readonly SharedCommonToolbarControl[]=[
    if(targets.length)publish(c,targets.map(block=>({kind:"set_heading",data:{block,level}})));
   },
  })),
- {id:"bullet",label:"Bullet list",enabled:textEnabled,run:c=>setList(c,false)},
- {id:"numbered",label:"Numbered list",enabled:textEnabled,run:c=>setList(c,true)},
+ {id:"bullet",label:"Bullet list",enabled:flowEnabled,run:c=>setList(c,false)},
+ {id:"numbered",label:"Numbered list",enabled:flowEnabled,run:c=>setList(c,true)},
  {id:"unlist",label:"Remove list",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!;publish(c,[{kind:"unwrap_list",data:{container:id(l.list)}}]);}},
  {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,run:c=>{const l=listContext(c.model)!,prior=l.items[l.first-1]!,nested=prior.children.find(n=>n.kind==="element"&&(n.type==="breditor/bullet-list"||n.type==="breditor/ordered-list"));publish(c,[{kind:"indent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),new_nested:nested?null:{block:c.allocate("nested"),style:l.list.type==="breditor/ordered-list"?{kind:"ordered",start:1}:{kind:"bullet"}}}}]);}},
  {id:"outdent",label:"Outdent",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!,parent=c.model.parents.get(id(l.list));publish(c,[{kind:"outdent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),fresh_tail:parent?.type!=="breditor/list-item"&&l.last<l.items.length-1?c.allocate("list-tail"):null}}]);}},
