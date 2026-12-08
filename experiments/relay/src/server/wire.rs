@@ -179,6 +179,9 @@ pub(super) fn error(error: &Error) -> Value {
     if let Error::RasterBytesRequired(assets) = error {
         return json!({"kind":"error","code":"group_rejected","reason":"asset_bytes_required","assets":assets});
     }
+    if matches!(error, Error::Core(breditor_collab_feasibility::Error::Restricted)) {
+        return json!({"kind":"error","code":"group_rejected","reason":"restricted"});
+    }
     json!({"kind":"error","code":error_code(error)})
 }
 

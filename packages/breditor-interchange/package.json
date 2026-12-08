@@ -25,6 +25,10 @@
       "types": "./dist/epub.d.ts",
       "import": "./dist/epub.js"
     },
+    "./odt": {
+      "types": "./dist/odt.d.ts",
+      "import": "./dist/odt.js"
+    },
     "./xml": {
       "types": "./dist/xml.d.ts",
       "import": "./dist/xml.js"

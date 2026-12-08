@@ -48,7 +48,7 @@ export class LossLedger {
 const isRecord=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const loneSurrogate=/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 /** Structural validation of one node record (children are validated as they are visited). */
-function checkNode(value:unknown):JsonNode {
+export function checkNode(value:unknown):JsonNode {
   if(!isRecord(value))fail("invalid-source");
   if(value["kind"]==="text"){
     if(typeof value["text"]!=="string"||!Array.isArray(value["formats"])||loneSurrogate.test(value["text"]))fail("invalid-source");

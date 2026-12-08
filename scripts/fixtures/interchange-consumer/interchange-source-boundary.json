@@ -6,8 +6,11 @@
         "types"
       ],
       "values": [
+        "createEmailProfile",
         "createRichInterchange",
         "emailHtmlLimits",
+        "emailProfileFeatures",
+        "emailUnsupportedFeatures",
         "exportEmailHtml",
         "exportHtmlPage",
         "htmlImportLimitBounds",
@@ -21,6 +24,11 @@
         "ClipboardTransfer",
         "EmailHtmlOptions",
         "EmailHtmlPreset",
+        "EmailProfile",
+        "EmailProfileDiagnostic",
+        "EmailProfileFeature",
+        "EmailProfileOptions",
+        "EmailProfileResult",
         "HtmlImportLimitName",
         "HtmlImportLimitOptions",
         "HtmlImportLimits",
@@ -115,6 +123,29 @@
         "EpubMetadata",
         "EpubResult",
         "EpubSplit"
+      ]
+    },
+    "./odt": {
+      "conditions": [
+        "import",
+        "types"
+      ],
+      "values": [
+        "exportOdt",
+        "exportOdtWithImages",
+        "odtContentType",
+        "odtContractV1",
+        "odtImageBindings",
+        "odtLimits"
+      ],
+      "typeOnly": [
+        "OdtAsyncExportOptions",
+        "OdtErrorCode",
+        "OdtExportOptions",
+        "OdtImageBinding",
+        "OdtLoss",
+        "OdtLossCode",
+        "OdtResult"
       ]
     },
     "./portable-html": {

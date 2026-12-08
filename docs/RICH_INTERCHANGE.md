@@ -575,6 +575,34 @@ code; the depth walk is iterative.
 The [package README](../packages/breditor-interchange/README.md#email-html-with-inline-styles)
 lists the API, bounds and client limits.
 
+#### Email profile
+
+`createEmailProfile(options?)` is the setup helper for an email editor. It is
+pure: it validates the options, reads no document and changes nothing. A valid
+setup returns `{ok: true, profile}`:
+
+- `layout`: the resolved preset (width, backgrounds, preheader);
+- `features`: every email content feature with its effective value
+  (`emailProfileFeatures` lists the defaults; `fontFamily` is off by default);
+- `safeStyles`: the CSS properties the export may write inline;
+- `controls`: the standard toolbar control ids to keep, so a host filters its
+  toolbar with `profile.controls.includes(control.id)`;
+- `exports`: `["fragment", "page"]`;
+- `exportHtml(owner, clipboardJson, page?)`: `exportEmailHtml` with the
+  profile's layout and image policy. Disabled features are output policy too:
+  their formats (and alignment) are removed before export and reported as
+  `unsupported-style`.
+
+Invalid options return `{ok: false, diagnostics}`. Each diagnostic has a
+`code`, a dotted `path` and a message:
+
+- `unknown-option` for a name that is not an option or feature;
+- `unsupported-feature` for enabling content that mail clients cannot render
+  (`emailUnsupportedFeatures`: video, audio, iframes, embeds, scripts, forms,
+  math, diagrams, stylesheets, web fonts, animations, comments, page breaks);
+  disabling one is accepted;
+- `invalid-value` for a wrong type or an out-of-range preset value.
+
 ## Native Rust export
 
 A server can export a document without a JavaScript runtime.

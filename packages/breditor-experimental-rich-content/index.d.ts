@@ -33,7 +33,8 @@ export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarSt
 export {richShellUiStringsEn,type RichShellUiStrings} from "./dist/browser/ui_locale_shell.js";
 export {planRichToolbarLayout,RICH_TOOLBAR_LAYOUT_MAX_ENTRIES,RICH_TOOLBAR_GROUP_MAX_ITEMS,type RichToolbarLayout,type RichToolbarLayoutEntry,type RichToolbarGroup,type RichToolbarSeparator,type RichToolbarRowBreak} from "./dist/browser/toolbar_layout.js";
 export {richToolbarLayoutStyles,type RichToolbarLayoutState,type RichToolbarGroupActivation} from "./dist/browser/toolbar_layout_view.js";
-export {mountRichSourceView,type RichSourceView,type RichSourceViewOptions,type RichSourceViewState} from "./dist/browser/source_view.js";
+export {mountRichSourceView,openRichSourceDialog,type RichSourceDialogOptions,type RichSourceView,type RichSourceViewOptions,type RichSourceViewState} from "./dist/browser/source_view.js";
+export {richSourceAdmittedTags,tokenizeRichSource,RICH_SOURCE_HIGHLIGHT_MAX_UNITS,type RichSourceEditorAidsOptions,type RichSourceToken} from "./dist/browser/source_editor_aids.js";
 export {createRichSourceViewControl,richSourceViewControlId,type RichSourceViewControlOptions} from "./dist/browser/source_view_control.js";
 export {mountRichAiTools,richAiQuickActions,richAiTranslateInstruction,type RichAiAction,type RichAiLanguage,type RichAiTools,type RichAiToolsOptions,type RichAiToolsState,type RichAiReview,type RichAiPhase,type RichRewriteScope,type RichRewriteRequest,type RichRewriteOutput,type RichRewriteProvider,type RichRewriteProviderRequest} from "./dist/browser/ai_rewrite.js";
 export {mountRichLanguageCheck,type RichLanguageCheck,type RichLanguageCheckOptions,type RichLanguageCheckState,type RichLanguageCheckRequest,type RichLanguageIssue,type RichLanguageIssueKind,type RichLanguageIssueView,type RichLanguagePhase,type RichLanguageProvider,type RichLanguageProviderRequest} from "./dist/browser/language_check.js";
