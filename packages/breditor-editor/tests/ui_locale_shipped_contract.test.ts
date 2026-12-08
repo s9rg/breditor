@@ -75,7 +75,7 @@ function nativeRefusalCodes():string[]{
  const scan=(path:string):void=>{
   for(const line of readFileSync(path,"utf8").split("\n")){
    if(/^\s*(?:\/\/|\*|\/\*)/.test(line))continue;
-   for(const match of line.matchAll(/["'`](breditor_(?:rich|wasm)\.[a-z0-9_]+)["'`]/g))codes.add(match[1]!);
+   for(const match of line.matchAll(/["'`](breditor_(?:rich|wasm|shared)\.[a-z0-9_]+)["'`]/g))codes.add(match[1]!);
   }
  };
  const walk=(directory:string,accept:(name:string)=>boolean):void=>{

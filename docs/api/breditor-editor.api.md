@@ -942,6 +942,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - SharedNativeActivationError
 - SharedNativeBranchUnionAuthorization
 - SharedNativeBranchUnionOutcome
+- SharedNativeErrorCode
 - SharedNativeRoomPublicationHost
 - SharedNativeRoomPublicationHostOptions
 - SharedNativeRoomPublicationReceipt
@@ -1612,6 +1613,8 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - sharedListNumberingCommands
 - sharedMentionInput
 - sharedModelVersion
+- sharedNativeErrorCode
+- sharedNativeErrorCodes
 - sharedPageBreakBefore
 - sharedRootBlockOfSelection
 - sharedRubyToolbarControls
@@ -12330,6 +12333,12 @@ interface SharedNativeBranchUnionOutcome {
 }
 ```
 
+### SharedNativeErrorCode
+
+```ts
+type SharedNativeErrorCode = typeof sharedNativeErrorCodes[number];
+```
+
 ### SharedNativeRoomPublicationHost
 
 ```ts
@@ -20414,6 +20423,18 @@ function sharedMentionInput(selection: unknown, mention: unknown): string;
 
 ```ts
 function sharedModelVersion(language: SharedRichLanguage): 11 | 12 | 13 | 14 | 15 | 16;
+```
+
+### sharedNativeErrorCode
+
+```ts
+function sharedNativeErrorCode(message: string): SharedNativeErrorCode;
+```
+
+### sharedNativeErrorCodes
+
+```ts
+const sharedNativeErrorCodes: readonly ["breditor_shared.read_only", "breditor_shared.restricted", "breditor_shared.stale", "breditor_shared.selection", "breditor_shared.request", "breditor_shared.limit", "breditor_shared.move_block", "breditor_shared.search_query", "breditor_shared.search_replacement", "breditor_shared.search_stale", "breditor_shared.replica", "breditor_shared.refused"];
 ```
 
 ### sharedPageBreakBefore
