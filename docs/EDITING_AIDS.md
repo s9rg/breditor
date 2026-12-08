@@ -223,6 +223,32 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   per-paint character scan budget. Ordinary characters in visible runs count
   toward the scan limit too. Paragraph-end-only painting skips the scan.
 
+## Document title
+
+The title field is document structure, so it lives in rich language V6
+(`breditor/document-title`, [RICH_LANGUAGE_V6.md §13](RICH_LANGUAGE_V6.md)):
+one optional plain-text title before the body, with its own Enter, Backspace,
+Delete and paste rules, and HTML, DOCX and page-title output. This aid only
+concerns how editors present it:
+
+- The title renders as `h1[data-document-title]`. It carries
+  `aria-roledescription` from the UI string `documentTitleRole` ("Document
+  title"), so assistive technology tells it apart from a body level-1 heading.
+- An empty title shows the localized `documentTitlePlaceholder` as CSS
+  generated content and also gets it as its `aria-label`, because generated
+  content is not a reliable accessible name. Typing removes the label, so the
+  title is named by its text again.
+- Arrow keys move between the title and the body in reading order; Enter in the
+  title moves to the body start without splitting, and Backspace at the body
+  start returns to the title end without merging.
+- Clearing the title is one Undo step, and a checkpoint reopens the empty title
+  (with its placeholder) or the restored text exactly.
+
+`experiments/rich-browser/document-title-field.spec.mjs` checks these in
+Chromium, Firefox and WebKit over the real V6 owner; shared editors use the
+same renderer (`experiments/shared-browser/v6-document-title.spec.mjs` covers
+shared editing).
+
 ## Not included
 
 - **A faithful content preview in the minimap** (CKEditor renders a second,
@@ -231,9 +257,6 @@ Classes: `[data-breditor-minimap]` (minimap root, `data-dragging` while dragging
   tables, images, rules) rather than miniature text. Cloning would duplicate
   ids, text and media and would need a second render path to stay inert.
 - Horizontal minimap scrolling; the indicator follows vertical scroll only.
-- **Document title** (CKEditor title plugin): a required title block separate
-  from the body is document structure, not a presentation aid, and the frozen
-  V4 grammar has no such node. A host can already require a leading heading.
 - Custom character builders with arbitrary predicates (Tiptap); the kinds and
   glyphs here are a closed, validated set.
 - Marks at automatic (wrap) line breaks, and other format or control

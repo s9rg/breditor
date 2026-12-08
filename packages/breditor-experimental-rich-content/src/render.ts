@@ -226,8 +226,11 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
   if(node.type==="breditor/document-title"){
    // V6 document title: a plain-text level-1 heading; an empty title shows a placeholder.
    const title=document.createElement("h1");title.dataset["richBlock"]=id(node);title.dataset["richText"]=id(node);title.dataset["documentTitle"]="";
-   title.setAttribute(documentTitlePlaceholderAttribute,chrome().text("documentTitlePlaceholder"));
-   if(node.children.length===0){title.dataset["documentTitleEmpty"]="";title.append(document.createElement("br"));}
+   const placeholder=chrome().text("documentTitlePlaceholder");title.setAttribute(documentTitlePlaceholderAttribute,placeholder);
+   // Assistive technology hears the title as distinct from a body heading, and an empty title by its placeholder
+   // (CSS generated content is not a reliable accessible name).
+   title.setAttribute("aria-roledescription",chrome().text("documentTitleRole"));
+   if(node.children.length===0){title.dataset["documentTitleEmpty"]="";title.setAttribute("aria-label",placeholder);title.append(document.createElement("br"));}
    appendInline(title,node);appendTrailingBreak(title,node);return title;
   }
   if(node.type==="breditor/details-summary"){

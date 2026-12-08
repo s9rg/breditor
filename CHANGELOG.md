@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The V6 document title is announced as distinct from body headings
+  (`aria-roledescription` from the new UI string `documentTitleRole`, in all
+  five catalogs), and an empty title is named by its placeholder.
+  [Editing aids](docs/EDITING_AIDS.md#document-title)
 - Rich V6 documents can carry a document title (`breditor/document-title`):
   one optional plain-text block (no formats or line breaks, at most 1024 bytes)
   that is always the root's first child. Enter in the title moves to the body

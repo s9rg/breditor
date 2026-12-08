@@ -396,7 +396,7 @@ const strings:UiStrings={
  imageResizePreview:"{width} por {height} píxeles (vista previa)",
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Salto de página",
- documentTitlePlaceholder:"Título",
+ documentTitlePlaceholder:"Título",documentTitleRole:"Título del documento",
  printPreviewLabel:"Vista previa de impresión: los límites de página son aproximados",
  pagedViewLabel:"Vista de página",pagedZoomOut:"Alejar",pagedZoomIn:"Acercar",pagedZoomReset:"Restablecer el zoom al 100 %",pagedZoomValue:"{percent} %",pagedPreviousPage:"Página anterior",pagedNextPage:"Página siguiente",pagedPageNumber:"Número de página",pagedPageOf:"de {count}",pagedPageStatus:"Página {page} de {count}",
  footnotesLabel:"Notas al pie",footnoteReferenceLabel:"Nota al pie {number}",footnoteBackLabel:"Volver a la referencia {number}",atomSelectedImage:"Imagen seleccionada",atomSelectedImageAlt:"Imagen seleccionada: {alt}",atomSelectedRule:"Línea horizontal seleccionada",atomSelectedPageBreak:"Salto de página seleccionado",atomSelectedTable:"Tabla seleccionada",footnoteSelected:"Nota al pie {number} seleccionada; pulse de nuevo para eliminarla",footnoteDeleted:"Nota al pie {number} eliminada",footnotesDeleted:"Notas al pie eliminadas: {count}",

@@ -8917,6 +8917,7 @@ interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, RichEditing
     readonly pageBreakLabel: string;
     readonly printPreviewLabel: string;
     readonly documentTitlePlaceholder: string;
+    readonly documentTitleRole: string;
     readonly pagedViewLabel: string;
     readonly pagedZoomOut: string;
     readonly pagedZoomIn: string;

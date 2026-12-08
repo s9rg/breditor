@@ -396,7 +396,7 @@ const strings:UiStrings={
  imageResizePreview:"{width} × {height} пкс (попередній перегляд)",
  imageResizeBadge:"{width} × {height}",
  pageBreakLabel:"Розрив сторінки",
- documentTitlePlaceholder:"Назва",
+ documentTitlePlaceholder:"Назва",documentTitleRole:"Назва документа",
  printPreviewLabel:"Попередній перегляд друку: межі сторінок приблизні",
  pagedViewLabel:"Посторінковий перегляд",pagedZoomOut:"Зменшити",pagedZoomIn:"Збільшити",pagedZoomReset:"Скинути масштаб до 100%",pagedZoomValue:"{percent}%",pagedPreviousPage:"Попередня сторінка",pagedNextPage:"Наступна сторінка",pagedPageNumber:"Номер сторінки",pagedPageOf:"з {count}",pagedPageStatus:"Сторінка {page} з {count}",
  footnotesLabel:"Виноски",footnoteReferenceLabel:"Виноска {number}",footnoteBackLabel:"Повернутися до посилання {number}",atomSelectedImage:"Зображення вибрано",atomSelectedImageAlt:"Зображення вибрано: {alt}",atomSelectedRule:"Горизонтальну лінію вибрано",atomSelectedPageBreak:"Розрив сторінки вибрано",atomSelectedTable:"Таблицю вибрано",footnoteSelected:"Виноску {number} виділено; натисніть ще раз, щоб видалити її",footnoteDeleted:"Виноску {number} видалено",footnotesDeleted:"Видалено виносок: {count}",
