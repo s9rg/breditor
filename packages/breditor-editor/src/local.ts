@@ -1,4 +1,4 @@
-import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,compileStandardRichProfileV5,createStandardRichInlinePresentationV1,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,createRichToolbarV5,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
+import {compileStandardRichProfileV1,compileStandardStructuralRichProfileV2,compileStandardLayoutRichProfileV3,compileStandardRichProfileV4,compileStandardRichProfileV5,compileStandardRichProfileV6,createStandardRichInlinePresentationV1,createStandardRichToolbarV1,createStructuralRichToolbarV2,createLayoutRichToolbarV3,createRichToolbarV4,createRichToolbarV5,createRichToolbarV6,mountRichEditor,insertImageFiles,insertImageFromUrl,richLocalImageUrlControl,RichImageUrlError,type RichImageUrlRequest,type RichImageUrlAssetStore,type RichCheckedImageUrlPolicy,type RichCoreEditor,type RichCoreProfile,type RichDomEditor,type RichEditorOptions,type RichCommand,type RichView,type RichCommandOutcome,type RichAssetStore,type AssetInfo,type FlowPosition,type ToolbarControl,type RenderOptions} from "@breditor/experimental-rich-content";
 import {validatePlaceholderOption,resolveRichUi,checkRichToolbarContainer} from "@breditor/experimental-rich-content/rendering";
 import {refreshAssets,validateMarkdownInputPolicy} from "@breditor/experimental-rich-content/rendering";
 import type {RichSearchHost} from "@breditor/experimental-rich-content";
@@ -39,25 +39,30 @@ export const footnoteSchemaFingerprintV4="sha256:c960e68bdbbe4dde5ada640a2f6c354
  * `safeLinkV2` link URL policy (links may also be canonical `mailto:`, `tel:` or `sms:`).
  * V5 has its own fingerprint; V5 records bind it like V4 records bind theirs. */
 export const profileBootstrapJsonV5=JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:10,schema:{name:"breditor-editor/standard",version:5},extensions:[]});
+/** Explicit bootstrap V11 for rich V6 (docs/RICH_LANGUAGE_V6.md): V5 plus the V1 parity grammar slices.
+ * V6 is not frozen while its slices land, so its fingerprint may still change; V6 records bind the exact
+ * fingerprint the matching native V6 profile reports and are refused, not misread, after a change. */
+export const profileBootstrapJsonV6=JSON.stringify({format:"breditor/profile-bootstrap",formatVersion:11,schema:{name:"breditor-editor/standard",version:6},extensions:[]});
 /** Select the exact standard profile for one explicit local rich language. */
-export function compileLocalLanguageProfile(runtime:Parameters<typeof compileStandardRichProfileV1>[0],language:1|2|3|4|5,bootstrapJson?:string):RichCoreProfile{
- return language===5?compileStandardRichProfileV5(runtime,bootstrapJson??profileBootstrapJsonV5):language===4?compileStandardRichProfileV4(runtime,bootstrapJson??profileBootstrapJsonV4):language===3?compileStandardLayoutRichProfileV3(runtime,bootstrapJson??layoutProfileBootstrapJsonV3):language===2?compileStandardStructuralRichProfileV2(runtime,bootstrapJson??structuralProfileBootstrapJsonV2):compileStandardRichProfileV1(runtime,bootstrapJson??standardProfileBootstrapJson);
+export function compileLocalLanguageProfile(runtime:Parameters<typeof compileStandardRichProfileV1>[0],language:1|2|3|4|5|6,bootstrapJson?:string):RichCoreProfile{
+ return language===6?compileStandardRichProfileV6(runtime,bootstrapJson??profileBootstrapJsonV6):language===5?compileStandardRichProfileV5(runtime,bootstrapJson??profileBootstrapJsonV5):language===4?compileStandardRichProfileV4(runtime,bootstrapJson??profileBootstrapJsonV4):language===3?compileStandardLayoutRichProfileV3(runtime,bootstrapJson??layoutProfileBootstrapJsonV3):language===2?compileStandardStructuralRichProfileV2(runtime,bootstrapJson??structuralProfileBootstrapJsonV2):compileStandardRichProfileV1(runtime,bootstrapJson??standardProfileBootstrapJson);
 }
 /** The owner-bound stock toolbar of one explicit local rich language. */
-export function localLanguageToolbar<P extends "original"|"document-v1">(core:RichCoreEditor<P>,presentation:Parameters<typeof createStandardRichToolbarV1>[1],language:1|2|3|4|5):readonly ToolbarControl<P>[]{
- return language===5?createRichToolbarV5(core,presentation):language===4?createRichToolbarV4(core,presentation):language===3?createLayoutRichToolbarV3(core,presentation):language===2?createStructuralRichToolbarV2(core,presentation):createStandardRichToolbarV1(core,presentation);
+export function localLanguageToolbar<P extends "original"|"document-v1">(core:RichCoreEditor<P>,presentation:Parameters<typeof createStandardRichToolbarV1>[1],language:1|2|3|4|5|6):readonly ToolbarControl<P>[]{
+ return language===6?createRichToolbarV6(core,presentation):language===5?createRichToolbarV5(core,presentation):language===4?createRichToolbarV4(core,presentation):language===3?createLayoutRichToolbarV3(core,presentation):language===2?createStructuralRichToolbarV2(core,presentation):createStandardRichToolbarV1(core,presentation);
 }
 /** Strict closed choice; an unknown future revision is never mapped to an older language. */
-export function checkLocalRichLanguage(value:unknown):asserts value is 1|2|3|4|5|undefined{
- if(value!==undefined&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5)throw new TypeError("Expected richLanguage 1, 2, 3, 4 or 5");
+export function checkLocalRichLanguage(value:unknown):asserts value is 1|2|3|4|5|6|undefined{
+ if(value!==undefined&&value!==1&&value!==2&&value!==3&&value!==4&&value!==5&&value!==6)throw new TypeError("Expected richLanguage 1, 2, 3, 4, 5 or 6");
 }
 export type LocalInitial={kind:"empty";documentId?:string;blockId?:string}|{kind:"document";documentJson:string}|{kind:"checkpoint";checkpointJson:string}|{kind:"typingCheckpoint";checkpointJson:string};
 export interface LocalEditorOptions extends Omit<RichEditorOptions,"core"|"toolbar"|"inlinePresentation"|"inlineTag"|"clipboardInterchange"> {
  host:HTMLElement;initial?:LocalInitial;profileBootstrapJson?:string;additionalInlinePresentation?:unknown;
  /** Explicit native grammar; omitted/1 preserves V1, 2 selects structure, 3 adds layout and 4
   * selects the released, frozen rich V4 (layout plus its eight slices; persistable). 5 selects rich V5:
-  * exactly V4 with the safeLinkV2 link policy (links may also be canonical mailto:, tel: or sms:). Never a default. */
- richLanguage?:1|2|3|4|5;
+  * exactly V4 with the safeLinkV2 link policy (links may also be canonical mailto:, tel: or sms:). 6 selects rich
+  * V6: V5 plus the V1 parity grammar slices (docs/RICH_LANGUAGE_V6.md; not frozen yet). Never a default. */
+ richLanguage?:1|2|3|4|5|6;
  /** Initial live host policy, reapplied after checkpoint restore; not serialized permission. */
  readOnly?:boolean;
  /** Opt-in restricted mode: only the named block subtrees are editable (native admission); Tab moves between them. Live host policy, never saved. */
@@ -138,6 +143,10 @@ export async function createLocalProfileV4(bootstrapJson=profileBootstrapJsonV4,
 export async function createLocalProfileV5(bootstrapJson=profileBootstrapJsonV5,runtimeInput?:RuntimeInput):Promise<RichCoreProfile>{
  return compileStandardRichProfileV5(await initializeLocalRuntime(runtimeInput),bootstrapJson);
 }
+/** Explicit headless rich V6 local profile factory (bootstrap V11). */
+export async function createLocalProfileV6(bootstrapJson=profileBootstrapJsonV6,runtimeInput?:RuntimeInput):Promise<RichCoreProfile>{
+ return compileStandardRichProfileV6(await initializeLocalRuntime(runtimeInput),bootstrapJson);
+}
 class LocalEditorOwner implements LocalEditor {
  readonly surface:HTMLDivElement;readonly toolbar:HTMLDivElement;readonly status:HTMLParagraphElement;
  #dom:RichDomEditor;#release:()=>void;#render:RenderOptions;#disposed=false;#imageUrl:LocalImageUrl|undefined;#source:import("@breditor/experimental-rich-content").RichDocumentSourceHost|undefined;
@@ -195,7 +204,7 @@ export async function openLocalEditor(options:LocalEditorOptions):Promise<LocalE
   const language=options.richLanguage??1;
   profile=compileLocalLanguageProfile(runtime,language,options.profileBootstrapJson);
   if(options.placeholder!==undefined&&profile.supportsPlaceholder?.()!==true)throw Error("Use a matching native placeholder profile before creating an editor");
-  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5?2:1);
+  const presentation=createStandardRichInlinePresentationV1(profile.inlineCatalogJson(),options.additionalInlinePresentation,language===5||language===6?2:1);
   const blockId=initial.kind==="empty"?initial.blockId??crypto.randomUUID():undefined;
   if(initial.kind==="typingCheckpoint"){
    if(profile.supportsTypingHistory?.()!==true||!profile.restoreTypingEditor)throw Error("Use matching native typing-history recovery");

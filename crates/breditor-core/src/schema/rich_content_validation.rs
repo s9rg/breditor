@@ -56,12 +56,7 @@ impl ValidationState<'_> {
                 "invalid bounded block layout value",
             );
         }
-        if self.schema.supports_rich_list_numbering()
-            && crate::rich_content::list_numbering::supports_kind(kind)
-            && let Err(reason) = crate::rich_content::list_numbering::validate(element)
-        {
-            self.rich_issue(ValidationCode::RichContentContract, path, reason);
-        }
+        self.validate_rich_list_markers(element, path);
         if self.schema.supports_rich_image_links()
             && crate::rich_content::image_link::supports_kind(kind)
             && let Err(reason) = crate::rich_content::image_link::validate(element, self.schema)
@@ -119,10 +114,22 @@ impl ValidationState<'_> {
         ast_properties::allows_property(kind, name)
             || (schema.supports_rich_block_layout() && block_layout::allows_property(kind, name))
             || (schema.supports_rich_list_numbering()
-                && list_numbering::allows_property(kind, name))
+                && list_numbering::allows_property(kind, name, schema.supports_rich_list_markers()))
             || (schema.supports_rich_image_links() && image_link::allows_property(kind, name))
             || (schema.supports_rich_details() && details::allows_property(kind, name))
             || (schema.supports_rich_bookmarks() && bookmark::allows_property(kind, name))
+    }
+
+    /// V4 ordered-list numbering and the V6 list markers (bullet marker, item ordinal).
+    fn validate_rich_list_markers(&mut self, element: &ElementNode, path: &NodePathCursor) {
+        use crate::rich_content::list_numbering;
+        let markers = self.schema.supports_rich_list_markers();
+        if self.schema.supports_rich_list_numbering()
+            && list_numbering::validates_kind(element.kind().as_str(), markers)
+            && let Err(reason) = list_numbering::validate(element, markers)
+        {
+            self.rich_issue(ValidationCode::RichContentContract, path, reason);
+        }
     }
 
     /// V4 sections: the open-flag value law and the nesting bound.

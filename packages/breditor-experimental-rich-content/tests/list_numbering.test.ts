@@ -45,7 +45,7 @@ describe("candidate rich V4 list numbering presentation",()=>{
   const ol=document.createElement("ol");const node=(props:Record<string,unknown>,type="ordered-list")=>el(type,{"block-id":"l",start:2,...props},[]) as unknown as ElementNode;
   applyListNumbering(ol,node({"list-style":4,"list-reversed":true}));applyListNumbering(ol,node({}));
   expect(ol.hasAttribute("type")).toBe(false);expect(ol.hasAttribute("reversed")).toBe(false);expect(ol.getAttribute("start")).toBe("2");
-  for(const bad of [{"list-style":0},{"list-style":6},{"list-style":"a"},{"list-style":1.5},{"list-reversed":false},{"list-reversed":"true"},{start:0}]){
+  for(const bad of [{"list-style":0},{"list-style":7},{"list-style":"a"},{"list-style":1.5},{"list-reversed":false},{"list-reversed":"true"},{start:0}]){
    const target=document.createElement("ol"),before=target.outerHTML;expect(()=>applyListNumbering(target,node(bad))).toThrow(TypeError);expect(target.outerHTML).toBe(before);
   }
   expect(()=>applyListNumbering(document.createElement("ul"),node({"list-style":2},"bullet-list"))).toThrow("only to ordered lists");
@@ -87,7 +87,7 @@ describe("candidate rich V4 numbering intent and toolbar",()=>{
   expect(()=>createRichToolbarV4(owner(4,false),presentation)).toThrow("rich V4 owner");
   expect(()=>createLayoutRichToolbarV3(owner(4),presentation)).toThrow("V3 owner");
   expect(createLayoutRichToolbarV3(owner(3),presentation).some(c=>c.id==="list-numbering")).toBe(false);
-  expect(blockLayoutControls(owner(4))).toHaveLength(5);expect(isStructuralRichLanguage(4)).toBe(true);expect(isStructuralRichLanguage(5)).toBe(true);expect(isStructuralRichLanguage(6)).toBe(false);
+  expect(blockLayoutControls(owner(4))).toHaveLength(5);expect(isStructuralRichLanguage(4)).toBe(true);expect(isStructuralRichLanguage(5)).toBe(true);expect(isStructuralRichLanguage(6)).toBe(true);expect(isStructuralRichLanguage(7)).toBe(false);
  });
 });
 

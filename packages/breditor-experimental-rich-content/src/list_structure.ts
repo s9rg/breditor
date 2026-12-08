@@ -46,28 +46,43 @@ export function multiBlockListBackspace(value:RichPresentationModel):{container:
  * Every ordered list owns its counting (its explicit `start` and V4 reversal); its items get that
  * ordinal. An ordered list that is a direct child of an ordered list's item continues the parent's
  * marker; any other placement (a bullet/task item, quote, section, table cell or the root) starts a
- * new chain at one component. Components are always decimal (like Word's "legal" numbering), so a
+ * new chain at one component. A rich V6 item ordinal restarts the count at that item. Rich V6 also
+ * stores legal numbering on a chain's outermost ordered list (`breditor/list-legal`): such a chain is
+ * numbered without the host option, and its nested ordered lists inherit it. Components are always decimal (like Word's "legal" numbering), so a
  * V4 letter/roman marker style is not shown in this mode. Nothing is stored in the document.
  */
-export function legalListMarkers(root:ElementNode):ReadonlyMap<ElementNode,string>{
- return legalListMarkersWith(root,{
+export function legalListMarkers(root:ElementNode,all=true):ReadonlyMap<ElementNode,string>{
+ return legalListMarkersWith(root,{all,legal:node=>property(node,"list-legal")===true,
   type:node=>node.type,
   children:node=>node.children.filter((child):child is ElementNode=>child.kind==="element"),
   start:node=>property(node,"start"),
   reversed:node=>property(node,"list-reversed")===true,
+  value:node=>property(node,"list-item-value"),
  });
 }
 /** Node-shape reader for {@link legalListMarkersWith} (live AST or a DOM-free static tree). */
-export interface LegalListReader<N> {type(node:N):string;children(node:N):readonly N[];start(node:N):unknown;reversed(node:N):boolean}
+export interface LegalListReader<N> {type(node:N):string;children(node:N):readonly N[];start(node:N):unknown;reversed(node:N):boolean;
+ /** A rich V6 item's explicit ordinal (it restarts the count at that item); older readers may omit it. */
+ value?(node:N):unknown;
+ /** Rich V6 stored legal numbering (`breditor/list-legal`) on a chain's outermost ordered list. */
+ legal?(node:N):boolean;
+ /** Number every ordered chain (the host `legalListNumbering` option; default) or, when false, only the
+  * chains whose outermost ordered list stores legal numbering. */
+ all?:boolean}
 /** {@link legalListMarkers} over any admitted tree shape; markers are keyed by item node. */
 export function legalListMarkersWith<N>(root:N,read:LegalListReader<N>):ReadonlyMap<N,string>{
  const markers=new Map<N,string>();
  const walk=(node:N,prefix:readonly number[]|null):void=>{
   if(read.type(node)==="breditor/ordered-list"){
+   // A chain starts here unless this list continues a legal parent; only stored chains count without `all`.
+   if(prefix===null&&read.all===false&&read.legal?.(node)!==true){for(const item of read.children(node))for(const child of read.children(item))walk(child,null);return;}
    const start=read.start(node),reversed=read.reversed(node);
    const first=typeof start==="number"&&Number.isSafeInteger(start)?start:1;
-   read.children(node).forEach((item,index)=>{
-    const components=[...(prefix??[]),reversed?first-index:first+index];
+   let next=first;
+   read.children(node).forEach(item=>{
+    const own=read.value?.(item),ordinal=typeof own==="number"&&Number.isSafeInteger(own)?own:next;
+    next=reversed?ordinal-1:ordinal+1;
+    const components=[...(prefix??[]),ordinal];
     markers.set(item,`${components.join(".")}.`);
     for(const child of read.children(item))walk(child,read.type(child)==="breditor/ordered-list"?components:null);
    });
