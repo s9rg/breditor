@@ -26,8 +26,12 @@ order, as in the published spec.
 ## The three checks
 
 Like cmark-gfm's own spec runner, an extension is enabled only for the examples
-tagged with it. The 11 `autolink` examples use `{autolinks: true}`. Tables,
-strikethrough and task markers are always on in Breditor's dialect. The importer
+tagged with it. The 11 `autolink` examples use `{gfm: true}`, GitHub's own
+extension behavior (see [GFM mode](#gfm-mode)). Tables, strikethrough and task
+markers are always on in Breditor's dialect. The HTML check also reads every
+untagged example with `{gfm: true}`, except the CommonMark "Autolinks" section,
+whose bare URLs that extension links by design, so GFM mode cannot change any
+other reading. The importer
 uses the base owner, with no opt-in capability such as footnotes.
 
 **1. HTML (strict).** `markdownHtml()`, the HTML that Markdown import hands to
@@ -99,28 +103,52 @@ a per-section Markdown report.
 
 ### Current exclusions
 
-| Reason | Check | Examples | Why |
-| --- | --- | --- | --- |
-| `nested-strong` | HTML | 398, 426, 434, 435, 436, 473, 474, 475, 477 | markdown-it follows CommonMark 0.31 and nests `<strong>` for runs like `____foo____`; the 0.29-gfm reference collapses them. Bold is one format, so the document is equal. |
-| `www-https` | HTML, document | 621–625 | Opt-in autolink literals follow the typed `autolink-v1` rule, which targets `https://www.` for a `www.` literal; the spec uses `http://www.`. |
-| `autolink-v1-grammar` | HTML, document | 626, 627 | The literal grammar mirrors the Rust `autolink-v1` rule, so Markdown and typing link the same text. GFM ends a literal at `<` and excludes an entity-like `&name;` suffix. |
-| `autolink-v1-schemes` | HTML | 628–631 | `autolink-v1` links only `http(s)://` and `www.` literals, and writes an empty path as `/`. GFM also links `ftp://` and email addresses. The document check passes only because the HTML rules drop the reference `ftp:`/`mailto:` links too. |
-| `task-marker-markup` | HTML | 279, 280 | Breditor's own checkbox markup has no space before the item text. The examples are tagged `disabled` in the spec. The document is equal. |
-| `table-align-style` | HTML | 199 | markdown-it writes `style="text-align:…"` where the spec writes `align`. Both import as the same alignment. |
-| `strike-element` | HTML | 491 | `<s>` instead of `<del>`; both import as the same strikethrough format. |
-
-Every round trip passes.
+None. Every example passes all three checks; only the 11 vacuous examples
+(link reference definitions and lone raw HTML blocks) compare nothing.
 
 ## Results
 
 | | HTML | Document | Round trip |
 | --- | --- | --- | --- |
-| Before the tagfilter fix (origin/main) | 647 / 672 | 653 / 672 + 11 vacuous | 661 / 672 + 11 vacuous |
-| Now | 648 / 672 | 654 / 672 + 11 vacuous | 661 / 672 + 11 vacuous |
+| Before the tagfilter fix | 647 / 672 | 653 / 672 + 11 vacuous | 661 / 672 + 11 vacuous |
+| After the tagfilter fix | 648 / 672 | 654 / 672 + 11 vacuous | 661 / 672 + 11 vacuous |
+| Now | 672 / 672 | 661 / 672 + 11 vacuous | 661 / 672 + 11 vacuous |
 
-In the document column, failures are the 7 autolink exclusions. The first
-version of this harness counted vacuous examples as passes (664 before, 665
-now).
+The earlier 24 HTML and 7 document failures were closed by:
+
+- **0.29-gfm spellings**, which do not change any imported document: column
+  alignment as `align="…"` instead of `style`, `<del>` instead of `<s>`, a space
+  after a task item's checkbox, and one `<strong>` where markdown-it (following
+  CommonMark 0.31) nests `<strong>` directly inside `<strong>`
+  (`____foo____`). A `<strong>` inside `<em>` inside `<strong>` stays nested, as
+  in 0.29.
+- **GFM mode** for the autolink examples (below).
+
+## GFM mode
+
+`importMarkdown(source, {gfm: true})` (contract name
+`interchangeContractV1.markdownGfm`, `"opt-in-gfm-0.29-extensions"`) reads
+GitHub's own GFM extensions instead of Breditor's conservative versions:
+
+- **Extended autolinks** exactly as spec section 6.9 and cmark-gfm define them
+  (`src/gfm_autolink.ts`): `www.` literals target `http://www.…`; `http://`,
+  `https://` and `ftp://` literals keep their text as the target with no path
+  repair; email addresses target `mailto:…`. A link starts at the start of the
+  text or after whitespace, `*`, `_`, `~` or `(`, needs a valid domain (at
+  least one period, no `_` in the last two segments), ends at whitespace or `<`,
+  and drops trailing `?!.,:*_~`, an unbalanced `)` and an entity-like `&name;`.
+- **Single-tilde strikethrough** (`~text~`) beside `~~text~~`, as cmark-gfm and
+  github.com accept it. A lone tilde opens when left-flanking and closes when
+  right-flanking under CommonMark's flanking rules, and pairs with the nearest
+  opener at the same nesting depth; an escaped `\~` is never a delimiter.
+
+Every target still passes the one HTML link policy, so `ftp:` links, and
+`mailto:` links for owners before rich language V5, are refused with
+`unsafe-link`. `gfm` takes precedence over `autolinks`. Without the option the
+version-one dialect is unchanged: `autolinks: true` keeps the typed
+`autolink-v1` grammar (`https://www.`, empty-path repair), and single tildes
+stay literal. `tests/markdown_gfm.test.ts` covers the grammar, policy and
+option.
 
 ## The tagfilter fix
 
@@ -154,7 +182,13 @@ Focused tests are in `tests/markdown_tagfilter.test.ts`.
 ## Known gaps
 
 - The vendored spec is 0.29-gfm, the latest GFM spec cmark-gfm publishes. It
-  predates CommonMark 0.30/0.31 changes (markdown-it 15 follows 0.31), and it has
-  no single-tilde strikethrough or footnote examples.
-- An unclosed raw `<template>` in a paragraph still drops later blocks. It is
-  not in the GFM tagfilter list, so no spec example covers it.
+  predates CommonMark 0.30/0.31 changes (markdown-it 15 follows 0.31) and has no
+  single-tilde strikethrough or footnote examples; `tests/markdown_gfm.test.ts`
+  and `tests/footnote.test.ts` cover those.
+
+## Raw `<template>`
+
+An unclosed raw `<template>` (in an HTML block or inline in a paragraph) would
+hold every later Markdown block as inert template content, which the HTML rules
+drop. Like an open raw-text element, it is now closed where its Markdown block
+ends, so later blocks import.
