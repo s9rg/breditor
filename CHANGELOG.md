@@ -11,6 +11,15 @@ its durable formats and Wasm transport.
   a prefixed `#` feed, same-label candidates keeping distinct identities, a
   markup label shown as text, peer convergence and per-writer Undo. The
   mentions-slash readiness row is now implemented.
+- Add the supported rich extension SDK surface ([Extension SDK](docs/EXTENSION_SDK.md)):
+  `diagnoseRichProfileExtensions` returns the resolved extension manifest (identities,
+  dependencies, conflicts and owned formats in resolution order) or a diagnostic naming
+  the rejected declaration; editors refuse an unusable or duplicate control `shortcut`
+  when they mount, before creating any DOM; `mountRichDecorations` paints per-block
+  highlights and placeholders from the document on an inert overlay with failing
+  callbacks isolated; and `attachRichInspector` gives a read-only view of the revision,
+  selection, structure, rendered text and command state. Custom block kinds are not yet
+  supported.
 - Rich language V6 mention kinds and prefixes: a V6 mention stores an open
   kind token (`[a-z][a-z0-9-]{0,31}`) and its trigger prefix
   (`breditor/mention-prefix`, 1–4 characters without white space, letters or
