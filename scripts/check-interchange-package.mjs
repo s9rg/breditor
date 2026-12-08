@@ -41,7 +41,7 @@ for(const filename of ["LICENSE-MIT","LICENSE-APACHE"]){
 const standaloneDocx=join(temporary,"docx"),docxPackages=["@breditor/interchange"];
 const standaloneArchives=selectedArchives.filter(archive=>docxPackages.includes(archive.name));
 mkdirSync(standaloneDocx);
-for(const file of ["docx-runtime.mjs","docx-types.mts","epub-runtime.mjs","pixel.mjs"]){cpSync(join(consumer,file),join(standaloneDocx,file));}
+for(const file of ["docx-runtime.mjs","docx-types.mts","epub-runtime.mjs","odt-runtime.mjs","pixel.mjs"]){cpSync(join(consumer,file),join(standaloneDocx,file));}
 for(const file of ["interchange-source-boundary.mjs","interchange-source-boundary.json","source-boundary.mjs"]){cpSync(join(consumer,file),join(standaloneDocx,file));}
 cpSync(join(root,"crates/breditor-core/tests/fixtures/rich-v4-frozen-checkpoint.json"),join(standaloneDocx,"native-v4-checkpoint.json"));
 install(standaloneDocx,{},installedConsumerLock(producer,standaloneArchives,{name:"breditor-docx-installed-proof",external:{}}));
@@ -52,6 +52,8 @@ const docxStandalone=JSON.parse(execFileSync(process.execPath,["docx-runtime.mjs
 assert.deepEqual([docxStandalone.passed,docxStandalone.standalone,docxStandalone.matchedHostReceivers],[true,true,2]);
 const epubStandalone=JSON.parse(execFileSync(process.execPath,["epub-runtime.mjs"],{cwd:standaloneDocx,encoding:"utf8"}));
 assert.deepEqual([epubStandalone.passed,epubStandalone.standalone,epubStandalone.matchedHostReceivers],[true,true,2]);
+const odtStandalone=JSON.parse(execFileSync(process.execPath,["odt-runtime.mjs"],{cwd:standaloneDocx,encoding:"utf8"}));
+assert.deepEqual([odtStandalone.passed,odtStandalone.standalone,odtStandalone.matchedHostReceivers],[true,true,2]);
 const compiler=join(root,"node_modules/typescript/bin/tsc");
 const sourceBoundary=Object.fromEntries([["withRichPeer",consumer,[]],["withoutRichPeer",standaloneDocx,["--without-rich-peer"]]].map(([scope,directory,options])=>[
  scope,JSON.parse(execFileSync(process.execPath,["interchange-source-boundary.mjs",compiler,...options],{cwd:directory,encoding:"utf8"})),
@@ -80,7 +82,7 @@ const result=JSON.parse(execFileSync(process.execPath,["probe.mjs",join(consumer
 assert.equal(historicalRichReaders.wasmSha256,result.localWasmSha256);
 assert.equal(historicalSharedReader.wasmSha256,result.sharedWasmSha256);
 const modules={};
-for(const [name,entry] of [["default","default-entry.ts"],["interchange","interchange-entry.ts"],["docx","docx-entry.ts"],["docxImport","docx-import-entry.ts"],["epub","epub-entry.ts"],["xml","xml-entry.ts"]]){
+for(const [name,entry] of [["default","default-entry.ts"],["interchange","interchange-entry.ts"],["docx","docx-entry.ts"],["docxImport","docx-import-entry.ts"],["epub","epub-entry.ts"],["odt","odt-entry.ts"],["xml","xml-entry.ts"]]){
  const bundle=await build({configFile:false,root:consumer,logLevel:"error",build:{target:"es2022",write:false,minify:false,lib:{entry:join(consumer,entry),formats:["es"],fileName:name}}});
  const outputs=(Array.isArray(bundle)?bundle:[bundle]).flatMap(b=>b.output);
  modules[name]=outputs.filter(o=>o.type==="chunk").flatMap(o=>Object.keys(o.modules));
@@ -93,7 +95,8 @@ const docxImportForeignParserModules=modules.docxImport.filter(foreign).length;
 assert.equal(docxImportForeignParserModules,0,"The installed DOCX import entry must not import the HTML or Markdown parser graph");
 assert.ok(!modules.docxImport.some(id=>/\/dist\/docx\.js$/.test(id)),"The installed DOCX import entry must not bundle the DOCX writer");
 assert.ok(!modules.docx.some(id=>/\/dist\/docx_import(?:\/|\.js$)/.test(id)),"The installed DOCX export entry must not bundle the DOCX importer");
-const epubForeignParserModules=modules.epub.filter(foreign).length;
+const epubForeignParserModules=modules.epub.filter(foreign).length,odtForeignParserModules=modules.odt.filter(foreign).length;
+assert.equal(odtForeignParserModules,0,"The installed ODT entry must not import the HTML or Markdown parser graph");
 assert.equal(epubForeignParserModules,0,"The installed EPUB entry must not import the HTML or Markdown parser graph");
 const xmlForeignParserModules=modules.xml.filter(foreign).length;
 assert.equal(xmlForeignParserModules,0,"The installed XML entry must not import the HTML or Markdown parser graph");
@@ -104,6 +107,6 @@ assert.deepEqual(interchangeConsumerLockEvidence(root,consumer,selectedArchives)
 assert.deepEqual(interchangeConsumerLockEvidence(root,standaloneDocx,standaloneArchives,docxPackages),standaloneLockEvidence,
  "Installed DOCX lock changed during qualification");
 assert.deepEqual(sourceEvidence(root),source,"Source files changed during the installed probe");
-const report={format:"breditor/interchange-installed-consumer",formatVersion:1,passed:true,source,consumer,archives:selectedArchives,...lockEvidence,installedInterchangeLicenses:true,strictConsumerTypes:true,sourceBoundary,workspaceLinks:false,defaultForeignParserModules:modules.default.filter(foreign).length,optInForeignParserModules:modules.interchange.filter(foreign).length,docxForeignParserModules,docxImportForeignParserModules,epubForeignParserModules,xmlForeignParserModules,installedDocxExport:true,installedEpubExport:true,docxStandalone:{...docxStandalone,consumer:standaloneDocx,strictTypes:true,...standaloneLockEvidence},epubStandalone:{...epubStandalone,consumer:standaloneDocx},historicalRichReaders,historicalSharedReader,functionalProbe:{...result,scope:"Installed archives with bare package imports and bundled paired Wasm; compiled managed SDK/React synthetic DOM/clipboard/IDB/locks. Not OS clipboard, captured Office applications, cross-browser, IME, accessibility or release qualification."}};
+const report={format:"breditor/interchange-installed-consumer",formatVersion:1,passed:true,source,consumer,archives:selectedArchives,...lockEvidence,installedInterchangeLicenses:true,strictConsumerTypes:true,sourceBoundary,workspaceLinks:false,defaultForeignParserModules:modules.default.filter(foreign).length,optInForeignParserModules:modules.interchange.filter(foreign).length,docxForeignParserModules,docxImportForeignParserModules,epubForeignParserModules,odtForeignParserModules,xmlForeignParserModules,installedDocxExport:true,installedEpubExport:true,installedOdtExport:true,odtStandalone:{...odtStandalone,consumer:standaloneDocx},docxStandalone:{...docxStandalone,consumer:standaloneDocx,strictTypes:true,...standaloneLockEvidence},epubStandalone:{...epubStandalone,consumer:standaloneDocx},historicalRichReaders,historicalSharedReader,functionalProbe:{...result,scope:"Installed archives with bare package imports and bundled paired Wasm; compiled managed SDK/React synthetic DOM/clipboard/IDB/locks. Not OS clipboard, captured Office applications, cross-browser, IME, accessibility or release qualification."}};
 mkdirSync(join(root,"target"),{recursive:true});
 writeFileSync(join(root,"target/interchange-installed-consumer.json"),JSON.stringify(report,null,2)+"\n");console.log(JSON.stringify(report,null,2));

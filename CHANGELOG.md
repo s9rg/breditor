@@ -6,6 +6,12 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add `@breditor/interchange/odt`: a dependency-free, deterministic
+  OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
+  bounds and loss codes, host images and synchronous or asynchronous image
+  loading. DOCX import is now also verified through real native Wasm
+  admission in Chromium, Firefox and WebKit.
+  [ODT export](docs/DOCUMENT_CONVERSION.md#odt-export)
 - Dragging a text selection that crosses containers now moves it instead of
   only copying it, for example the tail of a quote together with the start of
   the paragraph after it. The source is deleted exactly as Delete deletes that

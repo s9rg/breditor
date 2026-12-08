@@ -1,11 +1,12 @@
-# Document conversion (DOCX export and import, EPUB export)
+# Document conversion (DOCX export and import, ODT and EPUB export)
 
 Status: opt-in. `@breditor/interchange/docx` converts a native
 rich document into a Word (`.docx`) package in the page or in Node,
 `@breditor/interchange/docx-import` reads a `.docx` package back into a native
 clipboard transfer (see [DOCX import](#docx-import)), and
 `@breditor/interchange/epub` converts a document into an EPUB 3 publication (see
-[EPUB 3 export](#epub-3-export)). `@breditor/interchange/xml` writes the
+[EPUB 3 export](#epub-3-export)), and `@breditor/interchange/odt` writes an
+OpenDocument Text package (see [ODT export](#odt-export)). `@breditor/interchange/xml` writes the
 versioned XML export of the `xml-export` catalog case (see
 [Versioned XML export](#versioned-xml-export)). They add no
 document format, command, history family, saved setting or Rust capability, and
@@ -14,7 +15,7 @@ nothing loads unless a host imports the entry point.
 This closes the first slice of the `document-conversion` audit gap: a
 self-hostable adapter with explicit licensing and fidelity targets that keeps
 document/asset bindings and reports unsupported content instead of silently
-dropping it. PDF and ODT remain non-goals (see the end).
+dropping it. PDF remains a non-goal of these entries (see the end).
 
 ## Decisions
 
@@ -271,7 +272,8 @@ source text, URL or asset identifier is echoed.
 
 - **Import is a separate entry.** The writer never reads DOCX; see
   [DOCX import](#docx-import) for `@breditor/interchange/docx-import`.
-- **No PDF or ODT.** Hosts can convert the DOCX with a self-hosted tool.
+- **No PDF.** Hosts can convert the DOCX or ODT with a self-hosted tool. ODT is
+  its own entry ([ODT export](#odt-export)).
 - **No tracked changes, comments or suggestions export.** Shared review state
   is not part of the document JSON this adapter reads.
 - **No layout engine.** No pagination, headers/footers, footnotes, page
@@ -579,6 +581,61 @@ entity as `data-mention-*` attributes, and collapsible sections stay native
 - No compression (STORE only, as for DOCX).
 - No WebP or SVG images. They are EPUB core media types, but this slice admits
   only the raster signatures the DOCX writer already sniffs.
+
+## ODT export
+
+`@breditor/interchange/odt` writes an OpenDocument Text 1.3 package
+(`application/vnd.oasis.opendocument.text`) from the same native document JSON
+the DOCX writer reads, and reuses that writer's validation, bounds
+(`odtLimits` equals `docxLimits`), image sniffing and loss codes. It is a
+separate entry point: no HTML or Markdown parser, no network or storage access,
+and nothing loads unless a host imports it. The installed-package check bundles
+the entry alone (zero foreign parser modules) and runs it from a clean install.
+
+```ts
+import {exportOdt, exportOdtWithImages, odtImageBindings, odtContentType} from "@breditor/interchange/odt";
+
+const result = exportOdt(editor.view().documentJson, {title: "Report", language: "en-US", pageSize: "a4", image: binding => bytes.get(binding.asset)});
+if (result.ok) download(new Blob([result.value], {type: odtContentType}), "report.odt");
+```
+
+The package is deterministic and STORE-only, like the DOCX and EPUB writers:
+`mimetype` first and uncompressed, then `META-INF/manifest.xml`,
+`content.xml`, `styles.xml`, `meta.xml` and one `Pictures/imageN.*` part per
+distinct image binding (a repeated binding shares one picture). Identical input
+and image bytes give identical bytes.
+
+### Fidelity map
+
+| Native | ODT |
+| --- | --- |
+| Heading 1–6, bookmark | `text:h` with `text:outline-level` and `Heading_20_N`; `text:bookmark` |
+| Paragraph alignment, direction, indent, line height | automatic paragraph style (`fo:text-align`, `style:writing-mode`, `fo:margin-left`, `fo:line-height`) |
+| Bold, italic, underline, strike, code, sub/superscript, color, highlight, size, family, language | automatic text style (`fo:*`, `style:text-position`, `fo:language`/`fo:country` and the Asian and complex variants) |
+| Link, new-window link, internal `#bookmark` link | `text:a` (`office:target-frame-name="_blank"`); refused targets keep their text and report `unsafe-link` |
+| Footnote | `text:note` (footnote class) with its text |
+| Ruby | `text:ruby` |
+| Bullet, ordered (start, letters, roman), task lists; item values | `text:list` with one list style per kind and start; `text:start-value`; tasks use ☐/☒ labels (`style-approximation`) |
+| Quote, code block, rule, page break | `Quotations` margin, `Preformatted_20_Text` with `text:s`/`text:tab`/`text:line-break`, `Horizontal_20_Line`, `fo:break-before="page"` |
+| Table, column widths, header rows, merges, caption | `table:table` with column styles, `table:table-header-rows`, spans with `table:covered-table-cell`, a `Table` caption paragraph after the grid |
+| Image, size, alt text, image link, caption | `draw:frame`/`draw:image` (as-char, scaled to the text width), `svg:desc`, `draw:a`, a `Caption` paragraph |
+| Mention | its text (`mention-entity`) |
+
+Losses use the DOCX codes: `unsupported-element`, `unsupported-attribute`,
+`unsupported-style`, `style-approximation`, `unsafe-link`, `image-reference`,
+`image-format`, `block-structure` (sections flatten, inline page breaks),
+`table-geometry` (covered-cell content joins its spanning cell),
+`list-numbering` (reversed, legal and leading-zero numbering, levels past ten),
+`mention-entity` and `removed-content`.
+
+### Validation
+
+`packages/breditor-interchange/tests/odt.test.ts` checks the package layout and
+manifest, the mapping above through an independent ZIP reader and XML parser,
+determinism and copied image bytes, image losses, option and source validation,
+and `xmllint` well-formedness of every XML part. Opening the output in
+LibreOffice and checking it against the OASIS RELAX NG schema need those tools;
+see the ledger's release qualification.
 
 ## Versioned XML export
 
