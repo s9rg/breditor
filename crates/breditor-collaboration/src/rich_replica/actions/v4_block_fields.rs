@@ -66,6 +66,10 @@ fn require_v4(doc: &LoroDoc) -> Result<(), Error> {
         Err(Error::Contract("shared V4 block field requires model 14"))
     }
 }
+/// A present field must hold its value; an explicit `null` is not a synonym for keep.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(d).map(Some)
+}
 /// Whether this replica's language admits the V6 list markers and legal numbering.
 fn markers(doc: &LoroDoc) -> Result<bool, Error> {
     Ok(super::super::protocol::Protocol::read(doc)?.list_markers())
@@ -125,7 +129,7 @@ pub struct SetListNumbering {
     pub reversed: Option<bool>,
     /// Shared V6 only: `Some(true)` stores legal multi-level numbering, `Some(false)` removes
     /// it, `None` (omitted) keeps it. Never serialized when absent, so V4/V5 journal bytes stay exact.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
     pub legal: Option<bool>,
 }
 impl SetListNumbering {

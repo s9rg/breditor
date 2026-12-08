@@ -130,6 +130,7 @@ fn wire_shapes_are_closed_snake_case_commands() -> Result {
         json!({"kind":"set_list_item_value","data":{"item":"b"}}),
         json!({"kind":"set_list_item_value","data":{"item":"b","value":-1}}),
         json!({"kind":"set_list_item_value","data":{"item":"b","value":1,"x":1}}),
+        json!({"kind":"set_list_numbering","data":{"list":"num","style":"keep","reversed":null,"legal":null}}),
     ] {
         assert!(serde_json::from_value::<Command>(bad).is_err());
     }
