@@ -40,7 +40,10 @@ const commonToolbar:readonly SharedCommonToolbarControl[]=[
  {id:"bullet",label:"Bullet list",enabled:flowEnabled,run:c=>setList(c,false)},
  {id:"numbered",label:"Numbered list",enabled:flowEnabled,run:c=>setList(c,true)},
  {id:"unlist",label:"Remove list",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!;publish(c,[{kind:"unwrap_list",data:{container:id(l.list)}}]);}},
- {id:"indent",label:"Indent",enabled:c=>(listContext(c.model)?.first??0)>0,run:c=>{const l=listContext(c.model)!,prior=l.items[l.first-1]!,nested=prior.children.find(n=>n.kind==="element"&&(n.type==="breditor/bullet-list"||n.type==="breditor/ordered-list"));publish(c,[{kind:"indent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),new_nested:nested?null:{block:c.allocate("nested"),style:l.list.type==="breditor/ordered-list"?{kind:"ordered",start:1}:{kind:"bullet"}}}}]);}},
+ // V6: the first item of a list indents into a fresh skip item (a level with no item of its own).
+ {id:"indent",label:"Indent",enabled:c=>{const l=listContext(c.model);return l!==undefined&&(l.first>0||c.core.supportsSkipItems?.()===true);},run:c=>{const l=listContext(c.model)!,style=l.list.type==="breditor/ordered-list"?{kind:"ordered" as const,start:1}:{kind:"bullet" as const},range={container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!)};
+  if(l.first===0){if(c.core.supportsSkipItems?.()===true)publish(c,[{kind:"indent_list_items",data:{...range,new_nested:{block:c.allocate("nested"),style},skip_item:c.allocate("skip")}}]);return;}
+  const prior=l.items[l.first-1]!,nested=prior.children.find(n=>n.kind==="element"&&(n.type==="breditor/bullet-list"||n.type==="breditor/ordered-list"));publish(c,[{kind:"indent_list_items",data:{...range,new_nested:nested?null:{block:c.allocate("nested"),style}}}]);}},
  {id:"outdent",label:"Outdent",enabled:c=>!!listContext(c.model),run:c=>{const l=listContext(c.model)!,parent=c.model.parents.get(id(l.list));publish(c,[{kind:"outdent_list_items",data:{container:id(l.list),first:id(l.items[l.first]!),last:id(l.items[l.last]!),fresh_tail:parent?.type!=="breditor/list-item"&&l.last<l.items.length-1?c.allocate("list-tail"):null}}]);}},
  {id:"table",label:"Insert table",enabled:c=>{if(c.model.view.selection?.kind==="document")return false;const p=positionAfter(c).parent;return p===null||c.model.nodes.get(p)?.type==="breditor/list-item";},run:c=>publish(c,[{kind:"insert_blocks",data:{...positionAfter(c),nodes:[newTable(c)]}}])},
  {id:"select-table",label:"Select table",enabled:c=>!!table(c),run:c=>{c.core.select({kind:"node",block:id(table(c)!)},c.revision);}},
@@ -67,7 +70,7 @@ export const defaultSharedToolbar:readonly SharedToolbarControl[]=commonToolbar;
  * nested list; otherwise false so focus navigation is kept. Runs the Indent/Outdent control intent. */
 export function sharedListTabApplies(ctx:SharedIntentContext,backward:boolean):boolean{
  const list=listContext(ctx.model);if(!list)return false;
- return backward?ctx.model.parents.get(id(list.list))?.type==="breditor/list-item":list.first>0;
+ return backward?ctx.model.parents.get(id(list.list))?.type==="breditor/list-item":list.first>0||ctx.core.supportsSkipItems?.()===true;
 }
 export function sharedListTab(ctx:SharedIntentContext,backward:boolean):void{
  if(!sharedListTabApplies(ctx,backward))return;

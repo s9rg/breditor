@@ -55,6 +55,12 @@ impl RichReplicaProbe {
     pub fn text_direction_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): skip-level list items
+    /// (`indent_list_items` with `skip_item`).
+    #[must_use]
+    pub fn skip_item_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V6 owner (model 16): the optional leading document
     /// title (`set_document_title`, typing through `insert_text` / `delete_text`).
     #[must_use]

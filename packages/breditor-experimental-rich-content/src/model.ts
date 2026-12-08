@@ -24,6 +24,8 @@ export const isInlineText=(node:ElementNode):boolean=>isProse(node)||isSummary(n
 /** Rich V6 document title: plain text, at most one, only as the root's first child; never split, joined or converted. */
 export const isTitle=(node:ElementNode):boolean=>node.type==="breditor/document-title";
 export const isText=(node:ElementNode):boolean=>isInlineText(node)||node.type==="breditor/code-block"||isTitle(node);
+/** Rich V6 skip-level item: a list item whose only child is one nested list (no head, no marker). */
+export const isSkipItem=(node:ElementNode):boolean=>node.type==="breditor/list-item"&&node.children.length===1&&node.children[0]!.kind==="element"&&(node.children[0]!.type==="breditor/bullet-list"||node.children[0]!.type==="breditor/ordered-list");
 export const text=(node:ElementNode):string=>node.children.map(child=>child.kind==="text"?child.text:"").join("");
 export const cellKey=(cell:RichCell):string=>JSON.stringify([cell.table,cell.row,cell.column]);
 export function model(view:RichView):RichModel {

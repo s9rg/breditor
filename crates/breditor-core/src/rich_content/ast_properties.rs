@@ -76,7 +76,8 @@ pub(crate) fn allows_property(kind: &str, name: &QualifiedName) -> bool {
             || (kind == "breditor/code-block" && name.local_name() == "language"))
 }
 
-pub(crate) fn validate_values(node: &ElementNode) -> PropertyResult<()> {
+/// `skip_items` admits rich V6 skip-level list items (a list item whose only child is a list).
+pub(crate) fn validate_values(node: &ElementNode, skip_items: bool) -> PropertyResult<()> {
     if node.kind().as_str() == "breditor/document" {
         DocumentId::try_new(string(node, "document-id")?)
             .map_err(|_| "invalid document identity")?;
@@ -113,9 +114,14 @@ pub(crate) fn validate_values(node: &ElementNode) -> PropertyResult<()> {
             if node.kind().as_str() == "breditor/task-item" {
                 boolean(node, "checked")?;
             }
-            if !node.children().get(0).and_then(crate::document::NodeRef::as_element).is_some_and(
-                |first| matches!(first.kind().as_str(), "breditor/paragraph" | "breditor/heading"),
-            ) {
+            let headed =
+                node.children().get(0).and_then(crate::document::NodeRef::as_element).is_some_and(
+                    |first| {
+                        matches!(first.kind().as_str(), "breditor/paragraph" | "breditor/heading")
+                    },
+                );
+            let skip = skip_items && super::skip_item::is_skip_item(node);
+            if !headed && !skip {
                 return Err("list item must begin with a paragraph or heading");
             }
         }

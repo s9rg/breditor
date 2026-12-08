@@ -225,6 +225,8 @@ impl Protocol {
         if self.list_markers() {
             descriptor["listMarkerVersion"] = serde_json::json!(1);
             descriptor["mentionKindVersion"] = serde_json::json!(1);
+            // Slice 3: skip-level list items (`indent_list_items` with `skip_item`).
+            descriptor["skipItemVersion"] = serde_json::json!(1);
         }
         if self.document_title() {
             descriptor["documentTitleVersion"] = serde_json::json!(1);

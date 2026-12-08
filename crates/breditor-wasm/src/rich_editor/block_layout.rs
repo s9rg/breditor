@@ -25,6 +25,13 @@ impl BreditorRichEditor {
     pub fn list_marker_version(&self) -> String {
         if self.inner.context().schema().supports_rich_list_markers() { "1" } else { "0" }.into()
     }
+    /// String1 selects rich V6 skip-level list items (`indentListItems` with `skipItem`);
+    /// String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=skipItemVersion)]
+    pub fn skip_item_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_skip_items() { "1" } else { "0" }.into()
+    }
     /// String1 selects the rich V6 document title (`setDocumentTitle`, `enterDocumentBody`,
     /// `pasteDocumentTitle` and `documentTitleJson`); String0 means unsupported.
     #[must_use]

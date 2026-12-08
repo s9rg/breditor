@@ -8,6 +8,9 @@
 //! explicit ordinal (`breditor/list-item-value`); those three element kinds move to
 //! persisted type revision 2.
 //!
+//! Slice 3 (skip-level list items): a list item may be a skip item whose only child is one
+//! bullet or ordered list (persisted type revision 3 of `breditor/list-item`).
+//!
 //! Slice 13 (document title): the root's children gain a leading optional group of at
 //! most one `breditor/document-title` plain-text block (persisted type revision 1); its
 //! plain-text, line-break and byte laws are sealed V6 rich rules checked by validation.
@@ -34,6 +37,10 @@ use crate::{
 /// `breditor/list-item` in V6: they gain the list-marker properties.
 const LIST_MARKER_REVISION: u32 = 2;
 
+/// Persisted type revision of `breditor/list-item` in V6 from slice 3: it gains the
+/// skip-item shape (only child one nested list; a sealed V6 rich rule).
+const SKIP_ITEM_REVISION: u32 = 3;
+
 pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
     let mut spec = super::rich_content_profile_v5::specification(spec);
     spec.rich_content_contract = Some(6);
@@ -42,7 +49,13 @@ pub(super) fn specification(spec: SchemaSpec) -> SchemaSpec {
             element.kind.as_str(),
             "breditor/bullet-list" | "breditor/ordered-list" | "breditor/list-item"
         ) {
-            element.revision = PersistedTypeRevision::try_new(LIST_MARKER_REVISION)
+            // Slice 3: a list item may also be a skip item, so its revision moves again.
+            let revision = if element.kind.as_str() == "breditor/list-item" {
+                SKIP_ITEM_REVISION
+            } else {
+                LIST_MARKER_REVISION
+            };
+            element.revision = PersistedTypeRevision::try_new(revision)
                 .unwrap_or_else(|_| unreachable!("trusted nonzero list revision"));
         }
     }

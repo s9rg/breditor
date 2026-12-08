@@ -172,6 +172,9 @@ impl TargetKinds {
                 if let Some(nested) = &value.new_nested {
                     self.insert(&nested.block, "breditor/bullet-list")?;
                 }
+                if let Some(skip) = &value.skip_item {
+                    self.insert(skip, "breditor/list-item")?;
+                }
             }
             Command::OutdentListItems(value) => {
                 if let Some(tail) = &value.fresh_tail {

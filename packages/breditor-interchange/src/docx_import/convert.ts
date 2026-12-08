@@ -38,7 +38,7 @@ export class ImportLosses {
   has(code:DocxImportLossCode):boolean{return this.#map.has(code);}
   list():readonly DocxImportLoss[]{return Object.freeze([...this.#map].sort(([a],[b])=>a<b?-1:1).map(([code,count])=>Object.freeze({code,count,effect:"loss" as const})));}
 }
-export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean}
+export interface ImportCapabilities {readonly listNumbering:boolean;readonly listMarkers?:boolean;readonly textLanguage:boolean;/** Rich V6 explicit run direction (`supportsTextDirection`). */readonly textDirection?:boolean;readonly imageLinks:boolean;readonly tableCaptions:boolean;readonly pageBreaks:boolean;readonly bookmarks:boolean;readonly ruby:boolean;/** Rich V6 document title (`supportsDocumentTitle`). */readonly documentTitle?:boolean;/** Rich V6 skip-level list items (`supportsSkipItems`). */readonly skipItems?:boolean}
 export type TrackedChangePolicy="accept"|"reject"|"refuse";
 export interface ResolvedImage {readonly asset:string;readonly generation:string}
 export interface ConvertOptions {
@@ -769,8 +769,11 @@ export class DocxConverter {
           if(number!==null&&top.next!==number){top.reversed=true;top.list.properties["breditor/list-reversed"]=true;}
           top.list.children.push(listItem);top.item=listItem;top.prev=number;top.next=number===null?null:number+1;continue;
         }
-        const parent=stack.at(-1);
-        if(parent&&info.ilvl>parent.level+1||!parent&&info.ilvl>0)this.losses.add("block-structure");
+        const parent=stack.at(-1),gap=parent?info.ilvl-parent.level-1:info.ilvl;
+        // Rich V6 keeps each skipped level as a skip item (a level with no item of its own); older
+        // languages nest the deeper list directly (`block-structure`). Task lists never skip.
+        const skips=gap>0&&this.options.capabilities.skipItems===true&&shape.kind!=="breditor/task-list"?gap:0;
+        if(gap>0&&!skips)this.losses.add("block-structure");
         const props:Record<string,unknown>={};
         if(shape.numberingLoss)this.losses.add("list-numbering");
         if(shape.ordered){
@@ -790,7 +793,12 @@ export class DocxConverter {
           if(inTable)this.#cellBulletGlyphs.set(list,glyph);
           else this.#bulletGlyph(list,glyph,stack.length);
         }
-        if(parent)parent.item.children.push(list);else out.push(list);
+        let placed:Element=list;
+        for(let i=0;i<skips;i++){
+          const wrapper=shape.kind==="breditor/ordered-list"?{"breditor/start":1}:{};
+          placed=element(this.b,shape.kind.slice("breditor/".length),[element(this.b,"list-item",[placed])],wrapper);
+        }
+        if(parent)parent.item.children.push(placed);else out.push(placed);
         stack.push({level:info.ilvl,list,item:listItem,numId:info.numId,abstractId:info.resolved.abstractId,kind:shape.kind,next:number===null?null:number+1,prev:number,indent:info.resolved.level.indent??720*(info.ilvl+1),reversed:false,legal:shape.legal===true});
         continue;
       }

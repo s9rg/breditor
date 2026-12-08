@@ -6278,7 +6278,8 @@ type RichCommand = {
     data: {
         commands: readonly RichCommandGroupStep[];
     };
-} | {
+}
+ | {
     kind: "indentListItems";
     data: {
         container: string;
@@ -6288,6 +6289,7 @@ type RichCommand = {
             block: string;
             start: number | null;
         } | null;
+        skipItem?: string;
     };
 } | {
     kind: "outdentListItems";
@@ -6561,6 +6563,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
+    supportsSkipItems?(): boolean;
     supportsDocumentTitle?(): boolean;
     documentTitle?(): string | null;
     supportsRubyAnnotations?(): boolean;
@@ -10264,7 +10267,8 @@ type SharedCommand = Op<"paste_flow_at_text", {
 }> | Op<"set_list_kind", {
     container: string;
     style: ListStyle;
-}> | Op<"indent_list_items", {
+}>
+ | Op<"indent_list_items", {
     container: string;
     first: string;
     last: string;
@@ -10272,6 +10276,7 @@ type SharedCommand = Op<"paste_flow_at_text", {
         block: string;
         style: ListStyle;
     } | null;
+    skip_item?: string;
 }> | Op<"outdent_list_items", {
     container: string;
     first: string;
@@ -15678,6 +15683,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsRubyAnnotations(): boolean;
@@ -16674,6 +16680,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     list_marker_version?(): string;
     mention_kind_version?(): string;
     document_title_version?(): string;
+    skip_item_version?(): string;
     text_direction_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
@@ -25046,6 +25053,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
     supportsMentionKinds(): boolean;
+    supportsSkipItems(): boolean;
     supportsDocumentTitle(): boolean;
     documentTitle(): string | null;
     supportsCommandGroup(): boolean;
@@ -25649,6 +25657,7 @@ interface RichProfileDescriptor {
     listMarkerVersion?: 1;
     mentionKindVersion?: 1;
     documentTitleVersion?: 1;
+    skipItemVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -26491,6 +26500,7 @@ type SharedProtocolBinding = {
     mentionKindVersion?: never;
     documentTitleVersion?: never;
     textDirectionVersion?: never;
+    skipItemVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -26504,6 +26514,7 @@ type SharedProtocolBinding = {
     mentionKindVersion: 1;
     documentTitleVersion: 1;
     textDirectionVersion: 1;
+    skipItemVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });

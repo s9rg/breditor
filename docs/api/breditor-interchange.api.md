@@ -565,6 +565,7 @@ interface InterchangeOwner {
     supportsMentions?(): boolean;
     supportsMentionKinds?(): boolean;
     supportsDocumentTitle?(): boolean;
+    supportsSkipItems?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

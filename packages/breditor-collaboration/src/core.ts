@@ -706,6 +706,8 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
  /** Rich V6 mention kinds and stored prefixes (`insert_mention` with `prefix`). */
  supportsMentionKinds():boolean{return this.richLanguageVersion()===6&&this.supportsMentions()&&this.#live().mention_kind_version?.()==="1";}
  /** Rich V6 document title (`set_document_title`; typing through `insert_text` / `delete_text`). */
+ /** Rich V6 skip-level list items (`indent_list_items` with `skip_item`). */
+ supportsSkipItems():boolean{return this.richLanguageVersion()===6&&this.#live().skip_item_version?.()==="1";}
  supportsDocumentTitle():boolean{return this.richLanguageVersion()===6&&this.#live().document_title_version?.()==="1";}
  /** The V6 document title text, or `null` when the document has none (always `null` before V6). */
  documentTitle():string|null{

@@ -283,6 +283,14 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits skip-level list items (rich V6): a list item whose
+    /// only child is one nested list.
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_skip_items(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits the optional leading document title (rich V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]

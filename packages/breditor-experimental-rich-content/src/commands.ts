@@ -164,7 +164,8 @@ export type RichCommand =
  /** Run 1–64 allowlisted commands (`RichCommandGroupKind`) in order, each against the publication left by the
   * previous ones, as ONE native history unit; any failure publishes nothing. Requires `supportsCommandGroup()`. */
  |{kind:"commandGroup";data:{commands:readonly RichCommandGroupStep[]}}
- |{kind:"indentListItems";data:{container:string;first:string;last:string;nested:{block:string;start:number|null}|null}}
+ /** `skipItem` (rich V6): indent a run starting at the list's first item into `nested` inside this fresh skip item. */
+ |{kind:"indentListItems";data:{container:string;first:string;last:string;nested:{block:string;start:number|null}|null;skipItem?:string}}
  |{kind:"outdentListItems";data:{container:string;first:string;last:string;tail:string|null}}
  |{kind:"splitTextBlock";data:{point:RichPoint;right:string;rightHeading:number|null}}
  |{kind:"splitListItem";data:{point:RichPoint;newItem:string;right:string;rightHeading:number|null}}

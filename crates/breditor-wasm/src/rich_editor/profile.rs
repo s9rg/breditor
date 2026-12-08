@@ -131,6 +131,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_list_markers() {
             value["listMarkerVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 3: skip-level list items.
+        if self.schema.supports_rich_skip_items() {
+            value["skipItemVersion"] = serde_json::json!(1);
+        }
         // Rich V6 slice 13: the optional leading document title.
         if self.schema.supports_rich_document_title() {
             value["documentTitleVersion"] = serde_json::json!(1);
