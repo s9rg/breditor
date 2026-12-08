@@ -59,7 +59,7 @@ export interface RichUiStrings extends RichUiPanelStrings, RichAiUiStrings, Rich
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  readonly pageBreakLabel:string;readonly printPreviewLabel:string;
  // Rich V6 document title placeholder (render.ts).
- readonly documentTitlePlaceholder:string;
+ readonly documentTitlePlaceholder:string;readonly documentTitleRole:string;
  // Opt-in paged editing view (paged_view.ts).
  readonly pagedViewLabel:string;readonly pagedZoomOut:string;readonly pagedZoomIn:string;readonly pagedZoomReset:string;readonly pagedZoomValue:string;
  readonly pagedPreviousPage:string;readonly pagedNextPage:string;readonly pagedPageNumber:string;readonly pagedPageOf:string;readonly pagedPageStatus:string;
@@ -111,7 +111,7 @@ export const richUiStringsEn:Readonly<RichUiStrings>=Object.freeze({
  // Rich V4 page breaks and the opt-in print preview (page_break.ts, print.ts).
  pageBreakLabel:"Page break",printPreviewLabel:"Print preview: page boundaries are approximate",
  // Rich V6 document title placeholder (render.ts).
- documentTitlePlaceholder:"Title",
+ documentTitlePlaceholder:"Title",documentTitleRole:"Document title",
  // Opt-in paged editing view (paged_view.ts).
  pagedViewLabel:"Page view",pagedZoomOut:"Zoom out",pagedZoomIn:"Zoom in",pagedZoomReset:"Reset zoom to 100%",pagedZoomValue:"{percent}%",
  pagedPreviousPage:"Previous page",pagedNextPage:"Next page",pagedPageNumber:"Page number",pagedPageOf:"of {count}",pagedPageStatus:"Page {page} of {count}",

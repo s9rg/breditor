@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- The V6 document title is announced as distinct from body headings
+  (`aria-roledescription` from the new UI string `documentTitleRole`, in all
+  five catalogs), and an empty title is named by its placeholder.
+  [Editing aids](docs/EDITING_AIDS.md#document-title)
 - The installed input-latency harness gains a `writing-panel` workload that
   enforces the approved V1 budget (typing, paste and Undo p95 at most 50 ms in
   a document up to 64 KB) with the writing panel off and on in Chromium,
