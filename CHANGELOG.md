@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Record the opt-in rich local autosave workflow as qualified on installed
+  artifacts: the V1 ledger cites the installed native Chrome autosave records
+  alongside the three-engine installed run; re-running them on the exact
+  release-candidate artifacts belongs to the final RC gate.
+
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus
