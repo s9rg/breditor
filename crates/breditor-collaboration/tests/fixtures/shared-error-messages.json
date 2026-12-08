@@ -1,0 +1,23 @@
+{
+  "format": "breditor/shared-error-messages",
+  "formatVersion": 1,
+  "note": "Exact display strings the shared Rust owner throws across the Wasm boundary and the stable code @breditor/collaboration gives each (sharedNativeErrorCode). The Rust test checks every message; the JavaScript test checks every code.",
+  "messages": [
+    {"variant": "ReadOnly", "message": "shared editor is read-only", "code": "breditor_shared.read_only"},
+    {"variant": "Restricted", "message": "shared change touches content outside the editable regions", "code": "breditor_shared.restricted"},
+    {"variant": "Contract(stale shared causal version)", "message": "contract violation: stale shared causal version", "code": "breditor_shared.stale"},
+    {"variant": "Contract(shared grid movement)", "message": "contract violation: shared grid movement", "code": "breditor_shared.request"},
+    {"variant": "Json", "message": "invalid JSON envelope", "code": "breditor_shared.request"},
+    {"variant": "Offset", "message": "invalid scalar-aligned UTF-16 offset", "code": "breditor_shared.selection"},
+    {"variant": "Anchor", "message": "invalid or unresolvable stable text anchor", "code": "breditor_shared.selection"},
+    {"variant": "Limit(rich action JSON bytes)", "message": "feasibility budget exceeded: rich action JSON bytes", "code": "breditor_shared.limit"},
+    {"variant": "WriterCollision", "message": "remote update extends the exclusively owned writer identity", "code": "breditor_shared.replica"},
+    {"variant": "ReplayMismatch", "message": "journal replay differs from the saved operation identities/effects", "code": "breditor_shared.replica"},
+    {"variant": "MoveBlock(Cycle)", "message": "move_block rejected (cyclic): the destination is inside the moved block", "code": "breditor_shared.move_block"},
+    {"variant": "Search(QueryLimit)", "message": "rich search query exceeds its byte limit", "code": "breditor_shared.search_query"},
+    {"variant": "Search(Template)", "message": "rich search replacement template or capture reference is invalid", "code": "breditor_shared.search_replacement"},
+    {"variant": "Search(StaleSource)", "message": "rich search results belong to a changed source snapshot", "code": "breditor_shared.search_stale"},
+    {"variant": "Search(Selection)", "message": "rich search source selection cannot be mapped", "code": "breditor_shared.selection"},
+    {"variant": "Review(Stale)", "message": "stale or foreign review observation", "code": "breditor_shared.stale"}
+  ]
+}

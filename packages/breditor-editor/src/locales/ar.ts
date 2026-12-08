@@ -962,6 +962,19 @@ const refusals:Readonly<Record<string,string>>={
  "breditor_rich.typing_history_unavailable":refusalText.unavailable,
  "breditor_rich.writing_tools_unavailable":refusalText.unavailable,
  "breditor_rich.disposed":refusalText.closed,
+ // Shared (collaboration) owner refusals, coded by sharedNativeErrorCode in @breditor/collaboration.
+ "breditor_shared.read_only":refusalText.readOnly,
+ "breditor_shared.restricted":refusalText.restricted,
+ "breditor_shared.stale":refusalText.stale,
+ "breditor_shared.selection":refusalText.selection,
+ "breditor_shared.request":refusalText.generic,
+ "breditor_shared.limit":refusalText.documentLimit,
+ "breditor_shared.move_block":refusalText.section,
+ "breditor_shared.search_query":refusalText.searchQuery,
+ "breditor_shared.search_replacement":refusalText.searchReplacement,
+ "breditor_shared.search_stale":refusalText.searchStale,
+ "breditor_shared.replica":refusalText.load,
+ "breditor_shared.refused":refusalText.generic,
 };
 
 /** Arabic chrome catalog; validate with `resolveUiLocale(uiAr)` or pass it as `ui`. */

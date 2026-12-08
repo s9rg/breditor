@@ -1,0 +1,285 @@
+{
+  "format": "breditor/word-open-check",
+  "formatVersion": 1,
+  "producer": {
+    "application": "microsoft-word",
+    "version": "16.115.3",
+    "platform": "macos",
+    "os": "macOS 26.6.2"
+  },
+  "source": "scripts/capture-word-docx-fixtures.mjs",
+  "capturedAt": "2026-12-08",
+  "results": {
+    "docx": {
+      "file": "BreditorWordOpen.docx",
+      "bytes": 19105,
+      "sha256": "c861d40f8b39c30e06cf9763c7e3d595c3a221f398109b361aadd3d1518777a6",
+      "paragraphs": [
+        {
+          "style": "Heading 1",
+          "text": "Quarterly field report"
+        },
+        {
+          "style": "Normal",
+          "text": "Mixed bold, italic, underlined, red and a link."
+        },
+        {
+          "style": "Normal",
+          "marker": "a.",
+          "text": "Alpha item"
+        },
+        {
+          "style": "Normal",
+          "marker": "i.",
+          "text": "First roman"
+        },
+        {
+          "style": "Normal",
+          "marker": "ii.",
+          "text": "Second roman"
+        },
+        {
+          "style": "Normal",
+          "marker": "b.",
+          "text": "Beta item"
+        },
+        {
+          "style": "Normal",
+          "text": "Between the lists."
+        },
+        {
+          "style": "Normal",
+          "marker": "a.",
+          "text": "Restarted alpha"
+        },
+        {
+          "style": "Normal",
+          "text": "Region"
+        },
+        {
+          "style": "Normal",
+          "text": "Q1"
+        },
+        {
+          "style": "Normal",
+          "text": "Q2"
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Normal",
+          "text": "North"
+        },
+        {
+          "style": "Normal",
+          "text": "1,200"
+        },
+        {
+          "style": "Normal",
+          "text": "1,350"
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Normal",
+          "text": "South"
+        },
+        {
+          "style": "Normal",
+          "text": "950"
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Normal",
+          "text": "/"
+        },
+        {
+          "style": "Caption",
+          "text": "Linked chart"
+        },
+        {
+          "style": "Normal",
+          "text": "Closing paragraph."
+        }
+      ],
+      "tables": [
+        {
+          "rows": 3,
+          "columns": 3,
+          "headerRow": true,
+          "cells": [
+            [
+              "Region",
+              "Q1\nQ2"
+            ],
+            [
+              "North",
+              "1,200",
+              "1,350"
+            ],
+            [
+              "South",
+              "950",
+              ""
+            ]
+          ]
+        }
+      ],
+      "inlinePictures": [
+        {
+          "alternativeText": "Regional chart"
+        }
+      ],
+      "hyperlinks": [
+        "https://example.org/report",
+        "https://example.org/chart"
+      ]
+    },
+    "odt": {
+      "file": "BreditorWordOpen.odt",
+      "bytes": 22560,
+      "sha256": "7e4bde3a2242d31fc1da03e812ed88057c1a2160dcdf5c4d29ccfcbfa7ed1c20",
+      "paragraphs": [
+        {
+          "style": "Heading 1",
+          "text": "Quarterly field report"
+        },
+        {
+          "style": "Standard",
+          "text": "Mixed bold, italic, underlined, red and a link."
+        },
+        {
+          "style": "Standard",
+          "marker": "a.",
+          "text": "Alpha item"
+        },
+        {
+          "style": "Standard",
+          "marker": "i.",
+          "text": "First roman"
+        },
+        {
+          "style": "Standard",
+          "marker": "ii.",
+          "text": "Second roman"
+        },
+        {
+          "style": "Standard",
+          "marker": "b.",
+          "text": "Beta item"
+        },
+        {
+          "style": "Standard",
+          "text": "Between the lists."
+        },
+        {
+          "style": "Standard",
+          "marker": "a.",
+          "text": "Restarted alpha"
+        },
+        {
+          "style": "Standard",
+          "text": "Region"
+        },
+        {
+          "style": "Standard",
+          "text": "Q1"
+        },
+        {
+          "style": "Standard",
+          "text": "Q2"
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Standard",
+          "text": "North"
+        },
+        {
+          "style": "Standard",
+          "text": "1,200"
+        },
+        {
+          "style": "Standard",
+          "text": "1,350"
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Standard",
+          "text": "South"
+        },
+        {
+          "style": "Standard",
+          "text": "950"
+        },
+        {
+          "style": "Standard",
+          "text": ""
+        },
+        {
+          "style": "Normal",
+          "text": ""
+        },
+        {
+          "style": "Standard",
+          "text": "/"
+        },
+        {
+          "style": "Caption",
+          "text": "Linked chart"
+        },
+        {
+          "style": "Standard",
+          "text": "Closing paragraph."
+        }
+      ],
+      "tables": [
+        {
+          "rows": 3,
+          "columns": 3,
+          "headerRow": true,
+          "cells": [
+            [
+              "Region",
+              "Q1\nQ2"
+            ],
+            [
+              "North",
+              "1,200",
+              "1,350"
+            ],
+            [
+              "South",
+              "950",
+              ""
+            ]
+          ]
+        }
+      ],
+      "inlinePictures": [
+        {
+          "alternativeText": "Regional chart"
+        }
+      ],
+      "hyperlinks": [
+        "https://example.org/report"
+      ]
+    }
+  }
+}
