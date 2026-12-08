@@ -95,6 +95,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichBalloonBlockLayoutOptions
 - RichBlockLayoutPatch
 - RichBlockLayoutStateRead
+- RichBlockToolbar
+- RichBlockToolbarOptions
+- RichBlockToolbarState
 - RichCaseChangeIntent
 - RichCell
 - RichClipboardInterchange
@@ -248,6 +251,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - aiTranslateInstruction (= richAiTranslateInstruction)
 - aiUiStringsEn (= richAiUiStringsEn)
 - applyEmojiSkinTone (= applyRichEmojiSkinTone)
+- blockToolbarDefaults (= richBlockToolbarDefaults)
 - checkImageUrlOptions
 - checkRichAssetLimits (= checkedAssetLimits)
 - createAgentTools
@@ -292,6 +296,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - menuBarDefaults (= richMenuBarDefaults)
 - mountAiTools
 - mountBalloonBlockLayout (= mountRichBalloonBlockLayout)
+- mountBlockToolbar (= mountRichBlockToolbar)
 - mountCodeHighlighting (= mountRichCodeHighlighting)
 - mountContextMenu (= mountRichContextMenu)
 - mountEditingAids (= mountRichEditingAids)
@@ -571,6 +576,9 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - RichAiToolsState
 - RichBalloonBlockLayout
 - RichBalloonBlockLayoutOptions
+- RichBlockToolbar
+- RichBlockToolbarOptions
+- RichBlockToolbarState
 - RichCell
 - RichClipboardInterchange
 - RichClipboardInterchangeReport
@@ -1364,6 +1372,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - UiStrings (= RichUiStrings)
 - activeShortcuts (= richActiveShortcuts)
 - beginContinuedRoomRecovery
+- blockToolbarDefaults (= richBlockToolbarDefaults)
 - buildSharedIndependentDeliveryBranchArchive
 - captureSelectedServerMetadata
 - captureSelectedServerNativeDependencies
@@ -1456,6 +1465,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - loadSharedRecoveredDiscussion
 - menuBarDefaults (= richMenuBarDefaults)
 - mountBalloonBlockLayout (= mountRichBalloonBlockLayout)
+- mountBlockToolbar (= mountRichBlockToolbar)
 - mountCodeHighlighting (= mountRichCodeHighlighting)
 - mountContextMenu (= mountRichContextMenu)
 - mountEditingAids (= mountRichEditingAids)
@@ -1471,6 +1481,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - mountSharedAiTools
 - mountSharedBalloonBlockLayout (= mountRichBalloonBlockLayout)
 - mountSharedBlockDrag
+- mountSharedBlockToolbar (= mountRichBlockToolbar)
 - mountSharedContextMenu (= mountRichContextMenu)
 - mountSharedDocumentEditor
 - mountSharedEditor
@@ -1550,6 +1561,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - resumeContinuedRoomRecovery
 - retainRecoveredContinuedRoomCatchUp
 - richActiveShortcuts
+- richBlockToolbarDefaults
 - richContextMenuDefaults
 - richFloatingMenuDefaults
 - richMenuBarDefaults
@@ -5058,6 +5070,7 @@ interface RichBalloonBlockLayout {
     readonly selectionToolbar: RichSelectionToolbar | null;
     readonly floatingMenu: RichFloatingMenu | null;
     readonly help: RichShortcutHelp | null;
+    readonly blockToolbar: RichBlockToolbar | null;
     dispose(): void;
 }
 ```
@@ -5068,6 +5081,7 @@ interface RichBalloonBlockLayout {
 interface RichBalloonBlockLayoutOptions {
     selectionToolbar?: RichSelectionToolbarOptions | false;
     floatingMenu?: RichFloatingMenuOptions | false;
+    blockToolbar?: RichBlockToolbarOptions | boolean;
     help?: RichShortcutHelpOptions | false;
     hideToolbar?: boolean;
 }
@@ -5100,6 +5114,40 @@ interface RichBlockLayoutStateRead {
     direction: RichLayoutFieldState<NonNullable<RichBlockLayoutPatch["direction"]>>;
     indent: RichLayoutFieldState<number>;
     lineHeightPercent: RichLayoutFieldState<number>;
+}
+```
+
+### RichBlockToolbar
+
+```ts
+interface RichBlockToolbar {
+    readonly element: HTMLElement;
+    readonly button: HTMLButtonElement;
+    state(): RichBlockToolbarState;
+    open(): boolean;
+    close(returnFocus?: boolean): void;
+    refresh(): void;
+    dispose(): void;
+}
+```
+
+### RichBlockToolbarOptions
+
+```ts
+interface RichBlockToolbarOptions extends RichContextUiOptions {
+    hideDisabled?: boolean;
+}
+```
+
+### RichBlockToolbarState
+
+```ts
+interface RichBlockToolbarState {
+    readonly visible: boolean;
+    readonly open: boolean;
+    readonly block: string | null;
+    readonly disposed: boolean;
+    readonly controls: readonly string[];
 }
 ```
 
@@ -19246,6 +19294,12 @@ function mountMentions<P extends SharedSelectionPolicy>(editor: SharedMentionEdi
 function mountRichBalloonBlockLayout(host: RichContextUiHost, options?: RichBalloonBlockLayoutOptions): RichBalloonBlockLayout;
 ```
 
+### mountRichBlockToolbar
+
+```ts
+function mountRichBlockToolbar(host: RichContextUiHost, options?: RichBlockToolbarOptions): RichBlockToolbar;
+```
+
 ### mountRichCodeHighlighting
 
 ```ts
@@ -19895,6 +19949,12 @@ function richAiTranslateInstruction(language: RichAiLanguage): string;
 
 ```ts
 const richAiUiStringsEn: Readonly<RichAiUiStrings>;
+```
+
+### richBlockToolbarDefaults
+
+```ts
+const richBlockToolbarDefaults: readonly string[];
 ```
 
 ### richContextMenuDefaults
@@ -24779,7 +24839,10 @@ interface RichShellUiStrings {
     readonly menuHelp: string;
     readonly menuKeyboardShortcuts: string;
     readonly floatingMenuLabel: string;
+    readonly blockToolbarLabel: string;
     readonly toolbarShowMoreItems: string;
+    readonly toolbarGroupActive: string;
+    readonly toolbarGroupMixed: string;
     readonly shortcutHelpTitle: string;
     readonly shortcutHelpIntro: string;
     readonly shortcutHelpClose: string;
@@ -24809,6 +24872,7 @@ interface RichShellUiStrings {
     readonly shortcutFocusToolbar: string;
     readonly shortcutFocusEditorToolbar: string;
     readonly shortcutFocusBlockMenu: string;
+    readonly shortcutFocusBlockToolbar: string;
     readonly shortcutContextMenu: string;
     readonly shortcutFocusMenuBar: string;
     readonly shortcutOpenHelp: string;

@@ -37,7 +37,7 @@ export {richFootnoteExtensionName,richFootnoteFormat,richFootnoteIdProperty,rich
 export {richInlinePresentationHasFootnotes} from "./dist/browser/inline_presentation.js";
 export {richInlinePresentationHasRuby} from "./dist/browser/inline_presentation.js";
 export {mountRichSelectionToolbar,mountRichContextMenu,richSelectionToolbarDefaults,richContextMenuDefaults,richContextUiStyles} from "./dist/browser/context_ui.js";
-export {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBalloonBlockLayout,richMenuBarDefaults,richFloatingMenuDefaults,richEditorShellStyles} from "./dist/browser/editor_shell.js";
+export {mountRichMenuBar,mountRichShortcutHelp,mountRichFloatingMenu,mountRichBlockToolbar,mountRichBalloonBlockLayout,richMenuBarDefaults,richFloatingMenuDefaults,richBlockToolbarDefaults,richEditorShellStyles} from "./dist/browser/editor_shell.js";
 export {richActiveShortcuts,richCoordinatorShortcuts,richControlShortcutChord,formatRichShortcut,detectRichShortcutPlatform,richShortcutGroups} from "./dist/browser/shortcut_registry.js";
 export {mountRichExternalToolbar,checkRichToolbarContainer,richExternalToolbarStyles} from "./dist/browser/external_toolbar.js";
 export {richShellUiStringsEn} from "./dist/browser/ui_locale_shell.js";

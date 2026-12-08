@@ -149,9 +149,11 @@ describe("laid-out standard toolbar keeps the one control contract",()=>{
    text.click();expect(document.activeElement).toBe(bold);
    bold.click();expect(f.calls).toEqual(["bold"]);expect(popup.hidden).toBe(true);expect(document.activeElement).toBe(f.dom.surface);
    expect(bold.getAttribute("aria-pressed")).toBe("true");expect(text.dataset["breditorGroupState"]).toBe("active");
+   const describe=(button:HTMLElement)=>{const id=button.getAttribute("aria-describedby");return id?document.getElementById(id)?.textContent??null:null;};
+   expect(describe(text)).toBe("Contains an active option");
    expect(f.dom.toolbarLayoutState()!.groups["text"]).toEqual({enabled:true,activation:"active"});
-   bold.click();expect(f.calls).toEqual(["bold","bold"]);expect(text.dataset["breditorGroupState"]).toBe("inactive");
-   f.state.italic="mixed";f.refresh();expect(text.dataset["breditorGroupState"]).toBe("mixed");
+   bold.click();expect(f.calls).toEqual(["bold","bold"]);expect(text.dataset["breditorGroupState"]).toBe("inactive");expect(describe(text)).toBeNull();
+   f.state.italic="mixed";f.refresh();expect(text.dataset["breditorGroupState"]).toBe("mixed");expect(describe(text)).toBe("Contains a partly applied option");
    // Every member disabled: the group is aria-disabled, skipped by roving and does not open.
    f.select(null);expect([text.getAttribute("aria-disabled"),bold.disabled]).toEqual(["true",true]);expect(tabStops(toolbar)).toEqual([action(toolbar,"redo")]);
    text.click();expect(popup.hidden).toBe(true);
