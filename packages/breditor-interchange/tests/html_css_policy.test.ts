@@ -110,3 +110,33 @@ describe("custom properties",()=>{
     expect(big.runs).toEqual([["A",null]]);expect(big.losses).toEqual([{code:"unsupported-style",count:1,effect:"loss"}]);
   });
 });
+describe("review fixes",()=>{
+  it("does not refuse ordinary pages whose rules only test the subject element",()=>{
+    const rules=Array.from({length:150},(_,i)=>`.c${i}{color:red}`).join("");
+    expect(adapter().importHtml(`<style>${rules}</style>`+"<p>a <b>b</b> <i>c</i></p>".repeat(700)).ok).toBe(true);
+  });
+  it("keeps structural pseudo-classes linear over many siblings",()=>{
+    const result=adapter().importHtml("<style>li:nth-child(2n+1){color:#000001} li:last-of-type{color:#000002}</style><ul>"+"<li>x</li>".repeat(2500)+"</ul>");
+    expect(result.ok?"ok":result.error+":"+(result as {limit?:string}).limit).toBe("ok");
+  });
+  it("treats prototype-named declarations as ordinary unsupported styles",()=>{
+    for(const name of ["constructor","__proto__","hasownproperty"]){
+      const result=adapter().importHtml(`<p style="${name}:1;font-size:constructor">x</p>`);
+      expect(result.ok,name).toBe(true);
+    }
+  });
+  it("gives nth-child(An+B of S) the specificity of S",()=>{
+    expect(colors('<style>li:nth-child(1 of #x){color:#000001} li.a.b.c{color:#000002}</style><ul><li id="x" class="a b c">A</li></ul>').runs).toEqual([["A",1]]);
+  });
+  it("decides -webkit device pixel ratio queries against the reference medium",()=>{
+    const {runs,losses}=colors('<style>@media (-webkit-min-device-pixel-ratio:2){p{color:#000001}} @media (-webkit-max-device-pixel-ratio:1){p{font-weight:bold}}</style><p>A</p>');
+    expect(runs).toEqual([["A",null]]);expect(losses).toEqual([]);
+  });
+  it("matches author selectors written for alias elements",()=>{
+    expect(colors('<style>acronym{color:#000001} menu li{color:#000002}</style><p><acronym>NASA</acronym></p><menu><li>m</li></menu>').runs).toEqual([["NASA",1],["m",2]]);
+  });
+  it("substitutes var() after non-ASCII text whose lowercase changes length",()=>{
+    expect(marks('<style>p{--s:16px;font:İtalic var(--s) Arial}</style><p>A</p>').length).toBe(1);
+    expect(colors('<style>p{--c:#000001;color:var(--C, var(--c))}</style><p data-x="İ">A</p>').runs).toEqual([["A",1]]);
+  });
+});

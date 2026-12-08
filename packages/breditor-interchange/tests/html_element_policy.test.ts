@@ -119,3 +119,10 @@ describe("browser converted spaces",()=>{
     expect(convert('<p>a&nbsp;b</p>').runs.map(r=>r.text)).toEqual(["a b"]);
   });
 });
+describe("converted spaces next to whitespace",()=>{
+  it("keeps a trailing no-break space followed only by whitespace or comments",()=>{
+    expect(convert('<p>B<span> </span>\n</p>').runs.map(r=>r.text)).toEqual(["B "]);
+    expect(convert('<p>B<span> </span><!-- c --></p>').runs.map(r=>r.text)).toEqual(["B "]);
+    expect(convert('<p>\n<span> </span>B</p>').runs.map(r=>r.text)).toEqual([" B"]);
+  });
+});

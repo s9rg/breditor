@@ -89,12 +89,15 @@ export const removedElements:ReadonlySet<string>=new Set(Object.entries(htmlElem
  * `pre`, `acronym` → `abbr`), so every structural path sees one element. Iterative: depth is bounded by
  * the tree budget, not the call stack.
  */
+const originalNames=new WeakMap<object,string>();
+/** The element name before `normalizeAliases` renamed it, so author selectors such as `acronym{…}` still match. */
+export function originalTagName(node:object):string|undefined {return originalNames.get(node);}
 export function normalizeAliases(nodes:readonly HtmlNode[]):void {
   const todo=[...nodes];
   while(todo.length){
     const node=todo.pop()!;if(!isElement(node))continue;
     const target=node.namespaceURI==="http://www.w3.org/1999/xhtml"?policyOf(node.tagName):undefined;
-    if(target?.disposition==="alias"&&target.as){node.tagName=target.as;node.nodeName=target.as;}
+    if(target?.disposition==="alias"&&target.as){originalNames.set(node,node.tagName);node.tagName=target.as;node.nodeName=target.as;}
     todo.push(...node.childNodes);
   }
 }
@@ -115,9 +118,11 @@ export function restoreConvertedSpaces(nodes:readonly HtmlNode[]):void {
     if(node.tagName!=="span"||node.childNodes.length!==1)continue;
     const only=node.childNodes[0]!;if(only.nodeName!=="#text"||(only as {value:string}).value!=="\u00a0")continue;
     const marked=node.attrs.length===1&&node.attrs[0]!.name==="class"&&node.attrs[0]!.value.trim()==="Apple-converted-space";
-    // Chromium's unmarked form only ever separates two pieces of content within one parent.
+    // Chromium's unmarked form only ever separates two pieces of content within one parent:
+    // comments and whitespace-only text are not content.
+    const content=(n:HtmlNode)=>isElement(n)||n.nodeName==="#text"&&/[^\t\n\f\r ]/.test((n as {value:string}).value);
     const siblings=node.parentNode?.childNodes??[],index=siblings.indexOf(node);
-    const between=index>0&&index<siblings.length-1;
+    const between=siblings.slice(0,index).some(content)&&siblings.slice(index+1).some(content);
     if(marked||node.attrs.length===0&&between)(only as {value:string}).value=" ";
   }
 }

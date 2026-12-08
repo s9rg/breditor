@@ -2,6 +2,7 @@ import {generate,parse,type CssNode,type Selector as CssSelector} from "css-tree
 import {Budget,ConversionFailure,boundedBytes,failLimit,limits} from "./budget.js";
 import {declarationValues} from "./html_style.js";
 import {attribute,isElement,plainText,type HtmlElement,type HtmlNode} from "./html_tree.js";
+import {originalTagName} from "./html_element_policy.js";
 
 /**
  * Bounded author stylesheets over the inert HTML tree (docs/HTML_CSS_POLICY.md).
@@ -109,7 +110,9 @@ function simple(node:CssNode,depth:number,count:{ids:number;classes:number;types
         if(!argument||argument.type!=="Nth")unsupported();
         const {a,b}=nth(argument.nth),of=argument.selector?complexList(argument.selector,depth+1):undefined;
         if(of&&nthMatch[2]==="of-type")unsupported();
-        count.classes+=1+(of?Math.max(...of.map(s=>s.specificity))/1_000:0);
+        count.classes++;
+        // `:nth-child(An+B of S)` adds the specificity of the most specific selector in S.
+        if(of){const top=Math.max(...of.map(s=>s.specificity));count.ids+=Math.floor(top/1_000_000);count.classes+=Math.floor(top/1_000)%1_000;count.types+=top%1_000;}
         return {kind:"nth",a,b,ofType:nthMatch[2]==="of-type",last:nthMatch[1]!==undefined,of};
       }
       if(["not","is","matches","where","-webkit-any","-moz-any"].includes(name)){
@@ -148,6 +151,9 @@ function mediaFeature(node:CssNode):boolean|null {
     const length=():number|null=>value?.type==="Dimension"&&["px","em","rem"].includes(value.unit.toLowerCase())?Number(value.value)*(value.unit.toLowerCase()==="px"?1:16):value?.type==="Number"&&Number(value.value)===0?0:null;
     const ident=value?.type==="Identifier"?value.name.toLowerCase():undefined;
     const range=(actual:number):boolean|null=>{const n=length();return n===null?null:name.startsWith("min-")?actual>=n:name.startsWith("max-")?actual<=n:actual===n;};
+    // `-webkit-min-device-pixel-ratio` is `min-resolution` in dppx.
+    const prefixed=/^-webkit-(min-|max-)?device-pixel-ratio$/.exec(name);
+    if(prefixed)return mediaFeature({...node,name:`${prefixed[1]??""}resolution`,value:value?.type==="Number"?{type:"Dimension",value:value.value,unit:"dppx"}:value} as CssNode);
     const base=name.replace(/^(min|max)-/,"");
     if(!value)return ["width","height","color","hover","pointer","any-hover","any-pointer","grid"].includes(base)?base!=="grid":["prefers-reduced-motion","prefers-contrast","inverted-colors","forced-colors","monochrome","update"].includes(base)?base==="update":null;
     switch(base){
@@ -208,12 +214,12 @@ function mediaMatches(prelude:CssNode|null):boolean|null {
 }
 /** `var()` substitution with bounded depth and size; returns null for a guaranteed-invalid result. */
 function substitute(value:string,lookup:(name:string)=>string|null|undefined,depth=0):string|null {
-  if(!value.includes("var("))return value;
+  if(!/var\(/i.test(value))return value;
   if(depth>maxSubstitutionDepth)return null;
   let out="",i=0;
-  const lower=value.toLowerCase();
+  const pattern=/var\(/gi;
   while(i<value.length){
-    const at=lower.indexOf("var(",i);
+    pattern.lastIndex=i;const at=pattern.exec(value)?.index??-1;
     if(at<0||at>0&&/[\w-]/.test(value[at-1]!)){if(at<0){out+=value.slice(i);break;}out+=value.slice(i,at+4);i=at+4;continue;}
     out+=value.slice(i,at);
     let level=1,j=at+4,comma=-1,quote:string|undefined;
@@ -240,7 +246,7 @@ function expand(name:string,value:string):Array<[string,string]>|null {
 
 export class Stylesheets {
   #rules:Rule[]=[];#styleNodes=new WeakSet<HtmlElement>();#declarations=0;
-  #classes=new WeakMap<HtmlElement,Set<string>>();#siblings=new WeakMap<object,HtmlElement[]>();#matchChecks=0;#ruleChecks=0;
+  #classes=new WeakMap<HtmlElement,Set<string>>();#siblings=new WeakMap<object,HtmlElement[]>();#positions=new WeakMap<HtmlElement,{index:number;typeIndex:number;typeKey:string;typeCount?:number}>();#matchChecks=0;#ruleChecks=0;
   #b:Budget;
   constructor(nodes:readonly HtmlNode[],b:Budget){
     this.#b=b;
@@ -314,20 +320,37 @@ export class Stylesheets {
   #elementSiblings(node:HtmlElement):HtmlElement[]{
     const parent=node.parentNode;if(!parent)return [node];
     let siblings=this.#siblings.get(parent);
-    if(!siblings){siblings=parent.childNodes.filter(isElement);this.#siblings.set(parent,siblings);}
+    if(!siblings){
+      // One pass per parent records every child's element and same-type positions, so structural
+      // pseudo-classes and sibling combinators never rescan the sibling list (linear, not quadratic).
+      siblings=parent.childNodes.filter(isElement);this.#siblings.set(parent,siblings);
+      const types=new Map<string,number>();
+      for(const [index,sibling] of siblings.entries()){const key=`${sibling.namespaceURI} ${sibling.tagName}`,typeIndex=types.get(key)??0;types.set(key,typeIndex+1);this.#positions.set(sibling,{index,typeIndex,typeKey:key});}
+      for(const sibling of siblings){const p=this.#positions.get(sibling)!;p.typeCount=types.get(p.typeKey)!;}
+    }
     return siblings;
   }
+  #position(node:HtmlElement):{index:number;typeIndex:number;typeKey:string;typeCount?:number}{
+    this.#elementSiblings(node);
+    return this.#positions.get(node)??{index:0,typeIndex:0,typeKey:"",typeCount:1};
+  }
   #nth(node:HtmlElement,s:Extract<Simple,{kind:"nth"}>):boolean{
-    let siblings=this.#elementSiblings(node);
-    if(s.ofType)siblings=siblings.filter(e=>e.tagName===node.tagName&&e.namespaceURI===node.namespaceURI);
-    if(s.of){if(!s.of.some(c=>this.#matchesComplex(node,c)))return false;siblings=siblings.filter(e=>s.of!.some(c=>this.#matchesComplex(e,c)));}
-    const index=siblings.indexOf(node),position=s.last?siblings.length-index:index+1;
+    const siblings=this.#elementSiblings(node),own=this.#position(node);
+    let index:number,count:number;
+    if(s.of){
+      if(!s.of.some(c=>this.#matchesComplex(node,c)))return false;
+      // `of S` filters the siblings by a selector: every sibling test is counted matching work.
+      const matching=siblings.filter(e=>{this.#check();return s.of!.some(c=>this.#matchesComplex(e,c));});
+      index=matching.indexOf(node);count=matching.length;
+    }else if(s.ofType){index=own.typeIndex;count=own.typeCount??1;}
+    else{index=own.index;count=siblings.length;}
+    const position=s.last?count-index:index+1;
     if(s.a===0)return position===s.b;
     const steps=(position-s.b)/s.a;return Number.isInteger(steps)&&steps>=0;
   }
   #simple(node:HtmlElement,s:Simple):boolean{
     switch(s.kind){
-      case "type":return node.tagName===s.name;
+      case "type":return node.tagName===s.name||originalTagName(node)===s.name;
       case "id":return attribute(node,"id")===s.name;
       case "class":return this.#classesOf(node).has(s.name);
       case "attr":{
@@ -352,7 +375,7 @@ export class Stylesheets {
       case "is":return s.list.length===0||s.list.some(c=>this.#matchesComplex(node,c));
     }
   }
-  #compound(node:HtmlElement,parts:readonly Simple[]):boolean{this.#check();return parts.every(s=>this.#simple(node,s));}
+  #compound(node:HtmlElement,parts:readonly Simple[]):boolean{return parts.every(s=>this.#simple(node,s));}
   /** Whether `node` matches compound `index` of `selector` and everything to its left. */
   #matchesAt(node:HtmlElement,selector:Complex,index:number):boolean{
     if(!this.#compound(node,selector.parts[index]!))return false;
@@ -360,13 +383,16 @@ export class Stylesheets {
     const relation=selector.relations[index-1]!;
     if(relation===">"||relation===" "){
       for(let ancestor=node.parentNode;this.#element(ancestor);ancestor=ancestor.parentNode){
+        // Only relational steps count: the subject test per rule and element is bounded by `#ruleChecks`.
+        this.#check();
         if(this.#matchesAt(ancestor,selector,index-1))return true;
         if(relation===">")break;
       }
       return false;
     }
     const siblings=this.#elementSiblings(node);
-    for(let i=siblings.indexOf(node)-1;i>=0;i--){
+    for(let i=this.#position(node).index-1;i>=0;i--){
+      this.#check();
       if(this.#matchesAt(siblings[i]!,selector,index-1))return true;
       if(relation==="+")break;
     }

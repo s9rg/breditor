@@ -167,7 +167,7 @@ const nonPresentational:ReadonlySet<string>=new Set(["orphans","widows","caret-c
   "-webkit-font-smoothing","-moz-osx-font-smoothing","-webkit-user-modify","-webkit-line-break","-webkit-nbsp-mode","overflow-wrap","word-wrap","word-break","line-break",
   "hyphens","-webkit-hyphens","pointer-events","touch-action","scroll-behavior","will-change","box-sizing","-webkit-print-color-adjust","print-color-adjust"]);
 function noVisibleEffect(name:string,value:string):boolean {
-  return nonPresentational.has(name)||(initialValues[name]?.includes(value)??false);
+  return nonPresentational.has(name)||Object.hasOwn(initialValues,name)&&initialValues[name]!.includes(value);
 }
 /** CSS absolute font-size keywords in CSS pixels (CSS Fonts 4, medium = 16px). */
 const fontSizeKeywords:Readonly<Record<string,number>>={"xx-small":9,"x-small":10,small:13,medium:16,large:18,"x-large":24,"xx-large":32,"xxx-large":48};
@@ -263,7 +263,7 @@ export function styleFor(node:HtmlElement,parent:StyleState,b:Budget,css:Map<str
       // Transparent paints nothing; an inherited highlight still shows through, so keep it.
       case "color":case "background-color":{if(name==="background-color"&&value==="transparent")break;const n=rgb(value);if(n!==null){set(name==="color"?"text-color":"background-color",{"breditor-inline/rgb24":n});if(name==="background-color"&&table)b.loss("table-cell-style");else if(name==="background-color"&&!["span","mark","font","b","strong","i","em","u","s","a"].includes(node.tagName))b.loss("style-approximation");}else b.loss("unsupported-style");break;}
       case "font-size":{
-        const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):fontSizeKeywords[value]??NaN;
+        const match=/^(\d+(?:\.\d+)?)(px|pt)$/.exec(value),pixels=match?Number(match[1])*(match[2]==="pt"?4/3:1):(Object.hasOwn(fontSizeKeywords,value)?fontSizeKeywords[value]!:NaN);
         if(pixels>=8&&pixels<=96){if(!Number.isInteger(pixels))b.loss("style-approximation");set("text-size",{"breditor-inline/pixels":Math.round(pixels)});}else b.loss("unsupported-style");break;
       }
       case "font-family":{

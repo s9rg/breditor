@@ -140,8 +140,10 @@ with fallbacks), a chain deeper than 16 references and a substituted value over
 Each cascaded declaration is converted to a closed native format or layout
 field, approximated (`style-approximation`), or reported (`unsupported-style`),
 as listed in [RICH_INTERCHANGE.md](RICH_INTERCHANGE.md). `background` with
-only a color, `none` or `transparent` is that background color. Absolute
-`font-size` keywords (`medium` is 16px) are sizes.
+only a color, `none` or `transparent` is that background color. Without a host value
+policy, absolute `font-size` keywords (`medium` is 16px) are sizes; under a
+[font and color policy](FONT_AND_COLOR_POLICY.md) they stay reported, as that
+policy specifies.
 
 Declarations that draw nothing different from initial rendering are dropped
 silently, because Chromium and WebKit serialize computed style on every copied
