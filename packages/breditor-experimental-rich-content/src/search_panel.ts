@@ -68,7 +68,7 @@ class SearchPanel<R extends RichSearchResults> implements RichSearchPanel {
   if(state.busy||state.composing||this.#queryComposing||this.#pending){this.#overlay?.set(undefined,null);this.#controls();return;}
   const query=this.#query(),key=JSON.stringify(query);let valid=this.#key===key&&this.#results!==undefined;
   if(valid)try{this.#host.checkSearchResults(this.#results!,state.revision);}catch{valid=false;}
-  if(!valid){this.#clearResults();this.#error=this.#shown=null;if(query.pattern)try{this.#results=this.#host.findText(query,state.revision);this.#key=key;this.#protected=this.#results.protectedCount?.()??"0";}catch(error){this.#report(error);}}
+  if(!valid){this.#clearResults();this.#error=this.#shown=null;if(query.pattern)try{this.#results=this.#host.findText(query,state.revision);this.#key=key;this.#protected=this.#results.protectedCount?.()??"0";}catch(error){this.#clearResults();this.#report(error);}}
   this.#controls();this.#overlay?.set(this.#results,this.#active);
  }
  async #action(kind:"next"|"previous"|"one"|"all"):Promise<void>{

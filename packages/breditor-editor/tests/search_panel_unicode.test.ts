@@ -65,4 +65,13 @@ describe("search panel Unicode equivalence",()=>{
   expect(clean.root.querySelector<HTMLButtonElement>('[data-search-action="replaceAll"]')!.disabled).toBe(false);
   other.dispose();
  });
+ it("clears results when the protected count cannot be read, so Replace All never runs on uncounted results",async()=>{
+  const {root,value}=host();const dispose=vi.fn(),errors:unknown[]=[];
+  value.findText=(()=>({metadata:()=>({count:"2"}),navigate:()=>null,dispose,protectedCount:()=>{throw Error("disposed");}})) as never;
+  const panel=mountRichSearchPanel(root,value as never,{initialQuery:{pattern:"note",mode:"literal",caseSensitive:false,wholeWords:false},decorations:false,debounceMs:0,onError:error=>errors.push(error)});
+  await settle();
+  expect(dispose).toHaveBeenCalled();expect(panel.state().count).toBe("0");expect(errors).toHaveLength(1);
+  expect(root.querySelector<HTMLButtonElement>('[data-search-action="replaceAll"]')!.disabled).toBe(true);
+  panel.dispose();
+ });
 });

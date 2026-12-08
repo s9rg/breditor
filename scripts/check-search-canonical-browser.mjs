@@ -52,6 +52,9 @@ export async function checkSearchCanonicalBrowser(page){
   const before=await snapshot();
   assert.equal(before.documentJson,beginning.documentJson);
   assert.equal(before.undoDepth,0);
+  // Before any refusal message replaces it, the status names the protected hit that disables Replace All.
+  assert.match(await root.locator("[data-search-status]").textContent(),/Protected matches: 1; Replace All unavailable/u);
+  assert.equal(await action("replaceAll").isDisabled(),true);
   await action("replaceOne").click();
   await page.waitForFunction(()=>!window.canonicalSearch.panel.state().busy&&window.canonicalSearch.errors.some(error=>error.source==="panel"));
   const refused=await snapshot();
@@ -65,7 +68,6 @@ export async function checkSearchCanonicalBrowser(page){
   // A mixed protected/editable Replace All refuses the entire change: the control is disabled with a
   // localized reason, and the programmatic request is refused by the native owner without any write.
   assert.equal(await action("replaceAll").isDisabled(),true);
-  assert.match(await root.locator("[data-search-status]").textContent(),/Protected matches: 1; Replace All unavailable/u);
   const mixedRefusal=await page.evaluate(()=>window.canonicalSearch.panel.replaceAll().then(()=>null,error=>error.code??String(error)));
   assert.equal(mixedRefusal,protectedCode);
   const mixed=await snapshot();

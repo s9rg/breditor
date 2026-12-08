@@ -165,7 +165,8 @@ fn is_protected(domain: &Domain, anchors: &[(usize, usize)], span: &Range<usize>
         || protected::inherits_entity(&domain.formats(span.start))
 }
 /// Matches every replacement plan treats as protected: Replace One refuses them and Replace
-/// All refuses the whole request while any exist. It depends only on the retained source and the hit, not on the replacement.
+/// All refuses the whole request while any exist. It depends only on the retained source and
+/// the hit, not on the replacement.
 pub(super) fn protected_count(results: &RichSearchResults) -> Result<usize, RichSearchError> {
     let mut count = 0;
     let mut cached: Option<CachedDomain<'_>> = None;
