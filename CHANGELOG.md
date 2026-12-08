@@ -6,6 +6,10 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rebase mixed text-and-format suggestions natively. A proposal with one text
+  edit and formatting steps is carried onto the current document as one whole
+  revision through the existing text rebase, and any conflict refuses the whole
+  proposal. [Rich review](docs/RICH_REVIEW.md)
 - The German, French, Spanish, Ukrainian and Arabic UI catalogs now name all
   177 built-in special characters (`specialCharacters.characters`), so the
   picker's tooltips, accessible names and search are localized; English names
