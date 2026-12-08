@@ -262,11 +262,23 @@ source text, URL or asset identifier is echoed.
   checks the demo heading/table/image/caption mapping and that the only network
   requests are same-origin loads of the opt-in module, and compares two exports
   byte-for-byte.
+- Microsoft Word for Mac opens the export: `scripts/capture-word-docx-fixtures.mjs`
+  exports the office fixture document (`scripts/office-fixture-document.mjs`:
+  heading, mixed inline formats, a link, a restarted lettered list with nested
+  roman items, a table with a merged header row, a linked image and its
+  caption), has Word open it, and records what Word loaded through its object
+  model in `tests/fixtures/captured/word-open-macos.json`. Word opens it without
+  a repair prompt and shows every paragraph with its style (`Heading 1`,
+  `Caption`), the list markers `a.`, `i.`, `ii.`, `b.` and the restarted `a.`, a
+  3×3 table with a repeating header row and the merged cell, the picture with
+  its alternative text, and both links. `tests/captured_word_docx.test.ts`
+  asserts that record and that it was made from the exact bytes this writer
+  produces today, so a writer change for that document fails until Word is
+  re-run.
 - Manual: `BREDITOR_DOCX_DUMP=/path/out.docx` writes the unit fixture for
   inspection. macOS `textutil -convert txt` reads it (text, lists, table cells,
   breaks and tabs). LibreOffice was not installed in the development
-  environment, so headless `soffice` conversion and Microsoft Word rendering
-  have **not** been verified yet; they are the next fidelity check.
+  environment, so headless `soffice` conversion has **not** been verified.
 
 ## Non-goals (this slice)
 
@@ -454,12 +466,29 @@ part name or asset identifier is echoed.
   per-run link styling), and asserts the exact block structure, formats, lists,
   table geometry, images and loss report. These are hand-written imitations,
   not files saved by those applications.
-- **Not run:** import was verified **only against the parser-unit staging
-  owner** (as the other interchange unit tests are), which echoes the root it is
-  given. It has **not** been run against the real Wasm `admitClipboardRoot`, in a
-  browser or in the installed-package check, so native admission of the mapped
-  roots is unverified. The producer fixtures are **hand-built imitations**, not
-  files saved by Word, LibreOffice or Google Docs; no real producer file has
+- `packages/breditor-interchange/tests/captured_word_docx.test.ts` imports
+  `tests/fixtures/captured/word-desktop-macos.docx`, a package **written by
+  Microsoft Word for Mac**: `scripts/capture-word-docx-fixtures.mjs` has Word
+  open this package's DOCX export of the office fixture document, make one
+  insertion with revision tracking on and save, so every part (styles, theme,
+  numbering, settings, font table, people, paragraph ids) is Word's own output.
+  Word's record of who edited it (core and extended properties, the people part,
+  revision authors and times) is replaced by fixed values, and the capture fails
+  if the account's login or full name remains. The test checks that the tracked
+  insertion imports as accepted text with one `tracked-change` loss, and that
+  with `trackedChanges: "reject"` the Word file imports to exactly the same
+  native document as the original export: structure, inline formats, link,
+  lettered and roman list styles and starts, merged header table, image binding,
+  alternative text and caption.
+- `experiments/rich-browser/docx-import-wasm.spec.mjs` runs import through the
+  **real native V4 Wasm `admitClipboardRoot`** in Chromium, Firefox and WebKit: a
+  document the DOCX writer exported re-imports, pastes as one change and
+  restores exactly, a Word-shaped package reports its unsupported feature,
+  malformed packages are refused before any change, and the Word-written package
+  is admitted, pasted as one revision and restored exactly with its outline,
+  list styles, merged header row, image and loss report.
+- **Not covered:** the LibreOffice- and Google Docs-shaped fixtures are still
+  hand-built imitations; no file saved by LibreOffice Writer or Google Docs has
   been imported.
 
 ### Non-goals (this slice)
@@ -633,9 +662,15 @@ Losses use the DOCX codes: `unsupported-element`, `unsupported-attribute`,
 `packages/breditor-interchange/tests/odt.test.ts` checks the package layout and
 manifest, the mapping above through an independent ZIP reader and XML parser,
 determinism and copied image bytes, image losses, option and source validation,
-and `xmllint` well-formedness of every XML part. Opening the output in
-LibreOffice and checking it against the OASIS RELAX NG schema need those tools;
-see the ledger's release qualification.
+and `xmllint` well-formedness of every XML part. Microsoft Word for Mac opens
+the ODT export of the office fixture document (`scripts/capture-word-docx-fixtures.mjs`,
+recorded in `tests/fixtures/captured/word-open-macos.json` and asserted by
+`tests/captured_word_docx.test.ts`): every paragraph, the heading and caption
+styles, the lettered, roman and restarted list markers, the merged header table,
+the picture with its alternative text and the text link load. Word does not
+report the picture's link (`draw:a` around the frame) as a hyperlink. Opening
+the output in LibreOffice and checking it against the OASIS RELAX NG schema need
+those tools; see the ledger's release qualification.
 
 ## Versioned XML export
 
