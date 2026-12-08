@@ -20,7 +20,7 @@ for(const family of ["original","document","search","document-search"]){
    const protectedBefore=await checkpoint();
    await page.keyboard.type("Z");
    expect(await checkpoint()).toBe(protectedBefore);
-   expect(await page.evaluate(()=>sharedRestrictedFixture.errors())).toEqual(["shared change touches content outside the editable regions"]);
+   expect(await page.evaluate(()=>sharedRestrictedFixture.errors())).toEqual(["SharedEditorError: shared change touches content outside the editable regions"]);
 
    await select("field",8);
    await expect(bold).toBeEnabled();

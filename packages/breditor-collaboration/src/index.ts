@@ -1,4 +1,5 @@
 export {SharedRichEditor,SharedEditorError,createSharedDocumentEditor} from "./core.js";
+export {sharedNativeErrorCodes,sharedNativeErrorCode,type SharedNativeErrorCode} from "./shared_native_error.js";
 export {supportsSharedSegmentedHistory,restoreSharedSegmentedEditor} from "./segmented_profile.js";
 export type {SharedDocumentHistoryCapacity,SharedHistoryUsage,SharedSegmentedHistoryInfo} from "./segmented_history.js";
 export {SharedSegmentedPersistentSession,type SharedSegmentedSessionOptions,type SharedSegmentedSaveState,type SharedSegmentedRecovery,type SharedSegmentedRecoveryOptions} from "./persistence/segmented_session.js";
