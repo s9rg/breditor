@@ -100,7 +100,11 @@ impl Fixture {
     }
     fn outcomes(&self) -> TestResult<Vec<(String, Option<String>)>> {
         let text = std::fs::read(self.directory.join(super::audit::FILE)).unwrap_or_default();
-        Ok(super::audit::read(&text)?.into_iter().map(|r| (r.outcome, r.code)).collect())
+        Ok(super::audit::read(&text)?
+            .into_iter()
+            .filter(|r| r.event == "version.restore")
+            .map(|r| (r.outcome, r.code))
+            .collect())
     }
 }
 async fn route(

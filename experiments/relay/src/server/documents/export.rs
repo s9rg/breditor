@@ -3,12 +3,14 @@
 //! `export_rich_markdown`, byte-identical to the TypeScript `@breditor/interchange` `exportHtml`
 //! and `exportMarkdown` with default options). Reading needs current Reader access, exactly like
 //! the JSON snapshot; nothing is appended, leased or cached.
+use super::image_urls::ImageUrls;
 use super::reply;
 use crate::room::DocumentSnapshot;
 use axum::{http::StatusCode, response::Response};
 use breditor_core::rich_content::{
     RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT, RichExportLoss, RichExportOptions,
-    export_rich_html, export_rich_markdown,
+    export_rich_html, export_rich_html_with_images, export_rich_markdown,
+    export_rich_markdown_with_images,
 };
 use serde_json::{Value, json};
 
@@ -52,6 +54,9 @@ fn losses(losses: &[RichExportLoss]) -> Vec<Value> {
 /// Export one snapshot under the room language's policy ([`RichExportOptions::for_schema`]: its
 /// bookmark capability (rich V4/V5) and link policy (`safeLinkV2` keeps contact links in rich V5)).
 ///
+/// With `export.imageUrls` configured, each image's URL comes from that template (see
+/// `image_urls.rs`); without it, images export as their alternative text.
+///
 /// A document the exporter refuses (an exceeded 1 MiB source or output bound, nesting deeper than
 /// 48) answers `422 export_refused` with the interchange `reason` and the losses counted so far.
 pub(super) fn respond(
@@ -59,10 +64,19 @@ pub(super) fn respond(
     snapshot: &DocumentSnapshot,
     options: RichExportOptions,
     format: ExportFormat,
+    images: Option<&ImageUrls>,
 ) -> Response {
-    let result = match format {
-        ExportFormat::Html => export_rich_html(&snapshot.document, options),
-        ExportFormat::Markdown => export_rich_markdown(&snapshot.document, options),
+    let document = &snapshot.document;
+    let result = match (images, format) {
+        (None, ExportFormat::Html) => export_rich_html(document, options),
+        (None, ExportFormat::Markdown) => export_rich_markdown(document, options),
+        (Some(images), format) => {
+            let url = |asset: &str, generation: &str| images.expand(room, asset, generation);
+            match format {
+                ExportFormat::Html => export_rich_html_with_images(document, options, &url),
+                ExportFormat::Markdown => export_rich_markdown_with_images(document, options, &url),
+            }
+        }
     };
     match result {
         Ok(output) => reply(

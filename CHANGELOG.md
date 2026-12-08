@@ -18,6 +18,25 @@ its durable formats and Wasm transport.
   style and `dc:title`) and Markdown (a leading `# ` line with a notice) carry
   it. V1–V5 refuse it.
   [Rich language V6](docs/RICH_LANGUAGE_V6.md#13-document-title)
+- Let agents propose changes through the reference document server:
+  `POST /documents/v1/rooms/{room}/suggestions/proposals` files allowlisted
+  native commands as one reviewable proposal authored by the caller (an
+  allowlisted agent account that also holds the room's propose right) without
+  changing accepted content, and `createDocumentServerAgentTools` runs the
+  agent tools against it. Proposals and injections are recorded in the server
+  write audit log, injection now allows `set_format`, and an opt-in
+  `export.imageUrls` template gives HTML and Markdown exports real image URLs
+  (`export_rich_html_with_images` / `export_rich_markdown_with_images` in
+  breditor-core, byte-identical to TypeScript `exportImage`).
+  [Agent proposals](docs/DOCUMENT_SERVER_API.md#agent-proposals)
+- Shared refusals are coded: a display string the shared Rust owner throws
+  during a command or publication now reaches callers as a
+  `SharedEditorError` with the same message and a stable `breditor_shared.*`
+  code (`sharedNativeErrorCode`, `sharedNativeErrorCodes` in
+  `@breditor/collaboration`). The five shipped UI catalogs translate every
+  code, so localized status lines no longer show English shared refusals.
+  Callers that compared the thrown value with a string should read
+  `error.message`. [UI localization](docs/UI_LOCALIZATION.md)
 - Review external change sets change by change
   (`createRichExternalChangeSetReview`): strict untrusted admission through the
   agent tool contract, per-change Accept as one guarded publication and Undo
@@ -34,6 +53,12 @@ its durable formats and Wasm transport.
   Chrome drill (`supported-history-limits.spec.mjs`) qualifies the client
   policy up to the archive bound.
 
+- Microsoft Word for Mac now verifies document conversion
+  (`scripts/capture-word-docx-fixtures.mjs`): Word opens the DOCX and ODT
+  exports with their styles, list numbering, merged header table, image and
+  links, and a DOCX that Word itself saved imports to the same native document
+  and passes real Wasm admission and exact restore in Chromium, Firefox and
+  WebKit. [DOCX import](docs/DOCUMENT_CONVERSION.md#docx-import)
 - Add captured Microsoft Word and Excel for Mac clipboard fixtures
   (`scripts/capture-office-clipboard-fixtures.mjs`). HTML import now rebuilds
   Word for Mac `mso-list` list runs into nested native lists, reads `<thead>`

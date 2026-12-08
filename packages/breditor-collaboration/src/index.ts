@@ -1,4 +1,5 @@
 export {SharedRichEditor,SharedEditorError,createSharedDocumentEditor} from "./core.js";
+export {sharedNativeErrorCodes,sharedNativeErrorCode,type SharedNativeErrorCode} from "./shared_native_error.js";
 export {supportsSharedSegmentedHistory,restoreSharedSegmentedEditor} from "./segmented_profile.js";
 export type {SharedDocumentHistoryCapacity,SharedHistoryUsage,SharedSegmentedHistoryInfo} from "./segmented_history.js";
 export {SharedSegmentedPersistentSession,type SharedSegmentedSessionOptions,type SharedSegmentedSaveState,type SharedSegmentedRecovery,type SharedSegmentedRecoveryOptions} from "./persistence/segmented_session.js";
@@ -336,6 +337,7 @@ export type {
 } from './independent_delivery_branch_archive/contract.js';
 export {sharedAiToolsHost,mountSharedAiTools,mountSharedLanguageCheck,type SharedAiEditorPort,type SharedAiToolsSession,type SharedAiToolsSource} from "./ai_tools.js";
 export {sharedAgentToolsHost,sharedAgentCommands,createSharedAgentTools,type SharedAgentEditorPort,type SharedAgentProposalQueue,type SharedAgentToolsHostOptions} from "./ai_agent_tools.js";
+export {documentServerAgentHost,createDocumentServerAgentTools,type DocumentServerAgentHost,type DocumentServerAgentHostOptions,type DocumentServerAgentRequest,type DocumentServerAgentResponse} from "./document_server_agent.js";
 export {mountSharedSlashCommands,createSharedSlashCommands,requireSharedSlashItems,standardSharedSlashPicks,sharedSlashCommandKinds,type SharedSlashCommandHost,type SharedSlashCommands,type SharedSlashCommandOptions,type SharedSlashContext,type SharedSlashExecution,type SharedSlashItem,type SharedSlashPick,type SharedSlashPreparation,type SharedSlashProvider} from "./slash_commands.js";
 export {sharedRubyToolbarControls} from "./ruby.js";
 export {sharedFootnoteToolbarControls} from "./footnote.js";

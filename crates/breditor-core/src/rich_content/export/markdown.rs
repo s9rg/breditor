@@ -1,10 +1,10 @@
 //! `commonmark-tables-strike-tasks-and-sanitized-html-v1`: the port of `exportMarkdownRoot`
 //! (`markdown.ts`) without the opt-in contents section.
 use super::{
-    Budget, Outcome, RichExportErrorCode, bounded, fail,
-    html::HtmlWriter,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail,
+    html::{HtmlWriter, image_link},
     limits,
-    markdown_it::{InlineToken, autolink_round_trips, parse_inline},
+    markdown_it::{InlineToken, autolink_round_trips, image_round_trips, parse_inline},
     model::{Element, Literal, Node, integer_in, js_string, js_trim},
     policy::{
         FOOTNOTE_FORMAT, HREF, LINK_FORMAT, NEW_WINDOW, footnote_of, has_internal_link,
@@ -17,23 +17,40 @@ const STRONG: &str = "breditor/strong";
 const ITALIC: &str = "breditor-inline/italic";
 const STRIKE: &str = "breditor-inline/strike";
 const CODE: &str = "breditor-inline/code";
+/// The properties of an image Markdown can spell (`imageKeys`).
+const IMAGE_KEYS: [&str; 7] = [
+    "breditor/block-id",
+    "breditor/image-id",
+    "breditor/asset-id",
+    "breditor/asset-generation",
+    "breditor/decorative",
+    "breditor/alt-text",
+    "breditor/image-href",
+];
 
 /// `exportMarkdownRoot` with default options.
-pub(crate) fn export_root(nodes: &[Node], budget: &mut Budget, bookmarks: bool) -> Outcome<String> {
-    let mut writer =
-        MarkdownWriter { html: HtmlWriter::new(std::mem::take(budget), bookmarks), bookmarks };
+pub(crate) fn export_root(
+    nodes: &[Node],
+    budget: &mut Budget,
+    bookmarks: bool,
+    images: Option<&ImageUrls<'_>>,
+) -> Outcome<String> {
+    let mut writer = MarkdownWriter {
+        html: HtmlWriter::new(std::mem::take(budget), bookmarks, images),
+        bookmarks,
+    };
     let result = writer.export(nodes);
     *budget = std::mem::take(&mut writer.html.budget);
     result
 }
 
-struct MarkdownWriter {
+struct MarkdownWriter<'a> {
     /// The HTML writer of fallback blocks; it owns the budget and the shared footnote numbering.
-    html: HtmlWriter,
+    html: HtmlWriter<'a>,
     bookmarks: bool,
 }
 
-impl MarkdownWriter {
+impl MarkdownWriter<'_> {
     fn export(&mut self, nodes: &[Node]) -> Outcome<String> {
         let content = self.sequence(nodes, 0)?;
         let mut lines = Vec::new();
@@ -141,8 +158,37 @@ impl MarkdownWriter {
                 self.list(n, depth, flip)
             }
             "breditor/table" => self.table(n, depth),
-            // Without a host `exportImage` callback an image has no URL: always exact HTML.
+            "breditor/image" => self.image(n, depth),
             _ => self.fallback(n, depth),
+        }
+    }
+    /// HTML keeps captions, display size and alt text a Markdown label cannot carry exactly, so only
+    /// a plain image with a policy URL whose `![alt](<src>)` (or `[![alt](<src>)](<href>)`) spelling
+    /// round-trips is written as Markdown. Without a host image URL policy it is always exact HTML.
+    fn image(&mut self, n: &Element, depth: usize) -> Outcome<String> {
+        let Some(Value::String(alt)) = n.property("alt-text") else {
+            return self.fallback(n, depth);
+        };
+        let alt = alt.clone();
+        if !n.children.is_empty()
+            || n.properties.keys().any(|key| !IMAGE_KEYS.contains(&key.as_str()))
+            || n.property("decorative") != Some(&Value::Bool(alt.is_empty()))
+            || !alt.is_empty() && js_trim(&alt).is_empty()
+        {
+            return self.fallback(n, depth);
+        }
+        let Some(src) = self.html.resolve_image(n)? else { return self.fallback(n, depth) };
+        let link = image_link(n, &mut self.html.budget)?;
+        let href = link.and_then(|_| n.property("image-href").and_then(Value::as_str));
+        let image = format!("![{}]({})", escape(&alt)?, destination(&src));
+        let markdown = match href {
+            Some(href) => format!("[{image}]({})", destination(href)),
+            None => image,
+        };
+        if image_round_trips(&markdown, &src, &alt, href) {
+            Ok(markdown)
+        } else {
+            self.fallback(n, depth)
         }
     }
     fn list(&mut self, n: &Element, depth: usize, flip: bool) -> Outcome<String> {

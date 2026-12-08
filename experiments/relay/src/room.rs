@@ -128,6 +128,10 @@ pub use review::{
     ReviewOriginalAuthorizationWindow, ReviewPrefixProof, ReviewRegistration, ReviewRole,
     ReviewSource, StoredReviewBatch,
 };
+#[cfg(feature = "server")]
+pub use suggestions::{
+    CommandProposalCapture, ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion,
+};
 pub use suggestions::{
     DocumentSuggestionAdmission, DocumentSuggestionDecisionAdmission, DocumentSuggestionEntry,
     DocumentSuggestionPublication, DocumentSuggestionsCursor, DocumentSuggestionsDescriptor,
@@ -137,8 +141,6 @@ pub use suggestions::{
     SuggestionRevisionAdmission, SuggestionRevisionRequest, SuggestionRevisionsCursor,
     SuggestionRevisionsDescriptor, SuggestionRevisionsPage, SuggestionRole, SuggestionUpdate,
 };
-#[cfg(feature = "server")]
-pub use suggestions::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};
 pub use versions::{
     DocumentVersionAdmission, DocumentVersionCatalogEntry, DocumentVersionCatalogPage,
     DocumentVersionsCursor, DocumentVersionsDescriptor, DurableDocumentVersion,

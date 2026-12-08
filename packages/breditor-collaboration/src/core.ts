@@ -34,6 +34,7 @@ import {registerCoreReadStamp} from './core_read_stamp.js';
 import {registerCoreReadState,type CoreReadState} from './core_read_state.js';
 import type {SharedReviewHistoryPolicy} from "./review_generations.js";
 import {SharedEditorError} from './shared_editor_error.js';
+import {sharedNativeError} from './shared_native_error.js';
 import {claimSharedRustOwner} from './raw_owner_lifetime.js';
 import type {NativeRecoveryReservation} from './native_recovery/contract.js';
 import {nativeRecoveryFailure} from './native_recovery/policy.js';
@@ -306,7 +307,7 @@ export class SharedRichEditor<P extends SharedSelectionPolicy="original"> {
   this.#check(revision);if(this.#retired)throw new SharedEditorError("retired","The shared writer is retired for durable closure");if(this.#publishing)throw new SharedEditorError("reentrant_publication","Publication callbacks cannot publish reentrantly");
   if(write&&this.#publicationState().readOnly===true)throw new SharedEditorError("read_only","The shared editor is read-only");
   const raw=this.#live(),before=this.#view,reviewBefore=this.#reviewRevision;this.#publishing=true;
-  try{const result=work(raw,this.#observation);const next=this.#observe(raw),view=next.view_json();this.#observation?.free();this.#observation=next;this.#view=view;if(before!==view){this.#readState=undefined;this.#documentReadStamp=Object.freeze({});}if(reviewBefore!==this.#reviewRevision)this.#reviewReadStamp=Object.freeze({});if(before!==view)this.#notify(source);else if(reviewBefore!==this.#reviewRevision)this.#notifyReview();return result;}
+  try{let result:T;try{result=work(raw,this.#observation);}catch(error){throw sharedNativeError(error);}const next=this.#observe(raw),view=next.view_json();this.#observation?.free();this.#observation=next;this.#view=view;if(before!==view){this.#readState=undefined;this.#documentReadStamp=Object.freeze({});}if(reviewBefore!==this.#reviewRevision)this.#reviewReadStamp=Object.freeze({});if(before!==view)this.#notify(source);else if(reviewBefore!==this.#reviewRevision)this.#notifyReview();return result;}
   finally{this.#publishing=false;if(!this.#draining)this.#flush();}
  }
  view():SharedEditorView<P>{this.#live();return JSON.parse(this.#view) as SharedEditorView<P>;}

@@ -370,7 +370,7 @@ function specialCharacterMaps(value:unknown):[Readonly<Record<string,string>>,Re
 // ---- Panel refusals and notice/refusal code maps (see ui_locale_panels.ts) ----
 const codePattern=/^[a-z][a-z0-9_-]{0,63}(?:\.[a-z0-9_-]{1,63}){0,3}$/;
 /** Stable refusal codes minted by the Rust/Wasm boundary and its JavaScript wrapper. */
-const nativeRefusalCode=/^breditor_(?:rich|wasm)\.[a-z0-9_]{1,63}$/;
+const nativeRefusalCode=/^breditor_(?:rich|wasm|shared)\.[a-z0-9_]{1,63}$/;
 function codeMaps(value:Readonly<Record<string,unknown>>):[Readonly<Record<string,string>>,Readonly<Record<string,string>>]{
  const notices=value["notices"]===undefined?{}:record(value["notices"],"UI notices"),refusals=value["refusals"]===undefined?{}:record(value["refusals"],"UI refusals");
  only(notices,richUiNoticeCodes,"UI notice");
