@@ -6,6 +6,19 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Pass every example of the GFM 0.29 spec. Markdown import now writes the
+  0.29-gfm HTML spellings (table `align`, `<del>`, a space after task
+  checkboxes, one `<strong>` for directly nested bold) without changing any
+  imported document. A new opt-in `importMarkdown(source, {gfm: true})`
+  (`interchangeContractV1.markdownGfm`) reads GitHub's own extensions:
+  GFM-exact extended autolinks (`www.` → `http://www.`, `ftp://`, email,
+  `<` and entity endings) and `~single~` strikethrough, with every target still
+  under the HTML link policy. An unclosed raw `<template>` no longer swallows
+  later Markdown blocks. [GFM conformance](docs/GFM_CONFORMANCE.md)
+- Recognize Option+Shift+Command+V, Safari's and macOS's Paste and Match
+  Style, as the one-shot plain-text paste escape for automatic Markdown
+  detection; the Markdown paste spec now pastes through the real system
+  clipboard in Chromium, Firefox and WebKit.
 - Add an opt-in block toolbar, the balloon-block layout's adjacent block
   command surface: `mountBlockToolbar` (`@breditor/editor`,
   `@breditor/editor/collaboration`), `mountSharedBlockToolbar`

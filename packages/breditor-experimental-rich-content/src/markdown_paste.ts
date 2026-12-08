@@ -38,11 +38,13 @@ export function requireMarkdownPaste(option:RichMarkdownPasteOption|undefined,in
  return true;
 }
 /**
- * Ctrl+Shift+V, or Command+Shift+V on Apple platforms. Alt/Option chords are left to the browser. The physical
- * `KeyV` code also matches, so the chord works on layouts whose `key` for that key is not "v".
+ * Ctrl+Shift+V, or Command+Shift+V on Apple platforms, and Option+Shift+Command+V, which is Safari's and
+ * macOS's own "Paste and Match Style" (Safari has no Command+Shift+V paste). Other Alt chords, such as
+ * Ctrl+Alt (AltGr) layouts, are left to the browser. The physical `KeyV` code also matches, so the chord
+ * works on layouts whose `key` for that key is not "v".
  */
 export function isPastePlainChord(event:Pick<KeyboardEvent,"key"|"code"|"ctrlKey"|"metaKey"|"shiftKey"|"altKey">):boolean {
- return (event.ctrlKey||event.metaKey)&&event.shiftKey&&!event.altKey&&(event.key.toLowerCase()==="v"||event.code==="KeyV");
+ return (event.ctrlKey||event.metaKey)&&event.shiftKey&&(!event.altKey||event.metaKey&&!event.ctrlKey)&&(event.key.toLowerCase()==="v"||event.code==="KeyV"||event.key==="\u25ca");
 }
 export interface MarkdownPasteHost {
  readonly ui:RichUiLocale;
