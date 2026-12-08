@@ -15,26 +15,25 @@
 //! 6. **Stale input and replay.** A changed source fails with
 //!    [`RichSearchError::StaleSource`]; replay never reruns the query.
 //! 7. **Failures.** Payload-free [`RichSearchError`] values; no prefix is installed.
-//! 8. **Laws.** Hits touching a mention are never results; hits touching a footnote
-//!    anchor, or whose insertion would inherit a mention or footnote format, are
-//!    skipped and counted in [`RichSearchReplacePlan::protected_matches`]; formats
-//!    are never stripped. For example, replacing canonical
+//! 8. **Laws.** Hits touching a mention are never results. If any hit touches a
+//!    footnote anchor, or its insertion would inherit a mention or footnote format,
+//!    the whole plan fails with [`RichSearchError::Protected`]: a mixed
+//!    protected/editable Replace All changes nothing, and callers narrow the query
+//!    to the eligible hits instead. Formats are never stripped, and a successful
+//!    plan reports zero [`RichSearchReplacePlan::protected_matches`]. For example,
+//!    replacing canonical
 //!    `cafe` + U+0301 in `Café cafe\u{301}` with `tea` yields `tea tea` and one Undo
 //!    step restores both spellings exactly.
 use super::{RichSearchError, RichSearchReplacePlan, RichSearchReplacement, RichSearchResults};
 
 /// Plan all non-overlapping source matches; failure returns no truncated prefix.
 /// # Errors
-/// Rejects invalid capture templates even without hits, excessive aggregate expansion
-/// or contradictions of the retained native source. This function never mutates an owner.
+/// Rejects invalid capture templates even without hits, any protected hit
+/// ([`RichSearchError::Protected`]), excessive aggregate expansion or contradictions
+/// of the retained native source. This function never mutates an owner.
 pub fn plan_rich_search_replace_all(
     results: &RichSearchResults,
     replacement: &RichSearchReplacement,
 ) -> Result<RichSearchReplacePlan, RichSearchError> {
-    super::replacement_plan::build(
-        results,
-        0..results.matches().len(),
-        replacement,
-        super::replacement_plan::ProtectedHits::Skip,
-    )
+    super::replacement_plan::build(results, 0..results.matches().len(), replacement)
 }

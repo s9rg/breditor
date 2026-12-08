@@ -9,10 +9,10 @@ export interface RichUiPanelStrings {
  readonly panelEditorClosed:string;readonly panelReadOnly:string;readonly panelStatusPart:string;readonly panelSentences:string;
  readonly panelListSeparator:string;readonly panelGroupSeparator:string;
  // Search panel.
- readonly searchLabel:string;readonly searchFind:string;readonly searchRegex:string;readonly searchMatchCase:string;readonly searchWholeWords:string;readonly searchWrap:string;
+ readonly searchLabel:string;readonly searchFind:string;readonly searchRegex:string;readonly searchMatchCase:string;readonly searchWholeWords:string;readonly searchWrap:string;readonly searchCanonical:string;
  readonly searchReplaceWith:string;readonly searchExpandCaptures:string;readonly searchPrevious:string;readonly searchNext:string;readonly searchReplace:string;readonly searchReplaceAll:string;readonly searchClose:string;
  readonly searchComposingEditor:string;readonly searchComposingQuery:string;readonly searchPending:string;readonly searchCount:string;readonly searchPosition:string;
- readonly searchReplaceUnavailable:string;readonly searchPaintLimit:string;
+ readonly searchReplaceUnavailable:string;readonly searchPaintLimit:string;readonly searchProtected:string;
  readonly searchErrorClosed:string;readonly searchErrorBusy:string;readonly searchErrorReplace:string;readonly searchStartFailed:string;
  // Writing tools (counts and outline).
  readonly writingLabel:string;readonly writingOutlineLabel:string;
@@ -82,11 +82,11 @@ export interface RichUiPanelStrings {
 }
 export const richUiPanelStringsEn:Readonly<RichUiPanelStrings>=Object.freeze({
  panelEditorClosed:"Editor closed",panelReadOnly:"Read-only",panelStatusPart:"{status} · {part}",panelSentences:"{first} {second}",panelListSeparator:", ",panelGroupSeparator:"; ",
- searchLabel:"Find and replace",searchFind:"Find",searchRegex:"Regular expression",searchMatchCase:"Match case",searchWholeWords:"Whole words",searchWrap:"Wrap",
+ searchLabel:"Find and replace",searchFind:"Find",searchRegex:"Regular expression",searchMatchCase:"Match case",searchWholeWords:"Whole words",searchWrap:"Wrap",searchCanonical:"Match equivalent characters",
  searchReplaceWith:"Replace with",searchExpandCaptures:"Expand captures",searchPrevious:"Previous",searchNext:"Next",searchReplace:"Replace",searchReplaceAll:"Replace all",searchClose:"Close",
  searchComposingEditor:"Finish composing in the editor to search",searchComposingQuery:"Finish entering the search text",searchPending:"Applying guarded search action",
  searchCount:"{count} matches",searchPosition:"{index} of {count}",
- searchReplaceUnavailable:"Replacement requires search-enabled recovery",searchPaintLimit:"Decoration paint limit reached; every result remains navigable",
+ searchReplaceUnavailable:"Replacement requires search-enabled recovery",searchPaintLimit:"Decoration paint limit reached; every result remains navigable",searchProtected:"Protected matches: {count}; Replace All unavailable",
  searchErrorClosed:"Search controls are closed",searchErrorBusy:"Search actions wait for the current editor operation or composition",searchErrorReplace:"Replacement requires an editable search-enabled owner",
  searchStartFailed:"Search controls could not start: {error}",
  writingLabel:"Writing tools",writingOutlineLabel:"Heading outline",
@@ -199,7 +199,7 @@ export const richUiPanelStringsEn:Readonly<RichUiPanelStrings>=Object.freeze({
 /** Placeholders each panel template may use. */
 export const richUiPanelParameters:Readonly<Partial<Record<keyof RichUiPanelStrings,readonly string[]>>>={
  panelStatusPart:["status","part"],panelSentences:["first","second"],
- searchCount:["count"],searchPosition:["index","count"],searchStartFailed:["error"],
+ searchCount:["count"],searchProtected:["count"],searchPosition:["index","count"],searchStartFailed:["error"],
  writingHeading:["level","label"],writingHeadingTruncated:["level","label"],writingHeadingOverBudget:["level"],writingHeadingEmpty:["level"],
  writingPages:["start","end","total"],writingCountsUnavailable:["error"],writingAccepted:["revision"],writingStartFailed:["error"],fullscreenStartFailed:["error"],
  reviewAuthor:["author"],reviewMessage:["principal","text"],reviewMessageRetracted:["principal"],reviewThread:["state"],reviewThreadHidden:["state"],reviewOrphaned:["reason"],

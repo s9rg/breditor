@@ -28,6 +28,31 @@ its durable formats and Wasm transport.
   must be re-reviewed on every parse5 change.
   [parse5 upgrades](docs/HTML_CSS_POLICY.md#parse5-upgrades)
 
+- Search Replace All now refuses a mixed protected/editable request as a
+  whole: when any result touches a footnote anchor or would inherit a mention or
+  footnote format, local and shared Replace All fail with
+  `breditor_rich.search_protected` and change nothing (previously they skipped
+  those hits). Replace the editable hits through a separate eligible-only
+  query. `RichSearchReplacePlan::protected_matches` is now always zero. The
+  borrowed search panel adds a localized **Match equivalent characters**
+  checkbox for canonical Unicode matching (disabled while Regular expression is
+  checked), disables Replace All while results include protected matches and
+  says why in its status line (new catalog keys `searchCanonical` and
+  `searchProtected` in every shipped locale).
+  [Search hidden-content policy](docs/RICH_SEARCH.md#hidden-and-non-editable-content)
+- Add an opt-in block toolbar, the balloon-block layout's adjacent block
+  command surface: `mountBlockToolbar` (`@breditor/editor`,
+  `@breditor/editor/collaboration`), `mountSharedBlockToolbar`
+  (`@breditor/collaboration`), and `blockToolbar` on the balloon-block preset
+  (default off). A labelled **Block actions** button follows the caret's
+  non-empty block and opens a toolbar of configured, admitted block controls
+  with Alt+F10 or a press. Each item is the borrowed toolbar widget (same state,
+  one command, one Undo step, focus back to the text). It defers to the
+  selection toolbar on text ranges and to the empty-line block menu on empty
+  paragraphs. Dropdown toolbar groups now expose their combined member state as
+  a localized accessible description (`toolbarGroupActive`,
+  `toolbarGroupMixed`). New catalog keys ship in every locale.
+  [Block toolbar](docs/EDITOR_SHELL.md#block-toolbar)
 - Open the opt-in HTML source view on ordinary (original-selection) editors,
   local and shared (`documentSource()`, `LocalEditor.source()`,
   `SharedEditorSession.source()`, `createSourceViewControl<"original">`,

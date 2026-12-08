@@ -21,17 +21,16 @@ As of the ledger review on 2026-12-01 (`c7f5e4c`):
   none are missing. The groups are unequal in size, so this is not a
   completion percentage. 241 catalog acceptance cases are defined, and every
   Tiptap (93) and CKEditor 5 (160) catalog entry maps to at least one case.
-- **Gates passed (4 of 12):** `catalog-coverage`, `distribution`,
-  `dependency-and-license-review`, `integration-docs-and-support`. The RC
-  rechecks each of them against the final archives.
-- **Gates open (8 of 12):**
+- **Gates passed (5 of 12):** `catalog-coverage`, `distribution`,
+  `dependency-and-license-review`, `integration-docs-and-support`,
+  `release-ci`. The RC rechecks each of them against the final archives.
+  `release-ci` passed on 2026-12-08: all 855 engineering stages have passing
+  runs on candidate `f715175`.
+- **Gates open (7 of 12):**
   - `compatibility`: the V1 source API surface was approved on 2026-12-07.
     The pinned shared input-rule reader and the shared upgrade and rollback
     routes remain. Historical fixtures for ABI 2 to 4 and earlier languages and
     journals already restore or refuse on purpose.
-  - `release-ci`: no set of passing runs yet covers every engineering stage
-    for one exact candidate. The two stages left for `f715175` are
-    `typescript-diagnostics-tests` and `default-package-release-matrix`.
   - `browser-reliability`: a supported-environment policy or a fix for the
     historical WebKit initial-projection fault, plus repeated native Safari
     sessions.

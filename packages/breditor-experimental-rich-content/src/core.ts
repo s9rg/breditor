@@ -40,7 +40,7 @@ export interface RichSearchResults {
  /**
   * Decimal count of matches that replacement must leave unchanged (footnote anchors, or hits whose
   * replacement would inherit a mention or footnote format): Replace One refuses each of them and
-  * Replace All skips them. Independent of the replacement. Implemented by the native local and shared
+  * Replace All refuses the whole request while any exist. Independent of the replacement. Implemented by the native local and shared
   * results; optional so host-implemented results stay valid. Throws once the result is disposed.
   */
  protectedCount?():string;

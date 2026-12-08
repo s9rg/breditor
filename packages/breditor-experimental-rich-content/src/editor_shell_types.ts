@@ -70,14 +70,44 @@ export interface RichFloatingMenu {
  refresh():void;
  dispose():void;
 }
+export interface RichBlockToolbarOptions extends RichContextUiOptions {
+ /** Hide controls whose Rust-derived state is disabled (default true). Disabled items are never focusable. */
+ hideDisabled?:boolean;
+}
+export interface RichBlockToolbarState {
+ /** The block button is shown beside the caret's block. */
+ readonly visible:boolean;
+ /** The block toolbar (the button's popup) is open. */
+ readonly open:boolean;
+ /** Presentation id (`data-rich-text` / `data-rich-block`) of the block the button stands for, or null. */
+ readonly block:string|null;
+ readonly disposed:boolean;readonly controls:readonly string[];
+}
+export interface RichBlockToolbar {
+ /** The popup toolbar of borrowed block controls. */
+ readonly element:HTMLElement;
+ /** The labelled button beside the active block that opens `element`. */
+ readonly button:HTMLButtonElement;
+ state():RichBlockToolbarState;
+ /** Open the toolbar for the caret's block and focus its first enabled control (also Alt+F10). False when hidden. */
+ open():boolean;
+ /** Close the toolbar; `returnFocus` (default true) returns focus to the text when it was inside. */
+ close(returnFocus?:boolean):void;
+ refresh():void;
+ dispose():void;
+}
 export interface RichBalloonBlockLayoutOptions {
  selectionToolbar?:RichSelectionToolbarOptions|false;
  floatingMenu?:RichFloatingMenuOptions|false;
+ /** Opt-in block toolbar beside the caret's non-empty block (default false: not mounted). */
+ blockToolbar?:RichBlockToolbarOptions|boolean;
  help?:RichShortcutHelpOptions|false;
  /** Hide the coordinator's fixed toolbar while the layout is mounted (default true). Controls stay admitted. */
  hideToolbar?:boolean;
 }
 export interface RichBalloonBlockLayout {
  readonly selectionToolbar:RichSelectionToolbar|null;readonly floatingMenu:RichFloatingMenu|null;readonly help:RichShortcutHelp|null;
+ /** The opt-in block toolbar, or null when `blockToolbar` was not requested. */
+ readonly blockToolbar:RichBlockToolbar|null;
  dispose():void;
 }

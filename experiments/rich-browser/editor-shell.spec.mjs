@@ -284,3 +284,36 @@ test("balloon-block preset hides the fixed toolbar and keeps the floating select
  await page.evaluate(()=>window.shell.layout.dispose());
  await expect(page.locator("[data-breditor-rich] > .breditor-rich-toolbar")).toBeVisible();
 });
+
+test("balloon-block block toolbar: follows the caret's non-empty block, Alt+F10 and the button run one block command",async({page})=>{
+ await page.evaluate(()=>{window.shell.layout=window.shell.api.mountRichBalloonBlockLayout(window.editor,{blockToolbar:{controls:["heading","bullet","blockquote","outdent"],hideDisabled:false}});});
+ const button=page.getByRole("button",{name:"Block actions"}),toolbar=page.getByRole("toolbar",{name:"Block actions"});
+ await page.evaluate(()=>{window.editor.focus();window.shell.select("p",2);});
+ await expect(button).toBeVisible();await expect(toolbar).toBeHidden();
+ // The button sits at the block's inline start, outside the text, and never took focus.
+ const geometry=await page.evaluate(()=>{const b=document.querySelector("[data-breditor-block-toolbar-button]").getBoundingClientRect(),p=document.querySelector('[data-rich-text="p"]').getBoundingClientRect();return {left:b.right<=p.left,top:Math.abs(b.top-p.top)<2};});
+ expect(geometry).toEqual({left:true,top:true});expect(await page.evaluate(()=>window.shell.active())).toBe("surface");
+ // A different block moves it; a text range hands over to the selection balloon; an empty line to the block menu.
+ await page.evaluate(()=>window.shell.select("tail",1));await expect.poll(()=>page.evaluate(()=>window.shell.layout.blockToolbar.state().block)).toBe("tail");
+ await page.evaluate(()=>window.shell.select("p",0,5));await expect(button).toBeHidden();await expect(page.getByRole("toolbar",{name:"Selection formatting"})).toBeVisible();
+ await page.evaluate(()=>window.shell.select("e",0));await expect(button).toBeHidden();await expect(page.getByRole("toolbar",{name:"Insert block"})).toBeVisible();
+ // Keyboard: Alt+F10 opens it on the first enabled control; the disabled Outdent stays listed and is skipped.
+ await page.evaluate(()=>window.shell.select("p",2));await expect(button).toBeVisible();
+ await page.keyboard.press("Alt+F10");await expect(toolbar).toBeVisible();await expect(button).toHaveAttribute("aria-expanded","true");
+ await expect(toolbar.locator('[data-rich-action="heading"]')).toBeFocused();await expect(toolbar.locator('[data-rich-action="outdent"]')).toBeDisabled();
+ await page.keyboard.press("End");await expect(toolbar.locator('[data-rich-action="blockquote"]')).toBeFocused();
+ await page.keyboard.press("Escape");await expect(toolbar).toBeHidden();expect(await page.evaluate(()=>({active:window.shell.active(),depth:window.shell.depth()}))).toEqual({active:"surface",depth:0});
+ // Running a block command changes the focused block once (one Undo step) and returns editing focus there.
+ await page.keyboard.press("Alt+F10");await page.keyboard.press("Enter");
+ expect(await page.evaluate(()=>({blocks:window.shell.blocks(),depth:window.shell.depth(),active:window.shell.active(),errors:window.errors}))).toEqual({blocks:["heading:Hello shell","paragraph:","paragraph:Tail"],depth:1,active:"surface",errors:[]});
+ await expect(toolbar).toBeHidden();
+ await page.keyboard.type("X");expect(await page.evaluate(()=>window.shell.blocks()[0])).toBe("heading:HeXllo shell");
+ await page.keyboard.press("Control+Z");await page.keyboard.press("Control+Z");expect(await page.evaluate(()=>window.shell.blocks()[0])).toBe("paragraph:Hello shell");
+ // Pointer: the button opens the toolbar; a press on it does not blur the text first.
+ await page.evaluate(()=>window.shell.select("tail",2));await button.click();await expect(toolbar).toBeVisible();
+ await toolbar.locator('[data-rich-action="bullet"]').click();
+ expect(await page.evaluate(()=>({tail:window.shell.blocks().at(-1),active:window.shell.active()}))).toEqual({tail:"bullet-list:{list-item}",active:"surface"});
+ // Read-only hides it; dispose removes it.
+ await page.evaluate(()=>window.editor.setReadOnly(true));await expect(button).toBeHidden();
+ await page.evaluate(()=>window.shell.layout.dispose());expect(await page.locator("[data-breditor-block-toolbar-button]").count()).toBe(0);
+});

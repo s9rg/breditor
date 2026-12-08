@@ -4,7 +4,7 @@
 //!   (`mention::intersects`), so they can never be replaced in part or whole.
 //! - Footnote anchors (`breditor-footnote/footnote` runs) are visible text and are
 //!   searched, but replacement never changes them: Replace One refuses such a match
-//!   with [`RichSearchError::Protected`] and Replace All skips it, because replacing
+//!   with [`RichSearchError::Protected`] and Replace All refuses the whole request, because replacing
 //!   or splitting an anchor would delete or duplicate its note.
 //! - A hit whose replacement would inherit a mention or footnote format (a zero-width
 //!   hit at an entity's start, or at the end of text after one) is protected the same

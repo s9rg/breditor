@@ -120,6 +120,8 @@ export function arrangeRichToolbar<C>(o:{
    const {wrapper,button,popup}=disclosure(item.id,item.label,"group");
    wrapper.className="breditor-toolbar-group";wrapper.dataset["breditorToolbarGroup"]=item.id;button.dataset["breditorToolbarGroupButton"]=item.id;row.append(wrapper);keys.set(wrapper,item.id);
    const members=item.items.map(id=>{const view=o.mount(popup,id,revealer(id));keys.set(view.button.parentElement as HTMLElement,id);return view as RichControlView<unknown>;});
+   // The combined member state is also an accessible description, so assistive technology hears it on the button.
+   const note=d.createElement("span");note.id=`${button.id}-state`;note.hidden=true;note.dataset["breditorToolbarGroupState"]="";wrapper.append(note);
    popups.push({key:item.id,wrapper,button,popup,members});
   }
  }
@@ -167,6 +169,8 @@ export function arrangeRichToolbar<C>(o:{
    if(popup===more)continue;
    const state=activation(popup.members);
    popup.button.setAttribute("aria-disabled",String(!state.enabled));popup.button.dataset["breditorGroupState"]=state.activation;
+   const note=popup.wrapper.querySelector<HTMLElement>(":scope>[data-breditor-toolbar-group-state]"),said=state.activation==="active"?o.ui.text("toolbarGroupActive"):state.activation==="mixed"?o.ui.text("toolbarGroupMixed"):"";
+   if(note){if(note.textContent!==said)note.textContent=said;if(said)popup.button.setAttribute("aria-describedby",note.id);else popup.button.removeAttribute("aria-describedby");}
    if(!state.enabled&&open.has(popup))close(popup,popup.wrapper.contains(d.activeElement)?"button":"none");
   }
   for(const element of toolbar.querySelectorAll<HTMLElement>(".breditor-toolbar-separator"))element.setAttribute("aria-orientation",element.parentElement?.classList.contains("breditor-toolbar-popup")?"horizontal":"vertical");
