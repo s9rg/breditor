@@ -39,6 +39,7 @@ export {mountRichTextDragPort,resolveRichTextDrop,isRichMultiBlockTextDrop,richT
 export {compileInlineFormatRecipes,createInlineFormatRenderManifest,resolveInlineFormatRenderAttributes,canonicalLanguageTagV1,isCanonicalLanguageTagV1,isImageLinkHrefV1,canonicalImageLinkHrefV1,imageLinkRenderAttributesV1,isImageLinkHrefV2,canonicalImageLinkHrefV2,imageLinkRenderAttributesV2,canonicalSafeLinkHrefV2,isContactHrefV2} from "@breditor/browser/presentation";
 export {imageLinkOf,wrapImageLink,richImageHrefProperty,richImageLinkNewWindowProperty} from "./dist/browser/image_link.js";
 export {richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,textLanguageOf} from "./dist/browser/text_language.js";
+export {richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,textDirectionOf,textDirectionControl} from "./dist/browser/text_direction.js";
 export {resolveRichUi,defaultRichUi,richUiStringsEn,richChromeIsRtl} from "./dist/browser/ui_locale.js";
 export {richUiError,richUiPanelStringsEn,richUiNoticeCodes} from "./dist/browser/ui_locale.js";
 export {setRichChromeText} from "./dist/browser/ui_chrome_text.js";

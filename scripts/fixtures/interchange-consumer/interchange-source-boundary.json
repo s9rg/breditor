@@ -13,12 +13,15 @@
         "emailUnsupportedFeatures",
         "exportEmailHtml",
         "exportHtmlPage",
+        "exportRootSetHtml",
         "htmlImportLimitBounds",
         "htmlPageMetadataLimits",
         "importHtmlPage",
+        "importRootSetHtml",
         "interchangeContractV1",
         "interchangeLimits",
-        "markdownContentsLimits"
+        "markdownContentsLimits",
+        "rootSetInterchangeLimits"
       ],
       "typeOnly": [
         "ClipboardTransfer",
@@ -36,6 +39,8 @@
         "ImageSource",
         "ImportedAsset",
         "ImportedHtmlPage",
+        "ImportedRoot",
+        "ImportedRootSet",
         "InterchangeColorSyntax",
         "InterchangeErrorCode",
         "InterchangeImportOptions",
@@ -51,6 +56,7 @@
         "MarkdownExportOptions",
         "ResolvedEmailPreset",
         "RichInterchange",
+        "RootSetExportRoot",
         "TruncatingLimitLossCode"
       ]
     },

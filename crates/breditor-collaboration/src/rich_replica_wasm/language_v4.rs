@@ -49,6 +49,18 @@ impl RichReplicaProbe {
     pub fn mention_kind_version(&self) -> String {
         if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
     }
+    /// "1" only for an explicit shared V6 owner (model 16): explicit per-run text direction
+    /// (`set_text_direction`).
+    #[must_use]
+    pub fn text_direction_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
+    /// "1" only for an explicit shared V6 owner (model 16): the optional leading document
+    /// title (`set_document_title`, typing through `insert_text` / `delete_text`).
+    #[must_use]
+    pub fn document_title_version(&self) -> String {
+        if self.inner.rich_language_version() == 6 { "1" } else { "0" }.into()
+    }
     /// "1" only for an explicit shared V4, V5 or V6 owner (model 14, 15 or 16).
     #[must_use]
     pub fn table_caption_version(&self) -> String {

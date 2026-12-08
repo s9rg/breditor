@@ -24,8 +24,17 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     }
     let block = virtual_id("root", &[&document]);
     let (fallback, explicit) = fallback(doc, &flows, &placements, &block)?;
-    if children.is_empty() || explicit {
-        children.insert(0, fallback);
+    // V6: a leading title is not flow, so a root holding only titles still needs the
+    // derived fallback paragraph (ordering below puts the title before it).
+    let flow = children.iter().any(|child| child["type"] != super::v4_projection::TITLE);
+    if !flow || explicit {
+        // After a leading title, never before it: that is the canonical order, not a repair.
+        let leading =
+            children.first().is_some_and(|child| child["type"] == super::v4_projection::TITLE);
+        children.insert(usize::from(leading), fallback);
+    }
+    if super::protocol::Protocol::read(doc)?.document_title() {
+        super::v4_projection::order_document_title(&mut children);
     }
     if super::protocol::Protocol::read(doc)?.v4() {
         super::v4_projection::dedupe_bookmarks(&mut children);
@@ -38,6 +47,7 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     Ok(value)
 }
 
+#[allow(clippy::too_many_lines)] // One projection pass per node keeps the repair order auditable.
 fn element(
     doc: &LoroDoc,
     flows: &super::text_flow::Projection,
@@ -103,6 +113,7 @@ fn element(
         super::v4_projection::repaired();
         return Ok(None);
     }
+    super::v4_projection::title_in_container(depth, &mut kind, &mut properties);
     if protocol.text(&kind) {
         if flows.joined(block)? {
             return Ok(None);
@@ -114,6 +125,7 @@ fn element(
         if protocol.v4() {
             super::v4_projection::repair_mentions(&mut children);
         }
+        super::v4_projection::project_title_text(&kind, &mut children);
     } else {
         for child in placements.children(doc, Some(block))? {
             if let Some(value) = element(doc, flows, placements, &child, depth + 1)? {

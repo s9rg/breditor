@@ -40,6 +40,7 @@ export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBoo
 export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBreak,richPageBreakKind,richPageBreakClass,richPageBreakStyle,richPageBreakStyles,pageBreakAttributes} from "./page_break.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins,type RichPrintOptions,type RichPrintLayout,type RichPrintPageSize,type RichPrintOrientation,type RichPrintMargin,type RichPrintPreview,type RichPrintPreviewMeasurement,type RichPrintPreviewPage} from "./print.js";
 export {mountRichPagedView,richPagedViewZoomSteps,type RichPagedView,type RichPagedViewOptions,type RichPagedViewState} from "./paged_view.js";
+export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6,type TextDirectionControl,type RichTextDirection} from "./text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4,type TextLanguageControl} from "./text_language.js";
 export {createFlowNavigationControls,flowEdgeEligible,selectedFlowAtom} from "./flow_controls.js";
 export type {RichToolbarField,RichToolbarReading} from "./toolbar_control_view.js";

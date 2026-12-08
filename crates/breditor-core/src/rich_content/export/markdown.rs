@@ -94,8 +94,14 @@ impl MarkdownWriter<'_> {
         }
         let Some(n) = node.as_element() else { return fail(RichExportErrorCode::NativeAdmission) };
         match n.kind.as_str() {
-            "breditor/paragraph" | "breditor/heading" => {
+            "breditor/paragraph" | "breditor/heading" | "breditor/document-title" => {
                 let paragraph = n.is("breditor/paragraph");
+                // V6: Markdown has no title construct. The title is written as a leading
+                // level-1 heading (re-importing as a heading) with a `markdown-feature` notice.
+                let title = n.is("breditor/document-title");
+                if title {
+                    self.html.budget.loss("markdown-feature");
+                }
                 if self.bookmarks && has_internal_link(&n.children) {
                     return self.fallback(n, depth);
                 }
@@ -109,7 +115,8 @@ impl MarkdownWriter<'_> {
                 if paragraph {
                     return Ok(inline);
                 }
-                let Some(level) = integer_in(n.property("level"), 1, 6) else {
+                let level = if title { Some(1) } else { integer_in(n.property("level"), 1, 6) };
+                let Some(level) = level else {
                     return fail(RichExportErrorCode::NativeAdmission);
                 };
                 Ok(format!("{} {inline}", "#".repeat(usize::try_from(level).unwrap_or(1))))

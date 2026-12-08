@@ -25,12 +25,36 @@ impl BreditorRichEditor {
     pub fn list_marker_version(&self) -> String {
         if self.inner.context().schema().supports_rich_list_markers() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 document title (`setDocumentTitle`, `enterDocumentBody`,
+    /// `pasteDocumentTitle` and `documentTitleJson`); String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=documentTitleVersion)]
+    pub fn document_title_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_document_title() { "1" } else { "0" }.into()
+    }
+    /// The V6 document title as JSON: a string, or `null` when the document has none (always
+    /// `null` before V6).
+    #[must_use]
+    #[wasm_bindgen(js_name=documentTitleJson)]
+    pub fn document_title_json(&self) -> String {
+        serde_json::to_string(&breditor_core::rich_content::RichDocumentTitle::read(
+            self.inner.state().document(),
+        ))
+        .unwrap_or_else(|_| "null".into())
+    }
     /// String1 selects the rich V6 mention kinds (`insertMention` with an open kind and a
     /// required `prefix`); String0 means unsupported.
     #[must_use]
     #[wasm_bindgen(js_name=mentionKindVersion)]
     pub fn mention_kind_version(&self) -> String {
         if self.inner.context().schema().supports_rich_mention_kinds() { "1" } else { "0" }.into()
+    }
+    /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
+    /// String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=textDirectionVersion)]
+    pub fn text_direction_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_text_direction() { "1" } else { "0" }.into()
     }
     /// String1 selects V4 text-run language metadata; String0 means unsupported.
     #[must_use]

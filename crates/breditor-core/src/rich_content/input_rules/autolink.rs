@@ -144,7 +144,7 @@ pub(super) fn plan(
         }
         (focus, source)
     };
-    if source.node.kind().as_str() == "breditor/code-block" {
+    if matches!(source.node.kind().as_str(), "breditor/code-block" | "breditor/document-title") {
         return Ok(None);
     }
     let text = if paragraph_end.is_some() {

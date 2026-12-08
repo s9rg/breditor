@@ -161,6 +161,11 @@ fn allows(protocol: super::super::protocol::Protocol, parent: Option<&str>, kind
     if protocol.root_only(kind) {
         return parent.is_none();
     }
+    // V6: the document title lives only directly below the document; projection keeps
+    // the first one first.
+    if kind == "breditor/document-title" {
+        return protocol.document_title() && parent.is_none();
+    }
     if protocol.v4() {
         match parent {
             Some("breditor/details") => {
