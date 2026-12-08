@@ -7910,6 +7910,7 @@ interface RichUiPanelStrings {
     readonly searchMatchCase: string;
     readonly searchWholeWords: string;
     readonly searchWrap: string;
+    readonly searchCanonical: string;
     readonly searchReplaceWith: string;
     readonly searchExpandCaptures: string;
     readonly searchPrevious: string;
@@ -7924,6 +7925,7 @@ interface RichUiPanelStrings {
     readonly searchPosition: string;
     readonly searchReplaceUnavailable: string;
     readonly searchPaintLimit: string;
+    readonly searchProtected: string;
     readonly searchErrorClosed: string;
     readonly searchErrorBusy: string;
     readonly searchErrorReplace: string;
