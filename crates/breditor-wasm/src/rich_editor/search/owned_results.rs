@@ -21,7 +21,7 @@ impl BreditorRichSearchResults {
     }
     /// Decimal count of matches that replacement must leave unchanged (footnote anchors, or
     /// hits whose replacement would inherit an entity format): Replace One refuses them and
-    /// Replace All skips them. It does not depend on the replacement.
+    /// Replace All refuses the whole request while any exist. It does not depend on the replacement.
     #[must_use]
     #[wasm_bindgen(js_name=protectedCount)]
     pub fn protected_count(&self) -> BreditorStringResult {

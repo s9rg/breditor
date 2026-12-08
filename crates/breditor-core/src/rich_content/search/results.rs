@@ -89,9 +89,8 @@ impl RichSearchResults {
         validate_source(&self.source, document)
     }
     /// Matches that replacement must leave unchanged (footnote anchors, or hits whose
-    /// replacement would inherit an entity format): Replace One refuses each of them and
-    /// Replace All skips and counts them, so this equals the Replace All plan's
-    /// `protected_matches` for these results with any replacement.
+    /// replacement would inherit an entity format). Replace One refuses each of them and
+    /// Replace All refuses the whole request when this is nonzero, for any replacement.
     /// # Errors
     /// Rejects a contradiction of the retained source (never expected for admitted results).
     pub fn protected_matches(&self) -> Result<usize, RichSearchError> {
