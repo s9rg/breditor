@@ -1,0 +1,132 @@
+{
+  "format": "breditor/search-installed-browser-functional",
+  "formatVersion": 1,
+  "passed": true,
+  "source": {
+    "commit": "8f1013c9a8de6376ada6ff2538f718caaba4c464",
+    "dirty": false,
+    "sha256": "7ca0fabf1d6b47c89c1b293f02792f0c1163fc55ec072fdc833f9bc0ffdae85e",
+    "files": 10335,
+    "bytes": 95111407
+  },
+  "sourceUnchanged": true,
+  "browser": "151.0.7922.34",
+  "productionBundle": true,
+  "actualWasmSha256": [
+    "7cee5b9318a63b810c1fb7906480a4651cf8678353e812c89b4668dc3bd40c03",
+    "3dcadc8d2db4112e5cbd49b630c970faed750610b6825a124515ca4358200745"
+  ],
+  "canonical": {
+    "matches": {
+      "exact": [
+        {
+          "block": "canonical-plain",
+          "start": "2",
+          "end": "6"
+        },
+        {
+          "block": "canonical-anchor",
+          "start": "9",
+          "end": "13"
+        }
+      ],
+      "canonical": [
+        {
+          "block": "canonical-marks",
+          "start": "3",
+          "end": "8"
+        },
+        {
+          "block": "canonical-plain",
+          "start": "2",
+          "end": "6"
+        },
+        {
+          "block": "canonical-anchor",
+          "start": "9",
+          "end": "13"
+        }
+      ],
+      "exactFolding": [],
+      "canonicalFolding": [
+        {
+          "block": "canonical-folding",
+          "start": "0",
+          "end": "6"
+        }
+      ]
+    },
+    "selections": [
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-marks",
+          "offset": "3"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-marks",
+          "offset": "8"
+        },
+        "kind": "text"
+      },
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-plain",
+          "offset": "2"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-plain",
+          "offset": "6"
+        },
+        "kind": "text"
+      },
+      {
+        "anchor": {
+          "affinity": "after",
+          "block": "canonical-anchor",
+          "offset": "9"
+        },
+        "focus": {
+          "affinity": "after",
+          "block": "canonical-anchor",
+          "offset": "13"
+        },
+        "kind": "text"
+      }
+    ],
+    "geometry": "nonzero active highlight on styled decomposed text",
+    "protectedReplaceOne": "breditor_rich.search_protected",
+    "protectedRefusalPreservedExactCheckpoint": true,
+    "mixedReplaceAll": "breditor_rich.search_protected",
+    "replacedEditableHits": 2,
+    "remainingProtectedHits": 1,
+    "undoDepthAfterReplaceAll": 1,
+    "undoDepthAfterUndo": 0,
+    "redoDepthAfterUndo": 1,
+    "sourceDocumentSha256": "20b418dd52a6e0a7a14daf7385670b9b20c12317830e2488a1a41951e14d09c4",
+    "replacedDocumentSha256": "2bad0d2e798fb29893d84e884af7b36d445955cb426512a2d5694c4473e2a787",
+    "restoredDocumentSha256": "20b418dd52a6e0a7a14daf7385670b9b20c12317830e2488a1a41951e14d09c4"
+  },
+  "nativeDomUnchangedByDecorations": true,
+  "viewportDecorationCounts": [
+    13,
+    13
+  ],
+  "outsideEditableDom": true,
+  "selectedWithoutStealingEditorFocus": true,
+  "liveTypingUndoRefresh": true,
+  "atomicSharedReplaceUndo": true,
+  "readonlyNavigation": true,
+  "zeroWidthDecoration": true,
+  "closePreservesQueryAndCheckpoint": true,
+  "pageErrors": [],
+  "screenshot": {
+    "sha256": "c68b882ba886e08c63013e81b5658694a8cbfa8f3815eeba438c94630bd61c97"
+  },
+  "scope": "One headless Chromium functional/geometry pass against production bundles from independently installed candidate packages, actual browser DOM/IDB/Web Locks and exact paired Wasm. Programmatic fixture actions and automated UI input, not physical keyboard/IME/VoiceOver/clipboard, cross-browser reliability, historical WebKit repair or V1 release qualification.",
+  "recordedAt": "2026-12-08T06:16:00Z",
+  "note": "Local headless Chromium run of scripts/check-search-browser.mjs on the PR head; exercises the V1 mixed protected/editable Replace All refusal in the canonical case. Not hosted CI and not release qualification."
+}

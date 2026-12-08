@@ -102,7 +102,7 @@ describe("Arabic panels",()=>{
  it("search: localized labels, status composition and refusal codes",async()=>{
   const [first,,third,readOnly,,,,,busy,,refused,,,,closed]=(await searchScenario(arabic)).map(html=>{const node=document.createElement("div");node.innerHTML=html;return node;});
   const search=first!.querySelector("[data-breditor-search]")!;expect(search.getAttribute("aria-label")).toBe("بحث واستبدال");expect(search.getAttribute("role")).toBe("search");
-  expect([...search.querySelectorAll("label")].map(label=>label.firstChild!.textContent||label.textContent)).toEqual(["بحث","تعبير نمطي","مطابقة حالة الأحرف","كلمات كاملة","التفاف","استبدال بـ","توسيع المجموعات"]);
+  expect([...search.querySelectorAll("label")].map(label=>label.firstChild!.textContent||label.textContent)).toEqual(["بحث","تعبير نمطي","مطابقة حالة الأحرف","كلمات كاملة","مطابقة الأحرف المتكافئة","التفاف","استبدال بـ","توسيع المجموعات"]);
   expect([...search.querySelectorAll("button")].map(button=>button.textContent)).toEqual(["السابق","التالي","استبدال","استبدال الكل","إغلاق"]);
   const status=(node:HTMLElement)=>node.querySelector("[data-search-status]")!.textContent;
   expect(status(first!)).toBe("النتائج: 3");expect(status(third!)).toBe("1 من 3");expect(status(readOnly!)).toBe("1 من 3 · للقراءة فقط");

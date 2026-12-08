@@ -19,7 +19,7 @@ export async function openCanonicalSearch(){
   element("paragraph","canonical-plain",[run("Z café")]),
   element("paragraph","canonical-anchor",[run("Footnote caf"),run("é",[footnoteFormat({
    id:"search-protected-note",text:"café in the note body",
-  })]),run(" only")]),
+  })]),run("s only")]),
   element("paragraph","canonical-folding",[run("Straße")]),
  ];
 

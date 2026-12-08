@@ -45,7 +45,7 @@ regex queries, local and shared owners, Replace One and Replace All.
 | Atomic blocks (images, horizontal rules, page breaks) | Only their caption text domains | Captions only | Cannot exist: domains never span blocks |
 | Image alt text, link targets, ruby annotations, footnote note bodies, mention ids/labels, other properties | No | No | Not text; never reported |
 | Mentions (`breditor/mention`) | No | No | Never reported, so neither Replace One nor Replace All can reach it |
-| Footnote anchors (`breditor-footnote/footnote` runs) | Yes (visible text) | No | Reported; Replace One fails with `RichSearchError::Protected` (Wasm code `breditor_rich.search_protected`); Replace All skips it and counts it in `RichSearchReplacePlan::protected_matches` |
+| Footnote anchors (`breditor-footnote/footnote` runs) | Yes (visible text) | No | Reported; Replace One fails with `RichSearchError::Protected` (Wasm code `breditor_rich.search_protected`); Replace All over results that contain it fails the same way and changes nothing |
 | A zero-width hit whose insertion would inherit a mention or footnote format (at an entity's start, or at the end of text after one) | Yes | No | Protected exactly like a footnote anchor |
 | Collapsed section bodies (`breditor/details` without `details-open`) | Yes | Yes | Ordinary text; collapse is presentation state |
 | Hidden tables | No | No | Never reported |
@@ -62,18 +62,27 @@ constructor) therefore keep every original format, including footnotes, and stor
 not open the section; a host that selects such a match decides whether to reveal
 it.
 
+A mixed protected/editable Replace All refuses the entire change: a request
+whose results include any protected hit fails with `RichSearchError::Protected`
+before any edit, selection, history entry or shared batch is produced. To replace
+the editable hits, run a separate query that matches only eligible text (for
+example a narrower pattern or a regex anchored away from the note). A successful
+plan therefore always reports zero `RichSearchReplacePlan::protected_matches`;
+the method is retained for API stability.
+
 The search panel shows the localized `search_protected` refusal for Replace One
 in a local owner; a shared owner reports the native `RichSearchError::Protected`
-message. Replace All reports no per-hit notice: skipped hits are found again
-by the refreshed search. The count is available before any replacement:
+message. The count is available before any replacement:
 `RichSearchResults::protected_matches()` in Rust, and `protectedCount()` (a
 decimal string) on the local and shared Wasm/SDK results. It counts exactly the
-hits Replace One refuses and Replace All skips, does not depend on the
-replacement, and equals the Replace All plan's `protected_matches`. It is a
-native read, so it throws after the result is disposed (frozen metadata stays
-readable). The `breditor/rich-search-results` metadata format is unchanged, and
-the member is optional on the `RichSearchResults` interface so host-implemented
-results stay valid.
+hits Replace One refuses, does not depend on the replacement, and Replace All
+refuses whenever it is nonzero. The panel reads it with every fresh result set:
+while it is nonzero Replace All is disabled and the status line appends the
+localized `searchProtected` part (`Protected matches: {count}; Replace All
+unavailable`). It is a native read, so it throws after the result is disposed
+(frozen metadata stays readable). The `breditor/rich-search-results` metadata
+format is unchanged, and the member is optional on the `RichSearchResults`
+interface so host-implemented results stay valid.
 
 Reading order follows the rendered semantic tree, not identity sorting. Tables
 visit visible masters in row-major order and each master's ordered source cells.
@@ -125,7 +134,12 @@ literal matching:
   query, so a later Unicode table cannot move a recorded edit.
 
 Canonical equivalence is literal-only: a regex query with it is refused with
-`RichSearchError::Equivalence` rather than silently matched by code point. Older
+`RichSearchError::Equivalence` rather than silently matched by code point. The
+borrowed panel exposes it as the localized **Match equivalent characters**
+checkbox (`data-search-field="canonical"`, catalog key `searchCanonical`),
+initialized from `initialQuery.unicode`. While **Regular expression** is checked
+the checkbox is disabled but keeps its value, and the submitted query omits
+`unicode`; clearing the regex option restores canonical matching. Older
 runtimes reject the unknown JSON field. Folding uses the Rust standard library's
 case mappings; normalization uses exact-pinned `unicode-normalization` 0.1.26
 (with `tinyvec`). Both are compiled only with the opt-in rich-content feature, so
@@ -139,8 +153,10 @@ search panel with canonical matching enabled. It found the decomposed
 `café` across bold and italic runs at original UTF-16 offsets `3..8`,
 after a two-unit emoji and a space. It also verified full folding for
 `Straße`. Replace One refused the matching footnote anchor and preserved
-the exact checkpoint. Replace All skipped the anchor and changed both
-editable matches in one history step. One keyboard Undo restored the
+the exact checkpoint. That run predates the V1 refusal policy: Replace All
+then skipped the anchor and changed both editable matches in one history step,
+whereas it now refuses the mixed request and the check replaces through a
+separate eligible-only query. One keyboard Undo restored the
 original document, marks and selection.
 [Installed canonical search evidence](archive/qualification/2026-12-05-installed-canonical-search-browser.json)
 
