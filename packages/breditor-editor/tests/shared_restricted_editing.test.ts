@@ -1,6 +1,7 @@
 import {expect,it,vi} from "vitest";
 import {SharedRichEditor} from "../../breditor-collaboration/src/core.js";
 import type {SharedRustOwner} from "../../breditor-collaboration/src/types.js";
+import {restrictedEditError,rasterPublicationError} from "../../breditor-collaboration/src/relay/validation.js";
 
 function owner(version?:string,readOnly=false){
  let revision=1;
@@ -58,4 +59,13 @@ it.each([undefined,"2"])("refuses and releases an incompatible owner at startup 
  expect(()=>new SharedRichEditor(t.native,{initialRestrictedEditing:{editable:[]}})).toThrow("matching native owner with restricted editing");
  expect(t.raw.set_restricted_editing).not.toHaveBeenCalled();
  expect(t.raw.free).toHaveBeenCalledOnce();
+});
+
+it("maps a relay restricted refusal to its own non-transient error code",()=>{
+ const refused=restrictedEditError({kind:"error",code:"group_rejected",reason:"restricted"});
+ expect(refused?.code).toBe("restricted_edit_refused");
+ expect(restrictedEditError({kind:"error",code:"group_rejected"})).toBeUndefined();
+ expect(restrictedEditError({kind:"error",code:"permission_denied",reason:"restricted"})).toBeUndefined();
+ // Raster refusals keep their own mapping.
+ expect(rasterPublicationError({kind:"error",code:"group_rejected",reason:"restricted"})).toBeUndefined();
 });

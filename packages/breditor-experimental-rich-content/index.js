@@ -4,6 +4,7 @@
 import {encodeBlockLayoutPatch} from "./dist/browser/block_layout_serialization.js";
 import {encodeListNumberingPatch} from "./dist/browser/list_numbering_serialization.js";
 import {encodeTextLanguageIntent} from "./dist/browser/text_language.js";
+import {encodeTextDirectionIntent} from "./dist/browser/text_direction.js";
 import {encodeImageLinkIntent} from "./dist/browser/image_link.js";
 import {encodeMentionIntent} from "./dist/browser/mention.js";
 import {isRichRubyDeclaration} from "./dist/browser/ruby.js";
@@ -104,6 +105,7 @@ export {bookmarkToolbarControls,bookmarkOf,bookmarkNames,bookmarkTarget,checkBoo
 export {pageBreakToolbarControls,pageBreakPosition,rootBlockOfSelection,isPageBreak,richPageBreakKind,richPageBreakClass,richPageBreakStyle,richPageBreakStyles,pageBreakAttributes} from "./dist/browser/index.js";
 export {richPrintStyles,resolveRichPrintLayout,richPrintPreviewStyles,mountRichPrintPreview,richPrintPageSizes,richPrintOrientations,richPrintMargins} from "./dist/browser/index.js";
 export {mountRichPagedView,richPagedViewZoomSteps} from "./dist/browser/paged_view.js";
+export {textDirectionControl,textDirectionOf,richTextDirectionFormat,richTextDirectionProperty,richTextDirectionRecipeV6} from "./dist/browser/text_direction.js";
 export {textLanguageControls,canonicalTextLanguage,textLanguageOf,richTextLanguageFormat,richTextLanguageTagProperty,richTextLanguageRecipeV4} from "./dist/browser/index.js";
 export {createFlowNavigationControls} from "./dist/browser/index.js";
 export {createFormattingProductivityToolbar,formattingProductivityControls,encodeCaseChangeIntent,createSpecialCharacterCatalog,filterSpecialCharacters,specialCharacterCode,mountSpecialCharacterPicker,richSpecialCharacterCategories,richSpecialCharacterStyles,RICH_SPECIAL_CHARACTER_MAX_CATEGORIES,RICH_SPECIAL_CHARACTER_MAX_CHARACTERS,richProductivityUiStringsEn,createNamedFormatPresetRegistry,namedFormatPresetState,namedFormatPresetApplyChanges,namedFormatPresetRemoveChanges,richDefaultHighlightPresets,RICH_NAMED_PRESET_MAX_PER_GROUP,RICH_NAMED_PRESET_REMOVE} from "./dist/browser/index.js";
@@ -178,6 +180,7 @@ function compiledProfile(result,language=1) {
     if(language===6?descriptor.listMarkerVersion!==1:descriptor.listMarkerVersion!==undefined)throw new RichCommandError("breditor_rich.list_marker_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.mentionKindVersion!==1:descriptor.mentionKindVersion!==undefined)throw new RichCommandError("breditor_rich.mention_kind_runtime","Use the matching explicitly selected rich V6 profile");
     if(language===6?descriptor.documentTitleVersion!==1:descriptor.documentTitleVersion!==undefined)throw new RichCommandError("breditor_rich.document_title_runtime","Use the matching explicitly selected rich V6 profile");
+    if(language===6?descriptor.textDirectionVersion!==1:descriptor.textDirectionVersion!==undefined)throw new RichCommandError("breditor_rich.text_direction_runtime","Use the matching explicitly selected rich V6 profile");
     // Rich V5 and V6 owners report the safeLinkV2 link URL policy; V1–V4 descriptors never carry it.
     if(language===5||language===6?descriptor.linkPolicyVersion!==2:descriptor.linkPolicyVersion!==undefined)throw new RichCommandError("breditor_rich.link_policy_runtime","Use the matching explicitly selected rich V5 profile");
     return new RichCoreProfile(raw, descriptor);
@@ -388,7 +391,7 @@ class RichCoreEditor {
     if (expectedRevision !== undefined && expectedRevision !== this.#observation.revision) {
       throw new RichCommandError("breditor_rich.stale_observation", "The command was prepared from an older rich view");
     }
-    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command);
+    const input = typeof command === "string" ? command : JSON.stringify(command?.kind==="changeSelectionLayout"?{...command,data:JSON.parse(encodeBlockLayoutPatch(command.data))}:command?.kind==="setListNumbering"?{...command,data:encodeListNumberingPatch(command.data)}:command?.kind==="setTextLanguage"?{...command,data:encodeTextLanguageIntent(command.data)}:command?.kind==="setTextDirection"?{...command,data:encodeTextDirectionIntent(command.data)}:command?.kind==="setImageLink"?{...command,data:encodeImageLinkIntent(command.data)}:command?.kind==="insertMention"?{...command,data:encodeMentionIntent(command.data)}:command?.kind==="setBookmark"?{...command,data:encodeSetBookmarkIntent(command.data)}:command?.kind==="renameBookmark"?{...command,data:encodeRenameBookmarkIntent(command.data)}:command);
     return this.#publish(raw.execute(this.#observation,input));
   }
   #publish(result){
@@ -461,6 +464,7 @@ class RichCoreEditor {
   supportsListNumbering(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.listNumberingVersion==="function"&&raw.listNumberingVersion()==="1";}
   supportsListMarkers(){const raw=this.#live();return this.#language===6&&typeof raw.listMarkerVersion==="function"&&raw.listMarkerVersion()==="1";}
   supportsCaseChange(){const raw=this.#live();return typeof raw.caseChangeVersion==="function"&&raw.caseChangeVersion()==="1";}
+  supportsTextDirection(){const raw=this.#live();return this.#language===6&&typeof raw.textDirectionVersion==="function"&&raw.textDirectionVersion()==="1";}
   supportsTextLanguage(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.textLanguageVersion==="function"&&raw.textLanguageVersion()==="1";}
   supportsImageLinks(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.imageLinkVersion==="function"&&raw.imageLinkVersion()==="1";}
   supportsDetails(){const raw=this.#live();return (this.#language===4||this.#language===5||this.#language===6)&&typeof raw.detailsVersion==="function"&&raw.detailsVersion()==="1";}

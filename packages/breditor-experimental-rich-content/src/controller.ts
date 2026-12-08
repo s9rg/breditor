@@ -218,7 +218,17 @@ export class RichDomEditor<P extends RichSelectionPolicy="original"> {
    drop:(drop,revision)=>this.#attempt(()=>{this.execute(isRichMultiBlockTextDrop(drop)
     ?{kind:"dropGeneralText",data:{source:drop.source,target:drop.target,effect:drop.effect,allocation:{prefix:this.#allocate("drag"),replica:"1",counter:String(this.#counter++),lamport:revision},right:this.#allocate("p")}}
     :{kind:"dropText",data:{source:drop.source,target:drop.target,effect:drop.effect}},true,revision);}),
-   paste:(data,target)=>{this.#boundary();this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});this.#pasteTransfer(data);});},
+   paste:(data,target)=>{this.#boundary();let changed=false;this.#attempt(()=>{this.execute({kind:"setSelection",selection:{kind:"text",anchor:target,focus:target}});const before=this.#options.core.view().documentJson;this.#pasteTransfer(data);changed=this.#options.core.view().documentJson!==before;});return changed;},
+   removeDragSource:(source,documentJson)=>{let removed=false;this.#boundary();this.#attempt(()=>{
+    // Another editor on the page accepted this drag as a move. Remove exactly the dragged range, and only when
+    // nothing has changed this document since the drag began (otherwise the drop stays a copy).
+    if(this.#options.core.view().documentJson!==documentJson||this.#model.view.readOnly===true)return;
+    // Keep focus in the target the user dropped into; a queued selection would leave a stale model, so stay a copy.
+    if(this.execute({kind:"setSelection",selection:source},false)==="queued")return;
+    const model=this.#model,context={...this.#context(),model},multi=source.anchor.block!==source.focus.block;
+    const command:RichCommand|DocumentIntent|null=this.#general&&multi?{kind:"replaceGeneralRangePlainText",data:{selection:source,text:"",prefix:this.#allocate("range")}}:deleteSelection(context);
+    if(!command)return;
+    this.#executeIntent(command,false,model.view.revision);removed=this.#options.core.view().documentJson!==documentJson;});return removed;},
    files:files=>this.#files(files)});
   this.surface.addEventListener("compositionstart",()=>this.#startComposition(),{signal:this.#abort.signal});
   this.surface.addEventListener("compositionend",event=>this.#endComposition(event.data),{signal:this.#abort.signal});

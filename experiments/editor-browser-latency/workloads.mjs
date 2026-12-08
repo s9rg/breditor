@@ -108,6 +108,13 @@ export const workloads={
    return {...target,dimensions:{...target.dimensions,propertyValues:documentPropertyCount(content.root)}};
   },
  },
+ // The approved V1 budget for paragraph documents up to 64 KB, with the vanilla writing panel off and on
+ // (docs/SIZE_BUDGETS.md#approved-v1-performance-budgets, docs/RICH_WRITING_TOOLS.md).
+ "writing-panel":{
+  format:"breditor/installed-writing-panel-input-latency",sizes:[{paragraphs:128,writingPanel:false},{paragraphs:128,writingPanel:true}],samples:20,
+  engines:candidateInputEngines,budgetMs:50,maxDocumentBytes:64*1024,
+  prepare(content,{paragraphs:count,writingPanel}){const target=paragraphs(content,count);return {...target,writingPanel,dimensions:{...target.dimensions,writingPanel}};},
+ },
  "document-envelope":{
   format:"breditor/installed-document-envelope-input-latency",sizes:[documentEnvelopeDimensions],samples:3,
   engines:candidateInputEngines,prepare:documentEnvelope,

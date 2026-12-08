@@ -13,13 +13,15 @@ use super::{
 use crate::Error;
 use breditor_core::{
     codec::{
-        decode_rich_image_link_command, decode_rich_mention, decode_rich_text_language_command,
+        decode_rich_image_link_command, decode_rich_mention, decode_rich_text_direction_command,
+        decode_rich_text_language_command,
     },
     document::PropertyValue,
     identity::QualifiedName,
     rich_content::{
-        ImageId, RICH_TEXT_LANGUAGE_FORMAT, RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichImageLink,
-        RichLanguageTag, RichMention, actions::SetImageLink as CoreSetImageLink,
+        ImageId, RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY,
+        RICH_TEXT_LANGUAGE_FORMAT, RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichImageLink, RichLanguageTag,
+        RichMention, RichTextDirection, actions::SetImageLink as CoreSetImageLink,
     },
 };
 use serde::Deserialize;
@@ -74,6 +76,42 @@ impl RichReplica {
             None => ("remove", "und".to_owned()),
         };
         let literal = json!([{"type":RICH_TEXT_LANGUAGE_FORMAT,"properties":{RICH_TEXT_LANGUAGE_TAG_PROPERTY:tag}}]);
+        let input =
+            json!({"changes":[{"kind":kind,"formatsJson":literal.to_string()}]}).to_string();
+        if self.document_selection_enabled() {
+            self.change_document_selection_formats_json_guarded(observation, &input)
+        } else {
+            self.change_selection_formats_json_guarded(observation, &input)
+        }
+    }
+
+    /// Set (`{"direction":"ltr"|"rtl"}`) or clear (`{"direction":null}`) the explicit text
+    /// direction of the current selection, exactly like local `setTextDirection` (rich V6
+    /// slice 7). It is one ordinary selection-format change of `breditor/text-direction`: a
+    /// range changes every covered character in one history group, a caret changes pending
+    /// typing formats only, and text language, block direction and other formats are untouched.
+    /// # Errors
+    /// Stale/read-only owners, a non-V6 owner, any other token and every selection/admission
+    /// failure publish nothing.
+    pub fn set_text_direction_json_guarded(
+        &mut self,
+        observation: &SharedObservation,
+        input: &str,
+    ) -> Result<bool, Error> {
+        self.check(observation)?;
+        self.require_writable()?;
+        if !self.codec.schema().supports_rich_text_direction() {
+            return Err(Error::Contract("shared text direction requires rich language V6"));
+        }
+        let direction =
+            decode_rich_text_direction_command(&super::paragraphs::context(&self.codec), input)
+                .map_err(|_| Error::Contract("text direction intent"))?;
+        // A removal carries one complete admitted literal of the kind; its value is irrelevant.
+        let (kind, code) = match direction {
+            Some(direction) => ("set", direction.code()),
+            None => ("remove", RichTextDirection::Ltr.code()),
+        };
+        let literal = json!([{"type":RICH_TEXT_DIRECTION_FORMAT,"properties":{RICH_TEXT_DIRECTION_PROPERTY:code}}]);
         let input =
             json!({"changes":[{"kind":kind,"formatsJson":literal.to_string()}]}).to_string();
         if self.document_selection_enabled() {

@@ -168,8 +168,10 @@ granted account:
 - A refused group stays in the refusing client's local replica, because a
   causal merge cannot be undone. The client recovers by reopening from the room
   (a fresh catch-up under a new or recovered writer), which yields exactly the
-  authority's state; the SDK reports the refusal as a non-transient
-  `group_rejected` error.
+  authority's state. The SDK reports the refusal as the distinct,
+  non-transient error `restricted_edit_refused` (relay sync status `denied`,
+  no automatic retry), so a host can tell it from other rejected groups and
+  reopen the session from the room.
 
 Clients should still apply the same policy locally (the SDK option above), so
 users see protected regions and refusals before anything is sent.

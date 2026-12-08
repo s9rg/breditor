@@ -238,11 +238,33 @@ impl<'a> HtmlWriter<'a> {
             self.budget.loss("removed-content");
             return Ok(value);
         }
+        if f.kind == "breditor/text-direction" {
+            // V6 explicit run direction. With a valid language on the same run, the language span
+            // carries this `dir` instead of the derived one, so nothing is added here.
+            let language = run.iter().any(|other| {
+                other.kind == "breditor/text-language"
+                    && language_direction(other.property("breditor/language-tag")).is_some()
+            });
+            return match explicit_direction(f) {
+                Some(_) if language => Ok(value),
+                Some(direction) => Ok(format!("<span dir=\"{direction}\">{value}</span>")),
+                None => {
+                    self.budget.loss("unsupported-attribute");
+                    Ok(value)
+                }
+            };
+        }
         if f.kind == "breditor/text-language" {
             let tag = f.property("breditor/language-tag");
-            if let (Some(direction), Some(tag)) =
+            let explicit = run
+                .iter()
+                .find(|other| other.kind == "breditor/text-direction")
+                .and_then(explicit_direction);
+            // Only a valid tag is written; the explicit direction never rescues an invalid one.
+            if let (Some(derived), Some(tag)) =
                 (language_direction(tag), tag.and_then(Value::as_str))
             {
+                let direction = explicit.unwrap_or(derived);
                 return Ok(format!(
                     "<span lang=\"{}\" dir=\"{direction}\">{value}</span>",
                     a(tag)?
@@ -754,4 +776,13 @@ pub(crate) fn image_link(node: &Element, budget: &mut Budget) -> Outcome<Option<
         ""
     };
     Ok(Some(format!("<a href=\"{}\"{target}>", a(href)?)))
+}
+
+/// The `dir` token of one V6 `breditor/text-direction` literal (1 ltr, 2 rtl).
+fn explicit_direction(format: &Literal) -> Option<&'static str> {
+    match format.property("breditor/direction").and_then(Value::as_i64) {
+        Some(1) => Some("ltr"),
+        Some(2) => Some("rtl"),
+        _ => None,
+    }
 }

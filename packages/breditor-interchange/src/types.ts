@@ -19,6 +19,8 @@ export interface InterchangeOwner {
   /** Rich V4 owners admit the native `breditor/text-language` inline format. Absent or
    * false keeps the original conversion: `lang`/`xml:lang` are accepted and silently dropped. */
   supportsTextLanguage?():boolean;
+  /** Rich V6 slice 7: explicit per-run text direction. */
+  supportsTextDirection?():boolean;
   /** Rich V4 owners admit image links (`breditor/image-href`). Absent or false keeps the
    * original conversion: an `<a href>` around an `<img>` is dropped (an unsafe href still reports
    * `unsafe-link`), and `<figure><a><img></a></figure>` falls back with `block-structure`. */

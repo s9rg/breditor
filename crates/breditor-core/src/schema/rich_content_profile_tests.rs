@@ -232,6 +232,7 @@ fn explicit_v5_is_exactly_v4_grammar_with_its_own_rule_revision_and_link_policy(
             && v5.supports_rich_bookmarks()
             && v5.supports_rich_mentions()
     );
+    assert!(!v5.supports_rich_text_direction());
     assert!(!v5.supports_text_splice_operations());
     assert!(!v5.supports_base_text_operations());
     assert!(!v5.supports_flat_list_operations());
@@ -255,6 +256,13 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         assert_eq!(element.revision.get(), 1);
         element.revision = crate::schema::PersistedTypeRevision::try_new(2)?;
     }
+    // Slice 13: a new title element and the root's leading optional title group.
+    for kind in ["breditor/document-title", "breditor/document"] {
+        let name = QualifiedName::try_new(kind)?;
+        let element = v6.definition().elements.get(&name).ok_or("title element")?.clone();
+        assert_ne!(lookalike.elements.get(&name), Some(&element));
+        lookalike.elements.insert(name, element);
+    }
     assert_eq!(lookalike.elements, v6.definition().elements);
     // Slice 14: only the mention format changes (open kind, required prefix, revision 2).
     let mention = QualifiedName::try_new(crate::rich_content::RICH_MENTION_FORMAT)?;
@@ -262,6 +270,12 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
     assert_eq!(v6_mention.revision.get(), 2);
     assert_ne!(lookalike.inline_formats.get(&mention), Some(&v6_mention));
     lookalike.inline_formats.insert(mention, v6_mention);
+    // Slice 7: one new format, the explicit run direction.
+    let direction = QualifiedName::try_new(crate::rich_content::RICH_TEXT_DIRECTION_FORMAT)?;
+    assert!(!lookalike.inline_formats.contains_key(&direction));
+    let v6_direction = v6.definition().inline_formats.get(&direction).ok_or("direction")?.clone();
+    assert_eq!(v6_direction.revision.get(), 1);
+    lookalike.inline_formats.insert(direction, v6_direction);
     assert_eq!(lookalike.inline_formats, v6.definition().inline_formats);
     lookalike.rich_content_contract = Some(6);
     assert_eq!(fingerprint(&lookalike), v6.fingerprint());
@@ -273,6 +287,7 @@ fn explicit_v6_is_v5_with_its_own_rule_revision_and_the_list_marker_revisions() 
         v6.supports_rich_block_layout()
             && v6.supports_rich_list_numbering()
             && v6.supports_rich_text_language()
+            && v6.supports_rich_text_direction()
             && v6.supports_rich_image_links()
             && v6.supports_rich_details()
             && v6.supports_rich_table_captions()

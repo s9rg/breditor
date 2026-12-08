@@ -142,6 +142,10 @@ impl BreditorRichProfile {
         if self.schema.supports_rich_text_language() {
             value["textLanguageVersion"] = serde_json::json!(1);
         }
+        // Rich V6 slice 7: explicit per-run text direction.
+        if self.schema.supports_rich_text_direction() {
+            value["textDirectionVersion"] = serde_json::json!(1);
+        }
         if self.schema.supports_rich_image_links() {
             value["imageLinkVersion"] = serde_json::json!(1);
         }

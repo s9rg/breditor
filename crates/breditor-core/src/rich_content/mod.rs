@@ -65,6 +65,7 @@ pub(crate) mod table_caption;
 mod table_draft;
 mod table_geometry;
 mod table_paste_draft;
+pub(crate) mod text_direction;
 pub(crate) mod text_language;
 mod writing_tools;
 
@@ -213,6 +214,10 @@ pub use structural_drafts::{RichTaskItemDraft, RichTaskListDraft};
 pub use table_caption::RichTableCaptionError;
 pub use table_draft::TableDraft;
 pub use table_paste_draft::{TableCellPasteDraft, TablePasteDraft, TablePasteMerge};
+pub use text_direction::{
+    RICH_TEXT_DIRECTION_FORMAT, RICH_TEXT_DIRECTION_PROPERTY, RichTextDirection,
+    RichTextDirectionError,
+};
 pub use text_language::{
     RICH_LANGUAGE_TAG_MAX_BYTES, RICH_LANGUAGE_TAG_MIN_BYTES, RICH_TEXT_LANGUAGE_FORMAT,
     RICH_TEXT_LANGUAGE_TAG_PROPERTY, RichLanguageTag, RichTextLanguageError,

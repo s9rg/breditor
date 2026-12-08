@@ -88,6 +88,7 @@ mod set_pending_formats;
 mod set_selection;
 mod set_table_header;
 mod set_task_checked;
+mod set_text_direction;
 mod set_text_language;
 mod split_list_item;
 mod split_list_item_block;
@@ -185,6 +186,7 @@ enum CommandTag {
     SetBulletStyle,
     SetListItemValue,
     SetTextLanguage,
+    SetTextDirection,
     SetImageLink,
     WrapDetails,
     UnwrapDetails,

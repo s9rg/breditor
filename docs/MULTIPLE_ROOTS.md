@@ -32,7 +32,7 @@ byte-identical (nothing new is reachable without `createRichRootSet`).
 | History | ONE global Undo/Redo order across roots (below). Each Undo unit belongs to exactly one root. |
 | Add / remove root | Outside history by default (the previous behaviour: removal returns the final document/checkpoint and disposes the root, and may remove the last root). With `{undoable:true}` (CKEditor's `isUndoable`) each is an **undoable structure step** in the one global order (below): Undo of a removal re-attaches the **same** retained owner — same id, position, document and history. An added root must start with empty history. An undoable removal of the last root is refused (`root_last`); an undoable addition to an empty set is composed outside history, since there is nothing to undo back to. A change outside history is a barrier for positional steps (below). |
 | Persistence | One versioned set checkpoint (below) holding every attached and retained detached root's unchanged session checkpoint plus the journal; restore replays every structure step and re-verifies every count. |
-| Interchange | Per root: every existing HTML/Markdown/DOCX/clipboard path takes one root's document. There is no combined export in this version; a host concatenates per-root exports in set order if it needs one. |
+| Interchange | Per root: every existing HTML/Markdown/DOCX/clipboard path takes one root's document. The whole set also round-trips as one HTML fragment ([whole-set interchange](#whole-set-interchange)); Markdown, DOCX and the other formats stay per root. |
 | Read-only / restricted editing | Per root, through each root owner's existing policy. |
 
 ## One history owner
@@ -164,7 +164,10 @@ keyboard or `undo()`, from any root) re-mounts that owner at its position with
 its label, makes it active and focuses it, so the shared toolbar follows. Undoing
 an addition unmounts the added root the same way and Redo re-mounts it. When a
 removed root (undoable or not) had focus, focus moves to the new active root;
-other host-initiated changes keep the user's focus where it is. Owners the set
+other host-initiated changes keep the user's focus where it is: moving a root
+re-inserts its surface, which browsers blur, so a moved focused root is focused
+again with its exact DOM caret (Chromium, Firefox and WebKit cover moving and
+retagging the focused root, typing at the kept caret, and Undo of both). Owners the set
 releases are disposed; `dispose()` disposes retained ones too. `onRootsChange`
 reports every membership, order or attribute change.
 
@@ -212,6 +215,46 @@ with their own codec family and attached like the others (`restore` flags them
 `detached`; `restoreRichRootSet` returns them with `detached: true` and the
 mounted editor keeps them unmounted).
 
+## Whole-set interchange
+
+`@breditor/interchange` exports and imports a whole root set as one HTML
+fragment:
+
+```html
+<section data-breditor-root="header" aria-label="Header" data-breditor-root-attributes="{&quot;order&quot;:&quot;1&quot;}">…</section>
+<section data-breditor-root="content" aria-label="Main content">…</section>
+```
+
+- `exportRootSetHtml(owner, roots, {exportImage?})` takes the roots in set order
+  (`{id, label?, attributes?, clipboardJson}`, the clipboard JSON of each root's
+  whole document, for example `selectDocument()` then `copyDocument()` on a copy
+  of its owner) and writes one section per root with that root's ordinary
+  semantic HTML export. Losses are summed across roots.
+- `importRootSetHtml(owner, source, {resolveImage?, htmlImportLimits?})` reads
+  the sections in document order and admits each one's content as one native
+  flow transfer through `owner`. It returns `{roots: [{id, label, attributes,
+  transfer, losses}]}` with per-root losses and the summed set losses. Page
+  scaffolding around the sections (`html`, `head`, `body`, `main`, `article`,
+  `div`) is transparent; other content outside a root section is not imported
+  and is reported as `removed-content`. A source with no root section fails with
+  `empty`.
+- Root metadata follows the set rules: ids match `[A-Za-z][A-Za-z0-9_-]{0,63}`
+  and are unique, at most 64 roots, labels are at most 256 bytes without control
+  characters, and at most 32 attributes with root-id keys and values of at most
+  1024 bytes (`rootSetInterchangeLimits`). Anything else fails with
+  `invalid-source`.
+- To open an imported set, create each root's owner from a new document whose
+  children are the transfer's root children (`JSON.parse(transfer.structuredJson)
+  .document.root.children`), so it starts with fresh history as `addRoot`
+  requires, then mount the roots in the returned order with their labels and
+  attributes. Pasting into an existing root instead is an ordinary document
+  paste and one Undo unit in that root.
+
+`experiments/rich-browser/multi-root-interchange.spec.mjs` exports a mounted
+three-root V4 set after a move and opens the import as a new set in Chromium,
+Firefox and WebKit: same ids, order, labels, attributes and content, no losses,
+and empty history.
+
 ## Shared collaboration (specified, deferred)
 
 Chosen design: **one shared V4 room per root plus a client-side journal**, not
@@ -243,5 +286,5 @@ editors without a common Undo order.
 ## Not done
 
 - Shared multi-root (above).
-- Combined whole-set interchange export; cross-root Find/Replace (search runs per
-  root).
+- Whole-set Markdown and DOCX (they stay per root); cross-root Find/Replace
+  (search runs per root).

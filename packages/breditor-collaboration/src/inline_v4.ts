@@ -8,7 +8,7 @@
  * `setImageLink` (href and new window as ONE paired replicated field). Rust admits every value again;
  * JavaScript only snapshots primitive intent.
  */
-import {textLanguageControls,imageLinkControls,RichMentionMenus,requireRichMentionFeeds,mentionText,
+import {textLanguageControls,textDirectionControl,imageLinkControls,RichMentionMenus,requireRichMentionFeeds,mentionText,
  type RichEditorView,type RichSelectionPolicy,type RichMention,type RichMentionFeed,type RichMentionOption,type RichMentionProvider,type RichMentionState,type RichMentionCancelReason,
  type RichSuggestionOptions,type RichSuggestionRun} from "@breditor/experimental-rich-content";
 import type {SharedRichEditor} from "./core.js";
@@ -34,7 +34,12 @@ export function sharedInlineControlsV4<P extends SharedSelectionPolicy>(core:Sha
   read:(context:ActionContext<P>)=>spec.read(context.model as never),
   enabled:(context:ActionContext<P>)=>spec.enabled(context.model as never),
   run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Image link");const intent=spec.intent(context.model as never,fields);if(intent)core.setImageLink(intent,context.revision);}} satisfies SharedToolbarControl<P>));
- return Object.freeze([...language,...links]);
+ // Rich V6 slice 7: Run direction, one native `set_text_direction` publication.
+ const direction=(core as {supportsTextDirection?():boolean}).supportsTextDirection?.()===true?[textDirectionControl(core)].map(spec=>({id:spec.id,label:spec.label,owner:core,fields:spec.fields,mixedHint:spec.mixedHint,
+  read:()=>spec.read(),
+  enabled:(context:ActionContext<P>)=>Boolean(context.model.view.selection)&&spec.read().kind!=="unavailable",
+  run(context:ActionContext<P>,_value?:string,fields:Readonly<Record<string,string>>={}){bound(context,"Run direction");const intent=spec.direction(fields);if(intent)core.setTextDirection(intent.direction,context.revision);}} satisfies SharedToolbarControl<P>)):[];
+ return Object.freeze([...language,...direction,...links]);
 }
 
 /** One guarded publication: the exact `insert_mention` batch at the checked revision. */

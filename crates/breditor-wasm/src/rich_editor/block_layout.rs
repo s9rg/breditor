@@ -49,6 +49,13 @@ impl BreditorRichEditor {
     pub fn mention_kind_version(&self) -> String {
         if self.inner.context().schema().supports_rich_mention_kinds() { "1" } else { "0" }.into()
     }
+    /// String1 selects the rich V6 explicit per-run text direction (`setTextDirection`);
+    /// String0 means unsupported.
+    #[must_use]
+    #[wasm_bindgen(js_name=textDirectionVersion)]
+    pub fn text_direction_version(&self) -> String {
+        if self.inner.context().schema().supports_rich_text_direction() { "1" } else { "0" }.into()
+    }
     /// String1 selects V4 text-run language metadata; String0 means unsupported.
     #[must_use]
     #[wasm_bindgen(js_name=textLanguageVersion)]

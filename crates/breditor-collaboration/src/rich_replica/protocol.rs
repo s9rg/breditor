@@ -228,6 +228,8 @@ impl Protocol {
         }
         if self.document_title() {
             descriptor["documentTitleVersion"] = serde_json::json!(1);
+            // Slice 7: explicit per-run text direction (`set_text_direction`).
+            descriptor["textDirectionVersion"] = serde_json::json!(1);
         }
     }
     pub fn require_structural(doc: &LoroDoc) -> Result<(), Error> {

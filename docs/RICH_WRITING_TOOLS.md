@@ -419,6 +419,26 @@ separate V1 requirements; the historical intermittent WebKit fault is not repair
 by writing reads.
 
 
+### Approved input budget with the writing panel
+
+The owner approved the V1 performance budgets on 2026-12-07
+([SIZE_BUDGETS.md](SIZE_BUDGETS.md#approved-v1-performance-budgets)). The one
+that applies to the writing panel is typing, paste and Undo p95 at most 50 ms in
+a paragraph document up to 64 KB, in all engines. The installed input-latency
+harness has a `writing-panel` workload for it
+(`BREDITOR_INPUT_LATENCY_WORKLOAD=writing-panel npx playwright test` in
+`experiments/editor-browser-latency`). It opens a 128-paragraph document of
+56,219 bytes, measures 20 samples each of trusted typing, a paste and Undo of
+each, with the vanilla panel off and then mounted on the same owner, and fails
+when any p95 exceeds 50 ms or the document exceeds 64 KB. The panel must stay
+current (`aria-busy="false"`, counts shown) through the measured edits.
+
+On the Apple M1 Pro reference host the worst p95 was 5.2 ms in Chromium 151,
+7 ms in Firefox 153 and 5 ms in WebKit 26.5, with no difference in
+input-to-editor latency between panel off and on. The panel's own refresh is
+debounced (120 ms by default) and falls outside this measurement; the run checks
+afterwards that the panel settles on the owner's current revision and counts. [Writing-panel budget evidence](archive/qualification/2026-12-08-installed-writing-panel-input-budget.json)
+
 ### Installed typing and Undo at the count limit
 
 The local comparison used the exact installed `9439d340` SDK and 1,024
