@@ -214,14 +214,17 @@ export class OdtWriter {
       }
     }
   }
-  /** One list style per distinct kind, start and bullet cycle, with all ten ODF levels. */
+  /**
+   * One list style per distinct kind, start and bullet cycle, with all ten ODF levels. A list's level comes
+   * from its nesting depth, so the start is written on every level: a nested list with its own style keeps it.
+   */
   #listStyle(kind:"bullet"|"number"|"taskOpen"|"taskDone",format:string,start:number,bulletOffset:number):string {
     const key=`${kind}\u0000${format}\u0000${start}\u0000${bulletOffset}`;let name=this.#listKeys.get(key);if(name)return name;
     name=`L${this.#listKeys.size+1}`;this.#listKeys.set(key,name);
     let levels="";
     for(let level=1;level<=10;level++){
       const geometry=`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${inches(0.5*level)}" fo:text-indent="-0.25in" fo:margin-left="${inches(0.5*level)}"/></style:list-level-properties>`;
-      if(kind==="number")levels+=`<text:list-level-style-number text:level="${level}" text:style-name="Numbering_20_Symbols" style:num-suffix="." style:num-format="${format}"${level===1&&start!==1?` text:start-value="${start}"`:""}>${geometry}</text:list-level-style-number>`;
+      if(kind==="number")levels+=`<text:list-level-style-number text:level="${level}" text:style-name="Numbering_20_Symbols" style:num-suffix="." style:num-format="${format}"${start!==1?` text:start-value="${start}"`:""}>${geometry}</text:list-level-style-number>`;
       else{
         const bullet=kind==="taskOpen"?"☐":kind==="taskDone"?"☒":bulletGlyphs[bulletMarkers[(level-1+bulletOffset)%bulletMarkers.length]!];
         levels+=`<text:list-level-style-bullet text:level="${level}" text:style-name="Bullet_20_Symbols" text:bullet-char="${escAttr(bullet)}">${geometry}</text:list-level-style-bullet>`;
@@ -260,7 +263,7 @@ export class OdtWriter {
       const body=this.blocks(item.children,{...ctx,level},depth+2);
       out+=`<text:list-item${itemStyle}${value}>${body||'<text:p text:style-name="Standard"/>'}</text:list-item>`;
     }
-    return this.#emit(`<text:list${style&&level===0?` text:style-name="${style}"`:style?` text:style-name="${style}"`:""}>${out}</text:list>`);
+    return this.#emit(`<text:list${style?` text:style-name="${style}"`:""}>${out}</text:list>`);
   }
   #picture(binding:DocxImageBinding):Picture|null {
     const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known;}

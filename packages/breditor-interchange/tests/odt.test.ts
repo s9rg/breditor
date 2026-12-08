@@ -95,6 +95,13 @@ describe("ODT export",()=>{
     // The three covered cells of the 2×2 merge hold text, which joins the spanning cell; the javascript: link is refused.
     expect(result.losses).toEqual([{code:"table-geometry",count:3,effect:"loss"},{code:"unsafe-link",count:1,effect:"loss"}]);
   });
+  it("keeps the start of a nested ordered list at its own level",()=>{
+    ids=0;
+    const source=doc(el("bullet-list",{},[el("list-item",{},[p(t("outer")),el("ordered-list",{start:5},[el("list-item",{},[p(t("five"))])])])]));
+    const content=xml(value(exportOdt(source)),"content.xml"),lists=all(content,"text:list");
+    const nested=lists[1]!.attributes["text:style-name"]!,style=all(content,"text:list-style").find(s=>s.attributes["style:name"]===nested)!;
+    expect(kids(style,"text:list-level-style-number")[1]!.attributes["text:start-value"]).toBe("5");
+  });
   it("is deterministic and copies image bytes",()=>{
     const bytes=PNG.slice(),first=value(exportOdt(sample(),{image:()=>bytes}));bytes.fill(0);
     const second=value(exportOdt(sample(),{image:()=>PNG}));
