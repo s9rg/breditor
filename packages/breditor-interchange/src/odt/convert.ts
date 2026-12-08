@@ -1,0 +1,369 @@
+/**
+ * Native rich document → OpenDocument Text (ODF 1.3) `content.xml` body. Pure, synchronous and
+ * deterministic: automatic style names, list styles, frame and note ids and picture names are assigned
+ * in document order, and no clock, randomness or environment value is read. It reads the same validated
+ * native node records as the DOCX writer (`../docx/convert.ts`), and every feature without a faithful
+ * ODF representation reports an aggregated loss; nothing is silently dropped.
+ */
+import {fail} from "../budget.js";
+import {bulletMarkers} from "../bullet_markers.js";
+import {safeUrl} from "../safe_url.js";
+import {isCanonicalLanguageTagV1} from "../language_tag.js";
+import {isEmittableImageLinkHrefV1} from "../image_link_href.js";
+import {mentionUnits} from "../mention.js";
+import {rubyAnnotationOf,rubyFormat} from "../ruby.js";
+import {footnoteFormat,footnoteOf} from "../footnote.js";
+import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
+import {checkNode,docxLimits as odtLimits,esc,escAttr,LossLedger,textOf,type DocxImageBinding,type JsonElement,type JsonNode,type JsonText} from "../docx/convert.js";
+import {sniffImage,type SniffedImage} from "../docx/image.js";
+export {odtLimits};
+type Literal=JsonText["formats"][number];
+const isRecord=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
+const prop=(node:JsonElement,name:string):unknown=>node.properties[`breditor/${name}`];
+const intIn=(v:unknown,min:number,max:number):v is number=>typeof v==="number"&&Number.isInteger(v)&&v>=min&&v<=max;
+const invalidXml=/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
+/** Inches with at most three decimals (deterministic number formatting). */
+const inches=(value:number)=>`${Math.round(value*1000)/1000}in`;
+const pixelsPerInch=96;
+/** Bullet characters for the native disc/circle/square cycle. */
+const bulletGlyphs={disc:"\u2022",circle:"\u25e6",square:"\u25aa"} as const;
+const alignValue=["","start","center","end","justify","left","right"] as const;
+/** List number formats for rich V4/V6 `list-style` 1–6 (decimal-leading-zero has no ODF 1.3 format). */
+const numberFormats=["1","a","A","i","I","1"] as const;
+interface Ctx {readonly quote:number;readonly level:number;readonly bulletOffset:number}
+const rootCtx:Ctx={quote:0,level:-1,bulletOffset:0};
+export interface OdtConvertOptions {
+  readonly image:((binding:DocxImageBinding)=>Uint8Array|undefined)|undefined;
+  /** Usable text width in inches (page width minus margins); wider images are scaled down. */
+  readonly contentWidthInches:number;
+}
+interface Picture {readonly name:string;readonly data:Uint8Array;readonly image:SniffedImage}
+export class OdtWriter {
+  readonly losses=new LossLedger();
+  readonly pictures:Picture[]=[];
+  #styles:string[]=[];#styleKeys=new Map<string,string>();#listStyles:string[]=[];#listKeys=new Map<string,string>();
+  #images=new Map<string,Picture|null>();#imageBytes=0;#frames=0;#notes=0;#tables=0;#visited=0;#chars=0;
+  #bookmarks=new Set<string>();
+  constructor(readonly options:OdtConvertOptions){}
+  #visit():void{if(++this.#visited>odtLimits.nodes)fail("resource-limit");}
+  #emit(xml:string):string{this.#chars+=xml.length;if(this.#chars>odtLimits.xmlChars)fail("resource-limit");return xml;}
+  /** One automatic style per distinct property set, named by family prefix and first use. */
+  #style(family:"text"|"paragraph"|"table"|"table-column"|"table-cell",prefix:string,body:string,parent?:string):string {
+    const key=`${family}\u0000${parent??""}\u0000${body}`;let name=this.#styleKeys.get(key);
+    if(!name){name=`${prefix}${this.#styleKeys.size+1}`;this.#styleKeys.set(key,name);
+      this.#styles.push(`<style:style style:name="${name}" style:family="${family}"${parent?` style:parent-style-name="${parent}"`:""}>${body}</style:style>`);}
+    return name;
+  }
+  /** The automatic styles of `content.xml` (text, paragraph, table and list styles) in first-use order. */
+  automaticStyles():string{return this.#styles.join("")+this.#listStyles.join("");}
+
+  /** Text with ODF whitespace: a space after a space (or at the start of a paragraph) is `text:s`. */
+  #text(text:string,state:{space:boolean}):string {
+    let removed=0;const clean=text.replace(/\r\n?/g,"\n").replace(invalidXml,()=>{removed++;return "";});
+    if(removed)this.losses.add("removed-content",removed);
+    let out="";
+    for(const ch of clean){
+      if(ch==="\n"){out+="<text:line-break/>";state.space=true;}
+      else if(ch==="\t"){out+="<text:tab/>";state.space=false;}
+      else if(ch===" "){out+=state.space?'<text:s/>':" ";state.space=true;}
+      else{out+=esc(ch);state.space=false;}
+    }
+    return out.replace(/(?:<text:s\/>){2,}/g,m=>`<text:s text:c="${m.length/9}"/>`);
+  }
+  #textProperties(formats:readonly Literal[]):string {
+    let x="",vert="";
+    for(const f of formats){
+      const p=f.properties;
+      switch(f.type){
+        case "breditor/strong":x+=' fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"';break;
+        case "breditor-inline/italic":x+=' fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"';break;
+        case "breditor-inline/underline":x+=' style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"';break;
+        case "breditor-inline/strike":x+=' style:text-line-through-style="solid" style:text-line-through-type="single"';break;
+        case "breditor-inline/code":x+=` fo:font-family="'Courier New'" style:font-family-generic="modern" style:font-pitch="fixed"`;break;
+        case "breditor-inline/subscript":if(vert==="super")this.losses.add("style-approximation");vert="sub";break;
+        case "breditor-inline/superscript":if(vert==="sub")this.losses.add("style-approximation");vert="super";break;
+        case "breditor-inline/link":case "breditor/mention":break;
+        case "breditor-inline/text-color":case "breditor-inline/background-color":{
+          const rgb=p["breditor-inline/rgb24"];if(!intIn(rgb,0,0xffffff)){this.losses.add("unsupported-style");break;}
+          x+=` ${f.type==="breditor-inline/text-color"?"fo:color":"fo:background-color"}="#${rgb.toString(16).padStart(6,"0")}"`;break;
+        }
+        case "breditor-inline/text-size":{const px=p["breditor-inline/pixels"];if(!intIn(px,8,96)){this.losses.add("unsupported-style");break;}const pt=`${px*0.75}pt`;x+=` fo:font-size="${pt}" style:font-size-asian="${pt}" style:font-size-complex="${pt}"`;break;}
+        case "breditor-inline/font-family":{const v=p["breditor-inline/family"];if(!intIn(v,1,4)){this.losses.add("unsupported-style");break;}
+          const [name,generic]=([["",""],["Segoe UI","system"],["Arial","swiss"],["Times New Roman","roman"],["Courier New","modern"]] as const)[v]!;x+=` fo:font-family="'${name}'" style:font-family-generic="${generic}"`;break;}
+        case "breditor/text-language":{
+          const tag=p["breditor/language-tag"];if(!isCanonicalLanguageTagV1(tag)){this.losses.add("unsupported-attribute");break;}
+          const parts=(tag as string).split("-"),language=parts[0]!,region=parts.find((part,i)=>i>0&&/^(?:[A-Z]{2}|\d{3})$/.test(part));
+          if(parts.length>1+(region?1:0))this.losses.add("style-approximation");
+          x+=` fo:language="${language}"${region?` fo:country="${region}"`:""} style:language-asian="${language}"${region?` style:country-asian="${region}"`:""} style:language-complex="${language}"${region?` style:country-complex="${region}"`:""}`;break;
+        }
+        default:this.losses.add("unsupported-style");
+      }
+    }
+    if(vert)x+=` style:text-position="${vert} 58%"`;
+    return x;
+  }
+  #span(text:string,formats:readonly Literal[],state:{space:boolean}):string {
+    const props=this.#textProperties(formats),content=this.#text(text,state);
+    if(!props)return content;
+    return `<text:span text:style-name="${this.#style("text","T",`<style:text-properties${props}/>`)}">${content}</text:span>`;
+  }
+  /** Inline content: spans grouped into one `text:a` per contiguous identical link literal. */
+  inline(nodes:readonly JsonNode[],state={space:true}):string {
+    const pieces:{text:string;formats:Literal[];pageBreak?:true}[]=[];
+    for(const unit of mentionUnits(nodes as never)){
+      if(unit.kind==="mention"){this.losses.add("mention-entity");for(const run of unit.pieces){this.#visit();pieces.push({text:run.text,formats:run.formats as Literal[]});}continue;}
+      const n=checkNode(unit.node);this.#visit();
+      if(n.kind==="text"){pieces.push({text:n.text,formats:n.formats});continue;}
+      if(n.type==="breditor/page-break"){this.losses.add("block-structure");continue;}
+      this.losses.add("block-structure");pieces.push({text:textOf(n),formats:[]});
+    }
+    let out="",group:{key:string;open:string;body:string}|null=null;
+    const flush=()=>{if(!group)return;out+=group.open?`${group.open}${group.body}</text:a>`:group.body;group=null;};
+    for(let i=0;i<pieces.length;i++){
+      const piece=pieces[i]!;if(!piece.text)continue;
+      const ruby=piece.formats.find(f=>f.type===rubyFormat),note=piece.formats.find(f=>f.type===footnoteFormat);
+      const formats=piece.formats.filter(f=>f.type!==rubyFormat&&f.type!==footnoteFormat);
+      const link=formats.find(f=>f.type==="breditor-inline/link"),key=link?JSON.stringify(link):"";
+      let open="";
+      if(link){
+        const internal=internalLinkOf(link);
+        if(internal!==undefined){if(this.#bookmarks.has(internal))open=`<text:a xlink:type="simple" xlink:href="#${escAttr(internal)}">`;else this.losses.add("unsafe-link");}
+        else{
+          const source=link.properties["breditor-inline/href"],href=typeof source==="string"?safeUrl(source):null;
+          if(href===null)this.losses.add("unsafe-link");
+          else open=`<text:a xlink:type="simple" xlink:href="${escAttr(href)}"${link.properties["breditor-inline/new-window"]===true?' office:target-frame-name="_blank" xlink:show="new"':""}>`;
+        }
+      }
+      if(!group||group.key!==key){flush();group={key,open,body:""};}
+      let body:string;
+      if(ruby){
+        const annotation=rubyAnnotationOf(ruby);
+        if(annotation===undefined){this.losses.add("removed-content");body=this.#span(piece.text,formats,state);}
+        else body=`<text:ruby><text:ruby-base>${this.#span(piece.text,formats,state)}</text:ruby-base><text:ruby-text>${this.#text(annotation,{space:true})}</text:ruby-text></text:ruby>`;
+      }else body=this.#span(piece.text,formats,state);
+      if(note){
+        const value=footnoteOf(note);
+        // One note after the last piece of each reference (consecutive pieces share one literal).
+        const next=pieces.slice(i+1).find(p=>p.text);const same=next?.formats.find(f=>f.type===footnoteFormat);
+        if(value===undefined)this.losses.add("removed-content");
+        else if(!same||JSON.stringify(same)!==JSON.stringify(note)){
+          const id=++this.#notes;
+          body+=`<text:note text:id="ftn${id}" text:note-class="footnote"><text:note-citation>${id}</text:note-citation><text:note-body><text:p text:style-name="Footnote">${this.#text(value.text,{space:true})}</text:p></text:note-body></text:note>`;
+        }
+      }
+      group.body+=body;
+    }
+    flush();return out;
+  }
+  /** One paragraph or heading with its automatic paragraph style (alignment, direction, indent, line height). */
+  #paragraph(node:JsonElement|undefined,named:string,content:string,ctx:Ctx,options:{heading?:number;breakBefore?:boolean}={}):string {
+    let props="";
+    if(node){
+      const align=prop(node,"block-align"),dir=prop(node,"block-direction"),indent=prop(node,"block-indent"),height=prop(node,"line-height-percent");
+      if(align!==undefined){if(intIn(align,1,6))props+=` fo:text-align="${alignValue[align]}"`;else this.losses.add("unsupported-attribute");}
+      if(dir!==undefined){if(!intIn(dir,1,3))this.losses.add("unsupported-attribute");else if(dir===2)props+=' style:writing-mode="rl-tb"';else if(dir===3){props+=' style:writing-mode="page"';this.losses.add("style-approximation");}}
+      const level=indent===undefined?0:intIn(indent,0,12)?indent:(this.losses.add("unsupported-attribute"),0);
+      if(level||ctx.quote)props+=` fo:margin-left="${inches(0.5*(level+ctx.quote))}"`;
+      if(height!==undefined){if(intIn(height,100,300))props+=` fo:line-height="${height}%"`;else this.losses.add("unsupported-attribute");}
+    }else if(ctx.quote)props+=` fo:margin-left="${inches(0.5*ctx.quote)}"`;
+    if(options.breakBefore)props+=' fo:break-before="page"';
+    const parent=ctx.quote&&named==="Standard"?"Quotations":named;
+    const style=props?this.#style("paragraph","P",`<style:paragraph-properties${props}/>`,parent):parent;
+    const name=node?prop(node,"bookmark"):undefined;
+    if(name!==undefined){if(isBookmarkName(name))content=`<text:bookmark text:name="${escAttr(name)}"/>${content}`;else this.losses.add("unsupported-attribute");}
+    return this.#emit(options.heading!==undefined?`<text:h text:style-name="${style}" text:outline-level="${options.heading}">${content}</text:h>`:`<text:p text:style-name="${style}">${content}</text:p>`);
+  }
+  blocks(nodes:readonly JsonNode[],ctx:Ctx,depth:number):string {
+    if(depth>odtLimits.depth)fail("resource-limit");
+    let out="",pendingBreak=false;
+    for(const raw of nodes){
+      const node=checkNode(raw);this.#visit();
+      if(node.kind==="text"){this.losses.add("block-structure");out+=this.#paragraph(undefined,"Standard",this.inline([node]),ctx);continue;}
+      // A page break becomes `fo:break-before` on the next paragraph (an empty one when nothing follows).
+      if(node.type==="breditor/page-break"){if(pendingBreak)out+=this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true});pendingBreak=true;continue;}
+      out+=this.#block(node,ctx,depth,pendingBreak);pendingBreak=false;
+    }
+    if(pendingBreak)out+=this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true});
+    return out;
+  }
+  #block(node:JsonElement,ctx:Ctx,depth:number,breakBefore:boolean):string {
+    const first=(xml:string)=>breakBefore?this.#paragraph(undefined,"Standard","",ctx,{breakBefore:true})+xml:xml;
+    switch(node.type){
+      case "breditor/paragraph":return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});
+      case "breditor/heading":{
+        const level=prop(node,"level");
+        if(!intIn(level,1,6)){this.losses.add("unsupported-attribute");return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});}
+        return this.#paragraph(node,`Heading_20_${level}`,this.inline(node.children),ctx,{heading:level,breakBefore});
+      }
+      case "breditor/blockquote":return first(this.blocks(node.children,{...ctx,quote:ctx.quote+1},depth+1));
+      case "breditor/details":this.losses.add("block-structure");return first(this.blocks(node.children,ctx,depth+1));
+      case "breditor/details-summary":return this.#paragraph(node,"Breditor_20_Section_20_Summary",this.inline(node.children),ctx,{breakBefore});
+      case "breditor/code-block":{
+        if(prop(node,"language")!==undefined)this.losses.add("unsupported-attribute");
+        for(const child of node.children){const c=checkNode(child);this.#visit();if(c.kind!=="text"||c.formats.length)this.losses.add("unsupported-style");}
+        return this.#paragraph(node,"Preformatted_20_Text",this.#text(textOf(node),{space:true}),ctx,{breakBefore});
+      }
+      case "breditor/horizontal-rule":return this.#paragraph(undefined,"Horizontal_20_Line","",ctx,{breakBefore});
+      case "breditor/bullet-list":case "breditor/ordered-list":case "breditor/task-list":return first(this.#list(node,ctx,depth));
+      case "breditor/image":return first(this.#image(node,ctx,depth));
+      case "breditor/table":return first(this.#table(node,ctx,depth));
+      default:{
+        this.losses.add("unsupported-element");
+        if(node.children.length&&node.children.every(c=>isRecord(c)&&c["kind"]==="text"))return this.#paragraph(node,"Standard",this.inline(node.children),ctx,{breakBefore});
+        return first(this.blocks(node.children,ctx,depth+1));
+      }
+    }
+  }
+  /**
+   * One list style per distinct kind, start and bullet cycle, with all ten ODF levels. A list's level comes
+   * from its nesting depth, so the start is written on every level: a nested list with its own style keeps it.
+   */
+  #listStyle(kind:"bullet"|"number"|"taskOpen"|"taskDone",format:string,start:number,bulletOffset:number):string {
+    const key=`${kind}\u0000${format}\u0000${start}\u0000${bulletOffset}`;let name=this.#listKeys.get(key);if(name)return name;
+    name=`L${this.#listKeys.size+1}`;this.#listKeys.set(key,name);
+    let levels="";
+    for(let level=1;level<=10;level++){
+      const geometry=`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${inches(0.5*level)}" fo:text-indent="-0.25in" fo:margin-left="${inches(0.5*level)}"/></style:list-level-properties>`;
+      if(kind==="number")levels+=`<text:list-level-style-number text:level="${level}" text:style-name="Numbering_20_Symbols" style:num-suffix="." style:num-format="${format}"${start!==1?` text:start-value="${start}"`:""}>${geometry}</text:list-level-style-number>`;
+      else{
+        const bullet=kind==="taskOpen"?"☐":kind==="taskDone"?"☒":bulletGlyphs[bulletMarkers[(level-1+bulletOffset)%bulletMarkers.length]!];
+        levels+=`<text:list-level-style-bullet text:level="${level}" text:style-name="Bullet_20_Symbols" text:bullet-char="${escAttr(bullet)}">${geometry}</text:list-level-style-bullet>`;
+      }
+    }
+    this.#listStyles.push(`<text:list-style style:name="${name}">${levels}</text:list-style>`);
+    return name;
+  }
+  #list(node:JsonElement,ctx:Ctx,depth:number):string {
+    const level=ctx.level+1;if(level>=10)this.losses.add("list-numbering");
+    let style:string|undefined;
+    if(node.type==="breditor/ordered-list"){
+      let start=prop(node,"start"),kind=prop(node,"list-style");const reversed=prop(node,"list-reversed");
+      if(start===undefined)start=1;
+      if(!intIn(start,0,2147483647)){this.losses.add("unsupported-attribute");start=1;}
+      if(kind!==undefined&&!intIn(kind,1,6)){this.losses.add("unsupported-attribute");kind=undefined;}
+      if(kind===6||reversed===true||prop(node,"list-legal")===true)this.losses.add("list-numbering");
+      style=this.#listStyle("number",numberFormats[((kind as number|undefined)??1)-1]!,start as number,0);
+    }else if(node.type==="breditor/bullet-list"){
+      const stored=prop(node,"bullet-style");
+      if(stored!==undefined&&!intIn(stored,1,3))this.losses.add("unsupported-attribute");
+      const offset=intIn(stored,1,3)?(((stored as number)-1-level)%bulletMarkers.length+bulletMarkers.length)%bulletMarkers.length:ctx.bulletOffset;
+      style=this.#listStyle("bullet","",1,offset);
+    }
+    let out="";
+    for(const raw of node.children){
+      const item=checkNode(raw);this.#visit();
+      if(item.kind!=="element"||!["breditor/list-item","breditor/task-item"].includes(item.type)){this.losses.add("unsupported-element");out+=`<text:list-item>${this.blocks([item],{...ctx,level},depth+1)}</text:list-item>`;continue;}
+      let itemStyle="",value="";
+      if(item.type==="breditor/task-item"||node.type==="breditor/task-list"){
+        // The checkbox becomes a static ☐/☒ list label (not an interactive form control).
+        this.losses.add("style-approximation");itemStyle=` text:style-override="${this.#listStyle(prop(item,"checked")===true?"taskDone":"taskOpen","",1,0)}"`;
+      }
+      const ordinal=node.type==="breditor/ordered-list"?prop(item,"list-item-value"):undefined;
+      if(ordinal!==undefined){if(intIn(ordinal,1,2147483647))value=` text:start-value="${ordinal}"`;else this.losses.add("unsupported-attribute");}
+      const body=this.blocks(item.children,{...ctx,level},depth+2);
+      out+=`<text:list-item${itemStyle}${value}>${body||'<text:p text:style-name="Standard"/>'}</text:list-item>`;
+    }
+    return this.#emit(`<text:list${style?` text:style-name="${style}"`:""}>${out}</text:list>`);
+  }
+  #picture(binding:DocxImageBinding):Picture|null {
+    const key=`${binding.asset}\u0000${binding.generation}`,known=this.#images.get(key);if(known!==undefined){if(!known)this.losses.add("image-reference");return known;}
+    let bytes:unknown;try{bytes=this.options.image?.(Object.freeze({...binding}));}catch{fail("asset-policy");}
+    if(bytes===undefined){this.#images.set(key,null);this.losses.add("image-reference");return null;}
+    if(!(bytes instanceof Uint8Array))fail("asset-policy");
+    if(bytes.length>odtLimits.imageBytes||(this.#imageBytes+=bytes.length)>odtLimits.totalImageBytes||this.pictures.length>=odtLimits.images)fail("resource-limit");
+    const image=sniffImage(bytes);
+    if(!image){this.#images.set(key,null);this.losses.add("image-format");return null;}
+    const picture={name:`Pictures/image${this.pictures.length+1}.${image.extension}`,data:new Uint8Array(bytes),image};
+    this.pictures.push(picture);this.#images.set(key,picture);return picture;
+  }
+  #image(node:JsonElement,ctx:Ctx,depth:number):string {
+    const asset=prop(node,"asset-id"),generation=prop(node,"asset-generation"),alt=prop(node,"alt-text")??"",decorative=prop(node,"decorative")===true;
+    if(typeof asset!=="string"||typeof generation!=="string"||typeof alt!=="string")fail("invalid-source");
+    const href=prop(node,"image-href");let link:string|null=null;
+    if(href!==undefined){if(isEmittableImageLinkHrefV1(href))link=href;else this.losses.add("unsafe-link");}
+    const newWindow=prop(node,"image-link-new-window")===true;
+    const anchor=(xml:string)=>link?`<draw:a xlink:type="simple" xlink:href="${escAttr(link)}"${newWindow?' office:target-frame-name="_blank" xlink:show="new"':""}>${xml}</draw:a>`:xml;
+    const picture=this.#picture({asset,generation});
+    let content:string;
+    if(picture){
+      let width=prop(node,"width"),height=prop(node,"height");
+      if(!(intIn(width,1,4096)&&intIn(height,1,4096))){width=picture.image.width;height=picture.image.height;}
+      let w=(width as number)/pixelsPerInch,h=(height as number)/pixelsPerInch;const max=this.options.contentWidthInches;
+      if(w>max){h=h*max/w;w=max;}
+      const id=++this.#frames;
+      content=anchor(`<draw:frame draw:name="Image${id}" text:anchor-type="as-char" svg:width="${inches(w)}" svg:height="${inches(h)}" draw:z-index="0"><draw:image xlink:href="${picture.name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="${picture.image.contentType}"/>${decorative||!alt?"":`<svg:desc>${esc(alt.replace(invalidXml,""))}</svg:desc>`}</draw:frame>`);
+    }else{
+      // Missing or unsupported bytes keep the alternative text (as the link text when linked).
+      content=alt?link?`<text:a xlink:type="simple" xlink:href="${escAttr(link)}">${this.#text(alt,{space:true})}</text:a>`:this.#text(alt,{space:true}):"";
+    }
+    let out=picture||content||node.children.length?this.#paragraph(undefined,"Standard",content,ctx):"";
+    for(const raw of node.children){
+      const child=checkNode(raw);this.#visit();
+      out+=child.kind==="element"&&child.type==="breditor/paragraph"?this.#paragraph(child,"Caption",this.inline(child.children),ctx):this.blocks([child],ctx,depth+1);
+    }
+    return out;
+  }
+  #table(node:JsonElement,ctx:Ctx,depth:number):string {
+    const elements=node.children.map(checkNode);elements.forEach(()=>this.#visit());
+    if(elements.some(e=>e.kind!=="element"))fail("invalid-source");
+    const els=elements as JsonElement[],last=els.at(-1),caption=last?.type==="breditor/paragraph"?last:undefined,rows=caption?els.slice(0,-1):els;
+    const columnsRaw=prop(node,"columns"),mergesRaw=prop(node,"merges")??[];
+    if(!Array.isArray(columnsRaw)||!Array.isArray(mergesRaw))fail("invalid-source");
+    const columns=columnsRaw.map((c:unknown)=>{
+      if(!isRecord(c)||typeof c["id"]!=="string")fail("invalid-source");
+      let width=c["width"];if(!intIn(width,32,4096)){this.losses.add("table-geometry");width=typeof width==="number"&&Number.isFinite(width)?Math.min(4096,Math.max(32,Math.round(width))):120;}
+      return{id:c["id"],width:width as number};
+    });
+    if(rows.length>odtLimits.rows||columns.length>odtLimits.columns||rows.length*columns.length>odtLimits.cells)fail("resource-limit");
+    // The caption follows the grid, as Breditor and LibreOffice lay captions out below tables.
+    const captionXml=caption?this.#paragraph(caption,"Table",this.inline(caption.children),ctx):"";
+    if(!rows.length||!columns.length){this.losses.add("table-geometry");return captionXml;}
+    if(rows.some(r=>r.type!=="breditor/table-row"))fail("invalid-source");
+    const rowIds=rows.map(r=>{const id=prop(r,"row-id");if(typeof id!=="string")fail("invalid-source");return id;}),columnIds=columns.map(c=>c.id);
+    for(const row of rows)if(row.children.length!==columnIds.length)fail("invalid-source");
+    const cells=rows.map(row=>columnIds.map(column=>row.children.map(checkNode).find((n):n is JsonElement=>n.kind==="element"&&n.type==="breditor/table-cell"&&prop(n,"column-id")===column)??fail("invalid-source")));
+    const occupied=new Map<string,{r:number;c:number;rs:number;cs:number}>();
+    for(const m of mergesRaw as unknown[]){
+      if(!isRecord(m))fail("invalid-source");
+      const r=rowIds.indexOf(String(m["first-row"])),er=rowIds.indexOf(String(m["last-row"])),c=columnIds.indexOf(String(m["first-column"])),ec=columnIds.indexOf(String(m["last-column"]));
+      if(r<0||c<0||er<r||ec<c)fail("invalid-source");
+      const bounds={r,c,rs:er-r+1,cs:ec-c+1};
+      for(let y=r;y<=er;y++)for(let x=c;x<=ec;x++){if(occupied.has(`${y}:${x}`))fail("invalid-source");occupied.set(`${y}:${x}`,bounds);}
+    }
+    const header=(cell:JsonElement)=>prop(cell,"header")===true;
+    let headerRows=0;while(headerRows<rows.length&&cells[headerRows]!.every(header))headerRows++;
+    const empty=(cell:JsonElement)=>cell.children.every(c=>isRecord(c)&&c["kind"]==="element"&&c["type"]==="breditor/paragraph"&&textOf(c as unknown as JsonElement)==="");
+    const id=++this.#tables,width=columns.reduce((s,c)=>s+c.width,0)/pixelsPerInch;
+    const tableStyle=this.#style("table","Tb",`<style:table-properties style:width="${inches(width)}" table:align="left"${ctx.quote||ctx.level>=0?` fo:margin-left="${inches(0.5*(ctx.quote+ctx.level+1))}"`:""}/>`);
+    const cellStyle=this.#style("table-cell","Tc",'<style:table-cell-properties fo:padding="0.04in" fo:border="0.5pt solid #000000"/>');
+    const headerStyle=this.#style("table-cell","Tc",'<style:table-cell-properties fo:padding="0.04in" fo:border="0.5pt solid #000000" fo:background-color="#f2f2f2"/>');
+    const cols=columns.map(c=>`<table:table-column table:style-name="${this.#style("table-column","Tcol",`<style:table-column-properties style:column-width="${inches(c.width/pixelsPerInch)}"/>`)}"/>`).join("");
+    const row=(r:number)=>{
+      let tr="";
+      for(let c=0;c<columns.length;c++){
+        const m=occupied.get(`${r}:${c}`);
+        if(m&&(m.r!==r||m.c!==c)){tr+="<table:covered-table-cell/>";continue;}
+        const cell=cells[r]![c]!,isHeader=header(cell);
+        if(isHeader&&r>=headerRows)this.losses.add("style-approximation");
+        let content=this.blocks(cell.children,{...rootCtx},depth+3);
+        if(m)for(let y=m.r;y<m.r+m.rs;y++)for(let x=m.c;x<m.c+m.cs;x++){
+          if(y===r&&x===c)continue;const covered=cells[y]![x]!;
+          // ODF covered cells may hold content, but consumers hide it; it joins the spanning cell instead.
+          if(!empty(covered)){this.losses.add("table-geometry");content+=this.blocks(covered.children,{...rootCtx},depth+3);}
+        }
+        tr+=`<table:table-cell table:style-name="${isHeader?headerStyle:cellStyle}" office:value-type="string"${m&&m.cs>1?` table:number-columns-spanned="${m.cs}"`:""}${m&&m.rs>1?` table:number-rows-spanned="${m.rs}"`:""}>${content||'<text:p text:style-name="Standard"/>'}</table:table-cell>`;
+      }
+      return `<table:table-row>${tr}</table:table-row>`;
+    };
+    let body="";
+    if(headerRows)body+=`<table:table-header-rows>${Array.from({length:headerRows},(_,r)=>row(r)).join("")}</table:table-header-rows>`;
+    for(let r=headerRows;r<rows.length;r++)body+=row(r);
+    return this.#emit(`<table:table table:name="Table${id}" table:style-name="${tableStyle}">${cols}${body}</table:table>`)+captionXml;
+  }
+  /** `office:text` content. Bookmark names are collected first so internal links can resolve forward. */
+  body(root:JsonElement):string {
+    const collect=(node:JsonNode,depth:number):void=>{if(depth>odtLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
+    collect(root,0);
+    return this.blocks(root.children,rootCtx,1);
+  }
+}

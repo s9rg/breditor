@@ -102,6 +102,22 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - exportEpub
 - exportEpubWithImages
 
+### `@breditor/interchange/odt`
+
+- OdtAsyncExportOptions
+- OdtErrorCode
+- OdtExportOptions
+- OdtImageBinding
+- OdtLoss
+- OdtLossCode
+- OdtResult
+- exportOdt
+- exportOdtWithImages
+- odtContentType
+- odtContractV1
+- odtImageBindings
+- odtLimits (= docxLimits)
+
 ### `@breditor/interchange/portable-html`
 
 - PortableHtmlRasterOptions
@@ -621,6 +637,65 @@ interface MarkdownExportOptions {
 }
 ```
 
+### OdtAsyncExportOptions
+
+```ts
+interface OdtAsyncExportOptions extends Omit<OdtExportOptions, "image"> {
+    readonly loadImage?: (binding: OdtImageBinding) => Promise<Uint8Array | ArrayBuffer | Blob | undefined> | Uint8Array | ArrayBuffer | Blob | undefined;
+}
+```
+
+### OdtErrorCode
+
+```ts
+type OdtErrorCode = "invalid-source" | "resource-limit" | "asset-policy";
+```
+
+### OdtExportOptions
+
+```ts
+interface OdtExportOptions {
+    readonly image?: (binding: OdtImageBinding) => Uint8Array | undefined;
+    readonly title?: string;
+    readonly language?: string;
+    readonly pageSize?: "letter" | "a4";
+}
+```
+
+### OdtImageBinding
+
+```ts
+type OdtImageBinding = DocxImageBinding;
+```
+
+### OdtLoss
+
+```ts
+type OdtLoss = DocxLoss & {
+    readonly code: OdtLossCode;
+};
+```
+
+### OdtLossCode
+
+```ts
+type OdtLossCode = Exclude<DocxLossCode, "contents-entry">;
+```
+
+### OdtResult
+
+```ts
+type OdtResult<T> = Readonly<{
+    ok: true;
+    value: T;
+    losses: readonly OdtLoss[];
+}> | Readonly<{
+    ok: false;
+    error: OdtErrorCode;
+    losses: readonly OdtLoss[];
+}>;
+```
+
 ### PortableHtmlDocumentOwner
 
 ```ts
@@ -940,6 +1015,18 @@ function exportEpubWithImages(documentJson: string, options: EpubAsyncExportOpti
 function exportHtmlPage(owner: InterchangeOwner, clipboardJson: string, metadata: HtmlPageMetadata, options?: Pick<InterchangeOptions, "exportImage">): InterchangeResult<string>;
 ```
 
+### exportOdt
+
+```ts
+function exportOdt(documentJson: string, options?: OdtExportOptions): OdtResult<Uint8Array>;
+```
+
+### exportOdtWithImages
+
+```ts
+function exportOdtWithImages(documentJson: string, options?: OdtAsyncExportOptions): Promise<OdtResult<Uint8Array>>;
+```
+
 ### exportPortableHtml
 
 ```ts
@@ -1019,6 +1106,28 @@ const markdownContentsLimits: Readonly<{
     labelUnits: 512;
     titleChars: 256;
 }>;
+```
+
+### odtContentType
+
+```ts
+const odtContentType = "application/vnd.oasis.opendocument.text";
+```
+
+### odtContractV1
+
+```ts
+const odtContractV1: Readonly<{
+    readonly version: 1;
+    readonly format: "odf-1.3-text";
+    readonly zip: "store-only-fixed-timestamp-v1";
+}>;
+```
+
+### odtImageBindings
+
+```ts
+function odtImageBindings(documentJson: string): OdtResult<readonly OdtImageBinding[]>;
 ```
 
 ### portableHtmlRasterLimits

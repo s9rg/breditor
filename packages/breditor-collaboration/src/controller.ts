@@ -168,6 +168,7 @@ export class SharedDomEditor<P extends SharedSelectionPolicy="original"> {
    model:()=>this.#model,state:()=>({busy:this.#busy,composing:!!this.#composition}),
    copy:data=>{this.#sync();return this.#transfer(data)!==null;},
    closeTypingGroup:()=>this.#boundary(),
+   crossContainerMoves:()=>this.#options.core.supportsCrossContainerTextMove?.()===true,
    drop:(drop,revision)=>this.#attempt(()=>{
     if(isRichMultiBlockTextDrop(drop)){const prefix=this.#allocate("drag"),right=this.#allocate("p");this.#perform(c=>{c.core.dropGeneralText(drop.source,drop.target,drop.effect,prefix,right,c.revision);},true,revision);return;}
     const dispatch=sharedTextDrop(this.#model,drop);this.#perform(c=>{c.core.dispatch(dispatch,c.revision);},true,revision);}),

@@ -85,7 +85,7 @@ async fn all_ten_public_handover_modes_keep_both_offline_lanes_exact_retries_and
 -> TestResult {
     for (version, standard) in [(1, false), (2, false), (2, true), (3, false), (3, true)] {
         for atomic in [false, true] {
-            workflow(version, standard, atomic, false).await?;
+            Box::pin(workflow(version, standard, atomic, false)).await?;
         }
     }
     Ok(())
@@ -138,7 +138,7 @@ async fn durable_source_decisions_keep_both_offline_lanes_exact_retries_and_rast
 -> TestResult {
     for (version, standard) in [(1, false), (2, false), (2, true), (3, false), (3, true)] {
         for atomic in [false, true] {
-            workflow(version, standard, atomic, true).await?;
+            Box::pin(workflow(version, standard, atomic, true)).await?;
         }
     }
     Ok(())

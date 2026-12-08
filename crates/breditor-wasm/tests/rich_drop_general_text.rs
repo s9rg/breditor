@@ -168,8 +168,6 @@ fn refusals_publish_nothing() -> Result {
         (drop(span(("c", 1), ("a", 1)), point("c", 0), "move", 5), "breditor_rich.text_drop"),
         // A single-block source belongs to `dropText`.
         (drop(span(("a", 1), ("a", 2)), point("d", 0), "move", 6), "breditor_rich.text_drop"),
-        // A cross-container range can be copied but not moved.
-        (drop(span(("e", 1), ("ip", 1)), point("a", 0), "move", 7), "breditor_rich.text_drop"),
         (
             drop(span(("a", 1), ("b", 1)), point("missing", 0), "move", 8),
             "breditor_rich.command_rejected",
@@ -189,4 +187,138 @@ fn refusals_publish_nothing() -> Result {
         "breditor_rich.read_only"
     );
     Ok(())
+}
+
+/// Compact outline `type#id['text'][children]` of the document.
+fn outline(a: &BreditorRichEditor) -> Result<String> {
+    fn walk(node: &Value) -> String {
+        let id = node["properties"]["breditor/block-id"].as_str().unwrap_or("");
+        let kind = node["type"].as_str().unwrap_or("").trim_start_matches("breditor/");
+        let own: String = node["children"]
+            .as_array()
+            .map(|c| c.iter().filter_map(|c| c["text"].as_str()).collect())
+            .unwrap_or_default();
+        let inner: Vec<String> = node["children"]
+            .as_array()
+            .map(|c| c.iter().filter(|c| c["kind"] == "element").map(walk).collect())
+            .unwrap_or_default();
+        format!(
+            "{kind}#{id}{}{}",
+            if own.is_empty() { String::new() } else { format!("'{own}'") },
+            if inner.is_empty() { String::new() } else { format!("[{}]", inner.join(",")) }
+        )
+    }
+    Ok(document(a)?["children"]
+        .as_array()
+        .ok_or("children")?
+        .iter()
+        .map(walk)
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+fn owner_with(children: Vec<Value>) -> Result<BreditorRichEditor> {
+    let p = profile()?;
+    let d: Value = serde_json::from_str(&read(p.descriptor_json())?)?;
+    let mut root = fixture::element("document", "unused", children);
+    root["properties"] = json!({"breditor/document-id":"room"});
+    p.create_editor(&json!({"format":"breditor/document","formatVersion":2,"schema":d["schema"],"schemaFingerprint":d["schemaFingerprint"],"root":root}).to_string(), "100").take_editor().ok_or("owner".into())
+}
+fn quote_doc() -> Vec<Value> {
+    vec![
+        fixture::paragraph("x", "xyz"),
+        fixture::element(
+            "blockquote",
+            "Q",
+            vec![fixture::paragraph("q1", "Quote"), fixture::paragraph("q2", "Tail")],
+        ),
+        fixture::paragraph("y", "end"),
+    ]
+}
+fn item_doc() -> Vec<Value> {
+    let nested = fixture::element(
+        "bullet-list",
+        "N",
+        vec![fixture::element("list-item", "NI", vec![fixture::paragraph("nt", "Nested")])],
+    );
+    vec![
+        fixture::paragraph("x", "xyz"),
+        fixture::element(
+            "bullet-list",
+            "L",
+            vec![fixture::element(
+                "list-item",
+                "I",
+                vec![fixture::paragraph("head", "Head"), nested],
+            )],
+        ),
+        fixture::paragraph("y", "end"),
+    ]
+}
+
+/// Every character of a block's own text, in document order.
+fn chars(a: &BreditorRichEditor) -> Result<Vec<char>> {
+    let mut all: Vec<char> = text(&document(a)?).chars().collect();
+    all.sort_unstable();
+    Ok(all)
+}
+/// A cross-container move: one undo unit, boundaries trimmed in place (never joined), the moved
+/// content re-keyed at the target, and the document's characters preserved.
+fn moves(mut a: BreditorRichEditor, command: Value, expected: &str, selection: Value) -> Result {
+    let (before, letters) = (document(&a)?, chars(&a)?);
+    let depth = view(&a)?["undoDepth"].as_u64().ok_or("depth")?;
+    assert_eq!(run(&mut a, &command), "content", "{command}");
+    assert_eq!(outline(&a)?, expected);
+    assert_eq!(chars(&a)?, letters);
+    let after = view(&a)?;
+    assert_eq!(after["selection"], selection);
+    assert_eq!(after["undoDepth"].as_u64(), Some(depth + 1));
+    let moved = document(&a)?;
+    assert_eq!(run(&mut a, &json!({"kind":"undo"})), "undo");
+    assert_eq!(document(&a)?, before);
+    assert_eq!(run(&mut a, &json!({"kind":"redo"})), "redo");
+    assert_eq!(document(&a)?, moved);
+    Ok(())
+}
+
+#[test]
+fn cross_container_moves_trim_both_boundaries_in_one_undo_step() -> Result {
+    // "m|no" through "i|p" (paragraph tail into a list item head), dropped at "|abc".
+    moves(
+        owner()?,
+        drop(span(("e", 1), ("ip", 1)), point("a", 0), "move", 7),
+        "paragraph#a'no' bullet-list#drag-7:b:1[list-item#drag-7:b:2[paragraph#drag-7:b:3'i']] \
+         paragraph#right-7'abc' paragraph#b'def' paragraph#c'ghi' paragraph#d'jkl' paragraph#e'm' \
+         bullet-list#L[list-item#I[paragraph#ip'p']]",
+        span(("a", 0), ("right-7", 0)),
+    )?;
+    // A quote's tail "Ta|il" plus "e|nd" after the quote, dropped at "x|yz".
+    moves(
+        owner_with(quote_doc())?,
+        drop(span(("q2", 2), ("y", 1)), point("x", 1), "move", 1),
+        "paragraph#x'x' blockquote#drag-1:b:0[paragraph#drag-1:b:1'il'] paragraph#right-1'eyz' \
+         blockquote#Q[paragraph#q1'Quote',paragraph#q2'Ta'] paragraph#y'nd'",
+        span(("x", 1), ("right-1", 1)),
+    )?;
+    // Backward source: the same range selected from its end.
+    moves(
+        owner_with(quote_doc())?,
+        drop(span(("y", 1), ("q2", 2)), point("x", 1), "move", 2),
+        "paragraph#x'x' blockquote#drag-2:b:0[paragraph#drag-2:b:1'il'] paragraph#right-2'eyz' \
+         blockquote#Q[paragraph#q1'Quote',paragraph#q2'Ta'] paragraph#y'nd'",
+        span(("x", 1), ("right-2", 1)),
+    )
+}
+
+#[test]
+fn a_move_that_empties_a_retained_item_head_gets_a_fresh_floor_after_the_capture_ids() -> Result {
+    // "x|yz" through "Ne|sted": item I keeps its nested list, so its required prose head becomes
+    // a fresh empty floor paragraph, drawn from the drop's allocation after the re-keyed capture.
+    moves(
+        owner_with(item_doc())?,
+        drop(span(("x", 1), ("nt", 2)), point("y", 3), "move", 1),
+        "paragraph#x'x' bullet-list#L[list-item#I[paragraph#drag-1:b:7,bullet-list#N[list-item#NI[paragraph#nt'sted']]]] \
+         paragraph#y'endyz' bullet-list#drag-1:b:1[list-item#drag-1:b:2[paragraph#drag-1:b:3'Head',\
+         bullet-list#drag-1:b:4[list-item#drag-1:b:5[paragraph#drag-1:b:6'Ne']]]] paragraph#right-1",
+        span(("y", 3), ("right-1", 0)),
+    )
 }

@@ -395,7 +395,7 @@ fn restore_step(
     // A fresh identity namespace, consumed even if this restore fails.
     let prefix = format!("restore-{}", &credentials::issue()?[..32]);
     let mut writer = service.lock().map_err(|_| Error::NeedsRecovery)?;
-    Ok(match writer.restore(room, assets, base, &packet, &prefix) {
+    Ok(match writer.restore(room, principal, assets, base, &packet, &prefix) {
         Ok(injection::Outcome::Durable(receipt)) => {
             Step::Restored(receipt, room.document_revision()?)
         }

@@ -14,7 +14,7 @@ export type RichTextDropEffect="move"|"copy";
 /** Why an internal drop target is refused. Nothing is published for any of them. */
 export type RichTextDropRejection=
  |"read_only"     // the editor is read-only (a copy out of it is still allowed)
- |"source"        // the selection is not a nonempty text range, or a move of a multi-block range that crosses containers
+ |"source"        // the selection is not a nonempty text range, or a move of a multi-block range that crosses containers on an owner without cross-container moves
  |"inside_source" // the target lies strictly inside the dragged range
  |"not_editable"  // the pointer is not over editable text (an image, a checkbox, outside the surface)
  |"incompatible"; // the target cannot hold the content (formatted text into a code block, several blocks into a caption, code block or summary)
@@ -66,12 +66,19 @@ export function snapRichTextDropTarget(model:RichPresentationModel,target:RichPo
  const node=model.nodes.get(target.block);if(!node)return target;
  return {block:target.block,offset:String(snapOffset(richMentionUnits(node),Number(target.offset),"nearest")),affinity:"after"};
 }
+/** Owner capabilities the planner mirrors. */
+export interface RichTextDropOptions {
+ /** The owner moves multi-block ranges across containers (local `generalTextDropVersion()` or shared
+  * `general_text_drop_version()` is `"2"`). Default false: such moves are refused as `source`. */
+ readonly crossContainerMoves?:boolean;
+}
 /** True when a planned drop spans several text blocks (local `dropGeneralText`, shared `drop_general_text`). */
 export const isRichMultiBlockTextDrop=(drop:RichTextDrop):boolean=>drop.source.anchor.block!==drop.source.focus.block;
 const itemTypes=new Set(["breditor/list-item","breditor/task-item"]);
 /**
  * Whether a multi-block range is one the native joined replacement deletes: sibling blocks of one
- * flow, or the leading blocks of sibling list or task items. Other ranges can only be copied.
+ * flow, or the leading blocks of sibling list or task items. Other ranges move only on owners with
+ * cross-container moves (drop version 2, boundaries trimmed in place); older owners copy them.
  */
 function joinedRange(model:RichPresentationModel,from:string,to:string):boolean{
  const a=model.parents.get(from),b=model.parents.get(to);if(!a||!b)return false;
@@ -88,10 +95,10 @@ const splittable=(model:RichPresentationModel,node:ElementNode):boolean=>isProse
  * (grammar, mentions, restricted regions); this mirrors its rules so the drop cursor can say
  * valid/invalid while dragging.
  */
-export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSelection|RichDocumentSelection|null,point:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
+export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSelection|RichDocumentSelection|null,point:RichPoint,effect:RichTextDropEffect,options:RichTextDropOptions={}):RichTextDropResolution{
  if(model.view.readOnly===true)return {kind:"rejected",reason:"read_only"};
  if(selection?.kind!=="text"||(selection.anchor.block===selection.focus.block&&selection.anchor.offset===selection.focus.offset))return {kind:"rejected",reason:"source"};
- if(selection.anchor.block!==selection.focus.block)return resolveMultiBlock(model,selection,point,effect);
+ if(selection.anchor.block!==selection.focus.block)return resolveMultiBlock(model,selection,point,effect,options.crossContainerMoves===true);
  // Mentions are atomic: the source covers whole mentions and the target rests beside one, as in Rust.
  const source=snapRichTextDropSource(model,selection),target=snapRichTextDropTarget(model,point);
  const from=model.nodes.get(source.anchor.block),into=model.nodes.get(target.block);
@@ -104,7 +111,7 @@ export function resolveRichTextDrop(model:RichPresentationModel,selection:RichSe
  return {kind:"drop",drop:{source,target:{block:target.block,offset:String(at),affinity:"after"},effect}};
 }
 /** Multi-block sources: reading order decides "inside", and the native plan merges the open ends. */
-function resolveMultiBlock(model:RichPresentationModel,source:RichTextDropSource,point:RichPoint,effect:RichTextDropEffect):RichTextDropResolution{
+function resolveMultiBlock(model:RichPresentationModel,source:RichTextDropSource,point:RichPoint,effect:RichTextDropEffect,crossContainer:boolean):RichTextDropResolution{
  const target=snapRichTextDropTarget(model,point),into=model.nodes.get(target.block);
  const order=(p:RichPoint):[number,number]=>[model.textBlocks.findIndex(node=>id(node)===p.block),Number(p.offset)];
  const before=(x:[number,number],y:[number,number]):boolean=>x[0]<y[0]||(x[0]===y[0]&&x[1]<y[1]);
@@ -115,7 +122,7 @@ function resolveMultiBlock(model:RichPresentationModel,source:RichTextDropSource
  if(before(start,at)&&before(at,end))return {kind:"rejected",reason:"inside_source"};
  const edge=(p:[number,number]):boolean=>p[0]===at[0]&&p[1]===at[1];
  if(effect==="move"&&(edge(start)||edge(end)))return {kind:"unchanged"};
- if(effect==="move"&&!joinedRange(model,source.anchor.block,source.focus.block))return {kind:"rejected",reason:"source"};
+ if(effect==="move"&&!crossContainer&&!joinedRange(model,source.anchor.block,source.focus.block))return {kind:"rejected",reason:"source"};
  if(!splittable(model,into))return {kind:"rejected",reason:"incompatible"};
  return {kind:"drop",drop:{source,target:{block:target.block,offset:target.offset,affinity:"after"},effect}};
 }
@@ -185,6 +192,8 @@ export interface RichTextDragPort {
  copy(data:DataTransfer):boolean;
  /** Close an open natural-typing group so a drop never merges into typed text. */
  closeTypingGroup():void;
+ /** The owner moves multi-block ranges across containers (drop version 2). Default false. */
+ crossContainerMoves?():boolean;
  /** Publish one guarded same-editor drop planned at `revision`; throw when the owner refuses it. */
  drop(drop:RichTextDrop,revision:string):void;
  /** A drop from outside this editor: place the caret at `target` and run the ordinary paste path. */
@@ -217,7 +226,7 @@ export function mountRichTextDragPort(port:RichTextDragPort):RichTextDrag{
  const refuse=(event:DragEvent,data:DataTransfer):void=>{event.preventDefault();data.dropEffect="none";};
  const plan=(event:DragEvent,located:Located|null):RichTextDropResolution=>{
   if(!located)return {kind:"rejected",reason:"not_editable"};
-  const model=port.model();return resolveRichTextDrop(model,model.view.selection,located.point,richTextDropEffect(event));
+  const model=port.model();return resolveRichTextDrop(model,model.view.selection,located.point,richTextDropEffect(event),{crossContainerMoves:port.crossContainerMoves?.()===true});
  };
  surface.addEventListener("dragstart",event=>{
   const data=event.dataTransfer,state=port.state();
