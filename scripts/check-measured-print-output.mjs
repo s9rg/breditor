@@ -131,11 +131,11 @@ const server = createServer((request,response)=>{
   response.writeHead(200,{"content-type":found.type,"cache-control":"no-store"}).end(found.body);
 });
 await new Promise(resolve=>server.listen(Number(new URL(fixtureOrigin).port),"127.0.0.1",resolve));
-const browser = await chromium.launch();
-const browserVersion = browser.version();
 const results = {chromium:{},firefox:{},webkit:{}};
-let native;
+let native,browser,browserVersion;
 try {
+  browser = await chromium.launch();
+  browserVersion = browser.version();
   const page = await browser.newPage();
   await page.route("**/*",route=>{
     const {origin,pathname:path} = new URL(route.request().url());
@@ -172,7 +172,7 @@ try {
         ...analyze(engine,scenario,pdfText(path),reported.screen),pdfPath:relative(target,path),pdfSha256:digest(readFileSync(path))};
     }
   }
-} finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
+} finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
 /**
  * Printed-output tolerances (docs/PAGINATION_AND_PRINT.md#printed-output-tolerances). For this pinned fixture every
  * engine's PDF has exactly the measured page count and forced page; rows on a page may differ from Chromium's by at

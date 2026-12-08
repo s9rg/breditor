@@ -26,29 +26,33 @@ export function webkitVersion(){
 async function firefoxSession(){
   const profile=mkdtempSync(join(tmpdir(),"breditor-firefox-print-"));
   const child=spawn(firefoxApp,["--headless","--no-remote","--profile",profile,"--remote-debugging-port=0","about:blank"],{stdio:["ignore","ignore","pipe"]});
-  let log="";
-  const endpoint=await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(Error(`Firefox did not open WebDriver BiDi:\n${log}`)),60000);
-    child.stderr.on("data",chunk=>{log+=chunk;const found=/WebDriver BiDi listening on (ws:\/\/[^\s]+)/.exec(log);if(found){clearTimeout(timer);resolve(found[1]);}});
-    child.on("exit",code=>{clearTimeout(timer);reject(Error(`Firefox exited (${code}):\n${log}`));});
-  });
-  const socket=new WebSocket(`${endpoint.replace(/\/$/,"")}/session`);
-  await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=()=>reject(Error("BiDi socket failed"));});
-  let next=0;const pending=new Map();
-  socket.onmessage=event=>{const message=JSON.parse(event.data);const settle=pending.get(message.id);if(!settle)return;pending.delete(message.id);settle(message);};
-  const send=(method,params)=>new Promise((resolve,reject)=>{
-    const id=++next;
-    pending.set(id,message=>message.type==="error"?reject(Error(`${method}: ${message.error}: ${message.message}`)):resolve(message.result));
-    socket.send(JSON.stringify({id,method,params}));
-  });
-  await send("session.new",{capabilities:{}});
-  const close=async()=>{
-    try{await send("session.end",{});}catch{/* Firefox is stopped next either way. */}
-    socket.close();child.kill();
-    await new Promise(resolve=>{if(child.exitCode!==null)resolve();else child.once("exit",resolve);});
+  let socket;
+  /** Stops Firefox and removes its profile; safe to call on any failure path. */
+  const stop=async()=>{
+    socket?.close();
+    if(child.exitCode===null&&child.signalCode===null){child.kill();await new Promise(resolve=>child.once("exit",resolve));}
     rmSync(profile,{recursive:true,force:true});
   };
-  return {send,close};
+  try{
+    let log="";
+    const endpoint=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error(`Firefox did not open WebDriver BiDi:\n${log}`)),60000);
+      child.stderr.on("data",chunk=>{log+=chunk;const found=/WebDriver BiDi listening on (ws:\/\/[^\s]+)/.exec(log);if(found){clearTimeout(timer);resolve(found[1]);}});
+      child.on("exit",code=>{clearTimeout(timer);reject(Error(`Firefox exited (${code}):\n${log}`));});
+    });
+    socket=new WebSocket(`${endpoint.replace(/\/$/,"")}/session`);
+    await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=()=>reject(Error("BiDi socket failed"));});
+    let next=0;const pending=new Map();
+    socket.onmessage=event=>{const message=JSON.parse(event.data);const settle=pending.get(message.id);if(!settle)return;pending.delete(message.id);settle(message);};
+    const send=(method,params)=>new Promise((resolve,reject)=>{
+      const id=++next;
+      pending.set(id,message=>message.type==="error"?reject(Error(`${method}: ${message.error}: ${message.message}`)):resolve(message.result));
+      socket.send(JSON.stringify({id,method,params}));
+    });
+    await send("session.new",{capabilities:{}});
+    const close=async()=>{try{await send("session.end",{});}catch{/* Firefox is stopped next either way. */}await stop();};
+    return {send,close};
+  }catch(error){await stop();throw error;}
 }
 
 /**
