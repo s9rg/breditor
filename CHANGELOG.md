@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Define the owner-approved V1 supported history and document lifetime limits
+  ([Supported history limits](docs/SUPPORTED_HISTORY_LIMITS.md)): automatic
+  rollover at 12 MiB or 750 entries, Undo/Redo across the current and one
+  predecessor generation, visible refusal at the 64 MiB client archive, and
+  200,000 groups or 400 MiB of retained relay log per segment. An installed
+  Chrome drill (`supported-history-limits.spec.mjs`) qualifies the client
+  policy up to the archive bound.
+
 - Add rich language V6 (docs/RICH_LANGUAGE_V6.md), explicitly selected with
   `richLanguage: 6` locally (`compileStandardRichProfileV6`,
   `createLocalProfileV6`, bootstrap format 11, `createRichToolbarV6`): V5 plus

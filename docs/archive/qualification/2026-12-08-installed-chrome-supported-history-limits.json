@@ -1,0 +1,143 @@
+{
+ "format": "breditor/installed-supported-history-limits",
+ "formatVersion": 1,
+ "date": "2026-12-08",
+ "scope": "Owner-approved V1 supported history limits (docs/SUPPORTED_HISTORY_LIMITS.md) in headed native Google Chrome: two installed shared SDK writers in one page persisting to IndexedDB with automaticRollover:true (750 entries / 12 MiB). The author types and undoes each round; the receiver gets each full update frame and rolls over automatically. One host, local candidate evidence; not release-candidate qualification.",
+ "source": {
+  "baseCommit": "bcee8324c3752e9d2b18856e3cc35939a40419af",
+  "dirty": true,
+  "note": "Measured with the uncommitted drill files of the PR that adds them; their digests follow."
+ },
+ "fixture": {
+  "scripts/fixtures/editor-consumer/supported-history-limits.mjs": "f66e6fb5139f2dacd32a485fb77281cbc93ca565eda56f46288bfa517e54bfd9",
+  "scripts/fixtures/editor-consumer/supported-history-limits.html": "5104ddfe1521d96322d2bfbe035a2beb36cead018a840eb00165c14230e7eb75",
+  "experiments/editor-browser-rollover/supported-history-limits.spec.mjs": "7e08c143e304b4f1c64aba0c7cc956d496958cdb663aa9ac4b048f8c00557cf0"
+ },
+ "archives": [
+  {
+   "name": "@breditor/browser",
+   "filename": "breditor-browser-0.3.0-alpha.22.tgz",
+   "sha256": "5f558d991bfe7e39295550f83b2304f07b607588997c600598f4b429d4fa8377"
+  },
+  {
+   "name": "@breditor/experimental-rich-content",
+   "filename": "breditor-experimental-rich-content-0.3.0-alpha.22.tgz",
+   "sha256": "d0faa2cc4564ffb429fe1e97c0ddfba96c24179a0ddaa299033dc95794927104"
+  },
+  {
+   "name": "@breditor/collaboration",
+   "filename": "breditor-collaboration-0.3.0-alpha.22.tgz",
+   "sha256": "929602c593448ef7a2d574471de26b68d83cf6d6956d6f8bd92f72b57a81f63c"
+  },
+  {
+   "name": "@breditor/editor",
+   "filename": "breditor-editor-0.3.0-alpha.22.tgz",
+   "sha256": "e87d81ed27bb9004e1b3e1a6ffd173bddc910b73f4a62b51875d513a537099ca"
+  }
+ ],
+ "browser": {
+  "product": "Chrome/158.0.8127.108",
+  "channel": "chrome",
+  "headless": false,
+  "os": "darwin",
+  "arch": "arm64"
+ },
+ "result": {
+  "passed": true,
+  "rounds": 328,
+  "seals": [
+   {
+    "writer": "receiver",
+    "round": 85,
+    "sealedGenerations": 1,
+    "checkpointBytes": 12715389,
+    "checkpointLimit": 67108864,
+    "elapsedMs": 30163
+   },
+   {
+    "writer": "receiver",
+    "round": 154,
+    "sealedGenerations": 2,
+    "checkpointBytes": 25410495,
+    "checkpointLimit": 67108864,
+    "elapsedMs": 69549
+   },
+   {
+    "writer": "receiver",
+    "round": 213,
+    "sealedGenerations": 3,
+    "checkpointBytes": 38016324,
+    "checkpointLimit": 67108864,
+    "elapsedMs": 132603
+   },
+   {
+    "writer": "receiver",
+    "round": 266,
+    "sealedGenerations": 4,
+    "checkpointBytes": 50705608,
+    "checkpointLimit": 67108864,
+    "elapsedMs": 212479
+   },
+   {
+    "writer": "receiver",
+    "round": 314,
+    "sealedGenerations": 5,
+    "checkpointBytes": 63279487,
+    "checkpointLimit": 67108864,
+    "elapsedMs": 288947
+   }
+  ],
+  "predecessorUndoRedo": true,
+  "refusal": {
+   "round": 328,
+   "error": "feasibility budget exceeded: segmented history bytes",
+   "saveStatus": [
+    "pending",
+    "pending"
+   ]
+  },
+  "reopenedLastDurable": true,
+  "finalCheckpointBytes": [
+   {
+    "used": 2601036,
+    "limit": 67108864
+   },
+   {
+    "used": 66998507,
+    "limit": 67108864
+   }
+  ],
+  "generationFiles": [
+   {
+    "used": 2,
+    "limit": 64
+   },
+   {
+    "used": 7,
+    "limit": 64
+   }
+  ],
+  "errorsReported": 0,
+  "elapsedMs": 319993
+ },
+ "progress": [
+  "Round 220, automatic seals 0/3",
+  "Round 230, automatic seals 0/3",
+  "Round 240, automatic seals 0/3",
+  "Round 250, automatic seals 0/3",
+  "Round 260, automatic seals 0/3",
+  "Round 270, automatic seals 0/4",
+  "Round 280, automatic seals 0/4",
+  "Round 290, automatic seals 0/4",
+  "Round 300, automatic seals 0/4",
+  "Round 310, automatic seals 0/4",
+  "Round 320, automatic seals 0/5",
+  "Checking the refusal keeps the last durable cut"
+ ],
+ "observations": [
+  "Automatic rollover sealed the receiving writer five times at about 12.7 MB checkpoint increments (rounds 85, 154, 213, 266, 314); the author stayed below both thresholds.",
+  "A receiver-authored edit kept across its next automatic seal was undone and redone from the predecessor generation, converged on the peer, and survived an exact cold reopen of both writers.",
+  "At round 328 the receiver's archive reached 66,998,507 of 67,108,864 bytes and the next frame was refused with 'feasibility budget exceeded: segmented history bytes'; nothing was truncated and both writers reopened exactly at their current durable cuts.",
+  "This workload sends a full update frame per delivery, so the receiver's per-round archive growth (about 0.2 MB) is a worst case; incremental relay delivery grows more slowly."
+ ]
+}

@@ -1,0 +1,74 @@
+# Supported history and document lifetime limits (V1)
+
+Status: **approved by the owner on 2026-12-08.** These are the V1 supported
+limits for shared editing history, offline recovery and relay storage. Below
+the supported limits, Breditor guarantees exact recovery, convergence and the
+stated Undo/Redo window. At a hard bound, input is refused visibly and the last
+durable cut is kept: nothing is truncated or evicted silently.
+
+## Client (shared sessions)
+
+| Limit | Supported | Hard bound | Beyond the hard bound |
+| --- | --- | --- | --- |
+| Journal family | generation family (`SharedSegmentedPersistentSession`, or continued history) | original single journal: 16 MiB | the original family stays readable but is not a supported long-lived configuration |
+| Active generation | automatic rollover at **12 MiB** or 750 replay entries (`automaticRollover: true`) | 16 MiB / 1,000 entries per generation file | the seal is refused and reported through `onError`; admitted edits stay eligible for persistence |
+| Undo/Redo window | the current generation and **one predecessor** seal | the native Undo item limit | deeper history is best effort |
+| Retained archive (segmented) | until the native archive bound | 64 generations and a 64 MiB complete checkpoint | edits and saves are refused (`local-save-failed` / `failed`); the last durable cut reopens exactly. Use continued history and portable predecessor compaction for longer lifetimes |
+| Comments | 8,192 review events | 16 MiB review checkpoint | refused, as above |
+| Local version catalog | 32 named versions | 4 MiB per packet, 32 MiB record | refused |
+
+Automatic rollover: open writable segmented or continued sessions with
+`automaticRollover: true` (see [Segmented session recovery](SEGMENTED_SESSION_RECOVERY.md#automatic-rollover)).
+The 12 MiB threshold leaves 4 MiB of the 16 MiB hard file budget as
+headroom; the original single-journal family reached that budget in round 109
+of the two-peer edit/Undo boundary workload in installed Chrome.
+
+## Relay
+
+| Limit | Supported | Hard bound | Beyond the hard bound |
+| --- | --- | --- | --- |
+| One physical log generation | rotates automatically | 4,096 records or 256 MiB | rotation into the next physical generation |
+| Retained log per segment | **200,000 accepted groups or 400 MiB** | 64 physical generations (262,144 records) or 512 MiB WAL | appends are refused (`physical log retained lifetime budget`) and the last durable cut is kept; run the documented segment handover before the supported limit |
+| Version catalog | 1,024 versions | 64 MiB | publication refused |
+| Cold start | measured 345 ms and 31 MB RSS for 129 WAL files (1.5 MB) | — | — |
+
+Operators read `Room::storage_capacity` (`ServerRoomStorageCapacity`: the
+active and retained record and byte allowances and the remaining rotation
+slots) and run the
+[segment handover](SERVER_NATIVE_HISTORY_GENERATIONS.md) before the supported
+limit, so the hard bound is never part of normal operation.
+
+## Evidence
+
+- `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-boundary.json`:
+  original journal refusal at round 109 (16 MiB).
+- `docs/archive/qualification/2026-11-23-installed-chrome-shared-journal-rollover.json`
+  and `-journal-two-seals.json`: Undo/Redo and an offline edit across two
+  seals.
+- `docs/archive/qualification/2026-11-30-installed-shared-generation-memory.json`:
+  160 rounds, five seals per writer, ten exact reopens.
+- [`2026-12-08-installed-chrome-supported-history-limits.json`](archive/qualification/2026-12-08-installed-chrome-supported-history-limits.json):
+  the approved policy in headed native Chrome. The receiving writer rolled over
+  automatically five times at about 12.7 MB increments; an edit kept across an
+  automatic seal was undone and redone from the predecessor generation and
+  survived an exact cold reopen; at round 328 the 64 MiB archive refused the
+  next frame visibly and both writers reopened exactly at their durable cuts.
+- `experiments/editor-browser-rollover/supported-history-limits.spec.mjs`
+  (`scripts/fixtures/editor-consumer/supported-history-limits.mjs`): the
+  approved policy in installed Chrome. Automatic rollover at the default
+  policy runs until the archive bound; it checks Undo/Redo across the
+  predecessor generation, cold reopens after automatic seals, and that the
+  refusal keeps the last durable cut. Run it with:
+
+  ```sh
+  BREDITOR_EDITOR_ROLLOVER=1 node scripts/check-editor-package.mjs
+  BREDITOR_EDITOR_ROLLOVER_LIMITS=1 BREDITOR_EDITOR_CONSUMER="$(node -p 'require("./target/editor-installed-consumer.json").consumer')" \
+    npx playwright test --config experiments/editor-browser-rollover/playwright.config.mjs
+  ```
+
+- `experiments/relay/src/room/log_generations/tests/staging_capacity.rs`:
+  exhausted rotation slots and staging budgets refuse with the active WAL
+  budget intact and offline history and future Undo preserved.
+- `docs/archive/qualification/2026-11-24-native-relay-cold-start-memory.json`
+  and `experiments/relay/src/log.rs` / `log/generations/format.rs` for the
+  relay bounds.
