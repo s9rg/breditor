@@ -137,6 +137,8 @@ pub use suggestions::{
     SuggestionRevisionAdmission, SuggestionRevisionRequest, SuggestionRevisionsCursor,
     SuggestionRevisionsDescriptor, SuggestionRevisionsPage, SuggestionRole, SuggestionUpdate,
 };
+#[cfg(feature = "server")]
+pub use suggestions::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};
 pub use versions::{
     DocumentVersionAdmission, DocumentVersionCatalogEntry, DocumentVersionCatalogPage,
     DocumentVersionsCursor, DocumentVersionsDescriptor, DurableDocumentVersion,

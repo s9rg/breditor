@@ -603,6 +603,19 @@ impl DocumentServer {
                 axum::routing::put(set_member_role),
             )
             .route(
+                "/documents/v1/rooms/{room}/members/{principal}/suggestion-role",
+                axum::routing::put(set_member_suggestion_role),
+            )
+            .route(
+                "/documents/v1/rooms/{room}/suggestions",
+                axum::routing::post(enable_suggestions),
+            )
+            .route(
+                "/documents/v1/rooms/{room}/suggestions/permissions",
+                get(suggestion_permissions),
+            )
+            .route("/documents/v1/rooms/{room}/review-export", get(review_export))
+            .route(
                 "/documents/v1/rooms/{room}/members/{principal}/restriction",
                 get(member_restriction).put(set_member_restriction),
             )
@@ -771,6 +784,8 @@ mod restore_tests;
 #[cfg(test)]
 mod restriction_api_tests;
 #[cfg(test)]
+mod review_api_tests;
+#[cfg(test)]
 mod version_api_tests;
 mod versions;
 
@@ -862,11 +877,32 @@ pub(super) struct CreateRequest<Payload = Value> {
     document: Payload,
     #[serde(default)]
     service_access: bool,
+    /// `"atomic-v2"` creates an explicit writer-transport V2 room (required by the suggestion lane
+    /// and tracked changes); absent keeps the original transport.
+    #[serde(default)]
+    writer_transport: Option<String>,
 }
 fn create_room(path: &FsPath, request: &CreateRequest, owner: &str) -> Result<Room> {
     let configuration = request.configuration.to_string();
     let document = request.document.to_string();
     let (c, d) = (configuration.as_str(), document.as_str());
+    match request.writer_transport.as_deref() {
+        None => {}
+        Some("atomic-v2") => {
+            use crate::AtomicTransportProfile as Profile;
+            let standard_inline_v1 = request.standard;
+            let profile = match (request.language_version, request.standard) {
+                (1, false) => Profile::Original,
+                (2, _) => Profile::StructuralV2 { standard_inline_v1 },
+                (3, _) => Profile::LayoutV3 { standard_inline_v1 },
+                (4, _) => Profile::LanguageV4 { standard_inline_v1 },
+                (5, _) => Profile::LanguageV5 { standard_inline_v1 },
+                _ => return Err(Error::Contract("rich language version")),
+            };
+            return Room::create_atomic_transport_v2(path, c, d, owner, profile);
+        }
+        Some(_) => return Err(Error::Contract("writer transport")),
+    }
     match (request.language_version, request.standard) {
         (1, false) => Room::create(path, c, d, owner),
         (2, false) => Room::create_structural_v2(path, c, d, owner),
@@ -1274,6 +1310,178 @@ async fn set_member_role(
         MemberChange::Quota(refusal) => return refusal.response(),
     };
     member_list(&name, &owner, &members)
+}
+
+/// Owner-only: enable the room's suggestion lane (idempotent). `201` when newly enabled.
+async fn enable_suggestions(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let entry = room!(server, name);
+    let (host, quotas, room_name) = (entry.host.clone(), server.inner.quotas.clone(), name.clone());
+    let outcome = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                if !room.is_owner(&principal)? {
+                    return Err(Error::Permission);
+                }
+                if room.document_suggestions_enabled(&principal)? {
+                    return Ok(Ok(false));
+                }
+                if room.writer_transport_version() != 2 {
+                    return Ok(Err(None));
+                }
+                // Enabling appends a durable record: metered like a role grant.
+                if let Err(refusal) = quotas.admit_write(&room_name) {
+                    return Ok(Err(Some(refusal)));
+                }
+                room.enable_document_suggestions(&principal)?;
+                quotas.refresh_log(&room_name);
+                host.notify_document_suggestions();
+                Ok(Ok(true))
+            })
+            .await
+    );
+    match outcome {
+        Ok(created) => reply(
+            if created { StatusCode::CREATED } else { StatusCode::OK },
+            &json!({"kind":"suggestions","enabled":true}),
+        ),
+        Err(None) => code(StatusCode::CONFLICT, "writer_transport_v2_required"),
+        Err(Some(refusal)) => refusal.response(),
+    }
+}
+
+/// The caller's own current suggestion rights (any member; disabled lanes answer 409).
+async fn suggestion_permissions(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let entry = room!(server, name);
+    let permissions = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                if !room.document_suggestions_enabled(&principal)? {
+                    return Ok(None);
+                }
+                Ok(Some(room.suggestion_permissions(&principal)?))
+            })
+            .await
+    );
+    match permissions {
+        None => code(StatusCode::CONFLICT, "suggestions_not_enabled"),
+        Some(permissions) => reply(
+            StatusCode::OK,
+            &json!({"kind":"suggestionPermissions","permissions":permissions}),
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MemberSuggestionRole {
+    // Required: `null` revokes, an absent field is a malformed request.
+    #[serde(deserialize_with = "Option::deserialize")]
+    role: Option<crate::SuggestionRole>,
+}
+/// Owner-only: grant (`propose` / `review`) or revoke (`null`) a member's suggestion role. Accept
+/// still also requires the member's current Editor role. Setting the current role appends nothing.
+async fn set_member_suggestion_role(
+    State(server): State<DocumentServer>,
+    Path((name, target)): Path<(String, String)>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    let body = ran!(server.read_body(request).await);
+    let request: MemberSuggestionRole = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => return failure(&error.into()),
+    };
+    if crate::access::principal(&target).is_err() {
+        return code(StatusCode::BAD_REQUEST, "invalid_request");
+    }
+    if server.inner.config.service_principal.as_deref() == Some(target.as_str()) {
+        return code(StatusCode::CONFLICT, "service_principal");
+    }
+    let entry = room!(server, name);
+    let role = request.role;
+    let (host, quotas, room_name, lookup) =
+        (entry.host.clone(), server.inner.quotas.clone(), name.clone(), target.clone());
+    let outcome = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                if !room.is_owner(&principal)? {
+                    return Err(Error::Permission);
+                }
+                if lookup == room.owner() {
+                    return Ok(None);
+                }
+                if !room.document_suggestions_enabled(&principal)? {
+                    return Ok(Some(Err(StatusCode::CONFLICT)));
+                }
+                let current = room.suggestion_role(&lookup)?;
+                if current != role {
+                    if role.is_some()
+                        && let Err(refusal) = quotas.admit_write(&room_name)
+                    {
+                        return Ok(Some(Ok(Err(refusal))));
+                    }
+                    room.grant_document_suggestions(&principal, &lookup, role)?;
+                    quotas.refresh_log(&room_name);
+                    host.notify_document_suggestions();
+                }
+                Ok(Some(Ok(Ok(room.suggestion_role(&lookup)?))))
+            })
+            .await
+    );
+    match outcome {
+        None => code(StatusCode::CONFLICT, "owner_role"),
+        Some(Err(_)) => code(StatusCode::CONFLICT, "suggestions_not_enabled"),
+        Some(Ok(Err(refusal))) => refusal.response(),
+        Some(Ok(Ok(role))) => reply(
+            StatusCode::OK,
+            &json!({"kind":"suggestionRole","room":name,"principal":target,"role":role}),
+        ),
+    }
+}
+
+/// Review-aware export (opt-in `review.export`): the accepted document and every proposal with
+/// its state and attribution. Reader access. The accepted-only export stays `GET /rooms/{room}`.
+async fn review_export(
+    State(server): State<DocumentServer>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let (principal, permit) = admitted!(server, headers);
+    if !server.inner.config.review.export {
+        return code(StatusCode::NOT_FOUND, "not_found");
+    }
+    let entry = room!(server, name);
+    let exported = ran!(
+        server
+            .run(&entry.host, &permit, move |room| {
+                let snapshot = room.document_snapshot(&principal)?;
+                let suggestions = if room.document_suggestions_enabled(&principal)? {
+                    room.document_review_export(&principal)?
+                } else {
+                    Vec::new()
+                };
+                Ok((snapshot, suggestions))
+            })
+            .await
+    );
+    let (snapshot, suggestions) = exported;
+    let document: Value = serde_json::from_str(&snapshot.document).unwrap_or(Value::Null);
+    reply(
+        StatusCode::OK,
+        &json!({"format":"breditor/relay-review-export","formatVersion":1,"room":name,
+            "revision":snapshot.revision,"document":document,"suggestions":suggestions}),
+    )
 }
 
 fn restriction_reply(room: &str, principal: &str, policy: Option<&str>) -> Response {

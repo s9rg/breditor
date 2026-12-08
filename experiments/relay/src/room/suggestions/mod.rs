@@ -11,6 +11,8 @@ mod read;
 mod recovery_inventory;
 mod replay;
 mod retained_asset_references;
+#[cfg(feature = "server")]
+mod review_export;
 mod revisions;
 #[cfg(test)]
 mod tests;
@@ -19,6 +21,8 @@ use super::Room;
 use crate::{Error, Result};
 use breditor_collab_feasibility::rich_replica::RichReplica;
 pub(in crate::room) use checkpoint::SuggestionCheckpoint;
+#[cfg(feature = "server")]
+pub use review_export::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};
 pub use revisions::{
     DurableSuggestionRevision, StoredSuggestionRevision, SuggestionRevisionAdmission,
     SuggestionRevisionRequest, SuggestionRevisionsCursor, SuggestionRevisionsDescriptor,

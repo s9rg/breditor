@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Review external change sets change by change
+  (`createRichExternalChangeSetReview`): strict untrusted admission through the
+  agent tool contract, per-change Accept as one guarded publication and Undo
+  step, Reject with no effect, Stage as a tracked suggestion, and stale targets
+  refused before publication. The reference document server adds suggestion
+  lane and role administration, writer-transport V2 room creation
+  (`writerTransport: "atomic-v2"`) and an opt-in review-aware export.
+  [Rich review](docs/RICH_REVIEW.md#external-change-set-review)
 - Define the owner-approved V1 supported history and document lifetime limits
   ([Supported history limits](docs/SUPPORTED_HISTORY_LIMITS.md)): automatic
   rollover at 12 MiB or 750 entries, Undo/Redo across the current and one
