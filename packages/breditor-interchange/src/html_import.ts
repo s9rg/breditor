@@ -429,6 +429,16 @@ export class HtmlConversion {
       // `<div style="break-after:page"></div>` are page-break carriers: each is exactly one page break.
       if((node.tagName==="hr"||node.tagName==="div"&&!this.#hidden(node))&&this.#breakCarrier(node)){flush();this.style(node,state);output.push(this.#pageBreak(false));continue;}
       if(this.#hidden(node)&&node.tagName!=="style"){this.b.loss("removed-content");continue;}
+      // Word for Mac: sibling `<ol>`/`<ul>` runs whose items carry `mso-list:lN levelK lfoM`, with a deeper level
+      // written as a list nested directly in a list. The levels rebuild one nested list structure.
+      const mac=this.#wordListItems(node,state,0);
+      if(mac){
+        flush();const items=[...mac];
+        for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordListItems(n,state,0):null;if(!next)break;items.push(...next);i=j;}
+        // A level-1 item of another list override (`lfo`) restarts the list, as Word's own numbering does.
+        for(let start=0;start<items.length;){let end=start+1;while(end<items.length&&!(items[end]!.level===1&&items[end]!.group!==items[end-1]!.group&&items.slice(start,end).every(x=>x.group!==items[end]!.group)))end++;output.push(...this.#flatLists(items.slice(start,end),state));start=end;}
+        continue;
+      }
       const word=this.#wordItem(node);
       if(word){flush();const items=[word];for(let j=i+1;j<nodes.length;j++){const n=nodes[j]!;if(blank(n)){i=j;continue;}const next=isElement(n)?this.#wordItem(n):null;if(!next||next.group!==word.group)break;items.push(next);i=j;}output.push(...this.#flatLists(items,state));continue;}
       if(this.#flatList(node)){
@@ -743,6 +753,46 @@ export class HtmlConversion {
       }
     }
     this.#word.set(node,item);return item;
+  }
+  /**
+   * Word for Mac list markup: an `<ol>`/`<ul>` whose every item (directly, or through lists nested directly in the
+   * list) carries `mso-list:lN levelK lfoM`. Returns flat items (level from `mso-list`, ordinal from `start` and the
+   * item position, marker style from `type`), or null when the list is not entirely Word-marked.
+   */
+  /** Whether a list is entirely Word-marked (no notices: styles are read, never applied). */
+  #wordMarked(node:HtmlElement,depth:number):boolean {
+    if(node.tagName!=="ol"&&node.tagName!=="ul"||this.#hidden(node)||depth>limits.depth)return false;
+    let items=0;
+    for(const child of node.childNodes){
+      if(!isElement(child)){if(plainText(child).trim())return false;continue;}
+      if(child.tagName==="ol"||child.tagName==="ul"){if(!this.#wordMarked(child,depth+1))return false;items++;continue;}
+      if(child.tagName!=="li"||this.#hidden(child))return false;
+      const m=/\bl(\d+)\s+level(\d+)\s+lfo(\d+)\b/i.exec(this.css(child).get("mso-list")??"");if(!m||Number(m[2])<1||Number(m[2])>16)return false;items++;
+    }
+    return items>0;
+  }
+  #wordListItems(node:HtmlElement,state:StyleState,depth:number):FlatItem[]|null {
+    if(depth===0&&!this.#wordMarked(node,0))return null;
+    const items:FlatItem[]=[],ordered=node.tagName==="ol",listState=this.style(node,state);
+    const type=attribute(node,"type"),style=ordered?type===undefined?1:htmlListTypes.get(type):undefined;
+    const rawStart=ordered?Number(attribute(node,"start")??"1"):1,start=Number.isSafeInteger(rawStart)&&rawStart>=1&&rawStart<=1_000_000_000?rawStart:1;
+    let position=0;
+    for(const child of node.childNodes){
+      if(!isElement(child)){if(plainText(child).trim())return null;continue;}
+      if(child.tagName==="ol"||child.tagName==="ul"){const nested=this.#wordListItems(child,listState,depth+1);if(!nested)return null;items.push(...nested);continue;}
+      if(child.tagName!=="li"||this.#hidden(child))return null;
+      const m=/\bl(\d+)\s+level(\d+)\s+lfo(\d+)\b/i.exec(this.css(child).get("mso-list")??"");if(!m)return null;
+      const level=Number(m[2]);if(level<1||level>16)return null;
+      const v4=this.capabilities.listNumbering,ordinal=start+position++;
+      if(ordered&&style===undefined)this.b.loss("list-numbering");
+      else if(ordered&&!v4&&style!==1)this.b.loss("list-numbering");
+      const li=child;
+      items.push({level,group:`mac:${m[1]}:${m[3]}`,ordered,numbers:ordered?[ordinal]:[],...(v4&&ordered?{styles:[style===1?undefined:style]}:{}),body:()=>{
+        const body=this.flow(li.childNodes,this.style(li,listState));
+        if(!body.length||!['breditor/paragraph','breditor/heading'].includes(body[0]!.type))body.unshift(element(this.b,"paragraph"));return body;
+      }});
+    }
+    return items.length?items:null;
   }
   /** Word for the web: a (wrapper div around a) ul/ol whose items all carry flat `data-aria-level` nesting. */
   #flatList(node:HtmlElement):{wrapper:HtmlElement|undefined;list:HtmlElement}|null {

@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add captured Microsoft Word and Excel for Mac clipboard fixtures
+  (`scripts/capture-office-clipboard-fixtures.mjs`). HTML import now rebuilds
+  Word for Mac `mso-list` list runs into nested native lists, reads `<thead>`
+  rows as header rows, and treats Word's automatic text color as no color.
+  [Producer clipboard corpus](docs/RICH_INTERCHANGE.md#producer-clipboard-corpus)
 - Shared V6 mention kinds are browser-tested with two writers in Chromium,
   Firefox and WebKit (`experiments/shared-browser/v6-mention-kinds.spec.mjs`):
   a prefixed `#` feed, same-label candidates keeping distinct identities, a
