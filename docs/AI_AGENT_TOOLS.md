@@ -175,6 +175,29 @@ buttons and a polite live status line. Its strings are `agent*` catalog keys in
 
 Read-only owners allow reads and refuse every edit (`read_only`).
 
+## Document server
+
+`createDocumentServerAgentTools({room, request, ...options})` (and
+`documentServerAgentHost`) from `@breditor/collaboration` run the same nine
+tools against the opt-in document server, with no editor mounted. `request`
+is the host's authenticated JSON transport, `(method, path, body?) =>
+Promise<{status, body}>`: credentials, origin, TLS and retries stay with the
+host. Call `host.refresh()` before the first tool call and whenever the room may
+have changed. It reads `GET /documents/v1/rooms/{room}` (current Reader access),
+validates the answer as untrusted input and serves reads from that snapshot.
+
+Every edit call is filed as **one proposal** through
+`POST /documents/v1/rooms/{room}/suggestions/proposals` with the read revision
+as `baseRevision` and the same shared commands as a shared editor
+([Agent proposals](DOCUMENT_SERVER_API.md#agent-proposals)). The server checks
+that the caller is an allowlisted agent account with the room's current propose
+right, captures the commands at exactly that revision as the caller, audits the
+attempt and publishes the proposal without changing accepted content. A stale
+base is `stale_revision`, a refused account `read_only`, any other refusal or a
+malformed answer `native_refused`. The tools never call `/injections`:
+applying is a reviewer's accept in a shared editor, or a separate host decision
+to inject through that audited endpoint.
+
 **Privacy.** Read results contain document text, including other participants'
 text in a shared room. Whatever the host sends to its model is the host's
 responsibility; see the privacy section of

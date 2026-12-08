@@ -2262,9 +2262,12 @@ fn texts(document: &Value) -> Vec<String> {
         })
         .unwrap_or_default()
 }
+/// The version-restore records of the server audit log (injections are audited there too).
 fn audit_records(directory: &Directory) -> Result<Vec<Value>> {
     let text = fs::read_to_string(directory.0.join("version-audit.jsonl")).unwrap_or_default();
-    text.lines().map(|line| Ok(serde_json::from_str(line)?)).collect()
+    let records: Vec<Value> =
+        text.lines().map(serde_json::from_str).collect::<serde_json::Result<_>>()?;
+    Ok(records.into_iter().filter(|r| r["event"] == "version.restore").collect())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -2584,7 +2587,8 @@ async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_an
         assert_eq!(record["format"], "breditor/relay-version-audit");
         assert_eq!(record["event"], "version.restore");
     }
-    assert_eq!(records[0]["at"], 1_800_000_000_000_u64);
+    // The injected clock also stamps the audited injection that prepared this room.
+    assert!(records[0]["at"].as_u64().is_some_and(|at| at > 1_800_000_000_000));
     assert_eq!(records[0]["fromRevision"], audited(&observed));
     assert_eq!(records[0]["toRevision"], audited(&restored["fromRevision"]));
     assert_eq!(records[0]["version"].as_str(), Some(&*version));
@@ -2595,7 +2599,8 @@ async fn version_restore_is_a_forward_edit_that_converges_refuses_stale_bases_an
     assert_eq!(records[8]["room"], "missing");
     let times: Vec<u64> = records.iter().filter_map(|r| r["at"].as_u64()).collect();
     assert!(times.windows(2).all(|w| w[0] <= w[1]));
-    assert_eq!(ticks.load(Ordering::Relaxed), 1_800_000_000_000 + 10);
+    // Ten restore attempts plus the one audited injection read the clock.
+    assert_eq!(ticks.load(Ordering::Relaxed), 1_800_000_000_000 + 11);
     // Restores do not add catalog versions.
     assert_eq!(
         client.call("GET", "/documents/v1/rooms/notes/versions", "alice", &Value::Null).await?.1

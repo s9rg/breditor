@@ -1,6 +1,6 @@
 //! `bounded-semantic-html-v1`: the port of `html_export.ts` (`HtmlExport`, non-email output).
 use super::{
-    Budget, Outcome, RichExportErrorCode, bounded, fail, limits,
+    Budget, ImageUrls, Outcome, RichExportErrorCode, bounded, fail, limits,
     model::{Element, Literal, Node, Run, integer_in, js_string},
     policy::{
         BOOKMARK_ID_PREFIX, FootnoteUnit, HREF, LINK_FORMAT, MentionUnit, NEW_WINDOW, RUBY_FORMAT,
@@ -20,17 +20,24 @@ const BACKGROUND_COLOR: &str = "breditor-inline/background-color";
 const FAMILIES: [&str; 5] = ["", "system-ui", "sans-serif", "serif", "monospace"];
 
 /// `exportHtmlRoot` for `flow` content.
-pub(crate) fn export_root(nodes: &[Node], budget: &mut Budget, bookmarks: bool) -> Outcome<String> {
-    let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks);
+pub(crate) fn export_root(
+    nodes: &[Node],
+    budget: &mut Budget,
+    bookmarks: bool,
+    images: Option<&ImageUrls<'_>>,
+) -> Outcome<String> {
+    let mut writer = HtmlWriter::new(std::mem::take(budget), bookmarks, images);
     let result = writer.blocks(nodes, 0).map(|blocks| blocks + &writer.notes_section());
     *budget = writer.budget;
     bounded(result?)
 }
 
 /// One `HtmlExport` instance: counters, the shared footnote numbering and the conversion budget.
-pub(crate) struct HtmlWriter {
+pub(crate) struct HtmlWriter<'a> {
     pub(crate) budget: Budget,
     bookmarks: bool,
+    /// The host image URL policy (`exportImage`); without one every image exports as its alt text.
+    images: Option<&'a ImageUrls<'a>>,
     visited: usize,
     /// Ancestor list containers of the node being written (bullet markers cycle by this depth).
     list_depth: usize,
@@ -52,11 +59,16 @@ fn script_resolved(formats: &[Literal], budget: &mut Budget) -> Vec<Literal> {
     formats.iter().filter(|format| format.kind != SUBSCRIPT).cloned().collect()
 }
 
-impl HtmlWriter {
-    pub(crate) const fn new(budget: Budget, bookmarks: bool) -> Self {
+impl<'a> HtmlWriter<'a> {
+    pub(crate) const fn new(
+        budget: Budget,
+        bookmarks: bool,
+        images: Option<&'a ImageUrls<'a>>,
+    ) -> Self {
         Self {
             budget,
             bookmarks,
+            images,
             visited: 0,
             list_depth: 0,
             ordered: false,
@@ -482,9 +494,23 @@ impl HtmlWriter {
         })
     }
 
-    /// Without a host `exportImage` callback every image is written as its alternative text.
+    /// `imageUrl` without its loss: the host policy's URL for the image's asset binding, kept only
+    /// when it is already its own canonical `safeLinkV1` form (TypeScript `safeUrl` would canonicalize
+    /// a non-canonical URL; this port treats it as no URL). No policy reads no property at all.
+    pub(crate) fn resolve_image(&self, node: &Element) -> Outcome<Option<String>> {
+        let Some(images) = self.images else { return Ok(None) };
+        let asset = node.string_property("asset-id")?;
+        let generation = node.string_property("asset-generation")?;
+        Ok(images(asset, generation)
+            .filter(|url| crate::rich_content::RichLinkPolicy::SafeLinkV1.admits_new(url)))
+    }
+    /// Without a host image URL policy (or without a URL for this image) the image is written as its
+    /// alternative text with an `image-reference` loss, exactly as TypeScript without `exportImage`.
     fn image(&mut self, node: &Element, depth: usize) -> Outcome<String> {
-        self.budget.loss("image-reference");
+        let src = self.resolve_image(node)?;
+        if src.is_none() {
+            self.budget.loss("image-reference");
+        }
         let alt = node.string_property("alt-text")?.to_owned();
         let caption = if node.children.is_empty() {
             String::new()
@@ -492,11 +518,33 @@ impl HtmlWriter {
             self.compactly(|writer| writer.blocks(&node.children, depth + 1))?
         };
         let link = image_link(node, &mut self.budget)?;
-        let alt = t(&alt)?;
-        Ok(match link {
-            Some(open) => format!("<p style=\"white-space:pre-wrap\">{open}{alt}</a></p>{caption}"),
-            None => format!("<p style=\"white-space:pre-wrap\">{alt}</p>{caption}"),
-        })
+        let Some(src) = src else {
+            let alt = t(&alt)?;
+            return Ok(match link {
+                Some(open) => {
+                    format!("<p style=\"white-space:pre-wrap\">{open}{alt}</a></p>{caption}")
+                }
+                None => format!("<p style=\"white-space:pre-wrap\">{alt}</p>{caption}"),
+            });
+        };
+        let size = match (
+            integer_in(node.property("width"), 1, 4096),
+            integer_in(node.property("height"), 1, 4096),
+        ) {
+            (Some(width), Some(height)) => format!(" width=\"{width}\" height=\"{height}\""),
+            _ => String::new(),
+        };
+        let image = format!("<img src=\"{}\" alt=\"{}\"{size}>", a(&src)?, a(&alt)?);
+        let image = match link {
+            Some(open) => format!("{open}{image}</a>"),
+            None => image,
+        };
+        let caption = if caption.is_empty() {
+            caption
+        } else {
+            format!("<figcaption>{caption}</figcaption>")
+        };
+        Ok(format!("<figure>{image}{caption}</figure>"))
     }
 
     #[allow(clippy::too_many_lines)] // Kept in `#table` evaluation order (losses and refusals).

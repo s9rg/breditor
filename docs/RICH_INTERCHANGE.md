@@ -643,9 +643,20 @@ a Rust port of the `markdown-it` 15 inline parser it uses, with markdown-it's
 Unicode punctuation table and its `mdurl`/punycode link normalization.
 
 Not ported: importers, email HTML, complete pages, DOCX, EPUB and the
-Markdown contents section. There is no `exportImage` host callback, so every
-image is written as its alternative text with an `image-reference` loss, as
-TypeScript does without that option. Link targets use the native `safeLinkV1`
+Markdown contents section. `export_rich_html`/`export_rich_markdown` have no
+image URL policy, so every image is written as its alternative text with an
+`image-reference` loss, as TypeScript does without `exportImage`.
+`export_rich_html_with_images`/`export_rich_markdown_with_images` take the
+host policy (asset id and generation to URL) and match TypeScript with an
+`exportImage` callback returning the same URL, including Markdown's
+`![alt](<url>)` round-trip check (the image rule, its label children and
+`join_alt` are ported). Two documented narrowings keep the port exact for the
+URLs it accepts: a URL is used only when it is already its own canonical
+`safeLinkV1` form (TypeScript would canonicalize another one; Rust writes alt
+text), and a Markdown link destination holding a character reference (`&name;`,
+`&#…;`) never counts as round-tripping (named references are not ported), so
+such an image stays HTML. The goldens export every document that has images a
+second time under a fixed URL policy. Link targets use the native `safeLinkV1`
 check (`safeLinkV2` for a V5 source, where a contact link is always written
 without `target`/`rel`). For an admitted document this matches the TypeScript canonicalizer, with
 one exception: an `xn--` host label that is real punycode under the native

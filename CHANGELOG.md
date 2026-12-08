@@ -6,6 +6,17 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Let agents propose changes through the reference document server:
+  `POST /documents/v1/rooms/{room}/suggestions/proposals` files allowlisted
+  native commands as one reviewable proposal authored by the caller (an
+  allowlisted agent account that also holds the room's propose right) without
+  changing accepted content, and `createDocumentServerAgentTools` runs the
+  agent tools against it. Proposals and injections are recorded in the server
+  write audit log, injection now allows `set_format`, and an opt-in
+  `export.imageUrls` template gives HTML and Markdown exports real image URLs
+  (`export_rich_html_with_images` / `export_rich_markdown_with_images` in
+  breditor-core, byte-identical to TypeScript `exportImage`).
+  [Agent proposals](docs/DOCUMENT_SERVER_API.md#agent-proposals)
 - Review external change sets change by change
   (`createRichExternalChangeSetReview`): strict untrusted admission through the
   agent tool contract, per-change Accept as one guarded publication and Undo

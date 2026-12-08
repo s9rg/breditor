@@ -206,7 +206,39 @@ pub fn export_rich_html(
     document_json: &str,
     options: RichExportOptions,
 ) -> Result<RichExportOutput, RichExportFailure> {
-    run(document_json, options, html::export_root)
+    run(document_json, options, None, html::export_root)
+}
+
+/// The host image URL policy of an export (TypeScript `exportImage`): an image's asset id and
+/// asset generation to its URL, or `None` to export that image as its alternative text.
+pub type ImageUrls<'a> = dyn Fn(&str, &str) -> Option<String> + 'a;
+
+/// [`export_rich_html`] with a host image URL policy, byte-identical to the TypeScript `exportHtml`
+/// with an `exportImage` callback returning the same URLs. A URL is used only when it is already
+/// its own canonical safe-link (`safeLinkV1`) form; any other answer exports the image as its
+/// alternative text with an `image-reference` loss.
+///
+/// # Errors
+/// As [`export_rich_html`].
+pub fn export_rich_html_with_images(
+    document_json: &str,
+    options: RichExportOptions,
+    images: &ImageUrls<'_>,
+) -> Result<RichExportOutput, RichExportFailure> {
+    run(document_json, options, Some(images), html::export_root)
+}
+
+/// [`export_rich_markdown`] with a host image URL policy (see [`export_rich_html_with_images`]):
+/// a plain image whose `![alt](<src>)` spelling round-trips exports as Markdown; others stay HTML.
+///
+/// # Errors
+/// As [`export_rich_html`].
+pub fn export_rich_markdown_with_images(
+    document_json: &str,
+    options: RichExportOptions,
+    images: &ImageUrls<'_>,
+) -> Result<RichExportOutput, RichExportFailure> {
+    run(document_json, options, Some(images), markdown::export_root)
 }
 
 /// Export a whole admitted Document V2 as Markdown
@@ -219,17 +251,21 @@ pub fn export_rich_markdown(
     document_json: &str,
     options: RichExportOptions,
 ) -> Result<RichExportOutput, RichExportFailure> {
-    run(document_json, options, markdown::export_root)
+    run(document_json, options, None, markdown::export_root)
 }
+
+type Export = fn(&[model::Node], &mut Budget, bool, Option<&ImageUrls<'_>>) -> Outcome<String>;
 
 fn run(
     document_json: &str,
     options: RichExportOptions,
-    export: fn(&[model::Node], &mut Budget, bool) -> Outcome<String>,
+    images: Option<&ImageUrls<'_>>,
+    export: Export,
 ) -> Result<RichExportOutput, RichExportFailure> {
     let mut budget = Budget::default();
     let result = policy::with_link_policy(options.link_policy, || {
-        source_nodes(document_json).and_then(|nodes| export(&nodes, &mut budget, options.bookmarks))
+        source_nodes(document_json)
+            .and_then(|nodes| export(&nodes, &mut budget, options.bookmarks, images))
     });
     match result {
         Ok(value) => Ok(RichExportOutput { value, losses: budget.losses() }),

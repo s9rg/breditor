@@ -9,11 +9,12 @@ pub(super) const EVENTS: [&str; 5] =
     ["document.changed", "comment.created", "comment.resolved", "room.created", "room.deleted"];
 /// Native command kinds the injection endpoint admits. Everything else is refused before any
 /// replica work, so the server-side surface stays a small, reviewed subset of shared commands.
-pub(super) const INJECTABLE: [&str; 10] = [
+pub(super) const INJECTABLE: [&str; 11] = [
     "insert_blocks",
     "replace_text_range",
     "insert_text",
     "delete_text",
+    "set_format",
     "set_heading",
     "set_block_layout",
     "set_task_checked",
@@ -39,6 +40,8 @@ struct Raw {
     versions: RawVersions,
     #[serde(default)]
     review: RawReview,
+    #[serde(default)]
+    export: RawExport,
     #[serde(default)]
     limits: RawLimits,
     #[serde(default)]
@@ -75,6 +78,12 @@ struct RawReview {
     /// `GET /documents/v1/rooms/{room}/review-export` (off by default).
     #[serde(default)]
     export: bool,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawExport {
+    /// The image URL template (`image_urls.rs`); absent: images export as their alt text.
+    image_urls: Option<String>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -174,6 +183,8 @@ pub struct DocumentServerConfiguration {
     pub(super) injection: bool,
     /// `review`: opt-in review endpoints.
     pub(super) review: ReviewOptions,
+    /// `export.imageUrls`: the HTML/Markdown export image URL policy (absent: alt text).
+    pub(super) export_images: Option<super::image_urls::ImageUrls>,
     pub(super) injectors: BTreeSet<String>,
     /// `versions.restore`: version restore through the service writer (off by default).
     pub(super) version_restore: bool,
@@ -375,6 +386,12 @@ impl DocumentServerConfiguration {
             administrators: principals(raw.administrators)?,
             injection: raw.injection.enabled,
             review: ReviewOptions { export: raw.review.export },
+            export_images: raw
+                .export
+                .image_urls
+                .as_deref()
+                .map(super::image_urls::ImageUrls::compile)
+                .transpose()?,
             injectors: principals(raw.injection.injectors)?,
             version_restore: raw.versions.restore,
             version_publish: raw.versions.publish,

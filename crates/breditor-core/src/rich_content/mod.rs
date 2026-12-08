@@ -101,9 +101,10 @@ pub use details::{
 };
 pub use drafts::{RichBlockDraft, RichDraftError, TableCellDraft, TableColumnDraft, TableRowDraft};
 pub use export::{
-    RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT, RichExportErrorCode,
-    RichExportFailure, RichExportLoss, RichExportLossEffect, RichExportOptions, RichExportOutput,
-    export_rich_html, export_rich_markdown,
+    ImageUrls as RichExportImageUrls, RICH_EXPORT_HTML_CONTRACT, RICH_EXPORT_MARKDOWN_CONTRACT,
+    RichExportErrorCode, RichExportFailure, RichExportLoss, RichExportLossEffect,
+    RichExportOptions, RichExportOutput, export_rich_html, export_rich_html_with_images,
+    export_rich_markdown, export_rich_markdown_with_images,
 };
 pub use flow_position::{RichFlowParent, RichFlowPosition};
 pub use footnote_v1::{

@@ -220,9 +220,25 @@ The native Rust exporters (`breditor_core::rich_content::export_rich_html` and
 (V4 rooms write bookmarks and internal links). The output is byte-identical to
 running the TypeScript `@breditor/interchange` `exportHtml`/`exportMarkdown`
 with default options over the snapshot's `document`
-([Native Rust export](RICH_INTERCHANGE.md#native-rust-export)). There is no
-`exportImage` URL policy on the server, so images are written as their
-alternative text and reported as `image-reference`. The exporter's fixed
+([Native Rust export](RICH_INTERCHANGE.md#native-rust-export)).
+
+**Image URLs** (`"export": { "imageUrls": "<template>" }`, off by default).
+Without it, images are written as their alternative text and reported as
+`image-reference`. With it, every image's URL comes from the template, the
+server's `exportImage` policy: `{asset}` (required), `{generation}` and `{room}`
+expand to the image's asset id, asset generation and room name, each
+percent-encoded (every byte outside `A-Za-z0-9-._~`), so a stored value can
+never add a path segment, query, fragment or scheme. The template must be an
+absolute `https://` URL (`http://` only for `localhost`, `127.0.0.1` or
+`[::1]`), at most 1 KiB of printable ASCII with no other `{`/`}`; its expansion
+must be its own canonical safe link, checked when the configuration compiles
+and again for each image (an image whose URL fails is written as alt text). It
+can point at the relay's own authenticated asset route
+(`https://docs.example/rooms/{room}/assets/{asset}`) or at a CDN. HTML then
+writes `<figure><img src alt [width height]>…</figure>` and Markdown a plain
+image as `![alt](<url>)` exactly as TypeScript `exportHtml`/`exportMarkdown`
+with an `exportImage` callback returning the same URLs (differential goldens
+include image-policy exports). The exporter's fixed
 bounds (1 MiB source and output, 48 levels of nesting, 16,384 written nodes)
 refuse with `422 { "kind": "error", "code": "export_refused", "reason":
 "resource-limit", "losses": [...] }` rather than truncating.
@@ -393,8 +409,8 @@ POST /documents/v1/rooms/notes/injections
 - Commands are the **native shared `Command` wire form** (the same serde
   encoding the Wasm bridge uses), restricted to a reviewed allowlist:
   `insert_blocks`, `replace_text_range`, `insert_text`, `delete_text`,
-  `set_heading`, `set_block_layout`, `set_task_checked`, `set_code_language`,
-  `set_image_alt`, `delete_block`. They address retained block IDs. Offsets
+  `set_format`, `set_heading`, `set_block_layout`, `set_task_checked`,
+  `set_code_language`, `set_image_alt`, `delete_block`. They address retained block IDs. Offsets
   count UTF-16 code units. `replace_text_range` uses decimal strings in its
   `anchor` and `focus`, and `insert_text` takes a JSON integer.
 - **Stale refusal**: `baseRevision` must equal the room's current revision.
@@ -436,6 +452,56 @@ POST /documents/v1/rooms/notes/injections
 - A body-read timeout ends the request before command admission. A room
   transaction timeout can leave admission uncertain. Re-read the snapshot.
   A retry with the old revision is refused as stale if admission succeeded.
+- **Audit** (`document.inject`, see [Server write audit log](#restore-audit-log)):
+  every admitted request on an existing room writes `started` before the service
+  writer can change the room (fail closed: `503 audit_unavailable` and nothing
+  applied when it cannot be written) and one terminal `injected`, `unchanged`,
+  `stale`, `failed` or `denied` record. An authenticated account that is not an
+  injector is recorded as `denied` (without its base revision).
+
+### Agent proposals
+
+`POST /documents/v1/rooms/{room}/suggestions/proposals` files native commands
+as **one reviewable proposal** in the room's suggestion lane, without changing
+accepted content, history or any client's Undo stack:
+
+```json
+{ "baseRevision": "<revision read from the snapshot>",
+  "title": "Agent: tighten the terms",
+  "commands": [ { "kind": "insert_text",
+    "data": { "block": "terms", "offset": 0, "text": "Agreed " } } ] }
+```
+
+- **Authority, checked independently:** the caller must be an allowlisted agent
+  account (`injection.injectors`, with injection enabled) **and** currently hold
+  the room's propose right (a `propose`/`review` suggestion role, or ownership).
+  Either refusal is `403`. A room without a suggestion lane answers
+  `409 suggestions_not_enabled`.
+- **Same commands and bounds as injection** (allowlist, `maxCommands`, strict
+  body with no unknown fields; titles at most 1 KiB, revisions at most 64 KiB).
+- **Exact base:** `baseRevision` must equal the current revision
+  (`409 stale_revision` with the current revision otherwise).
+- **Native capture as the caller:** the server joins a transient replica from
+  the caller's own Reader catch-up under a reserved writer identity that is
+  never leased, registered or allowed to author, captures the commands as an
+  ordinary source-proven proposal packet authored by the caller, drops the
+  replica and publishes the packet through the same admission as a socket
+  proposal (author equal to the authenticated caller, native source proof,
+  proposal budgets, raster availability). Invalid commands, commands with no
+  effect and out-of-range targets are refused before anything is appended.
+- **Answer:** `201 { "kind": "proposed", "room", "revision", "duplicate":
+  false, "suggestion": <publication> }`; an identical retry answers `200` with
+  `"duplicate": true` and appends nothing. Connected clients receive the
+  proposal through the ordinary suggestion notification; reviewers accept or
+  reject it there, and the review-aware export lists it as `pending`.
+- **Audit** (`suggestion.propose`): every attempt by an authenticated account
+  on an existing room is recorded. A publication writes `started` first (fail
+  closed) and then `proposed` or `duplicate` with the proposal id in
+  `suggestion`; refusals write one `denied`, `rejected`, `stale` or `failed`
+  record.
+
+The TypeScript agent tools drive this endpoint through
+`createDocumentServerAgentTools` ([AI agent tools](AI_AGENT_TOOLS.md#document-server)).
 
 ## Versions
 
@@ -657,8 +723,12 @@ from one it cannot read (`403`).
 
 ### Restore audit log
 
-Every **authenticated** restore attempt on an enabled server is appended to
-`ROOMS_DIR/version-audit.jsonl` (mode 0600), one JSON record per line:
+The server write audit log `ROOMS_DIR/version-audit.jsonl` (mode 0600) records
+version restores (`version.restore`), injections (`document.inject`) and agent
+proposals (`suggestion.propose`), one JSON record per line; the file name
+predates the other events. `version` is `null` outside restores, and a
+`suggestion.propose` record adds `suggestion` (the published proposal id).
+Every **authenticated** restore attempt on an enabled server is appended:
 
 ```json
 { "format": "breditor/relay-version-audit", "formatVersion": 1,
@@ -1114,6 +1184,5 @@ with a host-supplied JWKS ([Identity adapters](IDENTITY_ADAPTERS.md#not-done)
 lists its gaps). No public SDK route or browser run for the internal versions
 panel, no automatic
 catalog pruning, an audit-log read or rotation
-endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, DOCX/EPUB/email export, HTML/Markdown import over this API, image URLs in exports, injection of suggestions (routing
-server edits into the review/suggestion lane), outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
-The client-side agent tool contract is a separate piece of work.
+endpoint (rotation is the host-side `rotate_version_audit_log` call), bulk import/export, DOCX/EPUB/email export, HTML/Markdown import over this API, outbound TLS, or per-room injection idempotency keys beyond the stale-revision rule.
+The agent tool contract itself is client-side ([AI agent tools](AI_AGENT_TOOLS.md)); the server adds agent proposals and audited injection.

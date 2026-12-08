@@ -30,6 +30,10 @@ pub use protocol::{Admission, DurableReceipt, Lease, Receipt, Recovery, Registra
 pub use room::AtomicTransportProfile;
 pub use room::DocumentSnapshot;
 pub use room::Room;
+#[cfg(feature = "server")]
+pub use room::{
+    CommandProposalCapture, ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion,
+};
 pub use room::{ContinuedAssetBackupIdentity, ContinuedAssetStore, ContinuedAssetStoreIdentity};
 pub use room::{
     DocumentSuggestionAdmission, DocumentSuggestionDecisionAdmission, DocumentSuggestionEntry,
@@ -107,8 +111,6 @@ pub use room::{
     RelaySegmentClientJournal, RelaySegmentClientJournalPin, RelaySegmentDocumentJournalFamily,
     RelaySegmentJournalOwner, RelaySegmentReviewJournalFamily,
 };
-#[cfg(feature = "server")]
-pub use room::{ReviewExportDecision, ReviewExportStatus, ReviewExportSuggestion};
 pub use room::{
     ServerNativeBoundaryAppend, ServerNativeHistoryBoundary, ServerNativeHistoryCapacity,
     ServerNativeHistoryDescriptor, ServerNativeHistoryFamily, ServerNativeHistoryLane,
