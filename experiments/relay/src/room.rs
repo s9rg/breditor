@@ -82,6 +82,7 @@ mod observers;
 mod participant_inventory;
 pub(crate) mod recovered_discussion;
 mod recovery;
+mod restricted;
 mod review;
 mod source_boundaries;
 mod storage_capacity;
@@ -180,6 +181,9 @@ pub struct Room {
     owner: String,
     asset_binding: String,
     roles: BTreeMap<String, Role>,
+    /// Room-authority restricted editing per principal (`restricted.rs`).
+    restrictions:
+        BTreeMap<String, std::sync::Arc<breditor_core::rich_content::RichRestrictedPolicy>>,
     writers: BTreeMap<String, Writer>,
     leases: BTreeMap<String, String>,
     receipts: BTreeMap<(String, String, String), DurableReceipt>,
@@ -400,6 +404,7 @@ impl Room {
             owner: owner.into(),
             asset_binding,
             roles: BTreeMap::new(),
+            restrictions: BTreeMap::new(),
             writers: BTreeMap::new(),
             leases: BTreeMap::new(),
             receipts: BTreeMap::new(),
@@ -463,6 +468,8 @@ impl Room {
         Ok((self, recovery))
     }
 
+    // One exhaustive struct literal of every room field; splitting it would hide a missed field.
+    #[allow(clippy::too_many_lines)]
     fn replay_seed(log: Log, seed: Record) -> Result<Self> {
         let (configuration, room, owner, journal, profile_seed, atomic_transport_v2) = match seed
             .event
@@ -553,6 +560,7 @@ impl Room {
             owner,
             asset_binding,
             roles: BTreeMap::new(),
+            restrictions: BTreeMap::new(),
             writers: BTreeMap::new(),
             leases: BTreeMap::new(),
             receipts: BTreeMap::new(),
@@ -582,6 +590,9 @@ impl Room {
             Event::Grant { actor, principal, role } => {
                 self.check_grant(&actor, &principal, role)?;
                 self.apply_grant(principal, role);
+            }
+            Event::RestrictEditingV1 { actor, principal, policy } => {
+                self.replay_restriction(&actor, principal, policy.as_deref())?;
             }
             Event::Register { principal, writer, resume_hash } => {
                 self.editor(&principal)?;
@@ -1000,6 +1011,8 @@ impl Room {
             }
             WriterGroupPreparation::Prepared(prepared) => {
                 check(&prepared)?;
+                // Room-authority restricted editing: judged by the complete effect, before I/O.
+                self.check_restricted_group(principal, &prepared)?;
                 // Prove that exact recovery remains inside the native journal budget before I/O.
                 self.check_prepared_document_history(&prepared)?;
                 // Every reader joins through one full-state catch-up frame. Refuse a group whose

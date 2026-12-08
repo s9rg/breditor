@@ -14,9 +14,11 @@ Protection][tt]:
 - **Shared with Tiptap:** the policy lives outside the schema, and requests are
   admitted or refused as a whole (a paste over editable and protected content
   changes nothing).
-- **Same limit as both:** the policy runs on the client for that client's own
-  edits. Incoming peer changes are not filtered (see
-  [Shared editors](#shared-editors-and-authority)).
+- **Beyond both:** besides the client policy, the reference relay can enforce
+  a per-account policy as room authority, refusing any writer group that would
+  change protected content before it is stored (see
+  [Room authority](#room-authority-relay-enforcement)). Incoming peer changes
+  are not filtered by a client's own policy.
 - **Different:** regions are block subtrees, not inline marker ranges; see
   [Inline exceptions](#inline-exceptions-v5-delta).
 
@@ -128,17 +130,44 @@ are **not** filtered by this host's policy:
 The policy is never replicated, journaled or checkpointed. Each host applies
 its own policy when it opens an owner, and again after any restore.
 
-To make the policy **room authority**, the relay must enforce it before it
-accepts a writer group:
+### Room authority (relay enforcement)
 
-1. Keep a per-room, per-role policy from the authenticated host.
-2. Materialize the room document before the group and with it.
-3. Call the same pure `RichRestrictedPolicy::admits(before, after)`.
-4. Reject the whole group on failure, as for an unauthorized writer.
+`restricted-region-relay-enforcement@1` makes a policy room authority on the
+reference relay (`experiments/relay`). The owner assigns one policy per
+granted account:
 
-Policy changes must be ordered with the room's accepted operations; a policy
-read at admission time is enough. Relay enforcement is **not implemented**. The
-relay currently enforces only writer and reader roles.
+- `Room::restrict_editing(owner, principal, Some(policy_json) | None)` and, on
+  the document server, `PUT /documents/v1/rooms/{room}/members/{principal}/restriction`
+  with `{"policy": {...} | null}` (owner only; `GET` by the owner or that
+  member). The owner itself and the service principal cannot be restricted.
+- The assignment is a durable `RestrictEditingV1` log record in the room's
+  serialization domain, so it is ordered with every accepted group, replays
+  after a restart and is carried by relay checkpoints (stored canonically; an
+  older checkpoint without restrictions still reads). Repeating the current
+  policy appends nothing. Setting a policy is metered by tenant quotas like a
+  role grant; lifting one never is. A relay older than this record refuses to
+  open a log that contains it, so downgrade only rooms that never used it.
+- Each writer group the restricted account submits is prepared as usual and
+  then judged by `PreparedWriterGroup::admitted_by_restricted_policy`, the same
+  pure `RichRestrictedPolicy::admits(before, after)` between the accepted room
+  document and the complete candidate. A group that would change protected
+  content, including an atomic mixed group and an Undo/Redo of protected
+  history, is refused whole before anything is appended (socket reply
+  `group_rejected` with `reason: "restricted"`). It never enters durable or
+  replicated history. Accepting a suggestion is judged the same way for a
+  restricted reviewer.
+- Changing an account's policy fences its live writer leases, like a role
+  change: a client with a stale local policy must resume before it can submit
+  again, and its next group is judged by the current policy. Accepted history
+  is never re-judged on replay.
+- A refused group stays in the refusing client's local replica, because a
+  causal merge cannot be undone. The client recovers by reopening from the room
+  (a fresh catch-up under a new or recovered writer), which yields exactly the
+  authority's state; the SDK reports the refusal as a non-transient
+  `group_rejected` error.
+
+Clients should still apply the same policy locally (the SDK option above), so
+users see protected regions and refusals before anything is sent.
 
 Shared SDK openers apply the policy before the writer's initial save and
 before mounting the editor. Region roots are marked, and authoring controls
@@ -160,17 +189,20 @@ Persistence is the host's job:
 - Older runtimes lack `restrictedEditingVersion`. The SDK refuses rather than
   opening such a runtime unrestricted.
 
-Restricted editing is cooperative application behaviour, not a security
-boundary against the host or other writers. Server-side authority needs the
-relay enforcement described above.
+A client-side policy alone is cooperative application behaviour, not a
+security boundary against other writers. With the relay enforcement above, the
+room refuses protected edits from restricted accounts whatever their client
+does; the relay's own host remains trusted.
 
-## Inline exceptions (V5 delta)
+## Inline exceptions (V6 slice 9)
 
 CKEditor's inline exceptions mark a span inside protected text. That needs a
 stable inline anchor that survives edits around it. Rich V4 has no such anchor:
 text points are offsets, and bookmarks are single points, not ranges.
-Supporting inline exceptions therefore needs a grammar change, so it is
-specified here as a **V5 delta** and not implemented:
+Supporting inline exceptions therefore needs a grammar change. It is slice 9 of
+[rich language V6](RICH_LANGUAGE_V6.md), owned by the V6 grammar work, and is
+not implemented yet. The relay enforcement above judges complete effects, so
+once the policy can name `range-id`s it needs no separate relay change:
 
 - An inline `breditor/editable-range` mark kind. It carries a retained
   `range-id` and is excluded from clipboard export by default. Its schema entry
@@ -184,6 +216,15 @@ specified here as a **V5 delta** and not implemented:
 Until then, use block-level regions, where a leaf paragraph acts as a field.
 
 ## Tests
+
+- `experiments/relay/tests/restricted_room.rs`: two accounts with different
+  region grants and clients carrying no local policy; protected, cross-grant
+  and atomic mixed groups refused with nothing stored; a refused client
+  reconciling through a fresh catch-up; lease fencing on a policy change;
+  protected Undo refused; restrictions replayed after a restart; lifting a
+  restriction. `src/server/documents/restriction_api_tests.rs`: owner-only
+  assignment, member reads, owner and service-principal refusals and strict
+  policy validation over HTTP.
 
 - `crates/breditor-core/tests/rich_restricted_editing.rs` (9 tests). Typing,
   hard breaks and deletion; cross-region selections; Enter, Backspace and move

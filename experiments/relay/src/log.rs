@@ -196,6 +196,13 @@ pub(crate) enum Event {
         frame: String,
         receipt: Receipt,
     },
+    /// Owner-assigned room-authority restricted editing for one principal; `None` lifts it. The
+    /// policy is canonical `breditor/rich-restricted-policy` V1 JSON.
+    RestrictEditingV1 {
+        actor: String,
+        principal: String,
+        policy: Option<String>,
+    },
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
