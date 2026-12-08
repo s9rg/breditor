@@ -15,8 +15,16 @@
 //! grant, native source proof, publication asset check and the catalog's 1,024-version /
 //! 64 MiB budgets). A refusal (catalog not enabled, service access revoked, budget exhausted)
 //! appends nothing, is counted, and resets the trigger window, so a full catalog is retried at
-//! most once per window rather than on every change. Trigger state is in memory: after a restart
-//! the window starts again from the room's current accepted groups.
+//! most once per window rather than on every change.
+//!
+//! Restart: the trigger baseline is recovered from durable log order, not process memory. It is
+//! the number of accepted groups the newest automatic snapshot covers (the service principal's
+//! newest catalog version named [`SNAPSHOT_NAME`]); without one it is the count when the catalog
+//! was enabled, and with no catalog the room's current count. Groups accepted after that snapshot but before a restart stay pending: the
+//! count threshold still counts them, and the time window restarts at server start, so unsaved
+//! changes are snapshotted at most `afterSeconds` after a restart even when no new edit arrives.
+//! Removing `versions.automaticSnapshots` and restarting stops new automatic entries; already
+//! retained snapshots are immutable catalog entries and are never altered.
 use super::{super::Host, DocumentServerClock, HttpRasterStore};
 use crate::{DocumentVersionAdmission, Error, Result};
 use std::sync::{
@@ -109,6 +117,16 @@ async fn snapshot(
 async fn accepted(host: &Host) -> Result<u64> {
     host.transaction(|room| room.accepted_document_groups()).await
 }
+/// The recovered baseline and the current count: groups covered by the newest automatic snapshot
+/// (or catalog enabling) in durable order, or the current count without a catalog.
+async fn recovered(host: &Host, principal: String) -> Result<(u64, u64)> {
+    host.transaction(move |room| {
+        let now = room.accepted_document_groups()?;
+        let covered = room.document_groups_covered_by_newest_version(&principal, SNAPSHOT_NAME)?;
+        Ok((covered.unwrap_or(now).min(now), now))
+    })
+    .await
+}
 
 /// Watch one room until `stop`; see the module documentation for the trigger rules.
 pub(super) fn spawn(
@@ -121,14 +139,18 @@ pub(super) fn spawn(
 ) {
     tokio::spawn(async move {
         let mut changed = host.changed.subscribe();
-        let Ok(mut baseline) = accepted(&host).await else { return };
-        // When the first group after `baseline` was seen; `None` while nothing is pending.
-        let mut first: Option<Instant> = None;
+        let Ok((mut baseline, now)) = recovered(&host, principal.clone()).await else { return };
+        // When the first group after `baseline` was seen; `None` while nothing is pending. Groups
+        // left pending across a restart start their window at server start.
+        let mut first: Option<Instant> = (now > baseline).then(Instant::now);
+        // A restart with enough pending groups is due at once under the count threshold.
+        let mut due_now = policy.after_changes.is_some_and(|n| now - baseline >= n);
         loop {
             let deadline =
                 first.zip(policy.after_millis).map(|(at, ms)| at + Duration::from_millis(ms));
             tokio::select! {
                 _ = stop.changed() => break,
+                () = std::future::ready(()), if due_now => {}
                 update = changed.changed() => {
                     if update.is_err() { break; }
                     changed.borrow_and_update();
@@ -140,6 +162,7 @@ pub(super) fn spawn(
                 () = tokio::time::sleep_until(deadline.unwrap_or_else(Instant::now)),
                     if deadline.is_some() => {}
             }
+            due_now = false;
             if *stop.borrow() {
                 break;
             }

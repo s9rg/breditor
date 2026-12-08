@@ -6,6 +6,14 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Keep the reference document server's automatic version snapshot trigger
+  across restarts. The baseline now comes from durable log order (the newest
+  `Automatic snapshot`, or catalog enabling), so changes pending at shutdown
+  are still counted and are snapshotted at most `afterSeconds` after start, or
+  at once when they already reach `afterChanges`. Removing the policy stops new
+  automatic entries and leaves retained ones unchanged.
+  [Document server API](docs/DOCUMENT_SERVER_API.md)
+
 - Open the opt-in HTML source view on ordinary (original-selection) editors,
   local and shared (`documentSource()`, `LocalEditor.source()`,
   `SharedEditorSession.source()`, `createSourceViewControl<"original">`,

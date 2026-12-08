@@ -78,6 +78,35 @@ impl Room {
         self.log.ready()?;
         u64::try_from(self.receipts.len()).map_err(|_| Error::NeedsRecovery)
     }
+    /// Accepted document groups already covered by the newest catalog version that `principal`
+    /// published under `name` (the automatic snapshot policy's last durable decision); without
+    /// one, the groups accepted before the catalog was enabled; `None` when the catalog is off.
+    /// Derived from durable log order only, so a restarted server resumes the trigger window
+    /// instead of forgetting unsnapshotted changes.
+    /// # Errors
+    /// Rejects unavailable storage and an unreadable durable sequence.
+    pub(crate) fn document_groups_covered_by_newest_version(
+        &self,
+        principal: &str,
+        name: &str,
+    ) -> Result<Option<u64>> {
+        self.log.ready()?;
+        let Some(state) = self.versions.as_ref() else { return Ok(None) };
+        let newest = state.order.iter().rev().find_map(|(sequence, id)| {
+            let saved = state.entries.get(id)?;
+            (saved.entry.version.name == name && saved.entry.version.author.as_str() == principal)
+                .then_some(*sequence)
+        });
+        let at = newest.unwrap_or(state.enabled_at);
+        let mut covered = 0_u64;
+        for receipt in self.receipts.values() {
+            let sequence: u64 = receipt.sequence.parse().map_err(|_| Error::NeedsRecovery)?;
+            if sequence < at {
+                covered += 1;
+            }
+        }
+        Ok(Some(covered))
+    }
 }
 
 /// A version packet's saved Document V2 as JSON.

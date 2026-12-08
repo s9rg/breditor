@@ -16,6 +16,7 @@ struct Fixture {
     directory: std::path::PathBuf,
     server: DocumentServer,
     token: String,
+    hash: [u8; 32],
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -68,7 +69,7 @@ impl Fixture {
             Authentication::from_json(&accounts.to_string())?,
             DocumentServerConfiguration::from_json(&config.to_string())?,
         )?;
-        let fixture = Self { directory, server, token };
+        let fixture = Self { directory, server, token, hash };
         let (status, reply) = fixture.call("POST", "/documents/v1/rooms", &create_body()?).await?;
         assert_eq!(status, 201, "{reply}");
         Ok(fixture)
@@ -129,6 +130,46 @@ impl Fixture {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         Err(format!("catalog never reached {count} versions").into())
+    }
+    /// Stop this "process" and reopen the same directory with a new `versions` policy, as a
+    /// restarted host would. Room locks release once the old observers see their stop signal.
+    async fn reopen(&mut self, versions: Value) -> TestResult {
+        let accounts = json!({"format":"breditor/relay-auth","formatVersion":1,
+            "accounts":[{"principal":"alice","tokenHash":self.hash}],
+            "origins":["http://127.0.0.1:1"]});
+        let config = json!({"format":"breditor/relay-document-api","formatVersion":1,
+            "servicePrincipal":"service:documents","creators":["alice"],
+            "injection":{"enabled":true,"injectors":["alice"]},"versions":versions});
+        let placeholder = std::env::temp_dir().join(format!(
+            "breditor-version-api-placeholder-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()
+        ));
+        std::fs::create_dir(&placeholder)?;
+        let old = std::mem::replace(
+            &mut self.server,
+            DocumentServer::open(
+                &placeholder,
+                Authentication::from_json(&accounts.to_string())?,
+                DocumentServerConfiguration::from_json(&config.to_string())?,
+            )?,
+        );
+        drop(old);
+        for _ in 0..100 {
+            match DocumentServer::open(
+                &self.directory,
+                Authentication::from_json(&accounts.to_string())?,
+                DocumentServerConfiguration::from_json(&config.to_string())?,
+            ) {
+                Err(crate::Error::Locked) => tokio::time::sleep(Duration::from_millis(50)).await,
+                opened => {
+                    self.server = opened?;
+                    std::fs::remove_dir_all(&placeholder)?;
+                    return Ok(());
+                }
+            }
+        }
+        Err("room still locked".into())
     }
     fn audit_bytes(&self) -> Vec<u8> {
         std::fs::read(self.directory.join(audit::FILE)).unwrap_or_default()
@@ -297,5 +338,73 @@ async fn automatic_snapshots_after_seconds_batch_continuous_editing() -> TestRes
     // An idle room publishes nothing more.
     tokio::time::sleep(Duration::from_millis(1_500)).await;
     assert_eq!(f.versions().await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn automatic_snapshot_window_survives_restart() -> TestResult {
+    let policy = json!({"publish":true,"automaticSnapshots":{"afterChanges":3}});
+    let mut f = Fixture::new(policy.clone()).await?;
+    f.enable().await?;
+    for id in ["a", "b", "c"] {
+        f.edit(id).await?;
+    }
+    assert_eq!(f.versions_eventually(1).await?.len(), 1);
+    // Two changes after the snapshot, then a restart: they are not forgotten. One more change
+    // reaches the count threshold, exactly as without the restart.
+    f.edit("d").await?;
+    f.edit("e").await?;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    f.reopen(policy.clone()).await?;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(f.versions().await?.len(), 1, "two pending changes are below the threshold");
+    f.edit("f").await?;
+    let versions = f.versions_eventually(2).await?;
+    assert_eq!(versions.len(), 2);
+    let id = versions[1]["id"].as_str().ok_or("id")?;
+    let saved = f.get(&format!("/documents/v1/rooms/{ROOM}/versions/{id}")).await?;
+    assert_eq!(saved["document"], f.document().await?);
+
+    // Pending changes that already reach the threshold before a restart are snapshotted on
+    // start, with no new edit.
+    f.reopen(json!({"publish":true})).await?;
+    for id in ["g", "h", "i"] {
+        f.edit(id).await?;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(f.versions().await?.len(), 2, "automatic capture is off");
+    f.reopen(policy).await?;
+    let versions = f.versions_eventually(3).await?;
+    assert_eq!(versions.len(), 3);
+    assert_eq!(versions[2]["name"], json!("Automatic snapshot"));
+    let id = versions[2]["id"].as_str().ok_or("id")?;
+    let saved = f.get(&format!("/documents/v1/rooms/{ROOM}/versions/{id}")).await?;
+    assert_eq!(saved["document"], f.document().await?);
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn automatic_snapshot_time_window_resumes_after_restart_and_disabling_keeps_entries()
+-> TestResult {
+    let policy = json!({"publish":true,"automaticSnapshots":{"afterSeconds":1}});
+    let mut f = Fixture::new(policy.clone()).await?;
+    f.enable().await?;
+    f.edit("a").await?;
+    // Restart inside the window: the pending change is snapshotted within one window of start,
+    // without any new edit.
+    f.reopen(policy).await?;
+    let versions = f.versions_eventually(1).await?;
+    let id = versions[0]["id"].as_str().ok_or("id")?.to_owned();
+    let before = f.get(&format!("/documents/v1/rooms/{ROOM}/versions/{id}")).await?;
+    // A quiescent window adds nothing.
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert_eq!(f.versions().await?.len(), 1);
+    // Disabling automatic capture stops new automatic entries and keeps the retained one exactly.
+    f.reopen(json!({"publish":true})).await?;
+    f.edit("b").await?;
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let versions = f.versions().await?;
+    assert_eq!(versions.len(), 1);
+    assert_eq!(f.get(&format!("/documents/v1/rooms/{ROOM}/versions/{id}")).await?, before);
     Ok(())
 }
