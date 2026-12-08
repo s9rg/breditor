@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add captured Microsoft Word and Excel for Mac clipboard fixtures
+  (`scripts/capture-office-clipboard-fixtures.mjs`). HTML import now rebuilds
+  Word for Mac `mso-list` list runs into nested native lists, reads `<thead>`
+  rows as header rows, and treats Word's automatic text color as no color.
+  [Producer clipboard corpus](docs/RICH_INTERCHANGE.md#producer-clipboard-corpus)
 - Add `@breditor/interchange/odt`: a dependency-free, deterministic
   OpenDocument Text (ODF 1.3) exporter with the DOCX writer's fidelity map,
   bounds and loss codes, host images and synchronous or asynchronous image
