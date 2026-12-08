@@ -119,7 +119,9 @@ separate lists alternate their bullet or ordered delimiter so they stay
 separate on reimport. Import reports fence info beyond the language word
 (`unsupported-attribute`), raw comments/declarations (`removed-content`) and
 ordered starts below 1, which become 1 (`list-numbering`). Single-tilde
-strikethrough and bare URL/`www.` autolink literals remain literal text.
+strikethrough and bare URL/`www.` autolink literals remain literal text unless
+the host opts into [GFM mode](GFM_CONFORMANCE.md#gfm-mode) (`gfm: true`). An
+unclosed raw `<template>` is closed where its Markdown block ends.
 Raw HTML follows the GFM tagfilter: the `<` of `<title>`, `<textarea>`,
 `<style>`, `<xmp>`, `<iframe>`, `<noembed>`, `<noframes>`, `<script>` and
 `<plaintext>` tags is read as `&lt;`, so those tags import as literal text and an

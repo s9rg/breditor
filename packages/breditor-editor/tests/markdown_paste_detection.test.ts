@@ -95,6 +95,9 @@ describe("opt-in text/plain routing",()=>{
   expect(isPastePlainChord(key({ctrlKey:true}))).toBe(true);expect(isPastePlainChord(key({metaKey:true,key:"v"}))).toBe(true);
   expect(isPastePlainChord(key({}))).toBe(false);expect(isPastePlainChord(key({ctrlKey:true,shiftKey:false,key:"v"}))).toBe(false);
   expect(isPastePlainChord(key({ctrlKey:true,altKey:true}))).toBe(false);
+  // Safari's and macOS's Paste and Match Style (Option+Shift+Command+V; Option turns the key into "◊").
+  expect(isPastePlainChord(key({metaKey:true,altKey:true,key:"\u25ca"}))).toBe(true);
+  expect(isPastePlainChord(key({metaKey:true,ctrlKey:true,altKey:true}))).toBe(false);
  });
 });
 

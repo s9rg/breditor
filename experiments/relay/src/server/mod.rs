@@ -125,10 +125,13 @@ pub use generation_recovery::{
     retire_sealed_native_raster_upload,
 };
 pub use identity::{
-    AuthenticatedPrincipal, CachedJwks, CachedJwksPolicy, Credentials, IdentityAdapter,
-    IdentityClock, IdentityError, JsonWebKey, JsonWebKeySet, JwksProvider, JwksSource,
-    JwsAlgorithm, MAX_CREDENTIAL_BYTES, OidcJwtAdapter, OidcJwtConfiguration, RevocationCheck,
-    RevocationList, StaticJwks,
+    AuthenticatedPrincipal, BuiltIdentity, CachedJwks, CachedJwksPolicy, Credentials,
+    FileRevocations, HttpsClient, HttpsError, HttpsIntrospection, HttpsJwksSource, HttpsRequest,
+    HttpsUrl, IdentityAdapter, IdentityClock, IdentityConfiguration, IdentityError,
+    IdentityKeySource, IntrospectionConfiguration, IntrospectionTransport, JsonWebKey,
+    JsonWebKeySet, JwksProvider, JwksSource, JwsAlgorithm, MAX_CREDENTIAL_BYTES, OidcJwtAdapter,
+    OidcJwtConfiguration, OidcProviderMetadata, RevocationCheck, RevocationList, StaticJwks,
+    TokenIntrospectionAdapter, discover, discovery_url, read_client_secret,
 };
 pub use operations_configuration::{
     AssetRetentionConfiguration, DEFAULT_ASSET_RETENTION_INTERVAL_SECONDS,

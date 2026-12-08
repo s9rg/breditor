@@ -34,6 +34,9 @@ ring = { version = "=0.17.14", default-features = false, features = ["alloc"], o
 # see docs/RELAY_TLS.md for the dependency rationale.
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
+# HTTP/1.1 response parsing for the relay's identity-provider HTTPS client; already locked through
+# hyper (axum). MIT OR Apache-2.0.
+httparse = { version = "=1.10.1", optional = true }
 tokio = { version = "=1.53.3", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal", "process", "io-util"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -51,7 +54,7 @@ tokio-tungstenite = "=0.29.0"
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 
 [features]
-server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:libc", "dep:seccompiler", "dep:ring", "dep:rustls", "dep:tokio-rustls"]
+server = ["dep:axum", "dep:tokio", "dep:base64", "dep:rlimit", "dep:libc", "dep:seccompiler", "dep:ring", "dep:rustls", "dep:tokio-rustls", "dep:httparse"]
 
 [[bin]]
 name = "breditor-collab-relay"
@@ -145,6 +148,8 @@ missing_docs = "deny"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+# Denied in the library only (src/lib.rs); see src/fork_barrier.rs and clippy.toml.
+disallowed_methods = "allow"
 
 [[example]]
 name = "generation_recovery_control_functional"

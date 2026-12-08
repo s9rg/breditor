@@ -24,6 +24,28 @@ its durable formats and Wasm transport.
   unchanged and keep refusing and reporting these values. Shared V6 rooms
   follow. [Rich language V6](docs/RICH_LANGUAGE_V6.md),
   [List structure](docs/LIST_STRUCTURE.md#rich-v6-list-markers-slice-c-and-item-ordinals)
+- Pass every example of the GFM 0.29 spec. Markdown import now writes the
+  0.29-gfm HTML spellings (table `align`, `<del>`, a space after task
+  checkboxes, one `<strong>` for directly nested bold) without changing any
+  imported document. A new opt-in `importMarkdown(source, {gfm: true})`
+  (`interchangeContractV1.markdownGfm`) reads GitHub's own extensions:
+  GFM-exact extended autolinks (`www.` → `http://www.`, `ftp://`, email,
+  `<` and entity endings) and `~single~` strikethrough, with every target still
+  under the HTML link policy. An unclosed raw `<template>` no longer swallows
+  later Markdown blocks. [GFM conformance](docs/GFM_CONFORMANCE.md)
+- Recognize Option+Shift+Command+V, Safari's and macOS's Paste and Match
+  Style, as the one-shot plain-text paste escape for automatic Markdown
+  detection; the Markdown paste spec now pastes through the real system
+  clipboard in Chromium, Firefox and WebKit.
+- Wire external identity providers into the reference document server:
+  `serve-documents --identity identity.json` authenticates through OIDC/JWT
+  (discovery with exact issuer binding or a fixed `jwks_uri`) or RFC 7662
+  token introspection, over a bounded HTTPS client that verifies providers
+  only against host trust roots. A `breditor/relay-revocations` file reloads
+  on SIGHUP and closes newly revoked sockets at once, and `serve-documents`
+  now serves TLS with `--public` like `serve`.
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md#external-identity-providers),
+  [Private relay deployment](docs/PRIVATE_RELAY_DEPLOYMENT.md)
 - Editor shell accessibility and right-to-left fixes found by a new automated
   WCAG 2.2 A/AA review. Menu bar and context menu toggle items now state their
   toggle only as `aria-checked`: borrowed widgets no longer leave a stray

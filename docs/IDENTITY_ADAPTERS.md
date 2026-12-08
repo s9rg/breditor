@@ -56,6 +56,11 @@ still maps every refusal to `403 permission_denied`. `DocumentServer::open`
 and `open_with_clock` keep exactly that behavior (including `403` for
 unauthenticated document API calls and the original socket handshake).
 
+**External providers.** `IdentityConfiguration` wires OIDC discovery, an
+HTTPS JWKS fetcher, RFC 7662 token introspection and a reloadable revocation
+file, and `serve-documents --identity` uses it; see
+[External identity providers](#external-identity-providers).
+
 **OIDC/JWT reference adapter.** `OidcJwtAdapter::new(config, keys, clock)`
 verifies compact JWS bearer tokens:
 
@@ -102,7 +107,9 @@ issuer-specific subject claim) before granting roles.
 
 ### Keys (JWKS)
 
-The relay never fetches keys over the network. The host supplies them:
+The adapter itself never fetches keys. The host supplies a key provider, or
+uses the relay's `HttpsJwksSource` (see
+[External identity providers](#external-identity-providers)):
 
 - `JsonWebKeySet::from_json` parses `{ "keys": [...] }` (≤ 256 KiB, ≤ 64 keys).
   Every key needs a unique `kid`. RSA (2048–8192 bit) and EC P-256 signature
@@ -209,8 +216,8 @@ In adapter mode `X-Breditor-Principal` is optional; when present (or when a
 socket handshake names a non-empty `principal`) it must equal the
 authenticated subject. The configured `servicePrincipal` can never
 authenticate. Per-room sockets accept handshakes up to 16 KiB in this mode
-(2 KiB for static accounts). The `serve-documents` CLI still uses static
-accounts; adapter mode is an embedding API.
+(2 KiB for static accounts). The `serve-documents` CLI uses static accounts
+unless it is given `--identity` ([below](#serve-documents---identity)).
 
 **Audit.** The restore audit log records role denials of adapter identities
 with the verified subject as `actor` (`denied`, `permission_denied`), and a
@@ -264,9 +271,155 @@ unknown-`kid` floods). RSA test keys are test-only fixtures in
 `tests/identity_fixtures/` (see its README: never use them outside tests); P-256 keys are generated per run. No test uses the
 network.
 
+## External identity providers
+
+The relay can now reach an identity provider itself, so a deployment does not
+need host code to wire one. Everything below is opt-in and runs only when a
+`breditor/relay-identity` file is supplied.
+
+### HTTPS to the provider
+
+`HttpsClient` is a deliberately small blocking HTTPS/1.1 client used only for
+provider metadata:
+
+- `https` URLs only: no userinfo, fragment, backslash, whitespace or control
+  characters, at most 2 KiB. Redirects are never followed; any status other
+  than `200` is a failure.
+- Certificates are verified by rustls (ring provider) against **the host's own
+  trust roots**, a PEM file (`trustRoots`; for example the system bundle or a
+  private CA). There is no built-in root store and no way to disable
+  verification.
+- One request per connection, an overall deadline (`requestTimeoutSeconds`,
+  1–60 s, default 10 s) covering connect, handshake, request and response, and
+  a 512 KiB response cap. Bodies must be framed by `Content-Length` or chunked
+  encoding, so a truncated connection is an error, not a short document.
+
+Every transport failure becomes `Unavailable` (`503 identity_unavailable`),
+never a false `401`. The client is called only from Tokio's blocking pool.
+
+### OIDC discovery and HTTPS JWKS
+
+`discover(client, issuer)` fetches `{issuer}/.well-known/openid-configuration`
+(OpenID Connect Discovery 1.0 §4) once at start-up and requires its `issuer` to
+equal the configured issuer byte for byte (§4.3), so a metadata document cannot
+substitute another issuer's keys. `jwks_uri` (and `introspection_endpoint`,
+when used) must be plain `https` URLs. `HttpsJwksSource` is a `JwksSource`
+that GETs that URL; it runs behind `CachedJwks`, so refresh rate limits, stale
+grace, the fetch timeout and rotation behave exactly as described above.
+
+### Token introspection (RFC 7662)
+
+`TokenIntrospectionAdapter` accepts opaque bearer tokens by POSTing them to the
+provider's introspection endpoint as `token=…&token_type_hint=access_token`,
+authenticating with HTTP Basic client credentials (RFC 6749 §2.3.1). The token
+goes only to that endpoint, only over verified HTTPS, and is cached only by its
+SHA-256 digest. A token that is not 1–8 KiB of visible ASCII never leaves the
+relay (`Malformed`).
+
+A response is admitted when it is a JSON object (≤ 64 KiB) with
+`active: true`, a numeric `exp` (required here, so live sockets close at
+expiry), `nbf`/`iat` not later than now plus the skew, `iss` equal to the
+configured issuer when present, `aud` equal to or containing the configured
+audience when one is configured, and a valid principal in the subject claim
+(default `sub`). `jti` and `sid`, when present, must be revocation handles.
+`active: false` is `Rejected`; an unparsable answer or any transport failure,
+including the provider refusing the relay's client credentials, is
+`Unavailable`.
+
+Bounds against amplification: active results are cached until the earlier of
+`cacheSeconds` (0–300, default 60) and `exp`; refusals (not unavailability) for
+30 s, so repeating one bad token does not reach the provider; at most 4,096
+digests are cached; and at most `concurrency` (1–64, default 8) introspections
+run at once; a further cache miss is `Unavailable` rather than a queue on the
+provider. Provider-side revocation therefore reaches the relay within
+`cacheSeconds`; use the revocation file below for immediate effect.
+
+### Revocation file
+
+`FileRevocations` is a `RevocationCheck` read from a strict
+`breditor/relay-revocations` V1 file:
+
+```json
+{ "format": "breditor/relay-revocations", "formatVersion": 1,
+  "subjects": ["bob"], "tokenIds": ["a1b2"], "sessions": ["s-9"] }
+```
+
+At most 4 MiB and 65,536 entries of 1–256 bytes without control characters.
+`reload()` replaces the whole set atomically; a file that fails to read or
+validate leaves the current set in force. The CLI reloads it on `SIGHUP` and
+whenever its modification time or length changes (checked every 10 s), then
+calls `revocations_changed()`, so live sockets of newly revoked identities
+close at once.
+
+### `serve-documents --identity`
+
+```sh
+breditor-collab-relay serve-documents ROOMS AUTH.json API.json 0.0.0.0:8443 \
+  --identity identity.json --tls-cert chain.pem --tls-key key.pem --public
+```
+
+`identity.json` (strict `breditor/relay-identity` V1, ≤ 64 KiB):
+
+```json
+{ "format": "breditor/relay-identity", "formatVersion": 1,
+  "trustRoots": "/etc/breditor/idp-roots.pem",
+  "requestTimeoutSeconds": 10, "recheckSeconds": 5,
+  "jwt": {
+    "oidc": { "format": "breditor/relay-oidc", "formatVersion": 1,
+              "issuer": "https://login.example.com/", "audience": "breditor-documents" },
+    "keys": "discovery",
+    "cache": { "maxAgeSeconds": 600, "minRefreshSeconds": 30, "staleGraceSeconds": 3600 } },
+  "revocationFile": "/etc/breditor/revocations.json" }
+```
+
+- Exactly one of `jwt` and `introspection`.
+- `jwt.keys`: `"discovery"`, `{ "jwksUri": "https://…" }` or
+  `{ "jwksFile": "keys.json" }` (a local JWKS read once at start-up; the only
+  form that needs no `trustRoots`).
+- `introspection`: `{ "issuer", "clientId", "clientSecretFile",
+  "endpoint": "discovery" | "https://…", "audience"?, "subjectClaim"?,
+  "cacheSeconds"?, "clockSkewSeconds"?, "concurrency"? }`. The secret lives in
+  its own file, readable by its owner only (no group or other bits), one line
+  of visible ASCII; it never appears in the identity file, the event log or
+  any response.
+- `recheckSeconds` (1–60, default 5) is the live-socket recheck interval.
+- `AUTH.json` still supplies the browser `origins` allowlist; its static
+  accounts are not used for login in this mode.
+
+Discovery and file reads happen before the relay reports `listening`; any
+failure (unreachable provider, issuer mismatch, unreadable secret) stops
+start-up instead of serving without identity. The `listening` line reports
+`"identity": "jwt"` or `"introspection"` and the issuer, never a credential.
+
+`serve-documents` now also accepts `--tls-cert`, `--tls-key` and `--public`
+exactly as `serve` does ([Relay TLS](RELAY_TLS.md)): plaintext stays on
+loopback, and a non-loopback address needs TLS and the explicit flag.
+
+### Tests
+
+`src/server/identity/https.rs` unit tests: URL refusals (schemes, userinfo,
+fragments, ports, IPv6 brackets, non-ASCII, backslashes, length), response
+framing (non-200 including redirects, HTTP/1.0, duplicate or signed
+`Content-Length`, mixed framing, oversized), incremental chunked decoding and
+form encoding.
+
+`tests/identity_providers.rs` runs a local identity provider over real TLS
+with a per-run test CA: discovery issuer binding and refusal of a mismatching
+issuer, refusal of a provider certificate outside the host roots, no redirect
+following, JWKS rotation through discovery, introspection decisions for every
+admitted and refused class, digest caching (positive and negative), owner-only
+client secrets, refused client credentials as unavailability, bounded
+concurrency without caching unavailability, strict identity files, the
+reloadable revocation file, and `serve-documents --identity` end to end over
+TLS (a provider token reads the room list, missing or invalid tokens get the
+bare `401`, a SIGHUP-reloaded revocation file denies the subject, and no
+credential reaches the relay's output). No test uses the public network.
+
 ## Not done
 
-No discovery-document (`.well-known/openid-configuration`) handling, no
-built-in HTTPS JWKS fetcher, no opaque-token introspection adapter, no
-CLI flag for adapter mode, no per-issuer principal namespacing, no `PS256`/
-`ES384`/`EdDSA`, and no cookie/browser login flow.
+No per-issuer principal namespacing, no `PS256`/`ES384`/`EdDSA`, and no
+cookie or browser login flow: browsers obtain tokens from the host's own
+provider flow and pass them as bearer tokens (the shared SDK's `getToken`
+callback refreshes them before each socket). Provider-side revocation of an
+introspected token reaches live sockets only through the revocation file or a
+host `RevocationCheck`, or when the cached result expires.

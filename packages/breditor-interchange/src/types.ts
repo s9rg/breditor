@@ -109,6 +109,13 @@ export interface InterchangeImportOptions {
    * `http://…`, `www.…`) whose target the native typed `autolink-v1` policy admits. Omitted or `false`
    * keeps the version-one dialect, where those literals stay text. Anything but a boolean rejects. */
   readonly autolinks?:boolean;
+  /** `importMarkdown` only: `true` reads GitHub's own GFM 0.29 extensions instead of Breditor's
+   * conservative versions: extended autolinks exactly as GFM defines them (`www.` → `http://www.`,
+   * `ftp://` and email addresses, links end at `<`, no path repair; docs/GFM_CONFORMANCE.md) and
+   * single-tilde strikethrough (`~text~`). Every target still passes the HTML link policy. Takes
+   * precedence over `autolinks`. Omitted or `false` keeps the version-one dialect. Anything but a
+   * boolean rejects. */
+  readonly gfm?:boolean;
 }
 /** Opt-in Markdown contents section (docs/RICH_INTERCHANGE.md#markdown-contents-section). */
 export interface MarkdownContentsOptions {

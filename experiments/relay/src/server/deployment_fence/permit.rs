@@ -2,19 +2,13 @@
 use super::state::State;
 use crate::{Error, Result};
 use std::{
-    fs::{File, TryLockError},
+    fs::File,
     sync::{MutexGuard, TryLockError as MutexError, atomic::Ordering},
 };
 pub(super) struct Permit<'a> {
     state: &'a State,
     exclusive: bool,
     file: Option<MutexGuard<'a, File>>,
-}
-pub(super) fn lock_error(error: TryLockError) -> Error {
-    match error {
-        TryLockError::WouldBlock => Error::Locked,
-        TryLockError::Error(error) => Error::Io(error),
-    }
 }
 impl<'a> Permit<'a> {
     pub fn try_acquire(state: &'a State, exclusive: bool) -> Result<Self> {
@@ -24,8 +18,11 @@ impl<'a> Permit<'a> {
             MutexError::Poisoned(_) => Error::NeedsRecovery,
         })?;
         state.healthy()?;
-        let locked = if exclusive { File::try_lock(&file) } else { File::try_lock_shared(&file) };
-        locked.map_err(lock_error)?;
+        if exclusive {
+            crate::fork_barrier::try_lock(&file)?;
+        } else {
+            crate::fork_barrier::try_lock_shared(&file)?;
+        }
         let permit = Self { state, exclusive, file: Some(file) };
         state.check_file(permit.file.as_ref().ok_or(Error::NeedsRecovery)?)?;
         Ok(permit)

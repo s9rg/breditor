@@ -83,14 +83,19 @@ interface Outcome {example:Example;states:Record<Check,State>}
 function run():Outcome[] {
   const adapter=staging();
   return examples(spec).map(example=>{
-    const autolinks=example.extension==="autolink";
-    let html:State;try{html=normalizeHtml(markdownHtml(example.markdown,new Budget(),autolinks))===normalizeHtml(example.html)?"pass":"fail";}catch{html="fail";}
-    const fromMarkdown=adapter.importMarkdown(example.markdown,{autolinks}),fromHtml=adapter.importHtml(example.html);
+    // The default dialect (no autolink literals) must match every example not tagged `autolink`, and
+    // `gfm: true` (GitHub's own extensions) every tagged one. `gfm: true` must also match every untagged
+    // example outside the CommonMark "Autolinks" section, whose bare URLs that extension links by design.
+    const tagged=example.extension==="autolink",reference=normalizeHtml(example.html);
+    const read=(gfm:boolean)=>{try{return normalizeHtml(markdownHtml(example.markdown,new Budget(),false,false,gfm))===reference;}catch{return false;}};
+    const html:State=(tagged?read(true):read(false)&&(example.section==="Autolinks"||read(true)))?"pass":"fail";
+    const options=tagged?{gfm:true}:{};
+    const fromMarkdown=adapter.importMarkdown(example.markdown,options),fromHtml=adapter.importHtml(example.html);
     const document:State=canonical(fromMarkdown)!==canonical(fromHtml)?"fail":empty(fromMarkdown)?"vacuous":"pass";
     let roundTrip:State="vacuous";
     if(fromMarkdown.ok&&!empty(fromMarkdown)){
       const exported=adapter.exportMarkdown(fromMarkdown.value.structuredJson);
-      roundTrip=exported.ok&&canonical(adapter.importMarkdown(exported.value,{autolinks:true}),false)===canonical(fromMarkdown,false)?"pass":"fail";
+      roundTrip=exported.ok&&canonical(adapter.importMarkdown(exported.value,{...options,autolinks:true}),false)===canonical(fromMarkdown,false)?"pass":"fail";
     }
     return{example,states:{html,document,roundTrip}};
   });

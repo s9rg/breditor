@@ -17,18 +17,20 @@ impl<'a> Mounted<'a> {
         let image = env::var_os("BREDITOR_TEST_ARCHIVE_IMAGE")
             .ok_or("set BREDITOR_TEST_ARCHIVE_IMAGE to a dedicated, unmounted APFS image")?;
         fs::create_dir(path)?;
-        let status = Command::new("/usr/bin/hdiutil")
-            .args(["attach", "-nobrowse", "-owners", "on", "-mountpoint"])
-            .arg(path)
-            .arg(image)
-            .status()?;
+        let status = crate::fork_barrier::status(
+            Command::new("/usr/bin/hdiutil")
+                .args(["attach", "-nobrowse", "-owners", "on", "-mountpoint"])
+                .arg(path)
+                .arg(image),
+        )?;
         assert!(status.success(), "mount the disposable archive volume");
         Ok(Self(path))
     }
 }
 impl Drop for Mounted<'_> {
     fn drop(&mut self) {
-        let _ = Command::new("/usr/bin/hdiutil").arg("detach").arg(self.0).status();
+        let _ =
+            crate::fork_barrier::status(Command::new("/usr/bin/hdiutil").arg("detach").arg(self.0));
     }
 }
 

@@ -111,8 +111,12 @@ breditor-collab-relay init-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay init-standard-v2 LOG PROFILE_JSON DOCUMENT_JSON OWNER
 breditor-collab-relay serve LOG AUTH_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
 breditor-collab-relay asset-retention-report LOG [OPERATIONS_JSON]
-breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON 127.0.0.1:PORT [--isolated-raster] [--operations OPERATIONS_JSON]
+breditor-collab-relay serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON]
 ```
+
+`--identity` authenticates `serve-documents` through an external OIDC/JWT or
+token-introspection provider; see
+[Identity adapters](../../docs/IDENTITY_ADAPTERS.md#serve-documents---identity).
 
 `token` issues a new account bearer token and its digest. Give only the secret to
 that account. Host `breditor/relay-auth` V1 configuration contains `accounts`

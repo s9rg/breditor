@@ -69,10 +69,7 @@ impl RasterDirectory {
             options.mode(0o600);
         }
         let lock = options.open(path.join(".lock"))?;
-        lock.try_lock().map_err(|e| match e {
-            fs::TryLockError::WouldBlock => Error::Locked,
-            fs::TryLockError::Error(e) => Error::Io(e),
-        })?;
+        crate::fork_barrier::try_lock(&lock)?;
         lock.sync_all()?;
         root.sync_all()?;
         File::open(path.parent().ok_or(Error::Contract("joined raster parent"))?)?.sync_all()?;

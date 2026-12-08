@@ -440,6 +440,7 @@ type InterchangeErrorCode = "invalid-source" | "resource-limit" | "empty" | "uns
 interface InterchangeImportOptions {
     readonly kind?: "auto" | "flow" | "grid";
     readonly autolinks?: boolean;
+    readonly gfm?: boolean;
 }
 ```
 
@@ -887,6 +888,7 @@ const interchangeContractV1: Readonly<{
     readonly html: "bounded-semantic-html-v1";
     readonly markdown: "commonmark-tables-strike-tasks-and-sanitized-html-v1";
     readonly markdownAutolinks: "opt-in-gfm-autolink-literals-autolink-v1";
+    readonly markdownGfm: "opt-in-gfm-0.29-extensions";
     readonly cellPartitionVersion: 1;
 }>;
 ```

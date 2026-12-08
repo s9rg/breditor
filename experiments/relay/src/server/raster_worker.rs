@@ -252,8 +252,9 @@ mod tests {
             .parse()
             .map_err(io::Error::other)?;
         assert!(pid > 0);
-        let observed =
-            std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]).output()?;
+        let observed = crate::fork_barrier::output(
+            std::process::Command::new("/bin/kill").args(["-0", &pid.to_string()]),
+        )?;
         assert!(!observed.status.success(), "timed-out worker still exists");
         Ok(())
     }

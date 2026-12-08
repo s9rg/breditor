@@ -6,6 +6,7 @@ import {bookmarkIdPrefix,hasInternalLink,isBookmarkName} from "./bookmark.js";
 import {property,type Element,type Node,type Text} from "./wire.js";
 import {linkPolicyOf,safeUrl,type LinkPolicyVersion} from "./safe_url.js";
 import {autolinkRun} from "./autolink.js";
+import {gfmAutolinks} from "./gfm_autolink.js";
 import {isImageLinkHrefFor} from "./image_link_href.js";
 /** Link policy of the one synchronous Markdown export in progress (`safeLinkV2` for a rich V5 owner). */
 let exportLinkPolicy:LinkPolicyVersion=1;
@@ -25,7 +26,7 @@ const inertHtml=/^<(\/?)(a|code)(?=[\s/>])/i;
  * Text inside Markdown links, `<…>` autolinks, image labels and raw `<a>`/`<code>` HTML is never
  * scanned; code spans and code blocks are not text tokens. A rejected candidate is plain text.
  */
-function autolinkLiterals(tokens:readonly Token[],observe:(token:Token)=>Token):void {
+function autolinkLiterals(tokens:readonly Token[],observe:(token:Token)=>Token,gfm=false):void {
   for(const inline of tokens){
     if(inline.type!=="inline"||!inline.children)continue;
     const children=inline.children,out:Token[]=[];let links=0,inert=0;
@@ -39,10 +40,14 @@ function autolinkLiterals(tokens:readonly Token[],observe:(token:Token)=>Token):
       const endOk=!next||literalEnds.has(next.type)||(next.type==="text"||next.type==="text_special")&&/^\p{White_Space}/u.test(next.content);
       let cursor=0;
       const push=(type:string,tag:string,nesting:1|0|-1,content="")=>{const t=observe(new MarkdownIt.Token(type,tag,nesting));t.content=content;t.level=token.level;out.push(t);return t;};
-      for(const run of value.matchAll(/[^\p{White_Space}]+/gu)){
-        const at=run.index;if(at===0&&!startOk||at+run[0].length===value.length&&!endOk)continue;
-        const found=autolinkRun(run[0]);if(!found)continue;
-        const from=at+found.start,to=at+found.end;
+      // GFM mode: GitHub's own extended autolink grammar over the whole text node (gfm_autolink.ts).
+      const candidates=gfm?gfmAutolinks(value,!prev||literalStarts.has(prev.type)||(prev.type==="text"||prev.type==="text_special")&&/[\s*_~(]$/u.test(prev.content)||prev.type==="s_open"):
+        [...value.matchAll(/[^\p{White_Space}]+/gu)].flatMap(run=>{
+          const at=run.index;if(at===0&&!startOk||at+run[0].length===value.length&&!endOk)return [];
+          const found=autolinkRun(run[0]);return found?[{start:at+found.start,end:at+found.end,href:found.href}]:[];
+        });
+      for(const found of candidates){
+        const from=found.start,to=found.end;
         if(from>cursor)push("text","",0,value.slice(cursor,from));
         const open=push("link_open","a",1);open.attrs=[["href",found.href]];open.markup="linkify";open.info="auto";
         push("text","",0,value.slice(from,to));push("link_close","a",-1).markup="linkify";
@@ -114,7 +119,76 @@ function filterHtml(token:Token):string {
   const end=raw[0].length+close.index+close[0].length;
   return token.content.slice(0,end)+token.content.slice(end).replace(tagFilter,"&lt;");
 }
-export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false,listMarkers=false):string {
+/**
+ * Bold is one format, so `<strong>` inside `<strong>` (markdown-it follows CommonMark 0.31 for runs such
+ * as `____foo____`) is written once, as GFM 0.29 does.
+ */
+function singleStrong(children:Token[]):Token[] {
+  // Only a `<strong>` whose immediately enclosing inline element is `<strong>` is dropped;
+  // `<strong><em><strong>` keeps all three, as in GFM 0.29.
+  const open:{type:string;dropped:boolean}[]=[],out:Token[]=[];
+  for(const token of children){
+    if(token.nesting===1){const dropped=token.type==="strong_open"&&open.at(-1)?.type==="strong_open";open.push({type:token.type,dropped});if(dropped)continue;}
+    else if(token.nesting===-1){const top=open.pop();if(top?.dropped)continue;}
+    out.push(token);
+  }
+  return out;
+}
+const punctuation=/[\p{P}\p{S}]/u,space=/\s/u;
+/**
+ * GFM mode: single-tilde strikethrough (`~text~`), as cmark-gfm and github.com accept it beside `~~`.
+ * A lone `~` (not part of a longer run) opens when left-flanking and closes when right-flanking, under
+ * CommonMark's flanking rules; it pairs with the nearest unmatched opener at the same nesting depth.
+ * Unpaired tildes stay text. Runs before `text_join`, so escaped `\~` (a separate token) never counts.
+ */
+function singleTilde(children:Token[],observe:(token:Token)=>Token):Token[] {
+  interface Delimiter {token:number;offset:number;depth:number;open:boolean;close:boolean;partner?:number}
+  const delimiters:Delimiter[]=[];let depth=0;
+  const charBefore=(t:number,o:number)=>{if(o>0)return children[t]!.content[o-1];const p=children[t-1];return p&&(p.type==="text"||p.type==="text_special")?p.content.at(-1):p?"a":undefined;};
+  const charAfter=(t:number,o:number)=>{const c=children[t]!.content;if(o+1<c.length)return c[o+1];const n=children[t+1];return n&&(n.type==="text"||n.type==="text_special")?n.content[0]:n?"a":undefined;};
+  for(const [t,token] of children.entries()){
+    if(token.nesting===1)depth++;else if(token.nesting===-1)depth--;
+    if(token.type!=="text")continue;
+    for(let o=token.content.indexOf("~");o>=0;o=token.content.indexOf("~",o+1)){
+      const before=charBefore(t,o),after=charAfter(t,o);
+      if(before==="~"||after==="~")continue;
+      const left=after!==undefined&&!space.test(after)&&(!punctuation.test(after)||before===undefined||space.test(before)||punctuation.test(before));
+      const right=before!==undefined&&!space.test(before)&&(!punctuation.test(before)||after===undefined||space.test(after)||punctuation.test(after));
+      delimiters.push({token:t,offset:o,depth,open:left,close:right});
+    }
+  }
+  // One opener stack per nesting depth: a closer only ever pairs at its own depth (linear overall).
+  const stacks=new Map<number,number[]>();
+  for(const [i,d] of delimiters.entries()){
+    const stack=stacks.get(d.depth)??[];stacks.set(d.depth,stack);
+    if(d.close&&stack.length){const j=stack.pop()!;delimiters[j]!.partner=i;d.partner=j;continue;}
+    if(d.open)stack.push(i);
+  }
+  const byToken=new Map<number,number[]>();
+  for(const [i,d] of delimiters.entries())if(d.partner!==undefined){const list=byToken.get(d.token)??[];list.push(i);byToken.set(d.token,list);}
+  if(!byToken.size)return children;
+  const out:Token[]=[];
+  for(const [t,token] of children.entries()){
+    const here=byToken.get(t);if(!here){out.push(token);continue;}
+    let cursor=0;
+    const text=(content:string)=>{if(!content)return;const piece=observe(new MarkdownIt.Token("text","",0));piece.content=content;piece.level=token.level;out.push(piece);};
+    for(const i of here){
+      const d=delimiters[i]!;text(token.content.slice(cursor,d.offset));
+      const opening=d.partner!>i;
+      const mark=observe(new MarkdownIt.Token(opening?"s_open":"s_close","s",opening?1:-1));mark.markup="~";mark.level=token.level;out.push(mark);
+      cursor=d.offset+1;
+    }
+    text(token.content.slice(cursor));
+  }
+  return out;
+}
+/** Raw `<template>` open tags minus close tags, never below zero at any point. */
+function templateBalance(html:string):number {
+  let open=0;
+  for(const match of html.matchAll(/<(\/?)template(?=[\t\n\f\r />])/gi))open=match[1]?Math.max(0,open-1):open+1;
+  return open;
+}
+export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=false,gfm=false,listMarkers=false):string {
   sourceWithinBudget(source,b.html.sourceBytes);
   const md=new MarkdownIt({html:true,linkify:false,typographer:false,breaks:false,maxNesting:limits.depth});
   // Let the single downstream HTML URL policy see link/image destinations and report removals.
@@ -132,7 +206,15 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
   const tokenize=md.block.tokenize,skip=md.inline.skipToken;
   md.block.tokenize=function(state,start,end){if(state.level>=limits.depth)failLimit("depth");tokenize.call(this,state,start,end);};
   md.inline.skipToken=function(state){if(state.level>=limits.depth)failLimit("depth");skip.call(this,state);};
-  if(autolinks)md.core.ruler.before("text_join","breditor_autolink_literals",state=>{autolinkLiterals(state.tokens,observe);});
+  // 0.29-gfm spellings: GFM table alignment attributes, `<del>` strikethrough, one `<strong>` for nested bold.
+  md.renderer.rules["th_open"]=md.renderer.rules["td_open"]=(tokens,index)=>{
+    const token=tokens[index]!,align=/^text-align:(left|center|right)$/.exec(String(token.attrGet("style")??""))?.[1];
+    return `<${token.tag}${align?` align="${align}"`:""}>`;
+  };
+  md.renderer.rules["s_open"]=()=>"<del>";md.renderer.rules["s_close"]=()=>"</del>";
+  md.core.ruler.after("inline","breditor_single_strong",state=>{for(const token of state.tokens)if(token.children)token.children=singleStrong(token.children);});
+  if(gfm)md.core.ruler.before("text_join","breditor_single_tilde",state=>{for(const token of state.tokens)if(token.type==="inline"&&token.children)token.children=singleTilde(token.children,observe);});
+  if(autolinks||gfm)md.core.ruler.before("text_join","breditor_autolink_literals",state=>{autolinkLiterals(state.tokens,observe,gfm);});
   if(footnotes)footnoteRules(md);
   const env:FootnoteEnv={};
   const tokens=md.parse(source,env),todo=[...tokens];
@@ -142,6 +224,15 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     if(token.type==="fence"&&/\S\s+\S/.test(token.info.trim()))b.loss("unsupported-attribute");
     if((token.type==="html_block"||token.type==="html_inline")&&/<!--|<\?|<![A-Za-z[]/.test(token.content))b.loss("removed-content");
     if(token.type==="html_inline"||token.type==="html_block")token.content=filterHtml(token);
+  }
+  // A raw `<template>` the Markdown block leaves open would hold every later block as inert template
+  // content (the HTML rules drop it). Like an open raw-text element, it is closed where its block ends.
+  for(const token of tokens){
+    if(token.type==="html_block"){const open=templateBalance(token.content);if(open>0)token.content+="</template>".repeat(open);}
+    else if(token.type==="inline"&&token.children){
+      const open=templateBalance(token.children.filter(c=>c.type==="html_inline").map(c=>c.content).join(""));
+      for(let i=0;i<open;i++){const close=observe(new MarkdownIt.Token("html_inline","",0));close.content="</template>";token.children.push(close);}
+    }
   }
   // Task state comes from a parsed item head, never a blanket replacement in source text/code.
   for(let i=0;i<tokens.length;i++){
@@ -155,7 +246,8 @@ export function markdownHtml(source:string,b:Budget,autolinks=false,footnotes=fa
     const match=/^\[([ xX])\](?:[ \t]+|$)/.exec(inline.content),first=inline.children?.[0];
     if(!match||first?.type!=="text"||!first.content.startsWith(match[0]))continue;
     first.content=first.content.slice(match[0].length);
-    const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}>`;
+    // GFM's task list item marker is followed by one space before the item text.
+    const checkbox=observe(new MarkdownIt.Token("html_inline","",0));checkbox.content=`<input type="checkbox" disabled${match[1]!==" "?" checked":""}> `;
     inline.children!.unshift(checkbox);
   }
   const result=md.renderer.render(tokens,md.options,env)+(footnotes?footnoteSection(md,env):"");if(result.length>limits.outputBytes||bytes(result)>limits.outputBytes)failLimit("outputBytes");b.renderedMarkdown=true;return result;
