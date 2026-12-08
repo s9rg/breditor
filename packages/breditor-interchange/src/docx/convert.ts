@@ -175,7 +175,7 @@ export class DocxWriter {
 
   /** Run properties in CT_RPr schema order. */
   #rPr(formats:readonly Literal[],linked:boolean):string {
-    let bold=false,italic=false,underline=false,strike=false,code=false,vert:""|"subscript"|"superscript"="",color="",fill="",size=0,family="",lang="";
+    let bold=false,italic=false,underline=false,strike=false,code=false,vert:""|"subscript"|"superscript"="",color="",fill="",size=0,family="",lang="",rtl="";
     for(const f of formats){
       const p=f.properties;
       switch(f.type){
@@ -195,6 +195,8 @@ export class DocxWriter {
         case "breditor-inline/text-size":{const px=p["breditor-inline/pixels"];if(!intIn(px,8,96)){this.losses.add("unsupported-style");break;}size=Math.round(px*1.5);break;}
         case "breditor-inline/font-family":{const v=p["breditor-inline/family"];if(!intIn(v,1,4)){this.losses.add("unsupported-style");break;}family=["","Segoe UI","Arial","Times New Roman","Courier New"][v]!;break;}
         case "breditor/text-language":{const tag=p["breditor/language-tag"];if(!isCanonicalLanguageTagV1(tag)){this.losses.add("unsupported-attribute");break;}lang=tag;break;}
+        // Rich V6 explicit run direction: `w:rtl` (1 writes it explicitly off).
+        case "breditor/text-direction":{const v=p["breditor/direction"];if(v!==1&&v!==2){this.losses.add("unsupported-attribute");break;}rtl=v===2?"<w:rtl/>":'<w:rtl w:val="0"/>';break;}
         case mentionFormat:this.losses.add("mention-entity");break;
         default:this.losses.add("unsupported-style");
       }
@@ -206,7 +208,7 @@ export class DocxWriter {
     if(bold)x+="<w:b/><w:bCs/>";if(italic)x+="<w:i/><w:iCs/>";if(strike)x+="<w:strike/>";
     if(color)x+=`<w:color w:val="${color}"/>`;if(size)x+=`<w:sz w:val="${size}"/><w:szCs w:val="${size}"/>`;
     if(underline)x+='<w:u w:val="single"/>';if(fill)x+=`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
-    if(vert)x+=`<w:vertAlign w:val="${vert}"/>`;if(lang)x+=`<w:lang w:val="${lang}"/>`;
+    if(vert)x+=`<w:vertAlign w:val="${vert}"/>`;if(rtl)x+=rtl;if(lang)x+=`<w:lang w:val="${lang}"/>`;
     return x?`<w:rPr>${x}</w:rPr>`:"";
   }
 

@@ -99,6 +99,15 @@ export interface InlineFormatRenderSafeLanguageTagV1Policy {
   readonly propertyName: string;
 }
 
+/**
+ * Rich V6 explicit run direction: one required integer property (1 ltr, 2 rtl), emitted only
+ * as the inert `dir` attribute.
+ */
+export interface InlineFormatRenderSafeTextDirectionV1Policy {
+  readonly kind: "safeTextDirectionV1";
+  readonly propertyName: string;
+}
+
 /** Closed, exhaustive rendering policy for one bounded integer property. */
 export interface InlineFormatRenderSafeIntegerTokenV1Policy {
   readonly kind: "safeIntegerTokenV1";
@@ -114,7 +123,8 @@ export type InlineFormatRenderAttributePolicy =
   | InlineFormatRenderSafeRgb24V1Policy
   | InlineFormatRenderSafeTextSizeV1Policy
   | InlineFormatRenderSafeIntegerTokenV1Policy
-  | InlineFormatRenderSafeLanguageTagV1Policy;
+  | InlineFormatRenderSafeLanguageTagV1Policy
+  | InlineFormatRenderSafeTextDirectionV1Policy;
 
 /** Prevalidated fields retained only for detached, frozen policies we create. */
 const SAFE_INTEGER_TOKEN_POLICY_FIELDS = new WeakMap<
@@ -138,6 +148,8 @@ export interface InlineFormatRenderAttribute {
 const RICH_INLINE_PRESENTATION = import.meta.breditorRichInlinePresentation !== false;
 
 const EMPTY_ATTRIBUTES: readonly InlineFormatRenderAttribute[] = Object.freeze([]);
+const DIRECTION_LTR: readonly InlineFormatRenderAttribute[] = Object.freeze([Object.freeze({name:"dir" as const,value:"ltr"})]);
+const DIRECTION_RTL: readonly InlineFormatRenderAttribute[] = Object.freeze([Object.freeze({name:"dir" as const,value:"rtl"})]);
 const QUALIFIED_NAME = /^[a-z][a-z0-9._-]*\/[a-z][a-z0-9._-]*$/u;
 const INTEGER_TOKEN = /^[a-z][a-z0-9_-]*$/u;
 const MAX_QUALIFIED_NAME_ASCII = 128;
@@ -183,6 +195,12 @@ export function createInlineFormatRenderAttributePolicy(
     const record=readExactDataRecord(value,["kind","propertyName"],"inline-format language policy");
     const propertyName=record["propertyName"];
     if(!isQualifiedName(propertyName))throw new TypeError("inline-format language property name is invalid");
+    return Object.freeze({kind:policyKind,propertyName});
+  }
+  if (TEXT_LANGUAGE && policyKind === "safeTextDirectionV1") {
+    const record=readExactDataRecord(value,["kind","propertyName"],"inline-format direction policy");
+    const propertyName=record["propertyName"];
+    if(!isQualifiedName(propertyName))throw new TypeError("inline-format direction property name is invalid");
     return Object.freeze({kind:policyKind,propertyName});
   }
   if (RICH_INLINE_PRESENTATION && (policyKind === "safeRgb24V1" || policyKind === "safeTextSizeV1")) {
@@ -262,6 +280,8 @@ export function inlineFormatRenderAttributePolicyMatchesFormatDescriptor(
     if(style!==null)return formatMatchesRequiredInteger(format,style.propertyName,style.minimum,style.maximum);
     const languageProperty = TEXT_LANGUAGE ? safeLanguageTagPropertyName(policy) : null;
     if(languageProperty!==null)return formatMatchesLanguageTag(format,languageProperty);
+    const directionProperty = TEXT_LANGUAGE ? safeTextDirectionPropertyName(policy) : null;
+    if(directionProperty!==null)return formatMatchesRequiredInteger(format,directionProperty,1,2);
     const integerToken = safeIntegerTokenPolicyFields(policy);
     if (integerToken !== null) {
       return formatMatchesSafeIntegerTokenV1(format, integerToken);
@@ -324,6 +344,15 @@ export function resolveInlineFormatRenderAttributes(
       const direction=languageTagDirectionV1(value);
       // `lang` then the derived inline `dir` (docs/RICH_LANGUAGE_V4.md, "Inline direction").
       return direction===null?EMPTY_ATTRIBUTES:Object.freeze([Object.freeze({name:"lang" as const,value:value as string}),Object.freeze({name:"dir" as const,value:direction})]);
+    }
+    const directionProperty = TEXT_LANGUAGE ? safeTextDirectionPropertyName(policy) : null;
+    if(directionProperty!==null){
+      if(exactDenseArrayLength(properties,1)!==1)return EMPTY_ATTRIBUTES;
+      const property=ownArrayValue(properties,0);
+      if(!hasExactOwnDataKeys(property,["name","value"])||ownDataValue(property,"name")!==directionProperty)return EMPTY_ATTRIBUTES;
+      const value=ownDataValue(property,"value");
+      // Explicit run direction (docs/RICH_LANGUAGE_V6.md slice 7); renders inside a language span.
+      return value===1?DIRECTION_LTR:value===2?DIRECTION_RTL:EMPTY_ATTRIBUTES;
     }
     const scalarStyle = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(scalarStyle!==null){
@@ -527,6 +556,11 @@ export function inlineFormatRenderAttributesAreCanonicalForPolicy(
       const lang=readExactRenderAttribute(ownArrayValue(value,0)),dir=readExactRenderAttribute(ownArrayValue(value,1));
       return lang?.name==="lang"&&dir?.name==="dir"&&languageTagDirectionV1(lang.value)===dir.value;
     }
+    if (TEXT_LANGUAGE && safeTextDirectionPropertyName(policy) !== null) {
+      if(exactDenseArrayLength(value,1)!==1)return false;
+      const dir=readExactRenderAttribute(ownArrayValue(value,0));
+      return dir?.name==="dir"&&(dir.value==="ltr"||dir.value==="rtl");
+    }
     const style = RICH_INLINE_PRESENTATION ? scalarStyleFields(policy) : null;
     if(style!==null){
       if(exactDenseArrayLength(value,1)!==1)return false;
@@ -577,6 +611,10 @@ function scalarStyleFields(policy:InlineFormatRenderAttributePolicy):ScalarStyle
 }
 function safeLanguageTagPropertyName(policy:InlineFormatRenderAttributePolicy):string|null{
   if(ownDataValue(policy,"kind")!=="safeLanguageTagV1"||!hasExactOwnDataKeys(policy,["kind","propertyName"]))return null;
+  const propertyName=ownDataValue(policy,"propertyName");return isQualifiedName(propertyName)?propertyName:null;
+}
+function safeTextDirectionPropertyName(policy:InlineFormatRenderAttributePolicy):string|null{
+  if(ownDataValue(policy,"kind")!=="safeTextDirectionV1"||!hasExactOwnDataKeys(policy,["kind","propertyName"]))return null;
   const propertyName=ownDataValue(policy,"propertyName");return isQualifiedName(propertyName)?propertyName:null;
 }
 function formatMatchesLanguageTag(format:BrowserProfileFormatDescriptor,propertyName:string):boolean{

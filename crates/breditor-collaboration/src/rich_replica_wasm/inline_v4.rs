@@ -18,6 +18,14 @@ impl RichReplicaProbe {
     ) -> Result<bool, JsValue> {
         self.inner.set_text_language_json_guarded(&observation.inner, input).map_err(error)
     }
+    /// `{"direction": "ltr"|"rtl"|null}` over the current selection (rich V6 slice 7).
+    pub fn set_text_direction(
+        &mut self,
+        observation: &RichSharedObservation,
+        input: &str,
+    ) -> Result<bool, JsValue> {
+        self.inner.set_text_direction_json_guarded(&observation.inner, input).map_err(error)
+    }
     /// `{"selection":{"kind":"text",…},"mention":{kind,id,label}}`: replace the typed trigger.
     pub fn insert_mention(
         &mut self,

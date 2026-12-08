@@ -64,6 +64,7 @@ mod select_document;
 mod set_pending_formats;
 mod set_read_only;
 mod set_restricted_editing;
+mod set_text_direction;
 mod set_text_language;
 mod snapshot;
 mod state;

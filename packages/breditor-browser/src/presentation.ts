@@ -16,6 +16,7 @@ export {
   type InlineFormatRenderSafeRgb24V1Policy,
   type InlineFormatRenderSafeTextSizeV1Policy,
   type InlineFormatRenderSafeLanguageTagV1Policy,
+  type InlineFormatRenderSafeTextDirectionV1Policy,
 } from "./inline_format_render_attributes.js";
 export {
   canonicalLanguageTagV1,

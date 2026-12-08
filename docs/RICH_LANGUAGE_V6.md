@@ -196,6 +196,44 @@ RGB values or lengths are stored.
 - Interchange: an inline `dir` on a span imports for V6 owners (V5 keeps
   reporting it), and export writes `dir`. DOCX uses `w:rtl`.
 
+Implemented:
+
+- Rust `RichTextDirection` (`try_from_code`, `try_from_token`, `format`,
+  `from_format`), `RICH_TEXT_DIRECTION_FORMAT`, `RICH_TEXT_DIRECTION_PROPERTY`
+  and `CompiledSchema::supports_rich_text_direction()`. The V6 schema declares
+  the format with one required integer in 1..=2 (persisted type revision 1).
+  A character carries at most one value; setting one replaces it.
+- Local `RichLocalSession::set_text_direction` is one selection-format change:
+  a range in one history group, a caret in pending formats only. V5 and older
+  refuse it with `RichTextDirectionError::Profile`.
+- Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, and the
+  command `setTextDirection {direction: "ltr" | "rtl" | null}` (exact lowercase
+  tokens; anything else is `breditor_rich.text_direction_intent`). JavaScript
+  `supportsTextDirection()`; a V6 descriptor without the slice is
+  `breditor_rich.text_direction_runtime`.
+- Shared `set_text_direction` (the same JSON), an ordinary selection-format
+  change in one writer-local history group that merges like any valued inline
+  format; Wasm `text_direction_version()`, shared descriptor
+  `textDirectionVersion: 1`, `SharedRichEditor.supportsTextDirection()` and
+  `setTextDirection(direction)`.
+- Rendering: the browser policy `safeTextDirectionV1` emits only `dir`, and the
+  recipe `<span class="breditor-text-direction">` declares itself inner to the
+  language span, so an explicit value wins over the derived one. Static output
+  renders it the same way.
+- Toolbar: **Run direction** (Inherit / Left to right / Right to left) in
+  `createRichToolbarV6` and the shared V6 toolbar; Inherit clears the value.
+- HTML export: a run with a valid language writes the explicit value as that
+  span's `dir`; otherwise `<span dir="ltr|rtl">`. The Rust and TypeScript
+  exporters are byte-identical (`v6-text-direction` golden). HTML import on a
+  V6 owner stores an inline `ltr`/`rtl` as the run direction, except when it
+  only restates the direction derived from the element's own language (what a
+  language-only export writes), which keeps the run language-only. An explicit
+  direction equal to the derived one therefore does not survive HTML; it
+  renders identically.
+- DOCX writes `w:rtl` (explicit left to right as `w:rtl w:val="0"`) before
+  `w:lang`; V6 import maps it back, older owners keep ignoring it. ODT has no
+  run direction and reports `unsupported-style`; Markdown keeps the text.
+
 ### 8. Inline bookmarks
 
 - A new inline format, `breditor/bookmark-anchor`, with a required `name` in
@@ -405,4 +443,6 @@ shared commands and fields of slices 1 and 2.
 | Shared | `SharedRichProfile::from_schema_v6` / `from_configuration_json_v6` / `from_standard_configuration_json_v6` (configuration format 6, causal model 16, journal 17; descriptor `listMarkerVersion: 1`); commands `set_bullet_style`, `set_list_item_value` and `set_list_numbering {set:"decimal-leading-zero", legal}` (the `legal` field is omitted from the wire form when absent, so V4/V5 journals stay byte-exact); owned fields `property:breditor/bullet-style`, `property:breditor/list-item-value`, `property:breditor/list-legal`, hidden (never lost) by projection after a concurrent kind change; Wasm `list_marker_version()`; JavaScript `compileRichSharedProfileV6`, `compileStandardRichSharedProfileV6`, `createRichSharedToolbarV6`, `SharedRichEditor.supportsListMarkers()`, `setBulletStyle`, `setListItemValue`, `setListNumbering {legal}`; `@breditor/editor/collaboration` `richLanguage: 6`, `createRichSharedProfileV6`, `richSharedProfileConfigurationV6` |
 | Relay | `Room::create_language_v6` / `create_standard_language_v6`, the durable `SeedLanguageV6` tag, atomic transport `LanguageV6`, document server `languageVersion: 6`, `init-v6` / `init-standard-v6` |
 | Shared tests | Rust `crates/breditor-collaboration/tests/shared_v6_list_markers.rs`, `experiments/relay/tests/language_v6_room.rs`; vitest `shared_v6_list_markers.test.ts`, `shared_language_v6_contract.test.ts` (editor); Playwright `experiments/shared-browser/v6-list-markers.spec.mjs` (Chromium, Firefox, WebKit) |
+| Slice 7 | Rust `RichTextDirection`, `supports_rich_text_direction()`, `RichLocalSession::set_text_direction`, codec `decode_rich_text_direction_command`; Wasm `textDirectionVersion()`, descriptor `textDirectionVersion: 1`, `setTextDirection`; shared `set_text_direction`, `text_direction_version()`; JavaScript `supportsTextDirection()`, `richTextDirectionRecipeV6`, `textDirectionControl`; browser policy `safeTextDirectionV1`; interchange `dir` (HTML) and `w:rtl` (DOCX) |
+| Slice 7 tests | Rust `crates/breditor-core/tests/rich_text_direction_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_text_direction.rs` (and its research mirror); vitest `text_direction_v6.test.ts` (rich-content, interchange); the `v6-text-direction` export golden; Playwright `experiments/rich-browser/text-direction-v6.spec.mjs` and `experiments/shared-browser/v6-text-direction.spec.mjs` (Chromium, Firefox, WebKit) |
 | Slice 13 tests | Rust `crates/breditor-core/tests/rich_document_title_v6.rs`, `crates/breditor-collaboration/tests/shared_v6_document_title.rs` (and its research mirror); vitest `document_title_v6.test.ts` (rich-content, interchange); the `v6-document-title` export goldens; Playwright `experiments/rich-browser/document-title-v6.spec.mjs` (Chromium, Firefox, WebKit) |

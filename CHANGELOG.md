@@ -6,6 +6,15 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 explicit per-run text direction (slice 7): the inline
+  format `breditor/text-direction` (1 ltr, 2 rtl) overrides the direction
+  derived from a run's language. `setTextDirection` / shared
+  `set_text_direction` set or clear it over the selection in one Undo step,
+  `supportsTextDirection()` and descriptor `textDirectionVersion: 1` report it,
+  and the V6 toolbars gain **Run direction**. HTML export writes `dir`, HTML
+  import reads an inline `dir`, DOCX writes and reads `w:rtl`. The browser
+  render policy union gains `safeTextDirectionV1`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - Rich V6 documents can carry a document title (`breditor/document-title`):
   one optional plain-text block (no formats or line breaks, at most 1024 bytes)
   that is always the root's first child. Enter in the title moves to the body

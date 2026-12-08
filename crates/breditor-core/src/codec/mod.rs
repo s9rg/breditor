@@ -52,7 +52,11 @@ mod rich_mention;
 #[cfg(feature = "experimental-rich-content")]
 pub use rich_mention::{RichMentionCodecError, decode_rich_mention};
 #[cfg(feature = "experimental-rich-content")]
+mod rich_text_direction;
+#[cfg(feature = "experimental-rich-content")]
 mod rich_text_language;
+#[cfg(feature = "experimental-rich-content")]
+pub use rich_text_direction::{RichTextDirectionCodecError, decode_rich_text_direction_command};
 #[cfg(feature = "experimental-rich-content")]
 pub use rich_text_language::{RichTextLanguageCodecError, decode_rich_text_language_command};
 #[cfg(feature = "experimental-rich-content")]

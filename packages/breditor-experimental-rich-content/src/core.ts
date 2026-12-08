@@ -205,6 +205,8 @@ export interface RichCoreEditor<P extends RichSelectionPolicy="original"> {
   supportsListMarkers?():boolean;
   /** Rich V4 text-run language metadata; an older owner may omit it. */
   supportsTextLanguage?():boolean;
+  /** Rich V6 slice 7: the native explicit per-run text direction (`setTextDirection`). */
+  supportsTextDirection?():boolean;
   /** Native `changeSelectionCase` (UPPER, lower, Title Case, cycle) in every rich language. */
   supportsCaseChange?():boolean;
   /** Rich V4 image links; an older owner may omit it. */

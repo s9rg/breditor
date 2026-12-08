@@ -394,7 +394,9 @@ with panels from another.
   **Language** toolbar control and HTML `lang`/`dir` interchange), locally and in
   shared V4; see
   [RICH_LANGUAGE_V4.md](RICH_LANGUAGE_V4.md) and
-  [SHARED_RICH_V4.md](SHARED_RICH_V4.md).
+  [SHARED_RICH_V4.md](SHARED_RICH_V4.md). Rich V6 adds an explicit per-run
+  direction that overrides the derived one (**Run direction**, slice 7 of
+  [RICH_LANGUAGE_V6.md](RICH_LANGUAGE_V6.md)).
 - Translations beyond the five [shipped catalogs](#shipped-translations).
   Host-supplied controls, slash items, special characters and named presets, SDK-minted shared codes (`read_only`, …) and
   other non-native refusal codes stay English in them. The

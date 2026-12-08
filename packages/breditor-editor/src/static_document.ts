@@ -235,9 +235,15 @@ export const staticInlineCatalogV1:readonly BrowserProfileFormatDescriptor[]=Obj
 ] as BrowserProfileFormatDescriptor[]);
 /** Rich V4 native text-language format (Rust `text_language.rs`). */
 const LANGUAGE="breditor/text-language",LANGUAGE_TAG="breditor/language-tag";
-/** @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format. */
+/** Rich V6 explicit run direction (Rust `text_direction.rs`): 1 ltr, 2 rtl. */
+const DIRECTION="breditor/text-direction",DIRECTION_PROPERTY="breditor/direction";
+/**
+ * @internal Standard inline V1 catalog plus the rich V4 `breditor/text-language` format and the rich V6
+ * `breditor/text-direction` format (older documents never carry it, so their output is unchanged).
+ */
 export const staticInlineCatalogV4:readonly BrowserProfileFormatDescriptor[]=Object.freeze([...staticInlineCatalogV1,
  {kind:LANGUAGE,revision:1,properties:[{name:LANGUAGE_TAG,presence:"required",valueType:{kind:"string",minimumUtf8Bytes:2,maximumUtf8Bytes:35}}]},
+ {kind:DIRECTION,revision:1,properties:[{name:DIRECTION_PROPERTY,presence:"required",valueType:integerType(1,2)}]},
 ] as BrowserProfileFormatDescriptor[]);
 const free:readonly [string,InlineFormatRenderRecipe["element"]][]=[[K.strong,"strong"],[K.italic,"em"],[K.underline,"u"],[K.strike,"s"],[K.code,"code"],[K.subscript,"sub"],[K.superscript,"sup"]];
 /** @internal Outer-to-inner recipes, identical to the live standard inline V1 presentation. */
@@ -256,12 +262,13 @@ export const staticInlineRecipesV1:readonly InlineFormatRenderRecipe[]=compileIn
  */
 export const staticInlineRecipesV4:readonly InlineFormatRenderRecipe[]=compileInlineFormatRecipes(staticInlineCatalogV4,createInlineFormatRenderManifest({recipes:[
  ...free.map(([formatKind,element])=>({formatKind,element})),
- {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
+ {formatKind:K.link,element:"a",classes:["breditor-link"],before:[...Object.values(K).filter(kind=>kind!==K.link),LANGUAGE,DIRECTION],attributes:{kind:"safeLinkV1",hrefProperty:P.href,openInNewWindowProperty:P.newWindow}},
  {formatKind:K.textColor,element:"span",classes:["breditor-inline-text-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"text"}},
  {formatKind:K.backgroundColor,element:"span",classes:["breditor-inline-background-color"],attributes:{kind:"safeRgb24V1",propertyName:P.rgb24,channel:"background"}},
  {formatKind:K.textSize,element:"span",classes:["breditor-inline-text-size"],attributes:{kind:"safeTextSizeV1",propertyName:P.pixels}},
  {formatKind:K.fontFamily,element:"span",classes:["breditor-inline-font-family"],attributes:{kind:"safeIntegerTokenV1",propertyName:P.family,tokens:[{value:1,token:"system"},{value:2,token:"sans"},{value:3,token:"serif"},{value:4,token:"mono"}]}},
  {formatKind:LANGUAGE,element:"span",classes:["breditor-text-language"],attributes:{kind:"safeLanguageTagV1",propertyName:LANGUAGE_TAG}},
+ {formatKind:DIRECTION,element:"span",classes:["breditor-text-direction"],after:[LANGUAGE],attributes:{kind:"safeTextDirectionV1",propertyName:DIRECTION_PROPERTY}},
 ]}));
 /**
  * @internal Rich V4 `breditor/mention` declaration (Rust `mention.rs`). It has no inline

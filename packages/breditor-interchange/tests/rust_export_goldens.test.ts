@@ -237,12 +237,21 @@ function documentTitle():Case[] {
   ];
 }
 
+/** V6 explicit run direction cases (slice 7), after every earlier case so no earlier block id renumbers. */
+function textDirection():Case[] {
+  const dir=(code:1|2)=>f("breditor/text-direction",{"breditor/direction":code});
+  return [
+    // Alone, overriding a derived rtl (ar) and an auto (und) language, and restating a derived ltr (fr).
+    {name:"v6-text-direction",profile:"v6",root:doc(p([t("plain ",dir(2)),t("العربية ",lang("ar"),dir(1)),t("unknown ",lang("und"),dir(2)),t("français",lang("fr"),dir(1))]))},
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle()];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended(),...imagePolicy(),...documentTitle(),...textDirection()];
   const lines=cases.map(c=>{
     const owner=stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1),exporter=createRichInterchange(owner),source=JSON.stringify({document:{root:c.root}});
     // Documents with images are also exported under the golden image URL policy (`imagedHtml`/`imagedMarkdown`).
