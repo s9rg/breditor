@@ -419,6 +419,10 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - CrashRecoveryPhase
 - CurrentLocalPacketReferences
 - CurrentServerPacketSourceRead
+- DocumentServerAgentHost
+- DocumentServerAgentHostOptions
+- DocumentServerAgentRequest
+- DocumentServerAgentResponse
 - EditingAids (= RichEditingAids)
 - EditingAidsControls (= RichEditingAidsControls)
 - EditingAidsControlsOptions (= RichEditingAidsControlsOptions)
@@ -1413,6 +1417,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - compileStandardSharedProfileV1
 - compileStandardStructuralSharedProfileV2
 - compileStructuralSharedProfileV2
+- createDocumentServerAgentTools
 - createEmojiCatalog (= createRichEmojiCatalog)
 - createFullscreen (= createRichFullscreen)
 - createLayoutSharedProfileV3
@@ -1454,6 +1459,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - discoverSharedDocumentVersions
 - discoverSharedRecoveredDiscussion
 - discoverSharedSuggestionRevisions
+- documentServerAgentHost
 - encodeSharedBulletStyle
 - encodeSharedListItemValue
 - encodeSharedPairedSessionBackup
@@ -3257,6 +3263,39 @@ interface CurrentServerPacketSourceRead {
             requirement: PacketSourceRequirement;
         }>[];
     }>;
+}
+```
+
+### DocumentServerAgentHost
+
+```ts
+interface DocumentServerAgentHost extends RichAgentToolsHost {
+    refresh(): Promise<void>;
+    dispose(): void;
+}
+```
+
+### DocumentServerAgentHostOptions
+
+```ts
+interface DocumentServerAgentHostOptions {
+    readonly room: string;
+    readonly request: DocumentServerAgentRequest;
+}
+```
+
+### DocumentServerAgentRequest
+
+```ts
+type DocumentServerAgentRequest = (method: "GET" | "POST", path: string, body?: unknown) => Promise<DocumentServerAgentResponse>;
+```
+
+### DocumentServerAgentResponse
+
+```ts
+interface DocumentServerAgentResponse {
+    readonly status: number;
+    readonly body: unknown;
 }
 ```
 
@@ -18793,6 +18832,15 @@ function createAgentTools(editor: SlashCommandEditor & {
 }, options?: RichAgentToolsOptions): RichAgentTools;
 ```
 
+### createDocumentServerAgentTools
+
+```ts
+function createDocumentServerAgentTools(options: DocumentServerAgentHostOptions & Omit<RichAgentToolsOptions, "mode" | "useProposals">): {
+    readonly tools: RichAgentTools;
+    readonly host: DocumentServerAgentHost;
+};
+```
+
 ### createFlowNavigationControls
 
 ```ts
@@ -19162,6 +19210,12 @@ function discoverSharedRecoveredDiscussion(thread: SharedReviewId, options: Shar
 
 ```ts
 function discoverSharedSuggestionRevisions(options: SharedSuggestionRevisionsDiscoveryOptions): Promise<SharedSuggestionRevisionsBinding>;
+```
+
+### documentServerAgentHost
+
+```ts
+function documentServerAgentHost(options: DocumentServerAgentHostOptions): DocumentServerAgentHost;
 ```
 
 ### emojiDataVersion
