@@ -66,11 +66,14 @@ export function exportDocx(documentJson:string,options:DocxExportOptions={}):Doc
     const image=options.image;
     if(image!==undefined&&typeof image!=="function")return failure(new ConversionFailure("asset-policy"),ledger.list());
     const root=documentRoot(documentJson),page=pageSizes[pageSize];
+    // Rich V6 contents blocks list the headings through the same collector (the opt-in one when present).
+    const blockContents=hasContentsBlock(root,0)?contents??new ContentsCollector({title:"",minLevel:1,maxLevel:6,updateFields:false}):undefined;
     const writer=new DocxWriter({
       image:image===undefined?undefined:binding=>Reflect.apply(image,options,[binding]),
       contentWidthTwips:page.width-2*pageMargin,
       listQuoteStyleId:level=>listQuoteStyle(level).id,
       contents,
+      blockContents,
     });ledger=writer.losses;
     let lang:string|undefined;
     if(language!==undefined){if(isCanonicalLanguageTagV1(language))lang=language;else ledger.add("unsupported-attribute");}
@@ -124,4 +127,13 @@ export async function exportDocxWithImages(documentJson:string,options:DocxAsync
     }
   }
   return exportDocx(documentJson,{...rest,image:binding=>loaded.get(`${binding.asset}\u0000${binding.generation}`)});
+}
+
+/** Whether a rich V6 contents block occurs in `node` (bounded like the converter's depth limit). */
+function hasContentsBlock(node:unknown,depth:number):boolean {
+  if(depth>64||typeof node!=="object"||node===null)return false;
+  const record=node as {kind?:unknown;type?:unknown;children?:unknown};
+  if(record.kind!=="element")return false;
+  if(record.type==="breditor/table-of-contents")return true;
+  return Array.isArray(record.children)&&record.children.some(child=>hasContentsBlock(child,depth+1));
 }

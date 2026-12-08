@@ -15,7 +15,7 @@ import {footnoteFormat,footnoteOf,type Footnote} from "../footnote.js";
 import {bookmarkProperty,internalLinkOf,isBookmarkName} from "../bookmark.js";
 import {sniffImage,type SniffedImage} from "./image.js";
 import {relType,type AbstractKind,type NumAbstract,type NumInstance} from "./parts.js";
-import {ContentsCollector} from "./contents.js";
+import type {ContentsCollector} from "./contents.js";
 
 /** Reused interchange codes plus DOCX-specific ones (`image-format`, `mention-entity`, and
  * `contents-entry` when an opt-in contents list's cached entry differs from what Word regenerates). */
@@ -121,6 +121,9 @@ export interface ConvertOptions {
   readonly listQuoteStyleId:(level:number)=>string;
   /** Opt-in table of contents: headings it lists get a `_Toc` bookmark. */
   readonly contents?:ContentsCollector|undefined;
+  /** Rich V6 contents blocks: the collector they list, supplied by `exportDocx` when the document has one
+   * (the opt-in `contents` collector when both are present). */
+  readonly blockContents?:ContentsCollector|undefined;
 }
 export class DocxWriter {
   readonly losses=new LossLedger();
@@ -546,10 +549,8 @@ export class DocxWriter {
   }
   /** Body XML; a trailing table gets the empty paragraph Word itself would add. */
   /** Rich V6: the collector a contents block lists, when the document has one (shares an opt-in one). */
-  blockContents:ContentsCollector|undefined;
+  get blockContents():ContentsCollector|undefined{return this.options.blockContents;}
   body(root:JsonElement):string {
-    const hasContents=(node:JsonNode,depth:number):boolean=>depth<=docxLimits.depth&&node.kind==="element"&&(node.type==="breditor/table-of-contents"||node.children.some(child=>hasContents(child,depth+1)));
-    if(hasContents(root,0))this.blockContents=this.options.contents??new ContentsCollector({title:"",minLevel:1,maxLevel:6,updateFields:false});
     const collect=(node:JsonNode,depth:number):void=>{if(depth>docxLimits.depth||node.kind!=="element")return;const name=node.properties[bookmarkProperty];if(isBookmarkName(name))this.#bookmarks.add(name);for(const child of node.children)collect(child,depth+1);};
     collect(root,0);
     const raw=this.blocks(root.children,rootCtx,1),contents=this.blockContents;

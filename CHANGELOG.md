@@ -6,6 +6,16 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 contents block (slice 11): a root-level
+  `breditor/table-of-contents` block with an optional `max-level` lists the
+  current headings (entries are derived, never stored) and navigates to them.
+  `insertTableOfContents` / shared `insert_table_of_contents` and the delete
+  commands are one Undo step each, moves are ordinary block moves, the V6
+  toolbars gain **Contents**, and `supportsTableOfContents()` / descriptor
+  `tableOfContentsVersion: 1` report it. HTML exports a `nav` with heading ids
+  and imports it back; DOCX writes a `TOC` field; Markdown drops it with a
+  notice. `RichTriggerCompositeKind` gains `insertTableOfContents`.
+  [Rich language V6](docs/RICH_LANGUAGE_V6.md)
 - The V6 document title is announced as distinct from body headings
   (`aria-roledescription` from the new UI string `documentTitleRole`, in all
   five catalogs), and an empty title is named by its placeholder.

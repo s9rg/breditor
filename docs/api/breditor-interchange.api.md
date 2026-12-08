@@ -586,6 +586,7 @@ interface InterchangeOwner {
     supportsListMarkers?(): boolean;
     supportsTextLanguage?(): boolean;
     supportsTextDirection?(): boolean;
+    supportsTableOfContents?(): boolean;
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
