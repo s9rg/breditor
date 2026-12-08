@@ -44,6 +44,7 @@ const size=(pixels:number)=>f("breditor-inline/text-size",{"breditor-inline/pixe
 const family=(preset:number)=>f("breditor-inline/font-family",{"breditor-inline/family":preset});
 const lang=(tag:string)=>f("breditor/text-language",{"breditor/language-tag":tag});
 const mention=(kind:string,id:string,label:string)=>f("breditor/mention",{"breditor/mention-id":id,"breditor/mention-kind":kind,"breditor/mention-label":label});
+const prefixed=(kind:string,id:string,label:string,prefix:string)=>f("breditor/mention",{"breditor/mention-id":id,"breditor/mention-kind":kind,"breditor/mention-label":label,"breditor/mention-prefix":prefix});
 const note=(id:string,text:string)=>f("breditor-footnote/footnote",{"breditor-footnote/id":id,"breditor-footnote/text":text});
 const ruby=(annotation:string)=>f("breditor-ruby/ruby",{"breditor-ruby/annotation":annotation});
 /** Adjacent runs with equal formats merge; empty runs disappear (the native canonical text form). */
@@ -204,12 +205,21 @@ function randomDocuments(count:number):Case[] {
   return Array.from({length:count},(_,i)=>({name:`random:${i}`,profile:"v4" as const,root:doc(...Array.from({length:1+Math.floor(random()*3)},()=>block(0)))}));
 }
 
+/** Cases added after the random corpus, so their block ids never renumber the earlier goldens. */
+function appended():Case[] {
+  const c=(name:string,root:Element,profile:Profile="v4"):Case=>({name,profile,root});
+  return [
+    // V6 mention kinds and prefixes: open kinds, 1-4 scalar prefixes, an escaped label and a styled piece.
+    c("v6-mention-kinds",doc(p([t("Fix "),t("#T-7",prefixed("ticket","t-7","T-7","#")),t(" for "),t("+Ann",prefixed("user","u-1","Ann","+")),t(" & "),t("::a<b>",prefixed("x-ref","r.1","a<b>","::"))]),p([t("$B",prefixed("stock","b","BB","$"),strong),t("B",prefixed("stock","b","BB","$"))])),"v6"),
+  ];
+}
+
 // ---- export and compare -------------------------------------------------------------------------
 type Outcome={ok:true;value:string;losses:unknown[]}|{ok:false;error:string;losses:unknown[]};
 const outcome=(result:InterchangeResult<string>):Outcome=>result.ok?{ok:true,value:result.value,losses:[...result.losses]}:{ok:false,error:result.error,losses:[...result.losses]};
 function goldens():string {
   ids=0;
-  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250)];
+  const cases=[...curated(),...importedFixtures(),...gfmExamples(),...randomDocuments(250),...appended()];
   const lines=cases.map(c=>{
     const exporter=createRichInterchange(stagingOwner(c.profile!=="v3",c.profile==="v5"||c.profile==="v6"?2:1)),source=JSON.stringify({document:{root:c.root}});
     return JSON.stringify({name:c.name,profile:c.profile,root:c.root,html:outcome(exporter.exportHtml(source)),markdown:outcome(exporter.exportMarkdown(source))});

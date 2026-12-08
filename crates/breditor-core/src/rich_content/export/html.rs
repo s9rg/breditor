@@ -157,10 +157,15 @@ impl HtmlWriter {
             match unit {
                 MentionUnit::Mention { mention, pieces } => {
                     let (kind, id) = (a(&mention.kind)?, a(&mention.id)?);
+                    // A V6 mention names its stored prefix; V4/V5 output stays exact.
+                    let prefix = match &mention.prefix {
+                        Some(prefix) => format!(" data-mention-prefix=\"{}\"", a(prefix)?),
+                        None => String::new(),
+                    };
                     let inner = self.inline(&pieces)?;
                     let _ = write!(
                         out,
-                        "<span class=\"breditor-mention\" data-mention-kind=\"{kind}\" data-mention-id=\"{id}\">{inner}</span>"
+                        "<span class=\"breditor-mention\" data-mention-kind=\"{kind}\" data-mention-id=\"{id}\"{prefix}>{inner}</span>"
                     );
                 }
                 MentionUnit::Node(node) => {

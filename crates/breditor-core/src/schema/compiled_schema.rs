@@ -283,6 +283,13 @@ impl CompiledSchema {
         matches!(self.rich_content_revision(), Some(6))
     }
 
+    /// Whether this exact language admits open mention kinds with a stored prefix (rich V6).
+    #[cfg(feature = "experimental-rich-content")]
+    #[must_use]
+    pub const fn supports_rich_mention_kinds(&self) -> bool {
+        matches!(self.rich_content_revision(), Some(6))
+    }
+
     /// Whether this exact language admits the native text-language inline format (rich V4–V6).
     #[cfg(feature = "experimental-rich-content")]
     #[must_use]

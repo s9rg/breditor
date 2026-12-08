@@ -38,14 +38,14 @@ export function richTextDropRuns(model:RichPresentationModel,source:RichTextDrop
  }
  return runs;
 }
-/** UTF-16 [start,end) of every whole V4 mention unit (`@` + label) in one text block, as Rust admits them. */
+/** UTF-16 [start,end) of every whole mention unit (`@` + label; V6: stored prefix + label) in one text block, as Rust admits them. */
 export function richMentionUnits(node:ElementNode):readonly (readonly [number,number])[]{
  const units:[number,number][]=[];let offset=0,stretch:{key:string;start:number;width:number}|null=null;
  const close=(end:number):void=>{if(stretch&&stretch.width>0&&(end-stretch.start)%stretch.width===0)for(let at=stretch.start;at<end;at+=stretch.width)units.push([at,at+stretch.width]);stretch=null;};
  for(const child of node.children){
   if(child.kind!=="text")continue;
   const mention=child.formats.find(format=>format.type==="breditor/mention"),key=mention?JSON.stringify(mention):"";
-  if(!stretch||stretch.key!==key){close(offset);if(mention)stretch={key,start:offset,width:1+String(mention.properties["breditor/mention-label"]??"").length};}
+  if(!stretch||stretch.key!==key){close(offset);if(mention)stretch={key,start:offset,width:String(mention.properties["breditor/mention-prefix"]??"@").length+String(mention.properties["breditor/mention-label"]??"").length};}
   offset+=child.text.length;
  }
  close(offset);return units;

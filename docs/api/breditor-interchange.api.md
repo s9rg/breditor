@@ -562,6 +562,7 @@ interface InterchangeOwner {
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
+    supportsMentionKinds?(): boolean;
     supportsTableCaptions?(): boolean;
     supportsPageBreaks?(): boolean;
     supportsBookmarks?(): boolean;

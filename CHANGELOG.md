@@ -6,6 +6,24 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Rich language V6 mention kinds and prefixes: a V6 mention stores an open
+  kind token (`[a-z][a-z0-9-]{0,31}`) and its trigger prefix
+  (`breditor/mention-prefix`, 1–4 characters without white space, letters or
+  digits), so `#T-7` or `+Ann` are whole mentions next to `@Ann`.
+  `insertMention` / shared `insert_mention` take the `prefix` on V6 owners
+  (V4/V5 refuse one); `supportsMentionKinds()` and the descriptor field
+  `mentionKindVersion: 1` report the slice. Mention feeds on a V6 owner are
+  prefixed (open kinds; each feed stores its `prefix`, by default its
+  trigger). Live and static chips, HTML export and HTML import carry
+  `data-mention-prefix`. [Rich language V6](docs/RICH_LANGUAGE_V6.md)
+- Breaking (owner-approved V6 grammar): `RichMention.kind` widens from
+  `"user" | "page" | "tag"` to `RichMentionKind` (those tokens or any V6 kind
+  string) and `RichMention` gains an optional `prefix`; the shared
+  `insertMention` argument and `insert_mention` command data widen the same
+  way. Code that switches
+  exhaustively over a mention's kind must handle other strings;
+  `RichMentionClosedKind` names the old union.
+
 - Collaborate in rich language V6: shared configuration format 6, causal
   model 16 and journal 17 reuse the local V6 grammar and every V5 conflict
   policy, with owned shared fields for the V6 list markers and stored legal

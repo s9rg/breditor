@@ -1801,6 +1801,7 @@ Changes to this file are API changes: see [the API change policy](../API_CHANGE_
 - staticInlineRecipesV1
 - staticInlineRecipesV4
 - staticMentionFormatV4
+- staticMentionFormatV6
 - staticRubyFormatV1
 - staticSafeHref
 - staticSurfaceClass
@@ -6099,6 +6100,7 @@ interface RichCoreEditor<P extends RichSelectionPolicy = "original"> {
     supportsImageLinks?(): boolean;
     supportsDetails?(): boolean;
     supportsMentions?(): boolean;
+    supportsMentionKinds?(): boolean;
     supportsRubyAnnotations?(): boolean;
     supportsFootnotes?(): boolean;
     supportsTriggerComposite?(): boolean;
@@ -9792,9 +9794,10 @@ type SharedCommand = Op<"paste_flow_at_text", {
     anchor: RichPoint;
     focus: RichPoint;
     mention: {
-        kind: "user" | "page" | "tag";
+        kind: string;
         id: string;
         label: string;
+        prefix?: string;
     };
 }> | Op<"set_image_link", {
     block: string;
@@ -12223,7 +12226,7 @@ interface SharedListNumberingIntent {
 
 ```ts
 interface SharedMentionEditor<P extends SharedSelectionPolicy = SharedSelectionPolicy> extends Omit<SharedSlashCommandEditor<P>, "toolbarControls"> {
-    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions">;
+    readonly core: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions"> & Partial<Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentionKinds">>;
 }
 ```
 
@@ -12243,7 +12246,7 @@ interface SharedMentionExecution {
 interface SharedMentionOptions extends Omit<RichSuggestionOptions<RichMention, SharedMentionExecution>, "items" | "core"> {
     items?: RichMentionProvider;
     feeds?: readonly RichMentionFeed[];
-    core?: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions">;
+    core?: Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentions"> & Partial<Pick<SharedRichEditor<SharedSelectionPolicy>, "supportsMentionKinds">>;
 }
 ```
 
@@ -15148,6 +15151,7 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     changeSelectionCase(intent: import("@breditor/experimental-rich-content/rendering").RichCaseChangeIntent, revision?: string): boolean;
     supportsTextLanguage(): boolean;
     supportsMentions(): boolean;
+    supportsMentionKinds(): boolean;
     supportsRubyAnnotations(): boolean;
     supportsFootnotes(): boolean;
     supportsImageLinks(): boolean;
@@ -15155,9 +15159,10 @@ class SharedRichEditor<P extends SharedSelectionPolicy = "original"> {
     insertMention(selection: Extract<RichSelection, {
         kind: "text";
     }>, mention: {
-        kind: "user" | "page" | "tag";
+        kind: string;
         id: string;
         label: string;
+        prefix?: string;
     }, revision?: string): boolean;
     setImageLink(intent: SharedImageLinkIntent, revision?: string): boolean;
     navigateFlow(movement: "before" | "after", revision?: string): boolean;
@@ -16136,6 +16141,7 @@ interface SharedRustOwner extends SharedReviewRustCapability, SharedReviewGenera
     set_image_link?(observation: unknown, input: string): boolean;
     v4_block_fields_version?(): string;
     list_marker_version?(): string;
+    mention_kind_version?(): string;
     set_details_open?(observation: unknown, block: string, open: boolean): boolean;
     bookmark_index_json?(observation: unknown): string;
     block_layout_state_json?(observation: unknown): string;
@@ -18377,6 +18383,7 @@ interface SlashCommandEditor {
     execute(command: RichCommand, focus?: boolean, revision?: string): RichCommandOutcome | "queued";
     focus(): void;
     supportsTriggerComposite?(): boolean;
+    supportsMentionKinds?(): boolean;
 }
 ```
 
@@ -20602,6 +20609,12 @@ const staticInlineRecipesV4: readonly InlineFormatRenderRecipe[];
 
 ```ts
 const staticMentionFormatV4: BrowserProfileFormatDescriptor;
+```
+
+### staticMentionFormatV6
+
+```ts
+const staticMentionFormatV6: BrowserProfileFormatDescriptor;
 ```
 
 ### staticRubyFormatV1
@@ -24392,6 +24405,7 @@ class RichDomEditor<P extends RichSelectionPolicy = "original"> {
     replaceSearchAll(results: RichSearchResults, replacement: RichSearchReplacement, revision?: string): Promise<void>;
     view(): RichEditorView<P>;
     supportsTriggerComposite(): boolean;
+    supportsMentionKinds(): boolean;
     supportsCommandGroup(): boolean;
     checkpointJson(): string;
     checkpointJsonAsync(signal?: AbortSignal): Promise<string>;
@@ -24729,6 +24743,7 @@ interface RichMention {
     readonly kind: RichMentionKind;
     readonly id: string;
     readonly label: string;
+    readonly prefix?: string;
 }
 ```
 
@@ -24736,6 +24751,12 @@ interface RichMention {
 
 ```ts
 type RichMentionCancelReason = RichSuggestionCancelReason;
+```
+
+### RichMentionClosedKind
+
+```ts
+type RichMentionClosedKind = typeof richMentionKinds[number];
 ```
 
 ### RichMentionExecution
@@ -24753,6 +24774,7 @@ interface RichMentionExecution {
 interface RichMentionFeed {
     readonly trigger: string;
     readonly kinds: readonly RichMentionKind[];
+    readonly prefix?: string;
     readonly items: RichMentionProvider;
     readonly label?: string;
 }
@@ -24761,7 +24783,7 @@ interface RichMentionFeed {
 ### RichMentionKind
 
 ```ts
-type RichMentionKind = typeof richMentionKinds[number];
+type RichMentionKind = RichMentionClosedKind | (string & {});
 ```
 
 ### RichMentionMenuState
@@ -24983,6 +25005,7 @@ interface RichProfileDescriptor {
     blockLayoutVersion?: 1;
     listNumberingVersion?: 1;
     listMarkerVersion?: 1;
+    mentionKindVersion?: 1;
     textLanguageVersion?: 1;
     imageLinkVersion?: 1;
     detailsVersion?: 1;
@@ -25822,6 +25845,7 @@ type SharedProtocolBinding = {
     blockLayoutVersion: 1;
     linkPolicyVersion: 2;
     listMarkerVersion?: never;
+    mentionKindVersion?: never;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 }) | ({
@@ -25832,6 +25856,7 @@ type SharedProtocolBinding = {
     blockLayoutVersion: 1;
     linkPolicyVersion: 2;
     listMarkerVersion: 1;
+    mentionKindVersion: 1;
 } & {
     readonly [K in SharedV4SliceVersion]: 1;
 });

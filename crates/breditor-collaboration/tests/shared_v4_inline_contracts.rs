@@ -425,7 +425,12 @@ fn mentions_keep_trigger_styles_snap_out_of_mentions_and_work_in_summaries() -> 
     b.apply(vec![Command::InsertMention(InsertMention {
         anchor: point("body", 0),
         focus: point("body", 0),
-        mention: MentionEntity { kind: "page".into(), id: "p-1".into(), label: "Roadmap".into() },
+        mention: MentionEntity {
+            kind: "page".into(),
+            id: "p-1".into(),
+            label: "Roadmap".into(),
+            prefix: None,
+        },
     })])?;
     assert_eq!(plain(&node(&b, "body")?), "@Roadmap Body");
     sync(&mut [&mut a, &mut b])?;
@@ -654,7 +659,10 @@ fn the_dispatched_insert_mention_command_equals_the_native_mention_command() -> 
             anchor: point("people", 17),
             focus: point("people", 20),
             mention: MentionEntity {
-                kind: "user".into(), id: "u-zoe".into(), label: "Zoë".into()
+                kind: "user".into(),
+                id: "u-zoe".into(),
+                label: "Zoë".into(),
+                prefix: None
             },
         })],
         SelectionUpdate::Set(Some(caret.clone())),

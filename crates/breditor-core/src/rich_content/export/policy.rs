@@ -157,19 +157,41 @@ pub(crate) struct Mention {
     pub(crate) kind: String,
     pub(crate) id: String,
     pub(crate) label: String,
+    /// Rich V6 stored prefix; `None` is a V4/V5 mention with the implied `@`.
+    pub(crate) prefix: Option<String>,
 }
-/// `mentionOf`: an admitted mention literal.
+impl Mention {
+    /// The unit text: the prefix (`@` unless a V6 prefix) plus the label.
+    pub(crate) fn unit(&self) -> String {
+        format!("{}{}", self.prefix.as_deref().unwrap_or("@"), self.label)
+    }
+}
+/// `mentionOf`: an admitted mention literal (V4/V5 three properties, or V6 four with a prefix).
 pub(crate) fn mention_of(format: &Literal) -> Option<Mention> {
-    if format.kind != MENTION_FORMAT || format.properties.len() != 3 {
+    let v6 = format.properties.len() == 4;
+    if format.kind != MENTION_FORMAT || !(3..=4).contains(&format.properties.len()) {
         return None;
     }
     let kind = string_of(format, "breditor/mention-kind")?;
     let id = string_of(format, "breditor/mention-id")?;
     let label = string_of(format, "breditor/mention-label")?;
-    (matches!(kind, "user" | "page" | "tag")
+    let prefix = if v6 { Some(string_of(format, "breditor/mention-prefix")?) } else { None };
+    let kind_ok = if v6 {
+        crate::rich_content::RichMentionKind::parse_open(kind).is_ok()
+    } else {
+        matches!(kind, "user" | "page" | "tag")
+    };
+    (kind_ok
+        && prefix
+            .is_none_or(|prefix| crate::rich_content::RichMentionPrefix::try_new(prefix).is_ok())
         && bounded_identity(id, 128)
         && bounded_label(label, 256))
-    .then(|| Mention { kind: kind.to_owned(), id: id.to_owned(), label: label.to_owned() })
+    .then(|| Mention {
+        kind: kind.to_owned(),
+        id: id.to_owned(),
+        label: label.to_owned(),
+        prefix: prefix.map(str::to_owned),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -200,7 +222,7 @@ pub(crate) enum MentionUnit {
     Node(Node),
     Mention { mention: Mention, pieces: Vec<Node> },
 }
-/// `mentionUnits`: ordinary nodes and whole `@label` entities split into their styled pieces.
+/// `mentionUnits`: ordinary nodes and whole prefix+label entities split into their styled pieces.
 pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
     fn literal(node: &Node) -> Option<&Literal> {
         node.as_run().and_then(|run| run.literal(MENTION_FORMAT))
@@ -220,7 +242,7 @@ pub(crate) fn mention_units(nodes: &[Node]) -> Vec<MentionUnit> {
             end += 1;
         }
         let stretch: Vec<&Run> = nodes[index..end].iter().filter_map(Node::as_run).collect();
-        let unit = format!("@{}", mention.label);
+        let unit = mention.unit();
         let text: String = stretch.iter().map(|run| run.text.as_str()).collect();
         if !text.len().is_multiple_of(unit.len()) || text != unit.repeat(text.len() / unit.len()) {
             out.extend(nodes[index..end].iter().cloned().map(MentionUnit::Node));
