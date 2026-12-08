@@ -261,6 +261,32 @@ repeats the arrow and Shift+arrow check across rich V4 language runs, which
 render as isolated spans whose `dir` (base direction) is derived from their language
 ([Inline direction](RICH_LANGUAGE_V4.md#inline-direction)).
 
+`experiments/rich-browser/mixed-direction.spec.mjs` (local) and
+`experiments/shared-browser/mixed-direction.spec.mjs` (two shared writers)
+qualify the V1 catalog case for a right-to-left Arabic paragraph that holds a
+Latin link, numerals and Arabic punctuation, in Chromium, Firefox and WebKit:
+
+- ArrowLeft walks from the logical start to the logical end in each engine's
+  visual order, and after every step the owner's caret equals the native caret.
+  Engines may treat a position at a direction boundary as the same visual place
+  as its neighbour (Firefox skips the far edge of the link and the numerals), so
+  the walk visits all but at most two logical positions. Typed text lands at the
+  caret the owner holds, and the shared peer converges.
+- Shift+arrows extend across the Arabic/link boundary. Chromium and WebKit extend
+  in visual order; Firefox extends selections logically by default. Copy returns
+  the logical substring (Arabic, then the Latin link, in storage order), and
+  Delete removes exactly that range while the unselected part of the link keeps
+  its link.
+- Ctrl/Cmd+B over a range from Arabic through the link, numerals and punctuation
+  bolds exactly that logical range; the link keeps its boundaries. Undo restores
+  the runs (in shared editors only the writer's own change, keeping a concurrent
+  peer edit). HTML export writes the block direction as `style="direction:rtl"`
+  with the code points and run boundaries, and re-import restores block
+  direction 2 and the same runs.
+
+Native Shift+End is platform-specific (on macOS it extends to the end of the
+document, not the line), so the specs set that range directly.
+
 The same suite mounts the search panel and writing tools under an Arabic RTL
 catalog and checks the mirrored layout, logical Tab order, catalog status lines
 (including a mapped native refusal code), `<bdi>` isolation of an English
