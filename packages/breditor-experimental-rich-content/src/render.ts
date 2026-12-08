@@ -162,7 +162,9 @@ export function render(surface:HTMLElement,value:RichPresentationModel,options:R
  let chromeUi:RichUiLocale|undefined;const chrome=():RichUiLocale=>chromeUi??=renderUi(options);
  const bookmarks=options.bookmarks===true?new Set(bookmarkNames(value.root)):undefined;
  // The host option numbers every chain; otherwise only chains that store rich V6 legal numbering.
- const legalMarkers=legalListMarkers(value.root,options.legalListNumbering===true),legal=legalMarkers.size?legalMarkers:undefined;
+ // Walk the tree only when it can produce markers.
+ const storedLegal=options.legalListNumbering!==true&&[...value.nodes.values()].some(node=>node.type==="breditor/ordered-list"&&property(node,"list-legal")===true);
+ const legalMarkers=options.legalListNumbering===true||storedLegal?legalListMarkers(value.root,options.legalListNumbering===true):undefined,legal=legalMarkers?.size?legalMarkers:undefined;
  // Ancestor list containers of the node being rendered (bullet markers cycle by this depth).
  let listDepth=0;
  // Type of the element whose children are being rendered (an item ordinal shows only in an ordered list).

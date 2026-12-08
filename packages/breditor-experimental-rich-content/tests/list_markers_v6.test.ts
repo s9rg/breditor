@@ -5,6 +5,7 @@ import {presentationModel} from "../src/model.js";
 import {bulletStyleOf,displayedListOrdinals,listItemValueOf} from "../src/list_numbering_presentation.js";
 import {bulletStyleControl,legalNumberingControl,listItemValueControl,listMarkerToolbarControls,listNumberingControl,selectedBulletList,selectedOrderedItem} from "../src/list_numbering_controls.js";
 import {legalListMarkers} from "../src/list_structure.js";
+import {encodeBulletStylePatch,encodeListItemValuePatch} from "../src/list_numbering_serialization.js";
 import {createRichToolbarV4,createRichToolbarV5,createRichToolbarV6} from "../src/rich_toolbar_v4.js";
 import {createStandardRichInlinePresentationV1} from "../src/standard_inline_v1.js";
 import type {RichCoreEditor,RichView} from "../src/core.js";
@@ -136,5 +137,15 @@ describe("rich V6 stored legal numbering",()=>{
   expect(control.patch(model(legalJson(),caret("p-p")),{legal:"on"})).toEqual({list:"plain",legal:true});
   expect(()=>control.patch(m,{legal:"maybe"})).toThrow(TypeError);
   expect(()=>legalNumberingControl(owner(5))).toThrow("rich V6 owner");
+ });
+});
+
+describe("rich V6 marker intent snapshots",()=>{
+ it("refuse non-primitive or non-integer values instead of turning them into a clear",()=>{
+  expect(encodeListItemValuePatch({item:"b",value:3})).toEqual({item:"b",value:3});
+  expect(encodeListItemValuePatch({item:"b",value:null})).toEqual({item:"b",value:null});
+  expect(encodeBulletStylePatch({list:"l",style:"square"})).toEqual({list:"l",style:"square"});
+  for(const bad of [{item:"b",value:Number.NaN},{item:"b",value:1.5},{item:"b",value:"2"},{item:"b"},{item:"b",value:2,extra:1},null])expect(()=>encodeListItemValuePatch(bad as never)).toThrow(TypeError);
+  for(const bad of [{list:"l",style:"Disc"},{list:"l",style:{toJSON:()=>"disc"}},{list:1,style:null},{list:"l"}])expect(()=>encodeBulletStylePatch(bad as never)).toThrow(TypeError);
  });
 });

@@ -473,3 +473,15 @@ fn stored_legal_numbering_is_v6_only_and_follows_list_rewrites() -> Result {
     assert!(markdown.value.starts_with("<ol start=\"4\" data-breditor-list-legal"));
     Ok(())
 }
+
+#[test]
+fn item_ordinals_cannot_push_displayed_ordinals_past_the_ceiling() -> Result {
+    let c = context(6)?;
+    // The last item may hold the ceiling; an earlier one may not, since later items count on past it.
+    admit(&c, &with("d", "list-item-value", json!(2_147_483_647))?)?;
+    assert!(admit(&c, &with("c", "list-item-value", json!(2_147_483_647))?).is_err());
+    let d = admit(&c, &root())?;
+    let action = SetListItemValue::capture(&d, &id("b")?, Some(2_147_483_646))?;
+    assert!(action.apply(&c, &d).is_err());
+    Ok(())
+}

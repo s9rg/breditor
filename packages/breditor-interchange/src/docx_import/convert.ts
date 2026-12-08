@@ -718,13 +718,14 @@ export class DocxConverter {
         while(stack.length&&stack.at(-1)!.level>info.ilvl)stack.pop();
         let top=stack.at(-1);
         // Rich V6: an ordinal jump inside one abstract list (Word's restart instance, as DOCX export writes an
-        // explicit item ordinal) stays in that list as the item's explicit ordinal.
+        // explicit item ordinal) stays in that list as the item's explicit ordinal. A restart at 1 is an
+        // ordinary new list, as before.
         let itemValue:number|undefined;
         if(top&&top.level===info.ilvl){
           const sameKind=top.kind===shape.kind&&(shape.kind==="breditor/task-list"||shape.kind==="breditor/bullet-list"&&top.numId===info.numId||
             shape.ordered&&(top.numId===info.numId||top.abstractId===info.resolved.abstractId));
           const same=sameKind&&(!shape.ordered||number===top.next||this.#reverses(top,number));
-          if(!same&&sameKind&&shape.ordered&&this.options.capabilities.listMarkers===true&&!top.reversed&&top.numId!==info.numId&&number!==null&&number>=1&&top.list.properties["breditor/list-style"]===shape.style)itemValue=number;
+          if(!same&&sameKind&&shape.ordered&&this.options.capabilities.listMarkers===true&&!top.reversed&&top.numId!==info.numId&&number!==null&&number>1&&top.list.properties["breditor/list-style"]===shape.style)itemValue=number;
           else if(!same){stack.pop();top=undefined;}
         }else top=undefined;
         const body=item.block;

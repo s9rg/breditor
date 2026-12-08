@@ -97,11 +97,11 @@ commands and report its interchange values as losses, as they do today.
   `01, 02, 03` numbering choice.
 - A split tail starts at the displayed ordinal of its first item, and a kind
   change never carries a marker across.
-- Interchange: HTML `list-style-type` and `<li value>`. A bullet marker that
-  equals its depth default stays derived. Markdown writes `01.`, and item
+- Interchange: HTML `list-style-type` and `<li value>`; an explicit list-level
+  marker is stored exactly and an unmarked list stays derived. Markdown writes `01.`, and item
   ordinals and stored bullets keep HTML with `markdown-feature`. DOCX maps
   `decimalZero`, the per-list glyph, and a restarted `w:num` instance per item
-  ordinal.
+  ordinal (a restart at 1 imports as a new list).
 
 ### 2. Stored legal numbering
 

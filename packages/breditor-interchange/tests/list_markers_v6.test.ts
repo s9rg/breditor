@@ -47,9 +47,13 @@ describe("rich V6 list markers: HTML",()=>{
   expect(lists(v4).filter((l:J)=>l.type==="ordered-list")).toHaveLength(3);
  });
  it("keeps a marker equal to its depth default derived and round-trips V6 export exactly",()=>{
-  const adapter=staging(true),value=adapter.importHtml(`<ul style="list-style-type:disc"><li>x<ul type="circle"><li>y</li></ul></li></ul>`);
+  // V6 stores an explicit list marker even when it equals the depth default; an unmarked list stays derived.
+  const adapter=staging(true),value=adapter.importHtml(`<ul style="list-style-type:disc"><li>x<ul type="circle"><li>y</li></ul></li></ul><ul><li>z</li></ul>`);
   expect(codes(value)).toEqual({});
-  expect(JSON.stringify(lists(value))).not.toContain("bullet-style");
+  expect(lists(value)[0]).toMatchObject({"breditor/bullet-style":1,children:[{children:["x",{"breditor/bullet-style":2}]}]});
+  expect(lists(value)[1]["breditor/bullet-style"]).toBeUndefined();
+  // V4 keeps a default-equal marker silently.
+  expect(codes(staging(false).importHtml(`<ul style="list-style-type:disc"><li>x</li></ul>`))).toEqual({});
   const original=adapter.importHtml(`<ul style="list-style-type:square"><li>a<ul style="list-style-type:disc"><li>b</li></ul></li></ul><ol reversed start="9" style="list-style-type:decimal-leading-zero"><li>x</li><li value="3">y</li><li>z</li></ol>`);
   const exported=adapter.exportHtml(source(original));if(!exported.ok)throw Error(exported.error);
   expect(exported.value).toContain(`<ol start="9" reversed style="list-style-type:decimal-leading-zero">`);

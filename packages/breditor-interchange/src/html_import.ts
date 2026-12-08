@@ -625,12 +625,12 @@ export class HtmlConversion {
       // Formerly reported while styling; the count per list is unchanged.
       if(css!==undefined&&css!=="decimal"&&(cssListStyles.has(css)||css==="decimal-leading-zero"))this.b.loss("list-numbering");
     }else if(!ordered){
-      // A marker equal to its depth's default (disc, circle, square, repeating) stays derived. Rich V6 stores any
-      // other marker on the list; older languages report it. CSS wins over the `type` hint; other CSS values were
-      // reported while styling.
+      // Rich V6 stores any explicit list-level marker exactly (so its own export round-trips). Older languages keep a
+      // marker equal to its depth's default (disc, circle, square, repeating) as derived and report any other. CSS
+      // wins over the `type` hint; other CSS values were reported while styling.
       const css=this.css(node).get("list-style-type"),type=attribute(node,"type");
       const marker=bulletMarkerKeyword(css??type),differs=marker!==undefined&&marker!==bulletMarker(this.#listDepth);
-      if(differs&&this.capabilities.listMarkers===true)bulletProps["breditor/bullet-style"]=bulletMarkers.indexOf(marker)+1;
+      if(marker!==undefined&&this.capabilities.listMarkers===true)bulletProps["breditor/bullet-style"]=bulletMarkers.indexOf(marker)+1;
       else if(differs||css===undefined&&type!==undefined&&marker===undefined)this.b.loss("list-numbering");
       if(attribute(node,"reversed")!==undefined)this.b.loss("list-numbering");
     }

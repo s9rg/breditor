@@ -233,9 +233,9 @@ Slice C below is shipped as designed, with three refinements:
   bullet list the value is retained but never shown, so moving or converting
   an item (including concurrent shared kind changes) never loses or invalidates
   it. A split list's tail starts at the displayed ordinal of its first item.
-- **Bullet markers on import** are stored only when they differ from the
-  depth default; a marker equal to its depth's default stays derived, so Office
-  paste does not freeze the default cycle into every list.
+- **Bullet markers on import**: an explicit list-level marker (`list-style-type`
+  or `type` on the `<ul>`) is stored exactly, so V6's own export round-trips; an
+  unmarked list keeps the derived depth cycle.
 - **Markdown**: stored bullet markers and item ordinals keep HTML with a
   `markdown-feature` notice; `decimal-leading-zero` writes `01.`, padded to two
   digits like CSS (not to the width of the last ordinal).
