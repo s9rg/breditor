@@ -32,6 +32,7 @@ mod operations_configuration;
 mod publication_connections;
 mod recovered_discussions;
 mod segment_handover;
+mod serving_sessions;
 mod tls;
 mod versions;
 mod wire;
@@ -155,6 +156,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, TryAcquireError, watch};
 const HOST_CONNECTIONS: u32 = 64;
 
 mod raster_worker;
+pub use serving_sessions::ServingSessions;
 mod supervised_worker;
 #[doc(hidden)]
 pub use raster_worker::{RasterWorkerMonitor, RasterWorkerStats, run_worker as run_raster_worker};
@@ -209,6 +211,8 @@ pub(super) struct Host {
     generation_serving:
         Arc<std::sync::OnceLock<generation_recovery::NativeGenerationServingCustody>>,
     publication_connections: Option<Arc<publication_connections::Connections>>,
+    /// Upgraded WebSocket sessions holding a clone of this host; see [`ServingSessions`].
+    sessions: ServingSessions,
     deployment: deployment_fence::HostDeployment,
     relay_segment_custody: Option<Arc<crate::room::RelaySegmentServingCustody>>,
     /// Document-server identity adapter mode only: sockets and assets authenticate through it
@@ -423,6 +427,7 @@ fn create_shared_host(
         generation_custody: None,
         generation_serving: Arc::new(std::sync::OnceLock::new()),
         publication_connections: None,
+        sessions: ServingSessions::new(),
         deployment: deployment_fence::HostDeployment::unfenced(),
         relay_segment_custody: None,
         identity: None,
@@ -483,6 +488,8 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
         },
         None => None,
     };
+    // Entered before the upgrade and dropped only after `connection::run` has consumed `host`.
+    let session = host.sessions.enter();
     ws.max_message_size(wire::MAX_MESSAGE)
         .max_frame_size(wire::MAX_MESSAGE)
         .write_buffer_size(64 * 1024)
@@ -498,5 +505,6 @@ async fn upgrade(State(host): State<Host>, headers: HeaderMap, ws: WebSocketUpgr
             {
                 actual.finish();
             }
+            drop(session);
         })
 }
