@@ -32,6 +32,8 @@ test("installed automatic rollover honours the supported history limits up to th
  expect(report.refusal.round).toBeGreaterThan(report.seals.at(-1).round);
  // Local typing and Undo latency is recorded per 25-round window up to the archive bound.
  expect(report.latency.length).toBeGreaterThanOrEqual(Math.floor(report.refusal.round/25));
- for(const window of report.latency)for(const kind of ["typing","undo","receive"])expect(window[kind].samples).toBeGreaterThan(0);
+ // A refusal mid-round can leave the last window without an Undo or receive sample.
+ for(const window of report.latency.slice(0,-1))for(const kind of ["typing","undo","receive"])expect(window[kind].samples).toBeGreaterThan(0);
+ expect(report.latency.at(-1).typing.samples).toBeGreaterThan(0);
  expect(report.refusal.error).toMatch(/budget|limit/);
 });

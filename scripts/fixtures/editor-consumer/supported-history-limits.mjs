@@ -15,6 +15,7 @@ const check=(condition,message)=>{if(!condition)throw new Error(message);};
 const WINDOW=25;
 /** p50/p95 of one window of per-round timings (milliseconds, rounded to 0.1). */
 function percentiles(values){
+ if(!values.length)return null;
  const sorted=values.toSorted((a,b)=>a-b),at=fraction=>Math.round(sorted[Math.ceil(sorted.length*fraction)-1]*10)/10;
  return {samples:sorted.length,p50Ms:at(.5),p95Ms:at(.95),maxMs:Math.round(sorted.at(-1)*10)/10};
 }
