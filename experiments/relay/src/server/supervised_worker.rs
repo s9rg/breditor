@@ -36,14 +36,15 @@ pub(super) async fn exchange(
     deadline: Duration,
     max_reply: u64,
 ) -> std::result::Result<Vec<u8>, ExchangeFailure> {
-    let mut child = Command::new(executable)
-        .args(args)
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut child = crate::fork_barrier::spawn_tokio(
+        Command::new(executable)
+            .args(args)
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true),
+    )?;
     let mut stdin = child.stdin.take().ok_or(ExchangeFailure::Failed(Error::NeedsRecovery))?;
     let mut output = child
         .stdout

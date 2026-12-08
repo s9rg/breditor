@@ -59,17 +59,18 @@ async fn many_original_upload_queues_restore_and_reopen_under_a_small_file_limit
 
     let mut failures = Vec::new();
     for mode in ["restore", "cold"] {
-        let worker = Command::new("/bin/sh")
-            .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
-            .arg(std::env::current_exe()?)
-            .args([
-                "--exact",
-                "server::segment_handover::tests::many_uploads::cold_upload_worker",
-                "--nocapture",
-            ])
-            .env("BREDITOR_MANY_UPLOADS_FIXTURE", &source.parent)
-            .env("BREDITOR_MANY_UPLOADS_MODE", mode)
-            .output()?;
+        let worker = crate::fork_barrier::output(
+            Command::new("/bin/sh")
+                .args(["-c", "ulimit -n 48 && exec \"$@\"", "sh"])
+                .arg(std::env::current_exe()?)
+                .args([
+                    "--exact",
+                    "server::segment_handover::tests::many_uploads::cold_upload_worker",
+                    "--nocapture",
+                ])
+                .env("BREDITOR_MANY_UPLOADS_FIXTURE", &source.parent)
+                .env("BREDITOR_MANY_UPLOADS_MODE", mode),
+        )?;
         if !worker.status.success() {
             failures.push(format!(
                 "{mode}: {} {}",

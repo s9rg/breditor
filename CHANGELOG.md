@@ -19,6 +19,15 @@ its durable formats and Wasm transport.
   Style, as the one-shot plain-text paste escape for automatic Markdown
   detection; the Markdown paste spec now pastes through the real system
   clipboard in Chromium, Firefox and WebKit.
+- Wire external identity providers into the reference document server:
+  `serve-documents --identity identity.json` authenticates through OIDC/JWT
+  (discovery with exact issuer binding or a fixed `jwks_uri`) or RFC 7662
+  token introspection, over a bounded HTTPS client that verifies providers
+  only against host trust roots. A `breditor/relay-revocations` file reloads
+  on SIGHUP and closes newly revoked sockets at once, and `serve-documents`
+  now serves TLS with `--public` like `serve`.
+  [Identity adapters](docs/IDENTITY_ADAPTERS.md#external-identity-providers),
+  [Private relay deployment](docs/PRIVATE_RELAY_DEPLOYMENT.md)
 - Editor shell accessibility and right-to-left fixes found by a new automated
   WCAG 2.2 A/AA review. Menu bar and context menu toggle items now state their
   toggle only as `aria-checked`: borrowed widgets no longer leave a stray

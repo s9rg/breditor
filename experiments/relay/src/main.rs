@@ -40,6 +40,7 @@ struct ServeFlags<'a> {
     tls_certificate: Option<&'a str>,
     tls_key: Option<&'a str>,
     public: bool,
+    identity: Option<&'a str>,
 }
 
 fn serve_flags<'a>(
@@ -58,18 +59,22 @@ fn serve_flags<'a>(
                 parsed.operations = Some(*path);
                 rest = tail;
             }
-            ["--tls-cert", path, tail @ ..]
-                if command == "serve" && parsed.tls_certificate.is_none() =>
-            {
+            ["--tls-cert", path, tail @ ..] if parsed.tls_certificate.is_none() => {
                 parsed.tls_certificate = Some(*path);
                 rest = tail;
             }
-            ["--tls-key", path, tail @ ..] if command == "serve" && parsed.tls_key.is_none() => {
+            ["--tls-key", path, tail @ ..] if parsed.tls_key.is_none() => {
                 parsed.tls_key = Some(*path);
                 rest = tail;
             }
-            ["--public", tail @ ..] if command == "serve" && !parsed.public => {
+            ["--public", tail @ ..] if !parsed.public => {
                 parsed.public = true;
+                rest = tail;
+            }
+            ["--identity", path, tail @ ..]
+                if command == "serve-documents" && parsed.identity.is_none() =>
+            {
+                parsed.identity = Some(*path);
                 rest = tail;
             }
             _ => return Err(format!("unsupported {command} flag").into()),
@@ -262,10 +267,17 @@ async fn serve_documents(
     let flags = serve_flags("serve-documents", flags)?;
     let operations = operations_configuration(flags.operations)?;
     let address: SocketAddr = bind.parse()?;
-    if !address.ip().is_loopback() {
-        return Err("reference relay currently requires loopback binding".into());
-    }
-    let auth = Authentication::from_json(&bounded(auth, 256 * 1024)?)?;
+    server::check_bind(address, flags.tls_certificate.is_some(), flags.public)?;
+    let certificates = match (flags.tls_certificate, flags.tls_key) {
+        (Some(certificate), Some(key)) => Some(server::TlsCertificates::load(certificate, key)?),
+        _ => None,
+    };
+    let auth = bounded(auth, 256 * 1024)?;
+    let auth = if flags.identity.is_some() {
+        Authentication::origins_from_json(&auth)?
+    } else {
+        Authentication::from_json(&auth)?
+    };
     let mut api = server::DocumentServerConfiguration::from_json(&bounded(api, 256 * 1024)?)?;
     if api.decode_isolation() {
         api = api.with_decode_worker(std::env::current_exe()?)?;
@@ -277,31 +289,50 @@ async fn serve_documents(
         }
         Ok(())
     })?;
-    let (documents, raster_monitor) = if flags.isolated {
-        let (documents, monitor) = server::DocumentServer::open_with_observed_isolated_assets(
-            directory,
-            auth,
-            api,
-            std::env::current_exe()?,
-            operations.asset_retention.is_some(),
-        )?;
-        (documents, Some(monitor))
-    } else if operations.asset_retention.is_some() {
-        (server::DocumentServer::open_with_asset_retention(directory, auth, api)?, None)
-    } else {
-        (server::DocumentServer::open(directory, auth, api)?, None)
+    // Discovery and file reads run before `listening`: a relay never serves without its identity.
+    let identity = match flags.identity {
+        Some(path) => {
+            let configuration =
+                server::IdentityConfiguration::from_json(&bounded(path, 64 * 1024)?)?;
+            let clock: server::IdentityClock = Arc::new(system_millis);
+            Some(tokio::task::spawn_blocking(move || configuration.build(clock)).await??)
+        }
+        None => None,
     };
+    let record = operations.asset_retention.is_some();
+    let (documents, raster_monitor, revocations, identity_event) =
+        open_documents(directory, auth, api, flags.isolated, record, identity)?;
     let listener = tokio::net::TcpListener::bind(address).await?;
-    events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),"rooms":documents.rooms()}));
+    let signal =
+        if certificates.is_some() || revocations.is_some() { Some(hangup()?) } else { None };
+    events.listening(&json!({"kind":"listening","address":listener.local_addr()?.to_string(),
+        "rooms":documents.rooms(),"tls":certificates.is_some(),"public":flags.public,
+        "identity":identity_event.as_ref().map(|e| e["kind"].clone()),
+        "issuer":identity_event.as_ref().map(|e| e["issuer"].clone())}));
     let router = documents.router();
+    let reloads = signal.map(|signal| {
+        tokio::spawn(reload_documents(
+            certificates.clone(),
+            revocations.clone().map(|list| (list, documents.clone())),
+            events.clone(),
+            signal,
+        ))
+    });
     let sweeps = operations.asset_retention.map(|retention| {
         tokio::spawn(retain_document_assets(documents, retention, events.clone()))
     });
-    let served = axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await;
+    let shutdown = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    let served = if let Some(certificates) = certificates {
+        let listener = server::TlsListener::new(listener, certificates.server_config()?)?;
+        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+    } else {
+        axum::serve(listener, router).with_graceful_shutdown(shutdown).await
+    };
+    if let Some(reloads) = reloads {
+        reloads.abort();
+    }
     if let Some(sweeps) = sweeps {
         sweeps.abort();
     }
@@ -311,6 +342,136 @@ async fn serve_documents(
     }
     served?;
     Ok(())
+}
+
+type OpenedDocuments = (
+    server::DocumentServer,
+    Option<server::RasterWorkerMonitor>,
+    Option<Arc<server::FileRevocations>>,
+    Option<Value>,
+);
+/// Open the document server with static accounts or the built external identity.
+fn open_documents(
+    directory: &Path,
+    auth: Authentication,
+    api: server::DocumentServerConfiguration,
+    isolated: bool,
+    record: bool,
+    identity: Option<server::BuiltIdentity>,
+) -> Result<OpenedDocuments, Box<dyn std::error::Error>> {
+    Ok(if let Some(built) = identity {
+        let mut gate = server::DocumentServerIdentity::new(built.adapter)
+            .with_recheck_interval(built.recheck)?;
+        if let Some(list) = &built.revocations {
+            gate = gate.with_revocation(list.clone());
+        }
+        let clock: server::DocumentServerClock = Arc::new(system_millis);
+        let event = json!({"kind":built.kind,"issuer":built.issuer});
+        let (documents, monitor) = if isolated {
+            let (documents, monitor) =
+                server::DocumentServer::open_with_identity_and_isolated_assets(
+                    directory,
+                    auth,
+                    gate,
+                    api,
+                    clock,
+                    std::env::current_exe()?,
+                    record,
+                )?;
+            (documents, Some(monitor))
+        } else if record {
+            (
+                server::DocumentServer::open_with_identity_and_asset_retention(
+                    directory, auth, gate, api, clock,
+                )?,
+                None,
+            )
+        } else {
+            (server::DocumentServer::open_with_identity(directory, auth, gate, api, clock)?, None)
+        };
+        (documents, monitor, built.revocations, Some(event))
+    } else if isolated {
+        let (documents, monitor) = server::DocumentServer::open_with_observed_isolated_assets(
+            directory,
+            auth,
+            api,
+            std::env::current_exe()?,
+            record,
+        )?;
+        (documents, Some(monitor), None, None)
+    } else if record {
+        (server::DocumentServer::open_with_asset_retention(directory, auth, api)?, None, None, None)
+    } else {
+        (server::DocumentServer::open(directory, auth, api)?, None, None, None)
+    })
+}
+
+fn system_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// `serve-documents` reloads: the TLS pair (as `serve` does) and the revocation file, on SIGHUP and
+/// whenever a file changes (certificates checked every minute, revocations every 10 s). A changed
+/// revocation set closes newly revoked live sockets at once; a failed reload keeps what is in force.
+async fn reload_documents(
+    certificates: Option<Arc<server::TlsCertificates>>,
+    revocations: Option<(Arc<server::FileRevocations>, server::DocumentServer)>,
+    events: Events,
+    mut hangup: Hangup,
+) {
+    let mut ticks = tokio::time::interval(Duration::from_secs(10));
+    ticks.tick().await;
+    let mut tick = 0_u64;
+    loop {
+        #[cfg(unix)]
+        let forced = tokio::select! {
+            _ = ticks.tick() => false,
+            _ = hangup.recv() => true,
+        };
+        #[cfg(not(unix))]
+        let forced = {
+            let _ = &hangup;
+            ticks.tick().await;
+            false
+        };
+        tick += 1;
+        if let Some(certificates) = &certificates
+            && (forced || tick.is_multiple_of(6))
+        {
+            let outcome = if forced {
+                certificates.reload().map(|()| true)
+            } else {
+                certificates.reload_if_changed()
+            };
+            match outcome {
+                Ok(true) => {
+                    events.emit(&json!({"kind":"tls-certificate-reloaded","forced":forced}));
+                }
+                Ok(false) => {}
+                Err(error) => events.emit(
+                    &json!({"kind":"tls-certificate-reload-failed","error":error.to_string()}),
+                ),
+            }
+        }
+        if let Some((list, documents)) = &revocations {
+            let outcome = if forced { list.reload() } else { list.reload_if_changed() };
+            match outcome {
+                Ok(changed) => {
+                    if changed {
+                        documents.revocations_changed();
+                    }
+                    if changed || forced {
+                        events.emit(&json!({"kind":"revocations-reloaded","forced":forced,
+                            "changed":changed,"entries":list.len()}));
+                    }
+                }
+                Err(error) => events
+                    .emit(&json!({"kind":"revocations-reload-failed","error":error.to_string()})),
+            }
+        }
+    }
 }
 
 /// `serve`: one room, its raster store, and the optional operations configuration.
@@ -490,7 +651,7 @@ async fn run_reference_cli(args: &[&str]) -> Result<(), Box<dyn std::error::Erro
                 selection_sha256, Path::new(output),
             ).await?;
         }
-        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON LOOPBACK_ADDRESS [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
+        _ => return Err("usage: breditor-collab-relay token | init|init-v2|init-standard-v2|init-v3|init-standard-v3 LOG PROFILE_JSON DOCUMENT_JSON OWNER | serve LOG AUTH_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--isolated-raster] [--operations OPERATIONS_JSON] | asset-retention-report LOG [OPERATIONS_JSON] | serve-documents ROOMS_DIR AUTH_JSON DOCUMENT_API_JSON ADDRESS [--tls-cert CHAIN_PEM --tls-key KEY_PEM] [--public] [--identity IDENTITY_JSON] [--isolated-raster] [--operations OPERATIONS_JSON] | inspect-sealed-room REQUEST_JSON AUTH_JSON NEW_EVIDENCE_DIR | repair-sealed-room REQUEST_JSON AUTH_JSON EVIDENCE_DIR SELECTION_SHA256 NEW_EVIDENCE_DIR".into()),
     }
     Ok(())
 }

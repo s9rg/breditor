@@ -119,15 +119,14 @@ impl Drop for RepairWorker {
 
 fn start_paused(root: &Path, point: Point) -> TestResult<RepairWorker> {
     let (_, name) = WORKER_NAME.split_once("::").ok_or("repair worker test name")?;
-    let mut worker = RepairWorker(
+    let mut worker = RepairWorker(crate::fork_barrier::spawn(
         Command::new(std::env::current_exe()?)
             .args(["--exact", name, "--nocapture", "--test-threads=1"])
             .env(WORKER_ROOT, root)
             .env(WORKER_POINT, point.name())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()?,
-    );
+            .stderr(Stdio::inherit()),
+    )?);
     let stdout = worker.0.stdout.take().ok_or("repair worker output")?;
     let (ready, wait) = mpsc::channel();
     std::thread::spawn(move || {

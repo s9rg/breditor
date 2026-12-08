@@ -147,16 +147,17 @@ fn kill_after_truncate(root: &Path, inputs: &Inputs) -> TestResult {
     serde_json::to_writer(&mut plan_file, inputs)?;
     plan_file.sync_all()?;
     drop(plan_file);
-    let mut child = Command::new(std::env::current_exe()?)
-        .args([
-            "--exact",
-            "server::continued_assets::tests::activation_tests::tail_tests::native_tail_worker",
-            "--ignored",
-            "--nocapture",
-        ])
-        .env(ROOT, root)
-        .stdout(Stdio::piped())
-        .spawn()?;
+    let mut child = crate::fork_barrier::spawn(
+        Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "server::continued_assets::tests::activation_tests::tail_tests::native_tail_worker",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(ROOT, root)
+            .stdout(Stdio::piped()),
+    )?;
     let stdout = child.stdout.take().ok_or("missing repair worker stdout")?;
     let (send, notify) = mpsc::channel();
     let reader = std::thread::spawn(move || {

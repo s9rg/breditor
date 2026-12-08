@@ -1,0 +1,99 @@
+# Private relay deployment
+
+How to run the reference document server (`breditor-collab-relay
+serve-documents`) as a private endpoint behind TLS with an external identity
+provider. It ties together [Relay TLS](RELAY_TLS.md),
+[Identity adapters](IDENTITY_ADAPTERS.md) and the
+[Document server API](DOCUMENT_SERVER_API.md). The public-relay hardening gate
+still applies before anyone exposes this to the open internet.
+
+## Responsibilities
+
+| Concern | Who | How |
+| --- | --- | --- |
+| Endpoint and TLS | Host | `--tls-cert`/`--tls-key` (reloaded on SIGHUP and on change) and `--public` for a non-loopback address. |
+| User sign-in | Identity provider | OIDC/JWT access tokens (discovery or a fixed JWKS) or opaque tokens checked by RFC 7662 introspection. |
+| Token delivery to browsers | Host application | The shared SDK's `getToken(signal)` callback returns a fresh bearer token before each socket and REST call; a refused token surfaces as `denied`. |
+| Who may do what in a room | Relay | Room owner, Reader and Editor grants, checked in each room's serialized transaction; the identity only names the principal. |
+| Tenant isolation | Relay | The `tenants` block of the document API file: listings and reads follow room grants, quotas follow the owner's tenant. |
+| Revocation | Host | A `breditor/relay-revocations` file (SIGHUP or change reload) or a host `RevocationCheck` in an embedding. |
+| Durable data | Host storage | The rooms directory (`NAME.log`, `NAME.log.assets/`, version audit, webhook outbox). Back it up as described in [Server room backups](SERVER_ROOM_BACKUPS.md). |
+
+## Files
+
+```text
+/etc/breditor/
+  auth.json          breditor/relay-auth V1: origins only, no accounts
+  api.json           breditor/relay-document-api V1: creators, tenants, limits
+  identity.json      breditor/relay-identity V1: provider, trustRoots, revocationFile
+  idp-roots.pem      trust roots for the provider's HTTPS endpoints
+  client-secret      introspection client secret (0600), introspection only
+  revocations.json   breditor/relay-revocations V1
+  tls/chain.pem      relay certificate chain
+  tls/key.pem        relay private key (not world-readable)
+/var/lib/breditor/rooms/   rooms directory (owned by the relay user)
+/var/log/breditor/         operations event log (outside the rooms directory)
+```
+
+`auth.json` in identity mode must list origins and no accounts; a file that
+still lists static accounts is refused at start-up so no account silently
+changes how it authenticates:
+
+```json
+{ "format": "breditor/relay-auth", "formatVersion": 1, "accounts": [],
+  "origins": ["https://app.example.com"] }
+```
+
+## Start
+
+```sh
+breditor-collab-relay serve-documents /var/lib/breditor/rooms \
+  /etc/breditor/auth.json /etc/breditor/api.json 10.0.0.5:8443 \
+  --identity /etc/breditor/identity.json \
+  --tls-cert /etc/breditor/tls/chain.pem --tls-key /etc/breditor/tls/key.pem \
+  --public --operations /etc/breditor/operations.json
+```
+
+Start-up reads every file, performs OIDC discovery and fails instead of
+serving when any of it fails. The first standard-output line is the
+`listening` event with the address, `tls`, `public`, `identity` (`jwt` or
+`introspection`) and `issuer`. Run it under a service manager that restarts it;
+the relay and the identity provider restart independently:
+
+- **Relay restart.** Rooms, grants, tenants' rooms, catalogs and webhook
+  outboxes are recovered from the rooms directory. Clients reconnect with
+  their saved writer identity and a fresh token and resume from their last
+  acknowledged group.
+- **Provider outage.** Cached JWKS keep JWT verification working within
+  `maxAgeSeconds + staleGraceSeconds`; introspected tokens within
+  `cacheSeconds`. Past that, requests get `503 identity_unavailable`, never a
+  false `401`, and nothing is written.
+
+## Denials clients observe
+
+| Situation | REST | Socket |
+| --- | --- | --- |
+| No, malformed, expired, wrong-issuer or wrong-audience token | `401 unauthenticated` (no detail) | `unauthenticated`, then close |
+| Provider unreachable | `503 identity_unavailable` | `identity_unavailable` |
+| Valid identity without a room grant | `403 permission_denied` | `permission_denied` |
+| Revoked identity (file reload) | `401 unauthenticated` | live sockets close at once |
+| Tenant over quota | `403 quota_exceeded` / `429 rate_limited` | `quota_exceeded` |
+
+## Credential hygiene
+
+- Bearer tokens, client secrets and writer resume credentials never appear in
+  the event log, standard output or error, any response, or the rooms
+  directory. Room logs store only principals and hashed writer credentials.
+- The introspection client secret is read from its own owner-only file; the
+  relay refuses one with group or other permission bits.
+- Provider HTTPS is verified against `trustRoots` only; there is no option to
+  disable verification and redirects are never followed.
+
+## Verified by
+
+`experiments/relay/tests/identity_providers.rs` runs this deployment shape end
+to end: the relay binary over TLS with an external provider (discovery and
+JWKS over HTTPS with a per-run CA), two tenants each creating a room,
+tenant-scoped listings and reads, a relay restart that keeps both rooms and
+their isolation, bare `401` denials, a SIGHUP-reloaded revocation file, and no
+credential in the relay's output or the rooms directory.

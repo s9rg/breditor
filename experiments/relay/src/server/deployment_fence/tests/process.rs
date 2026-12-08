@@ -31,7 +31,7 @@ fn authority_file_lock_and_epoch_are_real_across_processes() -> TestResult {
     let a = RoomDeploymentAuthority::create(&d.authority(), &"d".repeat(64))?;
     let first = a.claim(&a.current_selection()?)?;
     let child = |mode: &str| -> TestResult {
-        let output = Command::new(env::current_exe()?).args(["--exact", "server::deployment_fence::tests::process::authority_file_lock_and_epoch_are_real_across_processes", "--nocapture", "--test-threads=1"]).env(CHILD, json!({"root":d.authority(),"identity":a.identity(),"mode":mode}).to_string()).output()?;
+        let output = crate::fork_barrier::output(Command::new(env::current_exe()?).args(["--exact", "server::deployment_fence::tests::process::authority_file_lock_and_epoch_are_real_across_processes", "--nocapture", "--test-threads=1"]).env(CHILD, json!({"root":d.authority(),"identity":a.identity(),"mode":mode}).to_string()))?;
         assert!(
             output.status.success(),
             "actual child failed: {}",

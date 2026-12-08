@@ -67,6 +67,11 @@ fn claim_name(name: String) -> Result<String> {
     Ok(name)
 }
 impl OidcJwtConfiguration {
+    /// The trusted issuer.
+    #[must_use]
+    pub fn issuer(&self) -> &str {
+        &self.issuer
+    }
     /// Trust exactly one `issuer` (compared byte-for-byte with `iss`) for one `audience` (must be
     /// `aud` or an element of it). Defaults: subject from `sub`, no display name, RS256 and
     /// ES256, 60 s clock skew.
