@@ -28,7 +28,10 @@ pub(super) fn envelope(doc: &LoroDoc) -> Result<Value, Error> {
     // derived fallback paragraph (ordering below puts the title before it).
     let flow = children.iter().any(|child| child["type"] != super::v4_projection::TITLE);
     if !flow || explicit {
-        children.insert(0, fallback);
+        // After a leading title, never before it: that is the canonical order, not a repair.
+        let leading =
+            children.first().is_some_and(|child| child["type"] == super::v4_projection::TITLE);
+        children.insert(usize::from(leading), fallback);
     }
     if super::protocol::Protocol::read(doc)?.document_title() {
         super::v4_projection::order_document_title(&mut children);

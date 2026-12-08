@@ -172,3 +172,27 @@ fn v4_and_v5_refuse_the_title() -> Result {
     }
     Ok(())
 }
+
+#[test]
+fn a_title_inserts_before_the_derived_fallback_paragraph() -> Result {
+    let p = profile(6)?;
+    let mut a =
+        p.create(&source(&p, &root(vec![el("paragraph", "p", text("Body"))])), "101".into())?;
+    // Deleting the only block leaves the derived empty fallback paragraph.
+    assert!(a.apply(vec![Command::DeleteBlock(
+        breditor_collaboration::rich_replica::actions::DeleteBlock { block: "p".into() }
+    )])?);
+    assert!(a.apply(vec![set(Some("t"), Some("Plan"))])?);
+    let shown = children(&a)?;
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0], el("document-title", "t", text("Plan")));
+    assert_eq!(shown[1]["type"], "breditor/paragraph");
+    // An empty title is inserted too, and removing it restores the fallback-only document.
+    assert!(a.apply(vec![set(None, Some(""))])?);
+    assert_eq!(children(&a)?[0], el("document-title", "t", text("")));
+    assert!(a.apply(vec![set(None, None)])?);
+    assert_eq!(children(&a)?.len(), 1);
+    let restored = p.restore("room", &a.checkpoint()?)?;
+    assert_eq!(restored.document_json(), a.document_json());
+    Ok(())
+}
