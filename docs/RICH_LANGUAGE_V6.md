@@ -51,6 +51,9 @@ is V7.
 
 ## Slices
 
+Slices 13 and 14 were approved after the first draft; the ui-sdk session
+builds their editing-aids and mentions-slash UI on this grammar.
+
 Each slice gets its own capability query and descriptor field, so a host can
 tell exactly what the owner admits. Unless a slice says otherwise, every
 command is a guarded native patch with an exact inverse and makes one Undo
@@ -72,6 +75,8 @@ commands and report its interchange values as losses, as they do today.
 | 10 | Running header, footer and page fields | pagination / `page-headers-footers-and-number-fields` | |
 | 11 | Contents block | table-of-contents / `movable-persisted-table-of-contents` | |
 | 12 | Embeds, media, math and diagrams | widgets-and-embeds / media, audio/video, math, diagram and Mermaid cases | |
+| 13 | Document title | editing-aids / `document-title-field` | grammar here; UI by the ui-sdk session |
+| 14 | Mention kinds and prefixes | mentions-slash / `mention-identity-trigger-and-output` | grammar here; UI by the ui-sdk session |
 
 ### 1. List markers
 
@@ -249,15 +254,66 @@ specifies, now in V6:
 - Export writes provider URLs, `<audio>` / `<video>`, MathML or LaTeX, and
   Mermaid code blocks, with losses where the target cannot hold them.
 
-## Not in V6 without further owner approval
+### 13. Document title
 
-Other sessions have asked for these, and they need grammar changes. They are
-listed so they can be planned, and are not part of the approved scope:
+Owner-approved addition.
 
-- a document title field separate from the body (editing-aids,
-  `document-title-field`);
-- mention kinds beyond user/page/tag and a stored prefix per kind
-  (mentions-slash).
+- A text block `breditor/document-title` (persisted type revision 1). The root
+  admits at most one, and only as its first child. Absence is valid, so a host
+  that wants a title field creates one; there is no per-profile switch, which
+  would make fingerprints host-specific.
+- Plain text only. No inline formats, no line breaks, at most 1024 bytes, and
+  empty is allowed (the UI shows a placeholder).
+- Native editing rules: Enter at any title position moves the caret to the
+  start of the first body block, creating an empty paragraph if there is none,
+  and never splits the title. Backspace at the start of the first body block
+  moves to the title end and never merges. Delete at the title end does
+  nothing. A multi-block paste into the title keeps the first line there and
+  inserts the rest at the body start. Block-kind changes never convert to or
+  from a title.
+- Reads and commands:
+  - Rust `RichDocumentTitle::read` (`Option<String>`) and the action
+    `SetDocumentTitle(Option<text>)`, which inserts, replaces or removes the
+    title as one guarded history group.
+  - Wasm and JavaScript `documentTitle(): string | null` and the command
+    `setDocumentTitle {text: string | null}`.
+  - Typing inside the title uses the ordinary text commands on its block id.
+  - Shared: the `set_document_title` command and ordinary text replication.
+- Capability: `supports_rich_document_title()`, descriptor
+  `documentTitleVersion: 1`, JavaScript `supportsDocumentTitle()`.
+- Interchange: HTML `<h1 data-breditor-document-title>` both ways, and the
+  page export's `<title>`. DOCX writes a `Title`-style first paragraph plus
+  `dc:title`, and import maps them back. Markdown has no title construct, so
+  the title exports as a leading `# ` line with a `markdown-feature` notice and
+  re-imports as a heading.
+
+### 14. Mention kinds and prefixes
+
+Owner-approved addition. The `breditor/mention` format gets persisted type
+revision 2 in V6 (V4 and V5 are unchanged):
+
+- `breditor/mention-kind` becomes an open token, `[a-z][a-z0-9-]{0,31}`,
+  instead of the closed `user`, `page`, `tag` set.
+- A new required `breditor/mention-prefix` holds 1–4 Unicode scalars (at most
+  16 bytes). It may not contain white space, C0/DEL/C1 controls,
+  U+2028/U+2029, bidi controls, letters or digits. Examples: `@`, `#`, `+`,
+  `/`, `$`.
+- The immutability law becomes "each unit's text is exactly prefix + label".
+  Selection snapping, no inheritance, and Backspace removing the whole unit
+  stay as in V4.
+- The grammar does not tie a kind to a prefix and has no per-profile kind
+  list; either would make fingerprints host-specific. Which kinds and prefixes
+  a host offers is configured on the mention feed or slash UI (host policy,
+  enforced before the command). V4/V5 documents never open in a V6 owner, so
+  there is no implied prefix: every V6 mention stores its prefix.
+- Commands: `insertMention` (Wasm/JavaScript) and `insert_mention` (shared)
+  take a required `prefix` in V6; V4/V5 refuse one.
+- Capability: `supports_rich_mention_kinds()`, descriptor `mentionVersion: 2`
+  (V4/V5 keep 1), JavaScript `supportsMentionKinds()`. The renderer adds
+  `data-mention-prefix`.
+- Interchange: HTML `data-mention-kind`, `data-mention-id` and
+  `data-mention-prefix` on the chip span, both ways. Markdown and DOCX keep
+  the visible text with a `markdown-feature` / `field` notice, as V4 does.
 
 ## Delivery
 
