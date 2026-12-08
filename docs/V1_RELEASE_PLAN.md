@@ -25,8 +25,9 @@ As of the ledger review on 2026-12-01 (`c7f5e4c`):
   `dependency-and-license-review`, `integration-docs-and-support`. The RC
   rechecks each of them against the final archives.
 - **Gates open (8 of 12):**
-  - `compatibility`: an approved V1 source API surface, plus shared upgrade and
-    rollback routes. Historical fixtures for ABI 2 to 4 and earlier languages and
+  - `compatibility`: the V1 source API surface was approved on 2026-12-07.
+    The pinned shared input-rule reader and the shared upgrade and rollback
+    routes remain. Historical fixtures for ABI 2 to 4 and earlier languages and
     journals already restore or refuse on purpose.
   - `release-ci`: no set of passing runs yet covers every engineering stage
     for one exact candidate. The two stages left for `f715175` are
@@ -36,8 +37,10 @@ As of the ledger review on 2026-12-01 (`c7f5e4c`):
     sessions.
   - `accessibility-input-mobile`: the automated keyboard, accessibility-tree,
     composition and emulated-touch checks on the final integrated artifact.
-  - `performance-and-size`: approved supported sizes and memory budgets on
-    named hardware. Measurements exist; the budgets are not approved.
+  - `performance-and-size`: latency and memory budgets on named hardware were
+    approved on 2026-12-07 ([approved budgets](SIZE_BUDGETS.md#approved-v1-performance-budgets)).
+    Runs at the remaining supported limits and the final candidate
+    measurements remain.
   - `public-relay-hardening`: TLS, identity and tenant integration, quotas,
     containment and deployment tests for a public relay.
   - `storage-lifecycle`: a supported document lifetime, log rotation, asset
