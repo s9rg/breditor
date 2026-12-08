@@ -34,12 +34,18 @@ function linkEnd(text:string,start:number,domainStart:number):number|null {
   let end=domainStart+domainLength(text,domainStart);
   while(end<text.length&&!/\s/u.test(text[end]!)&&text[end]!=="<")end++;
   // Trailing punctuation, unbalanced closing parentheses and an entity-like suffix are not part of it.
-  for(;;){
-    const link=text.slice(start,end),last=link.at(-1);
-    if(last===undefined)return null;
+  // Parentheses are counted once and kept current, and the entity check scans back from the end only,
+  // so trimming is linear in the link length.
+  let opens=0,closes=0;
+  for(let i=start;i<end;i++){if(text[i]==="(")opens++;else if(text[i]===")")closes++;}
+  while(end>start){
+    const last=text[end-1]!;
     if("?!.,:*_~".includes(last)){end--;continue;}
-    if(last===")"&&link.split("(").length<link.split(")").length){end--;continue;}
-    if(last===";"){const entity=/&[A-Za-z0-9]+;$/.exec(link);if(entity){end-=entity[0].length;continue;}}
+    if(last===")"&&opens<closes){end--;closes--;continue;}
+    if(last===";"){
+      let i=end-2;while(i>start&&/[A-Za-z0-9]/.test(text[i]!))i--;
+      if(i<end-2&&i>=start&&text[i]==="&"){for(let j=i;j<end;j++){if(text[j]==="(")opens--;else if(text[j]===")")closes--;}end=i;continue;}
+    }
     break;
   }
   const domain=text.slice(domainStart,domainStart+Math.min(domainLength(text,domainStart),end-domainStart));
@@ -67,7 +73,8 @@ export function gfmAutolinks(text:string,startOk:boolean):GfmAutolink[] {
     const left=i===0?startOk:boundary.test(text[i-1]!);
     let link:GfmAutolink|null=null;
     if(left){
-      const lower=text.slice(i,i+8).toLowerCase();
+      // Prefixes are case-sensitive, as in cmark-gfm.
+      const lower=text.slice(i,i+8);
       if(lower.startsWith("www.")){const end=linkEnd(text,i,i);if(end!==null)link={start:i,end,href:`http://${text.slice(i,end)}`};}
       else{
         const scheme=/^(?:https?|ftp):\/\//.exec(lower);

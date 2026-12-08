@@ -81,3 +81,11 @@ describe("raw <template> in Markdown",()=>{
     expect(texts).toEqual(["hidden","Later","para","Last"]);
   });
 });
+describe("GFM mode stays linear on hostile input",()=>{
+  for(const [name,source] of [["trailing parentheses","www.a.com/"+")".repeat(200000)],["entity suffixes","www.a.com/"+"&a;".repeat(60000)],
+    ["single tildes","~a~ ".repeat(7000)],["unpaired tildes","~a ".repeat(150000)],["tildes across depths","*"+"~a ".repeat(30000)+"* "+"b~ ".repeat(30000)]] as const){
+    // Either a result or a named resource limit, but never quadratic work.
+    it(name,()=>{const started=performance.now();try{markdownHtml(source,new Budget(),false,false,true);}catch(error){expect(String(error)).toMatch(/resource-limit/);}expect(performance.now()-started).toBeLessThan(5000);});
+  }
+  it("matches www. and schemes case-sensitively",()=>{expect(links("WWW.a.example HTTP://b.example")).toEqual([]);});
+});

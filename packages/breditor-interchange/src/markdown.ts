@@ -157,21 +157,24 @@ function singleTilde(children:Token[],observe:(token:Token)=>Token):Token[] {
       delimiters.push({token:t,offset:o,depth,open:left,close:right});
     }
   }
-  const stack:number[]=[];
+  // One opener stack per nesting depth: a closer only ever pairs at its own depth (linear overall).
+  const stacks=new Map<number,number[]>();
   for(const [i,d] of delimiters.entries()){
-    let opener=-1;if(d.close)for(let k=stack.length-1;k>=0;k--)if(delimiters[stack[k]!]!.depth===d.depth){opener=k;break;}
-    if(opener>=0){const j=stack[opener]!;delimiters[j]!.partner=i;d.partner=j;stack.length=opener;continue;}
+    const stack=stacks.get(d.depth)??[];stacks.set(d.depth,stack);
+    if(d.close&&stack.length){const j=stack.pop()!;delimiters[j]!.partner=i;d.partner=j;continue;}
     if(d.open)stack.push(i);
   }
-  const paired=delimiters.filter(d=>d.partner!==undefined);if(!paired.length)return children;
+  const byToken=new Map<number,number[]>();
+  for(const [i,d] of delimiters.entries())if(d.partner!==undefined){const list=byToken.get(d.token)??[];list.push(i);byToken.set(d.token,list);}
+  if(!byToken.size)return children;
   const out:Token[]=[];
   for(const [t,token] of children.entries()){
-    const here=paired.filter(d=>d.token===t);if(!here.length){out.push(token);continue;}
+    const here=byToken.get(t);if(!here){out.push(token);continue;}
     let cursor=0;
     const text=(content:string)=>{if(!content)return;const piece=observe(new MarkdownIt.Token("text","",0));piece.content=content;piece.level=token.level;out.push(piece);};
-    for(const d of here){
-      text(token.content.slice(cursor,d.offset));
-      const opening=d.partner!>delimiters.indexOf(d);
+    for(const i of here){
+      const d=delimiters[i]!;text(token.content.slice(cursor,d.offset));
+      const opening=d.partner!>i;
       const mark=observe(new MarkdownIt.Token(opening?"s_open":"s_close","s",opening?1:-1));mark.markup="~";mark.level=token.level;out.push(mark);
       cursor=d.offset+1;
     }
