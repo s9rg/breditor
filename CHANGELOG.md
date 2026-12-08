@@ -6,6 +6,19 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Add an opt-in block toolbar, the balloon-block layout's adjacent block
+  command surface: `mountBlockToolbar` (`@breditor/editor`,
+  `@breditor/editor/collaboration`), `mountSharedBlockToolbar`
+  (`@breditor/collaboration`), and `blockToolbar` on the balloon-block preset
+  (default off). A labelled **Block actions** button follows the caret's
+  non-empty block and opens a toolbar of configured, admitted block controls
+  with Alt+F10 or a press. Each item is the borrowed toolbar widget (same state,
+  one command, one Undo step, focus back to the text). It defers to the
+  selection toolbar on text ranges and to the empty-line block menu on empty
+  paragraphs. Dropdown toolbar groups now expose their combined member state as
+  a localized accessible description (`toolbarGroupActive`,
+  `toolbarGroupMixed`). New catalog keys ship in every locale.
+  [Block toolbar](docs/EDITOR_SHELL.md#block-toolbar)
 - Open the opt-in HTML source view on ordinary (original-selection) editors,
   local and shared (`documentSource()`, `LocalEditor.source()`,
   `SharedEditorSession.source()`, `createSourceViewControl<"original">`,

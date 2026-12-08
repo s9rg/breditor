@@ -76,7 +76,7 @@ test("keyboard: one roving tab stop, a dropdown group and the overflow menu run 
  await page.keyboard.press("ArrowRight");expect(await page.evaluate(()=>window.layout.active())).not.toBe("bar:text");
  await page.keyboard.press("ArrowLeft");expect(await page.evaluate(()=>window.layout.active())).toBe("bar:text");
  const group=page.getByRole("button",{name:"Text style"});await expect(group).toHaveAttribute("aria-expanded","false");
- await expect(group).toHaveAttribute("data-breditor-group-state","inactive");
+ await expect(group).toHaveAttribute("data-breditor-group-state","inactive");await expect(group).toHaveAccessibleDescription("");
  await page.keyboard.press("ArrowDown");await expect(group).toHaveAttribute("aria-expanded","true");
  await expect(page.getByRole("group",{name:"Text style"})).toBeVisible();
  expect(await page.evaluate(()=>window.layout.active())).toBe("popup:bold");
@@ -89,6 +89,8 @@ test("keyboard: one roving tab stop, a dropdown group and the overflow menu run 
  expect(await page.evaluate(()=>window.layout.blocks()[0])).toBe("paragraph:Hello[strong]| layout");
  expect(await page.evaluate(()=>window.layout.depth())).toBe(before+1);
  await expect(group).toHaveAttribute("data-breditor-group-state","active");await expect(group).toHaveAttribute("aria-expanded","false");
+ // The combined state is in the accessibility tree: the disclosure button describes it, not only a data attribute.
+ await expect(group).toHaveAccessibleDescription("Contains an active option");
  // The overflow menu: End reaches "Show more items", ArrowDown opens onto its first enabled item.
  await page.evaluate(()=>window.editor.toolbar.querySelector("[tabindex='0']").focus());
  await page.keyboard.press("End");expect(await page.evaluate(()=>window.layout.active())).toBe("bar:more");

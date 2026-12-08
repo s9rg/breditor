@@ -14,8 +14,10 @@ export const richContextMenuDefaults:readonly string[]=Object.freeze(["undo","re
 /** Scoped to the floating widgets; control appearance comes from the editor's toolbar styles. */
 export const richContextUiStyles=`[data-breditor-context-ui]{position:fixed;z-index:1000;box-sizing:border-box;display:flex;gap:4px;align-items:center;padding:4px;background:#fff;color:#173d37;border:1px solid #a5b9af;border-radius:6px;box-shadow:0 4px 14px rgba(23,61,55,.18);max-width:calc(100vw - 16px)}[data-breditor-context-ui][hidden]{display:none}[data-breditor-context-ui=selection-toolbar]{flex-wrap:wrap}[data-breditor-context-ui=menu]{flex-direction:column;align-items:stretch;min-width:180px;max-height:calc(100vh - 16px);overflow:auto}[data-breditor-context-ui=menu] .breditor-inline-control{display:flex}[data-breditor-context-ui=menu] .breditor-inline-control>button{flex:1;text-align:start}[data-breditor-context-ui=menu] .breditor-inline-control[hidden]{display:none}`;
 /** @internal */
-export type Kind="selection-toolbar"|"menu"|"floating-menu";
+export type Kind="selection-toolbar"|"menu"|"floating-menu"|"block-toolbar";
 const leases=new WeakMap<HTMLElement,Set<Kind>>();
+/** @internal Whether this editor currently has the given contextual presentation mounted. */
+export function contextUiMounted(surface:HTMLElement,kind:Kind):boolean{return leases.get(surface)?.has(kind)===true;}
 const GAP=8;
 /** @internal */
 export interface Mounted {ui:RichUiLocale;d:Document;element:HTMLElement;views:readonly RichContextControlView[];ids:readonly string[];abort:AbortController;release():void;report(error:unknown):void}
@@ -29,7 +31,7 @@ export function prepare(host:RichContextUiHost,kind:Kind,options:RichContextUiOp
  const ids=Object.freeze(options.controls?[...options.controls]:defaults.filter(id=>admitted.includes(id)));
  const root=options.container??surface.closest<HTMLElement>("[data-breditor-rich],[data-breditor-shared]")??surface.parentElement;
  if(!root||root.ownerDocument!==d||root===surface||surface.contains(root))throw Error("Context UI needs a container outside editable content in the editor document");
- const used=leases.get(surface)??new Set<Kind>();if(used.has(kind))throw Error(`This editor already has a ${kind==="menu"?"context menu":kind==="floating-menu"?"block menu":"selection toolbar"}`);
+ const used=leases.get(surface)??new Set<Kind>();if(used.has(kind))throw Error(`This editor already has a ${kind==="menu"?"context menu":kind==="floating-menu"?"block menu":kind==="block-toolbar"?"block toolbar":"selection toolbar"}`);
  const abort=new AbortController(),element=d.createElement("div"),style=createRichStyleElement(d,richContextUiStyles),ui=host.uiLocale?.()??defaultRichUi;
  element.dataset["breditorContextUi"]=kind;ui.applyChrome(element);element.hidden=true;element.append(style);
  const report=(error:unknown)=>{try{options.onError?.(error);}catch{/* A host reporter cannot change editor ownership. */}};
