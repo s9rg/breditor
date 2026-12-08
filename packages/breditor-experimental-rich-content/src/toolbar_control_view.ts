@@ -112,7 +112,10 @@ export function mountToolbarControlWithSnapshot<C>(toolbar:HTMLElement,source:Ri
  const write=()=>{
   if(draft===undefined)syncOptions();
   container.dataset["state"]=lastReading?.kind??"unset";help.hidden=lastReading?.kind!=="mixed";
-  if(lastReading?.pressed!==undefined)button.setAttribute("aria-pressed",String(lastReading.pressed));else button.removeAttribute("aria-pressed");
+  // A widget borrowed as a menu item states its toggle as aria-checked (menuitemcheckbox); aria-pressed is a button
+  // attribute and is not allowed on menu items.
+  const state=button.dataset["breditorStateAttribute"]==="aria-checked"?"aria-checked":"aria-pressed";button.removeAttribute(state==="aria-checked"?"aria-pressed":"aria-checked");
+  if(lastReading?.pressed!==undefined)button.setAttribute(state,String(lastReading.pressed));else button.removeAttribute(state);
   for(const [id,input]of fields){if(draft===undefined){input.value=enabled?(lastReading?.values?.[id]??(id==="value"?control.value?.(lastContext)??"":"")):"";if(input instanceof HTMLInputElement)input.placeholder=lastReading?.kind==="mixed"?ui.text("fieldMixed"):definitions.find(field=>field.id===id)?.placeholder??"";else if(input.options[0])input.options[0].textContent=lastReading?.kind==="mixed"?ui.text("fieldMixedChoose"):ui.text("fieldChoose");}}
   for(const [id,input]of fields){const dependency=definitions.find(field=>field.id===id)?.enabledWhen;input.disabled=!enabled||dependency!==undefined&&fields.get(dependency.field)?.value!==dependency.value;}
   button.disabled=!enabled;if(summary){summary.setAttribute("aria-disabled",String(!enabled));if(!hooks.layout)summary.tabIndex=enabled?0:-1;}

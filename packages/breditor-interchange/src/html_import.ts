@@ -4,7 +4,8 @@ import {declarations,initialStyle,styleFor,tableStructure,type StyleState} from 
 import {append,element,nodeText,rootJson,type Element,type Node,type Text} from "./wire.js";
 import type {InterchangeOptions} from "./types.js";
 import {importTable,pixels} from "./html_table.js";
-import {Stylesheets} from "./html_stylesheet.js";
+import {Stylesheets,type CascadedStyle} from "./html_stylesheet.js";
+import {approximatedInlineElements,blockElements,containerElements,normalizeAliases,restoreConvertedSpaces,paragraphElements,quietInlineElements,removedElements} from "./html_element_policy.js";
 import {canonicalLanguageTagV1,languageTagDirectionV1} from "./language_tag.js";
 import {imageHrefProperty,imageLinkNewWindowProperty,isImageLinkHrefFor} from "./image_link_href.js";
 import {linkPolicyOf} from "./safe_url.js";
@@ -17,13 +18,18 @@ import {bulletMarker,bulletMarkerKeyword,bulletMarkers} from "./bullet_markers.j
 import {classTokens,githubLinkMetadata,notionLeaf,notionTodoBlock,notionTodoParts,taskMarker,unstrikeChecked,type NotionTodoParts} from "./task_items.js";
 /** Attributes consumed by a recognized V4 mention span. */
 const mentionAttributes:ReadonlySet<string>=new Set(["data-mention-kind","data-mention-id"]);
-const blocks=new Set(["p","div","h1","h2","h3","h4","h5","h6","ul","ol","li","pre","blockquote","table","figure","hr","section","article","main","header","footer"]);
+/** Elements that start a block in flow content (docs/HTML_CSS_POLICY.md); table parts belong to the table importer. */
+const blocks:ReadonlySet<string>=new Set([...blockElements].filter(name=>!["html","head","body","tbody","thead","tfoot","tr","td","th","colgroup"].includes(name)));
 // `google-sheets-html-origin` is Google Sheets' transparent producer wrapper around its table.
-const containers=new Set(["div","section","article","main","header","footer","html","head","body","center","google-sheets-html-origin"]);
-const removed=new Set(["script","style","iframe","object","embed","template","noscript","canvas","audio","video","source"]);
+const containers:ReadonlySet<string>=new Set([...containerElements,"google-sheets-html-origin"]);
+/** Form controls are dropped by inline conversion, after task-list checkbox detection has seen them. */
+const formControls:ReadonlySet<string>=new Set(["input","button","select","textarea","datalist","optgroup","option","meter","progress","selectedcontent"]);
+const removed:ReadonlySet<string>=new Set([...[...removedElements].filter(name=>!formControls.has(name)),"style"]);
 // Non-rendered document metadata (Office ProgId/Generator, File-List companions, charset, empty titles).
-const metadata=new Set(["meta","title","base","link"]);
-const inlineTags=new Set(["span","b","strong","i","em","u","s","strike","del","code","sub","sup","a","small","big","font","label","abbr","mark","wbr"]);
+const metadata:ReadonlySet<string>=new Set(["meta","title","base","link","basefont","nextid"]);
+const inlineTags:ReadonlySet<string>=new Set(["span","b","strong","i","em","u","s","strike","del","code","sub","sup","a","small","big","font","label","abbr","mark","wbr",...quietInlineElements]);
+/** CSS `display` values that make an inline-level element a block of its own, and the ones honored silently. */
+const blockDisplays:ReadonlySet<string>=new Set(["block","flex","grid","flow-root","list-item","table"]);
 const captionInline=(node:HtmlElement):boolean=>node.childNodes.every(child=>!isElement(child)||
   (inlineTags.has(child.tagName)||["br","ruby","rt","rp"].includes(child.tagName))&&captionInline(child));
 const knownAttributes=new Set(["style","class","id","dir","align","lang","href","target","rel","src","alt","width","height","start","value","rowspan","colspan","span","type","checked","disabled","data-breditor-placeholder","data-breditor-cell-partition","data-breditor-cell-row","data-breditor-cell-column","data-breditor-cell-header"]);
@@ -101,7 +107,7 @@ function wordMarker(raw:string):{numbers:number[];styles:(number|undefined)[];ex
 }
 /** Conversion staging only. Native schema/clipboard admission is always required before publication. */
 export class HtmlConversion {
-  #css=new WeakMap<HtmlElement,Map<string,string>>();#blockDescendant=new WeakMap<HtmlElement,boolean>();#word=new WeakMap<HtmlElement,FlatItem|null>();
+  #css=new WeakMap<HtmlElement,CascadedStyle>();#blockDescendant=new WeakMap<HtmlElement,boolean>();#word=new WeakMap<HtmlElement,FlatItem|null>();
   #markers=new WeakSet<HtmlElement>();#checkboxes=new WeakSet<HtmlElement>();
   /** Leading `☐`/`☑`/`☒` task markers: text node → length of the glyph prefix the item text drops. */
   #glyphs=new WeakMap<HtmlNode,number>();
@@ -158,7 +164,18 @@ export class HtmlConversion {
   }
   constructor(readonly b:Budget,readonly options:InterchangeOptions,readonly sheets:Stylesheets,readonly capabilities:ImportCapabilities={listNumbering:false},
     private readonly interchangeNewline?:HtmlElement){}
-  css(node:HtmlElement):Map<string,string>{let value=this.#css.get(node);if(!value){const important=new Set<string>();value=this.sheets.apply(node,declarations(node,this.b,important),important);this.#css.set(node,value);}return value;}
+  /** Cascaded CSS of one element; custom properties come from its nearest HTML ancestor (computed first, once). */
+  css(node:HtmlElement):Map<string,string>{return this.#cascade(node).values;}
+  #cascade(node:HtmlElement):CascadedStyle{
+    let value=this.#css.get(node);if(value)return value;
+    const chain:HtmlElement[]=[];
+    for(let at:HtmlElement|undefined=node;at&&!this.#css.has(at);){chain.push(at);const up:unknown=at.parentNode;at=up&&typeof up==="object"&&"tagName" in up?up as HtmlElement:undefined;}
+    for(const item of chain.reverse()){
+      const up:unknown=item.parentNode,parent=up&&typeof up==="object"&&"tagName" in up?this.#css.get(up as HtmlElement)?.customs:undefined;
+      const important=new Set<string>();this.#css.set(item,this.sheets.apply(item,declarations(item,this.b,important),important,parent));
+    }
+    return this.#css.get(node)!;
+  }
   /** `interpreted` names attributes that structural conversion already consumed for this node. */
   style(node:HtmlElement,parent:StyleState,interpreted?:ReadonlySet<string>):StyleState {
     if(interpreted===undefined&&node.tagName==="ol"&&this.capabilities.listNumbering)interpreted=this.capabilities.listMarkers===true?markerNumberingAttributes:numberingAttributes;
@@ -272,7 +289,17 @@ export class HtmlConversion {
   }
   excluded(node:HtmlElement):boolean{return this.#hidden(node);}
   #containsBlock(node:HtmlElement):boolean {
-    let value=this.#blockDescendant.get(node);if(value===undefined){value=node.childNodes.some(n=>isElement(n)&&(blocks.has(n.tagName)||this.#containsBlock(n)));this.#blockDescendant.set(node,value);}return value;
+    let value=this.#blockDescendant.get(node);if(value===undefined){value=node.childNodes.some(n=>isElement(n)&&(this.blockLevel(n)||this.#containsBlock(n)));this.#blockDescendant.set(node,value);}return value;
+  }
+  /**
+   * Whether an element starts its own block: a block element of the policy, or an inline-level text
+   * element (never a replaced or void one) whose author CSS gives it a block `display`.
+   */
+  blockLevel(node:HtmlElement):boolean {
+    if(blocks.has(node.tagName))return true;
+    if(node.namespaceURI!=="http://www.w3.org/1999/xhtml"||["br","wbr","img","ruby","rt","rp","rb","rtc"].includes(node.tagName)||removed.has(node.tagName)||formControls.has(node.tagName))return false;
+    const display=this.css(node).get("display")?.trim().toLowerCase();
+    return display!==undefined&&blockDisplays.has(display);
   }
   #inlineText(output:Node[],value:string,state:StyleState):void {
     if(state.whiteSpace==="normal")value=value.replace(/[\t\n\f\r ]+/g," ");
@@ -283,7 +310,7 @@ export class HtmlConversion {
     const last=output.at(-1);if(last?.kind==="text"){if(state.whiteSpace==="pre")this.#preservedEnd.add(last);else this.#preservedEnd.delete(last);}
   }
   inline(nodes:readonly HtmlNode[],state:StyleState):Node[] {
-    const output:Node[]=[];
+    const output:Node[]=[],syntheticBreaks=new Set<Text>();
     const walk=(items:readonly HtmlNode[],parent:StyleState)=>{
       for(const node of items){
         if(!isElement(node)){if(node.nodeName==="#text")this.#inlineText(output,plainText(node).slice(this.#glyphs.get(node)??0),parent);continue;}
@@ -302,13 +329,27 @@ export class HtmlConversion {
         if(node.tagName==="br"){if(attribute(node,"data-breditor-placeholder")!=="1")append(this.b,output,"\n",[...next.formats.values()]);continue;}
         if(node.tagName==="o:p"){walk(node.childNodes,next);continue;}
         if(node.tagName==="img"){const image=this.image(node,next);if(image)output.push(image);else this.#inlineText(output,attribute(node,"alt")??"",next);continue;}
-        if(node.tagName==="input"||node.tagName==="button"||node.tagName==="select"||node.tagName==="textarea"){this.b.loss("removed-content");continue;}
+        if(formControls.has(node.tagName)){this.b.loss("removed-content");continue;}
+        // An author-CSS block inside text that must stay one block (a heading's kicker line): its own line.
+        if(!blocks.has(node.tagName)&&this.blockLevel(node)){
+          const last=output.at(-1);if(last?.kind==="text"&&!last.text.endsWith("\n")&&last.text)append(this.b,output,"\n",[...parent.formats.values()]);
+          walk(node.childNodes,next);
+          const end=output.at(-1);if(end?.kind==="text"&&end.text&&!end.text.endsWith("\n")){append(this.b,output,"\n",[...parent.formats.values()]);syntheticBreaks.add(output.at(-1) as Text);}
+          continue;
+        }
         if(!inlineTags.has(node.tagName))this.b.loss("unsupported-element");
         if(node.tagName==="small"||node.tagName==="big"||node.tagName==="font"||node.tagName==="abbr")this.b.loss("unsupported-style");
+        if(approximatedInlineElements.has(node.tagName))this.b.loss("style-approximation");
+        // `<q>` renders quotation marks; they become text, alternating double and single by nesting.
+        if(node.tagName==="q"){const marks=this.#quoteMarks(node);this.#inlineText(output,marks[0],next);walk(node.childNodes,next);this.#inlineText(output,marks[1],next);continue;}
         walk(node.childNodes,next);
       }
     };
-    walk(nodes,state);return output;
+    walk(nodes,state);
+    // A line break added after an author-CSS block that ends the text separates nothing.
+    const last=output.at(-1);
+    if(last?.kind==="text"&&syntheticBreaks.has(last)&&last.text.endsWith("\n")){last.text=last.text.slice(0,-1);if(!last.text)output.pop();}
+    return output;
   }
   /**
    * `<ruby>`: base nodes up to each `<rt>` take that annotation (`rp` is presentation, `rb` unwraps).
@@ -330,6 +371,15 @@ export class HtmlConversion {
     }
     emit();
   }
+  #soleBreak(nodes:readonly HtmlNode[]):boolean {
+    const empty=(n:HtmlNode):boolean=>isElement(n)?inlineTags.has(n.tagName)&&n.childNodes.every(empty):!plainText(n).trim();
+    const significant=nodes.filter(n=>!empty(n));
+    return significant.length===1&&isElement(significant[0]!)&&significant[0]!.tagName==="br";
+  }
+  #quoteMarks(node:HtmlElement):readonly [string,string] {
+    let depth=0;for(let at:unknown=node.parentNode;at&&typeof at==="object"&&"tagName" in at;at=(at as HtmlElement).parentNode)if((at as HtmlElement).tagName==="q")depth++;
+    return depth%2?["\u2018","\u2019"]:["\u201c","\u201d"];
+  }
   #trim(runs:Node[],state:StyleState):void {
     if(state.whiteSpace==="pre")return;
     const last=runs.at(-1);
@@ -339,7 +389,8 @@ export class HtmlConversion {
   prose(nodes:readonly HtmlNode[],state:StyleState,heading?:number,allowEmpty=true):Element[] {
     const pieces=this.inline(nodes,state);this.#trim(pieces,state);
     // A sole native HTML placeholder is one empty paragraph, not a hard break.
-    if(allowEmpty&&pieces.length===1&&pieces[0]?.kind==="text"&&pieces[0].text==="\n"&&nodes.length===1&&isElement(nodes[0]!)&&nodes[0]!.tagName==="br")pieces.length=0;
+    // So is a sole `<br>` next to only empty inline wrappers (Cocoa HTML Writer's `<p><span></span><br></p>`).
+    if(allowEmpty&&pieces.length===1&&pieces[0]?.kind==="text"&&pieces[0].text==="\n"&&this.#soleBreak(nodes))pieces.length=0;
     if(!allowEmpty&&!pieces.length)return[];
     const output:Element[]=[],layout={...state.layout,...(heading===undefined?{}:{"breditor/level":heading})};let runs:Node[]=[];
     const flush=()=>{if(runs.length){output.push(element(this.b,heading===undefined?"paragraph":"heading",runs,layout));runs=[];}};
@@ -387,12 +438,14 @@ export class HtmlConversion {
         continue;
       }
       if(node.tagName==="details"&&this.capabilities.details){flush();if(this.#safe(node))output.push(...this.#details(node,state,insideTable));continue;}
-      if(!blocks.has(node.tagName)&&!containers.has(node.tagName)&&!this.#containsBlock(node)){pending.push(node);continue;}
+      if(!this.blockLevel(node)&&!containers.has(node.tagName)&&!this.#containsBlock(node)){pending.push(node);continue;}
       flush();if(!this.#safe(node))continue;
       // V4: forced breaks declared on a content block become page breaks around its output.
       const breaks=this.#blockBreaks(node),mark=output.length;
       const tag=node.tagName,next=tag==="ul"||tag==="ol"?this.#listStyle(node,state):this.style(node,state);
       if(containers.has(tag))output.push(...this.flow(node.childNodes,next,insideTable));
+      // A paragraph holding author-CSS blocks (`<span style="display:block">`) lays out as those blocks.
+      else if(tag==="p"&&this.#containsBlock(node)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.flow(node.childNodes,next,insideTable));this.#adoptAnchors(anchors,output,start);}
       else if(tag==="p"||/^h[1-6]$/.test(tag)){const anchors=this.#anchorCandidates(node),start=output.length;output.push(...this.prose(node.childNodes,next,tag==="p"?undefined:Number(tag[1])));this.#adoptAnchors(anchors,output,start);}
       else if(tag==="ul"||tag==="ol"){
         const lists=this.#list(node,next,insideTable),previous=output.at(-1),first=lists[0];
@@ -408,7 +461,7 @@ export class HtmlConversion {
       else if(tag==="hr")output.push(element(this.b,"horizontal-rule"));
       else if(tag==="table"){if(insideTable)fail("unsupported-content");output.push(...importTable(this,node,next));}
       else if(tag==="figure")output.push(...this.#figure(node,next,insideTable));
-      else {if(!inlineTags.has(tag))this.b.loss("unsupported-element");output.push(...this.flow(node.childNodes,next,insideTable));}
+      else {if(!inlineTags.has(tag)&&!paragraphElements.has(tag))this.b.loss("unsupported-element");if(approximatedInlineElements.has(tag))this.b.loss("style-approximation");output.push(...this.flow(node.childNodes,next,insideTable));}
       if(breaks?.before)output.splice(mark,0,this.#pageBreak(true));
       if(breaks?.after)output.push(this.#pageBreak(true));
     }
@@ -786,10 +839,11 @@ export function importHtmlContent(source:string,b:Budget,options:InterchangeOpti
   return importHtmlTree(nodes,b,options,capabilities);
 }
 export function importHtmlTree(sourceNodes:HtmlNode[],b:Budget,options:InterchangeOptions,capabilities:ImportCapabilities):{root:string;kind:"text"|"flow"} {
+  normalizeAliases(sourceNodes);restoreConvertedSpaces(sourceNodes);
   const converter=new HtmlConversion(b,options,new Stylesheets(sourceNodes,b),capabilities,trailingInterchangeNewline(sourceNodes));
   converter.collectFootnotes(sourceNodes);
   const body=converter.pageBreakRoot(converter.flow(sourceNodes));converter.reportUnreferencedFootnotes();
-  const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(blocks.has(n.tagName)||n.childNodes.some(containsBlock));
+  const containsBlock=(n:HtmlNode):boolean=>isElement(n)&&(converter.blockLevel(n)||n.childNodes.some(containsBlock));
   const inline=!sourceNodes.some(containsBlock)&&body.length===1&&body[0]!.type==="breditor/paragraph"&&Object.keys(body[0]!.properties).every(k=>k==="breditor/block-id")&&body[0]!.children.length>0&&body[0]!.children.every(n=>n.kind==="text");
   return{root:rootJson(b,body),kind:inline?"text":"flow"};
 }

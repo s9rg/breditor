@@ -24,6 +24,38 @@ its durable formats and Wasm transport.
   unchanged and keep refusing and reporting these values. Shared V6 rooms
   follow. [Rich language V6](docs/RICH_LANGUAGE_V6.md),
   [List structure](docs/LIST_STRUCTURE.md#rich-v6-list-markers-slice-c-and-item-ordinals)
+- Editor shell accessibility and right-to-left fixes found by a new automated
+  WCAG 2.2 A/AA review. Menu bar and context menu toggle items now state their
+  toggle only as `aria-checked`: borrowed widgets no longer leave a stray
+  `aria-pressed` on `menuitemcheckbox` items. An open menu bar popup uses a
+  roving `tabindex`, so a scrolled popup has focusable content. The empty-line
+  block menu and the block toolbar button now follow the text direction at the
+  caret instead of the chrome direction, so a right-to-left interface over
+  left-to-right text opens them in the right place. In Firefox, an empty
+  right-to-left paragraph no longer puts the block menu on the wrong edge.
+  [Editor shell](docs/EDITOR_SHELL.md#limitations)
+- Import arbitrary HTML and author CSS under one documented policy
+  ([HTML and CSS import policy](docs/HTML_CSS_POLICY.md)). Every WHATWG and
+  obsolete HTML element now has one disposition: block elements such as
+  `aside`, `nav`, `dl`/`dt`/`dd`, `fieldset` and `details` no longer merge into
+  neighbouring text; `menu`/`dir`, `listing`/`xmp`/`plaintext` convert as lists
+  and code; `ins`, `cite`, `dfn`, `var`, `kbd`, `samp` and `tt` keep their
+  rendered format; `<q>` keeps its quotation marks. Author stylesheets gain
+  attribute selectors, sibling combinators, structural pseudo-classes,
+  `:not()`/`:is()`/`:where()`, `@media` evaluated against a fixed desktop
+  medium, custom properties with `var()`, and CSS `display` blocks. Browser
+  converted spaces read back as spaces, and initial-value CSS that Chromium and
+  WebKit serialize on every copied element no longer produces notices (Word for
+  the web pastes report 67 style notices instead of 200). The import API is
+  unchanged; some notice counts and a few conversions change as listed.
+- Add captured producer fixtures: real Chromium, Firefox, WebKit and Cocoa HTML
+  Writer clipboard payloads of one article, recorded by
+  `scripts/capture-browser-clipboard-fixtures.mjs` and checked against an
+  authored outline and through native V4 admission in three engines.
+- Guard the parse5 tokenizer hook: a pinned parse5 version and tokenizer hash
+  must be re-reviewed on every parse5 change.
+  [parse5 upgrades](docs/HTML_CSS_POLICY.md#parse5-upgrades)
+
 - Keep the reference document server's automatic version snapshot trigger
   across restarts. The baseline now comes from durable log order (the newest
   `Automatic snapshot`, or catalog enabling), so changes pending at shutdown

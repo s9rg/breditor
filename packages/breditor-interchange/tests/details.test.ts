@@ -51,7 +51,8 @@ describe("candidate rich V4 collapsible-section interchange",()=>{
   const result=blocks(value);
   expect(JSON.stringify(result)).not.toContain("details");
   expect(result).toEqual([{type:"paragraph",children:["Title ","bold"]},{type:"paragraph",children:["Body"]},{type:"bullet-list",children:[{type:"list-item",children:[{type:"paragraph",children:["Item"]}]}]}]);
-  expect(codes(value)).toEqual({"unsupported-attribute":1,"unsupported-element":2});
+  // The unwrapped `<details>` is reported; its `<summary>` converts as an ordinary paragraph (docs/HTML_CSS_POLICY.md).
+  expect(codes(value)).toEqual({"unsupported-attribute":1,"unsupported-element":1});
  });
  it("exports <details>/<summary>, falls back to an HTML block in Markdown and round trips",()=>{
   const nested=section(true,[t("Title "),t("bold",[{type:"breditor/strong",properties:{}}])],[para("b1","One"),para("b2",""),section(false,[t("Inner")],[para("b3","Deep\n\nlines")])]);

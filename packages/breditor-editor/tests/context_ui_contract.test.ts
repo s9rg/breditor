@@ -117,7 +117,7 @@ describe("contextual UI borrows the standard toolbar contract",()=>{
    key(document.activeElement as HTMLElement,{key:"Escape"});expect(menu.state().open).toBe(false);expect(document.activeElement).toBe(surface);
    const shortcut=key(surface,{key:"F10",shiftKey:true});expect(shortcut.defaultPrevented).toBe(true);expect(menu.state().open).toBe(true);expect(document.activeElement!.getAttribute("role")).toBe("menuitemcheckbox");
    (document.activeElement as HTMLButtonElement).click();expect(f.calls.map(c=>c.id)).toEqual(["bold"]);expect(menu.state().open).toBe(false);expect(document.activeElement).toBe(surface);
-   expect(key(surface,{key:"ContextMenu"}).defaultPrevented).toBe(true);expect(action(menu.element,"bold").getAttribute("aria-checked")).toBe("true");
+   expect(key(surface,{key:"ContextMenu"}).defaultPrevented).toBe(true);expect(action(menu.element,"bold").getAttribute("aria-checked")).toBe("true");expect(action(menu.element,"bold").hasAttribute("aria-pressed")).toBe(false);
    f.setReadOnly(true);expect(menu.state().open).toBe(false);
    const blocked=new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:40,clientY:50});surface.dispatchEvent(blocked);expect(blocked.defaultPrevented).toBe(false);
    f.setReadOnly(false);expect(menu.open({x:5,y:5})).toBe(true);document.body.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true}));expect(menu.state().open).toBe(false);

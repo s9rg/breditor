@@ -130,6 +130,8 @@ describe("editor shell borrows the admitted toolbar contract",()=>{
    expect(f.calls.map(c=>c.id)).toEqual(["bold"]);expect(f.dispatches()-before).toBe(1);
    expect(document.activeElement).toBe(f.dom.surface);expect(bar.state().open).toBeNull();
    expect(action(el,"bold").getAttribute("aria-checked")).toBe("true");expect(action(f.dom.toolbar,"bold").getAttribute("aria-pressed")).toBe("true");
+   // aria-pressed is a button attribute: a menu item states its toggle only as aria-checked (axe aria-allowed-attr).
+   expect(action(el,"bold").hasAttribute("aria-pressed")).toBe(false);
    // Rust-derived enabled state follows selection: a caret disables Bold in the menu and the toolbar alike.
    f.select(null);expect(action(el,"bold").disabled).toBe(true);expect(action(el,"bold").getAttribute("aria-disabled")).toBe("true");expect(action(f.dom.toolbar,"bold").disabled).toBe(true);
    bar.open("format");expect(document.activeElement).toBe(bar.element.querySelector(`[data-menu="format"]>[aria-haspopup]`));

@@ -54,9 +54,9 @@ test("admits producer task lists natively and round trips them through Markdown 
   expect({transfer:value.transfer,restored:value.restored,markdown:value.markdown,html:value.html},name).toEqual({transfer:expected[name],restored:expected[name],markdown:expected[name],html:expected[name]});
  }
  // A V4 owner admits bookmarks: Notion's UUID block ids on the heading and paragraph are not bookmark names.
- // `<time>` date mentions report `unsupported-element`, as they do outside task items.
- expect(result["notion-export"].losses).toEqual({"unsupported-element":2,"unsupported-attribute":2});
+ // `<time>` date mentions are plain text elements, as they are outside task items (docs/HTML_CSS_POLICY.md).
+ expect(result["notion-export"].losses).toEqual({"unsupported-attribute":2});
  // Mention tokens and the nested text block convert as ordinary markup, with its usual notices.
- expect(result["notion-page"].losses).toEqual({"unsupported-attribute":9,"unsupported-style":13});
+ expect(result["notion-page"].losses).toEqual({"unsupported-attribute":9,"unsupported-style":11});
  expect(result.github.losses).toEqual({});
 });
