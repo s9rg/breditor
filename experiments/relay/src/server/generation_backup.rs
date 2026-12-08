@@ -25,6 +25,15 @@ pub use prepare::{
 pub struct LogGenerationServerBackupHandle {
     host: Host,
 }
+impl LogGenerationServerBackupHandle {
+    /// WebSocket sessions upgraded by this host's routers. After stopping every listener that
+    /// serves them, await [`closed`](crate::server::ServingSessions::closed) before reopening
+    /// the same storage.
+    #[must_use]
+    pub fn serving_sessions(&self) -> super::ServingSessions {
+        self.host.sessions.clone()
+    }
+}
 
 #[cfg(test)]
 mod tests;

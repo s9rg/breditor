@@ -58,6 +58,13 @@ impl ActivatedNativeLogGenerationHost {
     pub fn recovery_host(&self) -> PreparedLogGenerationRecoveryHost {
         self.host.clone()
     }
+    /// WebSocket sessions upgraded by this host's routers. After stopping every listener that
+    /// serves them, await [`closed`](crate::server::ServingSessions::closed) before reopening
+    /// the same storage.
+    #[must_use]
+    pub fn serving_sessions(&self) -> crate::server::ServingSessions {
+        self.host.host.sessions.clone()
+    }
     /// Construct native service routes. This does not bind a socket or deploy.
     /// Every stateful request remains behind the same shared serving epoch.
     /// Even an unserved or stale router retains actual custody until dropped.
@@ -66,6 +73,13 @@ impl ActivatedNativeLogGenerationHost {
     }
 }
 impl PreparedLogGenerationRecoveryHost {
+    /// WebSocket sessions upgraded by this host's routers. After stopping every listener that
+    /// serves them, await [`closed`](crate::server::ServingSessions::closed) before reopening
+    /// the same storage.
+    #[must_use]
+    pub fn serving_sessions(&self) -> crate::server::ServingSessions {
+        self.host.sessions.clone()
+    }
     /// Preview a native-service-only choice using current account authentication,
     /// a genuine same-host protected-registration proof and an actual sealed source.
     /// Retain the result independently before the irreversible activation. This

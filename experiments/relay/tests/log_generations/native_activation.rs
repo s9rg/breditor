@@ -93,6 +93,7 @@ async fn workflow(version: u32, standard: bool, atomic: bool, checkpointed: bool
     assert_eq!(prepared.author.review.checkpoint_json()?, offline_review);
     let old = network::Network::start(old_router).await?;
     let service = network::Network::start(active.router()).await?;
+    let sessions = active.serving_sessions();
     drop(active);
     drop(host);
     serve(
@@ -106,6 +107,8 @@ async fn workflow(version: u32, standard: bool, atomic: bool, checkpointed: bool
     )
     .await?;
     service.stop().await?;
+    // Upgraded sockets outlive the listener until they notice their peer has gone.
+    sessions.closed().await;
     drop(intent);
     if checkpointed {
         insert(&mut prepared.author.document, "offline across native cold restart ")?;
@@ -118,6 +121,7 @@ async fn workflow(version: u32, standard: bool, atomic: bool, checkpointed: bool
             Box::pin(durable::restart(&files.0, &original, &prepared.author)).await?;
         pin = active.selection().clone();
         let service = network::Network::start(active.router()).await?;
+        let sessions = active.serving_sessions();
         drop(active);
         serve(
             &service,
@@ -130,6 +134,7 @@ async fn workflow(version: u32, standard: bool, atomic: bool, checkpointed: bool
         )
         .await?;
         service.stop().await?;
+        sessions.closed().await;
     }
     old.stop().await?;
     drop(live);
