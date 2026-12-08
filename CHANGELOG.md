@@ -6,6 +6,11 @@ its durable formats and Wasm transport.
 
 ## Unreleased
 
+- Shared V6 mention kinds are browser-tested with two writers in Chromium,
+  Firefox and WebKit (`experiments/shared-browser/v6-mention-kinds.spec.mjs`):
+  a prefixed `#` feed, same-label candidates keeping distinct identities, a
+  markup label shown as text, peer convergence and per-writer Undo. The
+  mentions-slash readiness row is now implemented.
 - Rich language V6 mention kinds and prefixes: a V6 mention stores an open
   kind token (`[a-z][a-z0-9-]{0,31}`) and its trigger prefix
   (`breditor/mention-prefix`, 1–4 characters without white space, letters or
