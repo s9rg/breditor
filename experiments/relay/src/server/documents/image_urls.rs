@@ -5,7 +5,8 @@
 //! The policy is one URL template with the placeholders `{asset}` (required), `{generation}` and
 //! `{room}`. Each placeholder expands to its value percent-encoded (every byte outside the RFC 3986
 //! unreserved set), so a stored asset id or generation can never add a path segment, query, fragment
-//! or scheme. The template must be an absolute `https://` URL (or `http://` for a loopback host),
+//! or scheme. The template must be an absolute `https://` URL (or `http://` for `localhost` or
+//! `127.0.0.1`),
 //! and its expansion must be its own canonical safe-link (`safeLinkV1`) form, which is checked once
 //! when the configuration is compiled and again for every exported image.
 use crate::{Error, Result};
@@ -34,10 +35,22 @@ fn encode(value: &str) -> String {
     out
 }
 
+/// Whether an `http://` authority is a loopback host: `localhost` or `127.0.0.1`, with no userinfo.
+/// (A bracketed IPv6 literal is parsed whole, but no IPv6 literal is a canonical safe link.)
 fn loopback(rest: &str) -> bool {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit_once(':').map_or(authority, |(host, _)| host);
-    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        match bracketed.split_once(']') {
+            Some((inner, port)) if port.is_empty() || port.starts_with(':') => inner,
+            _ => return false,
+        }
+    } else {
+        authority.split_once(':').map_or(authority, |(host, _)| host)
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
 impl ImageUrls {
@@ -98,12 +111,17 @@ mod tests {
             Some("https://cdn.example/rooms/r-1/assets/a%2F..%2Fb%3Fc%23d?generation=7")
         );
         assert!(ImageUrls::compile("http://localhost:8080/a/{asset}").is_ok());
+        assert!(ImageUrls::compile("http://127.0.0.1:8080/a/{asset}").is_ok());
     }
 
     #[test]
     fn unsafe_or_ambiguous_templates_are_refused() {
         for template in [
             "http://cdn.example/{asset}",
+            "http://localhost:80@cdn.example/{asset}",
+            "http://localhost@cdn.example/{asset}",
+            // IPv6 literals are not canonical safe links.
+            "http://[::1]/{asset}",
             "javascript:{asset}",
             "/relative/{asset}",
             "https://cdn.example/static.png",

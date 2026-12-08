@@ -229,8 +229,8 @@ server's `exportImage` policy: `{asset}` (required), `{generation}` and `{room}`
 expand to the image's asset id, asset generation and room name, each
 percent-encoded (every byte outside `A-Za-z0-9-._~`), so a stored value can
 never add a path segment, query, fragment or scheme. The template must be an
-absolute `https://` URL (`http://` only for `localhost`, `127.0.0.1` or
-`[::1]`), at most 1 KiB of printable ASCII with no other `{`/`}`; its expansion
+absolute `https://` URL (`http://` only for `localhost` or `127.0.0.1`;
+no userinfo), at most 1 KiB of printable ASCII with no other `{`/`}`; its expansion
 must be its own canonical safe link, checked when the configuration compiles
 and again for each image (an image whose URL fails is written as alt text). It
 can point at the relay's own authenticated asset route
@@ -490,15 +490,20 @@ accepted content, history or any client's Undo stack:
   proposal budgets, raster availability). Invalid commands, commands with no
   effect and out-of-range targets are refused before anything is appended.
 - **Answer:** `201 { "kind": "proposed", "room", "revision", "duplicate":
-  false, "suggestion": <publication> }`; an identical retry answers `200` with
-  `"duplicate": true` and appends nothing. Connected clients receive the
+  false, "suggestion": <publication> }`. A retry (the same caller, title and
+  commands while that proposal is still undecided) answers `200` with the
+  existing publication and `"duplicate": true` and appends nothing; the server
+  stamps each capture with its own clock, so it compares the intent, not the
+  packet. Connected clients receive the
   proposal through the ordinary suggestion notification; reviewers accept or
   reject it there, and the review-aware export lists it as `pending`.
 - **Audit** (`suggestion.propose`): every attempt by an authenticated account
   on an existing room is recorded. A publication writes `started` first (fail
   closed) and then `proposed` or `duplicate` with the proposal id in
-  `suggestion`; refusals write one `denied`, `rejected`, `stale` or `failed`
-  record.
+  `suggestion` (a retry writes one `duplicate` record and no `started`);
+  refusals write one `denied`, `rejected`, `stale` or `failed` record. A
+  proposal published after the handler's deadline still notifies connected
+  clients from inside the room transaction.
 
 The TypeScript agent tools drive this endpoint through
 `createDocumentServerAgentTools` ([AI agent tools](AI_AGENT_TOOLS.md#document-server)).
@@ -728,6 +733,10 @@ version restores (`version.restore`), injections (`document.inject`) and agent
 proposals (`suggestion.propose`), one JSON record per line; the file name
 predates the other events. `version` is `null` outside restores, and a
 `suggestion.propose` record adds `suggestion` (the published proposal id).
+These additions stay within `formatVersion: 1`: readers select records by
+`event` and must accept the optional `suggestion` field. An authenticated
+account that is not an agent (`injection.injectors`) is recorded as `denied`
+at most once per account per minute.
 Every **authenticated** restore attempt on an enabled server is appended:
 
 ```json

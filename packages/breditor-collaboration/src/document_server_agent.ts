@@ -33,7 +33,7 @@ export interface DocumentServerAgentHost extends RichAgentToolsHost {
 
 const MAX_REVISION=64*1024;
 const MAX_DOCUMENT_CHARS=16*1024*1024;
-const roomPattern=/^[A-Za-z0-9._-]{1,64}$/;
+const roomPattern=/^[a-z0-9][a-z0-9-]{0,63}$/;
 const plain=(value:unknown):value is Record<string,unknown>=>typeof value==="object"&&value!==null&&!Array.isArray(value);
 function serverCode(body:unknown):string{const code=plain(body)?body["code"]:undefined;return typeof code==="string"&&/^[a-z_]{1,64}$/.test(code)?code:"unknown";}
 

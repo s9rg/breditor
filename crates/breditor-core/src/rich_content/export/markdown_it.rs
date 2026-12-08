@@ -1061,8 +1061,11 @@ fn is_reference(rest: &[char]) -> bool {
         ['#', digits @ ..] => {
             (1..=7).contains(&digits.len()) && digits.iter().all(char::is_ascii_digit)
         }
+        // markdown-it's named form: a letter, then 1–31 letters or digits.
         [first, rest @ ..] => {
-            first.is_ascii_alphabetic() && rest.iter().all(char::is_ascii_alphanumeric)
+            (1..=31).contains(&rest.len())
+                && first.is_ascii_alphabetic()
+                && rest.iter().all(char::is_ascii_alphanumeric)
         }
         [] => false,
     }

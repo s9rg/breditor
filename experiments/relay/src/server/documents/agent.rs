@@ -107,6 +107,13 @@ fn propose_step(
     ) {
         Ok(CommandProposalCapture::Captured(packet)) => packet,
         Ok(CommandProposalCapture::Stale(current)) => return Step::Stale(current),
+        // A retry of an undecided identical proposal: nothing is appended, so no `started`.
+        Ok(CommandProposalCapture::Duplicate(existing)) => {
+            return match room.document_revision() {
+                Ok(revision) => Step::Proposed(existing, revision),
+                Err(error) => Step::Failed(error),
+            };
+        }
         Err(Error::Permission) => return Step::Denied,
         Err(error @ (Error::NeedsRecovery | Error::Io(_))) => return Step::Failed(error),
         Err(error) => return Step::Rejected(error),
@@ -153,6 +160,10 @@ pub(super) async fn propose(
     let at = (server.inner.clock)();
     let record = Record::write("suggestion.propose", at, &principal, &name);
     if !config.injectors.contains(&principal) {
+        // At most one record per actor per window, so refused accounts cannot grow the log freely.
+        if !server.inner.write_denials.admit(&principal, at) {
+            return failure(&Error::Permission);
+        }
         let record = record.outcome("denied", Some("permission_denied"));
         return audited(&server, record, failure(&Error::Permission)).await;
     }
@@ -188,7 +199,7 @@ pub(super) async fn propose(
         }
     };
     let assets = HttpRasterStore::of(&entry.host);
-    let (audit, room_name) = (server.clone(), name.clone());
+    let (audit, room_name, host) = (server.clone(), name.clone(), entry.host.clone());
     let (base, title, created_at_ms) = (request.base_revision, request.title, at.to_string());
     let outcome = server
         .run(&entry.host, &permit, move |room| {
@@ -204,6 +215,8 @@ pub(super) async fn propose(
             );
             if matches!(&step, Step::Proposed(durable, _) if !durable.duplicate) {
                 audit.inner.quotas.refresh_log(&room_name);
+                // Inside the transaction: clients learn of it even if the handler timed out.
+                host.notify_document_suggestions();
             }
             let recorded = audit.inner.audit.append(&step.record(record)).is_ok();
             Ok((step, recorded))
@@ -215,9 +228,6 @@ pub(super) async fn propose(
     };
     let response = match step {
         Step::Proposed(durable, revision) => {
-            if !durable.duplicate {
-                entry.host.notify_document_suggestions();
-            }
             // Already durable: a failed terminal record does not turn it into an error.
             return reply(
                 if durable.duplicate { StatusCode::OK } else { StatusCode::CREATED },

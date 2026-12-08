@@ -79,6 +79,8 @@ struct Inner {
     audit: audit::AuditLog,
     /// Bounds the `denied`/`revoked` restore records revoked identities can append.
     revoked_denials: audit::RevokedDenials,
+    /// Rate limit of audited `denied` records for non-agent callers of agent write endpoints.
+    write_denials: audit::RevokedDenials,
     clock: DocumentServerClock,
     /// Every `/documents/v1` call authenticates through this gate.
     identity: Arc<IdentityGate>,
@@ -424,6 +426,7 @@ impl DocumentServer {
                 },
                 audit: audit::AuditLog::new(directory),
                 revoked_denials: audit::RevokedDenials::default(),
+                write_denials: audit::RevokedDenials::default(),
                 quotas: Arc::new(quotas::Quotas::new(
                     config.tenants.clone(),
                     config.service_principal.clone(),
@@ -1630,9 +1633,13 @@ async fn inject(
     let config = &server.inner.config;
     if !config.injection || !config.injectors.contains(&principal) {
         // A verified account refused on an existing room is audited; unknown rooms are not targets.
-        if config.injection && server.entry(&name).is_some() {
-            let record =
-                audit::Record::write("document.inject", (server.inner.clock)(), &principal, &name);
+        // At most one record per actor per window, so refused accounts cannot grow the log freely.
+        let at = (server.inner.clock)();
+        if config.injection
+            && server.entry(&name).is_some()
+            && server.inner.write_denials.admit(&principal, at)
+        {
+            let record = audit::Record::write("document.inject", at, &principal, &name);
             let record = record.outcome("denied", Some("permission_denied"));
             return audit_response(&server, record, failure(&Error::Permission)).await;
         }

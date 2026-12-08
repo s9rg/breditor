@@ -158,12 +158,18 @@ async fn agents_file_audited_proposals_without_changing_accepted_content() -> Te
     let carol = format!("{room}/members/carol/suggestion-role");
     assert_eq!(f.call("alice", "PUT", &carol, &json!({"role":"propose"})).await?.0, 200);
     assert_eq!(f.call("carol", "POST", PROPOSALS, &body).await?.0, 403);
+    // A repeated refusal is answered but not recorded again within the window.
+    assert_eq!(f.call("carol", "POST", PROPOSALS, &body).await?.0, 403);
     // Published as bob, pending, and accepted content and its revision are unchanged.
     let (status, reply) = f.call("bob", "POST", PROPOSALS, &body).await?;
     assert_eq!(status, 201, "{reply}");
     assert_eq!(reply["duplicate"], json!(false));
     assert_eq!(reply["suggestion"]["suggestion"]["author"], json!("bob"));
     let id = reply["suggestion"]["suggestion"]["id"].clone();
+    // A retry of the same undecided intent returns it as a duplicate and appends nothing.
+    let (status, retry) = f.call("bob", "POST", PROPOSALS, &body).await?;
+    assert_eq!((status, &retry["duplicate"]), (200, &json!(true)), "{retry}");
+    assert_eq!(retry["suggestion"]["suggestion"]["id"], id);
     assert_eq!(f.revision().await?, base);
     let (_, export) =
         f.call("alice", "GET", &format!("{room}/review-export"), &Value::Null).await?;
@@ -197,10 +203,11 @@ async fn agents_file_audited_proposals_without_changing_accepted_content() -> Te
             ("carol:denied", Some("permission_denied")),
             ("bob:started", None),
             ("bob:proposed", None),
+            ("bob:duplicate", None),
             ("bob:stale", Some("stale_revision")),
             ("bob:rejected", Some("invalid_request")),
             ("bob:rejected", Some("invalid_request")),
-            ("bob:rejected", propose[8].2.as_deref()),
+            ("bob:rejected", propose[9].2.as_deref()),
         ]
     );
     Ok(())
